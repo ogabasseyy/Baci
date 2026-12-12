@@ -16,7 +16,8 @@ export function sameServerLine(
       cartLineIdentity(nativeCartInput(hydrated).item) ===
         cartLineIdentity(nativeCartInput(added).item) &&
       hydrated.voucher_award_id === added.voucher_award_id &&
-      hydrated.voucher_token === added.voucher_token
+      hydrated.voucher_token === added.voucher_token &&
+      Boolean(hydrated.isSantaOffer) === Boolean(added.isSantaOffer)
     );
   } catch {
     return false;

@@ -23,6 +23,7 @@ export type ChatAutoReplyResult =
       specHighlights?: ChatSpecHighlight[];
       deliveryQuote?: ChatDeliveryQuote;
       suggestions?: ChatSuggestion[];
+      checkoutNameRequested?: true;
       checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
       cartAction?: {
         slug: string;

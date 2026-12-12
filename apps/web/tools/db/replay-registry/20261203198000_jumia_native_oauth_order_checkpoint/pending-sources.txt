@@ -1,0 +1,1 @@
+9a3f44eee08b7c249f68513b1a810cf53cb84db75dc8cf265695575a2828dcc3 20261203198000_jumia_native_oauth_order_checkpoint.sql

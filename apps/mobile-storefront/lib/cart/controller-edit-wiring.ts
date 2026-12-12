@@ -3,7 +3,7 @@ import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import { createEditQueue } from './controller-edit-queue';
 import { createEditRunner } from './controller-legacy-edit';
 import type { NativeCartControllerOptions } from './controller-options';
-import type { pendingCartRequest } from './pending-request';
+import type { PendingCartReceiptStore } from './pending-request';
 
 type QueueDeps = Parameters<typeof createEditQueue>[0];
 
@@ -11,7 +11,7 @@ type QueueDeps = Parameters<typeof createEditQueue>[0];
 export function wireEditQueue(deps: {
   edits: QueueDeps['edits'];
   options: NativeCartControllerOptions;
-  receipts: typeof pendingCartRequest;
+  receipts: PendingCartReceiptStore;
   serial: QueueDeps['serial'];
   refresh: QueueDeps['refresh'];
   transmission: QueueDeps['transmission'];

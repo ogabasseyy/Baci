@@ -18,6 +18,25 @@ export function calculateJumiaOrderMoney(
   totalAmount: number,
   items: JumiaOrderItem[]
 ): JumiaOrderMoney {
+  const { money, minor } = projectJumiaOrderMoney(totalAmount, items);
+  if (minor.rawSubtotalMinor < 0) {
+    logger.warn({
+      message: 'Clamped negative Jumia order subtotal to zero',
+      jumiaOrderId: orderId,
+      ...minor,
+    });
+  }
+  return money;
+}
+
+export function calculateJumiaOrderMoneyWithoutDiagnostics(
+  totalAmount: number,
+  items: JumiaOrderItem[]
+): JumiaOrderMoney {
+  return projectJumiaOrderMoney(totalAmount, items).money;
+}
+
+function projectJumiaOrderMoney(totalAmount: number, items: JumiaOrderItem[]) {
   const totalMinor = toMoneyMinorUnits(toFiniteMoney(totalAmount));
   const shippingFeeMinor = sumJumiaMoney(items, 'shippingAmount');
   const taxAmountMinor = sumJumiaMoney(items, 'taxAmount');
@@ -25,27 +44,24 @@ export function calculateJumiaOrderMoney(
   const rawSubtotalMinor =
     totalMinor - shippingFeeMinor - taxAmountMinor + discountAmountMinor;
 
-  if (rawSubtotalMinor < 0) {
-    logger.warn({
-      message: 'Clamped negative Jumia order subtotal to zero',
-      jumiaOrderId: orderId,
+  const subtotalMinor = Math.max(0, rawSubtotalMinor);
+  return {
+    money: {
+      total: fromMoneyMinorUnits(totalMinor),
+      subtotal: fromMoneyMinorUnits(subtotalMinor),
+      shippingFee: fromMoneyMinorUnits(shippingFeeMinor),
+      taxAmount: fromMoneyMinorUnits(taxAmountMinor),
+      discountAmount: fromMoneyMinorUnits(discountAmountMinor),
+      // Preserve the pre-discount total independently from the clamped subtotal.
+      originalTotal: fromMoneyMinorUnits(totalMinor + discountAmountMinor),
+    },
+    minor: {
       rawSubtotalMinor,
       totalMinor,
       shippingFeeMinor,
       taxAmountMinor,
       discountAmountMinor,
-    });
-  }
-
-  const subtotalMinor = Math.max(0, rawSubtotalMinor);
-  return {
-    total: fromMoneyMinorUnits(totalMinor),
-    subtotal: fromMoneyMinorUnits(subtotalMinor),
-    shippingFee: fromMoneyMinorUnits(shippingFeeMinor),
-    taxAmount: fromMoneyMinorUnits(taxAmountMinor),
-    discountAmount: fromMoneyMinorUnits(discountAmountMinor),
-    // Preserve the pre-discount total independently from the clamped subtotal.
-    originalTotal: fromMoneyMinorUnits(totalMinor + discountAmountMinor),
+    },
   };
 }
 

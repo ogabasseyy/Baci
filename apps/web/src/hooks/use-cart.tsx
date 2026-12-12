@@ -9,21 +9,12 @@ import {
 import {
   DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
   generateCartItemId,
-  getCartFromStorage,
-  getMerchantSlugFromStorage,
-  saveCartToStorage,
-  saveMerchantSlugToStorage,
 } from '@/hooks/cart/cart-persistence';
 import type {
   AddToCartOptions,
   CartContextType,
   CartItem,
 } from '@/hooks/cart/cart-types';
-import {
-  applyValidationResults,
-  createCartHash,
-  validateStorefrontCart,
-} from '@/hooks/cart/storefront-cart-validation';
 
 // Re-exported so existing importers keep working; the helper lives in ./cart/cart-persistence.
 export { clearCartStorage } from '@/hooks/cart/cart-persistence';
@@ -36,7 +27,16 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
+import {
+  findQuantityEditTargetIndex,
+  matchesLocalCartLine,
+} from './cart/cart-quantity-edit';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
+import {
+  canAddSantaOffer,
+  resolveSantaMerchantCurrency,
+} from './cart/santa-offer-add';
+import { useLocalCartStore } from './cart/use-local-cart-store';
 
 interface CartProviderProps {
   children: ReactNode;
@@ -67,15 +67,20 @@ export const CartProvider = ({
   deferValidationUntilIdle = false,
   validationActivationTimeoutMs = DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
 }: CartProviderProps) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [merchantSlug, setMerchantSlugState] = useState<string | null>(
-    initialMerchantSlug
-  );
-  const [userId, setUserId] = useState<string | null>(initialUserId);
-  const [isHydrated, setIsHydrated] = useState(false);
-  const [isValidationActivated, setIsValidationActivated] = useState(
-    !deferValidationUntilIdle
-  );
+  const {
+    cart,
+    merchantSlug,
+    merchantSlugRef,
+    isHydrated,
+    updateCart,
+    clearCart,
+    setMerchantSlug,
+  } = useLocalCartStore({
+    initialMerchantSlug,
+    initialUserId,
+    deferValidationUntilIdle,
+    validationActivationTimeoutMs,
+  });
 
   // Smart Cart Pro state
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -85,229 +90,7 @@ export const CartProvider = ({
   const [showUpsell, setShowUpsell] = useState(false);
   const upsellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 2026 Critical Fix: Track validation state to prevent infinite loops
-  const lastValidatedCartHashRef = useRef<string>('');
-
   const merchantContext = useMerchantSafe();
-
-  // Re-sync the slug/user/cart when the identifying props change after the
-  // initial hydration. Adjusting during render (a prev-prop comparison) avoids
-  // the stale frame a prop-sync effect introduces, and only runs on an actual
-  // prop change. The mount-time hydration (localStorage is unavailable during
-  // SSR) still happens in the effect below until `isHydrated` flips.
-  // See react.dev "Adjusting some state when a prop changes".
-  const [prevInitialMerchantSlug, setPrevInitialMerchantSlug] =
-    useState(initialMerchantSlug);
-  const [prevInitialUserId, setPrevInitialUserId] = useState(initialUserId);
-  if (
-    isHydrated &&
-    (initialMerchantSlug !== prevInitialMerchantSlug ||
-      initialUserId !== prevInitialUserId)
-  ) {
-    setPrevInitialMerchantSlug(initialMerchantSlug);
-    setPrevInitialUserId(initialUserId);
-    const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
-    setMerchantSlugState(slugToUse);
-    setUserId(initialUserId);
-    setCart(getCartFromStorage(slugToUse, initialUserId));
-  }
-
-  // Hydrate cart + identifiers from localStorage after mount (storage is
-  // unavailable during SSR); prop-driven changes are handled by the render-time
-  // comparison above. The cart is locally mutable AND localStorage-persisted,
-  // so cleanly eliminating this effect is a useSyncExternalStore migration
-  // (storage as source of truth + mutation-dispatched events) — tracked as a
-  // dedicated follow-up rather than risked in a bulk cleanup. (react-doctor's
-  // set-state-in-effect is a React Compiler diagnostic and cannot be inline-
-  // suppressed; the migration is the real resolution.)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only hydration; prop changes handled during render
-  useEffect(() => {
-    const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
-    setCart(getCartFromStorage(slugToUse, initialUserId));
-    setMerchantSlugState(slugToUse);
-    setUserId(initialUserId);
-    setIsHydrated(true);
-  }, []);
-
-  // If validation should run eagerly (no deferral), activate during render via
-  // a prev-prop comparison rather than synchronously inside the effect. The
-  // initial state already reflects `!deferValidationUntilIdle`, so this only
-  // fires if the prop flips to eager at runtime.
-  const [prevDeferValidation, setPrevDeferValidation] = useState(
-    deferValidationUntilIdle
-  );
-  if (deferValidationUntilIdle !== prevDeferValidation) {
-    setPrevDeferValidation(deferValidationUntilIdle);
-    if (!deferValidationUntilIdle && !isValidationActivated) {
-      setIsValidationActivated(true);
-    }
-  }
-
-  useEffect(() => {
-    if (isValidationActivated || !deferValidationUntilIdle) {
-      return;
-    }
-
-    let cancelled = false;
-    let idleCallbackId: number | undefined;
-    let loadListenerAttached = false;
-    const activateValidation = () => {
-      if (!cancelled) {
-        setIsValidationActivated(true);
-      }
-    };
-
-    const scheduleIdleActivation = () => {
-      if (cancelled || idleCallbackId !== undefined) {
-        return;
-      }
-
-      if (typeof window.requestIdleCallback === 'function') {
-        idleCallbackId = window.requestIdleCallback(activateValidation, {
-          timeout: validationActivationTimeoutMs || 1000,
-        });
-        return;
-      }
-
-      idleCallbackId = window.setTimeout(activateValidation, 0);
-    };
-
-    const handleWindowLoad = () => {
-      window.removeEventListener('load', handleWindowLoad);
-      loadListenerAttached = false;
-      scheduleIdleActivation();
-    };
-
-    const timeoutId =
-      validationActivationTimeoutMs > 0
-        ? window.setTimeout(activateValidation, validationActivationTimeoutMs)
-        : undefined;
-
-    if (document.readyState === 'complete') {
-      scheduleIdleActivation();
-    } else {
-      loadListenerAttached = true;
-      window.addEventListener('load', handleWindowLoad, { once: true });
-    }
-
-    window.addEventListener('pointerdown', activateValidation, {
-      once: true,
-      passive: true,
-    });
-    window.addEventListener('keydown', activateValidation, { once: true });
-    window.addEventListener('scroll', activateValidation, {
-      once: true,
-      passive: true,
-    });
-
-    return () => {
-      cancelled = true;
-
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId);
-      }
-
-      if (idleCallbackId !== undefined) {
-        if (typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(idleCallbackId);
-        } else {
-          window.clearTimeout(idleCallbackId);
-        }
-      }
-
-      if (loadListenerAttached) {
-        window.removeEventListener('load', handleWindowLoad);
-      }
-
-      window.removeEventListener('pointerdown', activateValidation);
-      window.removeEventListener('keydown', activateValidation);
-      window.removeEventListener('scroll', activateValidation);
-    };
-  }, [
-    deferValidationUntilIdle,
-    isValidationActivated,
-    validationActivationTimeoutMs,
-  ]);
-
-  // Background validation: Remove ghost products and update stale prices
-  useEffect(() => {
-    if (!isHydrated || !isValidationActivated || cart.length === 0) return;
-
-    // 2026 Critical Fix: Create a stable hash of cart item IDs+prices+quantities to detect meaningful changes
-    // This prevents infinite loops when validation updates prices
-    const cartHash = createCartHash(cart);
-
-    // Skip if already validating or cart hasn't meaningfully changed
-    if (cartHash === lastValidatedCartHashRef.current) {
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const validateCart = async () => {
-      // 2026 Critical Fix: Set validation lock
-      lastValidatedCartHashRef.current = cartHash;
-
-      try {
-        const validation = await validateStorefrontCart(
-          cart,
-          controller.signal
-        );
-        if (!validation) return;
-
-        // 2026 Critical Fix: Only update if there are actual changes
-        const hasInvalidProducts =
-          (validation.invalidProductIds?.length ?? 0) > 0;
-        const hasPriceChanges = (validation.priceChanges?.length ?? 0) > 0;
-
-        if (hasInvalidProducts || hasPriceChanges) {
-          // Check if aborted before applying state
-          if (controller.signal.aborted) return;
-
-          setCart((prev) => {
-            const updated = applyValidationResults(prev, validation);
-
-            if (updated.length !== prev.length) {
-              logger.info({
-                message: 'Removed ghost products from cart',
-                count: prev.length - updated.length,
-                removedIds: validation.invalidProductIds ?? [],
-              });
-            }
-
-            // 2026 Critical Fix: Update the hash ref AFTER cart changes
-            // to prevent re-validation of the same corrected cart
-            lastValidatedCartHashRef.current = createCartHash(updated);
-
-            return updated;
-          });
-        }
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          // Expected on cleanup/cancel
-        } else {
-          logger.error({
-            message: 'Cart validation error',
-            error: error as Error,
-          });
-        }
-      }
-    };
-
-    // Run validation after a short delay to not block initial render
-    const timer = setTimeout(validateCart, 500);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isHydrated, isValidationActivated, cart]);
-
-  // Persist to localStorage
-  useEffect(() => {
-    if (isHydrated) {
-      saveCartToStorage(cart, merchantSlug, userId);
-    }
-  }, [cart, isHydrated, merchantSlug, userId]);
 
   // Cleanup upsell timer on unmount
   useEffect(() => {
@@ -344,7 +127,8 @@ export const CartProvider = ({
       defaultVariantSelection && !options?.variantId
         ? projectDefaultVariantProduct(product, defaultVariantSelection)
         : product;
-
+    const santaOffer = normalizedOptions?.santaOffer;
+    const contextMerchant = merchantContext?.merchant;
     // Stock validation: Prevent adding out-of-stock items
     if (productForCart.manage_stock && (productForCart.stock ?? 0) <= 0) {
       logger.warn({
@@ -369,7 +153,6 @@ export const CartProvider = ({
     // The add-time assurance default resolves against the live merchant
     // shipping-insurance setting via the shared resolver, mirroring
     // StorefrontCartProvider.
-    const contextMerchant = merchantContext?.merchant;
     const shippingInsuranceEnabled = resolveAssuranceMerchantSetting({
       contextSlug: contextMerchant?.slug,
       contextSetting:
@@ -377,7 +160,18 @@ export const CartProvider = ({
       cartSlug: merchantSlug,
     });
 
-    setCart((prev) => {
+    const applied = updateCart((prev) => {
+      if (
+        santaOffer &&
+        !canAddSantaOffer(
+          santaOffer,
+          productForCart,
+          quantity,
+          prev.some((line) => line.id === productForCart.id),
+          resolveSantaMerchantCurrency(contextMerchant, merchantSlugRef.current)
+        )
+      )
+        return prev;
       const cartItemId = generateCartItemId(
         productForCart.id,
         normalizedOptions
@@ -430,7 +224,15 @@ export const CartProvider = ({
             | 'refurbished'
             | undefined,
           offerId: normalizedOptions?.offerId,
-          negotiationStatus: 'none',
+          ...(santaOffer
+            ? { isSantaOffer: true, santaOfferId: santaOffer.santaOfferId }
+            : {}),
+          ...(santaOffer && santaOffer.grantedPrice < productForCart.price
+            ? {
+                negotiatedPrice: santaOffer.grantedPrice,
+                negotiationStatus: 'accepted' as const,
+              }
+            : { negotiationStatus: 'none' as const }),
           hasAssurance: resolveCartLineAssurance(normalizedOptions, undefined, {
             smartCartProEnabled: enableSmartCartPro,
             merchantSlug,
@@ -440,6 +242,7 @@ export const CartProvider = ({
         },
       ];
     });
+    if (!applied) return 'rejected';
 
     // Smart Cart Pro: Trigger upsell
     if (enableSmartCartPro) {
@@ -448,8 +251,6 @@ export const CartProvider = ({
         setShowUpsell(true);
       }, 500);
     }
-    // The legacy path has no stock-cap rejections: the guards above are
-    // the only exits that leave the cart unchanged.
     return 'applied';
   };
 
@@ -457,27 +258,10 @@ export const CartProvider = ({
     cartItemIdOrProductId: string,
     variantId?: string
   ) => {
-    setCart((prev) =>
-      prev.filter((item) => {
-        // 1. If variantId provided (Platform style), strictly match ID + Variant
-        if (variantId) {
-          return !(
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-
-        // 2. If no variantId provided...
-
-        // Match by cartItemId (V2 style)
-        if (item.cartItemId && item.cartItemId === cartItemIdOrProductId)
-          return false;
-
-        // Match by Product ID (Simple Product - Platform/Legacy style)
-        // Only remove if item definitely has no variant
-        if (item.id === cartItemIdOrProductId && !item.variantId) return false;
-
-        return true;
-      })
+    updateCart((prev) =>
+      prev.filter(
+        (item) => !matchesLocalCartLine(item, cartItemIdOrProductId, variantId)
+      )
     );
   };
 
@@ -486,20 +270,12 @@ export const CartProvider = ({
     quantity: number,
     variantId?: string
   ) => {
-    setCart((prev) => {
-      // Find item logic matches removeFromCart logic
-      const targetIndex = prev.findIndex((item) => {
-        if (variantId) {
-          return (
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-        return (
-          item.cartItemId === cartItemIdOrProductId ||
-          (item.id === cartItemIdOrProductId && !item.variantId)
-        );
-      });
-
+    updateCart((prev) => {
+      const targetIndex = findQuantityEditTargetIndex(
+        prev,
+        cartItemIdOrProductId,
+        variantId
+      );
       if (targetIndex === -1) return prev;
 
       const item = prev[targetIndex];
@@ -519,29 +295,18 @@ export const CartProvider = ({
         finalQuantity = moq;
       }
 
+      if (item.isSantaOffer && finalQuantity !== 1) return prev;
       const newCart = [...prev];
       newCart[targetIndex] = { ...item, quantity: finalQuantity };
       return newCart;
     });
   };
 
-  const clearCart = () => {
-    setCart([]);
-    setMerchantSlugState(null);
-    saveMerchantSlugToStorage(null);
-    logger.info({ message: 'Cart cleared' });
-  };
-
-  const setMerchantSlug = (slug: string) => {
-    setMerchantSlugState(slug);
-    saveMerchantSlugToStorage(slug);
-  };
-
   // ========== SMART CART PRO: PRICE NEGOTIATION ==========
 
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
     if (!enableSmartCartPro) return;
-    setCart((prev) =>
+    updateCart((prev) =>
       prev.map((item) =>
         item.cartItemId === cartItemId
           ? {
@@ -557,31 +322,30 @@ export const CartProvider = ({
   const applyCartWideNegotiation = (newTotal: number) => {
     if (!enableSmartCartPro) return;
 
-    const currentTotal = cart.reduce((sum, item) => {
-      const price = item.negotiatedPrice ?? item.price;
-      return sum + price * item.quantity;
-    }, 0);
+    updateCart((prev) => {
+      const currentTotal = prev.reduce((sum, item) => {
+        const price = item.negotiatedPrice ?? item.price;
+        return sum + price * item.quantity;
+      }, 0);
+      if (currentTotal <= 0) return prev;
+      const ratio = newTotal / currentTotal;
 
-    if (currentTotal <= 0) return;
-    const ratio = newTotal / currentTotal;
-
-    setCart((prev) =>
-      prev.map((item) => {
+      return prev.map((item) => {
         const currentPrice = item.negotiatedPrice ?? item.price;
         return {
           ...item,
           negotiatedPrice: currentPrice * ratio,
           negotiationStatus: 'accepted',
         };
-      })
-    );
+      });
+    });
   };
 
   // ========== SMART CART PRO: DEVICE ASSURANCE ==========
 
   const toggleAssurance = (cartItemId: string) => {
     if (!enableSmartCartPro) return;
-    setCart((prev) =>
+    updateCart((prev) =>
       prev.map((item) =>
         item.cartItemId === cartItemId
           ? { ...item, hasAssurance: !item.hasAssurance }

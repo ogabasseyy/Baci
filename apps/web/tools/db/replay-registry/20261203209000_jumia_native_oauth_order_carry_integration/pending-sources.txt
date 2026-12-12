@@ -1,0 +1,1 @@
+4ee5d5f63de76b74ec204a5decc3cdf3c5aa718523d46aa46363698b6b10dd91 20261203209000_jumia_native_oauth_order_carry_integration.sql

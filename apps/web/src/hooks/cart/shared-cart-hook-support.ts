@@ -14,6 +14,7 @@ import type {
   SharedCartImportStatus,
   SharedCartSyncStatus,
 } from './cart-types';
+import { canSendQueuedSantaAdd } from './santa-offer-add';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
 
 import {
@@ -46,6 +47,8 @@ export interface UseSharedCartResult {
    */
   ownCart?: SharedCartDisplayItem[];
   cartId: string | null;
+  /** From this tab's snapshot or the bound merchant while provisioning. */
+  cartCurrency?: string | null;
   version: number | null;
   isTerminal: boolean;
   cartCount: number;
@@ -215,21 +218,15 @@ export function buildCommand(
     return { type: 'replace', lines: intent.lines };
   if (intent.kind === 'clear') return { type: 'clear' };
   if (intent.kind === 'add') {
+    if (!canSendQueuedSantaAdd(intent, state.confirmed)) return null;
     if (intent.input) {
       return {
-        ...(intent.input.negotiatedUnitPriceMinor != null
-          ? {
-              negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
-            }
-          : {}),
-        ...(intent.input.negotiationStatus
-          ? { negotiationStatus: intent.input.negotiationStatus }
-          : {}),
-        ...(intent.input.voucherToken
-          ? { voucherToken: intent.input.voucherToken }
-          : {}),
-        ...(intent.input.voucherAwardId
-          ? { voucherAwardId: intent.input.voucherAwardId }
+        negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
+        negotiationStatus: intent.input.negotiationStatus,
+        voucherToken: intent.input.voucherToken,
+        voucherAwardId: intent.input.voucherAwardId,
+        ...(intent.input.isSantaOffer
+          ? { isSantaOffer: true, santaOfferId: intent.input.santaOfferId }
           : {}),
         item: intent.input.item,
         quantity: intent.quantity,
@@ -267,6 +264,12 @@ export function buildCommand(
         ? {
             voucherAwardId: (intent.attachments?.voucherAwardId ??
               intent.options?.quizAwardId) as string,
+          }
+        : {}),
+      ...(intent.attachments?.isSantaOffer || intent.options?.santaOffer
+        ? {
+            isSantaOffer: true,
+            santaOfferId: intent.options?.santaOffer?.santaOfferId,
           }
         : {}),
       item,

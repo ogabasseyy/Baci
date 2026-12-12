@@ -75,6 +75,7 @@ export function findMergingCartLineIndex(
       );
 
   return cart.findIndex((item) => {
+    if (item.isSantaOffer) return false;
     if (item.cartItemId === cartItemId) return true;
     const sharedCandidate: Partial<SharedCartDisplayItem> = item;
     const isSharedCartLine =

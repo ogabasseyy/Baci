@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  select: vi.fn(),
   catalog: vi.fn(),
   row: vi.fn(),
   stock: vi.fn(),
@@ -18,7 +19,10 @@ vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
     from: () => {
       const chain: Record<string, unknown> = {};
-      chain.select = () => chain;
+      chain.select = (columns: string) => {
+        mocks.select(columns);
+        return chain;
+      };
       chain.eq = (...args: unknown[]) => {
         mocks.eq(...args);
         return chain;
@@ -74,8 +78,28 @@ beforeEach(() => {
 });
 
 describe('verifySantaAnswer', () => {
+  it.each([
+    0, -1,
+  ])('refuses offers without starting lookups with a %dms budget', async (timeoutMs) => {
+    const result = await verifySantaAnswer({
+      ...input(grant(90000)),
+      timeoutMs,
+    });
+
+    expect(result).toEqual({
+      reply: SANTA_NO_DEAL_REPLY,
+      offers: [],
+      dropped: true,
+    });
+    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect(mocks.stock).not.toHaveBeenCalled();
+  });
+
   it('grants a price at the floor, strips the directive and returns the offer', async () => {
     const result = await verifySantaAnswer(input(grant(90000)));
+    expect(mocks.select).toHaveBeenCalledWith(
+      expect.not.stringContaining('minimum_order_quantity')
+    );
     expect(result).toEqual({
       reply: 'Ho ho ho, deal!',
       offers: [
@@ -109,6 +133,27 @@ describe('verifySantaAnswer', () => {
       offers: [],
       dropped: true,
     });
+  });
+
+  it('does not grant a single-unit wish for a product with a higher minimum order quantity', async () => {
+    mocks.row.mockResolvedValueOnce({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-x',
+        price: 100000,
+        has_variants: false,
+        minimum_order_quantity: 2,
+      },
+      error: null,
+    });
+
+    expect(await verifySantaAnswer(input(grant(90000)))).toEqual({
+      reply: SANTA_NO_DEAL_REPLY,
+      offers: [],
+      dropped: true,
+    });
+    expect(mocks.stock).not.toHaveBeenCalled();
   });
 
   it('finds a renamed product by the id an offer recorded', async () => {

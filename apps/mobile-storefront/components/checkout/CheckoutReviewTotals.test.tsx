@@ -30,7 +30,7 @@ describe('CheckoutReviewTotals', () => {
       '₦3,500'
     );
     expect(screen.getByText('VAT (7.5%)')).toBeOnTheScreen();
-    expect(screen.getByTestId('review-total')).toHaveTextContent('₦3,763');
+    expect(screen.getByTestId('review-total')).toHaveTextContent('₦3,762.50');
   });
 
   it('shows device assurance only when there is a fee', () => {

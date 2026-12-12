@@ -17,7 +17,10 @@ import {
 import { dedupeMergeConflictItems } from '@/lib/cart/merge-conflict-items';
 import { NativeCartError } from '@/lib/cart/native-cart-error';
 import { clearMatchingCartPairingLink } from '@/lib/cart/pairing-link';
-import { pendingCartRequest } from '@/lib/cart/pending-request';
+import {
+  type PendingCartReceiptStore,
+  pendingCartRequest,
+} from '@/lib/cart/pending-request';
 import { bindPersistedItemsOverride } from '@/lib/cart/persisted-items-override';
 import { publishNativeCart } from '@/lib/cart/publish-native-cart';
 import { retireSharedCartDevice } from '@/lib/cart/retire-shared-cart-device';
@@ -57,25 +60,12 @@ interface Deps {
     NativeCartClient,
     'context' | 'bootstrap' | 'read' | 'create' | 'command' | 'recoverCreation'
   > &
-    Partial<
-      Pick<
-        NativeCartClient,
-        | 'redeem'
-        | 'recoverHandoff'
-        | 'previewHandoff'
-        | 'retireDevice'
-        | 'recoverAccountLink'
-        | 'linkAccount'
-        | 'savedAccountCart'
-        | 'prepareCheckout'
-        | 'restartSession'
-      >
-    >;
+    Partial<NativeCartClient>;
   loadProduct(
     merchantId: string,
     productId: string
   ): Promise<CartProductShell | null>;
-  receipts: typeof pendingCartRequest;
+  receipts: PendingCartReceiptStore;
 }
 const defaults: Deps = {
   client: (config, isCurrent) =>

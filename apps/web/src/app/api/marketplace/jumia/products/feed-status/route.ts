@@ -14,6 +14,7 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest) {
       merchantId,
       parsedQuery.data.integrationId
     );
+    bindRetainedJumiaWebClient(jumia, 'product-feed-status', request.signal);
   } catch (error) {
     if (error instanceof JumiaApiError) return jumiaErrorResponse(error);
     logger.error({

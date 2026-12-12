@@ -1,0 +1,65 @@
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
+import { conflictsWithSelection } from './conflicts-with-selection';
+import { executePhoneShopping } from './execute-phone-shopping';
+import { readShoppingAmounts } from './read-shopping-amounts';
+
+// The planner selects an index. It cannot write preferences, supply an ID
+// or quote a saved price. Conflicts require clarification before a read.
+export async function recheckShoppingSelection(
+  input: Parameters<typeof executePhoneShopping>[0] & {
+    prior?: ShoppingState;
+    plan: ShoppingPlan;
+  }
+) {
+  if (input.signal.aborted || Date.now() >= input.deadlineMs) return null;
+  const { plan, prior, tenant } = input;
+  const index =
+    plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
+  const target = index === undefined ? undefined : prior?.targets[index];
+  const clarify = {
+    reply: {
+      events: [],
+      text: 'Which phone and options should I check for you?',
+    },
+    state: prior,
+  };
+  if (
+    !target ||
+    !prior ||
+    plan.targets.length ||
+    plan.budget ||
+    plan.unverifiedRequirements
+  )
+    return clarify;
+  const latest = input.messages.at(-1)?.content ?? '';
+  if (readShoppingAmounts(latest, tenant.currencyCode).size) {
+    return {
+      reply: {
+        events: [],
+        text: 'Is that amount your maximum budget, or a price you’d like me to check?',
+      },
+      state: prior,
+    };
+  }
+  if (conflictsWithSelection(latest, tenant.currencyCode, target))
+    return clarify;
+  const intent = compileShoppingIntent(
+    {
+      intent: 'lookup',
+      targets: [{ ...target, reference: index }],
+      priority: plan.priority === 'stock' ? 'stock' : 'price',
+      budget: prior.budget,
+    },
+    tenant.currencyCode,
+    prior
+  );
+  if (!intent) return clarify;
+  const checked = await executePhoneShopping(input, intent);
+  if (!checked || prior.targets.length !== 2 || index === undefined)
+    return checked;
+  // A read changes focus, not the order or option constraints of the comparison.
+  // The response only describes the requested item. Never cache its quoted facts.
+  return { reply: checked.reply, state: { ...prior, focusedIndex: index } };
+}

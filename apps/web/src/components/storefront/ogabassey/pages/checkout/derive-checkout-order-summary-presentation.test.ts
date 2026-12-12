@@ -161,4 +161,19 @@ describe('deriveCheckoutOrderSummaryPresentation', () => {
     expect(model.discount).toMatchObject({ visible: true, cartTotal: 2_000 });
     expect(model.mobile.cartTotal).toBe(2_000);
   });
+
+  it('hides the discount input when hasNegotiatedItems is true even with active cart items', () => {
+    const cartDisplay = {
+      ...display,
+      hasCheckoutCartItems: true,
+      effectiveCheckoutCartTotal: 2_000,
+      summarySubtotal: 2_000,
+    } as ReturnType<typeof deriveCheckoutDisplayModel>;
+    const model = buildPresentation({
+      display: cartDisplay,
+      hasNegotiatedItems: true,
+    });
+
+    expect(model.discount.visible).toBe(false);
+  });
 });

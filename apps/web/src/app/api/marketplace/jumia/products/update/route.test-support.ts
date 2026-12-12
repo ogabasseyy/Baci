@@ -7,10 +7,12 @@ const mockMappingsOrder = vi.fn();
 const mockMappingUpdate = vi.fn();
 const mockMappingUpdateIn = vi.fn();
 const mockRpc = vi.fn();
+const mockStatusRpc = vi.fn();
 const mockForIntegration = vi.fn();
 const mockRequireMerchantFeatureAccess = vi.fn();
 const mockPushStatusUpdates = vi.fn();
 const mockPushPriceUpdates = vi.fn();
+const mockBind = vi.fn();
 
 const mockSupabase = {
   auth: { getUser: mockGetUser },
@@ -68,7 +70,10 @@ const mockSupabase = {
 
     return {};
   }),
-  rpc: (...args: unknown[]) => mockRpc(...args),
+  rpc: (name: string, payload: unknown) =>
+    name === 'apply_jumia_product_status_updates'
+      ? mockStatusRpc(name, payload)
+      : mockRpc(name, payload),
 };
 
 vi.mock('next/headers', () => ({ cookies: vi.fn().mockResolvedValue({}) }));
@@ -87,6 +92,9 @@ vi.mock('@/lib/jumia/feeds', () => ({
   updatePrice: vi.fn(),
   updateStatus: vi.fn(),
 }));
+vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
+  bindRetainedJumiaWebClient: (...args: unknown[]) => mockBind(...args),
+}));
 vi.mock('./jumia-product-update-feeds', async () => {
   const actual = await vi.importActual<
     typeof import('./jumia-product-update-feeds')
@@ -100,7 +108,8 @@ vi.mock('./jumia-product-update-feeds', async () => {
 vi.mock('@/lib/jumia/jumia-marketplace-currency', () => ({
   loadJumiaMarketplaceCurrency: vi.fn(),
 }));
-vi.mock('@/lib/jumia/helpers', () => ({
+vi.mock(import('@/lib/jumia/helpers'), async (importOriginal) => ({
+  ...(await importOriginal()),
   JumiaApiError: class extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -142,6 +151,7 @@ const { POST } = await import('./route');
 const { loadJumiaMarketplaceCurrency } = await import(
   '@/lib/jumia/jumia-marketplace-currency'
 );
+const { updatePrice, updateStatus } = await import('@/lib/jumia/feeds');
 
 function reset() {
   vi.clearAllMocks();
@@ -182,8 +192,15 @@ function reset() {
     error: null,
   });
   mockMappingUpdate.mockResolvedValue({ error: null });
+  mockBind.mockReset().mockReturnValue(false);
   mockPushStatusUpdates.mockResolvedValue(undefined);
   mockPushPriceUpdates.mockResolvedValue(undefined);
+  vi.mocked(updatePrice).mockReset();
+  vi.mocked(updateStatus).mockReset();
+  mockStatusRpc.mockReset().mockResolvedValue({
+    data: '00000000-0000-4000-8000-000000000123',
+    error: null,
+  });
   mockRpc.mockResolvedValue({ error: null });
 }
 
@@ -201,10 +218,14 @@ export const updateRouteTestHarness = {
     mappingUpdate: mockMappingUpdate,
     mappingUpdateIn: mockMappingUpdateIn,
     rpc: mockRpc,
+    statusRpc: mockStatusRpc,
     forIntegration: mockForIntegration,
     requireMerchantFeatureAccess: mockRequireMerchantFeatureAccess,
     pushStatusUpdates: mockPushStatusUpdates,
     pushPriceUpdates: mockPushPriceUpdates,
+    bind: mockBind,
+    updatePrice: vi.mocked(updatePrice),
+    updateStatus: vi.mocked(updateStatus),
   },
   supabase: mockSupabase,
   makeRequest,

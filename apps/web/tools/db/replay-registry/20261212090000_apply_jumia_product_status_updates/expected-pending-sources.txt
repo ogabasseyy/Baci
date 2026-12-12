@@ -1,0 +1,1 @@
+7b6fa924ca78645c954cffae0387c33eade61c14c56cec27b61c3ebccdbb89e5 20261212090000_apply_jumia_product_status_updates.sql

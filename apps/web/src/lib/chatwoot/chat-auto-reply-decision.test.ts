@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  asksForHuman,
   decideChatAutoReply,
   isMerchantReply,
 } from './chat-auto-reply-decision';
@@ -35,34 +34,22 @@ describe('decideChatAutoReply', () => {
     expect(decideChatAutoReply(event('pending', null)).action).toBe('skip');
   });
 
-  it('hands over when the customer asks for a person', () => {
+  it.each([
+    'I want to speak to a human',
+    'I do not want to speak to an agent',
+    'What are customer service hours?',
+    'Can a staff member pick this up?',
+  ])('leaves message meaning to the shared decision: %s', (content) => {
+    expect(decideChatAutoReply(event('pending', content))).toEqual({
+      action: 'reply',
+    });
+  });
+  it('still routes unreadable attachments to staff', () => {
     expect(
-      decideChatAutoReply(event('pending', 'I want to speak to a human'))
-    ).toEqual({ action: 'handover', reason: 'customer_requested_human' });
+      decideChatAutoReply({ ...event('pending'), attachments: [{}] })
+    ).toMatchObject({ action: 'handover', reason: 'customer_sent_attachment' });
   });
 });
-
-describe('asksForHuman', () => {
-  it.each([
-    'Can I talk to a real person?',
-    'connect me to someone please',
-    'live agent',
-    'human please',
-    'I need customer service',
-    "you're a bot, I'm not talking to a bot",
-  ])('detects "%s"', (text) => {
-    expect(asksForHuman(text)).toBe(true);
-  });
-
-  it.each([
-    'Do you have the iPhone 15 in blue?',
-    'What is your human hair wig price?',
-    'Is the agent phone case available?',
-  ])('leaves "%s" to the assistant', (text) => {
-    expect(asksForHuman(text)).toBe(false);
-  });
-});
-
 describe('isMerchantReply', () => {
   const base = { message_type: 'outgoing', private: false } as const;
 

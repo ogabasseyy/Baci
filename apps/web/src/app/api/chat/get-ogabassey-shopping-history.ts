@@ -12,5 +12,17 @@ export function getOgabasseyShoppingHistory<T extends OgabasseyChatTurn>(
     .findLastIndex(
       (turn) => classifyOgabasseyChatTurn(turn).isolatesShoppingHistory
     );
-  return conversation.slice(boundary + 1);
+  // A checkout response can be a bare name with no detectable PII markers.
+  // Remove that response along with the prompt when resuming shopping.
+  const prompt = conversation[boundary];
+  let start = boundary + 1;
+  if (prompt && classifyOgabasseyChatTurn(prompt).collectsContact) {
+    // Omit every earlier correction, preserving the current question.
+    while (
+      start < conversation.length - 1 &&
+      conversation[start]?.role === 'user'
+    )
+      start++;
+  }
+  return conversation.slice(start);
 }

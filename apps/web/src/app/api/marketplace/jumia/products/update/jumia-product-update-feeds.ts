@@ -1,12 +1,16 @@
 import type { JumiaClient } from '@/lib/jumia/client';
 import { updatePrice, updateStatus } from '@/lib/jumia/feeds';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import type { IntegrationScopedMapping } from '@/lib/jumia/product-mapping-scope';
 import { logger } from '@/lib/logger';
 import {
   resolveSalePrice,
   type SalePriceResult,
 } from './jumia-product-update-sale-price';
-import { getJumiaOAuthScopeError } from './verify-jumia-update-oauth-scope';
+import {
+  getJumiaOAuthScopeError,
+  type RetainedJumiaUpdateOAuthScope,
+} from './verify-jumia-update-oauth-scope';
 
 export function getJumiaProductUpdateReadinessErrors(
   mappings: Array<{ jumia_product_id: string | null }>,
@@ -117,12 +121,22 @@ function getBusinessClientStatusPayload(
     : {};
 }
 
+function updateFeedError(feed: 'Status' | 'Price', error: unknown): string {
+  if (error instanceof JumiaRetainedTransportError) {
+    return error.phase === 'not-sent'
+      ? `${feed} update was not sent to Jumia. Try again later.`
+      : `${feed} update outcome is unknown. Check Jumia Vendor Center before retrying.`;
+  }
+  return `${feed} update failed: ${error instanceof Error ? error.message : 'Unknown error'}`;
+}
+
 export async function pushStatusUpdates(
   client: JumiaClient,
   mappings: IntegrationScopedMapping[],
   isActive: boolean,
   feedIds: string[],
-  feedErrors: string[]
+  feedErrors: string[],
+  retainedScope?: RetainedJumiaUpdateOAuthScope
 ): Promise<void> {
   const readyMappings = mappings.filter((mapping) => mapping.jumia_product_id);
   if (readyMappings.length !== mappings.length) {
@@ -134,7 +148,11 @@ export async function pushStatusUpdates(
     return;
   }
 
-  const scopeError = await getJumiaOAuthScopeError(client, 'Status');
+  const scopeError = await getJumiaOAuthScopeError(
+    client,
+    'Status',
+    retainedScope
+  );
   if (scopeError) {
     feedErrors.push(scopeError);
     return;
@@ -156,9 +174,7 @@ export async function pushStatusUpdates(
     feedIds.push(statusFeedId);
   } catch (err) {
     logger.error({ message: 'Jumia status feed failed', error: err });
-    feedErrors.push(
-      `Status update failed: ${err instanceof Error ? err.message : 'Unknown error'}`
-    );
+    feedErrors.push(updateFeedError('Status', err));
   }
 }
 
@@ -174,7 +190,8 @@ export async function pushPriceUpdates(
   },
   currency: string,
   feedIds: string[],
-  feedErrors: string[]
+  feedErrors: string[],
+  retainedScope?: RetainedJumiaUpdateOAuthScope
 ): Promise<{ submittedSkus: string[] }> {
   const readyMappings = mappings.filter((mapping) => mapping.jumia_product_id);
   if (readyMappings.length !== mappings.length) {
@@ -186,7 +203,11 @@ export async function pushPriceUpdates(
     return { submittedSkus: [] };
   }
 
-  const scopeError = await getJumiaOAuthScopeError(client, 'Price');
+  const scopeError = await getJumiaOAuthScopeError(
+    client,
+    'Price',
+    retainedScope
+  );
   if (scopeError) {
     feedErrors.push(scopeError);
     return { submittedSkus: [] };
@@ -241,9 +262,7 @@ export async function pushPriceUpdates(
     return { submittedSkus: priceItems.map((item) => item.sellerSku) };
   } catch (err) {
     logger.error({ message: 'Jumia price feed failed', error: err });
-    feedErrors.push(
-      `Price update failed: ${err instanceof Error ? err.message : 'Unknown error'}`
-    );
+    feedErrors.push(updateFeedError('Price', err));
     return { submittedSkus: [] };
   }
 }

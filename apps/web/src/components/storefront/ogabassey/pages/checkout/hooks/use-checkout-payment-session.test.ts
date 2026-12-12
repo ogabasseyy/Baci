@@ -8,6 +8,7 @@ function options(overrides: Record<string, unknown> = {}) {
     baseTotal: 11_500,
     clearPendingCheckoutOrder: vi.fn(),
     currencyCode: 'NGN',
+    discountCodeAllowed: true as boolean,
     discountSubtotal: 10_000,
     hasAuthenticatedUser: false,
     hasCheckoutCartItems: false,
@@ -390,6 +391,38 @@ describe('useCheckoutPaymentSession', () => {
     expect(result.current.total).toBe(11_500);
     expect(result.current.checkoutValues.discountCode).toBeNull();
     expect(result.current.wallet.amountUsed).toBe(0);
+  });
+
+  it('suppresses a previously applied discount when discountCodeAllowed is false', () => {
+    const input = options();
+    const { result, rerender } = renderHook(
+      ({ currentOptions }: { currentOptions: ReturnType<typeof options> }) =>
+        useCheckoutPaymentSession(currentOptions as never),
+      { initialProps: { currentOptions: input } }
+    );
+    act(() => {
+      result.current.discount.setApplied({
+        valid: true,
+        code: 'SAVE10',
+        discount_type: 'fixed',
+        discount_value: 800,
+      });
+    });
+    expect(result.current.checkoutValues.discountAmount).toBe(800);
+    expect(result.current.checkoutValues.discountCode).toBe('SAVE10');
+
+    rerender({
+      currentOptions: {
+        ...input,
+        discountCodeAllowed: false,
+      },
+    });
+
+    expect(result.current.checkoutValues.discountAmount).toBe(0);
+    expect(result.current.checkoutValues.discountCode).toBeNull();
+    expect(result.current.discount.amount).toBe(0);
+    expect(result.current.discount.code).toBeNull();
+    expect(result.current.discount.applied).toBeNull();
   });
 
   it('disables wallet redemption for empty-cart resumedOrder even when resumeOrderId is cleared', () => {

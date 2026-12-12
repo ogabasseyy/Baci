@@ -34,9 +34,16 @@ export function nativeCartInput(line: Omit<CartItem, 'id'>): CartInputLine {
     ...(line.hasAssurance !== undefined
       ? { hasAssurance: line.hasAssurance }
       : {}),
-    quantity: line.voucher_token && line.voucher_award_id ? 1 : line.quantity,
+    quantity:
+      (line.voucher_token && line.voucher_award_id) || line.isSantaOffer
+        ? 1
+        : line.quantity,
     ...(line.voucher_token ? { voucherToken: line.voucher_token } : {}),
     ...(line.voucher_award_id ? { voucherAwardId: line.voucher_award_id } : {}),
+    ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
+    ...(line.isSantaOffer && line.santaOfferId
+      ? { santaOfferId: line.santaOfferId }
+      : {}),
     ...(line.negotiatedPrice !== undefined
       ? { negotiatedUnitPriceMinor: Math.round(line.negotiatedPrice * 100) }
       : {}),
@@ -50,6 +57,7 @@ export interface CartProductShell {
   slug: string;
   name: string;
   image?: string;
+  color_images?: Record<string, string[]>;
   brand?: string;
 }
 export async function hydrateNativeCart(
@@ -58,7 +66,8 @@ export async function hydrateNativeCart(
   load: (
     merchantId: string,
     productId: string
-  ) => Promise<CartProductShell | null>
+  ) => Promise<CartProductShell | null>,
+  pinnedSantaLineIds?: ReadonlySet<string>
 ): Promise<{ items: CartItem[]; metadataReady: boolean }> {
   let metadataReady = true;
   const products = new Map<string, Promise<CartProductShell | null>>();
@@ -70,7 +79,8 @@ export async function hydrateNativeCart(
             cartLineIdentity(nativeCartInput(item).item) ===
               cartLineIdentity(line.item) &&
             item.voucher_award_id === line.voucherAwardId &&
-            item.voucher_token === line.voucherToken
+            item.voucher_token === line.voucherToken &&
+            Boolean(item.isSantaOffer) === Boolean(line.isSantaOffer)
           );
         } catch {
           return false;
@@ -87,20 +97,36 @@ export async function hydrateNativeCart(
           ? loaded
           : null;
       if (!product) metadataReady = false;
+      const isSantaLine = Boolean(
+        line.isSantaOffer ||
+          pinnedSantaLineIds?.has(line.id) ||
+          (previous?.id === line.id && previous.isSantaOffer)
+      );
+      const finish = line.item.options?.color?.trim().toLowerCase();
+      const finishImage = finish
+        ? Object.entries(product?.color_images ?? {})
+            .find(([name]) => name.trim().toLowerCase() === finish)?.[1]
+            .find(Boolean)
+        : undefined;
       return {
         id: line.id,
         product_id: line.item.productId,
         slug: product?.slug ?? previous?.slug ?? line.item.productId,
         name: product?.name ?? previous?.name ?? 'Item unavailable',
         brand: product?.brand,
-        image_url: previous?.image_url ?? product?.image,
+        image_url: finishImage ?? previous?.image_url ?? product?.image,
         variant_id: line.item.variantId,
         variant_attributes: line.item.options,
         color: line.item.options?.color,
         storage: line.item.options?.storage,
         condition: line.item.condition,
         price: line.unitPriceMinor / 100,
+        catalog_price:
+          line.catalogUnitPriceMinor === undefined
+            ? undefined
+            : line.catalogUnitPriceMinor / 100,
         quantity: line.quantity,
+        ...(isSantaLine ? { isSantaOffer: true, max_quantity: 1 } : {}),
         negotiatedPrice:
           line.negotiatedUnitPriceMinor === undefined
             ? undefined

@@ -1,0 +1,1 @@
+supabase/tests/jumia_stock_issued_work.sql

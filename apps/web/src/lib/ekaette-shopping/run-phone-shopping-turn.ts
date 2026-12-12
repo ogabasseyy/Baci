@@ -1,9 +1,4 @@
 import 'server-only';
-
-import {
-  handleGetProductDetails,
-  handleSearchProducts,
-} from '@/ai/chat-catalog-handlers';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
@@ -13,32 +8,22 @@ import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
-import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
-import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
-import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
-import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
-import { createPublicClient } from '@/lib/supabase/public';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
-import { attachShoppingProductIds } from './attach-shopping-product-ids';
-import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
-import { createPhoneShoppingResearch } from './create-phone-shopping-research';
+import { executePhoneShopping } from './execute-phone-shopping';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
-import { planShoppingTurn } from './plan-shopping-turn';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
-import { rankPhoneSpecs } from './rank-phone-specs';
+import { readShoppingAmounts } from './read-shopping-amounts';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
+import { requestShoppingDecision } from './request-shopping-decision';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -48,6 +33,7 @@ export async function runPhoneShoppingTurn(input: {
   signal: AbortSignal;
   prior?: ShoppingState;
   legacyFallback?: boolean;
+  decision?: Awaited<ReturnType<typeof requestShoppingDecision>>;
 }) {
   const { tenant, signal } = input;
   const messages = getOgabasseyShoppingHistory(input.messages);
@@ -113,6 +99,7 @@ export async function runPhoneShoppingTurn(input: {
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
   if (
+    !input.decision?.plan &&
     hasContext &&
     !latestModels.length &&
     !localBudget.price &&
@@ -129,35 +116,36 @@ export async function runPhoneShoppingTurn(input: {
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null;
   const selectedPlan = explanationPlan ?? lookupPlan;
-  const paidBudget = Boolean(
-    hasContext &&
-      !selectedPlan &&
-      (await admitPaidPhoneShopping(tenant.merchantId))
-  );
+  const { admitted: paidBudget, plan: providerPlan } =
+    input.decision ??
+    (hasContext && !selectedPlan
+      ? await requestShoppingDecision({ ...input, messages, prior })
+      : { admitted: false, plan: null });
   if (signal.aborted) return null;
-  const providerPlan = paidBudget
-    ? await planShoppingTurn({
-        currency: tenant.currencyCode,
-        messages,
-        prior,
-        signal,
-        timeoutMs: Math.min(
-          4800,
-          Math.max(0, input.deadlineMs - Date.now() - 5000)
-        ),
-      })
-    : null;
   const plan =
+    (lookupPlan?.intent === 'clarify' ? lookupPlan : providerPlan) ??
     selectedPlan ??
-    providerPlan ??
     (prior && !latestModels.length
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null);
-  const historyIntent = (plan && resolvePhoneIntent(messages)) ?? undefined;
+  const historyIntent =
+    plan && !prior ? (resolvePhoneIntent(messages) ?? undefined) : undefined;
   const transcriptBudget =
     localBudget.referencesPriorBudget ||
     (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
+      : undefined;
+  const proposedBudget =
+    plan?.targets.length === 1 ? (plan.targets[0].budget ?? plan.budget) : null;
+  const amounts =
+    proposedBudget && !localBudget.price
+      ? readShoppingAmounts(latest.content, tenant.currencyCode)
+      : undefined;
+  const verifiedAmount =
+    proposedBudget?.currency === tenant.currencyCode &&
+    amounts?.size === 1 &&
+    amounts.has(proposedBudget.amount)
+      ? proposedBudget
       : undefined;
   const validatedPlan =
     plan &&
@@ -165,7 +153,7 @@ export async function runPhoneShoppingTurn(input: {
       plan,
       latest.content,
       tenant.currencyCode,
-      localBudget.price,
+      localBudget.price ?? verifiedAmount,
       prior,
       transcriptBudget
     );
@@ -175,7 +163,7 @@ export async function runPhoneShoppingTurn(input: {
       latest: latest.content,
       plan: validatedPlan,
       prior,
-      historyIntent: prior ? undefined : historyIntent,
+      historyIntent,
     });
   if (plan && !validatedPlan) return null;
   const plannedIntent = grounded
@@ -212,80 +200,12 @@ export async function runPhoneShoppingTurn(input: {
     !resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
   )
     return null;
-  const reply = await answerPhoneShopping({
-    messages,
-    currency: tenant.currencyCode,
-    ...(plannedIntent ? { plannedIntent } : {}),
-    search: async (query, maxPrice) =>
-      (
-        await handleSearchProducts(
-          { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
-          tenant,
-          signal,
-          'ranked-option-price'
-        )
-      ).products,
-    findProduct: (productId) =>
-      handleGetProductDetails({ productId }, tenant, signal),
-    inspect: async (slug) => {
-      if (signal.aborted) return null;
-      const client = createPublicClient({
-        clientInfo: 'baci-chat-phone-facts',
-        timeoutMs: 2500,
-        signal,
-      });
-      const snapshot = await readStorefrontPdpCoreSnapshot(client, {
-        merchantId: tenant.merchantId,
-        productSlug: slug,
-      });
-      if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
-        return null;
-      const result = projectChatwootProductCard({
-        currency: tenant.currencyCode,
-        merchantId: tenant.merchantId,
-        product: snapshot.value.product,
-        requestedSlug: slug,
-        ...(UUID_PATTERN.test(slug) ? { allowIdRoute: true } : {}),
-      });
-      if (result.ok) {
-        const managed = isProductStockManaged(snapshot.value.product);
-        return {
-          ...result.product,
-          inventory: {
-            managed,
-            quantity:
-              managed && !result.product.variants.length
-                ? parentEffectiveStock(snapshot.value.product)
-                : null,
-          },
-        };
-      }
-      return result.code === 'unsupported_condition_offers'
-        ? result.code
-        : null;
-    },
-    recommend: paidBudget
-      ? (evidence) =>
-          rankPhoneSpecs(
-            evidence,
-            signal,
-            Math.min(2000, input.deadlineMs - Date.now() - 250)
-          )
-      : undefined,
-    research:
-      paidBudget || explanationPlan
-        ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
-        : undefined,
-  });
-  if (!reply) return null;
-  const state =
-    attachShoppingProductIds(plannedIntent, reply) ??
-    buildCatalogShoppingState(
-      messages,
-      tenant.currencyCode,
-      reply.events,
-      reply.targetProductIds
-    );
-  if (battery) reply.text += `\n\n${battery.text}`;
-  return { reply, state };
+  const result = await executePhoneShopping(
+    { ...input, messages },
+    plannedIntent,
+    paidBudget,
+    !!explanationPlan
+  );
+  if (battery && result) result.reply.text += `\n\n${battery.text}`;
+  return result;
 }

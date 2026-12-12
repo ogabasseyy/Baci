@@ -22,6 +22,20 @@ describe('santaProductLookupSchema', () => {
       santaProductLookupSchema.safeParse({ name: 'p'.repeat(201) }).success
     ).toBe(false);
   });
+
+  it('preserves a valid exact product id and rejects malformed ids', () => {
+    const productId = '19eac224-80a3-449f-a2a3-f37571d2463d';
+    expect(
+      santaProductLookupSchema.parse({ name: 'Phone', productId })
+    ).toEqual({
+      name: 'Phone',
+      productId,
+    });
+    expect(
+      santaProductLookupSchema.safeParse({ name: 'Phone', productId: 'Phone' })
+        .success
+    ).toBe(false);
+  });
 });
 
 describe('santaProductLookupResponseSchema', () => {
@@ -51,10 +65,44 @@ describe('santaProductLookupResponseSchema', () => {
     ).toMatchObject({ id: 'prod-1', name: 'Phone' });
   });
 
+  it('preserves the verified lookup currency alongside the product', () => {
+    expect(
+      santaProductLookupResponseSchema.parse({ product, currency: 'NGN' })
+        .currency
+    ).toBe('NGN');
+  });
+
   it('accepts an unresolved lookup', () => {
     expect(
       santaProductLookupResponseSchema.parse({ product: null }).product
     ).toBeNull();
+  });
+
+  it('preserves optional variant and minimum order quantity fields', () => {
+    expect(
+      santaProductLookupResponseSchema.parse({
+        product: {
+          ...product,
+          has_variants: false,
+          minimum_order_quantity: 2,
+        },
+      }).product
+    ).toMatchObject({
+      has_variants: false,
+      minimum_order_quantity: 2,
+    });
+
+    expect(
+      santaProductLookupResponseSchema.safeParse({
+        product: { ...product, has_variants: 'no' },
+      }).success
+    ).toBe(false);
+
+    expect(
+      santaProductLookupResponseSchema.safeParse({
+        product: { ...product, minimum_order_quantity: -1 },
+      }).success
+    ).toBe(false);
   });
 
   it('rejects payloads with invalid product data', () => {

@@ -107,6 +107,7 @@ export async function removeCapacityLineFromLiveCart(
           (selected.negotiationStatus ?? 'none') &&
         (candidate.hasAssurance ?? false) ===
           (selected.hasAssurance ?? false) &&
+        Boolean(candidate.isSantaOffer) === Boolean(selected.isSantaOffer) &&
         // Device rows carry a default rate even when assurance is
         // off, while server lines store none: only compare the rate
         // for assured lines, or unassured lines never match.

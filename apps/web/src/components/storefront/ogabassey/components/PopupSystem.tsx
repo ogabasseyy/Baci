@@ -21,6 +21,7 @@ function canShowPrompt() {
   const active = document.activeElement;
   if (
     document.hidden ||
+    (window as Window & { $chatwoot?: { isOpen?: boolean } }).$chatwoot?.isOpen ||
     active?.matches('input, textarea, select, [contenteditable="true"]')
   ) {
     return false;
@@ -68,6 +69,17 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
   const emailId = useId();
   const errorId = useId();
   const subscribedKey = `ogabassey-newsletter-subscribed:${merchantId}`;
+
+  useEffect(() => {
+    // The chat lives in a cross-origin iframe. Its focused textarea is
+    // invisible to document.activeElement, and Radix can intercept its taps.
+    const yieldToChat = () => {
+      previousFocus.current = null;
+      setOpen(false);
+    };
+    window.addEventListener('chatwoot:opened', yieldToChat);
+    return () => window.removeEventListener('chatwoot:opened', yieldToChat);
+  }, []);
 
   useEffect(() => {
     if (isCartOpen || hasPrompted.current) return;

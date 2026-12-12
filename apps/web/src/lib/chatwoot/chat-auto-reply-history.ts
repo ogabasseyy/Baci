@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH } from '@/schemas/chat-auto-reply';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
 import { listMerchantInboxMessages } from './merchant-inbox-client';
@@ -19,29 +20,50 @@ export async function loadChatAutoReplyHistory(
 ): Promise<ChatAutoReplyTurn[]> {
   const result = await listMerchantInboxMessages(binding, { conversationId });
   if (!result.ok) return [];
-  return result.messages
-    .filter(
-      (message) =>
-        message.id !== currentMessageId &&
-        message.text.trim() &&
-        // A person's reply is not the assistant's: showing it as an
-        // assistant turn would let the model imitate staff wording.
-        (message.sender === 'customer' || message.sender === 'assistant')
-    )
-    .slice(-MAX_TURNS)
-    .map((message) => ({
-      role: message.sender === 'customer' ? 'user' : 'assistant',
-      ...(message.sender === 'assistant' && message.kind === 'product_card'
+  const history: ChatAutoReplyTurn[] = [];
+  let pendingContact: ChatAutoReplyTurn | undefined;
+  // Keep collection state separate from the rolling transcript. A shopper
+  // may send several corrections before the assistant can answer.
+  for (const message of result.messages) {
+    if (message.id === currentMessageId) break;
+    const content = message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
+    if (!content.trim()) continue;
+    if (message.sender === 'customer') {
+      if (pendingContact) continue;
+      const turn = { role: 'user' as const, content };
+      if (!classifyOgabasseyChatTurn(turn).currentPersonal) history.push(turn);
+      continue;
+    }
+    // Never turn staff wording into assistant instructions.
+    if (message.sender !== 'assistant') continue;
+    const turn: ChatAutoReplyTurn = {
+      role: 'assistant',
+      content,
+      ...(message.kind === 'product_card'
         ? { productCard: true as const }
         : {}),
-      ...(message.sender === 'assistant' && message.shoppingState
+      ...(message.shoppingState
         ? { shoppingState: message.shoppingState }
         : {}),
       ...(message.checkoutNameRequested
         ? { checkoutNameRequested: true as const }
         : {}),
-      content: message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH),
-    }));
+    };
+    pendingContact = classifyOgabasseyChatTurn(turn).collectsContact
+      ? turn
+      : undefined;
+    if (!pendingContact) history.push(turn);
+  }
+  if (pendingContact) {
+    // Typed steps need only the marker and shopping preferences. Legacy
+    // prompts still need their text so the privacy guard can identify them.
+    history.push(
+      pendingContact.checkoutNameRequested
+        ? { ...pendingContact, content: '' }
+        : pendingContact
+    );
+  }
+  return history.slice(-MAX_TURNS);
 }
 
 /**

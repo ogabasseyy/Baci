@@ -129,3 +129,7 @@ describe('publishBuilderDraft', () => {
     );
   });
 });
+
+vi.mock('@/lib/website-builder/draft-storage', () => ({
+  isPrivateDraftStorage: async () => false,
+}));

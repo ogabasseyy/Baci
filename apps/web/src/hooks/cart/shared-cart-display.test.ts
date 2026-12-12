@@ -6,10 +6,12 @@ import {
 
 import { describe, expect, it } from 'vitest';
 
+import { calculateCartCatalogSubtotal } from '@/lib/checkout/cart-entitlement-sanitizer';
 import type { Product } from '@/lib/products';
 
 import type { CartItem } from './cart-types';
 
+import { confirmedLineToDisplay } from './shared-cart-display';
 import {
   cartItemToIdentity,
   displayLineToInputLine,
@@ -133,6 +135,40 @@ describe('shared-cart-reducer confirmed display hygiene', () => {
       negotiatedPrice: undefined,
       negotiationStatus: 'none',
     });
+  });
+
+  it('preserves catalogPrice from catalogUnitPriceMinor for catalog subtotal calculation', () => {
+    const line = cartLine({
+      catalogUnitPriceMinor: 10_000_000,
+      lineTotalMinor: 9_850_000,
+      unitPriceMinor: 9_850_000,
+    });
+    const display = confirmedLineToDisplay(line, {
+      [cartLineIdentity({ productId: 'prod-1' })]: product({ price: 100_000 }),
+    });
+
+    expect(display.catalogPrice).toBe(100_000);
+    expect(calculateCartCatalogSubtotal([display], true)).toBe(100_000);
+  });
+
+  it('resets stale catalogPrice from cached product shell when catalogUnitPriceMinor is absent', () => {
+    const cachedShell = cartItem({
+      catalogPrice: 120_000,
+      id: 'prod-1',
+      price: 100_000,
+    });
+    const display = confirmedLineToDisplay(
+      cartLine({
+        lineTotalMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+      }),
+      {
+        [cartLineIdentity({ productId: 'prod-1' })]:
+          cachedShell as unknown as Product,
+      }
+    );
+
+    expect(display.catalogPrice).toBeUndefined();
   });
 
   it('shows reprice attachments on the optimistic replacement line', () => {

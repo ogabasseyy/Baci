@@ -69,6 +69,24 @@ describe('processStorefrontLayoutJob', () => {
     });
   });
 
+  it('uses the captured snapshot without reading a draft table', async () => {
+    const client = createSupabaseMock();
+    await processStorefrontLayoutJob({
+      supabase: client as never,
+      jobId: 'job-1',
+      merchantId: 'merchant-1',
+      input: {
+        pageSlug: 'home',
+        businessName: 'Bassey Phones',
+        businessType: 'electronics',
+        brandColors: null,
+        createdPageConfigUpdatedAt: '2026-04-28T10:00:00.000Z',
+        starterConfig: { content: [], root: { title: 'Captured' }, zones: {} },
+      },
+    });
+    expect(client.from.mock.calls).toEqual([['products']]);
+  });
+
   it('returns completed output without publishing the page config', async () => {
     const output = await processStorefrontLayoutJob({
       supabase: createSupabaseMock() as never,

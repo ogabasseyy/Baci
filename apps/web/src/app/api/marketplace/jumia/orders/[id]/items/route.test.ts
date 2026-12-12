@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
+const mockBind = vi.fn();
 const mockAuthenticate = vi.fn();
 const mockGetUserAccess = vi.fn();
 const mockHasPermission = vi.fn();
@@ -9,24 +11,21 @@ const mockGetOrderItems = vi.fn();
 const mockGetCachedOrderItems = vi.fn();
 const mockSupabase = {};
 
+vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
+  bindRetainedJumiaWebClient: (...args: unknown[]) => mockBind(...args),
+}));
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: (...args: unknown[]) => mockAuthenticate(...args),
   getUserAccess: (...args: unknown[]) => mockGetUserAccess(...args),
   hasPermission: (...args: unknown[]) => mockHasPermission(...args),
 }));
-vi.mock('@/lib/jumia/client', () => ({
+vi.mock('@/lib/jumia/client', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/jumia/helpers')>(
+    '@/lib/jumia/helpers'
+  )),
   JumiaClient: {
     forIntegration: (...args: unknown[]) => mockForIntegration(...args),
   },
-  JumiaApiError: class JumiaApiError extends Error {
-    status: number;
-
-    constructor(status: number, message: string) {
-      super(message);
-      this.status = status;
-    }
-  },
-  jumiaErrorResponse: vi.fn(),
 }));
 vi.mock('@/lib/jumia/orders', () => ({
   getOrderItems: (...args: unknown[]) => mockGetOrderItems(...args),
@@ -130,5 +129,30 @@ describe('GET /api/marketplace/jumia/orders/[id]/items', () => {
     });
     expect(mockForIntegration).not.toHaveBeenCalled();
     expect(mockGetOrderItems).not.toHaveBeenCalled();
+    expect(mockBind).not.toHaveBeenCalled();
+  });
+
+  it('binds the manager provider fallback without treating quota denial as empty items', async () => {
+    const request = makeRequest();
+    const jumiaClient = { shopId: 'shop-1' };
+    mockForIntegration.mockResolvedValueOnce(jumiaClient);
+    mockBind.mockImplementationOnce((client, scope, signal) => {
+      expect(client).toBe(jumiaClient);
+      expect(scope).toBe('order-items');
+      expect(signal).toBe(request.signal);
+      mockGetOrderItems.mockRejectedValueOnce(
+        new JumiaRetainedTransportError({
+          phase: 'not-sent',
+          reason: 'admission',
+        })
+      );
+    });
+
+    const response = await GET(request, {
+      params: Promise.resolve({ id: 'order-1' }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).not.toHaveProperty('items');
   });
 });

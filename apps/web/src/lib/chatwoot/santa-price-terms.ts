@@ -1,4 +1,8 @@
-import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
+import {
+  exactSantaMinorUnits,
+  isSantaGrantedPriceWithinCeiling,
+  santaMinorUnits,
+} from '@baci/shared/lib';
 import {
   CHAT_SANTA_MAX_NAME_LENGTH,
   type ChatSantaOffer,
@@ -13,12 +17,7 @@ export type SantaProductTerms = {
   maxDiscountPercentage: number;
 };
 
-/**
- * Whole minor units, rounded up, so rounding never takes more than was granted.
- */
-export function santaMinorUnits(price: number): number {
-  return Math.max(0, Math.ceil(price * 100 - 1e-6));
-}
+export { santaMinorUnits };
 
 /**
  * The offer at the price that will be both shown and charged, or null when
@@ -29,8 +28,10 @@ export function offerWithinSantaTerms(
   grantedPrice: number,
   currency: string
 ): ChatSantaOffer | null {
-  const price = santaMinorUnits(grantedPrice) / 100;
+  const quotedMinor = santaMinorUnits(grantedPrice);
+  const price = quotedMinor / 100;
   if (
+    exactSantaMinorUnits(price) !== quotedMinor ||
     price > terms.catalogPrice ||
     !isSantaGrantedPriceWithinCeiling(
       terms.catalogPrice,

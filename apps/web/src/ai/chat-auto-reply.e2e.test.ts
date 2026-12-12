@@ -101,7 +101,7 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
           return Response.json({
             id: 'resp_step_1',
             created_at: 1_700_000_000,
-            model: 'gpt-6-luna',
+            model: 'gpt-6-sol',
             status: 'completed',
             output: [
               {
@@ -132,7 +132,7 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
         return Response.json({
           id: 'resp_step_2',
           created_at: 1_700_000_001,
-          model: 'gpt-6-luna',
+          model: 'gpt-6-sol',
           status: 'completed',
           output: [
             {
@@ -228,7 +228,7 @@ describe('Ekaette Chatwoot Responses API end-to-end flow', () => {
     );
     expect(openAiStep).toBe(2);
     expect(openAiBodies[0]).toMatchObject({
-      model: 'gpt-6-luna',
+      model: 'gpt-6-sol',
       store: false,
       service_tier: 'default',
       reasoning: { effort: 'none' },

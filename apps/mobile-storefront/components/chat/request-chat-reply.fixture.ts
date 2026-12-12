@@ -1,3 +1,7 @@
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  type SantaWishOffer,
+} from '@baci/shared/lib/santa-wish-offer';
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
 
@@ -5,7 +9,7 @@ export async function request(
   tenant?: string,
   rich = false,
   messageText = 'How much is iPhone 11?',
-  santaText?: string,
+  santaReply?: { reply: string; offers: SantaWishOffer[] },
   shopping?: {
     previous: string;
     next: string;
@@ -41,7 +45,9 @@ export async function request(
             },
           ],
         })
-      : (santaText ?? 'Here is your price.')
+      : santaReply
+        ? JSON.stringify(santaReply)
+        : 'Here is your price.'
   );
   const send = jest.fn().mockResolvedValue({
     ok: true,
@@ -59,6 +65,7 @@ export async function request(
       ...(rich
         ? { 'Content-Type': 'application/vnd.baci.storefront-agent-ui+json' }
         : {}),
+      ...(santaReply ? { 'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE } : {}),
     }),
   });
   global.fetch = send;
@@ -94,7 +101,7 @@ export async function request(
       : [],
     messageText,
     onReply: jest.fn(),
-    santaMode: santaText !== undefined,
+    santaMode: santaReply !== undefined,
     scrollToBottom: jest.fn(),
     setIsLoading: jest.fn(),
     setMessages: (update) => {

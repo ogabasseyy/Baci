@@ -195,7 +195,7 @@ it('resumes a verified Chatwoot comparison after asking which phone the shopper 
     cards: [{ slug: item.slug }],
     shoppingState: { targets: [{ model: 'iphone 15', storage: [128] }] },
   });
-  expect(mock.plan).not.toHaveBeenCalled();
+  expect(mock.plan).toHaveBeenCalledTimes(2);
 });
 
 function mock128GbInStock() {

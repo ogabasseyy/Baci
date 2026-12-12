@@ -92,5 +92,15 @@ BEGIN
  b:=public.email_worker_batch(c,2);
  ASSERT (b->>'deferred')::boolean;
  ASSERT (SELECT next_run_at BETWEEN now()+interval '5 minutes' AND now()+interval '6 minutes' FROM public.email_campaign_jobs WHERE campaign_id=c);
+ UPDATE public.email_campaign_deliveries SET send_started_at=clock_timestamp() WHERE campaign_id=c AND recipient_email='b@example.com';
+ b:=public.email_worker_batch(c,2);
+ ASSERT (b->>'deferred')::boolean AND jsonb_array_length(b->'recipients')=0;
+ UPDATE public.email_campaign_deliveries SET send_started_at=now()-interval '16 minutes',updated_at=now()-interval '16 minutes' WHERE campaign_id=c AND recipient_email='b@example.com';
+ BEGIN
+   PERFORM public.email_worker_batch(c,2);
+   RAISE EXCEPTION 'Expected stale attempt pause';
+ EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM<>'Sending paused pending provider reconciliation' THEN RAISE; END IF;
+ END;
 END $$;
 ROLLBACK;

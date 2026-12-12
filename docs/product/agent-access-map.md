@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`004806f34d3a4dae40484019277fb5c346d492c8`. Reviewed the merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
+`168131e1bbb7ab2e634cdd4f50df15784cf5ce50`. Rechecked the merged merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
 
 Previously reviewed 12 December 2026 against source revision
 `6dfe5e2776c78ffbae1eb7a9fd18f7344536978d`. Re-reviewed Jumia dashboard

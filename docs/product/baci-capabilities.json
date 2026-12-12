@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T06:15:45+00:00",
-  "source_revision": "004806f34d3a4dae40484019277fb5c346d492c8",
-  "evidence_digest": "210af3d5c559de09a302006776fc3018fe99d4f1834cb5a3d1e98f3d9c95cdc9",
-  "claims_digest": "1af3a44e5c71d49b681603d7507165fe6c7fdd04d1d24b9ad161a0117c6c72fe",
-  "review_scope": "Source evidence only. Reviewed the merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export against the combined source revision. The retained manual quota transport and replacement automatic order and stock job remain disabled; no agent access or production capability was promoted. Retained main's review of ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot (separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries), and earlier Pay on Delivery, receipt and invoice evidence. Hosted activation and ChatGPT access require separate verification.",
+  "reviewed_at": "2026-12-12T07:01:02+00:00",
+  "source_revision": "168131e1bbb7ab2e634cdd4f50df15784cf5ce50",
+  "evidence_digest": "65e81bce4f9af53fb6e567d732c1657a5dcb54ade3f0a2d9ec4060f37e2721d9",
+  "claims_digest": "7e1b3a7acfcdccb348f7c166fad0cac599d0a6010218532d648619a2a39abf93",
+  "review_scope": "Source evidence only. Rechecked the merged merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export against the combined source revision. The retained manual quota transport and replacement automatic order and stock job remain disabled; no agent access or production capability was promoted. Retained main's review of ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot (separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries), and earlier Pay on Delivery, receipt and invoice evidence. Hosted activation and ChatGPT access require separate verification.",
   "capabilities": [
     {
       "id": "payments",

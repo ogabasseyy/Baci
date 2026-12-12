@@ -1,64 +1,7 @@
-import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkoutFixture } from './route.test-support';
 
-const mocks = vi.hoisted(() => ({
-  stagingEnabled: vi.fn(() => true),
-  checkCsrf: vi.fn(async () => ({ valid: true })),
-  authenticate: vi.fn(async () => ({
-    user: { id: 'user-1' },
-    error: null,
-  })),
-  loadContext: vi.fn(async () => ({
-    ok: true as const,
-    binding: { websiteToken: 'tok' },
-    state: { merchantId: 'm-1' },
-    principal: { principalId: 'p-1' },
-  })),
-  verifyCapability: vi.fn(async () => ({ conversationId: 42 })),
-  checkQuota: vi.fn(async () => ({ allowed: true })),
-  generate: vi.fn(),
-}));
-
-vi.mock('@/config/oxygen-storefront-staging', () => ({
-  isOxygenStorefrontStagingEnabled: mocks.stagingEnabled,
-}));
-vi.mock('@/lib/csrf', () => ({
-  checkCsrfProtection: mocks.checkCsrf,
-}));
-vi.mock('@/lib/api-auth', () => ({
-  authenticateApiRequest: mocks.authenticate,
-}));
-vi.mock('@/lib/chatwoot/cart-context', () => ({
-  loadChatwootCartContext: mocks.loadContext,
-}));
-vi.mock('@/lib/chatwoot/commerce-context', () => ({
-  verifyChatwootSessionCapability: mocks.verifyCapability,
-}));
-vi.mock('@/lib/cart/request-quota', () => ({
-  checkCartQuota: mocks.checkQuota,
-}));
-vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
-  getOgabasseyPreferredProviders: () => [{ name: 'openai:gpt-6-luna' }],
-  OGABASSEY_MODEL_PROVIDER_OPTIONS: { openai: {} },
-  buildOgabasseyOpenAIProviderOptions: () => ({}),
-}));
-vi.mock('@/ai/generate-object-with-chain', () => ({
-  generateObjectWithChain: mocks.generate,
-}));
-
-import { POST } from './route';
-
-function makeRequest(body: Record<string, unknown>) {
-  return new NextRequest(
-    'https://localhost/api/storefront/chatwoot/checkout-turn?merchantSlug=savings-synthetic',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }
-  );
-}
-
+const { mocks, POST, makeRequest } = checkoutFixture;
 describe('POST /api/storefront/chatwoot/checkout-turn', () => {
   beforeEach(() => {
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
@@ -127,7 +70,7 @@ describe('POST /api/storefront/chatwoot/checkout-turn', () => {
     );
   });
 
-  it('rejects the retired same_as_home step and caps employer_name to 100 chars', async () => {
+  it('rejects the retired same_as_home step and rejects invented employer names', async () => {
     const retiredRes = await POST(
       makeRequest({
         conversationId: 42,
@@ -157,9 +100,8 @@ describe('POST /api/storefront/chatwoot/checkout-turn', () => {
       })
     );
     expect(employerRes.status).toBe(200);
-    await expect(employerRes.json()).resolves.toEqual({
-      intent: 'confirm',
-      extractedValue: 'A'.repeat(100),
+    await expect(employerRes.json()).resolves.toMatchObject({
+      intent: 'unclear',
     });
   });
 
@@ -230,7 +172,113 @@ describe('POST /api/storefront/chatwoot/checkout-turn', () => {
     await expect(res.json()).resolves.toEqual({
       intent: 'side_question',
       reply:
-        'Yes, it is safe — I only use it to confirm your account name and never save the full number in chat.',
+        'Yes, it is safe - I only use it to confirm your account name and never save the full number in chat.',
     });
+  });
+
+  it.each([
+    [
+      'salary_day',
+      'end of the month',
+      { intent: 'confirm', extractedValue: '28' },
+    ],
+    [
+      'salary_day',
+      'either 12 or 25',
+      { intent: 'confirm', extractedValue: '12' },
+    ],
+    ['salary_day', '32nd', { intent: 'confirm', extractedValue: '32' }],
+    ['salary_amount', '450k', { intent: 'confirm', extractedValue: '45000' }],
+    [
+      'employer_name',
+      'I work at Axle',
+      { intent: 'confirm', extractedValue: 'Acme' },
+    ],
+    ['payment_mode', 'yes', { intent: 'confirm' }],
+    [
+      'payment_mode',
+      'send it',
+      { intent: 'select_option', selectedCode: 'wrong' },
+    ],
+    ['confirm_payment', 'What happens if I agree?', { intent: 'confirm' }],
+    ['oxygen_consent', 'Is it safe?', { intent: 'confirm' }],
+    ['email', 'never mind', { intent: 'confirm' }],
+    ['select_bank', 'GTB', { intent: 'select_option', selectedCode: '058' }],
+  ] as const)('rejects unsupported %s transitions for %s', async (step, answer, object) => {
+    mocks.generate.mockResolvedValueOnce({ object });
+    const res = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'tok',
+        question: 'Continue?',
+        answer,
+        step,
+        options: [{ name: 'Other', code: 'wrong' }],
+      })
+    );
+    expect(await res.json()).toMatchObject({ intent: 'unclear' });
+  });
+  it.each([
+    ['salary_amount', 'I earn ₦450,000 a month', '450000'],
+    ['salary_amount', '1.2m', '1200000'],
+    ['salary_day', 'usually the 21st', '21'],
+    ['employer_name', 'I work at Axle', 'Axle'],
+  ])('keeps only the supported %s value', async (step, answer, extractedValue) => {
+    mocks.generate.mockResolvedValueOnce({
+      object: { intent: 'confirm', selectedCode: 'wrong', extractedValue },
+    });
+    const res = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'tok',
+        question: 'Continue?',
+        answer,
+        step,
+      })
+    );
+    expect(await res.json()).toEqual({ intent: 'confirm', extractedValue });
+  });
+  it.each([
+    'handoff',
+    'side_question',
+  ])('pauses checkout on %s without action fields', async (intent) => {
+    mocks.generate.mockResolvedValueOnce({
+      object: {
+        intent,
+        reply: 'Help — now',
+        selectedCode: 'oxygen',
+        extractedValue: '3',
+      },
+    });
+    const res = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'tok',
+        question: 'Continue?',
+        answer: 'Can I get help?',
+        step: 'confirm_payment',
+      })
+    );
+    const result = await res.json();
+    expect(result).toEqual({
+      intent: 'side_question',
+      reply: expect.any(String),
+    });
+    expect(result.reply).not.toContain('—');
+    if (intent === 'handoff') expect(result.reply).toContain('contact');
+  });
+  it('rejects sensitive option data before calling the model', async () => {
+    const res = await POST(
+      makeRequest({
+        conversationId: 42,
+        sessionToken: 'tok',
+        question: 'Your bank?',
+        answer: 'First',
+        step: 'select_bank',
+        options: [{ code: '123', name: 'ada@example.com' }],
+      })
+    );
+    expect(res.status).toBe(400);
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
 });

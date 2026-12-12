@@ -1,6 +1,7 @@
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
+import { checkpointSchema } from '@/schemas/ekaette-shopping-state';
 import {
   storefrontAgentUiContract,
   type StorefrontAgentUiEvent,
@@ -69,7 +70,7 @@ export async function requestOgabasseyChatReply(
 ): Promise<OgabasseyChatReply> {
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
   const expectedSlug = storefrontSlug?.trim();
-  const useShoppingState = !isSanta && expectedSlug === 'ogabassey';
+  const useShoppingState = expectedSlug === 'ogabassey';
   const previous = useShoppingState ? history.findLast((message, index) => {
     if (message.role !== 'model' || message.requestFailed) return false;
     const preceding = history[index - 1];
@@ -108,7 +109,12 @@ export async function requestOgabasseyChatReply(
     throw new Error('Chat storefront could not be verified');
   }
   const stateHeader = useShoppingState && merchantSlug === expectedSlug ? response.headers.get(SHOPPING_STATE_HEADER) : null;
-  const shoppingState = stateHeader && readShoppingStateHeader(stateHeader) ? stateHeader : undefined;
+  const shoppingState =
+    stateHeader &&
+    (checkpointSchema.safeParse(stateHeader).success ||
+      readShoppingStateHeader(stateHeader))
+      ? stateHeader
+      : undefined;
   const action = !isSanta && storefrontSlug === 'ogabassey' && merchantSlug === storefrontSlug && response.headers.get('x-baci-chat-action') === 'orders' ? 'orders' as const : undefined;
   const responseText = await readResponseText(response);
   const contentType = response.headers?.get('content-type') ?? '';

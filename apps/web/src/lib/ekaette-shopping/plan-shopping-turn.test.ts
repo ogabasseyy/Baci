@@ -78,3 +78,136 @@ it('leaves routing to the existing fallback when generation fails', async () => 
     })
   ).resolves.toBeNull();
 });
+
+it('keeps checkpoint handles and internal product identifiers out of the model prompt', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
+  const id = '02020202-2222-4444-8888-123456789012';
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Why this phone?' }],
+    prior: {
+      version: 1,
+      targets: [
+        { model: 'iphone 15', colors: [], storage: [128], conditions: [] },
+      ],
+      budget: null,
+      checkpoint: `ek1.${id}`,
+      productIds: [id],
+    },
+    timeoutMs: 3000,
+  });
+  const prompt = mock.generate.mock.calls[0][0].prompt;
+  expect(prompt).toContain('iphone 15');
+  expect(prompt).not.toContain(id);
+});
+it('provides the actual decision schema to the JSON-only provider', async () => {
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Which one?' }],
+    timeoutMs: 3000,
+  });
+  const system = mock.generate.mock.lastCall?.[0].system;
+  const schema = JSON.parse(system.split('\n').at(-1));
+  expect(schema.properties.targets.items.properties.storage.type).toBe('array');
+  expect(schema.properties.selectionIndex.type).toBe('integer');
+});
+it.each([
+  'clarify',
+  'recheck',
+])('repairs a conflicting %s when the shopper narrows a selection within the same deadline', async (intent) => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const target = {
+    model: 'iphone 11',
+    storage: [],
+    colors: [],
+    conditions: [],
+  };
+  const lookup = {
+    intent: 'lookup',
+    targets: [{ ...target, storage: [128], colors: ['yellow'], reference: 0 }],
+    budget: null,
+    priority: 'stock',
+  };
+  mock.generate
+    .mockResolvedValueOnce({
+      object: { intent, targets: [], budget: null, priority: null },
+    })
+    .mockResolvedValueOnce({ object: lookup });
+  const result = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Is the yellow 128GB in stock?' }],
+    prior: { version: 1, targets: [target], budget: null },
+    timeoutMs: 3000,
+  });
+  expect(result).toEqual(lookup);
+  expect(mock.generate).toHaveBeenCalledTimes(2);
+  expect(mock.generate.mock.calls[1][0].overallTimeoutMs).toBeLessThanOrEqual(
+    3000
+  );
+});
+it('shows a conflicting planner the verified amounts without inventing a spending limit', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const target = {
+    model: 'iphone 11',
+    storage: [128],
+    colors: ['yellow'],
+    conditions: [],
+  };
+  mock.generate.mockResolvedValue({
+    object: { intent: 'recheck', targets: [], budget: null, priority: 'price' },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'I no wan pass 300k. How much be the yellow one?',
+      },
+    ],
+    prior: { version: 1, targets: [target], budget: null },
+    timeoutMs: 3000,
+  });
+  expect(
+    JSON.parse(mock.generate.mock.lastCall?.[0].prompt).amountsMentioned
+  ).toEqual([300000]);
+});
+
+it('gives the planner the active selection independently of comparison order', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({
+    object: {
+      intent: 'recheck',
+      selectionIndex: 0,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+  });
+  const prior = {
+    version: 1 as const,
+    targets: [128, 256].map((storage) => ({
+      model: 'iphone 15',
+      storage: [storage],
+      colors: [],
+      conditions: [],
+    })),
+    budget: null,
+    focusedIndex: 1,
+  };
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'How much is the first one?' }],
+    prior,
+    timeoutMs: 3000,
+  });
+  expect(JSON.parse(mock.generate.mock.lastCall?.[0].prompt).previous).toEqual(
+    prior
+  );
+});

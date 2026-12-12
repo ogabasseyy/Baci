@@ -3,7 +3,7 @@ import { resetProviderCooldowns } from '@/ai/provider-cooldown';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 
 function completion(text: string, model: string) {
-  if (model === 'gpt-6-luna') {
+  if (model === 'gpt-6-sol') {
     return new Response(
       JSON.stringify({
         id: 'resp_test',
@@ -115,7 +115,7 @@ describe('Ogabassey conversational providers', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        completion('I recommend a Samsung case.', 'gpt-6-luna')
+        completion('I recommend a Samsung case.', 'gpt-6-sol')
       )
       .mockResolvedValueOnce(
         completion('Please check the catalog.', 'deepseek-flash')
@@ -131,7 +131,7 @@ describe('Ogabassey conversational providers', () => {
   it('returns a safe response if both models provide unsupported claims', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(completion('It is ₦100,000.', 'gpt-6-luna'))
+      .mockResolvedValueOnce(completion('It is ₦100,000.', 'gpt-6-sol'))
       .mockResolvedValueOnce(completion('It is ₦200,000.', 'deepseek-flash'));
     vi.stubGlobal('fetch', fetchMock);
 

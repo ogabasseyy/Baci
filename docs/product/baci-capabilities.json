@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T07:13:34+00:00",
-  "source_revision": "aa925b5d384cd0424838b83e1a1f802e0fe0c42e",
-  "evidence_digest": "3164628caae5219cd9417eed43df2d002d5a650f54802dc5bc259091dd32fd7e",
-  "claims_digest": "1bf4b9236176d6323cd32ebad539b3d23d86548ef54a0f21f7a5bb063d080d50",
-  "review_scope": "Source evidence only. Re-reviewed private pilot admission, confirmed lease handoff, owner-scoped status polling, grant checks, shutdown and runner contention. Retained the existing Jumia, ACP/UCP, private enrollment, preview, payment and receipt reviews. No hosted rollout or general availability claim.",
+  "reviewed_at": "2026-12-12T07:01:02+00:00",
+  "source_revision": "168131e1bbb7ab2e634cdd4f50df15784cf5ce50",
+  "evidence_digest": "65e81bce4f9af53fb6e567d732c1657a5dcb54ade3f0a2d9ec4060f37e2721d9",
+  "claims_digest": "7e1b3a7acfcdccb348f7c166fad0cac599d0a6010218532d648619a2a39abf93",
+  "review_scope": "Source evidence only. Rechecked the merged merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export against the combined source revision. The retained manual quota transport and replacement automatic order and stock job remain disabled; no agent access or production capability was promoted. Retained main's review of ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot (separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries), and earlier Pay on Delivery, receipt and invoice evidence. Hosted activation and ChatGPT access require separate verification.",
   "capabilities": [
     {
       "id": "payments",
@@ -270,7 +270,7 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
+      "limitations": "The pilot requires activation, configured OAuth, scoped data access, isolated runner and verifier services, and a dedicated HTTPS relay. The keyed relay checks browser context, tickets and opaque-origin subresource CORS. Onboarding requires one exact email and enrollment start time and the same verifier enrollment ID. It creates a private store without adopting an existing one. Enrolled-owner reconnect requires authenticated apex enrollment lookup and a signed intent. Longer build qualification requires a live attempt on a broker-stamped pilot connection, only when the broker connection outlives its bounded deadline, with per-sandbox limits. Runner contention yields the exact pilot attempt to a retryable queued state before reporting busy. Pilot MCP tools exclude store creation, applying drafts, publication, rollback, orders, payments, and Baci AI. Deployed ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",

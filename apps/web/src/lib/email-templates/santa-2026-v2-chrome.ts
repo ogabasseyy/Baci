@@ -116,12 +116,12 @@ export function renderHeroBannerHtml(_params: {
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr>
                 <td width="66%" valign="middle" style="padding-right: 8px;">
-                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #1A110F; border: 1px solid #F7C948; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #F7C948; text-transform: uppercase;">&#9679; SANTA WORKSHOP &bull; 2026</span>
+                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #1A110F; border: 1px solid #F7C948; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #F7C948; text-transform: uppercase;">&#9679; SANTA’S WORKSHOP &bull; 2026</span>
                   <p class="hero-heading" style="margin: 12px 0 8px 0; font-size: 26px; line-height: 1.08; font-weight: 900; letter-spacing: -0.03em; color: #FFFFFF;">
                     ${wrapGmailWhite('Big wishes.')}<br />
                     ${wrapGmailWhite('Santa price tags.')}
                   </p>
-                  <p style="margin: 0; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #FFFFFF;">${wrapGmailWhite('Dec 13&ndash;31 &bull; Savings Challenge &bull; 30% Cheer Plan')}</p>
+                  <p style="margin: 0; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #FFFFFF;">${wrapGmailWhite('December 13 to 25 &bull; 30% Cheer Plan')}</p>
                 </td>
                 <td width="34%" align="center" valign="middle">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 8px auto; border-collapse: separate;">

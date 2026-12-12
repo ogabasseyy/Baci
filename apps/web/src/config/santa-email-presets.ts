@@ -6,11 +6,11 @@ const santaPresets: Record<
   { label: string; segment: EmailCampaignSegment }
 > = {
   'santa-2026-vip-warmup': {
-    label: '1A. Returning VIP Warm-Up (Dec 11–13)',
+    label: '1A. Personal invitation for 2026 paid buyers (choose A or B)',
     segment: 'recent_buyers_2026',
   },
   'santa-2026-new-customer-intro': {
-    label: '1B. New 2026 Customer Intro (Dec 11–13)',
+    label: '1B. Santa introduction for 2026 paid buyers (choose A or B)',
     segment: 'recent_buyers_2026',
   },
   'santa-2026-countdown': {

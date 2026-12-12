@@ -209,7 +209,7 @@ export function renderSantaEmailText(params: SantaLayoutParams): string {
     : '';
 
   return [
-    `${params.eyebrow} — ${brand.brandName}`,
+    `${params.eyebrow} • ${brand.brandName}`,
     params.headline,
     params.subtitle ?? '',
     '',

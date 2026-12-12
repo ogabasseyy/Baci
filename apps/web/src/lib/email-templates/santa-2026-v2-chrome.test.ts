@@ -35,7 +35,7 @@ it('protects every hero line over the fixed red gradient in Gmail and uses neutr
   for (const text of [
     'Big wishes.',
     'Santa price tags.',
-    'Dec 13&ndash;31 &bull; Savings Challenge &bull; 30% Cheer Plan',
+    'December 13 to 25 &bull; 30% Cheer Plan',
     'AI DEAL-MAKER',
   ]) {
     expect(hero).toContain(

@@ -74,8 +74,10 @@ describe('Santa 2026 email campaigns', () => {
       customerName: 'Ada',
       storeUrl: 'https://ogabassey.com/',
     });
-    expect(warmup.subject).toContain('Black Friday');
-    expect(warmup.html).toContain('Black Friday deals came and went');
+    expect(warmup.subject).toContain('what’s on your Christmas list?');
+    expect(warmup.html).toContain(
+      'Thank you for choosing Ogabassey this year.'
+    );
     expect(warmup.html).toContain("Santa's SuperQuiz");
     expect(warmup.html).toContain('Free to enter');
     expect(warmup.html).toContain('no purchase');

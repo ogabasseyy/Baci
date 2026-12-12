@@ -139,3 +139,33 @@ it('can return to the first option after checking the second, even with no trans
   expect(first?.state).toMatchObject({ ...pair, focusedIndex: 0 });
   expect(mock.snapshot).toHaveBeenCalledTimes(2);
 });
+
+it('answers checkout prerequisites without initiating collection on either channel', async () => {
+  const { tryChatwootPhoneShopping } = await import(
+    './try-chatwoot-phone-shopping'
+  );
+  const question = 'Can I check out with an empty cart?';
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'checkout_help',
+    targets: [],
+    priority: null,
+  });
+  const result = await orchestrateShoppingTurn(request(question));
+  expect(result?.service).toBe('checkout_help');
+  expect(result?.reply.text).toMatch(/at least one item/i);
+  expect(result?.state).toEqual(prior);
+  const chat = await tryChatwootPhoneShopping({
+    ...options(),
+    history: [],
+    conversationId: 12,
+    checkoutEnabled: true,
+    question,
+  });
+  expect(chat).toMatchObject({
+    ok: true,
+    reply: { reply: result?.reply.text, needsHuman: false },
+  });
+  expect(chat).not.toHaveProperty('checkoutNameRequested');
+  expect(chat).not.toHaveProperty('suggestions');
+});

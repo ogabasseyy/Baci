@@ -21,8 +21,9 @@ const mocks = vi.hoisted(() => {
       }
     },
     productQuery,
+    variants: vi.fn(() => productQuery),
     createAnonClient: vi.fn(() => ({
-      rpc: vi.fn(),
+      rpc: mocks.variants,
       from: vi.fn(() => productQuery),
     })),
     createAnonMerchantFeatureLookup: vi.fn(() => vi.fn()),
@@ -80,7 +81,7 @@ const binding = {
   inboxId: 74,
 };
 
-function prepareVerifiedCart() {
+function prepareVerifiedCart(variantId?: string) {
   mocks.resolveCartRequestContext.mockImplementation(async (_request, deps) => {
     await deps.verify('verified-session-proof');
     return {
@@ -106,7 +107,7 @@ function prepareVerifiedCart() {
       lines: [
         {
           id: 'server-line',
-          item: { productId: 'product-1' },
+          item: { productId: 'product-1', variantId },
           quantity: 1,
           unitPriceMinor: 500,
           lineTotalMinor: 500,
@@ -151,6 +152,73 @@ describe('Chatwoot cart product-name projection', () => {
     expect(mocks.productQuery.in).toHaveBeenCalledWith('id', ['product-1']);
   });
 
+  it('loads only the merchant’s referenced variants and keeps labels tied to the product', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    prepareVerifiedCart('v1');
+    mocks.productQuery.in
+      .mockResolvedValueOnce({
+        data: [{ id: 'product-1', name: 'Phone' }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [
+          { id: 'v1', product_id: 'other', attributes: { storage: '64GB' } },
+          {
+            id: 'v1',
+            product_id: 'product-1',
+            attributes: {
+              storage_capacity: '256 GB',
+              colour: 'Yellow',
+              sku: 'private',
+              notes: 'private',
+            },
+          },
+        ],
+        error: null,
+      });
+    const result = await loadChatwootCartContext(request(), {
+      includeProductNames: true,
+    });
+    expect(mocks.productQuery.eq.mock.calls).toEqual([
+      ['merchant_id', merchantId],
+    ]);
+    expect(mocks.variants).toHaveBeenCalledWith(
+      'get_storefront_product_variants',
+      { p_product_ids: ['product-1'] }
+    );
+    expect(mocks.productQuery.in).toHaveBeenCalledWith('id', ['v1']);
+    expect(result).toMatchObject({
+      ok: true,
+      lineLabels: { 'server-line': '256GB / Yellow' },
+    });
+  });
+
+  it('skips variants if the merchant did not resolve the product', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    prepareVerifiedCart('v1');
+    mocks.productQuery.in.mockResolvedValueOnce({ data: [], error: null });
+    expect(
+      await loadChatwootCartContext(request(), { includeProductNames: true })
+    ).toMatchObject({ ok: false });
+    expect(mocks.variants).not.toHaveBeenCalled();
+  });
+  it('preserves the product name on an unavailable variant lookup', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    prepareVerifiedCart('v1');
+    mocks.productQuery.in
+      .mockResolvedValueOnce({
+        data: [{ id: 'product-1', name: 'Phone' }],
+        error: null,
+      })
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    expect(
+      await loadChatwootCartContext(request(), { includeProductNames: true })
+    ).toMatchObject({
+      ok: true,
+      productNames: { 'product-1': 'Phone' },
+      lineLabels: {},
+    });
+  });
   it('does not query products by default', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
     prepareVerifiedCart();

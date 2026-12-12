@@ -112,6 +112,7 @@ it('provides the actual decision schema to the JSON-only provider', async () => 
   });
   const system = mock.generate.mock.lastCall?.[0].system;
   const schema = JSON.parse(system.split('\n').at(-1));
+  expect(schema.properties.intent.enum).toContain('checkout_help');
   expect(schema.properties.targets.items.properties.storage.type).toBe('array');
   expect(schema.properties.selectionIndex.type).toBe('integer');
 });

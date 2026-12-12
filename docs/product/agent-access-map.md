@@ -1,6 +1,14 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
+`c0f0041a6b986268ac92c5b8e725815a7539d45a`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)
+allows 60 seconds for browser captures. The [offline worker](../../apps/web/tests/experience-browser/checkpoint-b-worker.ts)
+shares 15 seconds between navigation and the first visible heading on virtual HTTPS
+verification runs. Later actions keep six seconds. The [signed transport](../../apps/web/tools/experience-runner/runner-transport.ts)
+retains its 75-second limit. The browser matrix, sandbox resource limits,
+merchant permissions and private pilot scope are unchanged.
+
+Reviewed 12 December 2026 against source revision
 `2bc83048f2e680ebc5cc19b3e1d24c394f2b7e07`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
 waits for a confirmed claim before returning a running operation. Poll
 `get_experience_operation` for the [owner-scoped result](../../apps/web/src/lib/experience/build-service.ts).

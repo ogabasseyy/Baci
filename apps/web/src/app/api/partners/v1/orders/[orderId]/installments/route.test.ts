@@ -1,12 +1,11 @@
 import '../../../partner-lifecycle-transport.test-support';
 import '../../../partner-credit-lifecycle.test-support';
-import './installment-finalizer.test-support';
+
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { POST as confirmOrder } from '@/app/api/orders/[id]/confirm/route';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
-import { confirmReceivedPiggyvestOrderPayments } from '@/lib/piggyvest/order-account-confirm';
 import {
   tokens,
   verifyFixtureDvaCreateCount,
@@ -23,6 +22,7 @@ import { usePartnerLifecycleTransport } from '../../../partner-lifecycle-transpo
 import { POST as quote } from '../../../quotes/route';
 import { POST as submit } from '../../route';
 import { GET as track } from '../route';
+import { verifyRollbackRetry } from './installment-finalizer.test-support';
 import { POST as requestInstallment } from './route';
 
 const reserve = vi.hoisted(() =>
@@ -150,6 +150,10 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
       expect(result.error).toBeNull();
       return result.data;
     };
+    // Import after the fixture has registered its finalizer.
+    const { confirmReceivedPiggyvestOrderPayments } = await import(
+      '@/lib/piggyvest/order-account-confirm'
+    );
     const settle = () =>
       confirmReceivedPiggyvestOrderPayments({
         supabase: paymentClient,
@@ -245,6 +249,10 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
     expect(
       await receive('1000000002', balanceMinor, 'fixture-balance-pvb')
     ).toMatchObject({ outcome: 'received' });
+    if (process.env.BACI_FIXTURE_EVEN_INSTALLMENTS) {
+      expect(await settle()).toMatchObject({ failed: 1, reviewed: 0 });
+      verifyRollbackRetry(orderId);
+    }
     expect(await settle()).toMatchObject({
       confirmed: 1,
       failed: 0,

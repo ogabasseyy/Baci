@@ -1,6 +1,7 @@
 -- Disposable lifecycle fixture. External transfers and notification side effects
 -- are simulated. The attach, inflow and settlement SQL are real.
 ALTER TABLE public.piggyvest_order_account_requests
+  ADD COLUMN IF NOT EXISTS last_error text,
   ADD COLUMN attempts integer NOT NULL DEFAULT 0,
   ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT now();
 GRANT SELECT, UPDATE ON public.piggyvest_order_account_requests TO service_role;

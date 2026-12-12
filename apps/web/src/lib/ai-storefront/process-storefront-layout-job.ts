@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import {
   getAiStorefrontDesignRationale,
   normalizeAiStorefrontLayout,
@@ -19,48 +18,24 @@ export interface ProcessStorefrontLayoutJobArgs {
   input: StorefrontLayoutJobInput;
 }
 
-export async function processStorefrontLayoutJob({
+export function processStorefrontLayoutJob({
   supabase,
   merchantId,
   input,
   jobId,
-}: ProcessStorefrontLayoutJobArgs) {
-  if (BUILDER_PRIVATE_STORAGE_ENABLED) {
-    const stored = storedStorefrontLayoutJobInputSchema.parse(input);
-    const { starterConfig, ...semantic } = stored;
-    return processStorefrontLayoutSnapshot({
-      supabase,
-      merchantId,
-      input: semantic,
-      jobId,
-      starterSnapshot: {
-        config: starterConfig,
-        updatedAt: semantic.createdPageConfigUpdatedAt,
-      },
-    });
-  }
-  const { data: pageConfig, error: pageError } = await supabase
-    .from('page_configs')
-    .select('id, draft_config, updated_at')
-    .eq('merchant_id', merchantId)
-    .eq('page_slug', input.pageSlug)
-    .maybeSingle();
-
-  if (pageError) {
-    throw new Error(`Failed to load page config: ${pageError.message}`);
-  }
-  if (!pageConfig?.draft_config) {
-    throw new Error('Starter page config is missing');
-  }
-
+}: Omit<ProcessStorefrontLayoutJobArgs, 'input'> & {
+  input: StorefrontLayoutJobInput & { starterConfig: unknown };
+}) {
+  const { starterConfig, ...semantic } =
+    storedStorefrontLayoutJobInputSchema.parse(input);
   return processStorefrontLayoutSnapshot({
     supabase,
     merchantId,
-    input,
     jobId,
+    input: semantic,
     starterSnapshot: {
-      config: pageConfig.draft_config,
-      updatedAt: pageConfig.updated_at,
+      config: starterConfig,
+      updatedAt: semantic.createdPageConfigUpdatedAt,
     },
   });
 }

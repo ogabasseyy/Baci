@@ -1,4 +1,3 @@
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { storedStorefrontLayoutJobInputSchema } from '@/schemas/ai-jobs';
 import 'dotenv/config';
 
@@ -8,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { getOllamaStorefrontModel } from '@/env';
 import { processStorefrontLayoutJob } from '@/lib/ai-storefront/process-storefront-layout-job';
-import { storefrontLayoutJobInputSchema } from '@/schemas/ai-jobs';
 
 const DEFAULT_BATCH_SIZE = 1;
 const MAX_BATCH_SIZE = 10;
@@ -139,7 +137,7 @@ export async function processAiStorefrontJobs({
         supabase,
         jobId: claimedJob.id,
         merchantId: claimedJob.merchant_id,
-        input: (BUILDER_PRIVATE_STORAGE_ENABLED?storedStorefrontLayoutJobInputSchema:storefrontLayoutJobInputSchema).parse(claimedJob.input),
+        input: storedStorefrontLayoutJobInputSchema.parse(claimedJob.input),
       });
 
       const completedAt = new Date().toISOString();

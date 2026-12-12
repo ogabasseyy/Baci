@@ -10,35 +10,11 @@ vi.mock('@/lib/ai-storefront/ollama-storefront-client', () => ({
 }));
 
 function createSupabaseMock(options?: {
-  pageConfig?: unknown;
-  pageError?: { message: string };
   productCount?: number;
   productCountError?: { message: string };
 }) {
   return {
     from: vi.fn((table: string) => {
-      if (table === 'page_configs') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({
-            data:
-              options?.pageConfig === undefined
-                ? {
-                    id: 'page-1',
-                    draft_config: {
-                      content: [],
-                      root: { title: 'Home' },
-                      zones: {},
-                    },
-                    updated_at: '2026-04-28T10:00:00.000Z',
-                  }
-                : options.pageConfig,
-            error: options?.pageError ?? null,
-          }),
-        };
-      }
-
       if (table === 'products') {
         return {
           select: vi.fn(() => ({
@@ -76,6 +52,7 @@ describe('processStorefrontLayoutJob', () => {
       merchantId: 'merchant-1',
       input: {
         pageSlug: 'home',
+        starterConfig: { content: [], root: { title: 'Home' }, zones: {} },
         businessName: 'Bassey Phones',
         businessType: 'electronics',
         brandColors: { primary: '#111827' },
@@ -110,18 +87,19 @@ describe('processStorefrontLayoutJob', () => {
   it('fails clearly when the starter page is missing', async () => {
     await expect(
       processStorefrontLayoutJob({
-        supabase: createSupabaseMock({ pageConfig: null }) as never,
+        supabase: createSupabaseMock() as never,
         jobId: 'job-1',
         merchantId: 'merchant-1',
         input: {
           pageSlug: 'home',
+          starterConfig: null,
           businessName: 'Bassey Phones',
           businessType: 'electronics',
           brandColors: null,
           createdPageConfigUpdatedAt: null,
         },
       })
-    ).rejects.toThrow('Starter page config is missing');
+    ).rejects.toThrow('Starter page config failed validation');
   });
 
   it('fails clearly when the product count query fails', async () => {
@@ -134,6 +112,7 @@ describe('processStorefrontLayoutJob', () => {
         merchantId: 'merchant-1',
         input: {
           pageSlug: 'home',
+          starterConfig: { content: [], root: { title: 'Home' }, zones: {} },
           businessName: 'Bassey Phones',
           businessType: 'electronics',
           brandColors: null,

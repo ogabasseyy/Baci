@@ -2,14 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processAiStorefrontJobs } from './process-ai-storefront-jobs';
 const mocks = vi.hoisted(() => ({
   processStorefrontLayoutJob: vi.fn(),
-  privateStorage: false,
 }));
 
 vi.mock('@/lib/ai-storefront/process-storefront-layout-job', () => ({
   processStorefrontLayoutJob: mocks.processStorefrontLayoutJob,
 }));
 
-vi.mock('@/config/builder-private-storage', () => ({ get BUILDER_PRIVATE_STORAGE_ENABLED() { return mocks.privateStorage; } }));
 
 vi.mock('@/env', () => ({
   getOllamaStorefrontModel: () => 'gemma4:e4b',
@@ -24,6 +22,7 @@ interface RunnerSupabaseMockOptions {
   initialAttempts?: number;
   initialError?: string | null;
   privateSnapshot?: unknown;
+  legacy?:boolean;
   initialStatus?: 'pending' | 'processing';
 }
 
@@ -44,7 +43,7 @@ function createRunnerSupabaseMock(options: RunnerSupabaseMockOptions = {}) {
       businessType: 'electronics',
       brandColors: null,
       createdPageConfigUpdatedAt: null,
-      ...(options.privateSnapshot === undefined ? {} : { starterConfig: options.privateSnapshot }),
+      ...(options.legacy ? {} : { starterConfig: options.privateSnapshot ?? {content:[],root:{},zones:{}} }),
     },
     attempts: options.initialAttempts ?? 0,
     max_attempts: 3,
@@ -131,13 +130,13 @@ function createRunnerSupabaseMock(options: RunnerSupabaseMockOptions = {}) {
     }),
   };
 
-  return supabase;
+  return supabase as typeof supabase &
+    Parameters<typeof processAiStorefrontJobs>[0]['supabase'];
 }
 
 describe('processAiStorefrontJobs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.privateStorage = false;
     mocks.processStorefrontLayoutJob.mockResolvedValue({
       generatedConfig: { content: [], root: { title: 'Home' }, zones: {} },
       applied: false,
@@ -149,14 +148,12 @@ describe('processAiStorefrontJobs', () => {
     vi.unstubAllEnvs();
   });
 
-  it('preserves server-captured private snapshots only with private storage enabled', async () => {
+  it('preserves captured snapshots and rejects jobs without a snapshot', async () => {
     const snapshot = { content: [], root: { title: 'Private' } };
-    mocks.privateStorage = true;
     await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ privateSnapshot: snapshot }), workerId: 'private-worker' });
     expect(mocks.processStorefrontLayoutJob).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ starterConfig: snapshot }) }));
     mocks.processStorefrontLayoutJob.mockClear();
-    mocks.privateStorage = false;
-    await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ privateSnapshot: snapshot }), workerId: 'private-worker' });
+    await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ legacy: true }), workerId: 'private-worker' });
     expect(mocks.processStorefrontLayoutJob).not.toHaveBeenCalled();
   });
 

@@ -154,3 +154,30 @@ describe('categorized PDP search copy uses current price data', () => {
     expect(metadata.description).toContain('UK PlayStation account');
   });
 });
+
+describe('Ogabassey category guidance', () => {
+  it.each([
+    ['playstation-5', 'console'],
+    ['accessories', 'device'],
+    ['laptops', 'processor'],
+    ['gift-cards', 'account region'],
+    ['smartphones', 'storage'],
+  ])('uses the current range and relevant buying checks for %s', (slug, term) => {
+    const request = input({
+      categories: { name: slug, slug },
+      meta_description: null,
+    });
+    const metadata = buildCategoryProductMetadata(request);
+    expect(metadata.description).toContain(term);
+    expect(metadata.description).toContain('₦390,500');
+    expect(metadata.description).toContain('₦500,000');
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+    expect(metadata.twitter?.description).toBe(metadata.description);
+    const other = buildCategoryProductMetadata({
+      ...request,
+      baseUrl: 'https://example.org',
+      merchant: { ...request.merchant, slug: 'other' },
+    });
+    expect(other.description).not.toContain('₦500,000');
+  });
+});

@@ -4,6 +4,7 @@ SET LOCAL timezone='UTC';
 SET LOCAL plpgsql.check_asserts=on;
 SET LOCAL synchronous_commit=on;
 \ir jumia_native_oauth_order_effect_fixture.inc.sql
+\ir jumia_order_expo_receipts_fixture.inc.sql
 
 CREATE FUNCTION pg_temp.expo_oauth_import(f jsonb) RETURNS uuid LANGUAGE sql AS $$
   SELECT (jumia_order_private.import_native_oauth_order_member_with_cache((f->>'leaseId')::uuid,
@@ -86,6 +87,55 @@ BEGIN
   ASSERT NOT pg_temp.expo_oauth_carry((req->>'leaseId')::uuid,f);
 END $drift$;
 ROLLBACK TO drift_fixture;
+
+SAVEPOINT ticket_fixture;
+DO $tickets$
+DECLARE f jsonb:=pg_temp.native_oauth_effect_seed(10000,1)->0; origin uuid:=(f->>'leaseId')::uuid;
+  canonical uuid:=pg_temp.expo_oauth_import(f); ord text:=f->>'orderId'; req jsonb; successor uuid;
+  scope jsonb:=jsonb_build_object('leaseId',origin,'jumiaOrderId',ord,'canonicalId',canonical);
+  permit jsonb:=jumia_order_private.claim_native_oauth_order_notification(origin,ord,canonical);
+  evidence jsonb:=pg_temp.expo_pending(scope,permit);
+BEGIN
+  ASSERT jumia_order_private.order_expo_terminal('pending',scope) IS NOT DISTINCT FROM
+    (evidence-'outcomes'||jsonb_build_object('status','pending','expiresAt',permit->'expiresAt'));
+  PERFORM jumia_order_private.order_expo_terminal('confirm',evidence);
+  ASSERT jumia_order_private.claim_native_oauth_order_notification(origin,ord,canonical)='{"status":"delivered"}';
+  ASSERT jumia_order_private.finish_native_oauth_order_window(origin,'2004-01-01T12:40:00Z');
+  req:=pg_temp.expo_oauth_successor(origin,'2004-01-01T12:42:00Z',jsonb_build_array(pg_temp.expo_oauth_member(f)));
+  successor:=(req->>'leaseId')::uuid;
+  BEGIN
+    ALTER TABLE jumia_order_private.expo_notification_receipts DISABLE TRIGGER keep_expo_receipts;
+    UPDATE jumia_order_private.expo_notification_receipts SET outcomes='["DeviceNotRegistered"]'
+      WHERE attempt_id=(permit->>'attemptId')::uuid;
+    ASSERT FOUND;
+    ASSERT jumia_order_private.attest_native_oauth_order_window(req) IS NULL,'contradictory receipt carried delivery';
+    RAISE SQLSTATE 'PT001';
+  EXCEPTION WHEN SQLSTATE 'PT001' THEN NULL;
+  END;
+  ASSERT jumia_order_private.attest_native_oauth_order_window(req)#>>'{members,0,status}'='completed';
+  ASSERT pg_temp.expo_oauth_carry(successor,f),'confirmed Expo receipt did not carry as genuine delivery';
+  ASSERT jumia_order_private.finish_native_oauth_order_window(successor,'2004-01-01T12:42:00Z');
+  ASSERT NOT EXISTS(SELECT FROM jumia_order_private.native_oauth_notification_attempt WHERE lease_id=successor);
+  ASSERT EXISTS(SELECT FROM jumia_order_private.native_oauth_order_carry WHERE lease_id=successor
+    AND attempt_id=(permit->>'attemptId')::uuid);
+END $tickets$;
+ROLLBACK TO ticket_fixture;
+
+DO $expired$
+DECLARE f jsonb:=pg_temp.native_oauth_effect_seed(1200,1)->0; origin uuid:=(f->>'leaseId')::uuid;
+  canonical uuid:=pg_temp.expo_oauth_import(f); ord text:=f->>'orderId';
+  scope jsonb:=jsonb_build_object('leaseId',origin,'jumiaOrderId',ord,'canonicalId',canonical);
+  permit jsonb:=jumia_order_private.claim_native_oauth_order_notification(origin,ord,canonical);
+  evidence jsonb:=pg_temp.expo_pending(scope,permit);
+BEGIN
+  ASSERT jumia_order_private.order_expo_terminal('pending',scope) IS NOT NULL;
+  PERFORM pg_sleep_until((SELECT expires_at FROM jumia_order_private.lease WHERE id=origin));
+  ASSERT jumia_order_private.order_expo_terminal('pending',scope) IS NULL;
+  ASSERT jumia_order_private.order_expo_terminal('confirm',evidence) IS NULL,'expired evidence confirmed delivery';
+  ASSERT jumia_order_private.claim_native_oauth_order_notification(origin,ord,canonical) IS NULL;
+  ASSERT NOT EXISTS(SELECT FROM jumia_order_private.expo_notification_receipts WHERE attempt_id=(permit->>'attemptId')::uuid);
+END $expired$;
+ROLLBACK TO ticket_fixture;
 
 DO $exact$
 DECLARE seeded jsonb:=pg_temp.native_oauth_effect_seed(); neg jsonb:=seeded->0; delivered jsonb:=seeded->1;

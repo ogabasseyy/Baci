@@ -10,9 +10,8 @@ sys.dont_write_bytecode = True
 from run_jumia_order_expo_terminal import (
     HERE, MIGRATIONS, VAT_SCHEMA, VAT_TRIGGERS, SELECTION, MANIFEST, EFFECT, NOTIFICATION, FINISH,
     RETAINED, READBACK, CARRY, INTEGRATION, FINISH_CARRY, SOURCES, EXPO, check_pins, entitlement_definition, acl_snapshot,
+    SA_CARRY, OAUTH_CARRY, RECEIPTS,
 )
-
-OVERLAP = "20261203212000_jumia_sa_expo_terminal_overlap"
 
 
 def main():
@@ -27,7 +26,8 @@ def main():
     print(version, flush=True)
     prereqs = (SELECTION, MANIFEST, EFFECT, NOTIFICATION, FINISH, RETAINED, READBACK, CARRY,
                INTEGRATION, FINISH_CARRY, EXPO)
-    check_pins(prereqs if before else prereqs + (OVERLAP,))
+    enabled = () if before else (SA_CARRY, OAUTH_CARRY, RECEIPTS)
+    check_pins(prereqs + enabled)
     with tempfile.TemporaryDirectory(prefix="jumia-sa-expo-", dir="/tmp") as socket:
         data = socket + "/db"
         subprocess.run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale", "-E", "UTF8"],
@@ -65,7 +65,8 @@ def main():
             subprocess.run(psql + setup, check=True, env=env, timeout=35)
             if not before:
                 acl = acl_snapshot(psql, env)
-                subprocess.run(psql + ["-f", MIGRATIONS / f"{OVERLAP}.sql"], check=True, env=env, timeout=12)
+                for name in enabled:
+                    subprocess.run(psql + ["-f", MIGRATIONS / f"{name}.sql"], check=True, env=env, timeout=12)
                 if acl_snapshot(psql, env) != acl:
                     raise RuntimeError("SA overlap changed existing public or role ACLs")
             sql_check = ["-f", HERE / "jumia_sa_expo_terminal_overlap.sql"]

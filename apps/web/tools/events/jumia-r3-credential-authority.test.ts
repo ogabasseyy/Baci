@@ -115,6 +115,7 @@ describe('Jumia credential read static scope', () => {
 
   it.each([
     'web-order-expo-acceptance',
+    'web-order-expo-receipts',
     'web-operational-shops-transport',
     'web-stock-post-transport',
     'web-stock-read-transport',

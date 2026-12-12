@@ -11,6 +11,9 @@ from run_jumia_native_oauth_order_carry_integration import (
     RETAINED, READBACK, CARRY, INTEGRATION, FINISH_CARRY, SOURCES, check_pins, entitlement_definition, acl_snapshot,
 )
 EXPO = "20261203211000_jumia_order_expo_terminal"
+SA_CARRY = "20261203212000_jumia_sa_expo_terminal_overlap"
+OAUTH_CARRY = "20261203213000_jumia_oauth_expo_terminal_overlap"
+RECEIPTS = "20261212100000_jumia_order_expo_receipts"
 
 
 def main():
@@ -23,7 +26,8 @@ def main():
         raise SystemExit(f"Need PostgreSQL 17 first on PATH, got {version}")
     print(version, flush=True)
     prereqs = (SELECTION, MANIFEST, EFFECT, NOTIFICATION, FINISH, RETAINED, READBACK, CARRY, INTEGRATION, FINISH_CARRY)
-    check_pins(prereqs if before else prereqs + (EXPO,))
+    enabled = () if before else (EXPO, SA_CARRY, OAUTH_CARRY, RECEIPTS)
+    check_pins(prereqs + enabled)
     with tempfile.TemporaryDirectory(prefix="jumia-expo-", dir="/tmp") as socket:
         data = socket + "/db"
         subprocess.run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale", "-E", "UTF8"],
@@ -62,7 +66,8 @@ def main():
             subprocess.run(psql + setup, check=True, env=env, timeout=35)
             if not before:
                 acl = acl_snapshot(psql, env)
-                subprocess.run(psql + ["-f", MIGRATIONS / f"{EXPO}.sql"], check=True, env=env, timeout=8)
+                for name in enabled:
+                    subprocess.run(psql + ["-f", MIGRATIONS / f"{name}.sql"], check=True, env=env, timeout=8)
                 if acl_snapshot(psql, env) != acl:
                     raise RuntimeError("Expo settlement changed pre-existing public or role ACLs")
             subprocess.run(psql + ["-f", HERE / "jumia_order_expo_terminal.sql"], check=True, env=env, timeout=35)

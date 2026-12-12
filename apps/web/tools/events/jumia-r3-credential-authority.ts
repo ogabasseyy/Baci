@@ -18,6 +18,8 @@ const reviewedWebWires = new Map(
   Object.entries({
     [`${root}web-order-expo-acceptance.ts`]:
       '26a65f835042e174d8be6e8d97dfa7d735c943851c7a6d530a06692f836476f8',
+    [`${root}web-order-expo-receipts.ts`]:
+      'f012a8badf1e01edcf739184b30f6d90389fbc08d7d4e32236351b3fa7eb80e7',
     [`${root}web-operational-shops-transport.ts`]:
       'f258aebc8bf5a158f61e5a09ac2de75c20885bc4ca8d3dbb8bf47aa118f964c5',
     [`${root}web-stock-post-transport.ts`]:
@@ -54,8 +56,7 @@ const coordinatorDependencies = new Map([
   [`${root}run-jumia-preflight-tick.ts`, 'runJumiaPreflightTick'],
 ]);
 
-// Exact privileged source receipt. Changing this seam requires a fresh
-// independent review and a deliberate re-pin of the resulting bytes.
+// Privileged source changes require independent review and exact re-pinning.
 const reviewedSources = new Map([
   [config, '50ad992f89e0caaf6366cbb0d3f7dc055a5e2c0a66f99cecb4260063caff16b2'],
   ...reviewedWebWires,

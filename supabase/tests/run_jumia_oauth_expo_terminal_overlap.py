@@ -11,10 +11,9 @@ sys.dont_write_bytecode = True
 from run_jumia_order_expo_terminal import (
     HERE, MIGRATIONS, VAT_SCHEMA, VAT_TRIGGERS, SELECTION, MANIFEST, EFFECT, NOTIFICATION, FINISH,
     RETAINED, READBACK, CARRY, INTEGRATION, FINISH_CARRY, EXPO, SOURCES, check_pins,
-    entitlement_definition, acl_snapshot,
+    entitlement_definition, acl_snapshot, SA_CARRY, OAUTH_CARRY, RECEIPTS,
 )
 
-EXPO_CARRY = "20261203213000_jumia_oauth_expo_terminal_overlap"
 FIXTURE = HERE / "jumia_oauth_expo_terminal_overlap.sql"
 
 
@@ -81,7 +80,7 @@ def independent_ack(sql):
 def main():
     if sys.argv[1:] not in ([], ["--before-migration"]):
         raise SystemExit("use --before-migration or no arguments")
-    enabled = () if sys.argv[1:] else (EXPO_CARRY,)
+    enabled = () if sys.argv[1:] else (SA_CARRY, OAUTH_CARRY, RECEIPTS)
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
     version = subprocess.check_output(["postgres", "--version"], env=env, text=True, timeout=5).strip()
     if not version.startswith("postgres (PostgreSQL) 17."):

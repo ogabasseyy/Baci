@@ -5,6 +5,7 @@ SET LOCAL request.method='POST';
 SET LOCAL synchronous_commit=on;
 SET LOCAL plpgsql.check_asserts=on;
 \ir jumia_native_oauth_order_effect_fixture.inc.sql
+\ir jumia_order_expo_receipts_fixture.inc.sql
 
 CREATE FUNCTION pg_temp.assert_expo_terminal(p_lease uuid,p_order text,p_canonical uuid,p_permit jsonb)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -30,6 +31,8 @@ BEGIN
     ASSERT NOT has_table_privilege(row_role,'jumia_order_private.expo_notification_frame','insert');
   END LOOP;
   ASSERT jumia_order_private.order_expo_terminal('settle',proof) IS NULL;
+  ASSERT jumia_order_private.order_expo_terminal('tickets',frame||'{"ticketIds":["expo-a",null]}') IS NULL,
+    'tickets without a bound frame must not be recoverable';
   ASSERT jumia_order_private.order_expo_terminal('read',scope) IS NULL;
   FOREACH invalid IN ARRAY ARRAY[frame||jsonb_build_object('recipients',targets-0),
     jsonb_set(frame,'{recipients,0,tokenSha256}',to_jsonb(repeat('c',64))),
@@ -40,6 +43,11 @@ BEGIN
   ASSERT jumia_order_private.order_expo_terminal('bind',frame) IS NOT DISTINCT FROM jsonb_build_object('status','bound','nonce',nonce);
   ASSERT jumia_order_private.order_expo_terminal('bind',frame) IS NULL,'reissued consumed bind after lost ack';
   ASSERT jumia_order_private.order_expo_terminal('read',scope) IS NULL,'binding is not settlement';
+  BEGIN
+    PERFORM pg_temp.assert_expo_receipts(scope,frame,proof);
+    RAISE SQLSTATE 'P9213';
+  EXCEPTION WHEN SQLSTATE 'P9213' THEN NULL;
+  END;
   FOREACH invalid IN ARRAY ARRAY[proof||jsonb_build_object('nonce',gen_random_uuid()),
     proof||jsonb_build_object('payloadSha256',repeat('a',64)),
     proof||jsonb_build_object('rejectedRegistrationIds',to_jsonb(ARRAY[token_ids[2],token_ids[1]])),
@@ -52,6 +60,8 @@ BEGIN
   ASSERT denial IS NOT DISTINCT FROM jsonb_build_object('status','no-reachable-devices','nonce',nonce),'missing exact terminal verdict';
   visible:=jumia_order_private.order_expo_terminal('read',scope);
   ASSERT visible IS NOT DISTINCT FROM (scope||'{"status":"no-reachable-devices"}'),'cannot recover a committed disposition';
+  ASSERT jumia_order_private.order_expo_terminal('tickets',frame||'{"ticketIds":["expo-a",null]}') IS NULL,
+    'cannot add accepted tickets after immediate rejection';
   ASSERT jumia_order_private.order_expo_terminal('read',scope||jsonb_build_object('canonicalId',gen_random_uuid())) IS NULL;
   ASSERT (SELECT count(*)=2 FROM public.push_tokens WHERE id=ANY(token_ids) AND is_active AND token='ExpoPushToken['||id||']');
   IF l.oauth_family_id IS NOT NULL THEN

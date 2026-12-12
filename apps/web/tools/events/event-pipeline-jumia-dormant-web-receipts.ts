@@ -23,7 +23,7 @@ const pins = new Map([
   ],
   [
     settlement,
-    '5b96666bce0ac26a983d9f8449a2a86d1d42db4569aa78afa37b2eac6c25c224',
+    'bc38919cb3bd4cfe9f26569408892d285d818771daac9569313492e6c3496646',
   ],
   [
     nomination,

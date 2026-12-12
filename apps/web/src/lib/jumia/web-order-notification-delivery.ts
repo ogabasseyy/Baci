@@ -118,7 +118,9 @@ export function createJumiaWebOrderNotificationDelivery({
         const recorded = await waitForReceipt(claimSignal, () =>
           expoTerminal.read({ leaseId, jumiaOrderId, canonicalId }, claimSignal)
         );
-        return !claimSignal.aborted && recorded === true
+        if (claimSignal.aborted) return null;
+        if (recorded === true) return { status: 'delivered' };
+        return recorded === 'no-reachable-devices'
           ? { status: 'no-reachable-devices' }
           : null;
       }
@@ -165,7 +167,8 @@ export function createJumiaWebOrderNotificationDelivery({
                   signal
                 )
               );
-              return outcome === 'no-reachable-devices' && isLive()
+              return (outcome === true || outcome === 'no-reachable-devices') &&
+                isLive()
                 ? outcome
                 : false;
             }

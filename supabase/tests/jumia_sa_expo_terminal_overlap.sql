@@ -14,6 +14,7 @@ SET TIME ZONE 'UTC';
 SET plpgsql.check_asserts=on;
 SET synchronous_commit=on;
 SET request.method='POST';
+\ir jumia_order_expo_receipts_fixture.inc.sql
 
 CREATE FUNCTION pg_temp.sa_expo_observe(s jsonb,p_ttl integer DEFAULT 9000) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE proof jsonb:=jumia_operational_private.open_observation(s);
@@ -63,8 +64,8 @@ DECLARE
   commit_enabled constant boolean:=current_setting('fixture.sa_expo_commit')='on';
   carry_only constant boolean:=current_setting('fixture.sa_expo_carry_only')='on';
 BEGIN
-  FOREACH scenario IN ARRAY ARRAY['negative','delivered','child-drift'] LOOP
-    negative:=scenario<>'delivered';
+  FOREACH scenario IN ARRAY ARRAY['negative','delivered','receipt-delivered','child-drift'] LOOP
+    negative:=scenario NOT IN ('delivered','receipt-delivered');
     u:=gen_random_uuid(); m:=gen_random_uuid(); i:=gen_random_uuid(); a:=gen_random_uuid(); shop:=gen_random_uuid();
     token_id:=gen_random_uuid(); ord:=i||'-order'; listing:='v1:sha256:'||repeat('a',64);
     seen:=to_char(first_upper-interval '1 minute','YYYY-MM-DD"T"HH24:MI:SS"Z"');
@@ -143,6 +144,19 @@ BEGIN
         ref:=ref||jsonb_build_object('leaseId',first_lease);
         ASSERT jumia_order_private.order_expo_terminal('read',ref)=ref||'{"status":"no-reachable-devices"}';
       END IF;
+    ELSIF scenario='receipt-delivered' THEN
+      expo_frame:=pg_temp.expo_pending(ref,permit);
+      IF commit_enabled THEN COMMIT; END IF;
+      ASSERT jumia_order_private.order_expo_terminal('pending',ref) IS NOT DISTINCT FROM
+        (expo_frame-'outcomes'||jsonb_build_object('status','pending','expiresAt',permit->'expiresAt'));
+      ASSERT pg_temp.sa_expo_signed(first_lease,ord,canonical) IS NULL,'pending ticket allowed another claim';
+      ASSERT pg_temp.sa_expo_signed(first_lease,ord,canonical,attempt) IS NULL,'synthetic confirmation bypassed receipts';
+      ASSERT NOT jumia_order_private.finish_work_window(first_lease,first_upper);
+      PERFORM jumia_order_private.order_expo_terminal('confirm',expo_frame);
+      IF commit_enabled THEN COMMIT; END IF;
+      ASSERT pg_temp.sa_expo_signed(first_lease,ord,canonical)='{"status":"delivered"}',
+        'lost positive receipt ACK did not recover delivery';
+      ASSERT jumia_order_private.order_expo_terminal('pending',ref) IS NULL;
     ELSE
       ASSERT pg_temp.sa_expo_signed(first_lease,ord,canonical,attempt)='{"status":"delivered"}'::jsonb;
     END IF;

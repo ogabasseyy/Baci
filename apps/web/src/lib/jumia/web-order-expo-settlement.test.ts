@@ -31,7 +31,7 @@ beforeEach(() => {
   getExpoAccessToken.mockReset();
 });
 
-type Phase = 'bind' | 'read' | 'settle';
+type Phase = Parameters<ExecuteJumiaExpoSql>[1]['action'];
 function fixture(
   options: {
     lose?: 'bind' | 'settle';
@@ -52,6 +52,7 @@ function fixture(
     commands.push(action);
     const project = (value: Record<string, string>) =>
       options.project ? options.project(action, value) : value;
+    if (action === 'pending' || action === 'tickets') return null;
     if (action === 'read')
       return recorded
         ? project({ status, leaseId, jumiaOrderId, canonicalId })
@@ -139,14 +140,18 @@ it('only acknowledges the exact committed negative outcome and reads it without 
 });
 
 it.each([
-  ['mixed', [one, rejection]],
+  ['mixed without a ticket store acknowledgement', [one, rejection]],
   ['unknown', [rejection, held]],
   ['short', [rejection]],
 ])('keeps %s held', async (_label, data) => {
   const f = fixture();
   expect(await f.run(data)).toBe(false);
   expect(await f.claim()).toBeNull();
-  expect(f.commands).toEqual(['bind', 'read']);
+  expect(f.commands).toEqual(
+    _label.startsWith('mixed')
+      ? ['bind', 'tickets', 'read', 'pending']
+      : ['bind', 'read', 'pending']
+  );
   expect(send).toHaveBeenCalledTimes(1);
 });
 

@@ -13,3 +13,18 @@ describe('BLOG_POST_LCP_CSS', () => {
     expect(() => postcss.parse(BLOG_POST_LCP_CSS)).not.toThrow();
   });
 });
+
+it('reserves a compact first screen for the Ogabassey article answer on mobile', () => {
+  const rules: string[] = [];
+  postcss.parse(BLOG_POST_LCP_CSS).walkAtRules('media', (rule) => {
+    if (rule.params.includes('max-width: 767px')) {
+      rule.walkRules((child) => {
+        rules.push(child.selector);
+      });
+    }
+  });
+  expect(rules).toContain('.ogabassey-blog-article > main');
+  expect(rules).toContain(
+    '.ogabassey-blog-article .ogabassey-blog-post-hero-frame'
+  );
+});

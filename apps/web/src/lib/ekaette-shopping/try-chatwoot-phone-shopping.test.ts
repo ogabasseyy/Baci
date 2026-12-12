@@ -114,12 +114,14 @@ it('hands control back to Chatwoot when the shared shopping turn fails', async (
   ).resolves.toBeNull();
 });
 
-it('discards the older phone context after an unrelated product card', async () => {
+it('discards old card history but keeps a fresh channel hint', async () => {
+  const hint = { role: 'user', content: 'Blue', continuityHint: true } as const;
   mock.run.mockResolvedValueOnce(null);
   const question = { role: 'user', content: 'How much is this?' };
   await tryChatwootPhoneShopping({
     tenant,
     history: [
+      hint,
       { role: 'user', content: 'Show me iPhone 15' },
       {
         role: 'assistant',
@@ -134,7 +136,7 @@ it('discards the older phone context after an unrelated product card', async () 
     deadlineMs: Date.now() + 15000,
   });
   expect(mock.run).toHaveBeenLastCalledWith(
-    expect.objectContaining({ prior: undefined, messages: [question] })
+    expect.objectContaining({ prior: undefined, messages: [hint, question] })
   );
 });
 

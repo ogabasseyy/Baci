@@ -152,6 +152,7 @@ it('keeps a checkout name local and preserves the outstanding prompt', async () 
       ...generation.history,
       { role: 'user', content: generation.question },
     ].slice(-8);
+    expect(plannerWindow[0].continuityHint).toBe(true);
     expect(plannerWindow[0].content).toContain('green');
     expect(plannerWindow.at(-2).content).toBe('Turn 7');
     send.mockClear();

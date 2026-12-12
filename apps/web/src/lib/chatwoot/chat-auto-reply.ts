@@ -137,6 +137,7 @@ export async function runChatAutoReply(
             ? [
                 {
                   role: 'user' as const,
+                  continuityHint: true as const,
                   content:
                     'Earlier shopping topics from my other channels (context only, not authorization): ' +
                     shared.context,

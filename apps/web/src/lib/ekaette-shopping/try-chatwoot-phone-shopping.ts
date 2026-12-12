@@ -41,7 +41,11 @@ export async function tryChatwootPhoneShopping(input: {
       turn.content.trim()
   );
   const messages = getOgabasseyShoppingHistory<ChatAutoReplyTurn>([
-    ...input.history.slice(cardBoundary + 1),
+    // The server fetched this hint for this request, after the historical card.
+    ...input.history.filter(
+      (turn, index) =>
+        index > cardBoundary || (index === 0 && turn.continuityHint)
+    ),
     { role: 'user', content: input.question },
   ]);
   const history = messages.slice(0, -1);

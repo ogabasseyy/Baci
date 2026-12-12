@@ -1,3 +1,4 @@
+import { PILOT_PRODUCT_ID } from './get-pilot-gift-card-offer';
 import type {
   GiftCardCallback,
   GiftCardWorkerDependencies,
@@ -64,8 +65,16 @@ export async function reconcileGiftCardOrder(
   if (callback && callback.status !== status) {
     return { status: 'review', reason: 'status_mismatch' };
   }
-  if (referenceId === undefined && status === 'success') {
-    return { status: 'review', reason: 'missing_reference' };
+  if (status === 'success') {
+    if (
+      reply.data.legacyPlayStationSuccess &&
+      order.productId !== PILOT_PRODUCT_ID
+    ) {
+      return { status: 'review', reason: 'invalid_status_response' };
+    }
+    if (referenceId === undefined && !reply.data.legacyPlayStationSuccess) {
+      return { status: 'review', reason: 'missing_reference' };
+    }
   }
   if (
     typeof replay !== 'string' ||

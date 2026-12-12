@@ -185,3 +185,36 @@ it('holds unknown submissions for reconciliation without adopting the callback s
   expect(deps.poll).not.toHaveBeenCalled();
   expect(deps.recordResult).not.toHaveBeenCalled();
 });
+
+it.each([
+  '2844',
+  '3633',
+])('limits the receipt without echoed identifiers to the verified product (%s)', async (productId) => {
+  const deps = setup();
+  deps.read.mockResolvedValue({ ...submitted, productId });
+  deps.poll.mockResolvedValue({
+    ok: true,
+    data: {
+      orderUuid: submitted.providerOrderId,
+      replay: 'FAKE0CODE123\n SN',
+      status: 'success',
+      legacyPlayStationSuccess: true,
+    },
+  });
+
+  const result = await reconcileGiftCardOrder(paid.id, deps);
+  if (productId === '2844') {
+    expect(result).toEqual({
+      status: 'captured',
+      providerStatus: 'success',
+      replay: '[redacted]',
+    });
+    expect(deps.recordResult).toHaveBeenCalledOnce();
+  } else {
+    expect(result).toEqual({
+      status: 'review',
+      reason: 'invalid_status_response',
+    });
+    expect(deps.recordResult).not.toHaveBeenCalled();
+  }
+});

@@ -1,7 +1,7 @@
-import { z } from 'zod';
 import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { reconcileGiftCardPilotOrder } from '@/lib/gift-cards/petrock-reconciliation';
+import { giftCardOrderIdSchema } from '@/schemas/gift-card-order';
 
 export const maxDuration = 60;
 
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   const orderId = process.env.GIFT_CARD_PILOT_ORDER_ID;
   if (!orderId) return Response.json({ status: 'idle' });
-  if (!z.uuid().safeParse(orderId).success) {
+  if (!giftCardOrderIdSchema.safeParse(orderId).success) {
     return Response.json(
       { status: 'configuration_unavailable' },
       { status: 503 }

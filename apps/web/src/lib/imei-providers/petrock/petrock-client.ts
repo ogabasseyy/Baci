@@ -12,6 +12,7 @@ import type {
   PetrockOrderStatus,
   PetrockOrderSubmission,
 } from './petrock.types';
+import { parsePetrockPlayStationVoucher } from './playstation-voucher';
 
 interface CreatePetrockClientOptions {
   baseUrl: string;
@@ -29,6 +30,7 @@ interface PetrockOrder {
   orderUuid: string;
   referenceId?: string;
   replay: string;
+  legacyPlayStationSuccess?: true;
   status: PetrockOrderStatus;
 }
 
@@ -185,6 +187,7 @@ export function createPetrockClient({
         requireOrderUuid = false,
         requireTerminalOrderUuid = false,
         allowLegacyGiftCardRejection = false,
+        allowLegacyPlayStationSuccess = false,
       } = {}
     ): Promise<PetrockClientResult<PetrockOrder>> {
       const result = await request(
@@ -209,13 +212,24 @@ export function createPetrockClient({
         parsed.data.status === 'success' &&
         parsed.data.code === 200 &&
         order.quantity === 1;
+      const legacyPlayStationSuccess =
+        allowLegacyPlayStationSuccess &&
+        (order.order_uuid === undefined || order.reference_id === undefined) &&
+        order.status === 'success' &&
+        parsed.data.status === 'success' &&
+        parsed.data.code === 200 &&
+        order.quantity === 1 &&
+        typeof order.date_completed === 'string' &&
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(order.date_completed) &&
+        Boolean(parsePetrockPlayStationVoucher(order.replay));
       if (
         ((requireOrderUuid || order.order_uuid !== undefined) &&
           order.order_uuid !== orderUuid) ||
         (terminal &&
           requireTerminalOrderUuid &&
           order.order_uuid === undefined &&
-          !legacyRejection)
+          !legacyRejection &&
+          !legacyPlayStationSuccess)
       ) {
         return {
           kind: 'invalid_response',
@@ -229,6 +243,9 @@ export function createPetrockClient({
           orderUuid: order.order_uuid ?? orderUuid,
           referenceId: order.reference_id,
           replay: order.replay,
+          ...(legacyPlayStationSuccess
+            ? { legacyPlayStationSuccess: true }
+            : {}),
           status: order.status,
         },
         ok: true,

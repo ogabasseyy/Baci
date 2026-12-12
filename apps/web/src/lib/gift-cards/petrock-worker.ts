@@ -35,6 +35,7 @@ export interface GiftCardWorkerDependencies {
     ProviderReply<{
       orderUuid: string;
       referenceId?: string;
+      legacyPlayStationSuccess?: true;
       status: PetrockOrderStatus;
       replay: string;
     }>

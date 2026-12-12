@@ -40,6 +40,9 @@ export async function preparePartnerInvoicePayment({
       : null;
   }
 
+  let lastInvoice: NonNullable<
+    Awaited<ReturnType<typeof readInvoice>>
+  >['invoice_payment'];
   try {
     const tracking = await readInvoice();
     if (!tracking) return null;
@@ -58,6 +61,7 @@ export async function preparePartnerInvoicePayment({
     ) {
       return invoice;
     }
+    lastInvoice = invoice;
     const claim = await db.rpc('claim_partner_invoice_dva', {
       p_merchant_id: merchantId,
       p_order_id: orderId,
@@ -89,6 +93,7 @@ export async function preparePartnerInvoicePayment({
     ) {
       return currentInvoice;
     }
+    lastInvoice = currentInvoice;
     await provisionCreditOrderDva({
       customerEmail: recipient.email,
       customerName: recipient.name,
@@ -96,7 +101,7 @@ export async function preparePartnerInvoicePayment({
       signal: AbortSignal.timeout(25_000),
       supabase: db,
     });
-    return (await readInvoice())?.invoice_payment ?? invoice;
+    return (await readInvoice())?.invoice_payment ?? currentInvoice;
   } catch {
     logger.warn({
       message: 'Partner invoice account preparation unavailable',
@@ -104,5 +109,5 @@ export async function preparePartnerInvoicePayment({
       requestId,
     });
   }
-  return undefined;
+  return lastInvoice;
 }

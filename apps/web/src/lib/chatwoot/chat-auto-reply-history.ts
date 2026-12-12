@@ -20,45 +20,50 @@ export async function loadChatAutoReplyHistory(
 ): Promise<ChatAutoReplyTurn[]> {
   const result = await listMerchantInboxMessages(binding, { conversationId });
   if (!result.ok) return [];
-  return (
-    result.messages
-      .filter(
-        (message) =>
-          message.id !== currentMessageId &&
-          message.text.trim() &&
-          // A person's reply is not the assistant's: showing it as an
-          // assistant turn would let the model imitate staff wording.
-          (message.sender === 'customer' || message.sender === 'assistant')
-      )
-      .map<ChatAutoReplyTurn>((message) => ({
-        role: message.sender === 'customer' ? 'user' : 'assistant',
-        ...(message.sender === 'assistant' && message.kind === 'product_card'
-          ? { productCard: true as const }
-          : {}),
-        ...(message.sender === 'assistant' && message.shoppingState
-          ? { shoppingState: message.shoppingState }
-          : {}),
-        ...(message.checkoutNameRequested
-          ? { checkoutNameRequested: true as const }
-          : {}),
-        content: message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH),
-      }))
-      // Apply this before truncation. Otherwise a prompt can fall outside
-      // the window while its answer remains visible to catalog tools.
-      .filter((turn, index, history) => {
-        if (turn.role !== 'user')
-          return !(
-            classifyOgabasseyChatTurn(turn).collectsContact &&
-            history[index + 1]?.role === 'user'
-          );
-        const previous = history[index - 1];
-        return (
-          !classifyOgabasseyChatTurn(turn).currentPersonal &&
-          !(previous && classifyOgabasseyChatTurn(previous).collectsContact)
-        );
-      })
-      .slice(-MAX_TURNS)
-  );
+  const history: ChatAutoReplyTurn[] = [];
+  let pendingContact: ChatAutoReplyTurn | undefined;
+  // Keep collection state separate from the rolling transcript. A shopper
+  // may send several corrections before the assistant can answer.
+  for (const message of result.messages) {
+    if (message.id === currentMessageId) break;
+    const content = message.text.slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
+    if (!content.trim()) continue;
+    if (message.sender === 'customer') {
+      if (pendingContact) continue;
+      const turn = { role: 'user' as const, content };
+      if (!classifyOgabasseyChatTurn(turn).currentPersonal) history.push(turn);
+      continue;
+    }
+    // Never turn staff wording into assistant instructions.
+    if (message.sender !== 'assistant') continue;
+    const turn: ChatAutoReplyTurn = {
+      role: 'assistant',
+      content,
+      ...(message.kind === 'product_card'
+        ? { productCard: true as const }
+        : {}),
+      ...(message.shoppingState
+        ? { shoppingState: message.shoppingState }
+        : {}),
+      ...(message.checkoutNameRequested
+        ? { checkoutNameRequested: true as const }
+        : {}),
+    };
+    pendingContact = classifyOgabasseyChatTurn(turn).collectsContact
+      ? turn
+      : undefined;
+    if (!pendingContact) history.push(turn);
+  }
+  if (pendingContact) {
+    // Typed steps need only the marker and shopping preferences. Legacy
+    // prompts still need their text so the privacy guard can identify them.
+    history.push(
+      pendingContact.checkoutNameRequested
+        ? { ...pendingContact, content: '' }
+        : pendingContact
+    );
+  }
+  return history.slice(-MAX_TURNS);
 }
 
 /**

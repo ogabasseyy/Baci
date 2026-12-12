@@ -155,15 +155,72 @@ it('does not replay a name into the catalog after a checkout step leaves the his
                 },
               }),
               message(2, { content: 'Ada Example' }),
+              message(3, {
+                content: 'Thanks, continue checkout.',
+                message_type: 1,
+                sender: { type: 'agent_bot' },
+              }),
               ...Array.from({ length: 7 }, (_, i) =>
-                message(i + 3, { content: 'Phone options' })
+                message(i + 4, { content: 'Phone options' })
               ),
             ],
           },
         }
       : { body: conversation(7) }
   );
-  const result = await loadChatAutoReplyHistory(bot, 7, 10);
-  expect(result).toHaveLength(7);
+  const result = await loadChatAutoReplyHistory(bot, 7, 11);
+  expect(result).toHaveLength(8);
   expect(JSON.stringify(result)).not.toContain('Ada Example');
+});
+
+it.each([
+  1, 3, 10,
+])('retains the pending name step, but no earlier fragments, after %i consecutive replies', async (count) => {
+  const payload = [
+    message(1, {
+      content: 'Who will receive it?',
+      message_type: 1,
+      sender: { type: 'agent_bot' },
+      content_attributes: { ekaette_checkout_step: 'name' },
+    }),
+    ...Array.from({ length: count }, (_, i) =>
+      message(i + 2, { content: 'Ada' })
+    ),
+    message(count + 2, { content: 'Ada Example' }),
+  ];
+  stubFetch((url) =>
+    url.pathname.endsWith('/messages')
+      ? { body: { payload } }
+      : { body: conversation(7) }
+  );
+  const history = await loadChatAutoReplyHistory(bot, 7, count + 2);
+  expect(history).toEqual([
+    { role: 'assistant', content: '', checkoutNameRequested: true },
+  ]);
+});
+it('replaces the pending step with the next assistant response without replaying corrections', async () => {
+  const payload = [
+    message(1, {
+      content: 'Continue checkout',
+      message_type: 1,
+      sender: { type: 'agent_bot' },
+      content_attributes: { ekaette_checkout_step: 'name' },
+    }),
+    message(2, { content: 'Ada' }),
+    message(3, { content: 'Ada Example' }),
+    message(4, {
+      content: 'Thank you',
+      message_type: 1,
+      sender: { type: 'agent_bot' },
+    }),
+    message(5, { content: 'Is the iPhone 11 available?' }),
+  ];
+  stubFetch((url) =>
+    url.pathname.endsWith('/messages')
+      ? { body: { payload } }
+      : { body: conversation(7) }
+  );
+  expect(await loadChatAutoReplyHistory(bot, 7, 5)).toEqual([
+    { role: 'assistant', content: 'Thank you' },
+  ]);
 });

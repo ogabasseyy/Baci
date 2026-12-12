@@ -12,18 +12,14 @@ import { completeCriticalSelectionChange } from './complete-critical-selection-c
 import { useCriticalAddToCartBlocker } from './critical-add-to-cart-blocker.client';
 import { useCriticalCommerceCartActions } from './critical-commerce-cart-actions.client';
 import { useCriticalRouteOfferState } from './critical-commerce-route-offer';
-import {
-  DEFAULT_CRITICAL_PRICE_CURRENCY,
-  getVariantAxesWithMultipleOptions,
-  normalizeCriticalVariantProduct,
-} from './critical-commerce-selection';
+import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
 import {
   OgabasseyPdpCriticalCommerceContext,
   type OgabasseyPdpCriticalCommerceProviderProps,
   OgabasseyPdpCriticalQuerySyncContext,
 } from './critical-commerce-state-context.client';
 import { resolveMissingCriticalVariantAxes } from './critical-missing-variant-axes';
-import { getRenderableCriticalVariantAxes } from './critical-variant-selector-options';
+import { getVariantModel } from './critical-variant-model';
 import { useCriticalCommerceQuerySync } from './use-critical-commerce-query-sync.client';
 
 export {
@@ -31,61 +27,9 @@ export {
   useOptionalOgabasseyPdpCriticalCommerce,
 } from './critical-commerce-state-context.client';
 
-type ProductInput = OgabasseyPdpCriticalCommerceProviderProps['cartProduct'];
 type AxisOptions = Record<string, string[]>;
 const emptyAxes: string[] = [];
 const emptyOptions: AxisOptions = {};
-
-function buildVariantModel(
-  cartProduct: ProductInput,
-  variantAxes: string[],
-  variantAxisOptions: AxisOptions
-) {
-  const selectionCartProduct = normalizeCriticalVariantProduct(
-    cartProduct,
-    variantAxisOptions
-  );
-  const variants = selectionCartProduct.variants || [];
-  const renderableVariantAxes = getRenderableCriticalVariantAxes(
-    variantAxes,
-    variants,
-    variantAxisOptions
-  );
-  const requiredVariantAxes = getVariantAxesWithMultipleOptions(variants);
-  const hiddenRequiredVariantAxes = requiredVariantAxes.filter(
-    (axis) => !renderableVariantAxes.includes(axis)
-  );
-  return {
-    selectionCartProduct,
-    variants,
-    renderableVariantAxes,
-    requiredVariantAxes,
-    hiddenRequiredVariantAxes,
-  };
-}
-
-// Cart hydration and query updates share the same immutable product props.
-// Keep only the latest axis configuration per product object, never by SKU ID.
-const models = new WeakMap<
-  ProductInput,
-  {
-    axes: string[];
-    options: AxisOptions;
-    model: ReturnType<typeof buildVariantModel>;
-  }
->();
-
-function getVariantModel(
-  product: ProductInput,
-  axes: string[],
-  options: AxisOptions
-) {
-  const entry = models.get(product);
-  if (entry?.axes === axes && entry.options === options) return entry.model;
-  const model = buildVariantModel(product, axes, options);
-  models.set(product, { axes, options, model });
-  return model;
-}
 
 export function OgabasseyPdpCriticalCommerceProvider({
   awaitingQuerySelectionSync = false,
@@ -213,13 +157,10 @@ export function OgabasseyPdpCriticalCommerceProvider({
       return;
     }
 
-    console.warn(
-      '[Ogabassey PDP] Missing hidden required variant selection.',
-      {
-        axes: missingHiddenRequiredVariantAxisKey.split('|'),
-        productId: selectionCartProduct.id,
-      }
-    );
+    console.warn('[Ogabassey PDP] Missing hidden required variant selection.', {
+      axes: missingHiddenRequiredVariantAxisKey.split('|'),
+      productId: selectionCartProduct.id,
+    });
   }, [missingHiddenRequiredVariantAxisKey, selectionCartProduct.id]);
 
   if (previousMaxQuantity !== maxQuantity) {
@@ -264,8 +205,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
     quantity,
   });
   const activeQuantity = quantityInCart > 0 ? quantityInCart : quantity;
-  const isAtMaxQuantity =
-    maxQuantity !== null && activeQuantity >= maxQuantity;
+  const isAtMaxQuantity = maxQuantity !== null && activeQuantity >= maxQuantity;
   const { clearAddToCartBlockedAttempt, ...addToCartControls } =
     useCriticalAddToCartBlocker({
       canAddToCart,

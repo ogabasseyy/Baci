@@ -72,7 +72,9 @@ export function generateStorefrontProductSchema(
     schema.hasVariant = schema.hasVariant.map((item, index) => {
       const variant = variants[index];
       const description = variant && describeVariant(variant);
-      return description ? { ...item, description } : item;
+      return description && item !== null && typeof item === 'object'
+        ? { ...item, description }
+        : item;
     });
   }
   return schema;

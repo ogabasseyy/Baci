@@ -165,7 +165,6 @@ describe('Ogabassey category guidance', () => {
   ])('uses the current range and relevant buying checks for %s', (slug, term) => {
     const request = input({
       categories: { name: slug, slug },
-      meta_description: null,
     });
     const metadata = buildCategoryProductMetadata(request);
     expect(metadata.description).toContain(term);

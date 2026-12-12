@@ -176,6 +176,9 @@ export default function LoginForm({
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
+          ...(provider === 'google'
+            ? { queryParams: { prompt: 'select_account' } }
+            : {}),
           redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeRedirectTo)}`,
         },
       });

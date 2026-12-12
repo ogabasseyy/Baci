@@ -2,8 +2,8 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
 import type { SelfAuthorizationQuotaFixture } from './route.self-authorization-quota.test-fixture';
-import { registerSelectionQuotaCases } from './route.self-authorization-quota-selection.test-cases';
-import { registerTransportQuotaCases } from './route.self-authorization-quota-transport.test-cases';
+import { registerSelectionQuotaCases } from './route.self-authorization-quota-selection.test-helpers';
+import { registerTransportQuotaCases } from './route.self-authorization-quota-transport.test-helpers';
 
 const f = vi.hoisted(() => ({
   getUser: vi.fn(),

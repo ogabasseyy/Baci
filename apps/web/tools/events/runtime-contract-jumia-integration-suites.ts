@@ -10,18 +10,10 @@ export const jumiaIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota.test.ts',
   'apps/web/src/app/api/marketplace/jumia/connect/retained-self-authorization.ts':
     'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota.test.ts',
-  'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota-selection.test-cases.ts':
-    'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota.test.ts',
-  'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota-transport.test-cases.ts':
-    'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota.test.ts',
   'apps/web/src/app/api/marketplace/jumia/connect/self-authorization-selection-recovery.ts':
     'apps/web/src/app/api/marketplace/jumia/connect/route.self-authorization-quota.test.ts',
   'apps/web/src/lib/jumia/jumia-preflight-bounded-json.ts':
     'apps/web/src/lib/jumia/jumia-preflight-lookup-transport.test.ts',
-  'apps/web/src/lib/jumia/jumia-preflight-lookup-transport-response-limits.test-cases.ts':
-    'apps/web/src/lib/jumia/jumia-preflight-lookup-transport.test.ts',
-  'apps/web/src/lib/jumia/jumia-retained-transport-dispatch.test-cases.ts':
-    'apps/web/src/lib/jumia/jumia-retained-transport.test.ts',
   'apps/web/src/lib/jumia/jumia-wire-limits.ts':
     'apps/web/src/lib/jumia/create-retained-jumia-web-transport.test.ts',
   'apps/web/src/lib/jumia/order-sync-engine.ts':
@@ -34,8 +26,6 @@ export const jumiaIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/src/lib/jumia/web-order-sync-window.test.ts',
   'apps/web/src/lib/jumia/web-order-sync-credential.ts':
     'apps/web/src/lib/jumia/web-order-sync-oauth-transport.test.ts',
-  'apps/web/src/lib/jumia/web-order-sync-success.test-case.ts':
-    'apps/web/src/lib/jumia/web-order-sync.test.ts',
   'apps/web/src/lib/jumia/web-order-window-control-ports.ts':
     'apps/web/src/lib/jumia/web-order-read-pressure.test.ts',
   'apps/web/src/lib/jumia/web-stock-issued-work.ts':

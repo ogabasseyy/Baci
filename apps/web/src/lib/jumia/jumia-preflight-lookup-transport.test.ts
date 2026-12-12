@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createJumiaPreflightLookupTransport } from './jumia-preflight-lookup-transport';
 import { createPreflightLookupTransportTestFixture } from './jumia-preflight-lookup-transport.test-fixture';
-import { registerResponseLimitCases } from './jumia-preflight-lookup-transport-response-limits.test-cases';
+import { registerResponseLimitCases } from './jumia-preflight-lookup-transport-response-limits.test-helpers';
 import { runJumiaPreflightPage } from './run-jumia-preflight-page';
 
 vi.mock('@/env', () => ({ getJumiaEnvironment: () => undefined }));

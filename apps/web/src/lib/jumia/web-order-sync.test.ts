@@ -9,7 +9,7 @@ import {
   selection,
   setup,
 } from './web-order-sync.test-helpers';
-import { verifyLeasedCheckpointFlow } from './web-order-sync-success.test-case';
+import { verifyLeasedCheckpointFlow } from './web-order-sync-success.test-helpers';
 
 vi.mock('@/env', () => ({}));
 describe('dormant Web order leases', () => {

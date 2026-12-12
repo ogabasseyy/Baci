@@ -3,7 +3,7 @@ import { getProducts } from './catalog';
 import { JumiaClient } from './client';
 import { sendJumiaRetainedTokenRefresh } from './jumia-retained-transport';
 import { createRetainedTransportTestFixture } from './jumia-retained-transport.test-fixture';
-import { registerRetainedDispatchCases } from './jumia-retained-transport-dispatch.test-cases';
+import { registerRetainedDispatchCases } from './jumia-retained-transport-dispatch.test-helpers';
 
 vi.mock('@/env', () => ({
   getJumiaEnvironment: () => 'production',

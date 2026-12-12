@@ -24,7 +24,10 @@ import type { ChatMessage as ChatMessageType } from './types';
  * tenant adoption, and tenant-scoped cart wishes. The dialog component
  * renders from this state.
  */
-export function useSantaChat(storefrontSlug?: string) {
+export function useSantaChat(
+  storefrontSlug?: string,
+  customerEmail?: string | null
+) {
   const [showWelcome, setShowWelcome] = useState(true);
   const [messages, setMessages] = useState<SantaDialogMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -103,7 +106,13 @@ export function useSantaChat(storefrontSlug?: string) {
           'Content-Type': 'application/json',
           'x-baci-storefront-slug': replyMerchantSlug,
         },
-        body: JSON.stringify({ name: offer.name, productId: offer.productId }),
+        body: JSON.stringify({
+          name: offer.name,
+          productId: offer.productId,
+          santaOfferId: offer.santaOfferId,
+          catalogPrice: offer.catalogPrice,
+          grantedPrice: offer.grantedPrice,
+        }),
         signal: AbortSignal.timeout(8000),
       });
 
@@ -226,6 +235,7 @@ export function useSantaChat(storefrontSlug?: string) {
 
     streamSantaReply({
       updatedMessages,
+      customerEmail,
       abortControllerRef,
       setMessages,
       onCartAction: handleAddToCart,

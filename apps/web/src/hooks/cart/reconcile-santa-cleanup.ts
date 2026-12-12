@@ -99,6 +99,8 @@ export async function cleanUpSantaAdd(
 ): Promise<void> {
   const { receipt, line, cookieEpoch } = cleanup;
   const { merchantSlug } = context;
+  const isStale = (snapshot: CartSnapshot) =>
+    sameCart(snapshot, receipt) && snapshot.version < receipt.version;
   const isCurrent = () =>
     context.generationRef.current === generation &&
     isCartCookieEpochCurrent(cookieEpoch, merchantSlug);
@@ -189,6 +191,7 @@ export async function cleanUpSantaAdd(
   if (isResumed) {
     const live = await fetchSharedCartSnapshot(undefined, merchantSlug);
     if (!isCurrent()) return;
+    if (live.ok && isStale(live.snapshot)) return finish(null, true);
     const refenced = live.ok ? refenceCleanup(live.snapshot) : null;
     if (refenced) return refenced;
     if (!live.ok || !ownsCleanupLine(live.snapshot, cleanup) || superseded())
@@ -212,10 +215,17 @@ export async function cleanUpSantaAdd(
       read.ok && isCurrentCartVersion(read.snapshot, receipt)
         ? read.snapshot
         : null;
-    retryRead = !read.ok && read.retryable;
+    retryRead = read.ok ? isStale(read.snapshot) : read.retryable;
   }
   if (!removed.ok && removed.code === 'version_conflict')
-    return refenceCleanup(current) ?? finish(current);
+    return (
+      refenceCleanup(current) ??
+      refenceCleanup(context.stateRef.current.confirmed) ??
+      finish(
+        current,
+        retryRead || Boolean(current && ownsCleanupLine(current, cleanup))
+      )
+    );
   if (!removed.ok && removed.retryable) {
     const refenced =
       buildRefencedCleanup(current) ??

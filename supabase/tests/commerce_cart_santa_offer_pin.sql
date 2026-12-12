@@ -3,40 +3,7 @@
 -- handoff merge, checkout review, order binding, and table constraints.
 \set ON_ERROR_STOP on
 BEGIN;
-
-SELECT pg_catalog.set_config('app.audit_actor_user_id', '5a7a0000-0000-4000-8000-000000000001', true);
-SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
-SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
-
-INSERT INTO auth.users(id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
-VALUES (
-  '5a7a0000-0000-4000-8000-000000000001',
-  '00000000-0000-4000-8000-000000000000',
-  'authenticated', 'authenticated', 'santa-pin-test@example.test',
-  'test', now(), now(), now(), '{}', '{}'
-)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.merchants(
-  id, user_id, email, business_name, slug, is_published,
-  premium_features, payout_currency
-) VALUES (
-  '5a7a0000-0000-4000-8000-000000000002',
-  '5a7a0000-0000-4000-8000-000000000001',
-  'santa-pin-merchant@example.test', 'Santa Pin Store', 'santa-pin-store',
-  true, '["shared_cart","shared_cart_accounts","shared_cart_realtime"]'::jsonb, 'NGN'
-);
-
-INSERT INTO public.products(
-  id, merchant_id, name, slug, price, status, manage_stock, stock_quantity,
-  stock, has_variants
-) VALUES (
-  '5a7a0000-0000-4000-8000-000000000003',
-  '5a7a0000-0000-4000-8000-000000000002',
-  'Santa Console', 'santa-console', 1000, 'active', false, 10, 10,
-  false
-);
-
+\ir santa_wish_offer_fixture.inc.sql
 DO $test$
 DECLARE
   v_merchant constant uuid := '5a7a0000-0000-4000-8000-000000000002';
@@ -50,7 +17,15 @@ DECLARE
   v_handoff constant uuid := '5a7a0000-0000-4000-8000-000000000012';
   v_res jsonb;
   v_checkout jsonb;
+  v_offers jsonb;
+  v_request jsonb := jsonb_build_object(
+    'productId', v_product, 'currency', 'NGN',
+    'catalogUnitPriceMinor', 100000, 'grantedUnitPriceMinor', 100000
+  );
 BEGIN
+  v_offers := public.issue_santa_wish_offers(jsonb_build_array(
+    v_request, v_request || '{"grantedUnitPriceMinor":98000}'::jsonb
+  ));
   -- 1. Bootstrap create rejects isSantaOffer with quantity > 1.
   PERFORM pg_catalog.set_config('request.jwt.claims', jsonb_build_object(
     'role', 'commerce_cart_shopper',
@@ -59,10 +34,10 @@ BEGIN
     'cart_merchant_id', v_merchant,
     'cart_principal_id', 'santa-pin-guest-1'
   )::text, true);
-
   v_res := public.commerce_cart_create(
     'santa-create-bad-qty',
     jsonb_build_array(jsonb_build_object(
+      'santaOfferId', v_offers->0->>'santaOfferId',
       'item', jsonb_build_object('productId', v_product),
       'quantity', 2,
       'isSantaOffer', true
@@ -72,7 +47,6 @@ BEGIN
   IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'create with isSantaOffer quantity 2 must fail invalid_item: %', v_res;
   END IF;
-
   -- 2. Bootstrap create succeeds cleanly on an empty cart, then add full-price Santa line.
   v_res := public.commerce_cart_create('santa-create-ok', '[]'::jsonb, 'NGN');
   IF v_res ->> 'ok' <> 'true' THEN
@@ -80,7 +54,6 @@ BEGIN
   END IF;
   v_cart := (v_res -> 'state' ->> 'cartId')::uuid;
   v_grant := (v_res ->> 'grantId')::uuid;
-
   PERFORM pg_catalog.set_config('request.jwt.claims', jsonb_build_object(
     'role', 'commerce_cart_shopper',
     'exp', extract(epoch from now() + interval '1 hour')::bigint,
@@ -90,9 +63,9 @@ BEGIN
     'cart_id', v_cart,
     'cart_grant_id', v_grant
   )::text, true);
-
   -- Reject add with isSantaOffer = true and quantity = 2.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-add-qty2', 1, jsonb_build_object(
+    'santaOfferId', v_offers->0->>'santaOfferId',
     'type', 'add',
     'item', jsonb_build_object('productId', v_product),
     'quantity', 2,
@@ -101,9 +74,9 @@ BEGIN
   IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'add with isSantaOffer quantity 2 must fail invalid_item: %', v_res;
   END IF;
-
   -- Accept add with isSantaOffer = true and quantity = 1 (full-price offer).
   v_res := public.commerce_cart_mutate(v_cart, 'santa-add-ok', 1, jsonb_build_object(
+    'santaOfferId', v_offers->0->>'santaOfferId',
     'type', 'add',
     'item', jsonb_build_object('productId', v_product),
     'quantity', 1,
@@ -113,7 +86,6 @@ BEGIN
     RAISE EXCEPTION 'add with isSantaOffer must persist marker: %', v_res;
   END IF;
   v_line := (v_res -> 'state' -> 'lines' -> 0 ->> 'id')::uuid;
-
   -- Reject set_quantity to 2 on the Santa line.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-setqty-2', 2, jsonb_build_object(
     'type', 'set_quantity',
@@ -123,9 +95,9 @@ BEGIN
   IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'set_quantity > 1 on Santa line must fail invalid_item: %', v_res;
   END IF;
-
   -- Reject a second Santa add merging into the Santa line.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-add-dup', 2, jsonb_build_object(
+    'santaOfferId', v_offers->0->>'santaOfferId',
     'type', 'add',
     'item', jsonb_build_object('productId', v_product),
     'quantity', 1,
@@ -134,7 +106,6 @@ BEGIN
   IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'duplicate Santa add must fail invalid_item: %', v_res;
   END IF;
-
   -- An ordinary add creates a separate non-Santa sibling line without bumping the Santa line.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-ordinary-add', 2, jsonb_build_object(
     'type', 'add',
@@ -152,7 +123,6 @@ BEGIN
   IF (SELECT is_santa_offer FROM public.commerce_cart_lines WHERE id = v_ordinary_line) THEN
     RAISE EXCEPTION 'ordinary sibling line must not be marked is_santa_offer';
   END IF;
-
   -- Replace rejects duplicate Santa lines or Santa line with quantity > 1.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-bad', 3, jsonb_build_object(
     'type', 'replace',
@@ -165,7 +135,6 @@ BEGIN
   IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
     RAISE EXCEPTION 'replace with Santa quantity 2 must fail invalid_item: %', v_res;
   END IF;
-
   -- Replace cannot strip is_santa_offer from an existing Santa line when replaced by unmarked multi-unit line.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-strip', 3, jsonb_build_object(
     'type', 'replace',
@@ -184,6 +153,7 @@ BEGIN
 
   -- Discounted Santa line also rejects replace downgrade omitting isSantaOffer with quantity > 1.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-add-discounted', 3, jsonb_build_object(
+    'santaOfferId', v_offers->1->>'santaOfferId',
     'type', 'add',
     'item', jsonb_build_object('productId', v_product),
     'quantity', 1,

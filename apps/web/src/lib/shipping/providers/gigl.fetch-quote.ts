@@ -16,6 +16,86 @@ import {
 import type { GiglStation } from './gigl.schemas';
 import { giglSchemas } from './gigl.schemas';
 
+const RETRYABLE_GIGL_QUOTE_STATUSES = new Set([502, 503, 504]);
+const GIGL_QUOTE_MAX_ATTEMPTS = 2;
+const GIGL_QUOTE_RETRY_DELAY_MS = 100;
+
+async function discardRetryableResponseBody(response: Response): Promise<void> {
+  if (response.bodyUsed) return;
+  if (response.body && typeof response.body.cancel === 'function') {
+    await response.body.cancel().catch(() => undefined);
+    return;
+  }
+  if (typeof response.text === 'function') {
+    await response.text().catch(() => undefined);
+  }
+}
+
+async function waitForQuoteRetryDelay(
+  delayMs: number,
+  signal: AbortSignal
+): Promise<void> {
+  if (signal.aborted) {
+    throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchGiglQuoteWithRetry(
+  io: GiglQuoteIo,
+  signal: AbortSignal,
+  requestEnvelope: () => ReturnType<
+    GiglApiClient['safeFetchEnvelopeWithAccessToken']
+  >
+) {
+  for (let attempt = 0; attempt < GIGL_QUOTE_MAX_ATTEMPTS; attempt++) {
+    const { envelope, response } = await requestEnvelope();
+    if (response.ok) {
+      return { envelope, response };
+    }
+
+    const canRetry =
+      attempt + 1 < GIGL_QUOTE_MAX_ATTEMPTS &&
+      RETRYABLE_GIGL_QUOTE_STATUSES.has(response.status) &&
+      !signal.aborted;
+    if (canRetry) {
+      io.log('warn', 'GIGL quote request failed; retrying', {
+        attempt: attempt + 1,
+        status: response.status,
+      });
+      await discardRetryableResponseBody(response);
+      await waitForQuoteRetryDelay(GIGL_QUOTE_RETRY_DELAY_MS, signal);
+      continue;
+    }
+
+    if (signal.aborted) {
+      await discardRetryableResponseBody(response);
+      throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    }
+
+    const error = response.bodyUsed
+      ? ''
+      : await response.text().catch(() => '');
+    io.log('warn', 'GIGL quote request failed', {
+      status: response.status,
+      error,
+    });
+    throw new Error(`GIGL quote request failed (${response.status})`);
+  }
+
+  throw new Error('GIGL quote request failed');
+}
+
 export async function fetchGiglQuote(
   apiClient: GiglApiClient,
   io: GiglQuoteIo,
@@ -29,11 +109,10 @@ export async function fetchGiglQuote(
   signal: AbortSignal
 ): Promise<ShippingQuote | null> {
   try {
-    const activeTokenData = apiClient.currentToken ?? tokenData;
-    const { envelope, response } =
-      await apiClient.safeFetchEnvelopeWithAccessToken(
+    const { envelope } = await fetchGiglQuoteWithRetry(io, signal, () =>
+      apiClient.safeFetchEnvelopeWithAccessToken(
         `${apiClient.baseUrl}/price/v3`,
-        activeTokenData,
+        apiClient.currentToken ?? tokenData,
         () => ({
           method: 'POST',
           headers: {
@@ -73,15 +152,8 @@ export async function fetchGiglQuote(
           timeout: GIGL_QUOTE_TIMEOUT_MS,
           signal,
         })
-      );
-    if (!response.ok) {
-      const error = await response.text();
-      io.log('warn', 'GIGL quote request failed', {
-        status: response.status,
-        error,
-      });
-      throw new Error(`GIGL quote request failed (${response.status})`);
-    }
+      )
+    );
     if (envelope?.status !== 200) {
       throw new Error(
         `GIGL quote request failed (${envelope?.status ?? 'unknown'})`

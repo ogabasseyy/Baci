@@ -1,6 +1,6 @@
-import { oxygenOtpResendResponseSchema } from '@/schemas/oxygen-otp-response';
 import 'server-only';
 import { z } from 'zod';
+import { oxygenOtpResendResponseSchema } from '@/schemas/oxygen-otp-response';
 import {
   type OxygenProviderContext,
   type OxygenProviderState,
@@ -16,12 +16,16 @@ import { toOxygenMinorUnits } from './money';
 import { type OxygenProvider, OxygenProviderFailure } from './provider';
 import { assertOxygenProviderEnvironment } from './provider-environment';
 import { bookOxygenPlan } from './runtime-booking';
+import {
+  cancelOxygenBooking,
+  OxygenPaidBookingRequiresReconciliationError,
+} from './runtime-booking-cancel';
 import { parseOxygenBreakdown } from './runtime-details';
 import { refreshOxygenEligibility } from './runtime-eligibility';
-
 import { hosted, requireValue, stageFor } from './runtime-policy';
 
 export { oxygenActionAllowed } from './runtime-policy';
+export { OxygenPaidBookingRequiresReconciliationError };
 
 import { oxygenActionAllowed } from './runtime-policy';
 /** Each invocation performs only an explicitly allowlisted staging operation.
@@ -249,32 +253,7 @@ export async function executeOxygenAction(
       break;
     }
     case 'cancel_booking': {
-      // Reconcile first: never cancel/rebook an already funded booking.
-      const response = z
-        .object({
-          split_payment: z.object({ completed: z.boolean() }),
-          repayment_setup: z.object({ completed: z.boolean() }),
-        })
-        .parse(await p.call('payment', loan()));
-      if (response.split_payment.completed)
-        throw new Error('Paid booking requires reconciliation');
-      const cancel = z
-        .object({ message: z.literal('Loan cancelled successfully') })
-        .parse(await p.call('cancel', loan()));
-      if (!/cancel/i.test(cancel.message))
-        throw new Error('Cancellation unconfirmed');
-      for (const key of [
-        'bookingReference',
-        'booking',
-        'activityToken',
-        'schedule',
-        'quotedCharges',
-        'paymentUrl',
-        'setupUrl',
-        'paymentComplete',
-        'setupComplete',
-      ] as const)
-        delete s[key];
+      await cancelOxygenBooking(s, loan, p);
       break;
     }
     case 'refresh_details': {

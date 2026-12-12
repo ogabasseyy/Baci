@@ -10,6 +10,7 @@ import { checkoutDeliveryFormFields } from './checkout/checkout-delivery-form-fi
 import { BankCardOfferOptionsContext } from './checkout/components/bank-card-offer-options-context';
 import { CheckoutCartScreen } from './checkout/components/CheckoutCartScreen';
 import { getCheckoutPageResumeFallback } from './checkout/components/get-checkout-page-resume-fallback';
+import { OpenOxygenConflictModal } from './checkout/components/OpenOxygenConflictModal';
 import { getScopedCheckoutGroupGateFallback } from './checkout/components/ScopedCheckoutGroupGate';
 import { deriveCheckoutScreenModel } from './checkout/derive-checkout-screen-model';
 import { useBrowserBankCardOffer } from './checkout/hooks/use-browser-bank-card-offer';
@@ -291,6 +292,10 @@ export const CheckoutPage: React.FC<
         requestedId={searchParams.get('orderId')}
         verifiedOxygenOrderId={oxygenSlots.verifiedOxygenOrderId}
         requestedOxygenId={searchParams.get('oxygenOrderId')}
+      />
+      <OpenOxygenConflictModal
+        openOrder={execution.oxygenConflict.openOrder}
+        onChoose={execution.oxygenConflict.handleChoose}
       />
     </BankCardOfferOptionsContext.Provider>
   );

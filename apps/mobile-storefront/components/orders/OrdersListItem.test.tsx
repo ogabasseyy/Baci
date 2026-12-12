@@ -129,4 +129,25 @@ describe('OrdersListItem', () => {
 
     expect(screen.getByText('Delivered')).toBeTruthy();
   });
+
+  it('shows Awaiting payment and Created date for unpaid non-POD orders', () => {
+    render(
+      <OrdersListItem
+        item={buildOrder({
+          id: 'order-7',
+          shipping_status: 'pending',
+          payment_status: 'unpaid',
+          payment_method: 'bank_transfer',
+        })}
+        colors={colors}
+        formatDate={formatDate}
+        onPress={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Awaiting payment')).toBeTruthy();
+    expect(screen.getByText('Created 12 May 2026')).toBeTruthy();
+    expect(screen.queryByText('Order placed')).toBeNull();
+    expect(screen.queryByText('Placed 12 May 2026')).toBeNull();
+  });
 });

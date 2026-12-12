@@ -19,6 +19,9 @@ export function attachmentsOf(line: CartLine): CartLineAttachments {
       ? { negotiationStatus: line.negotiationStatus }
       : null),
     ...(line.isSantaOffer ? { isSantaOffer: true } : null),
+    ...(line.isSantaOffer && line.santaOfferId
+      ? { santaOfferId: line.santaOfferId }
+      : null),
   };
 }
 
@@ -27,7 +30,11 @@ export function attachmentsOf(line: CartLine): CartLineAttachments {
 // Resolutions re-read the chosen snapshot lane, so redaction here
 // does not affect which line a resolution applies.
 export function conflictAttachmentsOf(line: CartLine): CartLineAttachments {
-  const { voucherToken: _redacted, ...rest } = attachmentsOf(line);
+  const {
+    voucherToken: _redacted,
+    santaOfferId: _grant,
+    ...rest
+  } = attachmentsOf(line);
   return rest;
 }
 

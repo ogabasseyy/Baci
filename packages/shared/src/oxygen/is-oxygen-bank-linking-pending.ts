@@ -27,3 +27,24 @@ export function isOxygenBankLinkingPending({
       bankStatus === 'NOT_DONE'
   );
 }
+
+/**
+ * Shared predicate deciding when Oxygen reports active bank-statement progress
+ * while KYC still shows `bank_status === 'NOT_DONE'`, so UI keeps email guidance
+ * visible alongside the statement status heading.
+ */
+export function isOxygenBankStatementAwaitingConfirmation({
+  identityComplete,
+  eligible,
+  eligibilityStatus,
+  eligibilityProgress,
+  bankStatus,
+}: OxygenBankLinkingPendingInput): boolean {
+  return Boolean(
+    identityComplete &&
+      !eligible &&
+      eligibilityStatus === 'pending' &&
+      eligibilityProgress === 'bank_statement' &&
+      bankStatus === 'NOT_DONE'
+  );
+}

@@ -39,8 +39,8 @@ vi.mock('@/components/payments/oxygen/OxygenStorefrontCheckout', () => ({
     <p>Oxygen checkout for {merchantId}</p>
   ),
 }));
-vi.mock('@/components/storefront/new-template', () => ({
-  NewTemplateCheckoutPage: () => <p>New checkout</p>,
+vi.mock('@/components/storefront/new-template/checkout-page', () => ({
+  CheckoutPage: () => <p>New checkout</p>,
 }));
 vi.mock(
   '@/components/storefront/ogabassey/pages/checkout/components/CheckoutCartCapacityGate',

@@ -34,7 +34,7 @@ const configuration = {
 };
 
 describe('QuizLaunchDialog', () => {
-  it('summarizes and confirms the launch', async () => {
+  it('defaults private tests to one Cloudflare room', async () => {
     const onConfirm = vi.fn();
     const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
     const user = userEvent.setup();
@@ -54,7 +54,18 @@ describe('QuizLaunchDialog', () => {
     await user.click(
       within(dialog).getByRole('button', { name: /launch quiz/i })
     );
-    expect(onConfirm).toHaveBeenCalledWith(review);
+    expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
+    });
+    await user.selectOptions(
+      within(dialog).getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    expect(onConfirm).toHaveBeenLastCalledWith(review);
   });
 
   it('allows enabling retries with a custom maxAttempts count in test mode', async () => {
@@ -83,6 +94,8 @@ describe('QuizLaunchDialog', () => {
       within(dialog).getByRole('button', { name: /launch quiz/i })
     );
     expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
       maxAttempts: 5,
     });
   });
@@ -164,7 +177,7 @@ describe('QuizLaunchDialog', () => {
     ).toHaveTextContent('Launch service unavailable');
   });
 
-  it('requires documented regulatory evidence for a live launch', async () => {
+  it('defaults live launches to 16 Cloudflare rooms and keeps Postgres available', async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
@@ -185,10 +198,21 @@ describe('QuizLaunchDialog', () => {
     );
     await user.click(launch);
 
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), {
+    const compliance = {
       basis: 'free_skill_competition',
       evidenceReference: 'Free-entry rules and counsel note 2026-08',
       jurisdiction: 'NG-LA',
+    };
+    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), compliance, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 16,
     });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(launch);
+    expect(onConfirm).toHaveBeenLastCalledWith(expect.any(Object), compliance);
   });
 });

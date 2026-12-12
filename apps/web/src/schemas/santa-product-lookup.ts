@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const santaProductLookupSchema = z.object({
   name: z.string().trim().min(1).max(200),
   productId: z.uuid().optional(),
+  santaOfferId: z.uuid().optional(),
+  catalogPrice: z.number().positive().optional(),
+  grantedPrice: z.number().nonnegative().optional(),
 });
 
 const santaLookupProductSchema = z.object({

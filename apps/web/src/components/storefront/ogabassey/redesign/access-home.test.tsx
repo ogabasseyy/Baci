@@ -163,4 +163,77 @@ describe('accessible tech homepage', () => {
     expect(container).not.toHaveTextContent('A published device');
     expect(container.querySelector('.oa-hero')).not.toBeNull();
   });
+
+  it('keeps the visible H1 active when omitHeroIllustrationPreload suppresses duplicate preload hints', () => {
+    render(<Hero slides={[slide]} omitHeroIllustrationPreload />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Big dreams.'
+    );
+    expect(
+      document.querySelector('link[rel="preload"][type="image/avif"]')
+    ).toBeNull();
+  });
+
+  it('prioritizes an in-stock showcase slide over an out-of-stock lead slide', () => {
+    const outOfStockSlide: LaunchProductSlide = {
+      ...slide,
+      id: 'sold-out',
+      name: 'Sold Out Flagship',
+      priceLabel: '₦900,000',
+      href: '/smartphones/sold-out-flagship',
+      inStock: false,
+    };
+    const inStockSlide: LaunchProductSlide = {
+      ...slide,
+      id: 'in-stock',
+      name: 'In Stock iPhone 16',
+      priceLabel: '₦1,200,000',
+      href: '/smartphones/in-stock-iphone-16',
+      inStock: true,
+    };
+
+    render(<Hero slides={[outOfStockSlide, inStockSlide]} />);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'In Stock iPhone 16' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('₦1,200,000')).toBeInTheDocument();
+    expect(screen.queryByText('Sold Out Flagship')).not.toBeInTheDocument();
+  });
+
+  it('maintains sequential heading hierarchy with no skipped levels on the homepage', () => {
+    const { container } = render(
+      <>
+        <Hero slides={[slide]} />
+        <OwnershipSections />
+      </>
+    );
+
+    const levels = Array.from(
+      container.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    ).map((el) => Number(el.tagName.slice(1)));
+
+    expect(levels[0]).toBe(1);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Premium pre-owned' })
+    ).toBeInTheDocument();
+  });
+
+  it('demotes hero showcase and benefit headings to h3 when omitDocumentHeading is set', () => {
+    render(<Hero slides={[slide]} omitDocumentHeading />);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: /Big dreams\./ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'A published device' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Premium pre-owned' })
+    ).toBeInTheDocument();
+  });
 });

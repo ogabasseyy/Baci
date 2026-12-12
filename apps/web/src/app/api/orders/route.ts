@@ -2533,6 +2533,19 @@ export async function POST(request: NextRequest) {
         );
       }
       if (message === 'order_not_reusable') return checkoutOrderNotReusable();
+      if (
+        message === 'duplicate_open_oxygen_order' ||
+        message.includes('duplicate_open_oxygen_order')
+      ) {
+        return NextResponse.json(
+          {
+            code: 'DUPLICATE_OPEN_OXYGEN_ORDER',
+            error:
+              'You already have an unpaid Oxygen order in progress. Please resume or cancel it before starting a new one.',
+          },
+          { status: 409 }
+        );
+      }
       // Discount-code limit outcomes are race/state conflicts, not malformed
       // input — surface as 409 so the client shows "no longer available".
       if (

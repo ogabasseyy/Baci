@@ -35,6 +35,7 @@ describe('applyStorefrontCartLineAdd', () => {
       productForCart: santaProduct,
       normalizedOptions: {
         santaOffer: {
+          santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           productId: santaProduct.id,
           slug: santaProduct.slug,
           name: santaProduct.name,
@@ -54,7 +55,13 @@ describe('applyStorefrontCartLineAdd', () => {
     );
     expect(
       applyStorefrontCartLineAdd({ ...input, currency: 'NGN' })
-    ).toMatchObject([{ negotiatedPrice: 98, negotiationStatus: 'accepted' }]);
+    ).toMatchObject([
+      {
+        santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        negotiatedPrice: 98,
+        negotiationStatus: 'accepted',
+      },
+    ]);
   });
 
   it('appends a fresh line with the default-on assurance choice', () => {

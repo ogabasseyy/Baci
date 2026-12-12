@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  select: vi.fn(),
   catalog: vi.fn(),
   row: vi.fn(),
   stock: vi.fn(),
@@ -18,7 +19,10 @@ vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
     from: () => {
       const chain: Record<string, unknown> = {};
-      chain.select = () => chain;
+      chain.select = (columns: string) => {
+        mocks.select(columns);
+        return chain;
+      };
       chain.eq = (...args: unknown[]) => {
         mocks.eq(...args);
         return chain;
@@ -93,6 +97,9 @@ describe('verifySantaAnswer', () => {
 
   it('grants a price at the floor, strips the directive and returns the offer', async () => {
     const result = await verifySantaAnswer(input(grant(90000)));
+    expect(mocks.select).toHaveBeenCalledWith(
+      expect.not.stringContaining('minimum_order_quantity')
+    );
     expect(result).toEqual({
       reply: 'Ho ho ho, deal!',
       offers: [
@@ -229,6 +236,25 @@ describe('verifySantaAnswer', () => {
 
   it('drops a price above the catalog price', async () => {
     expect((await verifySantaAnswer(input(grant(100001)))).dropped).toBe(true);
+  });
+
+  it('does not grant a price for a product with storefront condition offers', async () => {
+    mocks.row.mockResolvedValueOnce({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-x',
+        price: 100000,
+        has_variants: false,
+        has_condition_offers: true,
+      },
+      error: null,
+    });
+    expect(await verifySantaAnswer(input(grant(90000)))).toMatchObject({
+      offers: [],
+      dropped: true,
+    });
+    expect(mocks.stock).not.toHaveBeenCalled();
   });
 
   it('drops an unknown product, a variant product and a failed lookup', async () => {

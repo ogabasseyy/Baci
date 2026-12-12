@@ -1,23 +1,17 @@
 'use client';
 
 import { Gift, ShoppingCart, Sparkles, User } from 'lucide-react';
+import Image from 'next/image';
 import type React from 'react';
 import { AgentUiEventRenderer } from './agent-ui-event-renderer';
 import { ChatOrderActions } from './chat-order-actions';
 import type { ChatMessage } from './types';
 import { renderMarkdown } from './markdown-renderer';
 
-const SantaIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <div
-    className={`${className} bg-red-600 rounded-full flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm`}
-  >
-    {'\u{1F385}'}
-  </div>
-);
-
 interface ChatMessageBubbleProps {
   message: ChatMessage;
   index: number;
+  festive?: boolean;
   isSanta: boolean;
   onAddToCart: (messageIndex: number, actionIndex?: number) => void;
 }
@@ -44,6 +38,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   message,
   index,
   isSanta,
+  festive = isSanta,
   onAddToCart,
 }) => {
   const santaActions =
@@ -55,12 +50,12 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
     >
       {/* Avatar */}
       <div
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm ${message.role === 'user' ? 'bg-gray-200 text-gray-600 hidden' : 'bg-white border border-gray-100 text-red-600'}`}
+        className={`w-8 h-8 flex items-center justify-center shrink-0 ${message.role === 'user' ? 'bg-gray-200 text-gray-600 hidden' : festive ? '' : 'rounded-full shadow-sm bg-white border border-gray-100 text-red-600'}`}
       >
         {message.role === 'user' ? (
           <User size={14} className="text-red-600" />
-        ) : isSanta ? (
-          <SantaIcon className="size-6" />
+        ) : festive ? (
+          <Image src="/african-santa-head.svg" alt="" width={32} height={32} className="pointer-events-none scale-[1.47]" />
         ) : (
           <Sparkles size={14} />
         )}
@@ -71,7 +66,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
         <span
           className={`text-[10px] text-gray-400 px-1 ${message.role === 'user' ? 'text-right' : 'text-left'}`}
         >
-          {message.role === 'user' ? 'You' : isSanta ? 'Santa AI' : 'Ogabassey AI'}
+          {message.role === 'user' ? 'You' : festive ? 'Santa' : 'Ogabassey AI'}
         </span>
         <div
           className={`px-4 py-3 rounded-2xl text-[14px] leading-relaxed shadow-sm whitespace-pre-wrap ${message.role === 'user'

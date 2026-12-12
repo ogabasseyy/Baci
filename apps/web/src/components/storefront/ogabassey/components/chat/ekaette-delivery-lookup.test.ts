@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveChatwootCarrierQuote } from '@/hooks/chatwoot-confirmed-carrier-quote';
+import * as recoveryPinLoader from '@/lib/shipping/load-nigeria-recovery-pin';
 import { createEkaetteDeliveryLookup } from './ekaette-delivery-lookup';
 import { postChatwootBridgeJson } from './chatwoot-bridge-request';
 
@@ -132,5 +133,95 @@ describe('Ekaette address confirmation', () => {
     vi.mocked(postChatwootBridgeJson).mockResolvedValue({ decision: 'confirmed' });
     await lookup.receive(confirm(matchId), post);
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'quote_unavailable' }));
+  });
+
+  it('reports quote_unavailable if the 28s timer expires while the lazy geometry import stays pending', async () => {
+    vi.useFakeTimers();
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) =>
+        originalLoad(signal, () => new Promise(() => {}))
+      );
+    try {
+      const fetcher = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => {
+          queueMicrotask(() => vi.advanceTimersByTime(28_000));
+          return { details };
+        },
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const lookup = createEkaetteDeliveryLookup(() => cart);
+      const post = vi.fn();
+      const matchId = await search(lookup, post);
+      vi.mocked(postChatwootBridgeJson).mockResolvedValue({
+        decision: 'confirmed',
+      });
+      await lookup.receive(confirm(matchId), post);
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'quote_unavailable' })
+      );
+    } finally {
+      loaderSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts cleanly without posting when closed while the lazy geometry import is pending', async () => {
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const lookup = createEkaetteDeliveryLookup(() => cart);
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) => {
+        queueMicrotask(() => lookup.close());
+        return originalLoad(signal, () => new Promise(() => {}));
+      });
+    try {
+      const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ details }));
+      vi.stubGlobal('fetch', fetcher);
+      const post = vi.fn();
+      const matchId = await search(lookup, post);
+      const callCountBeforeConfirm = post.mock.calls.length;
+      vi.mocked(postChatwootBridgeJson).mockResolvedValue({
+        decision: 'confirmed',
+      });
+      await lookup.receive(confirm(matchId), post);
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(post.mock.calls.length).toBe(callCountBeforeConfirm);
+    } finally {
+      loaderSpy.mockRestore();
+    }
+  });
+
+  it('fails closed with quote_unavailable without calling quotes when the lazy geometry import rejects', async () => {
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) =>
+        originalLoad(signal, () => Promise.reject(new Error('chunk load failed')))
+      );
+    try {
+      const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ details }));
+      vi.stubGlobal('fetch', fetcher);
+      const lookup = createEkaetteDeliveryLookup(() => cart);
+      const post = vi.fn();
+      const matchId = await search(lookup, post);
+      vi.mocked(postChatwootBridgeJson).mockResolvedValue({
+        decision: 'confirmed',
+      });
+      await lookup.receive(confirm(matchId), post);
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'quote_unavailable' })
+      );
+    } finally {
+      loaderSpy.mockRestore();
+    }
   });
 });

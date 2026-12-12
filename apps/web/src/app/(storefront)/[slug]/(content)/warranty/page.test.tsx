@@ -120,6 +120,10 @@ describe('warranty page', () => {
     expect(metadata.alternates?.canonical).toBe(
       'https://ogabassey.com/warranty'
     );
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Warranty Policy | Ogabassey',
+    });
   });
 
   it('renders when the warranty summary exists', async () => {

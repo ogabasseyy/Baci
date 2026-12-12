@@ -1,6 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { logger } from '@/lib/logger';
+import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import {
   getRequestHost,
   resolveStorefrontRouteIdentifiers,
@@ -13,6 +14,7 @@ import { getConfiguredAgenticMerchantSlug } from './agentic-merchant-slug';
 export interface AgenticChatTenant {
   agenticCheckoutEnabled: boolean;
   businessName: string;
+  chatFallbackCopy?: string;
   currencyCode: string;
   merchantId: string;
   merchantSlug: string;
@@ -131,10 +133,15 @@ export async function resolveAgenticChatTenant(
       return null;
     }
 
+    const chatBrand = resolveStorefrontChatBrandSettings(resolved.merchant);
+
     return {
       agenticCheckoutEnabled:
         resolved.merchant.feature_settings?.agentic_checkout_enabled !== false,
       businessName: resolved.merchant.business_name,
+      ...(chatBrand.errorFallback
+        ? { chatFallbackCopy: chatBrand.errorFallback }
+        : {}),
       currencyCode: resolved.merchant.payout_currency,
       merchantId: resolved.merchant.id,
       merchantSlug: resolved.merchant.slug,

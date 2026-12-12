@@ -1,11 +1,13 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { ArrowRightLeft, Heart, Star } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { requiresOgabasseyProductSelection } from '../product-selection';
 import { useV2Comparison } from '../providers/v2-comparison-context';
 import { useV2Saved } from '../providers/v2-saved-context';
@@ -15,6 +17,7 @@ import { ProductCardImage } from './product-card-image';
 import { ProductCardListView } from './product-card-list-view';
 import { ProductCardQuickAdd } from './product-card-quick-add';
 import {
+  buildFallbackProductSnippet,
   hasVisibleRating,
   resolveProductCardBadge,
   stripHtml,
@@ -26,6 +29,7 @@ interface ProductCardProps {
   onAddToCart: (e: React.MouseEvent, product: Product) => void;
   isAdded: boolean;
   appearance?: 'category';
+  conditionPreset?: ProductConditionLabelPreset;
   viewMode?: 'grid' | 'list';
   /** Overrides built-in `content-visibility` reservation (empty string disables deferral on first-screen paginated cards). */
   contentVisibilityClassName?: string;
@@ -35,13 +39,14 @@ interface ProductCardProps {
   preloadImage?: boolean;
 }
 
-/** Renders the OgaBassey storefront product card in grid or list view. */
+/** Renders the Ogabassey storefront product card in grid or list view. */
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onAddToCart,
   isAdded,
   viewMode = 'grid',
   appearance,
+  conditionPreset,
   contentVisibilityClassName,
   imagePriority = false,
   imageLoading,
@@ -58,6 +63,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [showPlusOne, setShowPlusOne] = useState(false);
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
+  const resolvedConditionPreset =
+    conditionPreset ??
+    resolveStorefrontConditionLabelPreset(merchantContext?.merchant);
 
   const isLiked = isSaved(product.id);
   const isComparing = isInCompare(product.id);
@@ -90,9 +98,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const productForUrl = { ...product, id: String(product.id) };
   const productHref = asRoute(`${basePath}${getProductUrl(productForUrl)}`);
   const requiresSelection = requiresOgabasseyProductSelection(product);
-  const badge = resolveProductCardBadge(product);
+  const badge = resolveProductCardBadge(product, resolvedConditionPreset);
   const showRating = hasVisibleRating(product.rating);
-  const plainDescription = stripHtml(product.description || '');
+  const plainDescription = stripHtml(product.description || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const fallbackSnippet = plainDescription
+    ? ''
+    : buildFallbackProductSnippet(product, resolvedConditionPreset);
+  const listDescriptionPreview = plainDescription
+    ? plainDescription.substring(0, 150)
+    : fallbackSnippet;
+  const gridDescriptionPreview = plainDescription
+    ? plainDescription.substring(0, 100)
+    : fallbackSnippet;
 
   if (viewMode !== 'grid') {
     return (
@@ -100,9 +119,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         appearance={appearance}
         badge={badge}
         contentVisibilityClasses={contentVisibilityClasses}
-        descriptionPreview={
-          plainDescription.substring(0, 150) || 'No description available.'
-        }
+        descriptionPreview={listDescriptionPreview}
         handleCartClick={handleCartClick}
         imagePriority={imagePriority}
         preloadImage={preloadImage}
@@ -244,11 +261,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.name}
         </h3>
 
-        <p
-          className={`text-xs mb-3 line-clamp-2 leading-relaxed hidden md:block ${category ? categoryStyles.muted : 'text-gray-500'}`}
-        >
-          {plainDescription.substring(0, 100) || 'No description available.'}
-        </p>
+        {gridDescriptionPreview ? (
+          <p
+            className={`text-xs mb-3 line-clamp-2 leading-relaxed hidden md:block ${category ? categoryStyles.muted : 'text-gray-500'}`}
+          >
+            {gridDescriptionPreview}
+          </p>
+        ) : null}
 
         <div className="mt-auto pt-2">
           <span

@@ -29,7 +29,10 @@ export function displayLineToInputLine(item: CartItem): CartInputLine {
   if (item.hasAssurance !== undefined) line.hasAssurance = item.hasAssurance;
   if (item.quizVoucherToken) line.voucherToken = item.quizVoucherToken;
   if (item.quizAwardId) line.voucherAwardId = item.quizAwardId;
-  if (item.isSantaOffer) line.isSantaOffer = true;
+  if (item.isSantaOffer) {
+    line.isSantaOffer = true;
+    if (item.santaOfferId) line.santaOfferId = item.santaOfferId;
+  }
   if ((line.voucherToken && line.voucherAwardId) || line.isSantaOffer)
     line.quantity = 1;
   if (
@@ -115,7 +118,9 @@ export function syntheticIncoming(lines: CartInputLine[]): CartSnapshot {
           unitPriceMinor: 0,
           voucherAwardId: line.voucherAwardId,
           voucherToken: line.voucherToken,
-          ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
+          ...(line.isSantaOffer
+            ? { isSantaOffer: true, santaOfferId: line.santaOfferId }
+            : {}),
         }) as CartLine
     ),
     merchantId: 'import-incoming',
@@ -215,7 +220,8 @@ export function planLegacyImport(
     if (!existing) {
       adds.push({
         line,
-        operationId: `import:${cartId}:${fnv1aHex(attachmentKey(line))}`,
+        // A renewed grant is a new add even at the same price.
+        operationId: `import:${cartId}:${fnv1aHex(attachmentKey(line) + (line.santaOfferId ?? ''))}`,
       });
     } else {
       if (existing.quantity !== line.quantity)

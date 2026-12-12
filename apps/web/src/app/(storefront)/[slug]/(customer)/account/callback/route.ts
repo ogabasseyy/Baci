@@ -45,12 +45,21 @@ export async function GET(
       .replace(/[\r\n]/g, ' ')
       .slice(0, 500);
 
-    logger.error({
-      message: 'OAuth callback error',
-      error: safeError,
-      description: safeDesc,
-      slug,
-    });
+    if (safeError === 'access_denied') {
+      logger.warn({
+        message: 'OAuth callback cancelled by user',
+        error: safeError,
+        description: safeDesc,
+        slug,
+      });
+    } else {
+      logger.error({
+        message: 'OAuth callback error',
+        error: safeError,
+        description: safeDesc,
+        slug,
+      });
+    }
     return NextResponse.redirect(
       `${origin}${loginPath}?error=${encodeURIComponent(errorDescription || error)}`
     );

@@ -61,6 +61,7 @@ export function canAddSantaOffer(
     (product.manage_stock === false || (product.stock ?? 0) > 0) &&
     offer.catalogPrice === product.price &&
     offer.grantedPrice <= product.price &&
+    exactSantaMinorUnits(offer.catalogPrice) !== null &&
     exactSantaMinorUnits(offer.grantedPrice) !== null &&
     isSantaGrantedPriceWithinCeiling(
       product.price,

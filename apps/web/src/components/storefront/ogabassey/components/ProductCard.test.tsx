@@ -52,6 +52,7 @@ vi.mock('../providers/v2-saved-context', () => ({
   })),
 }));
 
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { ProductCard } from './ProductCard';
 
 const mockProduct = {
@@ -316,5 +317,105 @@ describe('ProductCard', () => {
   it.each(['grid', 'list'] as const)('disables link prefetching on the %s card overlay link', (viewMode) => {
     render(<ProductCard product={mockProduct} onAddToCart={vi.fn()} isAdded={false} viewMode={viewMode} />);
     expect(screen.getByRole('link', { name: `Buy ${mockProduct.name} for ${mockProduct.price}` })).toHaveAttribute('data-prefetch', 'false');
+  });
+
+  it.each(['grid', 'list'] as const)(
+    'replaces blank descriptions with metadata summary instead of raw placeholder copy in %s view',
+    (viewMode) => {
+      render(
+        <ProductCard
+          product={{
+            ...mockProduct,
+            brand: 'Apple',
+            category: 'Smartphones',
+            condition: 'used',
+            description: '   <p>   </p>  ',
+          }}
+          conditionPreset="nigerian_electronics"
+          onAddToCart={vi.fn()}
+          isAdded={false}
+          viewMode={viewMode}
+        />
+      );
+
+      expect(
+        screen.queryByText('No description available.')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText('Tested UK Used · Apple · Smartphones')
+      ).toBeInTheDocument();
+    }
+  );
+
+  it.each(['grid', 'list'] as const)(
+    'omits the snippet cleanly when both description and fallback metadata are absent in %s view',
+    (viewMode) => {
+      const { container } = render(
+        <ProductCard
+          product={{
+            ...mockProduct,
+            brand: undefined,
+            category: 'General',
+            condition: undefined,
+            description: '',
+          }}
+          onAddToCart={vi.fn()}
+          isAdded={false}
+          viewMode={viewMode}
+        />
+      );
+
+      expect(
+        screen.queryByText('No description available.')
+      ).not.toBeInTheDocument();
+      expect(container.querySelector('p')).toBeNull();
+    }
+  );
+
+  it('passes conditionPreset to the rendered condition badge', () => {
+    const { rerender } = render(
+      <ProductCard
+        conditionPreset="nigerian_electronics"
+        product={{ ...mockProduct, condition: 'new' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Brand New')).toHaveClass(
+      'ogabassey-product-card-badge--new'
+    );
+
+    rerender(
+      <ProductCard
+        conditionPreset="nigerian_electronics"
+        product={{ ...mockProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Tested UK Used')).toHaveClass(
+      'ogabassey-product-card-badge--condition'
+    );
+  });
+
+  it('defaults Ogabassey category cards to nigerian_electronics when conditionPreset prop and setting are omitted', () => {
+    vi.mocked(useMerchantSafe).mockReturnValueOnce({
+      merchant: { id: 'm-oga', slug: 'ogabassey' },
+    } as ReturnType<typeof useMerchantSafe>);
+
+    render(
+      <ProductCard
+        appearance="category"
+        product={{ ...mockProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Tested UK Used')).toHaveClass(
+      'ogabassey-product-card-badge--condition'
+    );
   });
 });

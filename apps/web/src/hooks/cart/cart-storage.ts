@@ -1,3 +1,4 @@
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import { logger } from '@/lib/logger';
 
 import type {
@@ -98,6 +99,12 @@ export const getCartFromStorage = (
               ? entry.serverLineId
               : undefined,
           isSantaOffer: entry.isSantaOffer === true ? true : undefined,
+          santaOfferId:
+            entry.isSantaOffer === true &&
+            typeof entry.santaOfferId === 'string' &&
+            isValidUuid(entry.santaOfferId)
+              ? entry.santaOfferId
+              : undefined,
         } as SharedCartDisplayItem;
       });
   } catch (error) {

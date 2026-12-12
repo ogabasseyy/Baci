@@ -1,7 +1,7 @@
 -- Transactional test against the replayed database; no provider calls.
 BEGIN;
 INSERT INTO auth.users(id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
-VALUES ('ab120000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','fence@example.test','test',now(),now(),now(),'{}','{}');
+VALUES ('ab120000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000000','authenticated','authenticated','fence@example.test','test',now(),now(),now(),'{}','{}');
 SELECT set_config('request.jwt.claim.sub','ab120000-0000-4000-8000-000000000001',true);
 INSERT INTO public.merchants(id,user_id,email,business_name,slug)
 VALUES ('ab120000-0000-4000-8000-000000000002','ab120000-0000-4000-8000-000000000001','fence@example.test','Fence fixture','oxygen-order-fence-fixture');
@@ -12,9 +12,23 @@ VALUES ('ab120000-0000-4000-8000-000000000004','ab120000-0000-4000-8000-00000000
 INSERT INTO public.oxygen_workflows(order_id,merchant_id,customer_id)
 VALUES ('ab120000-0000-4000-8000-000000000004','ab120000-0000-4000-8000-000000000002','ab120000-0000-4000-8000-000000000003');
 UPDATE public.orders SET shipping_status='pending' WHERE id='ab120000-0000-4000-8000-000000000004';
+-- Pre-booking Oxygen workflows can be cancelled cleanly by customers and merchants.
+DO $$ BEGIN
+ IF private.order_customer_cancellable('ab120000-0000-4000-8000-000000000004') IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'Pre-booking Oxygen order must be customer-cancellable';
+ END IF;
+ BEGIN
+  UPDATE public.orders SET shipping_status='cancelled',cancelled_by='customer' WHERE id='ab120000-0000-4000-8000-000000000004';
+  RAISE EXCEPTION 'Rollback trial pre-booking cancel' USING ERRCODE='P1003';
+ EXCEPTION WHEN SQLSTATE 'P1003' THEN NULL;
+ END;
+END $$;
+-- Direct SQL cancellation stays blocked once the loan reaches a post-booking stage
+-- without cancelling the booking first, and SSoT blocks once payment starts.
+UPDATE public.oxygen_workflows SET stage='payment_required' WHERE order_id='ab120000-0000-4000-8000-000000000004';
 DO $$ BEGIN
  IF private.order_customer_cancellable('ab120000-0000-4000-8000-000000000004') IS DISTINCT FROM false THEN
-  RAISE EXCEPTION 'Customer cancellation advertised for an Oxygen order';
+  RAISE EXCEPTION 'Customer cancellation advertised for a payment_required Oxygen order';
  END IF;
  BEGIN
   UPDATE public.orders SET shipping_status='cancelled',cancelled_by='customer' WHERE id='ab120000-0000-4000-8000-000000000004';
@@ -29,6 +43,7 @@ DO $$ BEGIN
   IF SQLERRM <> 'order_not_cancellable' THEN RAISE; END IF;
  END;
 END $$;
+UPDATE public.oxygen_workflows SET stage='application_required' WHERE order_id='ab120000-0000-4000-8000-000000000004';
 -- An uncommitted application can be left, but cannot re-enter after a
 -- gateway may have been initialized. The exception rolls the trial exit back.
 DO $$ BEGIN

@@ -271,6 +271,44 @@ describe('reconcile-santa-cleanup', () => {
     expect(context.dispatch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'offline',
+    'stale',
+  ])('keeps the cleanup retryable if a conflict refresh is %s', async (failure) => {
+    const { cleanup, context, entry, onSettled } = makeFixture();
+    persistSantaCleanupState(PROVIDER_SLUG, cleanup);
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'version_conflict',
+      ok: false,
+      retryable: false,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce(
+      failure === 'offline'
+        ? {
+            code: 'temporarily_unavailable',
+            ok: false,
+            retryable: true,
+            snapshot: null,
+          }
+        : {
+            ok: true,
+            warnings: [],
+            snapshot: makeProviderSnapshot({ version: 3, lines: [] }),
+          }
+    );
+    await cleanUpSantaAdd(context, 1, entry, cleanup);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
+    expect(context.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'command/failed',
+        retryable: true,
+        santaCleanup: cleanup,
+      })
+    );
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
   it('re-fences repeated version conflicts until removal succeeds or caps out cleanly', async () => {
     const { cleanup, context, entry, onSettled } = makeFixture();
     const v5 = makeProviderSnapshot({

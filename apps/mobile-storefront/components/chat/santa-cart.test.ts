@@ -7,6 +7,7 @@ const mockHasSharedCartWriter = jest.fn();
 const mockSharedCartWriterGeneration = jest.fn();
 const mockShowCartToast = jest.fn();
 const mockLoggerError = jest.fn();
+const mockWarn = jest.fn();
 let mockItems: CartItem[] = [];
 let mockCartWideNegotiationActive = false;
 let mockSharedCartRef: { merchantId: string; cartId: string } | undefined;
@@ -37,7 +38,7 @@ jest.mock('@/hooks/cart-notifications', () => ({
 jest.mock('@/lib/logger', () => ({
   createLogger: () => ({
     error: (...args: unknown[]) => mockLoggerError(...args),
-    warn: jest.fn(),
+    warn: (...args: unknown[]) => mockWarn(...args),
   }),
 }));
 
@@ -50,6 +51,7 @@ jest.mock('./constants', () => ({
 
 import { addSantaWishToCart, fulfilSantaCartActions } from './santa-cart';
 
+const santaOfferId = '99999999-9999-4999-8999-999999999999';
 const productId = '0c91a204-3305-4397-80a8-e5d9e28a703f';
 const product = {
   id: productId,
@@ -65,6 +67,7 @@ const product = {
 function currentOffer() {
   return {
     productId,
+    santaOfferId,
     name: product.name,
     slug: product.slug,
     catalogPrice: product.price,
@@ -128,6 +131,7 @@ describe('Santa wish offer redemption', () => {
         image_url: 'https://img/iphone.jpg',
         max_quantity: 1,
         isSantaOffer: true,
+        santaOfferId,
         negotiatedPrice: 931_000,
         negotiationStatus: 'accepted',
       }),
@@ -137,6 +141,48 @@ describe('Santa wish offer redemption', () => {
       expect.stringContaining('iPhone 15'),
       'success'
     );
+  });
+
+  it('sends the grant and both quoted amounts without a client deadline', async () => {
+    await addSantaWishToCart(currentOffer());
+    const [, request] = jest.mocked(global.fetch).mock.calls[0];
+    expect(JSON.parse(String(request?.body))).toEqual({
+      name: product.name,
+      productId,
+      santaOfferId,
+      catalogPrice: product.price,
+      grantedPrice: 931_000,
+    });
+  });
+
+  it('rejects a missing grant before lookup', async () => {
+    expect(
+      await addSantaWishToCart({ ...currentOffer(), santaOfferId: undefined })
+    ).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+  });
+
+  it('honors the server expiry even when the device clock considers the grant valid', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 409 });
+    expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
+  });
+
+  it('rejects a matching sub-kobo catalog price before either cart write', async () => {
+    const catalogPrice = 950_000.003;
+    mockLookup({ ...product, price: catalogPrice });
+    expect(
+      await addSantaWishToCart({
+        ...currentOffer(),
+        catalogPrice,
+        grantedPrice: 935_000,
+      })
+    ).toBe(false);
+    expect(mockAddItem).not.toHaveBeenCalled();
+    expect(mockForwardSharedCartWrite).not.toHaveBeenCalled();
   });
 
   it('passes the exact offer price through one canonical write and waits for confirmation', async () => {
@@ -160,6 +206,7 @@ describe('Santa wish offer redemption', () => {
         currency: 'NGN',
       }),
       item: {
+        santaOfferId,
         quantity: 1,
         negotiatedPrice: 931_000,
         negotiationStatus: 'accepted',
@@ -235,6 +282,10 @@ describe('Santa wish offer redemption', () => {
     expect(await addSantaWishToCart(currentOffer())).toBe(false);
     expect(mockRemoveItem).not.toHaveBeenCalled();
     expect(mockItems[0]?.quantity).toBe(3);
+    expect(mockShowCartToast).toHaveBeenCalledWith(
+      expect.stringContaining('Check the price in your cart'),
+      'error'
+    );
   });
 
   it('does not route a local rollback through a shared cart bound during the add', async () => {
@@ -390,6 +441,9 @@ describe('Santa wish offer redemption', () => {
   it('rejects a lookup resolved by another storefront', async () => {
     mockLookup(product, 'winter-store');
     expect(await addSantaWishToCart(currentOffer())).toBe(false);
+    expect(mockWarn).toHaveBeenCalledWith(
+      'Santa product lookup storefront mismatch'
+    );
     expect(mockAddItem).not.toHaveBeenCalled();
   });
 

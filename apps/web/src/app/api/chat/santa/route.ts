@@ -1,6 +1,5 @@
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { headers } from 'next/headers';
-import z from 'zod';
 import { verifySantaAnswer } from '@/ai/chat-santa-offers';
 import { generateTextWithChain } from '@/ai/generate-text-with-chain';
 import { SANTA_ERROR_MESSAGES } from '@/ai/prompts/santa';
@@ -13,25 +12,14 @@ import { createRouteDeadline, withTimeout } from '@/app/api/chat/route-helpers';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import { sanitizeHtml } from '@/lib/sanitize';
+import { santaChatSchema } from '@/schemas/santa-chat';
 import { logSantaInteraction } from './santa-analytics';
+import { issueSantaWishOffers } from './wish-grants';
 import { buildSantaWishOfferReply } from './wish-offer-reply';
 
 export const maxDuration = 30;
 const SANTA_ROUTE_DEADLINE_MS = 29_000;
 const SANTA_GENERATION_TIMEOUT_MS = 20_000;
-
-// Define Zod schema for request validation
-const santaChatSchema = z.object({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant']),
-        content: z.string().min(1).max(10000),
-      })
-    )
-    .min(1)
-    .max(50),
-});
 
 /**
  * Santa Chat API Route
@@ -183,13 +171,23 @@ export async function POST(req: Request) {
       contentType,
       body: replyBody,
       verifiedOffer,
-    } = buildSantaWishOfferReply(answer, req.headers.get('accept'), Date.now());
+    } = await buildSantaWishOfferReply(
+      answer,
+      req.headers.get('accept'),
+      (offers) =>
+        withTimeout(
+          issueSantaWishOffers(tenant, offers),
+          remainingRouteMs(),
+          'Santa offer issuance timed out'
+        )
+    );
 
     // Analytics is deliberately best-effort: its failure must not turn a
     // completed customer reply into an error. Its insert policy still binds the
     // event to this configured merchant and signed session.
     void logSantaInteraction({
       clientIp,
+      customerEmail: validation.data.customerEmail,
       response: reply,
       tenant,
       userMessage: latestUserMessage,

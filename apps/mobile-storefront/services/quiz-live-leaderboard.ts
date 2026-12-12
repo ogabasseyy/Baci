@@ -1,3 +1,7 @@
+import {
+  parseQuizPacingHeaders,
+  type QuizPacingHints,
+} from '@baci/shared/lib/quiz-pacing';
 import { quizLeaderboardResponseSchema } from '@/schemas/quiz-schemas';
 import { requestQuizV2 } from './quiz';
 import { resolveQuizEdgeSessionForEvent } from './quiz-edge-session';
@@ -7,11 +11,18 @@ import { type QuizLeaderboard, QuizServiceError } from './quiz-types';
 
 const EDGE_LIVE_BOARD_GRACE_MS = 60_000;
 
+export interface FetchQuizLiveLeaderboardInput
+  extends FetchQuizLeaderboardInput {
+  onPacingHints?: (hints: QuizPacingHints) => void;
+}
+
 export async function fetchQuizLiveLeaderboard({
   baseUrl,
   eventId,
   expectedUserId,
-}: FetchQuizLeaderboardInput): Promise<QuizLeaderboard> {
+  onPacingHints,
+  onResponseHeaders,
+}: FetchQuizLiveLeaderboardInput): Promise<QuizLeaderboard> {
   const query = new URLSearchParams({ eventId }).toString();
   const edgeSession = await resolveQuizEdgeSessionForEvent(
     eventId,
@@ -59,6 +70,8 @@ export async function fetchQuizLiveLeaderboard({
           502
         );
       }
+      onResponseHeaders?.(response.headers);
+      onPacingHints?.(parseQuizPacingHeaders(response.headers));
       return parsed.data;
     } catch (error) {
       if (error instanceof QuizServiceError) throw error;
@@ -78,6 +91,13 @@ export async function fetchQuizLiveLeaderboard({
     `/api/quiz/leaderboard/live?${query}`,
     { method: 'GET' },
     quizLeaderboardResponseSchema,
-    { baseUrl, expectedUserId }
+    {
+      baseUrl,
+      expectedUserId,
+      onResponseHeaders: (headers) => {
+        onResponseHeaders?.(headers);
+        onPacingHints?.(parseQuizPacingHeaders(headers));
+      },
+    }
   );
 }

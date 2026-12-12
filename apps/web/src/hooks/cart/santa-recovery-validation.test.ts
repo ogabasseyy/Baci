@@ -52,6 +52,12 @@ describe('santa-recovery-validation', () => {
   });
 
   it('rejects malformed sent recovery records', () => {
+    expect(
+      isValidSantaRecovery({
+        ...baseSent,
+        offer: { ...baseSent.offer, santaOfferId: 'bad' },
+      })
+    ).toBe(false);
     expect(isValidSantaRecovery(null)).toBe(false);
     expect(isValidSantaRecovery({ ...baseSent, kind: 'unknown' })).toBe(false);
     expect(isValidSantaRecovery({ ...baseSent, sentAt: -1 })).toBe(false);

@@ -206,6 +206,35 @@ it('keeps the selected configuration on a transient price check failure', async 
   ).resolves.toBeNull();
 });
 
+it('keeps an active phone choice when the catalog is explicitly unavailable', async () => {
+  const requested = {
+    ...state,
+    targets: [{ ...state.targets[0], storage: [128] }],
+  };
+  mock.run.mockResolvedValueOnce({
+    reply: { catalogChecked: false },
+    state: requested,
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [
+        {
+          role: 'assistant',
+          content: 'Here is the iPhone 15.',
+          shoppingState: state,
+        },
+      ],
+      question: 'Do you have that in 128GB?',
+      deadlineMs: Date.now() + 15_000,
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    shoppingState: requested,
+    reply: { reply: expect.stringContaining('couldn’t check') },
+  });
+});
+
 it('hands off when the catalog was unavailable to the shopping turn', async () => {
   mock.run.mockResolvedValueOnce({
     reply: {
@@ -242,4 +271,25 @@ it('skips the engine when the deadline expired or the shop is outside the rollou
     })
   ).resolves.toBeNull();
   expect(mock.run).not.toHaveBeenCalled();
+});
+
+it.each([
+  'Can I get that with 128GB and a charger?',
+  'Do you have that in 128GB under $100?',
+])('preserves general handling when shopping defers %s', async (question) => {
+  mock.run.mockResolvedValueOnce(null);
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [
+        {
+          role: 'assistant',
+          content: 'Here is the iPhone 15.',
+          shoppingState: state,
+        },
+      ],
+      question,
+      deadlineMs: Date.now() + 15_000,
+    })
+  ).resolves.toBeNull();
 });

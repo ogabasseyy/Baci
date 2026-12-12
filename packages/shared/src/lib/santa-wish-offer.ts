@@ -17,6 +17,7 @@ export const checkedSantaOfferSchema = z.object({
 
 const santaWishOfferSchema = checkedSantaOfferSchema.extend({
   expiresAt: z.string().datetime(),
+  santaOfferId: z.uuid().optional(),
 });
 
 export const santaWishOfferReplySchema = z.object({

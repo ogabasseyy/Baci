@@ -10,6 +10,7 @@ it('uses the web customer contract for local and international checkout phone nu
     date_of_birth: '1990-01-01',
     account_number: '0123456789',
     employment_status: 'EMPLOYED',
+    name_of_employer: 'Test Company',
     salary_amount: '100000',
     salary_date: '25',
   };

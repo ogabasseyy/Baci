@@ -10,6 +10,7 @@ import type {
   ChatSuggestion,
 } from '@/schemas/chat-auto-reply';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
+import { buildChatwootProductCardActions } from './chatwoot-product-card-actions';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
@@ -91,14 +92,29 @@ export function postAssistantMessage(
     deliveryQuote?: ChatDeliveryQuote;
   }
 ): Promise<boolean> {
+  const cardsWithActions = (input.cards ?? []).flatMap((card) => {
+    const actions = buildChatwootProductCardActions(card);
+    return actions.length ? [{ card, actions }] : [];
+  });
+  const requestedCards = input.cards?.length ?? 0;
+  const omittedCards = requestedCards - cardsWithActions.length;
+  const filteredCards = omittedCards > 0;
+  if (filteredCards) {
+    console.warn('[chat-auto-reply] product cards omitted', {
+      requested: requestedCards,
+      omitted: omittedCards,
+    });
+    if (!cardsWithActions.length) return Promise.resolve(false);
+  }
+  const content = filteredCards
+    ? cardsWithActions.map(({ card }) => card.name).join(', ')
+    : input.content;
   return providerPost(
     binding,
     `/conversations/${input.conversationId}/messages`,
     binding.botApiAccessToken,
     {
-      content: input.isPrivate
-        ? input.content
-        : formatEkaetteReplyText(input.content),
+      content: input.isPrivate ? content : formatEkaetteReplyText(content),
       message_type: 'outgoing',
       private: input.isPrivate === true,
       ...(input.cards?.length
@@ -106,20 +122,23 @@ export function postAssistantMessage(
             content_type: 'cards',
             content_attributes: {
               ...(input.contentAttributes ?? {}),
-              ...(input.cards.some((card) => card.initialProduct)
+              ...(cardsWithActions.some(({ card }) => card.initialProduct)
                 ? {
                     ekaette_product_options: {
                       prepared_at: Date.now(),
-                      products: input.cards.flatMap((card) =>
+                      products: cardsWithActions.flatMap(({ card }) =>
                         card.initialProduct ? [card.initialProduct] : []
                       ),
                     },
                   }
                 : {}),
-              ...(input.cartAction
+              ...(input.cartAction &&
+              cardsWithActions.some(
+                ({ card }) => card.slug === input.cartAction?.slug
+              )
                 ? { ekaette_cart_action: input.cartAction }
                 : {}),
-              ...(input.comparisonCard
+              ...(input.comparisonCard && !filteredCards
                 ? {
                     ekaette_comparison_card: {
                       ...input.comparisonCard,
@@ -136,7 +155,7 @@ export function postAssistantMessage(
                     },
                   }
                 : {}),
-              items: input.cards.map((card) => ({
+              items: cardsWithActions.map(({ card, actions }) => ({
                 title: card.name,
                 ...(card.imageUrl ? { media_url: card.imageUrl } : {}),
                 description: formatEkaetteReplyText(
@@ -146,27 +165,7 @@ export function postAssistantMessage(
                     ...(card.highlight ? [card.highlight] : []),
                   ].join('\n')
                 ),
-                actions: [
-                  ...(card.productPath
-                    ? [
-                        {
-                          type: 'link',
-                          text: 'View product',
-                          uri: card.productPath,
-                          payload: 'baci-storefront-product',
-                        },
-                      ]
-                    : []),
-                  ...(card.storefrontOnly
-                    ? []
-                    : [
-                        {
-                          type: 'postback',
-                          text: 'Options',
-                          payload: `product:${card.slug}`,
-                        },
-                      ]),
-                ],
+                actions,
               })),
             },
           }

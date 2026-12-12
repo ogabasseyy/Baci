@@ -16,6 +16,7 @@ function rejectSantaWishResponse(
   log.warn('Santa offer reply rejected', { merchantSlug, reason });
   return {
     merchantSlug,
+    rejected: true,
     text: SANTA_UNCONFIRMED_OFFER_REPLY,
     offers: [],
   };
@@ -97,6 +98,7 @@ export async function readSantaWishResponse(
   ) {
     return {
       merchantSlug,
+      rejected: true,
       text: SANTA_UNCONFIRMED_OFFER_REPLY,
       offers: [],
     };
@@ -115,12 +117,17 @@ export async function readSantaWishResponse(
   }
 
   const parsed = santaWishOfferReplySchema.safeParse(raw);
-  if (!parsed.success) {
+  if (
+    !parsed.success ||
+    !parsed.data.reply.trim() ||
+    parsed.data.offers.some((offer) => !offer.santaOfferId)
+  ) {
     return rejectSantaWishResponse(merchantSlug, 'invalid_schema');
   }
 
   return {
     merchantSlug,
+    rejected: false,
     text: parsed.data.reply.trim(),
     offers: parsed.data.offers,
   };

@@ -12,6 +12,7 @@ const attachments = {
   negotiatedUnitPriceMinor: z.number().int().nonnegative().optional(),
   negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
   isSantaOffer: z.boolean().optional(),
+  santaOfferId: z.uuid().optional(),
 };
 const line = z.object({
   item,

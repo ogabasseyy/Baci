@@ -18,7 +18,12 @@ async function parseStructuredSantaReply(response: Response): Promise<{
 }> {
   try {
     const parsed = santaWishOfferReplySchema.safeParse(await response.json());
-    if (parsed.success) return { ...parsed.data, structured: true };
+    // A previous API could return prices with only a client-side deadline.
+    if (
+      parsed.success &&
+      parsed.data.offers.every((offer) => offer.santaOfferId)
+    )
+      return { ...parsed.data, structured: true };
   } catch {
     // Suppress malformed JSON bodies instead of surfacing a connection error.
   }
@@ -34,6 +39,7 @@ export interface SantaDialogMessage {
 
 export interface StreamSantaReplyOptions {
   updatedMessages: SantaDialogMessage[];
+  customerEmail?: string | null;
   abortControllerRef: { current: AbortController | null };
   setMessages: Dispatch<SetStateAction<SantaDialogMessage[]>>;
   onCartAction: (
@@ -59,6 +65,7 @@ export class SantaChatAvailabilityError extends Error {
 // React Compiler can memoize SantaChatDialog.
 export async function streamSantaReply({
   updatedMessages,
+  customerEmail,
   abortControllerRef,
   setMessages,
   onCartAction,
@@ -82,6 +89,7 @@ export async function streamSantaReply({
     signal: controller.signal,
     body: JSON.stringify({
       messages: updatedMessages.map(({ role, content }) => ({ role, content })),
+      ...(customerEmail ? { customerEmail } : {}),
     }),
   });
 

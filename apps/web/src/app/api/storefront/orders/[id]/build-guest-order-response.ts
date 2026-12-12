@@ -30,10 +30,12 @@ export interface GuestTrackingOrderRow {
   payment_status?: unknown;
   shipping_status?: unknown;
   payment_method?: unknown;
+  source?: string | null;
   external_source?: unknown;
   import_job_id?: unknown;
   merchant_id?: unknown;
   notification_delivered?: unknown;
+  can_cancel?: unknown;
 }
 
 export interface GuestOrderResponseInput {
@@ -86,6 +88,7 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     payment_status: order.payment_status,
     shipping_status: order.shipping_status,
     payment_method: order.payment_method,
+    source: order.source ?? null,
     external_source: order.external_source ?? null,
     import_job_id: order.import_job_id ?? null,
     merchant_id: order.merchant_id,
@@ -100,5 +103,6 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     // Server-confirmed inventory: the status poll gates confirmation
     // on this instead of the approved status alone.
     inventory_confirmed: inventoryConfirmed,
+    can_cancel: order.can_cancel ?? false,
   });
 }

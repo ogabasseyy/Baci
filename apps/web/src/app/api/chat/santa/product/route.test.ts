@@ -2,11 +2,15 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
   createPublicClient: vi.fn(),
   getCachedSantaProductList: vi.fn(),
   getEffectiveStock: vi.fn(),
   loadSantaProductTerms: vi.fn(),
   resolveAgenticChatTenant: vi.fn(),
+}));
+vi.mock('@/lib/agentic/scoped-supabase', () => ({
+  createAgenticScopedSupabaseClient: () => ({ rpc: mocks.rpc }),
 }));
 vi.mock('@/ai/chat-santa-offers', () => ({
   loadSantaProductTerms: mocks.loadSantaProductTerms,
@@ -39,6 +43,11 @@ const tenant = {
   priceNegotiationEnabled: true,
 };
 const exactProductId = '19eac224-80a3-449f-a2a3-f37571d2463d';
+const grant = {
+  santaOfferId: 'a87f3602-64f2-4840-8977-b0ca004c21b5',
+  catalogPrice: 100000,
+  grantedPrice: 99000,
+};
 const exactProduct = {
   id: exactProductId,
   has_variants: false,
@@ -80,6 +89,7 @@ function productQuery(product: unknown) {
 describe('Santa product lookup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
     mocks.getEffectiveStock.mockReturnValue(3);
     mocks.loadSantaProductTerms.mockResolvedValue(exactTerms);
     mocks.resolveAgenticChatTenant.mockResolvedValue(tenant);
@@ -173,6 +183,27 @@ describe('Santa product lookup', () => {
     await expect(response.json()).resolves.toEqual({ product: null });
   });
 
+  it('rejects a missing grant and refuses an expired or mismatched grant even with a future client timestamp', async () => {
+    const body = { name: 'Phone', productId: exactProductId };
+    const url = 'https://usebaci.com/api/chat/santa/product';
+    expect((await POST(request(url, body))).status).toBe(400);
+    mocks.createPublicClient.mockReturnValue({
+      from: vi.fn(() => productQuery(exactProduct)),
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: false, error: null });
+    const response = await POST(
+      request(url, { ...body, ...grant, expiresAt: '2099-01-01T00:00:00Z' })
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith('validate_santa_wish_offer', {
+      p_offer_id: grant.santaOfferId,
+      p_product_id: exactProductId,
+      p_currency: 'NGN',
+      p_catalog_unit_price_minor: 10000000,
+      p_granted_unit_price_minor: 9900000,
+    });
+    expect(await response.json()).toEqual({ product: null });
+  });
+
   it('resolves a verified offer by ID and returns its current discount terms', async () => {
     const query = productQuery(exactProduct);
     mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query) });
@@ -181,6 +212,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'An abbreviated or colliding product title',
         productId: exactProductId,
+        ...grant,
       })
     );
 
@@ -192,6 +224,9 @@ describe('Santa product lookup', () => {
     expect(query.eq).toHaveBeenCalledWith('merchant_id', tenant.merchantId);
     expect(query.eq).toHaveBeenCalledWith('id', exactProductId);
     expect(query.eq).toHaveBeenCalledWith('status', 'active');
+    expect(query.select).toHaveBeenCalledWith(
+      expect.not.stringContaining('minimum_order_quantity')
+    );
     expect(query.eq).not.toHaveBeenCalledWith('name', expect.anything());
     expect(mocks.loadSantaProductTerms).toHaveBeenCalledWith({
       merchantId: tenant.merchantId,
@@ -219,6 +254,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'Phone',
         productId: exactProductId,
+        ...grant,
       })
     );
 
@@ -239,6 +275,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'Phone',
         productId: exactProductId,
+        ...grant,
       })
     );
 
@@ -255,6 +292,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'Phone',
         productId: exactProductId,
+        ...grant,
       })
     );
 
@@ -270,6 +308,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'Phone',
         productId: exactProductId,
+        ...grant,
       })
     );
 
@@ -290,6 +329,7 @@ describe('Santa product lookup', () => {
       request('https://usebaci.com/api/chat/santa/product', {
         name: 'Phone',
         productId: exactProductId,
+        ...grant,
       })
     );
 

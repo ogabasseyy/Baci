@@ -141,6 +141,7 @@ export function applyStorefrontCartLineAdd({
       ...(santaOffer
         ? {
             isSantaOffer: true,
+            santaOfferId: santaOffer.santaOfferId,
             ...(santaOffer.grantedPrice < productForCart.price
               ? {
                   negotiatedPrice: santaOffer.grantedPrice,

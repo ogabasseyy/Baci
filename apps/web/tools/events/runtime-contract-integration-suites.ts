@@ -112,7 +112,7 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
   'apps/web/src/lib/experience/compiled-candidate.ts':
     'apps/web/src/lib/experience/build-service.test.ts',
   'apps/web/src/lib/experience/build-performance-retention.ts':
-    'apps/web/src/lib/experience/local-build-supervisor.test.ts',
+    'apps/web/src/lib/experience/local-build-supervisor.performance.test.ts',
   'apps/web/src/app/builder/experience/workspace-content.tsx':
     'apps/web/src/app/builder/experience/page.test.tsx',
   'apps/web/src/app/builder/experience/preview/preview-content.tsx':
@@ -257,6 +257,8 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/tools/builder-auth/server.node.test.ts',
   'apps/web/tools/builder-auth/user-client.ts':
     'apps/web/tools/builder-auth/server.node.test.ts',
+  'apps/web/tools/builder-auth/owned-merchant.ts':
+    'apps/web/tools/builder-auth/owned-merchant.test.ts',
   'apps/web/tools/builder-oauth-spike/cimd.probe.mjs':
     'apps/web/tools/builder-oauth-spike/interruption.test.ts',
   'apps/web/tools/builder-oauth-spike/client-metadata.mjs':

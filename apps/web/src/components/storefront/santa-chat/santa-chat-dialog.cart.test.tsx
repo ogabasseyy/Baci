@@ -116,6 +116,7 @@ const quote = 'Santa’s price for Phone is ₦445,000.';
 
 function verifiedOffer() {
   return {
+    santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     productId,
     slug: 'phone',
     name: 'Phone',
@@ -257,7 +258,13 @@ describe('SantaChatDialog verified cart offers', () => {
     expect(fetched).toHaveBeenCalledWith(
       '/api/chat/santa/product',
       expect.objectContaining({
-        body: JSON.stringify({ name: 'Phone', productId }),
+        body: JSON.stringify({
+          name: 'Phone',
+          productId,
+          santaOfferId: offer.santaOfferId,
+          catalogPrice: offer.catalogPrice,
+          grantedPrice: offer.grantedPrice,
+        }),
       })
     );
     expect(screen.getByText(quote)).toBeVisible();

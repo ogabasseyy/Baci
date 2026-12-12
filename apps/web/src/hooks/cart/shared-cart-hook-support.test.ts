@@ -22,6 +22,27 @@ it('never sends a temporary remove before the add has a confirmed line', () => {
     )
   ).toBeNull();
 });
+it('retains a server grant on a prebuilt Santa import', () => {
+  const input = {
+    item: { productId: 'prod-1' },
+    quantity: 1,
+    isSantaOffer: true,
+    santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  };
+  expect(
+    buildCommand(
+      {
+        kind: 'add',
+        product: makeProviderProduct(),
+        tempId: 'import',
+        quantity: 1,
+        input,
+      },
+      initialSharedCartState
+    )
+  ).toEqual({ type: 'add', ...input });
+});
+
 it('bounds repeated retry delay', () => {
   expect(backoffMs(1000, 100)).toBe(30000);
 });
@@ -39,6 +60,7 @@ function queuedSantaAdd(expiresAt: string) {
     },
     options: {
       santaOffer: {
+        santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         productId: 'prod-1',
         slug: 'phone',
         name: 'Phone',
@@ -61,6 +83,7 @@ it('drops a queued Santa add if a fresh snapshot has that product or a different
   expect(buildCommand(intent, state)).toMatchObject({
     type: 'add',
     quantity: 1,
+    santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     isSantaOffer: true,
     negotiatedUnitPriceMinor: 9800,
   });

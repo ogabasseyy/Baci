@@ -212,9 +212,10 @@ function createPrerenderPipeline(
           rendererKind,
           assets,
           sourceDigest,
+          execute: measure,
         }) =>
           measureCandidatePerformance({
-            execute: settings.build.execute ?? runLocalQualification,
+            execute: measure ?? settings.build.execute ?? runLocalQualification,
             manifest,
             bootstrap: async (view) => {
               await requireExperienceOwner(owner);

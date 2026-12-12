@@ -30,6 +30,8 @@ export interface CartItem {
   assurancePendingSetting?: boolean;
   assuranceRate?: number;
   isSantaOffer?: boolean;
+  /** Grant for importing a local Santa line. Authoritative snapshots omit it. */
+  santaOfferId?: string;
   voucher_token?: string;
   voucher_award_id?: string;
 }

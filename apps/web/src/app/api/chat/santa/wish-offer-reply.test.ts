@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { SANTA_NO_DEAL_REPLY } from '@/ai/chat-santa-offers';
 import { buildSantaWishOfferReply } from './wish-offer-reply';
 
-const now = Date.parse('2026-12-25T00:00:00Z');
+const issue = async (
+  offers: import('@/schemas/chat-santa-offer').ChatSantaOffer[]
+) =>
+  offers.map((offer) => ({
+    ...offer,
+    santaOfferId: 'a87f3602-64f2-4840-8977-b0ca004c21b5',
+    expiresAt: '2026-12-26T00:00:00.000Z',
+  }));
 
 describe('buildSantaWishOfferReply', () => {
   it.each([
@@ -37,11 +44,11 @@ describe('buildSantaWishOfferReply', () => {
     'Santa can knock a fifth off.',
     'How about a quarter off?',
     'I can slash the price for you.',
-  ])('does not surface the unverified short proposal %s', (reply) => {
-    const result = buildSantaWishOfferReply(
+  ])('does not surface the unverified short proposal %s', async (reply) => {
+    const result = await buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },
       SANTA_WISH_OFFER_MEDIA_TYPE,
-      now
+      issue
     );
 
     expect(result.reply).toBe(SANTA_NO_DEAL_REPLY);
@@ -66,11 +73,11 @@ describe('buildSantaWishOfferReply', () => {
     'Offers stay valid for twenty-four hours!',
     'Tell me which one you prefer.',
     'How about that one?',
-  ])('keeps the non-price follow-up %s', (reply) => {
-    const result = buildSantaWishOfferReply(
+  ])('keeps the non-price follow-up %s', async (reply) => {
+    const result = await buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },
       SANTA_WISH_OFFER_MEDIA_TYPE,
-      now
+      issue
     );
 
     expect(result.reply).toBe(reply);
@@ -79,8 +86,8 @@ describe('buildSantaWishOfferReply', () => {
   it.each([
     [98500, '₦98,500.'],
     [98500.5, '₦98,500.50.'],
-  ])('formats the checked price %s with matching cart precision', (grantedPrice, formatted) => {
-    const result = buildSantaWishOfferReply(
+  ])('formats the checked price %s with matching cart precision', async (grantedPrice, formatted) => {
+    const result = await buildSantaWishOfferReply(
       {
         reply: 'Santa found a deal.',
         offers: [
@@ -96,7 +103,7 @@ describe('buildSantaWishOfferReply', () => {
         dropped: false,
       },
       SANTA_WISH_OFFER_MEDIA_TYPE,
-      now
+      issue
     );
 
     expect(result.reply).toBe(`Santa's price for Phone is ${formatted}`);

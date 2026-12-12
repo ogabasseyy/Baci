@@ -1,5 +1,4 @@
 import {
-  SANTA_OFFER_LIFETIME_MS,
   SANTA_WISH_OFFER_MEDIA_TYPE,
   type SantaWishOffer,
 } from '@baci/shared/lib/santa-wish-offer';
@@ -62,10 +61,10 @@ function hasUnverifiedPrice(reply: string): boolean {
   );
 }
 
-export function buildSantaWishOfferReply(
+export async function buildSantaWishOfferReply(
   answer: SantaVerifiedAnswer,
   accept: string | null,
-  now: number
+  issue: (offers: ChatSantaOffer[]) => Promise<SantaWishOffer[]>
 ) {
   const offersByProduct = new Map<string, ChatSantaOffer>();
   for (const offer of answer.offers) {
@@ -74,21 +73,21 @@ export function buildSantaWishOfferReply(
       offersByProduct.set(offer.productId, offer);
     }
   }
-  // This deadline is for adding the offer. An accepted negotiated cart price
-  // follows the cart's lifetime and is rechecked against live terms at checkout.
-  const expiresAt = new Date(now + SANTA_OFFER_LIFETIME_MS).toISOString();
-  const offers: SantaWishOffer[] = Array.from(
-    offersByProduct.values(),
-    (offer) => ({
-      ...offer,
-      expiresAt,
-    })
-  );
-  const structured = accept
-    ?.split(',')
-    .some((value) => value.trim() === SANTA_WISH_OFFER_MEDIA_TYPE);
+  const structured = accept?.split(',').some((value) => {
+    const [mediaType, ...parameters] = value.split(';');
+    return (
+      mediaType?.trim().toLowerCase() === SANTA_WISH_OFFER_MEDIA_TYPE &&
+      !parameters.some((parameter) =>
+        /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim())
+      )
+    );
+  });
+  const verified = Array.from(offersByProduct.values());
+  // The database owns issuance time and expiry. Plain-text clients cannot
+  // acquire offers, so they don't create grants or receive actionable prices.
+  const offers = structured && verified.length ? await issue(verified) : [];
   let reply: string;
-  if (offers.length === 0) {
+  if (verified.length === 0) {
     reply =
       !answer.reply.trim() || hasUnverifiedPrice(answer.reply)
         ? SANTA_NO_DEAL_REPLY
@@ -108,7 +107,7 @@ export function buildSantaWishOfferReply(
   }
   return {
     reply,
-    verifiedOffer: offers[0],
+    verifiedOffer: verified[0],
     contentType: structured
       ? SANTA_WISH_OFFER_MEDIA_TYPE
       : 'text/plain; charset=utf-8',

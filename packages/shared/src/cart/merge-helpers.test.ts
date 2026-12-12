@@ -101,3 +101,11 @@ describe('merge-helpers', () => {
     });
   });
 });
+
+it('carries the Santa grant on import but never in conflict details', () => {
+  const santaOfferId = '0ca52fe3-69a3-45d1-9183-5ee2a6ff19b0';
+  const line = makeLine({ isSantaOffer: true, quantity: 1, santaOfferId });
+  expect(attachmentsOf(line)).toEqual({ isSantaOffer: true, santaOfferId });
+  expect(conflictAttachmentsOf(line)).toEqual({ isSantaOffer: true });
+  expect(attachmentsOf({ ...line, isSantaOffer: false })).toEqual({});
+});

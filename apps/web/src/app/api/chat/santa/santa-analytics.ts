@@ -56,12 +56,14 @@ type VerifiedOffer = Pick<
  */
 export async function logSantaInteraction({
   clientIp,
+  customerEmail,
   response,
   tenant,
   userMessage,
   verifiedOffer,
 }: {
   clientIp: string;
+  customerEmail?: string | null;
   response: string;
   tenant: AgenticChatTenant;
   userMessage: string | undefined;
@@ -89,6 +91,7 @@ export async function logSantaInteraction({
   const { error } = await supabase.from('santa_interactions').insert({
     approved_price: verifiedOffer?.grantedPrice ?? null,
     client_ip: clientIp.slice(0, MAX_CLIENT_IP_LENGTH),
+    customer_email: customerEmail ?? null,
     discount_percentage: discountPercentage,
     interaction_type: interactionType,
     merchant_id: tenant.merchantId,

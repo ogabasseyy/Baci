@@ -101,6 +101,7 @@ describe('readSantaWishResponse', () => {
     [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug,
   };
   const offer = {
+    santaOfferId: '99999999-9999-4999-8999-999999999999',
     productId: 'santa-test-product',
     slug: 'test-phone',
     name: 'Test phone',
@@ -121,6 +122,7 @@ describe('readSantaWishResponse', () => {
       readSantaWishResponse(response, merchantSlug)
     ).resolves.toEqual({
       merchantSlug,
+      rejected: false,
       text: 'Santa found a deal!',
       offers: [offer],
     });
@@ -142,6 +144,7 @@ describe('readSantaWishResponse', () => {
       readSantaWishResponse(response, merchantSlug)
     ).resolves.toMatchObject({
       text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      rejected: true,
       offers: [],
     });
     expect(response.bodyUsed).toBe(false);
@@ -166,6 +169,7 @@ describe('readSantaWishResponse', () => {
     ).resolves.toEqual({
       merchantSlug,
       text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      rejected: true,
       offers: [],
     });
     expect(warnSpy).toHaveBeenCalledWith(
@@ -173,6 +177,23 @@ describe('readSantaWishResponse', () => {
       'Santa offer reply rejected',
       { merchantSlug, reason: 'body_size_limit' }
     );
+  });
+
+  it.each([
+    undefined,
+    'bad-id',
+  ])('hides a quote without a valid server grant (%s)', async (santaOfferId) => {
+    const legacy = JSON.stringify({
+      reply: 'Your phone costs ₦98,000',
+      offers: [{ ...offer, santaOfferId }],
+    });
+    await expect(
+      readSantaWishResponse(new Response(legacy, { headers }), merchantSlug)
+    ).resolves.toMatchObject({
+      text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      rejected: true,
+      offers: [],
+    });
   });
 
   it('falls back and logs a warning for malformed JSON from the matching storefront', async () => {
@@ -183,6 +204,7 @@ describe('readSantaWishResponse', () => {
     ).resolves.toEqual({
       merchantSlug,
       text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      rejected: true,
       offers: [],
     });
     expect(warnSpy).toHaveBeenCalledWith(
@@ -203,6 +225,7 @@ describe('readSantaWishResponse', () => {
     ).resolves.toEqual({
       merchantSlug,
       text: 'Santa couldn’t confirm an offer. Please try your wish again.',
+      rejected: true,
       offers: [],
     });
     expect(warnSpy).toHaveBeenCalledWith(

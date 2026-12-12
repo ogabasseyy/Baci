@@ -75,15 +75,18 @@ export class ResultShardAttemptReader {
     );
   }
 
-  async getAttemptResult(params: {
-    attemptId: string;
-    callerUserId: string;
-    expectedEventId?: string;
-    nowMs?: number;
-    authorizationHeader?: string;
-    pendingEventEndsAtMs?: number | null;
-    manifestFallback?: boolean;
-  }): Promise<QuizAttemptResultResponse> {
+  async getAttemptResult(
+    params: {
+      attemptId: string;
+      callerUserId: string;
+      expectedEventId?: string;
+      nowMs?: number;
+      authorizationHeader?: string;
+      pendingEventEndsAtMs?: number | null;
+      manifestFallback?: boolean;
+    },
+    includeAward = true
+  ): Promise<QuizAttemptResultResponse> {
     this.persistence.ensureSchemaSync();
     const nowMs = params.nowMs ?? Date.now();
 
@@ -94,6 +97,7 @@ export class ResultShardAttemptReader {
 
     if (!row) {
       if (
+        includeAward &&
         !params.manifestFallback &&
         this.hooks.recoverExpiredResultFromOrigin
       ) {
@@ -220,7 +224,7 @@ export class ResultShardAttemptReader {
         nowMs >= eventMeta.retentionExpiresAtMs)
     ) {
       this.persistence.purgeEventData(row.event_id);
-      if (params.manifestFallback)
+      if (params.manifestFallback || !includeAward)
         return {
           attemptId: params.attemptId,
           availability: 'unavailable',
@@ -239,7 +243,7 @@ export class ResultShardAttemptReader {
 
     let claim: QuizResultClaim | undefined;
     let prizeClaim: QuizPrizeClaim | undefined;
-    if (row.has_award === 1) {
+    if (includeAward && row.has_award === 1) {
       if (!this.hooks.fetchWinnerAwardFromOrigin) {
         throw new QuizRoomError(
           'QUIZ_WINNER_ORIGIN_REQUIRED',

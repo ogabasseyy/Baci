@@ -1,0 +1,2 @@
+export const QUIZ_MUSIC_VOLUME = 0.16;
+export const PLAYBACK_RECOVERY_INTERVAL_MS = 3_000;

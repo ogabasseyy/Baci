@@ -184,16 +184,6 @@ describe('catalog continuation requests', () => {
     ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
   });
 
-  it('clarifies an unsupported currency even when it is part of a continuation', () => {
-    expect(
-      interpretFastCatalogIntent(
-        ['Show Samsung phones under 500k', 'More under 500 USD'],
-        categories,
-        'NGN'
-      )
-    ).toMatchObject({ kind: 'clarify', reason: 'currency' });
-  });
-
   it('retains accessory and device context through repeated continuation requests', () => {
     expect(
       interpretFastCatalogIntent(

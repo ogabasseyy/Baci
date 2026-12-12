@@ -217,6 +217,82 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     );
   });
 
+  it.each([
+    'offline',
+    'stale',
+  ])('keeps the cleanup receipt if a conflict refresh is %s', async (failure) => {
+    const receipt = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [normalizedLine],
+    });
+    persistSantaCleanupState(PROVIDER_SLUG, {
+      operationId: 'op-clean-offline',
+      cookieEpoch: null,
+      receipt,
+      line: normalizedLine,
+    });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'version_conflict',
+      ok: false,
+      retryable: false,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce(
+      failure === 'offline'
+        ? {
+            code: 'temporarily_unavailable',
+            ok: false,
+            retryable: true,
+            snapshot: null,
+          }
+        : {
+            ok: true,
+            warnings: [],
+            snapshot: makeProviderSnapshot({ cartId, version: 3, lines: [] }),
+          }
+    );
+    expect(
+      await reconcilePersistedWebSantaRecoveries(
+        PROVIDER_SLUG,
+        receipt,
+        () => true,
+        null
+      )
+    ).toBe(receipt);
+    expect(loadPersistedWebSantaRecoveries(PROVIDER_SLUG)).toMatchObject([
+      { operationId: 'op-clean-offline', receipt: { version: 4 } },
+    ]);
+    const advanced = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [normalizedLine],
+    });
+    const cleaned = makeProviderSnapshot({ cartId, version: 6, lines: [] });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      warnings: [],
+      snapshot: cleaned,
+    });
+    expect(
+      await reconcilePersistedWebSantaRecoveries(
+        PROVIDER_SLUG,
+        advanced,
+        () => true,
+        null
+      )
+    ).toBe(cleaned);
+    expect(sendSharedCartCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedVersion: 5,
+        operationId: expect.not.stringMatching(/^op-clean-offline$/),
+      }),
+      PROVIDER_SLUG
+    );
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+  });
+
   it('re-fences persisted cleanup after an unrelated conflict and retains on transient failure', async () => {
     const receipt = makeProviderSnapshot({
       cartId,

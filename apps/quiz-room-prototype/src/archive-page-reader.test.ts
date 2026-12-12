@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readArchivePage } from './archive-page-reader';
 import { archivePartKey } from './archive-part-key';
-import type { ArchiveAttempt } from './archive-ranking';
+import { type ArchiveAttempt, ArchiveRanking } from './archive-ranking';
 import { archiveSignaturePayload } from './archive-signature-payload';
 import type { QuizRoomSealManifest } from './contracts';
 import { hmacSha256Base64Url, sha256Hex } from './crypto';
 import { finishRoomArchive } from './finish-room-archive';
+import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { initialArchiveProgress } from './room-archive-types';
 import { writeArchivePart } from './write-archive-part';
 
@@ -82,6 +83,30 @@ async function archiveFixture(overrides: Record<string, unknown> = {}) {
 }
 
 describe('readArchivePage', () => {
+  it.each([
+    [[], 0],
+    [[{ timeout: true }], 0],
+    [[{ timeout: false }], 1],
+  ] as const)('ranks only actual timely answers from %j without losing the archive cursor', async (answers, count) => {
+    const { seal, read, secret } = await archiveFixture({
+      score: 0,
+      bundle: { answers },
+    });
+    const page = await readArchivePage(seal, 'event', 'room', undefined, {
+      read,
+      secret,
+    });
+    expect(page.next?.remaining).toBe(1);
+    expect(page.rows[0]).not.toHaveProperty('bundle');
+    const db = new NodeSqliteAdapter(':memory:');
+    try {
+      const ranking = new ArchiveRanking(db);
+      ranking.add(page.rows);
+      expect(ranking.count()).toBe(count);
+    } finally {
+      db.close();
+    }
+  });
   it('follows the authenticated cursor and omits transcripts from returned rows', async () => {
     const { seal, read, secret, first, second } = await archiveFixture();
     const page = await readArchivePage(seal, 'event', 'room', undefined, {

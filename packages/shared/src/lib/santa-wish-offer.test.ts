@@ -102,3 +102,19 @@ describe('Santa wish offer reply schema', () => {
     ).toBe(false);
   });
 });
+
+it('retains server-issued offer IDs and rejects malformed references', () => {
+  const issued = {
+    ...wishOffer,
+    santaOfferId: '0ca52fe3-69a3-45d1-9183-5ee2a6ff19b0',
+  };
+  expect(
+    santaWishOfferReplySchema.parse({ reply, offers: [issued] }).offers
+  ).toEqual([issued]);
+  expect(
+    santaWishOfferReplySchema.safeParse({
+      reply,
+      offers: [{ ...issued, santaOfferId: 'bogus' }],
+    }).success
+  ).toBe(false);
+});

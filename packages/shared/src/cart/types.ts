@@ -65,6 +65,8 @@ export interface CartLine {
   voucherToken?: string;
   voucherAwardId?: string;
   isSantaOffer?: boolean;
+  /** Server-issued reference for new acquisitions and local imports only. */
+  santaOfferId?: string;
   hasAssurance?: boolean;
   assuranceRate?: number;
 }
@@ -75,6 +77,8 @@ export interface CartLineAttachments {
   negotiatedUnitPriceMinor?: number;
   negotiationStatus?: CartNegotiationStatus;
   isSantaOffer?: boolean;
+  /** Server-issued reference for new acquisitions and local imports only. */
+  santaOfferId?: string;
 }
 
 export type CartCommand =

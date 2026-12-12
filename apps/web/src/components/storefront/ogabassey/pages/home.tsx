@@ -1,4 +1,5 @@
 // Template preview
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { LAUNCH_CAROUSEL_LIMIT } from '@baci/shared/storefront/launch-carousel';
 import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import type React from 'react';
@@ -23,6 +24,7 @@ import type { Product } from '../types';
 // Define the expected props
 interface HomePageProps {
   basePath?: string;
+  conditionPreset?: ProductConditionLabelPreset;
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;
@@ -37,6 +39,7 @@ interface HomePageProps {
 
 export const OgabasseyHomePage: React.FC<HomePageProps> = ({
   basePath,
+  conditionPreset,
   merchantId,
   storeSlug,
   currency,
@@ -116,6 +119,7 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
       >
         <HomeProductGridGate
           basePath={routeBasePath}
+          conditionPreset={conditionPreset}
           currency={currency}
           homeSort={homeSort}
           merchantId={merchantId}
@@ -128,6 +132,7 @@ export const OgabasseyHomePage: React.FC<HomePageProps> = ({
           fallback={
             <HomeProductGridStaticFallback
               basePath={routeBasePath}
+              conditionPreset={conditionPreset}
               products={initialProducts}
               totalProductCount={resolvedTotalCount}
               initialDisplayCount={OGABASSEY_HOME_INITIAL_PRODUCT_LIMIT}

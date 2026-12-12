@@ -37,7 +37,13 @@ async function fetchSantaProduct(
       'Content-Type': 'application/json',
       [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
     },
-    body: JSON.stringify({ name: offer.name, productId: offer.productId }),
+    body: JSON.stringify({
+      name: offer.name,
+      productId: offer.productId,
+      santaOfferId: offer.santaOfferId,
+      catalogPrice: offer.catalogPrice,
+      grantedPrice: offer.grantedPrice,
+    }),
     signal,
   });
 
@@ -48,7 +54,10 @@ async function fetchSantaProduct(
   const resolvedMerchantSlug = response.headers
     .get(SANTA_MERCHANT_SLUG_HEADER)
     ?.trim();
-  if (resolvedMerchantSlug !== expectedMerchantSlug) return null;
+  if (resolvedMerchantSlug !== expectedMerchantSlug) {
+    log.warn('Santa product lookup storefront mismatch');
+    return null;
+  }
 
   const parsed = santaProductLookupResponseSchema.safeParse(
     await response.json()
@@ -98,7 +107,7 @@ async function lookupSantaProduct(
 }
 
 function isOfferCurrent(offer: SantaWishOffer) {
-  return Date.parse(offer.expiresAt) > Date.now();
+  return !!offer.santaOfferId && Date.parse(offer.expiresAt) > Date.now();
 }
 
 function matchesOffer(
@@ -112,6 +121,7 @@ function matchesOffer(
     product.slug === offer.slug &&
     product.price === offer.catalogPrice &&
     (product.manage_stock === false || (product.stock ?? 0) > 0) &&
+    exactSantaMinorUnits(offer.catalogPrice) !== null &&
     exactSantaMinorUnits(offer.grantedPrice) !== null &&
     offer.grantedPrice <= product.price &&
     isSantaGrantedPriceWithinCeiling(
@@ -136,13 +146,14 @@ function buildSantaCartItem(
     image_url: product.image ?? undefined,
     max_quantity: 1,
     isSantaOffer: true,
+    santaOfferId: offer.santaOfferId,
     negotiatedPrice: hasDiscount ? offer.grantedPrice : undefined,
     negotiationStatus: hasDiscount ? 'accepted' : undefined,
   };
 }
 
 function offerNotApplied() {
-  showCartToast('Couldn’t add Santa’s offer at the quoted price.', 'error');
+  showCartToast('Santa’s offer failed. Check the price in your cart.', 'error');
   return false;
 }
 

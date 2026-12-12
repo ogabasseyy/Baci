@@ -1,5 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import {
+  oxygenInvalidOtpCode,
+  oxygenInvalidOtpMessage,
+} from '@/lib/payments/oxygen/otp-rejection';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -55,7 +59,11 @@ function plan(ref: string, equity: number) {
     updatedAt: '2026-10-23T12:00:00Z',
   };
 }
-it('sends the selected plan approval with its signature and advances only after the confirmed response', async () => {
+it.each([
+  'approved',
+  'retry',
+  'offer removed',
+] as const)('handles the approval checkout journey (%s)', async (scenario) => {
   const sentAt = Date.now();
   const initial = {
     workflowId: id,
@@ -75,6 +83,7 @@ it('sends the selected plan approval with its signature and advances only after 
     settlementEnabled: false,
   };
   const commands: unknown[] = [];
+  let rejected = false;
   mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
     if (url.includes('/recovery'))
       return Response.json({
@@ -123,9 +132,16 @@ it('sends the selected plan approval with its signature and advances only after 
       const form = options.body as FormData;
       commands.push(JSON.parse(String(form.get('payload'))));
       expect(form.get('file')).toBeInstanceOf(File);
+      if (scenario !== 'approved' && !rejected) {
+        rejected = true;
+        return Response.json(
+          { code: oxygenInvalidOtpCode, error: oxygenInvalidOtpMessage },
+          { status: 409 }
+        );
+      }
       return Response.json({
         ...initial,
-        version: 10,
+        version: rejected ? 11 : 10,
         stage: 'payment_required',
         state: {
           ...initial.state,
@@ -135,7 +151,21 @@ it('sends the selected plan approval with its signature and advances only after 
         },
       });
     }
-    return Response.json(url.includes('?') ? initial : { workflow: { id } });
+    return Response.json(
+      url.includes('?')
+        ? {
+            ...initial,
+            version: rejected ? 10 : 8,
+            state:
+              rejected && scenario === 'offer removed'
+                ? {
+                    ...initial.state,
+                    offers: [{ tenure: 1, loanAmount: 400000 }],
+                  }
+                : initial.state,
+          }
+        : { workflow: { id } }
+    );
   });
   render(
     <OxygenHostedOriginsContext.Provider
@@ -170,6 +200,23 @@ it('sends the selected plan approval with its signature and advances only after 
   fireEvent.change(screen.getByRole('textbox', { name: 'Verification code' }), {
     target: { value: '123456' },
   });
+  if (scenario === 'offer removed') {
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('textbox', { name: 'Verification code' })
+      ).toBeNull()
+    );
+    expect(await screen.findByText(oxygenInvalidOtpMessage)).toBeVisible();
+    return;
+  }
+  if (scenario === 'retry') {
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      oxygenInvalidOtpMessage
+    );
+    const input = screen.getByRole('textbox', { name: 'Verification code' });
+    expect(input).not.toHaveAttribute('readonly');
+    fireEvent.change(input, { target: { value: '654321' } });
+  }
   await screen.findByText('Code verified.', {}, { timeout: 10000 });
   expect(
     screen.queryByRole('button', { name: 'Continue to payment' })
@@ -183,7 +230,7 @@ it('sends the selected plan approval with its signature and advances only after 
   expect(
     screen.queryByRole('heading', { name: 'Your payment plan' })
   ).toBeNull();
-  expect(commands).toHaveLength(2);
+  expect(commands).toHaveLength(scenario === 'retry' ? 3 : 2);
   expect(commands[0]).toMatchObject({
     command: { action: 'trigger_approval_otp' },
   });
@@ -192,6 +239,13 @@ it('sends the selected plan approval with its signature and advances only after 
     version: 9,
     command: { action: 'approve_booking', otp: '123456', accepted: true },
   });
+  if (scenario === 'retry') {
+    expect(commands[2]).toMatchObject({
+      workflowId: id,
+      version: 10,
+      command: { action: 'approve_booking', otp: '654321', accepted: true },
+    });
+  }
   expect(
     screen.queryByRole('heading', { name: 'Sign and accept your payment plan' })
   ).toBeNull();

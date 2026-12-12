@@ -1,0 +1,2 @@
+supabase/tests/email_marketing_worker_scope.sql
+supabase/tests/newsletter_intake_scope.sql

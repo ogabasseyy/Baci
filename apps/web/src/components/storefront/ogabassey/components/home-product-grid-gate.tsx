@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import type { ReactNode } from 'react';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useViewportActivation } from '@/components/storefront/use-viewport-activation';
@@ -14,6 +15,7 @@ interface HomeProductGridModule {
 
 export interface HomeProductGridGateGridProps {
   basePath?: string;
+  conditionPreset?: ProductConditionLabelPreset;
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;

@@ -2,7 +2,8 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationId } from '@/schemas/builder-upstream-oauth';
 import { decideBuilderOAuthAuthorization } from './actions';
-import { AUTHORIZATION_PATH, readBuilderConsent } from './authorization';
+import { AUTHORIZATION_PATH } from './authorization';
+import { readBuilderConsent } from './read-builder-consent';
 
 export interface BuilderOAuthConsentProps {
   searchParams: Promise<{
@@ -17,7 +18,7 @@ export async function BuilderOAuthConsent({
   const params = await searchParams;
   if (params.cancelled === '1' && params.authorization_id === undefined) {
     return (
-      <main className="mx-auto max-w-md space-y-6 px-6 py-16">
+      <main id="main-content" className="mx-auto max-w-md space-y-6 px-6 py-16">
         <h1 className="text-2xl font-semibold">
           Baci Storefront Builder reconnect stopped
         </h1>
@@ -46,11 +47,7 @@ export async function BuilderOAuthConsent({
     });
     redirect(`/login?${login}`);
   }
-  const consent = await readBuilderConsent(
-    supabase.auth.oauth,
-    authorizationId,
-    user.id
-  );
+  const consent = await readBuilderConsent(supabase, authorizationId, user.id);
   if (!consent) notFound();
 
   // GoTrue can consume an authorization when it recognizes an existing grant.
@@ -58,7 +55,7 @@ export async function BuilderOAuthConsent({
   if (consent.kind === 'approved') redirect(consent.destination);
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-6 py-16">
+    <main id="main-content" className="mx-auto max-w-md space-y-6 px-6 py-16">
       <h1 className="text-2xl font-semibold">
         Connect Baci Storefront Builder
       </h1>

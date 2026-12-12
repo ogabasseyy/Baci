@@ -119,7 +119,10 @@ export async function requestChatReply({
               : {}),
             ...(santaMode
               ? {}
-              : { [storefrontAgentUiContract.viewOnlyCartHeader]: '1' }),
+              : {
+                  [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
+                  [storefrontAgentUiContract.productSelectionHeader]: '1',
+                }),
             [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
           },
           signal: controller.signal,
@@ -136,8 +139,16 @@ export async function requestChatReply({
         }
 
         if (santaMode) {
+          const wish = await readSantaWishResponse(
+            response,
+            expectedMerchantSlug
+          );
+          // Keep local fallback copy out of model history and skip success haptics.
+          if (wish.rejected) {
+            throw new SantaWishesUnavailable(wish.text);
+          }
           return {
-            ...(await readSantaWishResponse(response, expectedMerchantSlug)),
+            ...wish,
             catalogUnavailable: false,
             events: [],
             shoppingState: undefined,

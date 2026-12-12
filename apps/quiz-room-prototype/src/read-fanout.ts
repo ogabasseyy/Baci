@@ -25,10 +25,14 @@ export interface PlayerBucket {
   version: number;
   players: FanoutEntry[];
 }
-export type CachedRead = <T>(key: string, fill: () => Promise<T>) => Promise<T>;
+export type CachedRead = <T>(
+  key: string,
+  fill: () => Promise<T>,
+  maxAgeSeconds?: number
+) => Promise<T>;
 export function edgeReadCache(origin: string): CachedRead {
-  return async <T>(key: string, fill: () => Promise<T>) => {
-    if (typeof caches === 'undefined') return fill();
+  return async <T>(key: string, fill: () => Promise<T>, maxAgeSeconds = 3) => {
+    if (typeof caches === 'undefined' || maxAgeSeconds <= 0) return fill();
     const cache = await caches.open('quiz-private-reads-v1');
     const url = new URL(`/__quiz_read_cache/${await sha256Hex(key)}`, origin)
       .href;
@@ -37,7 +41,9 @@ export function edgeReadCache(origin: string): CachedRead {
     const value = await fill();
     await cache.put(
       url,
-      Response.json(value, { headers: { 'cache-control': 'max-age=3' } })
+      Response.json(value, {
+        headers: { 'cache-control': `max-age=${Math.trunc(maxAgeSeconds)}` },
+      })
     );
     return value;
   };

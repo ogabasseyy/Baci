@@ -35,7 +35,7 @@ export function ChatLauncherButton({
     <button
       ref={buttonRef}
       type="button"
-      className={className}
+      className={isFestive && !isOpen ? `${className} ogabassey-chat-button--santa` : className}
       aria-label={label}
       aria-busy={ariaBusy}
       aria-controls={ariaControls}
@@ -58,7 +58,7 @@ export function ChatLauncherButton({
             alt=""
             fill
             sizes="64px"
-            className="object-contain drop-shadow-xl transition-all hover:brightness-110"
+            className="pointer-events-none scale-[1.47] object-contain drop-shadow-xl transition-all hover:brightness-110"
           />
         </div>
       ) : (

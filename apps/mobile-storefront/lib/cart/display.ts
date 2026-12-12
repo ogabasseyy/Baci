@@ -41,6 +41,9 @@ export function nativeCartInput(line: Omit<CartItem, 'id'>): CartInputLine {
     ...(line.voucher_token ? { voucherToken: line.voucher_token } : {}),
     ...(line.voucher_award_id ? { voucherAwardId: line.voucher_award_id } : {}),
     ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
+    ...(line.isSantaOffer && line.santaOfferId
+      ? { santaOfferId: line.santaOfferId }
+      : {}),
     ...(line.negotiatedPrice !== undefined
       ? { negotiatedUnitPriceMinor: Math.round(line.negotiatedPrice * 100) }
       : {}),

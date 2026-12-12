@@ -1,4 +1,7 @@
-import { isProductNegotiable } from '@baci/shared/lib';
+import {
+  isProductNegotiable,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib';
 import { Check, Minus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -11,11 +14,14 @@ import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { asRoute } from '@/lib/routes';
 import { getCartItemConditionBadge } from '../components/cart-item-condition-badge';
 import { CartVariantDetails } from '../components/cart-variant-details';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { CartAssuranceRow } from './cart-assurance-row';
 import { CartPageNegotiationIcon } from './cart-page-negotiation-icon';
 
 interface CartPageLineItemProps {
+  conditionPreset?: ProductConditionLabelPreset;
   hasPriceNegotiation: boolean;
+  isFirstItem?: boolean;
   item: CartItem;
   merchantSlug?: string;
   onOpenItemNegotiation: (item: CartItem) => void;
@@ -27,7 +33,9 @@ interface CartPageLineItemProps {
 }
 
 export function CartPageLineItem({
+  conditionPreset,
   hasPriceNegotiation,
+  isFirstItem = false,
   item,
   merchantSlug,
   onOpenItemNegotiation,
@@ -52,7 +60,10 @@ export function CartPageLineItem({
     name: item.name,
   });
 
-  const conditionBadge = getCartItemConditionBadge(item);
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
+  const trimmedImage = item.image?.trim() || '';
+  const hasRealImage = Boolean(cleanUsableImage(trimmedImage));
+  const shouldPrioritizeImage = isFirstItem && hasRealImage;
 
   return (
     <div className="ogabassey-cart-page__line">
@@ -70,9 +81,12 @@ export function CartPageLineItem({
             </span>
           )}
           <CdnFormatImage
-            src={item.image || '/placeholder.png'}
+            src={trimmedImage || '/placeholder.png'}
             alt={item.name}
             fill
+            preload={shouldPrioritizeImage}
+            loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+            fetchPriority={shouldPrioritizeImage ? 'high' : undefined}
             sizes="(max-width: 767px) 88px, 120px"
             onError={(event) => {
               event.currentTarget.onerror = null;

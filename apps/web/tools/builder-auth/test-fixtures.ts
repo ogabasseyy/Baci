@@ -98,6 +98,15 @@ export async function databaseFixture(options: { local?: boolean } = {}) {
         'utf8'
       )
     );
+    await pool.query(
+      readFileSync(
+        new URL(
+          '../../../../supabase/migrations/20261203204900_builder_pilot_qualification_grant.sql',
+          import.meta.url
+        ),
+        'utf8'
+      )
+    );
     providerPool = new Pool({
       ...connection,
       options: '-c role=baci_builder_auth_storage',

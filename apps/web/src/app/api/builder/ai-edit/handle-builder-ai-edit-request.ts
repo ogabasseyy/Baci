@@ -7,10 +7,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { hasPermission } from '@/lib/api-permissions';
 import { applyBuilderAiEditPlan } from '@/lib/builder-ai/apply-builder-ai-edit-plan';
 import { checkBuilderAiRateLimit } from '@/lib/builder-ai/builder-ai-rate-limit';
+import { copilotProviders } from '@/lib/builder-ai/copilot-providers';
 import { getBuilderAiRawPlanMediaWarning } from '@/lib/builder-ai/get-builder-ai-raw-plan-media-warning';
 import { hasDuplicateBuilderAiComponentIds } from '@/lib/builder-ai/has-duplicate-builder-ai-component-ids';
 import { logBuilderAiEvent } from '@/lib/builder-ai/log-builder-ai-event';
-import { materializeBuilderAiProviderChain } from '@/lib/builder-ai/materialize-builder-ai-provider-chain';
 import { normalizeBuilderAiComponentIds } from '@/lib/builder-ai/normalize-builder-ai-component-ids';
 import { prepareBuilderAiEditPromptResponse } from '@/lib/builder-ai/prepare-builder-ai-edit-prompt-response';
 import { runBuilderAiProviderChain } from '@/lib/builder-ai/run-builder-ai-provider-chain';
@@ -46,9 +46,7 @@ export interface BuilderAiEditHandlerDependencies {
     userId: string,
     options: { requestedMerchantId: string }
   ) => Promise<MerchantContext | null>;
-  materializeProviders: () => ReturnType<
-    typeof materializeBuilderAiProviderChain
-  >;
+  materializeProviders: () => ReturnType<typeof copilotProviders>;
   rateLimit: (identifier: string) => ReturnType<typeof checkBuilderAiRateLimit>;
   readBody: (request: Request, maxBytes: number) => Promise<BodyResult>;
   runProviderChain: typeof runBuilderAiProviderChain;
@@ -62,7 +60,7 @@ function dependencies(): BuilderAiEditHandlerDependencies {
     authenticate: getAuthenticatedUser,
     checkCsrf: checkCsrfProtection,
     getMerchant: getMerchantForApiRequest,
-    materializeProviders: materializeBuilderAiProviderChain,
+    materializeProviders: copilotProviders,
     rateLimit: checkBuilderAiRateLimit,
     readBody: readBoundedJsonBody,
     runProviderChain: runBuilderAiProviderChain,

@@ -65,11 +65,20 @@ describe('getCurrentSlugForAlias', () => {
   });
 
   it('returns null (fail-open) on an alias-lookup DB error', async () => {
+    const htmlError =
+      '<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body>huge body</body></html>';
     mockAliasMaybeSingle.mockResolvedValue({
       data: null,
-      error: { message: 'boom' },
+      error: { message: htmlError },
     });
     expect(await getCurrentSlugForAlias('erroring-slug')).toBeNull();
+    expect(console.error).toHaveBeenCalledWith(
+      '[Slug Alias Cache] Failed to resolve alias',
+      {
+        oldSlug: 'erroring-slug',
+        error: { message: 'Upstream HTML error: 502 Bad Gateway' },
+      }
+    );
   });
 
   it('does not redirect when the liveness check errors (fail-safe)', async () => {

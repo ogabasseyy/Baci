@@ -49,7 +49,7 @@ describe('useChat state and suggestions', () => {
     });
 
     expect(result.current.messages[0].text).toBe(
-      'Ho ho ho! How can Santa AI help you today?'
+      'Ho ho ho! How can Santa help you today?'
     );
   });
 
@@ -128,6 +128,7 @@ describe('useChat state and suggestions', () => {
 
   it('renders the server quote and passes only verified offers to the cart', async () => {
     const offer = {
+      santaOfferId: '99999999-9999-4999-8999-999999999999',
       productId: '0c91a204-3305-4397-80a8-e5d9e28a703f',
       slug: 'phone',
       name: 'Phone',
@@ -201,6 +202,7 @@ describe('useChat state and suggestions', () => {
     ['different storefront without offers', 'winter-store', false],
   ] as const)('hides a successful wish reply from a %s', async (_label, merchantSlug, hasOffer) => {
     const offer = {
+      santaOfferId: '99999999-9999-4999-8999-999999999999',
       productId: '0c91a204-3305-4397-80a8-e5d9e28a703f',
       slug: 'phone',
       name: 'Phone',

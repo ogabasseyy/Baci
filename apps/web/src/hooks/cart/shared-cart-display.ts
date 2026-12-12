@@ -109,6 +109,7 @@ export function confirmedLineToDisplay(
       : undefined;
   display.negotiationStatus = line.negotiationStatus ?? 'none';
   display.isSantaOffer = line.isSantaOffer ? true : undefined;
+  display.santaOfferId = line.isSantaOffer ? line.santaOfferId : undefined;
   display.hasAssurance = line.hasAssurance ?? false;
   display.assuranceRate = line.assuranceRate ?? undefined;
   return display;

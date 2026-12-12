@@ -36,7 +36,7 @@ export function ProductsCatalogGrid({
             pathPrefix={pathPrefix}
             imagePriority={prioritizeFirstImage && index === 0}
             imageLoading={
-              prioritizeFirstImage && index < 4 ? 'eager' : undefined
+              prioritizeFirstImage && index < 2 ? 'eager' : undefined
             }
             posInSet={rangeStart + index}
             product={product}

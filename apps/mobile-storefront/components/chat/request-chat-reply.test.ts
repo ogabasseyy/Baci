@@ -123,6 +123,7 @@ it('keeps displayed card references in the next request without retaining price 
 });
 
 const santaOffer = {
+  santaOfferId: '99999999-9999-4999-8999-999999999999',
   productId: 'phone',
   slug: 'phone',
   name: 'Phone',

@@ -63,6 +63,18 @@ describe('canAddSantaOffer', () => {
     ).toBe(true);
   });
 
+  it('rejects catalog prices that are not exact in kobo', () => {
+    expect(
+      canAddSantaOffer(
+        { ...offer, catalogPrice: 100.001, grantedPrice: 99 },
+        { ...product, price: 100.001 },
+        1,
+        false,
+        'NGN'
+      )
+    ).toBe(false);
+  });
+
   it('rejects a quoted amount that would change when converted to kobo', () => {
     expect(
       canAddSantaOffer(

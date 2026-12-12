@@ -437,3 +437,26 @@ it('preserves up to forty handoff-only stored-line refs while rejecting them in 
     }).success
   ).toBe(false);
 });
+
+it('accepts a Santa grant reference on add, never a caller-supplied deadline', () => {
+  const command = {
+    type: 'add',
+    item: { productId: VARIANT_ID },
+    quantity: 1,
+    isSantaOffer: true,
+    santaOfferId: OTHER_VARIANT_ID,
+  };
+  const input = { command, expectedVersion: 1, operationId: 'wish' };
+  expect(sharedCartMutationRequestSchema.parse(input)).toEqual(input);
+  for (const invalid of [
+    { santaOfferId: 'bogus' },
+    { expiresAt: '2099-01-01T00:00:00Z' },
+  ]) {
+    expect(
+      sharedCartMutationRequestSchema.safeParse({
+        ...input,
+        command: { ...command, ...invalid },
+      }).success
+    ).toBe(false);
+  }
+});

@@ -55,11 +55,11 @@ export function canRequestStorefrontOrderReturn(
 }
 
 /**
- * Cheap client-side pre-gate for the customer "Cancel Order" CTA.
- *
- * NOTE: this is NOT authoritative — the server additionally rejects orders that
- * have a payment transaction in flight (see `customer_order_can_cancel`). Always
- * treat the cancel endpoint's 409 as the source of truth.
+ * Coarse UI fallback for whether a customer can still cancel an order before
+ * shipping. Any payment method and non-refunded payment status is eligible
+ * strictly before shipment (`pending` / `processing`); server-side
+ * `customer_order_can_cancel` / `get_order_tracking.can_cancel` remains the
+ * single source of truth for concurrency and financial flight locks.
  */
 export function canCancelStorefrontOrder(input: {
   shippingStatus: string | null | undefined;
@@ -67,6 +67,6 @@ export function canCancelStorefrontOrder(input: {
 }) {
   return (
     CANCELLABLE_SHIPPING_STATUSES.has(normalizeStatus(input.shippingStatus)) &&
-    normalizeStatus(input.paymentStatus) === 'unpaid'
+    normalizeStatus(input.paymentStatus) !== 'refunded'
   );
 }

@@ -3,14 +3,23 @@ import {
   approveAuthorization,
   authorizationId,
   callback,
+  checkEnrollment,
+  consentDetails,
   denyAuthorization,
   getAuthorizationDetails,
   getOrigin,
+  getReconnectIntent,
+  getUser,
+  otherId,
+  readIntent,
   redirect,
+  setCookie,
   upstream,
+  upstreamClientId,
 } from './authorization.test-support';
 
 const { decideBuilderOAuthAuthorization } = await import('./actions');
+const continuation = '/auth/builder-oauth/continue';
 
 function decision(choice: string, value = authorizationId) {
   const formData = new FormData();
@@ -25,6 +34,36 @@ it('rejects invalid authorization IDs and cross-origin actions before looking up
   await expect(decision('approve')).rejects.toThrow('not-found');
   expect(getAuthorizationDetails).not.toHaveBeenCalled();
   expect(approveAuthorization).not.toHaveBeenCalled();
+});
+
+it('approves an enrolled owner through the normal upstream consent action', async () => {
+  getUser.mockResolvedValue({ data: { user: { id: otherId } }, error: null });
+  getReconnectIntent.mockReturnValue({ value: 'signed-intent' });
+  readIntent.mockReturnValue({
+    upstreamClientId,
+    intent: { enrollmentId: '20e6bf89-cd0e-46cf-8907-90db5809fdbb' },
+  });
+  checkEnrollment.mockResolvedValue({ data: true, error: null });
+  getAuthorizationDetails.mockResolvedValue({
+    data: { ...consentDetails, user: { id: otherId } },
+    error: null,
+  });
+  const destination = `${callback}?code=enrolled&state=verified-state`;
+  approveAuthorization.mockResolvedValue({
+    data: { redirect_url: destination },
+    error: null,
+  });
+  await expect(decision('approve')).rejects.toThrow(continuation);
+  expect(approveAuthorization).toHaveBeenCalledExactlyOnceWith(
+    authorizationId,
+    { skipBrowserRedirect: true }
+  );
+  expect(setCookie).toHaveBeenCalledWith(
+    '__Host-baci-builder-continuation',
+    JSON.stringify({ kind: 'callback', value: destination }),
+    expect.objectContaining({ secure: true, httpOnly: true })
+  );
+  expect(checkEnrollment).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -54,7 +93,12 @@ it('approves only after rereading the authorization and redirects to the trusted
   approveAuthorization.mockResolvedValue({
     data: { redirect_url: destination },
   });
-  await expect(decision('approve')).rejects.toThrow(destination);
+  await expect(decision('approve')).rejects.toThrow(continuation);
+  expect(setCookie).toHaveBeenCalledWith(
+    '__Host-baci-builder-continuation',
+    JSON.stringify({ kind: 'callback', value: destination }),
+    expect.objectContaining({ secure: true, httpOnly: true })
+  );
   expect(getAuthorizationDetails).toHaveBeenCalledBefore(approveAuthorization);
   expect(approveAuthorization).toHaveBeenCalledWith(authorizationId, {
     skipBrowserRedirect: true,
@@ -108,6 +152,11 @@ it('rejects an issuer mismatch on the fresh approval redirect too', async () => 
 it('returns a denial through the dedicated callback', async () => {
   const destination = `${callback}?error=access_denied&state=test`;
   denyAuthorization.mockResolvedValue({ data: { redirect_url: destination } });
-  await expect(decision('deny')).rejects.toThrow(destination);
+  await expect(decision('deny')).rejects.toThrow(continuation);
+  expect(setCookie).toHaveBeenCalledWith(
+    '__Host-baci-builder-continuation',
+    JSON.stringify({ kind: 'callback', value: destination }),
+    expect.objectContaining({ secure: true, httpOnly: true })
+  );
   expect(approveAuthorization).not.toHaveBeenCalled();
 });

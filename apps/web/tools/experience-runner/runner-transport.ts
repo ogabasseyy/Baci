@@ -70,7 +70,11 @@ export function createRunnerExecutor(config: {
   const key = Uint8Array.from(config.key);
   validateConfig(key, config.toolchainDigest);
   const now = config.now ?? Date.now;
-  return async (kind: QualificationKind, payload: unknown) => {
+  return async (
+    kind: QualificationKind,
+    payload: unknown,
+    signal?: AbortSignal
+  ) => {
     if (config.lane === 'public-render' && kind !== 'prerender')
       throw Error('INVALID_PUBLIC_RUNNER_KIND');
     const request = experienceRunnerRequest.parse({
@@ -93,7 +97,10 @@ export function createRunnerExecutor(config: {
       redirect: 'error',
       credentials: 'omit',
       cache: 'no-store',
-      signal: AbortSignal.timeout(75000),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(75_000),
+        ...(signal ? [signal] : []),
+      ]),
       headers: {
         'Content-Type': 'application/json',
         'X-Baci-Runner-Signature': signature(key, 'request', body),
@@ -112,6 +119,7 @@ export function createRunnerExecutor(config: {
     });
     if (response.status !== 200) {
       await response.body?.cancel();
+      if (response.status === 429) throw Error('RUNNER_BUSY');
       throw Error('RUNNER_UNAVAILABLE');
     }
     const text = await boundedText(
@@ -141,6 +149,7 @@ export function createRunnerHandler(config: {
   toolchainDigest: string;
   execute: (kind: QualificationKind, payload: unknown) => Promise<unknown>;
   now?: () => number;
+  maxActive?: 1 | 2;
 }) {
   const key = Uint8Array.from(config.key);
   validateConfig(key, config.toolchainDigest);
@@ -246,7 +255,10 @@ export function createRunnerHandler(config: {
       // Never evict unexpired nonces to admit traffic: that would permit replay.
       if (!verifiedPreflight && (laneCounts.get(input.lane) ?? 0) >= 4096)
         return new Response('{}', { status: 429, headers });
-      if (active >= 2 || (input.lane === 'public-render' && publicActive >= 1))
+      if (
+        active >= (config.maxActive ?? 2) ||
+        (input.lane === 'public-render' && publicActive >= 1)
+      )
         return new Response('{}', { status: 429, headers });
       active++;
       dispatched = true;

@@ -40,6 +40,7 @@ function makeEntry(
         quantity: 1,
         options: {
           santaOffer: {
+            santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
             productId: 'prod-1',
             slug: 'phone',
             name: 'Phone',
@@ -94,6 +95,7 @@ describe('santa-sent-recovery', () => {
       operationId: 'op-santa-sent',
       merchantId: PROVIDER_MERCHANT_ID,
       sentAt: expect.any(Number),
+      offer: { santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
     });
 
     recovery.reject();

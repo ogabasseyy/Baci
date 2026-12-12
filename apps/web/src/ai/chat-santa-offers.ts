@@ -62,7 +62,7 @@ export async function loadSantaProductTerms(
   const query = supabase
     .from('products')
     .select(
-      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions, minimum_order_quantity'
+      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions'
     )
     .eq('merchant_id', input.merchantId)
     .eq('status', 'active');

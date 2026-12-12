@@ -1,12 +1,41 @@
 'use client';
 
 import Image from 'next/image';
+import { useState } from 'react';
+import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
+import { santaCustomerEmail } from '@/schemas/santa-chat';
 import { ChatInput } from './chat-input';
 import { ChatMessage } from './chat-message';
 import { SantaChatHeader } from './santa-chat-header';
 import { stripSantaActions } from './types';
 import { useSantaChat } from './use-santa-chat';
 import { WelcomeScreen } from './welcome-screen';
+
+async function subscribeSantaEmail(
+  email: string,
+  merchantId: string,
+  turnstileToken: string
+): Promise<boolean> {
+  try {
+    const response = await fetch('/api/newsletter/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        merchantId,
+        source: 'santa',
+        ...(turnstileToken ? { turnstileToken } : {}),
+      }),
+    });
+    return response.ok;
+  } catch (err) {
+    console.error('[Santa Email] Newsletter subscribe failed:', err);
+    return false;
+  }
+}
 
 interface SantaChatDialogProps {
   onClose?: () => void;
@@ -25,6 +54,21 @@ export function SantaChatDialog({
   isFullPage = false,
   storefrontSlug,
 }: SantaChatDialogProps) {
+  const [emailInput, setEmailInput] = useState('');
+  const [savedEmail, setSavedEmail] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [emailPromptDismissed, setEmailPromptDismissed] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const hasTurnstile = Boolean(getPublicTurnstileSiteKey());
+  const merchantContext = useMerchantSafe();
+  const targetMerchantId =
+    merchantContext?.merchant?.id ??
+    (!merchantContext && (!storefrontSlug || storefrontSlug === 'ogabassey')
+      ? OGABASSEY_MERCHANT_ID
+      : undefined);
+
   const {
     cartCount,
     cartNotification,
@@ -36,7 +80,32 @@ export function SantaChatDialog({
     messages,
     messagesEndRef,
     showWelcome,
-  } = useSantaChat(storefrontSlug);
+  } = useSantaChat(storefrontSlug, savedEmail);
+
+  const handleSaveEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedEmail = emailInput.trim().toLowerCase();
+    if (!targetMerchantId) return;
+    if (!santaCustomerEmail.safeParse(normalizedEmail).success) {
+      setEmailError('Please enter a valid email address.');
+      return;
+    }
+
+    setEmailError(null);
+    setSavingEmail(true);
+    const ok = await subscribeSantaEmail(
+      normalizedEmail,
+      targetMerchantId,
+      turnstileToken
+    );
+    setSavingEmail(false);
+    setTurnstileResetNonce((n) => n + 1);
+    if (ok) {
+      setSavedEmail(normalizedEmail);
+    } else {
+      setEmailError('Could not save your email. Please try again.');
+    }
+  };
 
   if (showWelcome) {
     return (
@@ -96,7 +165,7 @@ export function SantaChatDialog({
                   width={40}
                   height={40}
                   sizes="40px"
-                  className="rounded-full object-cover"
+                  className="scale-[1.47] object-contain"
                 />
                 <div
                   className="bg-red-100 p-3 rounded-t-xl rounded-br-xl shadow-md flex items-center"
@@ -120,6 +189,72 @@ export function SantaChatDialog({
           <div ref={messagesEndRef} />
         </div>
       </main>
+
+      {/* Optional Santa deal & holiday updates email capture */}
+      {!emailPromptDismissed && (
+        <div className="border-t bg-red-50/80 px-3 py-2 text-xs text-gray-800">
+          <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            {savedEmail ? (
+              <p className="text-green-800 font-medium">
+                Santa will keep your deal handy at {savedEmail}
+              </p>
+            ) : (
+              <form
+                onSubmit={(event) => void handleSaveEmail(event)}
+                className="flex flex-1 flex-wrap items-center gap-2"
+              >
+                <label
+                  htmlFor="santa-capture-email"
+                  className="font-medium text-red-900"
+                >
+                  Get your Santa deal &amp; holiday updates by email
+                </label>
+                <div className="flex items-center gap-1.5 flex-1 min-w-[200px] max-w-sm">
+                  <input
+                    id="santa-capture-email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={emailInput}
+                    onChange={(event) => setEmailInput(event.target.value)}
+                    disabled={savingEmail}
+                    className="w-full rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-red-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={
+                      savingEmail ||
+                      !targetMerchantId ||
+                      (hasTurnstile && !turnstileToken)
+                    }
+                    className="rounded-md bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                </div>
+                <TurnstileWidget
+                  action="newsletter_subscribe"
+                  onTokenChange={setTurnstileToken}
+                  resetNonce={turnstileResetNonce}
+                  size="compact"
+                />
+                {emailError && (
+                  <span role="alert" className="text-red-700">
+                    {emailError}
+                  </span>
+                )}
+              </form>
+            )}
+            <button
+              type="button"
+              onClick={() => setEmailPromptDismissed(true)}
+              aria-label="Dismiss email prompt"
+              className="ml-auto rounded px-1.5 py-0.5 text-gray-500 hover:bg-red-100 hover:text-gray-800"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Input area */}
       <footer className="bg-white p-2 md:p-4 border-t sticky bottom-0">

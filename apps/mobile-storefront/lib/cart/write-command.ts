@@ -31,6 +31,7 @@ export function nativeWriteCommand(
       (snapshot.currency !== offer.currency ||
         !(Date.parse(offer.expiresAt) > Date.now()) ||
         action.item.quantity !== 1 ||
+        exactSantaMinorUnits(action.item.price) === null ||
         exactSantaMinorUnits(
           action.item.negotiatedPrice ?? action.item.price
         ) === null ||

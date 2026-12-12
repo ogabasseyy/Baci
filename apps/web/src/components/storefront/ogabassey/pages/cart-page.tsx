@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useAuthSafe } from '@/contexts/auth-context';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { hasStorefrontPriceNegotiation } from '@/lib/storefront-price-negotiation';
 import {
   calculateCartTotal,
@@ -19,6 +20,7 @@ import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
 } from '../components/NegotiationModal';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { runCartTotalNegotiation } from '../lib/cart-total-negotiation';
 import { CartInFeedAd } from './cart-in-feed-ad';
 import { CartPageEmptySection } from './cart-page-empty-section';
@@ -167,10 +169,18 @@ export const CartPage: React.FC<CartPageProps> = ({
   const handleCheckoutClick = (e: React.MouseEvent) =>
     podSplit.startCheckout(e, 'all');
 
-  const renderCartLineItem = (item: CartItem, index: number) => (
+  const renderCartLineItem = (
+    item: CartItem,
+    index: number,
+    isFirstItem = false
+  ) => (
     <CartPageLineItem
       key={item.cartItemId || `${item.id}-${index}`}
+      conditionPreset={
+        merchant ? resolveStorefrontConditionLabelPreset(merchant) : undefined
+      }
       hasPriceNegotiation={hasPriceNegotiation}
+      isFirstItem={isFirstItem}
       item={item}
       merchantSlug={merchantSlug ?? undefined}
       onOpenItemNegotiation={openItemNegotiation}
@@ -208,7 +218,18 @@ export const CartPage: React.FC<CartPageProps> = ({
                   renderCartLineItem={renderCartLineItem}
                 />
               ) : (
-                displayCart.map(renderCartLineItem)
+                (() => {
+                  const firstRealImageIndex = displayCart.findIndex((item) =>
+                    Boolean(cleanUsableImage(item.image))
+                  );
+                  return displayCart.map((item, index) =>
+                    renderCartLineItem(
+                      item,
+                      index,
+                      index === firstRealImageIndex
+                    )
+                  );
+                })()
               )}
               <CartInFeedAd />
             </div>

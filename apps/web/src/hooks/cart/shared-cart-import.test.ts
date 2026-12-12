@@ -72,6 +72,34 @@ function snapshot(overrides: Record<string, unknown> = {}): CartSnapshot {
 }
 
 describe('planLegacyImport', () => {
+  it('keeps Santa grants on fresh creates and imports without conflating fresh offers', () => {
+    const offer = {
+      isSantaOffer: true,
+      santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    };
+    const local = [cartItem(offer)];
+    expect(planLegacyImport(local, null, null)).toMatchObject({
+      kind: 'create',
+      lines: [offer],
+    });
+    const server = snapshot({ lines: [] });
+    const added = planLegacyImport(local, server, CART_ID);
+    expect(added).toMatchObject({ kind: 'commands', adds: [{ line: offer }] });
+    const renewed = planLegacyImport(
+      [
+        cartItem({
+          ...offer,
+          santaOfferId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        }),
+      ],
+      server,
+      CART_ID
+    );
+    if (added.kind !== 'commands' || renewed.kind !== 'commands')
+      throw new Error('missing imports');
+    expect(added.adds[0].operationId).not.toEqual(renewed.adds[0].operationId);
+  });
+
   it('returns nothing when the legacy cache is empty', () => {
     expect(planLegacyImport([], null, null)).toEqual({ kind: 'nothing' });
   });

@@ -1,4 +1,5 @@
 import type { CartLine, CartSnapshot } from '@baci/shared/cart';
+import { pendingCartBodySchema } from '@/schemas/cart-pending-request';
 import { nativeWriteCommand, snapshotInputLines } from './write-command';
 
 const line = (overrides: Record<string, unknown> = {}): CartLine =>
@@ -173,6 +174,39 @@ describe('exclusiveOffer add admission checks', () => {
     expiresAt: '2099-01-01T00:00:00.000Z',
   };
 
+  it('preserves the grant in a canonical add and its persisted retry', () => {
+    const santaOfferId = '99999999-9999-4999-8999-999999999999';
+    const command = nativeWriteCommand(
+      {
+        type: 'add',
+        exclusiveOffer: validOffer,
+        item: {
+          name: 'Phone',
+          slug: 'phone',
+          product_id: '33333333-3333-4333-8333-333333333333',
+          price: 100,
+          quantity: 1,
+          isSantaOffer: true,
+          santaOfferId,
+          negotiatedPrice: 98,
+          negotiationStatus: 'accepted',
+        },
+      },
+      snapshot()
+    );
+    expect(command).toMatchObject({
+      type: 'add',
+      isSantaOffer: true,
+      santaOfferId,
+    });
+    const body = {
+      kind: 'command',
+      cartId: snapshot().cartId,
+      input: { operationId: 'add', expectedVersion: 1, command },
+    };
+    expect(pendingCartBodySchema.parse(body)).toEqual(body);
+  });
+
   it('accepts valid discounted and full-price exclusive adds', () => {
     expect(
       nativeWriteCommand(
@@ -258,7 +292,12 @@ describe('exclusiveOffer add admission checks', () => {
     {
       label: 'inexact catalog minor-unit price',
       exclusiveOffer: validOffer,
-      item: { product_id: 'prod-2', quantity: 1, price: 100.005 },
+      item: {
+        product_id: 'prod-2',
+        quantity: 1,
+        price: 100.005,
+        negotiatedPrice: 98,
+      },
     },
     {
       label: 'existing product already in snapshot',

@@ -47,6 +47,7 @@ function makeStructuredResponse(
 
 function freshOffer(): SantaWishOffer {
   return {
+    santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     productId: '11111111-1111-4111-8111-111111111111',
     slug: 'phone',
     name: 'Phone',
@@ -184,6 +185,20 @@ describe('streamSantaReply', () => {
       'winter-store'
     );
     expect(messages[0]?.content).toBe('Santa’s price for Phone is ₦445,000.');
+  });
+
+  it('suppresses structured offers issued without a server grant', async () => {
+    const offer = { ...freshOffer(), santaOfferId: undefined };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        makeStructuredResponse('Phone for ₦445,000.', 'winter-store', [offer])
+      )
+    );
+    const { messages, options } = makeOptions();
+    await streamSantaReply(options);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+    expect(messages[0]?.content).toContain('couldn’t verify an offer');
   });
 
   it('hides a legacy quote without dispatching an unverified directive', async () => {

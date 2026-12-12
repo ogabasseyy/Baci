@@ -12,6 +12,17 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["./*.ts"],
-  "exclude": ["publication*.ts", "verify-publication.ts", "local-postgres*.ts"]
+  "include": [
+    "./*.ts",
+    "../builder-pilot/auth-service*.ts",
+    "../builder-pilot/production-config*.ts",
+    "../builder-pilot/production-role*.ts"
+  ],
+  "exclude": [
+    "publication*.ts",
+    "verify-publication.ts",
+    "local-postgres*.ts",
+    "draft-country-cutover.test.ts",
+    "edit-apply-replay.test.ts"
+  ]
 }

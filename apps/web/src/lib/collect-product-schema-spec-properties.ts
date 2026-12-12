@@ -1,5 +1,5 @@
 import { createProductSchemaAdditionalPropertyCollector } from './product-schema-additional-properties';
-import { getProductSchemaSpecKeyForLabel } from './product-schema-spec-vocabulary';
+import { resolveProductSchemaSpecConcept } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import type { Product } from './products';
 import { hasSupportedCardSlotType } from './storefront-specs/has-supported-card-slot-type';
@@ -210,11 +210,12 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const canonicalKey = getProductSchemaSpecKeyForLabel(
+        const specConcept = resolveProductSchemaSpecConcept(
           label,
-          sectionName
+          sectionName,
+          item.value
         );
-        if (canonicalKey && populatedSpecKeys.has(canonicalKey)) {
+        if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }
 
@@ -225,7 +226,11 @@ export function collectProductSchemaSpecProperties(product: Product) {
             value: item.value,
           })
         ) {
+          const previousCount = collector.getProperties().length;
           collector.add(label, item.value);
+          if (specConcept && collector.getProperties().length > previousCount) {
+            populatedSpecKeys.add(specConcept);
+          }
         }
       }
     }

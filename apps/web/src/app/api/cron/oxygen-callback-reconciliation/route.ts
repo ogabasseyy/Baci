@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
+import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
+import { runOxygenEligibilityBackground } from '@/lib/payments/oxygen/background-eligibility';
+import { OXYGEN_CALLBACK_MIN_REMAINING_MS } from '@/lib/payments/oxygen/reconciliation-budget';
 import { readOxygenCallbackBacklog } from '@/lib/payments/oxygen/runtime-callback-backlog';
 import { readOxygenRuntimeConfiguration } from '@/lib/payments/oxygen/runtime-configuration';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -15,6 +18,9 @@ import { getRedis } from '@/lib/redis';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'no-store' };
 const BACKLOG_ALERT_AGE_SECONDS = 15 * 60;
+const BOOKING_CANCELLATION_CALLBACK_RESERVE_MS =
+  OXYGEN_CALLBACK_MIN_REMAINING_MS + 10_000;
+const BOOKING_CANCELLATION_ELIGIBILITY_RESERVE_MS = 120_000;
 const REFRESH_BANKS_TASK = 'refresh-banks';
 const ENSURE_BANKS_TASK = 'ensure-banks';
 const BANK_RECOVERY_LOCK_SECONDS = maxDuration + 30;
@@ -107,7 +113,14 @@ export async function GET(request: Request) {
   const task = new URL(request.url).searchParams.get('task');
   if (task === REFRESH_BANKS_TASK) return refreshBankCache();
   if (task === ENSURE_BANKS_TASK) return refreshBankCache(true);
-  if (process.env.OXYGEN_CALLBACK_DRAIN_ENABLED !== 'true') {
+  const callbacksEnabled = process.env.OXYGEN_CALLBACK_DRAIN_ENABLED === 'true';
+  const eligibilityEnabled =
+    process.env.OXYGEN_ELIGIBILITY_BACKGROUND_ENABLED === 'true';
+  const bookingCancellationEnabled =
+    callbacksEnabled ||
+    eligibilityEnabled ||
+    process.env.OXYGEN_BOOKING_CANCELLATION_DRAIN_ENABLED === 'true';
+  if (!callbacksEnabled && !eligibilityEnabled && !bookingCancellationEnabled) {
     return Response.json({ enabled: false }, { headers });
   }
 
@@ -115,36 +128,120 @@ export async function GET(request: Request) {
     const connection = connectOxygenRuntime();
     if (!connection) throw new Error('Runtime unavailable');
     const worker = await connection.worker();
-    await reconcileOxygenCallbacks(
-      worker,
-      connection.provider,
-      connection.partnerReference,
-      connection.hosts,
-      async (workflow, callbackId, retryKey) => {
-        await connection.reconcilePaymentCallback(
+    const environment =
+      connection.environment ?? connection.provider?.environment;
+    let bookingCancellation: { completed: number; failed: number } | undefined;
+    let bookingCancellationFailed = false;
+    if (bookingCancellationEnabled) {
+      try {
+        // Reserve callback or eligibility headroom so booking-cancellation retries do not starve downstream passes.
+        bookingCancellation = await runOxygenBookingCancellationBackground({
           worker,
-          workflow,
-          callbackId,
-          retryKey
+          provider: connection.provider,
+          partner: connection.partnerReference,
+          environment,
+          hosts: connection.hosts,
+          deadlineMs: callbacksEnabled
+            ? deadlineMs - BOOKING_CANCELLATION_CALLBACK_RESERVE_MS
+            : eligibilityEnabled
+              ? deadlineMs - BOOKING_CANCELLATION_ELIGIBILITY_RESERVE_MS
+              : deadlineMs,
+        });
+      } catch {
+        bookingCancellationFailed = true;
+      }
+    }
+    let callbackFailed = false;
+    if (callbacksEnabled) {
+      try {
+        await reconcileOxygenCallbacks(
+          worker,
+          connection.provider,
+          connection.partnerReference,
+          connection.hosts,
+          async (workflow, callbackId, retryKey) => {
+            await connection.reconcilePaymentCallback(
+              worker,
+              workflow,
+              callbackId,
+              retryKey
+            );
+          },
+          undefined,
+          { deadlineMs }
         );
-      },
-      undefined,
-      { deadlineMs }
-    );
-    const backlog = await readOxygenCallbackBacklog(
-      worker,
-      connection.partnerReference
-    );
-    if ((backlog.oldestAgeSeconds ?? 0) >= BACKLOG_ALERT_AGE_SECONDS) {
+      } catch {
+        callbackFailed = true;
+      }
+    }
+    let eligibilityFailed = false;
+    if (eligibilityEnabled) {
+      try {
+        await runOxygenEligibilityBackground({
+          worker,
+          provider: connection.provider,
+          partner: connection.partnerReference,
+          environment,
+          hosts: connection.hosts,
+          deadlineMs,
+        });
+      } catch {
+        eligibilityFailed = true;
+      }
+    }
+    if (bookingCancellationFailed || callbackFailed) {
       return Response.json(
         {
-          error: 'Callback backlog requires attention',
-          code: 'oxygen_callback_backlog',
+          error: callbacksEnabled
+            ? 'Callback drain unavailable'
+            : 'Booking cancellation drain unavailable',
         },
         { status: 503, headers }
       );
     }
-    return Response.json({ enabled: true, backlog }, { headers });
+    if (callbacksEnabled) {
+      const backlog = await readOxygenCallbackBacklog(
+        worker,
+        connection.partnerReference
+      );
+      if ((backlog.oldestAgeSeconds ?? 0) >= BACKLOG_ALERT_AGE_SECONDS) {
+        return Response.json(
+          {
+            error: 'Callback backlog requires attention',
+            code: 'oxygen_callback_backlog',
+          },
+          { status: 503, headers }
+        );
+      }
+      if (eligibilityFailed) {
+        return Response.json(
+          { error: 'Callback drain unavailable' },
+          { status: 503, headers }
+        );
+      }
+      return Response.json(
+        {
+          enabled: true,
+          backlog,
+          ...(eligibilityEnabled ? { eligibility: true } : {}),
+        },
+        { headers }
+      );
+    }
+    if (eligibilityFailed) {
+      return Response.json(
+        { error: 'Eligibility background drain unavailable' },
+        { status: 503, headers }
+      );
+    }
+    return Response.json(
+      {
+        enabled: true,
+        bookingCancellation,
+        ...(eligibilityEnabled ? { eligibility: true } : {}),
+      },
+      { headers }
+    );
   } catch {
     return Response.json(
       { error: 'Callback drain unavailable' },

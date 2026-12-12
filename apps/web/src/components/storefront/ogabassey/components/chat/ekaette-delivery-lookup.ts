@@ -1,5 +1,5 @@
 import { clearChatwootCarrierQuote, rememberChatwootCarrierQuote } from '@/hooks/chatwoot-confirmed-carrier-quote';
-import { isNigeriaRecoveryPin } from '@/lib/shipping/is-nigeria-recovery-pin';
+import { loadNigeriaRecoveryPin } from '@/lib/shipping/load-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import { z } from 'zod';
 import { postChatwootBridgeJson } from './chatwoot-bridge-request';
@@ -83,7 +83,11 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
-      const timer = setTimeout(() => controller.abort(), 28_000);
+      let didTimeout = false;
+      const timer = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, 28_000);
       let addressAccepted = false;
       const respond = (result: Record<string, unknown>) => {
         if (pending === controller) post({ requestId: command.requestId, ...result });
@@ -136,7 +140,19 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
         const address = z.object({ details: addressSchema }).parse(payload).details;
         const { latitude, longitude } = address.location;
         const line1 = [address.streetNumber, address.route].filter(Boolean).join(' ');
-        if (!address.route || !isNigeriaRecoveryPin(latitude, longitude)) {
+        if (!address.route) {
+          respond({ status: 'address_unavailable' });
+          return;
+        }
+        const isNigeriaRecoveryPin = await loadNigeriaRecoveryPin(
+          controller.signal
+        );
+        if (pending !== controller) return;
+        if (didTimeout) {
+          throw new DOMException('Ekaette delivery lookup timed out', 'AbortError');
+        }
+        if (controller.signal.aborted) return;
+        if (!isNigeriaRecoveryPin(latitude, longitude)) {
           respond({ status: 'address_unavailable' });
           return;
         }
@@ -199,6 +215,9 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
         });
         respond({ status: 'quoted', address: confirmed, price: quote.price, currency: 'NGN', quoteId: id });
       } catch {
+        if (pending !== controller || (controller.signal.aborted && !didTimeout)) {
+          return;
+        }
         respond({ status: command.action === 'search' ? 'search_unavailable' :
           addressAccepted ? 'quote_unavailable' : 'confirmation_unclear' });
       } finally {

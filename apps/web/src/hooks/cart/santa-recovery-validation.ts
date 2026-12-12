@@ -4,6 +4,7 @@ import type {
   CartSnapshot,
 } from '@baci/shared/cart';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
+import { isValidUuid } from '@baci/shared/lib/uuid';
 
 export interface PersistedWebSantaBeforeFence {
   cartId: string;
@@ -104,6 +105,9 @@ function isValidOffer(value: unknown): value is SantaWishOffer {
   return (
     isRecord(value) &&
     isNonEmptyString(value.productId) &&
+    (value.santaOfferId === undefined ||
+      (typeof value.santaOfferId === 'string' &&
+        isValidUuid(value.santaOfferId))) &&
     isNonEmptyString(value.slug) &&
     isNonEmptyString(value.name) &&
     isNonEmptyString(value.currency) &&

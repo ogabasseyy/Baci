@@ -74,7 +74,14 @@ function initialize(
       if (!nativeInitializationPromise) {
         nativeInitializationPromise = ads
           .initialize()
-          .then(() => syncMediationPrivacyAfterAdsInit())
+          .then(async () => {
+            if (typeof ads.setAppMuted === 'function') {
+              await ads.setAppMuted(true);
+            } else if (typeof ads.setAppVolume === 'function') {
+              await ads.setAppVolume(0);
+            }
+            await syncMediationPrivacyAfterAdsInit();
+          })
           .catch((error) => {
             nativeInitializationPromise = null;
             throw error;

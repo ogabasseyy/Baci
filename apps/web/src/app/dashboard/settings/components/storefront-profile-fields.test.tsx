@@ -15,7 +15,17 @@ function StorefrontProfileFieldsHarness() {
       business_name: 'Merchant A',
       country: 'NG',
       phone: '+2348031234567',
+      registered_address: {
+        street: '2 Olaide Tomori St',
+        city: 'Ikeja',
+        state: 'Lagos',
+        postal_code: '100271',
+        country: 'Nigeria',
+      },
       site_description: 'Quality products for everyday life.',
+      site_tagline: 'Quality devices and fast delivery',
+      site_title: 'Merchant A — Phones & Laptops',
+      social_media_twitter: '@merchanta',
       support_email: 'support@example.com',
       support_phone: '+2348000000000',
     },
@@ -30,8 +40,25 @@ describe('StorefrontProfileFields', () => {
 
     expect(screen.getByText('Storefront profile')).toBeInTheDocument();
     expect(screen.getByTestId('storefront-profile')).toBeInTheDocument();
+    expect(screen.getByLabelText('Storefront title (SEO)')).toHaveValue(
+      'Merchant A — Phones & Laptops'
+    );
+    expect(screen.getByLabelText('Storefront title (SEO)')).toHaveAttribute(
+      'maxlength',
+      '60'
+    );
+    expect(screen.getByLabelText('Store tagline')).toHaveValue(
+      'Quality devices and fast delivery'
+    );
+    expect(screen.getByLabelText('Store tagline')).toHaveAttribute(
+      'maxlength',
+      '90'
+    );
     expect(screen.getByLabelText('Store description')).toHaveValue(
       'Quality products for everyday life.'
+    );
+    expect(screen.getByLabelText('X (Twitter) handle')).toHaveValue(
+      '@merchanta'
     );
     expect(screen.getByLabelText('Public support email')).toHaveValue(
       'support@example.com'
@@ -39,6 +66,13 @@ describe('StorefrontProfileFields', () => {
     expect(screen.getByLabelText('Public support phone')).toHaveValue(
       '+2348000000000'
     );
+    expect(screen.getByLabelText('Street address')).toHaveValue(
+      '2 Olaide Tomori St'
+    );
+    expect(screen.getByLabelText('City')).toHaveValue('Ikeja');
+    expect(screen.getByLabelText('State / Region')).toHaveValue('Lagos');
+    expect(screen.getByLabelText('Postal code')).toHaveValue('100271');
+    expect(screen.getByLabelText('Address country')).toHaveValue('Nigeria');
   });
 
   it('shows the business phone couriers call as its own clearly labelled field', () => {
@@ -56,12 +90,23 @@ describe('StorefrontProfileFields', () => {
   it('keeps merchant-entered profile changes in the shared settings form', () => {
     render(<StorefrontProfileFieldsHarness />);
 
+    fireEvent.change(screen.getByLabelText('Storefront title (SEO)'), {
+      target: { value: 'New SERP Title' },
+    });
     fireEvent.change(screen.getByLabelText('Store description'), {
       target: { value: 'A new merchant description.' },
     });
+    fireEvent.change(screen.getByLabelText('City'), {
+      target: { value: 'Lekki' },
+    });
 
+    expect(screen.getByLabelText('Storefront title (SEO)')).toHaveValue(
+      'New SERP Title'
+    );
+    expect(screen.getByText('14/60')).toBeInTheDocument();
     expect(screen.getByLabelText('Store description')).toHaveValue(
       'A new merchant description.'
     );
+    expect(screen.getByLabelText('City')).toHaveValue('Lekki');
   });
 });

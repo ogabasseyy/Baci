@@ -221,21 +221,13 @@ export function buildCommand(
     if (!canSendQueuedSantaAdd(intent, state.confirmed)) return null;
     if (intent.input) {
       return {
-        ...(intent.input.negotiatedUnitPriceMinor != null
-          ? {
-              negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
-            }
+        negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
+        negotiationStatus: intent.input.negotiationStatus,
+        voucherToken: intent.input.voucherToken,
+        voucherAwardId: intent.input.voucherAwardId,
+        ...(intent.input.isSantaOffer
+          ? { isSantaOffer: true, santaOfferId: intent.input.santaOfferId }
           : {}),
-        ...(intent.input.negotiationStatus
-          ? { negotiationStatus: intent.input.negotiationStatus }
-          : {}),
-        ...(intent.input.voucherToken
-          ? { voucherToken: intent.input.voucherToken }
-          : {}),
-        ...(intent.input.voucherAwardId
-          ? { voucherAwardId: intent.input.voucherAwardId }
-          : {}),
-        ...(intent.input.isSantaOffer ? { isSantaOffer: true } : {}),
         item: intent.input.item,
         quantity: intent.quantity,
         type: 'add',
@@ -275,7 +267,10 @@ export function buildCommand(
           }
         : {}),
       ...(intent.attachments?.isSantaOffer || intent.options?.santaOffer
-        ? { isSantaOffer: true }
+        ? {
+            isSantaOffer: true,
+            santaOfferId: intent.options?.santaOffer?.santaOfferId,
+          }
         : {}),
       item,
       quantity: intent.quantity,

@@ -22,7 +22,8 @@ import {
 } from '@/schemas/chat-webhook';
 
 // The assistant's reply runs after the response and may wait on the model.
-export const maxDuration = 60;
+// The acknowledged webhook still needs time to deliver the reply or handoff.
+export const maxDuration = 90;
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
 

@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "927fe21915fa597b6017185e7801de8716b865a0",
+  "originMainSha": "f1aedb5f9250f0ae72df5bdcc90e255c85d75d8b",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "9692ff7b44cb72eb224ea3130cac5370e95c3d3576f0b50d6065426525960694",
-  "routingProxyInputSha256": "14ef4c3ad12aeec2e5eac50f69c0bb66996320b17d519f7772b7c9a9cc618d68",
+  "routeTreeSha256": "de2a2c7bc7a16faee4072f3e19b114f4a834482736390ecffd5709bb4373b785",
+  "routingProxyInputSha256": "66f5bca064a49e38916af1f31ed262f959e13c6f23c82bc536ec4bc18450caf6",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -5963,6 +5963,32 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp-json",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp.json",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp.json/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "machine:well-known-oauth-authorization-server",
       "methods": [
         "GET",
@@ -9723,5 +9749,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "f1485665ea60e65f5dc3144bc0b8b5317c2270c5fed0e3724f8599bd5d8efebb"
+  "inventorySha256": "a19806004c6c93960897cde507540b79481f03a9086ad44bf6cf2e13cbeac282"
 }

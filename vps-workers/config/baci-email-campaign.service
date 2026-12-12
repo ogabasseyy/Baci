@@ -1,0 +1,18 @@
+[Unit]
+Description=Baci scoped marketing email queue
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/home/bassey/baci-workers/email-marketing.env
+
+[Service]
+Type=oneshot
+User=bassey
+Group=bassey
+WorkingDirectory=/home/bassey/baci-workers/app-live
+Environment=NODE_ENV=production
+EnvironmentFile=/home/bassey/baci-workers/email-marketing.env
+ExecStart=/home/bassey/baci-workers/app-live/node_modules/.bin/tsx --conditions react-server --tsconfig apps/web/tsconfig.json vps-workers/scripts/process-email-campaigns.ts
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only

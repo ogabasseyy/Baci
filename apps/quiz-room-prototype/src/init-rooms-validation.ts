@@ -187,6 +187,16 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
     raw.flushTickMs,
     'config.flushTickMs'
   );
+  let timerMode: 'per_question' | 'total_time_only' | undefined;
+  if (raw.timerMode !== undefined) {
+    if (
+      raw.timerMode !== 'per_question' &&
+      raw.timerMode !== 'total_time_only'
+    ) {
+      invalid('config.timerMode must be per_question or total_time_only');
+    }
+    timerMode = raw.timerMode;
+  }
 
   const parsed: QuizEventConfig = {
     ...parseManifestSettlementConfig(raw),
@@ -220,6 +230,7 @@ function parseEventConfig(raw: unknown): QuizEventConfig {
     ...(retentionPeriodMs !== undefined ? { retentionPeriodMs } : {}),
     ...(scoreboardTickMs !== undefined ? { scoreboardTickMs } : {}),
     ...(flushTickMs !== undefined ? { flushTickMs } : {}),
+    ...(timerMode !== undefined ? { timerMode } : {}),
   };
   if (
     new TextEncoder().encode(JSON.stringify(parsed)).byteLength >

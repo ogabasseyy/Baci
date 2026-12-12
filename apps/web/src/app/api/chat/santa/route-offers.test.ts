@@ -14,6 +14,13 @@ vi.mock('@/ai/chat-santa-offers', () => ({
   verifySantaAnswer: vi.fn(),
 }));
 
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/agentic/scoped-supabase', () => ({
+  createAgenticScopedSupabaseClient: () => ({ rpc }),
+}));
+const santaOfferId = 'a87f3602-64f2-4840-8977-b0ca004c21b5';
+const expiresAt = '2026-12-25T23:00:00.123Z';
+
 const verifiedOffer = {
   productId: 'f67ae632-7eb7-4b68-b7ee-5a3e19f4b94c',
   slug: 'test-phone',
@@ -37,6 +44,10 @@ function wishRequest(accept = mediaType) {
 describe('Santa verified offer replies', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    rpc.mockResolvedValue({
+      data: [{ productId: verifiedOffer.productId, santaOfferId, expiresAt }],
+      error: null,
+    });
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(wishOpeningTime);
     respondByModel({ 'mock-active-model': rawQuote });
@@ -66,9 +77,19 @@ describe('Santa verified offer replies', () => {
         priceNegotiationEnabled: true,
       })
     );
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('issue_santa_wish_offers', {
+      p_offers: [
+        {
+          productId: verifiedOffer.productId,
+          currency: 'NGN',
+          catalogUnitPriceMinor: 10000000,
+          grantedUnitPriceMinor: 9800000,
+        },
+      ],
+    });
     const result = await response.json();
     expect(result.offers).toEqual([
-      { ...verifiedOffer, expiresAt: '2026-12-25T23:00:00.000Z' },
+      { ...verifiedOffer, santaOfferId, expiresAt },
     ]);
     expect(result.reply).toContain('98,000');
     expect(result.reply).not.toMatch(/95,000|99,000|ACTION/);
@@ -80,12 +101,21 @@ describe('Santa verified offer replies', () => {
     );
   });
 
+  it('accepts media parameters and respects an explicit opt-out', async () => {
+    const response = await POST(wishRequest(`${mediaType};q=0.9`));
+    expect((await response.json()).offers[0].santaOfferId).toBe(santaOfferId);
+    const legacy = await POST(wishRequest(`${mediaType};q=0, text/plain`));
+    expect(legacy.headers.get('content-type')).toContain('text/plain');
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps older clients on their storefront without an unchecked price or action', async () => {
     const response = await POST(wishRequest('text/plain'));
 
     expect(response.headers.get('content-type')).toBe(
       'text/plain; charset=utf-8'
     );
+    expect(rpc).not.toHaveBeenCalled();
     const reply = await response.text();
     expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
       'demo-store'
@@ -123,4 +153,29 @@ describe('Santa verified offer replies', () => {
 
     expect(await response.json()).toEqual({ reply, offers: [] });
   });
+});
+
+it('never issues an unbacked quote if the grant is missing or mismatched', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(wishOpeningTime);
+    respondByModel({ 'mock-active-model': rawQuote });
+    vi.mocked(verifySantaAnswer).mockResolvedValue({
+      reply: rawQuote,
+      offers: [verifiedOffer],
+      dropped: false,
+    });
+    for (const data of [
+      null,
+      [],
+      [{ productId: santaOfferId, santaOfferId, expiresAt }],
+    ]) {
+      rpc.mockResolvedValueOnce({ data, error: null });
+      const response = await POST(wishRequest());
+      expect(response.ok).toBe(false);
+      expect(await response.text()).not.toMatch(/98,000|95,000|ACTION/);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });

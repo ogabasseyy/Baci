@@ -37,11 +37,14 @@ export const SmartQuoteLoader = () => {
                 </div>
             </div>
 
-            <p className="text-sm font-medium text-gray-900 animate-in slide-in-from-bottom-2 fade-in duration-300 key={index}">
+            <p
+                key={index}
+                className="text-sm font-medium text-gray-900 animate-in slide-in-from-bottom-2 fade-in duration-300"
+            >
                 {current.text}
             </p>
             <p className="text-xs text-gray-500 mt-1">
-                Found great rates for your location
+                Checking live courier options for your address...
             </p>
         </div>
     );

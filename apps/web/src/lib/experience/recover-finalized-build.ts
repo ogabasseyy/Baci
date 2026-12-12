@@ -1,7 +1,10 @@
 import { sourceDigest } from '@baci/shared/experience';
 import { experienceFinalizedBuildRow } from '@/schemas/experience-job';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import {
+  type QualificationExecutor,
+  runLocalQualification,
+} from '../../../tools/experience-runner/local-oci-executor';
 import {
   type LocalPrerenderArtifacts,
   unpackPrerenderBuild,
@@ -46,7 +49,7 @@ export async function recoverFinalizedBuild(
     profile?: 'production';
     artifacts?: LocalPrerenderArtifacts;
     workerCompiler?: WorkerCompilerSettings;
-    execute?: typeof runLocalQualification;
+    execute?: QualificationExecutor;
   }
 ) {
   if (deps.profile === 'production' && (!deps.execute || !deps.artifacts))

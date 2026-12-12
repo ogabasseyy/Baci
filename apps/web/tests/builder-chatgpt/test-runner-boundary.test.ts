@@ -21,7 +21,7 @@ it('keeps isolated native broker tests out of Vitest discovery', () => {
     readFileSync(new URL('package.json', dir), 'utf8')
   );
   expect(manifest.scripts.test).toBe(
-    'node --test --test-concurrency=1 *.node.test.ts'
+    'node --import tsx --test --test-concurrency=1 *.node.test.ts'
   );
 });
 

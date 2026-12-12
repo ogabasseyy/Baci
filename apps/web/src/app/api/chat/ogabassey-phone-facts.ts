@@ -1,3 +1,4 @@
+import type { StorefrontAgentUiProduct } from '@baci/shared/contracts/storefront-agent-ui';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { normalizeCatalogModelPunctuation } from './fast-catalog-language';
 import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
@@ -22,6 +23,7 @@ export function summarizePhoneFacts(
   min?: number;
   failure?: 'out_of_stock' | 'over_budget';
   storage: number[];
+  selection?: StorefrontAgentUiProduct['selection'];
 } {
   const listing = parsePhoneOptions(card.name);
   const listingCondition =
@@ -134,8 +136,17 @@ export function summarizePhoneFacts(
     conditions.length ? `Condition: ${conditions.join(', ')}.` : '',
     colors.length ? `Colors: ${colors.join(', ')}.` : '',
   ].filter(Boolean);
+  // The card's starting price comes from this in-stock offer. Passing its
+  // ID keeps the PDP on that offer when the same storage and finish have
+  // different condition grades.
+  const quotedVariant = selected.length
+    ? eligible.find((variant) => variant.price === min && 'id' in variant)
+    : undefined;
   return {
     name,
+    ...(quotedVariant && 'id' in quotedVariant
+      ? { selection: { variant_id: quotedVariant.id } }
+      : {}),
     line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
     min,
     storage,

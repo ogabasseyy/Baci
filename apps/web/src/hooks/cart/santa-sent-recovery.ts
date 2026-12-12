@@ -119,6 +119,7 @@ export function createSentSantaRecovery(args: {
         },
         offer: {
           productId: offer.productId,
+          santaOfferId: offer.santaOfferId,
           slug: offer.slug,
           name: offer.name,
           currency: offer.currency,

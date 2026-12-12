@@ -1,3 +1,4 @@
+import './santa-chat-dialog.test-support';
 import {
   SANTA_WISH_OFFER_MEDIA_TYPE,
   type SantaWishOffer,
@@ -6,91 +7,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import { SantaChatDialog } from './santa-chat-dialog';
-
-const cartMocks = vi.hoisted(() => ({
-  addToCart: vi.fn(),
-  applyNegotiatedPrice: vi.fn(),
-  cart: [] as Array<{ cartItemId: string }>,
-  setMerchantSlug: vi.fn(),
-}));
-
-vi.mock('next/link', () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: {
-    children: React.ReactNode;
-    href: string;
-  }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
-
-vi.mock('next/image', () => ({
-  default: ({ alt, src }: { alt: string; src: string }) => (
-    <span aria-label={alt} data-src={src} role="img" />
-  ),
-}));
-
-vi.mock('@/hooks/use-cart', () => ({
-  useCart: () => ({
-    addToCart: cartMocks.addToCart,
-    applyNegotiatedPrice: cartMocks.applyNegotiatedPrice,
-    cart: cartMocks.cart,
-    cartCount: 0,
-    setMerchantSlug: cartMocks.setMerchantSlug,
-  }),
-}));
-
-// Mock next/font/google to prevent font loading errors in tests
-vi.mock('next/font/google', () => ({
-  Mountains_of_Christmas: vi.fn(() => ({
-    className: 'mocked-font-class',
-  })),
-}));
-
-vi.mock('./welcome-screen', () => ({
-  WelcomeScreen: ({ onStart }: { onStart: () => void }) => (
-    <button type="button" onClick={onStart}>
-      Start chat
-    </button>
-  ),
-}));
-
-vi.mock('./chat-input', () => ({
-  ChatInput: ({
-    isLoading,
-    onSendMessage,
-  }: {
-    isLoading: boolean;
-    onSendMessage: (message: { content: string }) => void;
-  }) => (
-    <button
-      type="button"
-      disabled={isLoading}
-      onClick={() => onSendMessage({ content: 'Please add my wishes' })}
-    >
-      Send wish
-    </button>
-  ),
-}));
-
-vi.mock('./chat-message', () => ({
-  ChatMessage: ({
-    message,
-  }: {
-    message: { role: 'user' | 'assistant'; content: string };
-  }) => (
-    <article aria-label={`${message.role} message`}>{message.content}</article>
-  ),
-}));
+import { cartMocks } from './santa-chat-dialog.test-support';
 
 function makeOffer(name: string): SantaWishOffer {
   const isPhone = name === 'Phone';
   return {
+    santaOfferId: isPhone
+      ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      : 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     productId: isPhone
       ? '11111111-1111-4111-8111-111111111111'
       : '22222222-2222-4222-8222-222222222222',

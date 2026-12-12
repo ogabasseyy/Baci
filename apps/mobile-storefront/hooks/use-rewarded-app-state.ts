@@ -1,7 +1,6 @@
 import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { setQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
 
 interface AbandonableRewardedSession {
   cleanups: Array<() => void>;
@@ -17,9 +16,9 @@ interface AbandonableRewardedSession {
  * CLOSED handler. Returns the ref so presentation guards read it without
  * rerendering.
  */
-export function useRewardedAppState(
-  sessionRef: RefObject<AbandonableRewardedSession | null>,
-  releaseOwnership: () => void
+export function useRewardedAppState<Session extends AbandonableRewardedSession>(
+  sessionRef: RefObject<Session | null>,
+  releaseOwnership: (session: Session) => void
 ): RefObject<typeof AppState.currentState> {
   const appStateRef = useRef<typeof AppState.currentState>(
     AppState.currentState
@@ -38,8 +37,7 @@ export function useRewardedAppState(
       });
       session.cleanups = [];
       sessionRef.current = null;
-      setQuizRewardedFlowActive(false);
-      releaseRef.current();
+      releaseRef.current(session);
     });
     return () => subscription.remove();
   }, [sessionRef]);

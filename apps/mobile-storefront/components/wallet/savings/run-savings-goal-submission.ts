@@ -36,6 +36,7 @@ export type UseStartSavingsSubmitInput = {
   activeMerchantId?: string;
   activeMerchantSlug?: string;
   contributionValue: number;
+  isLumpSumMode?: boolean;
   santaTargetPercent?: number;
   createdGoalId?: string | null;
   deferInitialContribution?: boolean;
@@ -136,11 +137,18 @@ export async function runSavingsGoalSubmission(
       initialContributionAmount: requestInitialContribution,
       initialContributionIdempotencyKey: requestIdempotencyKey,
       maturityDate: input.maturityDate,
-      ...(input.santaTargetPercent
+      ...(input.isLumpSumMode || input.santaTargetPercent
         ? {
-            metadata: { santaSavingsTargetPercent: input.santaTargetPercent },
-            preferredDebitTime: input.preferredDebitTime,
+            metadata: {
+              ...(input.isLumpSumMode ? { oneTimeDeposit: true } : {}),
+              ...(input.santaTargetPercent
+                ? { santaSavingsTargetPercent: input.santaTargetPercent }
+                : {}),
+            },
           }
+        : {}),
+      ...(input.santaTargetPercent
+        ? { preferredDebitTime: input.preferredDebitTime }
         : {}),
       merchantId: input.activeMerchantId,
       merchantSlug: input.activeMerchantSlug,
@@ -192,8 +200,9 @@ export async function runSavingsGoalSubmission(
         // Reconciliation cancels it when a confirmed contribution completes
         // the goal. A fully funded immediate contribution can skip scheduling.
         if (
-          input.deferInitialContribution ||
-          input.targetValue > requestInitialContribution
+          !input.isLumpSumMode &&
+          (input.deferInitialContribution ||
+            input.targetValue > requestInitialContribution)
         ) {
           await scheduleSavingsReminderNotification({
             contributionAmount: input.contributionValue,

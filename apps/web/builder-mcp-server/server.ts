@@ -7,6 +7,6 @@ export function createBuilderMcpServer(deps: BuilderMcpDependencies) {
     version: '0.1.0',
   });
   registerBuilderTools(server, deps);
-  registerBuilderPreviewResource(server);
+  if (!deps.pilot) registerBuilderPreviewResource(server);
   return server;
 }

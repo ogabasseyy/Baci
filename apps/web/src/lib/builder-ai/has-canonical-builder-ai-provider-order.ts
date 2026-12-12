@@ -2,6 +2,7 @@ import {
   BUILDER_AI_CEREBRAS_MODEL,
   BUILDER_AI_GOOGLE_MODEL,
   BUILDER_AI_GROQ_MODEL,
+  BUILDER_AI_OPENAI_MODEL,
   BUILDER_AI_OPENROUTER_MODEL,
 } from './builder-ai-provider-catalog';
 
@@ -13,6 +14,11 @@ interface ProviderOrderEntry {
 export function hasCanonicalBuilderAiProviderOrder(
   providers: ProviderOrderEntry[]
 ): boolean {
+  if (providers.length === 1)
+    return (
+      providers[0].name === `openai:${BUILDER_AI_OPENAI_MODEL}` &&
+      !providers[0].opportunistic
+    );
   const reliablePairs = [
     [`google:${BUILDER_AI_GOOGLE_MODEL}`, `groq:${BUILDER_AI_GROQ_MODEL}`],
     [`cerebras:${BUILDER_AI_CEREBRAS_MODEL}`, `groq:${BUILDER_AI_GROQ_MODEL}`],

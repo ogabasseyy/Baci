@@ -1,0 +1,8 @@
+builder-auth.usebaci.com, builder-mcp.usebaci.com, builder-output-origin.usebaci.com {
+	log {
+		output discard
+	}
+	header Cache-Control "no-store"
+	header Retry-After "300"
+	respond "Service unavailable" 503
+}

@@ -5,6 +5,7 @@ import {
 } from '@baci/shared/cart';
 import { santaMinorUnits } from '@baci/shared/lib';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
+import { sameCart } from './reconcile-santa-cleanup';
 import { confirmedSantaPrice } from './santa-offer-add';
 import {
   clearAllPersistedWebSantaRecoveries,
@@ -24,10 +25,6 @@ import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import { isTerminalCart } from './shared-cart-queue';
 
 const SENT_IN_FLIGHT_GRACE_MS = 60_000;
-
-function sameCart(left: CartSnapshot, right: CartSnapshot) {
-  return left.cartId === right.cartId && left.merchantId === right.merchantId;
-}
 
 function isSentFenceExpired(
   record: PersistedWebSantaSent,
@@ -96,7 +93,10 @@ async function runPersistedCleanup(
     if (!nextSnapshot || nextSnapshot.version <= cleanup.receipt.version) {
       const read = await fetchSharedCartSnapshot(undefined, merchantSlug);
       if (!isCurrent()) return current;
-      nextSnapshot = read.ok ? read.snapshot : null;
+      nextSnapshot =
+        read.ok && read.snapshot.version >= current.version
+          ? read.snapshot
+          : null;
     }
     if (nextSnapshot && sameCart(nextSnapshot, current)) {
       current = nextSnapshot;
@@ -106,7 +106,10 @@ async function runPersistedCleanup(
       return current;
     }
     if (removed.code === 'version_conflict') {
-      if (!nextSnapshot || !sameCart(nextSnapshot, cleanup.receipt)) {
+      // A failed or stale refresh cannot prove the rejected line is gone.
+      if (!nextSnapshot || nextSnapshot.version <= cleanup.receipt.version)
+        return current;
+      if (!sameCart(nextSnapshot, cleanup.receipt)) {
         clearPersistedWebSantaRecovery(merchantSlug, cleanup.operationId);
         return current;
       }

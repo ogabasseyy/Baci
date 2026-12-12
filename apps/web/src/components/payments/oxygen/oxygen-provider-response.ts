@@ -20,11 +20,13 @@ import {
   oxygenStatementLinkSentCode,
   oxygenStatementLinkSentMessage,
 } from '@/lib/payments/oxygen/statement-linking';
+import { oxygenProviderRejectionSchema } from '@/schemas/oxygen-provider-rejection';
 
 export class SignInRequired extends Error {}
 export class OxygenRateLimitError extends Error {}
 export class OxygenInvalidOtpError extends Error {}
 export class OxygenExistingBvnError extends Error {}
+export class OxygenProviderRejectionError extends Error {}
 export const oxygenRateLimitMessage =
   'Please wait a moment before trying again.';
 export async function decodeOxygenResponse(
@@ -77,6 +79,11 @@ export async function decodeOxygenResponse(
       body.code === oxygenStatementLinkSentCode
     )
       throw new Error(oxygenStatementLinkSentMessage);
+    const providerRejection = oxygenProviderRejectionSchema.safeParse(body);
+    if (providerRejection.success)
+      throw new OxygenProviderRejectionError(
+        providerRejection.data.providerMessage
+      );
   }
   if (!response.ok)
     throw new Error(

@@ -114,6 +114,7 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
 
   function santaOffer() {
     return {
+      santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       productId: 'prod-1',
       slug: 'phone',
       name: 'Test Product',
@@ -253,6 +254,7 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
         item: { productId: 'prod-1' },
         quantity: 1,
         isSantaOffer: true,
+        santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         negotiatedUnitPriceMinor: 9800,
         negotiationStatus: 'accepted',
         type: 'add',

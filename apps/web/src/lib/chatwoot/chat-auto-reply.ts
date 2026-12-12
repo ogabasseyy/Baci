@@ -30,7 +30,7 @@ import {
 } from './chat-auto-reply-labels';
 import {
   continuityEnabled,
-  matchesConversation,
+  stillLinked,
   websiteContext,
 } from './chat-continuity';
 import { chatConversationOwnership } from './chat-conversation-ownership';
@@ -187,11 +187,11 @@ export async function runChatAutoReply(
     return handOver(binding, event, 'the product options were unavailable');
   const stillOwned = async () =>
     work.shared
-      ? matchesConversation(
+      ? stillLinked(
           binding,
           await getConversationSnapshot(binding, conversationId),
           conversationId,
-          work.shared.token
+          work.shared
         )
       : isStillPending(binding, conversationId);
   if (!(await stillOwned())) return 'skipped';

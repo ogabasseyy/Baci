@@ -340,6 +340,23 @@ it('keeps a checkout name local and preserves the outstanding prompt', async () 
     expect(
       mocks.generate.mock.calls[0][0].history.at(-1).checkoutNameRequested
     ).toBe(true);
+    mocks.history.mockResolvedValueOnce(null);
+    await runChatAutoReply(binding, event({ content: 'Sample Customer' }));
+    expect(send).not.toHaveBeenCalled();
+    const renewed = await issueChatCustomerLinkToken(
+      {
+        merchantId: binding.merchantId,
+        customerId: '22222222-2222-4222-8222-222222222222',
+        continuitySubject: 'a'.repeat(64),
+      },
+      { now: new Date(Date.now() - 3000) }
+    );
+    mocks.snapshot.mockResolvedValueOnce(snapshot).mockResolvedValueOnce({
+      ...snapshot,
+      custom_attributes: { baci_customer_link: renewed },
+    });
+    expect(await runChatAutoReply(binding, event())).toBe('replied');
+    send.mockClear();
     mocks.post.mockClear();
     mocks.snapshot
       .mockResolvedValueOnce(snapshot)

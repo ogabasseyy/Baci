@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { createChatCustomerLinkVerifier } from './chat-customer-link-token';
 import { normalizeHttpsOrigin } from './commerce-context-bindings';
 import { readCustomerLinkToken } from './merchant-inbox-customer-link';
@@ -118,19 +119,17 @@ export function continuitySubject(
   return pilotAllows(store, subject) ? subject : undefined;
 }
 
-export function matchesConversation(
+function matchesConversation(
   binding: Binding,
   snapshot: Snapshot | null,
-  conversationId: number,
-  token: string
+  conversationId: number
 ) {
   return (
     snapshot?.id === conversationId &&
     snapshot.inbox_id === binding.inboxId &&
     (snapshot.account_id === undefined ||
       snapshot.account_id === binding.accountId) &&
-    snapshot.status === 'pending' &&
-    readCustomerLinkToken(snapshot) === token
+    snapshot.status === 'pending'
   );
 }
 
@@ -149,12 +148,15 @@ export async function websiteContext(
     !key ||
     !origin ||
     !token ||
-    !matchesConversation(binding, snapshot, conversationId, token)
+    !matchesConversation(binding, snapshot, conversationId) ||
+    classifyOgabasseyChatTurn({ role: 'user', content: question })
+      .currentPersonal
   )
     return null;
   try {
     const verify = await createChatCustomerLinkVerifier(store);
-    const subject = (await verify?.(token))?.continuitySubject;
+    const identity = await verify?.(token);
+    const subject = identity?.continuitySubject;
     if (!subject || !pilotAllows(store, subject)) return null;
     const text =
       /@|https?:|\b(?:pin|otp|cvv|password|passcode|address|account number|verification code)\b|\d{6,}/i.test(
@@ -186,8 +188,26 @@ export async function websiteContext(
     const { context } = await response.json();
     if (typeof context !== 'string' || !context.trim() || context.length > 600)
       return null;
-    return { context, token };
+    return { context, subject, customerId: identity.customerId };
   } catch {
     return null;
   }
+}
+
+export async function stillLinked(
+  binding: Binding,
+  snapshot: Snapshot | null,
+  conversationId: number,
+  previous: { subject: string; customerId: string }
+) {
+  if (!matchesConversation(binding, snapshot, conversationId)) return false;
+  const token = readCustomerLinkToken(snapshot);
+  if (!token || !pilotAllows(binding.merchantId, previous.subject))
+    return false;
+  const verify = await createChatCustomerLinkVerifier(binding.merchantId);
+  const current = await verify?.(token);
+  return (
+    current?.customerId === previous.customerId &&
+    current?.continuitySubject === previous.subject
+  );
 }

@@ -61,6 +61,12 @@ it('requires confirmed ownership and a current signed conversation link', async 
       await websiteContext(binding, { ...snapshot, ...bad }, 1, 7, 'iPhone 15')
     ).toBeNull();
   }
+  for (const message of [
+    'My name is Jane Smith',
+    'My phone number is +234 803 123 4567',
+  ]) {
+    expect(await websiteContext(binding, snapshot, 1, 7, message)).toBeNull();
+  }
   expect(send).not.toHaveBeenCalled();
   expect(
     (await websiteContext(binding, snapshot, 1, 7, 'iPhone 15'))?.context

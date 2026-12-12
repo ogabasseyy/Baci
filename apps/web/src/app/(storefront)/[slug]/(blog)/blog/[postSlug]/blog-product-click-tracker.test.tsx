@@ -23,6 +23,9 @@ it('records only an in-article local handset destination and strips query data',
           </a>
           <a href="https://external.example/smartphones/foo">External</a>
           <a href="https://ogabassey.com/smartphones/brands/tecno">Hub</a>
+          <a href="https://ogabassey.com/smartphones/compare?ids=a,b">
+            Compare
+          </a>
         </article>
         <a href="https://ogabassey.com/smartphones/nav">Menu</a>
       </>
@@ -30,7 +33,7 @@ it('records only an in-article local handset destination and strips query data',
     const preventNavigation = (event: Event) => event.preventDefault();
     document.addEventListener('click', preventNavigation);
     try {
-      for (const name of ['External', 'Hub', 'Menu', 'Phone'])
+      for (const name of ['External', 'Hub', 'Compare', 'Menu', 'Phone'])
         fireEvent.click(screen.getByText(name));
     } finally {
       document.removeEventListener('click', preventNavigation);

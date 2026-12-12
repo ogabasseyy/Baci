@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { OGABASSEY_URL } from '@/config/ogabassey';
+import { isBlogSmartphoneProductPath } from '@/lib/posthog/is-blog-smartphone-product-path';
 import { capturePublicBlogInteraction } from '@/lib/posthog/public-blog-pageview';
 
 export function BlogProductClickTracker() {
@@ -14,7 +15,7 @@ export function BlogProductClickTracker() {
       if (!/^\/blog\/[a-z0-9-]+\/?$/.test(location.pathname)) return;
       if (
         anchor.origin !== OGABASSEY_URL ||
-        !/^\/smartphones\/[a-z0-9-]+\/?$/.test(anchor.pathname)
+        !isBlogSmartphoneProductPath(anchor.pathname)
       )
         return;
       try {

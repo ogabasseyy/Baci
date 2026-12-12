@@ -7,6 +7,7 @@ import {
 } from '@/lib/posthog/boot-free-capture';
 import { resolvePostHogWebTenantContext } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
+import { isBlogSmartphoneProductPath } from '@/lib/posthog/is-blog-smartphone-product-path';
 import {
   getPostHogPersistenceKey,
   readPostHogPersistedIdentity,
@@ -239,7 +240,7 @@ function sendPublicBlogEvent(
       $pathname: url.pathname,
       $process_person_profile: false,
       ...attribution,
-      ...(productPath && /^\/smartphones\/[a-z0-9-]+\/?$/.test(productPath)
+      ...(productPath && isBlogSmartphoneProductPath(productPath)
         ? { product_path: productPath }
         : {}),
       ...tenantContext,

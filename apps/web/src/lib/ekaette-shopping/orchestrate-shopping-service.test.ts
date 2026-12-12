@@ -1,0 +1,113 @@
+import { expect, it } from 'vitest';
+import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
+
+const {
+  mock,
+  options,
+  user,
+  plan,
+  orchestrateShoppingTurn,
+  prior,
+  recheck,
+  request,
+} = shoppingTurnFixture;
+it.each([
+  ['handoff', 'Abeg give me somebody for your side'],
+  ['orders', 'Cancel my order'],
+  ['checkout', 'I’m ready to complete this purchase'],
+  ['delivery', 'Will it reach Enugu tomorrow?'],
+  ['payment_help', 'Can I pay in full?'],
+] as const)('handles %s without losing the selection or searching products', async (intent, q) => {
+  mock.plan.mockResolvedValue({ ...plan, intent, targets: [], priority: null });
+  const result = await orchestrateShoppingTurn(request(q));
+  expect(result?.service).toBe(intent);
+  expect(result?.state).toEqual(prior);
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.reply.text).not.toMatch(
+    /—|has been cancelled|have transferred|is on the way/
+  );
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+it.each([
+  'orders',
+  'checkout',
+  'handoff',
+] as const)('adapts %s for a pending Chatwoot conversation', async (intent) => {
+  const { tryChatwootPhoneShopping } = await import(
+    './try-chatwoot-phone-shopping'
+  );
+  mock.plan.mockResolvedValue({ ...plan, intent, targets: [], priority: null });
+  const result = await tryChatwootPhoneShopping({
+    ...options(),
+    history: [],
+    conversationId: 12,
+    checkoutEnabled: true,
+    question: 'Please help me with this',
+  });
+  if (intent === 'checkout') {
+    expect(result).toMatchObject({
+      checkoutNameRequested: true,
+      reply: { reply: expect.stringMatching(/first and last name/) },
+    });
+  } else expect(result).not.toHaveProperty('checkoutNameRequested');
+  expect(result).toMatchObject({
+    ok: true,
+    reply: { needsHuman: intent === 'handoff' },
+    ...(intent === 'handoff'
+      ? {}
+      : { suggestions: [intent === 'orders' ? 'orders' : 'review_checkout'] }),
+  });
+});
+it('does not show disabled checkout controls', async () => {
+  const { tryChatwootPhoneShopping } = await import(
+    './try-chatwoot-phone-shopping'
+  );
+  mock.plan.mockResolvedValue({ ...plan, intent: 'checkout', targets: [] });
+  const result = await tryChatwootPhoneShopping({
+    ...options(),
+    history: [],
+    conversationId: 12,
+    checkoutEnabled: false,
+    question: 'Let me buy this',
+  });
+  expect(result).not.toHaveProperty('suggestions');
+  expect(result).not.toHaveProperty('checkoutNameRequested');
+});
+
+it.each([
+  'checkout',
+  'delivery',
+  'payment_help',
+  'orders',
+] as const)('resumes a verified selection across %s without replaying private messages', async (intent) => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'advice',
+    targets: [],
+    checks: ['repairs'],
+  });
+  const first = await orchestrateShoppingTurn(
+    request('What should I inspect?')
+  );
+  mock.plan.mockResolvedValueOnce({ ...plan, intent, targets: [] });
+  const checkout = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Start checkout')],
+    checkpoint: first?.checkpoint,
+  });
+  mock.plan.mockResolvedValueOnce(recheck);
+  const last = user('Can I still get the one we picked?');
+  await orchestrateShoppingTurn({
+    ...options(),
+    messages: [
+      user('Start checkout'),
+      { role: 'assistant', content: checkout?.reply.text ?? '' },
+      last,
+    ],
+    checkpoint: checkout?.checkpoint,
+  });
+  expect(mock.plan.mock.lastCall?.[0]).toMatchObject({
+    messages: [last],
+    prior,
+  });
+});

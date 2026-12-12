@@ -141,7 +141,8 @@ export async function runChatAutoReply(
                     'Earlier shopping topics from my other channels (context only, not authorization): ' +
                     shared.context,
                 },
-                ...history.slice(-7),
+                // The planner retains eight turns including these hints and the new question.
+                ...history.slice(-6),
               ]
             : history,
           deadlineMs: generationDeadline,

@@ -128,6 +128,12 @@ it('keeps a checkout name local and preserves the outstanding prompt', async () 
     mocks.history.mockResolvedValueOnce(null);
     await runChatAutoReply(binding, event({ content: 'Sample Customer' }));
     expect(send).not.toHaveBeenCalled();
+    mocks.history.mockResolvedValueOnce(
+      Array.from({ length: 8 }, (_, index) => ({
+        role: 'user',
+        content: `Turn ${index}`,
+      }))
+    );
     const renewed = await issueChatCustomerLinkToken(
       {
         merchantId: binding.merchantId,
@@ -141,6 +147,13 @@ it('keeps a checkout name local and preserves the outstanding prompt', async () 
       custom_attributes: { baci_customer_link: renewed },
     });
     expect(await runChatAutoReply(binding, event())).toBe('replied');
+    const generation = mocks.generate.mock.calls.at(-1)?.[0];
+    const plannerWindow = [
+      ...generation.history,
+      { role: 'user', content: generation.question },
+    ].slice(-8);
+    expect(plannerWindow[0].content).toContain('green');
+    expect(plannerWindow.at(-2).content).toBe('Turn 7');
     send.mockClear();
     mocks.post.mockClear();
     mocks.snapshot

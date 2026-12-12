@@ -68,8 +68,15 @@ describe('storefront CSS partitioning (route sheets)', () => {
     );
 
     expect(deferredPdpCss).not.toContain('storefront-pdp-semantic.css');
+    const categoryRoute = '[slug]/(catalog)/(pdp)/[category]/[productSlug]';
+    expect(readStorefrontFile(`${categoryRoute}/page.tsx`)).toContain(
+      'return renderCategoryProductShell('
+    );
+    expect(
+      readStorefrontFile(`${categoryRoute}/render-category-product-shell.tsx`)
+    ).toContain('<CategoryProductPageContent');
     for (const file of [
-      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
+      `${categoryRoute}/category-product-page-content.tsx`,
       '[slug]/(catalog)/(pdp)/products/[productSlug]/product-page-runtime.tsx',
     ]) {
       expect(readStorefrontFile(file)).toContain(

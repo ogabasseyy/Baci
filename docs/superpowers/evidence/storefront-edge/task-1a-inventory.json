@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "fc02715a15489e33e4a2952a9ce1270702bade79",
+  "originMainSha": "e1ee330a59df66d032720ff9a7c4e5b143d01271",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "00ea0600c890adb5234cf3d7dcd3e45b0d668b27be2ae96c240ebdd783a433b4",
-  "routingProxyInputSha256": "ba3834cd3eb7c431bcf42a05a7f7a52a47fa432b5456474a52848acff66a714f",
+  "routeTreeSha256": "a62aa6be2dfd5ead720fc4b198d18adc8bc10b1ce4d105e094f52797058a05c8",
+  "routingProxyInputSha256": "76af311e902da04c686690ede105ba0087eea1fb7425b27058e9c968a55a5c60",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -9749,5 +9749,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "f98b2334bcc2c1fae100d9dcd0258da72f842afb5478d206d7a2ec0fb570ad45"
+  "inventorySha256": "026f82715c1351214e12005a00dd3884f417b48d02d5505842245f5f417df426"
 }

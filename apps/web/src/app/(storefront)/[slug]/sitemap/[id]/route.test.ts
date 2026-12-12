@@ -6,6 +6,7 @@ const routeHeadersState = vi.hoisted(() => ({
 
 const mockResolveStorefrontSitemapContext = vi.fn();
 const mockGetNamedSitemapEntries = vi.fn();
+const mockCommercialEntries = vi.fn();
 const mockGetSitemapIndexLinks = vi.fn();
 const mockCreateSitemapResponse = vi.fn();
 const mockCreateSitemapIndexResponse = vi.fn();
@@ -19,6 +20,8 @@ vi.mock('next/headers', () => ({
 vi.mock('../../sitemap-data', () => ({
   resolveStorefrontSitemapContextResult: (...args: unknown[]) =>
     mockResolveStorefrontSitemapContext(...args),
+  getCommercialSupportSitemapEntries: (...args: unknown[]) =>
+    mockCommercialEntries(...args),
   getNamedSitemapEntries: (...args: unknown[]) =>
     mockGetNamedSitemapEntries(...args),
   getSitemapIndexLinks: (...args: unknown[]) =>
@@ -98,6 +101,39 @@ describe('GET /[slug]/sitemap/[id].xml', () => {
       'categories'
     );
     expect(body).toContain('https://ogabassey.com/smartphones');
+  });
+
+  it.each([
+    true,
+    false,
+  ])('prevents caching only when a manifest failed (degraded %s)', async (degraded) => {
+    mockResolveStorefrontSitemapContext.mockResolvedValue({
+      status: 'found',
+      context: { merchant: { id: 'm1' } },
+    });
+    const url = 'https://ogabassey.com/audio/best-under/under-50k';
+    mockCommercialEntries.mockImplementationOnce((_context, onUnavailable) => {
+      if (degraded) onUnavailable();
+      return [{ url }];
+    });
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/sitemap/commercial-support.xml'),
+      {
+        params: Promise.resolve({
+          slug: 'ogabassey',
+          id: 'commercial-support.xml',
+        }),
+      }
+    );
+    expect(await response.text()).toContain(url);
+    for (const header of [
+      'cache-control',
+      'cdn-cache-control',
+      'vercel-cdn-cache-control',
+    ]) {
+      expect(response.headers.get(header)).toBe(degraded ? 'no-store' : null);
+    }
   });
 
   it('uses request-scoped headers for custom-domain sitemap rewrites', async () => {

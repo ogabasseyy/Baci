@@ -101,7 +101,8 @@ export async function getCachedMaintainedCompareRouteManifest(
   merchantId: string,
   categorySlug: string,
   storeSlug: string,
-  storeUrl: string
+  storeUrl: string,
+  onLocalFallback?: () => void
 ): Promise<string[]> {
   const input = { merchantId, categorySlug, storeSlug, storeUrl };
 
@@ -112,7 +113,7 @@ export async function getCachedMaintainedCompareRouteManifest(
   } catch {
     // Fall through to the isolated local cache. A failed revision read cannot
     // be represented as a shared "not maintained" cache entry.
-    return await getLocallyCachedMaintainedCompareRouteManifest(input);
+    comparisonRevision = null;
   }
 
   if (comparisonRevision) {
@@ -122,5 +123,8 @@ export async function getCachedMaintainedCompareRouteManifest(
     );
   }
 
-  return await getLocallyCachedMaintainedCompareRouteManifest(input);
+  // Let sitemap callers avoid sharing a local fallback through CDN caches.
+  const local = await getLocallyCachedMaintainedCompareRouteManifest(input);
+  onLocalFallback?.();
+  return local;
 }

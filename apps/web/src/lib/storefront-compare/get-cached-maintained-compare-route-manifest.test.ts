@@ -104,15 +104,18 @@ describe('getCachedMaintainedCompareRouteManifest', () => {
       new Error('revision unavailable')
     );
 
+    const onLocalFallback = vi.fn();
     await expect(
       getCachedMaintainedCompareRouteManifest(
         'merchant-1',
         'smartphones',
         'ogabassey',
-        'https://ogabassey.com'
+        'https://ogabassey.com',
+        onLocalFallback
       )
     ).resolves.toContain('left-phone-vs-right-phone');
 
+    expect(onLocalFallback).toHaveBeenCalledOnce();
     expect(mockGetCachedCompareCategoryInventory).toHaveBeenCalledWith(
       'merchant-1',
       'smartphones',
@@ -131,15 +134,18 @@ describe('getCachedMaintainedCompareRouteManifest', () => {
   it('falls back to a local manifest when the revision authority returns null', async () => {
     mockGetPublishedStorefrontComparisonRevision.mockResolvedValueOnce(null);
 
+    const onLocalFallback = vi.fn();
     await expect(
       getCachedMaintainedCompareRouteManifest(
         'merchant-1',
         'smartphones',
         'ogabassey',
-        'https://ogabassey.com'
+        'https://ogabassey.com',
+        onLocalFallback
       )
     ).resolves.toContain('left-phone-vs-right-phone');
 
+    expect(onLocalFallback).toHaveBeenCalledOnce();
     expect(mockGetCachedCompareCategoryInventory).toHaveBeenCalledWith(
       'merchant-1',
       'smartphones',

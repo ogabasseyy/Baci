@@ -1,6 +1,7 @@
+import { STOREFRONT_PDP_DEFERRED_CSS } from './storefront-pdp-deferred-css';
 export const STOREFRONT_PDP_SEMANTIC_CSS = `
 @layer components {
-  .ogabassey-pdp-details-region {
+${STOREFRONT_PDP_DEFERRED_CSS}  .ogabassey-pdp-details-region {
     background: var(--store-background, #ffffff);
     color: var(--store-background-text, #111827);
     isolation: isolate;

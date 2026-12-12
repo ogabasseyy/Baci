@@ -49,6 +49,7 @@ export const STOREFRONT_EDGE_INVENTORY_ROUTING_INPUT_PATHS = [
   'apps/web/src/lib/proxy/public-cache-policy.ts',
   'apps/web/src/lib/proxy/request-classification.ts',
   'apps/web/src/lib/proxy/request-headers.ts',
+  'apps/web/src/lib/proxy/resolve-product-preflight.ts',
   'apps/web/src/lib/proxy/response-headers.ts',
   'apps/web/src/lib/proxy/retired-slug.ts',
   'apps/web/src/lib/proxy/routing-constants.ts',

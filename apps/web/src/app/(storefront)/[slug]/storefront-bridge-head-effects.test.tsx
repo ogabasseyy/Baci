@@ -118,7 +118,10 @@ describe('StorefrontBridgeHeadEffects', () => {
 
     expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
     expect(mockPreconnect).not.toHaveBeenCalled();
-    expect(screen.getByTestId('google-analytics')).toHaveTextContent(
+    // Analytics must suspend independently of the tenant and visual shell.
+    expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();
+    expect(screen.queryByTestId('google-analytics')).toBeNull();
+    expect(await screen.findByTestId('google-analytics')).toHaveTextContent(
       'G-ACME123'
     );
     expect(await screen.findByTestId('chatgpt-pixel')).toBeInTheDocument();

@@ -144,43 +144,44 @@ export function DeferredChatWidget({
         </div>
       ) : null}
       {showLauncher ? (
-        <div
-          className={anchorClasses}
-          data-holiday-chatwoot-launcher={
-            useFestiveChatwootLauncher && !isCartOpen ? '' : undefined
-          }
-          data-mobile-offset={mobileOffset}
-          {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
-        >
-          <StorefrontChatStyleLoader />
-          {loadFailed ? (
-            <p className="ogabassey-chat-load-error" role="status">
-              Chat could not load. Try again.
-            </p>
-          ) : null}
-          <div className="relative group">
-            {campaignHref ? (
-              <HolidayChatLink
-                href={campaignHref}
-                wishesOpen={phase === 'wishes'}
-              />
+        <StorefrontChatStyleLoader>
+          <div
+            className={anchorClasses}
+            data-holiday-chatwoot-launcher={
+              useFestiveChatwootLauncher && !isCartOpen ? '' : undefined
+            }
+            data-mobile-offset={mobileOffset}
+            {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
+          >
+            {loadFailed ? (
+              <p className="ogabassey-chat-load-error" role="status">
+                Chat could not load. Try again.
+              </p>
             ) : null}
-            <ChatLauncherButton
-              ariaBusy={isLoading}
-              ariaDisabled={isLoading}
-              ariaExpanded={false}
-              ariaHaspopup="dialog"
-              className={buttonClasses}
-              dataChatLoading={isLoading}
-              isFestive={isSanta}
-              isLoading={isLoading}
-              label={campaignHref ? 'Ask a question' : 'Open AI chat assistant'}
-              onClick={
-                useFestiveChatwootLauncher ? openChatwoot : activateChat
-              }
-            />
+            <div className="relative group">
+              {campaignHref ? (
+                <HolidayChatLink
+                  href={campaignHref}
+                  wishesOpen={phase === 'wishes'}
+                />
+              ) : null}
+              <ChatLauncherButton
+                ariaBusy={isLoading}
+                ariaDisabled={isLoading}
+                ariaExpanded={false}
+                ariaHaspopup="dialog"
+                className={buttonClasses}
+                dataChatLoading={isLoading}
+                isFestive={isSanta}
+                isLoading={isLoading}
+                label={campaignHref ? 'Ask a question' : 'Open AI chat assistant'}
+                onClick={
+                  useFestiveChatwootLauncher ? openChatwoot : activateChat
+                }
+              />
+            </div>
           </div>
-        </div>
+        </StorefrontChatStyleLoader>
       ) : null}
     </>
   );

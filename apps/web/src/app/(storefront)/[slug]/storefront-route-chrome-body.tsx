@@ -121,7 +121,11 @@ export function StorefrontRouteChromeBody({
   const shellContent = (
     <div
       className={
-        showOgabasseyChrome ? 'ogabassey-storefront-shell' : 'contents'
+        showOgabasseyChrome
+          ? 'ogabassey-storefront-shell'
+          : bridgeState === null
+            ? 'contents storefront-pending-shell'
+            : 'contents'
       }
       style={
         showOgabasseyChrome && merchant
@@ -169,7 +173,17 @@ export function StorefrontRouteChromeBody({
   return (
     <StorefrontNativeChromeVisibilityContext.Provider value={showNativeChrome}>
       <Suspense fallback={null}>
-        <StorefrontPathnameSync onPathnameChange={setPathname} />
+        <StorefrontPathnameSync
+          onPathnameChange={setPathname}
+          scrollBasePath={
+            isOgabasseyTemplate && readyState ? basePath : undefined
+          }
+          canResetScroll={(destination) =>
+            (readyState?.experienceState.status !== 'unavailable' ||
+              destination === checkoutPath) &&
+            !isOwnedByExperience(experienceRoutes, basePath, destination)
+          }
+        />
       </Suspense>
       {experienceRuntimeEnabled ? (
         <LazyExperienceShell merchantSlug={merchantSlug ?? ''}>

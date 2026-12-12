@@ -10,6 +10,22 @@ const ghanaianCurrency = resolveMerchantCurrencyConfig({
 });
 
 describe('toOgabasseyProduct', () => {
+  it('shares the already computed specification data with the product schema', () => {
+    const derived = {
+      detailedSpecs: [
+        { category: 'Display', items: [{ label: 'Panel', value: 'OLED' }] },
+      ],
+      specs: [],
+    };
+    const result = toOgabasseyProduct(
+      makeSeoProduct({}),
+      ghanaianCurrency,
+      derived
+    );
+    expect(result.detailedSpecs).toBe(derived.detailedSpecs);
+    expect(result.specs).toBe(derived.specs);
+  });
+
   it('formats display prices in merchant currency while preserving numeric prices', () => {
     const result = toOgabasseyProduct(
       makeSeoProduct({ price: 999 }),

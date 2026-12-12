@@ -72,6 +72,7 @@ export interface OgabasseyPdpCriticalCommerceState {
   renderableVariantAxes: string[];
   routeOfferMissingActive: boolean;
   selectedAttributes: Record<string, string>;
+  resolvedVariant?: NonNullable<CriticalCartProduct['variants']>[number];
   setQuantity: Dispatch<SetStateAction<number>>;
   variantAxisOptions: Record<string, string[]>;
   variantCount: number;

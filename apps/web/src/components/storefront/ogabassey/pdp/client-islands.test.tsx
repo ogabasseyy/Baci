@@ -49,6 +49,7 @@ describe('OgaBassey PDP client islands', () => {
   it('renders below-fold semantic content through the deferred detail island', () => {
     render(
       <OgabasseyPdpBelowFoldIsland
+        currency="NGN"
         product={product}
         semanticSections={<section aria-label="Related buying guidance" />}
         serverPrimaryDetails={<section aria-label="Server product details" />}
@@ -72,10 +73,11 @@ describe('OgaBassey PDP client islands', () => {
     // Regression: this page never called the product_view tracker, so web
     // product views were missing for ogabassey in Baci and the ad platforms.
     render(
-      <OgabasseyPdpBelowFoldIsland product={product} storeSlug="ogabassey" />
+      <OgabasseyPdpBelowFoldIsland currency="NGN" product={product} storeSlug="ogabassey" />
     );
 
     expect(mockProductViewTracker).toHaveBeenCalledWith({
+      currency: 'NGN',
       productId: 'product-1',
       name: 'Lenovo Legion Pro 9',
       price: 5_985_000,
@@ -88,7 +90,7 @@ describe('OgaBassey PDP client islands', () => {
     const unpriced = { ...product, rawPrice: undefined } as unknown as Product;
 
     render(
-      <OgabasseyPdpBelowFoldIsland product={unpriced} storeSlug="ogabassey" />
+      <OgabasseyPdpBelowFoldIsland currency="NGN" product={unpriced} storeSlug="ogabassey" />
     );
 
     expect(mockProductViewTracker).not.toHaveBeenCalled();
@@ -99,7 +101,7 @@ describe('OgaBassey PDP client islands', () => {
     const broken = { ...product, rawPrice: Number.NaN } as unknown as Product;
 
     render(
-      <OgabasseyPdpBelowFoldIsland product={broken} storeSlug="ogabassey" />
+      <OgabasseyPdpBelowFoldIsland currency="NGN" product={broken} storeSlug="ogabassey" />
     );
 
     expect(mockProductViewTracker).not.toHaveBeenCalled();

@@ -45,6 +45,7 @@ const NON_COMMERCE_VARIANT_AXIS_METADATA = new Set([
 ]);
 
 function normalizeAxisKey(axis: string) {
+  if (/^[a-z0-9_]+$/.test(axis)) return axis;
   return axis
     .trim()
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')

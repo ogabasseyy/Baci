@@ -9,6 +9,43 @@ import {
   getVariantAxisOptions,
 } from './critical-variant-selector-options';
 
+// Capture before React's document listener can swallow a click on a dehydrated
+// boundary. Only this picker's buttons are eligible. No merchant data is inlined.
+const captureEarlyChoices = `(() => {
+  const picker = document.currentScript.parentElement;
+  const choices = [];
+  function capture(event) {
+    if (!picker.isConnected) return picker.takeChoices();
+    if (!picker.contains(event.target)) return;
+    const button = event.target.closest('button[data-ogabassey-pdp-commerce-variant-option]');
+    if (!button) return;
+    event.stopPropagation();
+    choices.push(button);
+  }
+  window.addEventListener('click', capture, true);
+  picker.takeChoices = () => {
+    window.removeEventListener('click', capture, true);
+    delete picker.takeChoices;
+    return choices;
+  };
+})();`;
+
+function attachPicker(picker: (HTMLDivElement & {
+  takeChoices?: () => HTMLButtonElement[];
+}) | null) {
+  const choices = picker?.takeChoices?.();
+  if (!picker || !choices?.length) return;
+
+  // Finish the hydration commit before dispatching through the normal handlers.
+  // Separate microtasks allow each selection to see the previous state update.
+  function replay() {
+    const button = choices?.shift();
+    if (button?.isConnected && picker?.contains(button)) button.click();
+    if (choices?.length) queueMicrotask(replay);
+  }
+  queueMicrotask(replay);
+}
+
 interface OgabasseyPdpCriticalVariantSelectorsProps {
   onAttributeSelection: (axis: string, value: string) => void;
   renderableVariantAxes: string[];
@@ -45,7 +82,8 @@ export function OgabasseyPdpCriticalVariantSelectors({
   }
 
   return (
-    <div data-ogabassey-pdp-commerce-variant-picker>
+    <div data-ogabassey-pdp-commerce-variant-picker ref={attachPicker}>
+      <script>{captureEarlyChoices}</script>
       {renderableVariantAxes.length > 0 ? (
         <div data-ogabassey-pdp-commerce-variant-selectors>
           {renderableVariantAxes.map((axis) => {

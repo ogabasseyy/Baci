@@ -235,3 +235,24 @@ describe('extractWebVitalAttribution', () => {
     ).toEqual({ debugTarget: 'img' });
   });
 });
+
+it('reports only timing phases for the initial response, including cache hits', () => {
+  const timings = {
+    waitingDuration: 35,
+    cacheDuration: 0,
+    dnsDuration: 12,
+    connectionDuration: 310,
+    requestDuration: 450,
+  };
+  expect(
+    extractWebVitalAttribution({
+      ...base,
+      name: 'TTFB',
+      attribution: {
+        ...timings,
+        navigationEntry: { name: 'private' },
+        url: 'private',
+      },
+    })
+  ).toEqual(timings);
+});

@@ -40,6 +40,9 @@ function createClient() {
 
   return {
     client: {
+      rpc: vi.fn().mockResolvedValue({
+        error: { code: 'P0001', message: 'OPERATION_FAILED' },
+      }),
       auth: {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u1' } } }),
       },

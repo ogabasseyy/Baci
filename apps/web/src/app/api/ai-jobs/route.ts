@@ -1,6 +1,5 @@
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { triggerAiStorefrontWorker } from '@/lib/ai-storefront/trigger-storefront-worker';
 import { hasPermission } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -10,6 +9,7 @@ import {
 } from '@/lib/get-merchant-for-api-request';
 import { logger } from '@/lib/logger';
 import { createClient } from '@/lib/supabase/server';
+import { isPrivateDraftStorage } from '@/lib/website-builder/draft-storage';
 import { enqueueNativeLayout } from '@/lib/website-builder/enqueue-native-layout';
 import { createAiJobSchema } from '@/schemas/ai-jobs';
 
@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
 
     // Private layout starters are captured under caller RLS in the enqueue transaction.
     const queued =
-      BUILDER_PRIVATE_STORAGE_ENABLED && type === 'storefront_layout_generation'
+      type === 'storefront_layout_generation' &&
+      (await isPrivateDraftStorage(supabase))
         ? await enqueueNativeLayout(supabase, merchantId, input)
         : await supabase
             .from('ai_jobs')

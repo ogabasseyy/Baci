@@ -10,6 +10,10 @@ import {
   readCookieFromRequest,
 } from '@/lib/cart/principal';
 import {
+  CART_BOOTSTRAP_STATE_PRESERVED,
+  CART_PROBE_STATE_HEADER,
+} from '@/lib/cart/probe-protocol';
+import {
   CART_BOOTSTRAP_PRE_RESOLUTION_SCOPE,
   checkAnonymousCartQuota,
 } from '@/lib/cart/quota-identity';
@@ -224,6 +228,18 @@ export async function POST(request: NextRequest) {
           /* An indeterminate read must not discard a potentially live cart. */
         }
       }
+    }
+    // The browser cannot inspect the HttpOnly cookie. Tell it to read the
+    // preserved session through the authenticated snapshot route before writing.
+    if (
+      hasLiveSessionCookie &&
+      !verifiedCrossOrigin &&
+      !requestUsesSharedPlatformHost(request)
+    ) {
+      response.headers.set(
+        CART_PROBE_STATE_HEADER,
+        CART_BOOTSTRAP_STATE_PRESERVED
+      );
     }
     if (!hasLiveSessionCookie && !verifiedCrossOrigin) {
       setCartSessionCookie(

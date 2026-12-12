@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T18:13:52+00:00",
-  "source_revision": "a952bb0dec301ffebc3173406d56655e22df9368",
-  "evidence_digest": "c1ab0285de5aabf4473fb47fffdb5f1365b0acbafe7425bcc07a0a0d5a4ae387",
-  "claims_digest": "3e16c7c4b38218d4c0eed27f95ff07a131e5f62beb8bf4c74344975b15d3bcb7",
-  "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite, HTML route classification and developer guide context after syncing main. API permissions, agent discovery rules and MCP configuration are unchanged. No production status changed.",
+  "reviewed_at": "2026-12-12T18:12:40+00:00",
+  "source_revision": "c63097446ae17a8dd1434410271196f36095dcb5",
+  "evidence_digest": "2a8630ad0df4a1de29405c933969c398d9b493c8bb0bdca2992e172ca7c0c1fa",
+  "claims_digest": "df35ba94e90b3ffee4ff76af914e5eaaf8d8d15ef329cea0d61f7055cb3f58ff",
+  "review_scope": "Source evidence only. Reviewed the developer portal, local documentation search, and partner API examples against the request schemas. Publishing a guide grants no new access. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
   "capabilities": [
     {
       "id": "payments",

@@ -135,8 +135,17 @@ export function createCartProvisioning(
             retryable: bootstrapped.retryable,
           };
         }
-        adoptOutcomeRef.current = 'bootstrap';
         if (merchantSlug) markCartDeviceSessionActive?.(merchantSlug);
+        // Empty carts can still have a session. Skip create only when no
+        // earlier write needs an exact replay. Leave adoption unsettled on
+        // read failure so a retry checks the cookie again.
+        if (bootstrapped.preserved && !createRequestRef.current) {
+          if (!live()) return null;
+          return adoptPreservedFallback(context, merchantSlug, live, () =>
+            ensureCartOnce(canProceed)
+          );
+        }
+        adoptOutcomeRef.current = 'bootstrap';
       } finally {
         if (
           linkRunRef.current === linkRun &&

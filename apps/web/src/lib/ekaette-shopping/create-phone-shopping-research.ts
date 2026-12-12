@@ -3,7 +3,7 @@ import {
   type EkaetteProductSpecResult,
   researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
-import { OGABASSEY_OPENAI_MODEL_ID } from '@/app/api/chat/ogabassey-model-providers';
+import { OGABASSEY_CHAT_MODEL_ID } from '@/app/api/chat/ogabassey-model-providers';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 
 export function createPhoneShoppingResearch(
@@ -20,7 +20,7 @@ export function createPhoneShoppingResearch(
       alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
     if (!admitted || signal.aborted) return null;
     return researchEkaetteProductSpecs({
-      model: OGABASSEY_OPENAI_MODEL_ID,
+      model: OGABASSEY_CHAT_MODEL_ID,
       product,
       topic,
       abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),

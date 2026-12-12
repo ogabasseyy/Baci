@@ -61,6 +61,20 @@ function hasUnverifiedPrice(reply: string): boolean {
   );
 }
 
+export function acceptsSantaWishOffers(accept: string | null): boolean {
+  return (
+    accept?.split(',').some((value) => {
+      const [mediaType, ...parameters] = value.split(';');
+      return (
+        mediaType?.trim().toLowerCase() === SANTA_WISH_OFFER_MEDIA_TYPE &&
+        !parameters.some((parameter) =>
+          /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim())
+        )
+      );
+    }) ?? false
+  );
+}
+
 export async function buildSantaWishOfferReply(
   answer: SantaVerifiedAnswer,
   accept: string | null,
@@ -73,15 +87,7 @@ export async function buildSantaWishOfferReply(
       offersByProduct.set(offer.productId, offer);
     }
   }
-  const structured = accept?.split(',').some((value) => {
-    const [mediaType, ...parameters] = value.split(';');
-    return (
-      mediaType?.trim().toLowerCase() === SANTA_WISH_OFFER_MEDIA_TYPE &&
-      !parameters.some((parameter) =>
-        /^q\s*=\s*0(?:\.0*)?$/i.test(parameter.trim())
-      )
-    );
-  });
+  const structured = acceptsSantaWishOffers(accept);
   const verified = Array.from(offersByProduct.values());
   // The database owns issuance time and expiry. Plain-text clients cannot
   // acquire offers, so they don't create grants or receive actionable prices.

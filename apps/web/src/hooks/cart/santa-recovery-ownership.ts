@@ -3,7 +3,7 @@ import type { PersistedWebSantaSent } from './santa-recovery-validation';
 
 const SENT_IN_FLIGHT_GRACE_MS = 60_000;
 
-function isSentFenceExpired(
+export function isSentFenceExpired(
   record: PersistedWebSantaSent,
   now = Date.now()
 ): boolean {

@@ -47,6 +47,7 @@ export function createEkaetteCheckoutTurnLookup(storeSlug = '') {
         const payload = await postChatwootBridgeJson(
           ENDPOINT,
           {
+            requestId: command.requestId,
             conversationId: command.conversationId,
             sessionToken: command.sessionToken,
             step: command.step,

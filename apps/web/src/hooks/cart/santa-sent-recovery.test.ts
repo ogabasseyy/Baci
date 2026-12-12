@@ -98,6 +98,11 @@ describe('santa-sent-recovery', () => {
       offer: { santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
     });
 
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 30_000);
+    recovery.beforeSend(before, envelope, false);
+    now.mockRestore();
+    expect(loadPersistedWebSantaRecoveries(PROVIDER_SLUG)).toEqual(saved);
+
     recovery.reject();
     expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
     expect(onSettled).toHaveBeenCalledWith('rejected');
@@ -151,6 +156,11 @@ describe('santa-sent-recovery', () => {
       vi.fn().mockResolvedValue({ ok: true, warnings: [], snapshot: before })
     );
     expect(ok).toBe(false);
-    expect(failCommand).toHaveBeenCalledWith('not_found', false);
+    expect(failCommand).toHaveBeenCalledWith(
+      'not_found',
+      false,
+      undefined,
+      'unconfirmed'
+    );
   });
 });

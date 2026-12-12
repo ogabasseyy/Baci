@@ -205,3 +205,40 @@ it('hydrates isSantaOffer and max_quantity 1 from canonical server lines without
     quantity: 1,
   });
 });
+
+it('restores the selected finish image when reloading a cart without a local thumbnail', async () => {
+  const snapshot = {
+    merchantId: 'merchant-a',
+    cartId: 'cart',
+    version: 1,
+    state: 'active' as const,
+    currency: 'NGN',
+    subtotalMinor: 600,
+    totalMinor: 600,
+    estimatedTotals: false,
+    expiresAt: '2099-01-01T00:00:00Z',
+    lines: [
+      {
+        id: 'line',
+        item: nativeCartInput(item).item,
+        quantity: 1,
+        unitPriceMinor: 600,
+        lineTotalMinor: 600,
+      },
+    ],
+  };
+  const load = async () => ({
+    id: item.product_id,
+    name: 'Phone',
+    slug: 'phone',
+    image: 'red.jpg',
+    color_images: { blue: ['blue.jpg'] },
+  });
+  const restored = await hydrateNativeCart(snapshot, [], load);
+  expect(restored.items[0]).toMatchObject({
+    color: 'Blue',
+    storage: '128GB',
+    image_url: 'blue.jpg',
+    price: 6,
+  });
+});

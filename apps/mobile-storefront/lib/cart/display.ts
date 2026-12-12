@@ -57,6 +57,7 @@ export interface CartProductShell {
   slug: string;
   name: string;
   image?: string;
+  color_images?: Record<string, string[]>;
   brand?: string;
 }
 export async function hydrateNativeCart(
@@ -101,13 +102,19 @@ export async function hydrateNativeCart(
           pinnedSantaLineIds?.has(line.id) ||
           (previous?.id === line.id && previous.isSantaOffer)
       );
+      const finish = line.item.options?.color?.trim().toLowerCase();
+      const finishImage = finish
+        ? Object.entries(product?.color_images ?? {})
+            .find(([name]) => name.trim().toLowerCase() === finish)?.[1]
+            .find(Boolean)
+        : undefined;
       return {
         id: line.id,
         product_id: line.item.productId,
         slug: product?.slug ?? previous?.slug ?? line.item.productId,
         name: product?.name ?? previous?.name ?? 'Item unavailable',
         brand: product?.brand,
-        image_url: previous?.image_url ?? product?.image,
+        image_url: finishImage ?? previous?.image_url ?? product?.image,
         variant_id: line.item.variantId,
         variant_attributes: line.item.options,
         color: line.item.options?.color,

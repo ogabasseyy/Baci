@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCart } from './cart-context';
+import { loadPersistedWebSantaRecoveries } from './santa-recovery-storage';
 import {
   fetchSharedCartProducts,
   fetchSharedCartSnapshot,
@@ -11,7 +12,7 @@ import { StorefrontCartProvider } from './storefront-cart-provider';
 import {
   createLocalStorageMock,
   makeProviderCartLine,
-  makeProviderProduct,
+  makeProviderSantaOffer,
   makeProviderSnapshot,
   mockAdoptedProviderCart,
   PROVIDER_MERCHANT_ID,
@@ -70,28 +71,6 @@ const otherLine = makeProviderCartLine({
   item: { productId: 'other-product' },
 });
 
-function offerFor(
-  expiry: number,
-  onSettled: (status: 'applied' | 'rejected') => void
-) {
-  const product = { ...makeProviderProduct(), max_discount_percentage: 2 };
-  return {
-    product,
-    options: {
-      santaOffer: {
-        productId: product.id,
-        slug: 'phone',
-        name: product.name,
-        catalogPrice: 100,
-        grantedPrice: 98,
-        currency: 'NGN',
-        expiresAt: new Date(expiry).toISOString(),
-        onSettled,
-      },
-    },
-  };
-}
-
 beforeEach(() => {
   storage.clear();
   resetCartSessionHintForTests();
@@ -107,7 +86,8 @@ afterEach(() => {
 async function addExpiredSantaOffer(
   onSettled: (status: 'applied' | 'rejected') => void,
   snapshotAfterAdd: ReturnType<typeof makeProviderSnapshot>,
-  polled?: boolean
+  polled?: boolean,
+  ttl = 65_000
 ) {
   mockAdoptedProviderCart([], 3);
   const rendered = renderHook(() => useCart(), { wrapper });
@@ -118,8 +98,8 @@ async function addExpiredSantaOffer(
     warnings: [],
     snapshot: snapshotAfterAdd,
   });
-  const expiry = Date.now() + 60_000;
-  const { product, options } = offerFor(expiry, onSettled);
+  const expiry = Date.now() + ttl;
+  const { product, options } = makeProviderSantaOffer(expiry, onSettled);
   act(() => result.current.addToCart(product, 1, options));
   await waitFor(() => expect(result.current.syncStatus).toBe('retrying'));
   if (polled) {
@@ -273,7 +253,47 @@ it.each([
   await waitFor(() =>
     expect(onSettled).toHaveBeenCalledExactlyOnceWith('rejected')
   );
+  expect(loadPersistedWebSantaRecoveries(PROVIDER_SLUG)).toHaveLength(0);
   expect(commandWires().map((w) => w.command.type)).toEqual(
     mode === 'version conflict on replay' ? ['add', 'add'] : ['add']
   );
+});
+
+it('reconciles a late commit after an expired retry reads the pre-send version', async () => {
+  vi.mocked(sendSharedCartCommand)
+    .mockResolvedValueOnce(unavailable)
+    .mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      warnings: [],
+      snapshot: makeProviderSnapshot({ version: 5, lines: [] }),
+    });
+  const onSettled = vi.fn();
+  const { result } = await addExpiredSantaOffer(
+    onSettled,
+    makeProviderSnapshot({ version: 3, lines: [] }),
+    false,
+    5000
+  );
+  await waitFor(() =>
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith('rejected')
+  );
+  const operationId = commandWires()[0]?.operationId;
+  expect(loadPersistedWebSantaRecoveries(PROVIDER_SLUG)).toMatchObject([
+    { kind: 'sent', operationId },
+  ]);
+  vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+    ok: true,
+    warnings: [],
+    snapshot: makeProviderSnapshot({
+      version: 4,
+      lines: [{ ...rejectedLine, santaOperationId: operationId }],
+    }),
+  });
+  await act(async () => {
+    await result.current.refreshSharedCart?.();
+  });
+  expect(commandWires().map((w) => w.command.type)).toEqual(['add', 'remove']);
+  expect(loadPersistedWebSantaRecoveries(PROVIDER_SLUG)).toHaveLength(0);
+  expect(result.current.cart).toHaveLength(0);
 });

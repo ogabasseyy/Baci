@@ -30,6 +30,16 @@ const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
 const MAX_SHOPPING_STATE_LENGTH = 3500;
 class SantaWishesUnavailable extends Error {}
 
+function boundedShoppingState(state: string | null) {
+  if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
+    log.warn('Shopping reply state exceeded the mobile limit', {
+      length: state.length,
+    });
+    return undefined;
+  }
+  return state || undefined;
+}
+
 type RequestChatReplyArgs = {
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
@@ -114,9 +124,7 @@ export async function requestChatReply({
               ? SANTA_WISH_OFFER_MEDIA_TYPE
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
-            ...(!santaMode && previous
-              ? { [SHOPPING_STATE_HEADER]: previous }
-              : {}),
+            ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
             ...(santaMode
               ? {}
               : {
@@ -151,7 +159,9 @@ export async function requestChatReply({
             ...wish,
             catalogUnavailable: false,
             events: [],
-            shoppingState: undefined,
+            shoppingState: boundedShoppingState(
+              response.headers.get(SHOPPING_STATE_HEADER)
+            ),
             verifiedSources: undefined,
           };
         }
@@ -183,16 +193,6 @@ export async function requestChatReply({
           length: text.length,
         });
 
-        const state = response.headers.get(SHOPPING_STATE_HEADER);
-        if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
-          log.warn('Shopping reply state exceeded the mobile limit', {
-            length: state.length,
-          });
-        }
-        const shoppingState =
-          state && state.length <= MAX_SHOPPING_STATE_LENGTH
-            ? state
-            : undefined;
         return {
           catalogUnavailable:
             response.headers.get('x-baci-chat-catalog') === 'unavailable' ||
@@ -200,7 +200,9 @@ export async function requestChatReply({
               'catalog_unavailable',
           merchantSlug,
           offers: [],
-          shoppingState,
+          shoppingState: boundedShoppingState(
+            response.headers.get(SHOPPING_STATE_HEADER)
+          ),
           text,
           events,
           verifiedSources,

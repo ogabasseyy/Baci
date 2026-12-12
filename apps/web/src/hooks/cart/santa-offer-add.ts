@@ -159,6 +159,7 @@ export function retainSentSantaAdd(
 export type SentSantaReplayDecision =
   | { kind: 'replay' }
   | { kind: 'aborted' }
+  | { kind: 'unconfirmed' }
   | { kind: 'drop'; snapshot?: CartSnapshot }
   | {
       kind: 'fail';
@@ -201,7 +202,8 @@ export async function verifySentSantaReplay(
   )
     return { kind: 'drop' };
   if (live.snapshot.version > sent.before.version) return { kind: 'replay' };
-  return { kind: 'drop' };
+  // A pre-send version cannot prove the original transaction rolled back.
+  return { kind: 'unconfirmed' };
 }
 
 export function rejectSantaOffer(

@@ -77,3 +77,25 @@ export const chatReplyFixture = {
   openai,
   reply,
 };
+
+export function setupStagingChat() {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_OXYGEN_LOCAL_CHECKOUT', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://localhost:3440');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    mocks.search.mockResolvedValue({
+      products: [
+        {
+          name: 'iPhone 13 (128GB, Used)',
+          slug: 'iphone-13',
+          brand: 'Apple',
+          price: 390500,
+          stock: 2,
+        },
+      ],
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+}

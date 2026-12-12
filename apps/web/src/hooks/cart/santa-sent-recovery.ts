@@ -8,8 +8,10 @@ import {
   retainSentSantaAdd,
   verifySentSantaReplay,
 } from './santa-offer-add';
+import { isSentFenceExpired } from './santa-recovery-ownership';
 import {
   clearPersistedWebSantaRecovery,
+  loadPersistedWebSantaRecoveries,
   savePersistedWebSantaSent,
 } from './santa-recovery-storage';
 import type { SharedCartFetchResult } from './shared-cart-client-types';
@@ -28,6 +30,13 @@ export {
   verifySentSantaReplay,
 };
 
+type FailSantaCommand = (
+  code: CartErrorCode,
+  retryable: boolean,
+  santaSent?: SharedCartSantaSent,
+  recovery?: 'unconfirmed'
+) => void;
+
 export async function prepareSentSantaReplay(
   sent: SharedCartSantaSent,
   entry: SharedCartPendingEntry,
@@ -35,11 +44,7 @@ export async function prepareSentSantaReplay(
   generation: number,
   isCurrent: () => boolean,
   dispatch: (action: SharedCartAction) => void,
-  failCommand: (
-    code: CartErrorCode,
-    retryable: boolean,
-    santaSent?: SharedCartSantaSent
-  ) => void,
+  failCommand: FailSantaCommand,
   fetchSnapshot: () => Promise<SharedCartFetchResult>
 ): Promise<boolean> {
   const replay = await verifySentSantaReplay(sent, entry, confirmed, {
@@ -49,6 +54,11 @@ export async function prepareSentSantaReplay(
   if (replay.kind === 'aborted') return false;
   if (replay.kind === 'fail') {
     failCommand(replay.code, replay.retryable, replay.sent);
+    return false;
+  }
+  if (replay.kind === 'unconfirmed') {
+    // Stop the queue retry. A later snapshot can still reconcile the original add.
+    failCommand('not_found', false, undefined, 'unconfirmed');
     return false;
   }
   if (replay.kind === 'drop') {
@@ -77,12 +87,24 @@ export function createSentSantaRecovery(args: {
   const isCurrent = () =>
     args.generationRef.current === args.generation &&
     isCartCookieEpochCurrent(args.cookieEpoch, args.merchantSlug);
-  const reject = () => {
+  const reject = (recovery?: 'unconfirmed') => {
     if (
       args.entry.intent.kind === 'add' &&
       args.entry.intent.options?.santaOffer
     ) {
-      clearPersistedWebSantaRecovery(args.merchantSlug, args.entry.operationId);
+      const inFlight =
+        recovery === 'unconfirmed' &&
+        loadPersistedWebSantaRecoveries(args.merchantSlug).some(
+          (record) =>
+            record.kind === 'sent' &&
+            record.operationId === args.entry.operationId &&
+            !isSentFenceExpired(record)
+        );
+      if (!inFlight)
+        clearPersistedWebSantaRecovery(
+          args.merchantSlug,
+          args.entry.operationId
+        );
     }
     rejectSantaOffer(args.entry, isCurrent);
   };
@@ -134,11 +156,7 @@ export function createSentSantaRecovery(args: {
     prepareReplay: (
       sent: SharedCartSantaSent,
       confirmed: CartSnapshot,
-      fail: (
-        code: CartErrorCode,
-        retryable: boolean,
-        santaSent?: SharedCartSantaSent
-      ) => void
+      fail: FailSantaCommand
     ) =>
       prepareSentSantaReplay(
         sent,

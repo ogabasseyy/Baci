@@ -1,9 +1,18 @@
 import z from 'zod';
 import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 
+export const checkpointSchema = z
+  .string()
+  .regex(
+    /^ek1\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+  );
+
 /** Carries shopping preferences. Prices and stock are always checked again. */
 export const shoppingStateSchema = z.strictObject({
   version: z.literal(1),
+  checkpoint: checkpointSchema.optional(),
+  priority: shoppingPlanSchema.shape.priority.optional(),
+  focusedIndex: shoppingPlanSchema.shape.selectionIndex,
   targets: z
     .array(
       shoppingPlanSchema.shape.targets.element

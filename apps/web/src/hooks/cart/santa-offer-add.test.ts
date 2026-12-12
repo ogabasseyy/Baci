@@ -209,7 +209,7 @@ describe('sent Santa add recovery helpers', () => {
         fetchSnapshot,
         isCurrent: () => true,
       })
-    ).resolves.toEqual({ kind: 'drop' });
+    ).resolves.toEqual({ kind: 'unconfirmed' });
 
     const completed = { ...before, version: 4, state: 'completed' as const };
     fetchSnapshot.mockResolvedValueOnce({

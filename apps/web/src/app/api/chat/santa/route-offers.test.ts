@@ -14,6 +14,15 @@ vi.mock('@/ai/chat-santa-offers', () => ({
   verifySantaAnswer: vi.fn(),
 }));
 
+const shoppingReply = vi.hoisted(() => vi.fn());
+vi.mock('../ogabassey-phone-response', () => ({
+  tryOgabasseyPhoneResponse: shoppingReply,
+}));
+vi.mock('../ogabassey-model-providers', () => ({
+  getOgabasseyPreferredProviders: () => [],
+  OGABASSEY_MODEL_PROVIDER_OPTIONS: {},
+}));
+
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/agentic/scoped-supabase', () => ({
   createAgenticScopedSupabaseClient: () => ({ rpc }),
@@ -99,6 +108,30 @@ describe('Santa verified offer replies', () => {
         verifiedOffer: expect.objectContaining(verifiedOffer),
       })
     );
+  });
+
+  it('routes an Ogabassey device wish through grant verification even when phone shopping can answer', async () => {
+    const { resolveAgenticChatTenant } = await import(
+      '@/lib/agentic/agentic-chat-tenant'
+    );
+    const req = wishRequest(`${mediaType};q=0.9, text/plain`);
+    const tenant = await resolveAgenticChatTenant(req);
+    if (!tenant) throw new Error('Missing test merchant');
+    vi.mocked(resolveAgenticChatTenant).mockResolvedValueOnce({
+      ...tenant,
+      merchantSlug: 'ogabassey',
+    });
+    shoppingReply.mockResolvedValueOnce(new Response('Catalog price only'));
+    const response = await POST(req);
+    expect(shoppingReply).not.toHaveBeenCalled();
+    expect(response.headers.get('content-type')).toBe(mediaType);
+    expect(response.headers.get('x-baci-santa-merchant-slug')).toBe(
+      'ogabassey'
+    );
+    expect((await response.json()).offers).toEqual([
+      { ...verifiedOffer, santaOfferId, expiresAt },
+    ]);
+    expect(logSantaInteraction).toHaveBeenCalledTimes(1);
   });
 
   it('accepts media parameters and respects an explicit opt-out', async () => {

@@ -48,22 +48,20 @@ describe('projectMerchantInboxMessage', () => {
     );
   });
 
-  it('marks review_checkout assistant messages as checkoutNameRequested', () => {
-    expect(
+  it('keeps navigation separate from name collection', () => {
+    const bot = { message_type: 1, sender: { type: 'agent_bot' } };
+    const project = (content: string, attrs: Record<string, unknown>) =>
       projectMerchantInboxMessage(
-        message({
-          message_type: 1,
-          sender: { type: 'agent_bot' },
-          content: 'I can help you check out here.',
-          content_attributes: {
-            ekaette_follow_ups: { actions: ['review_checkout'] },
-          },
-        })
-      )
-    ).toMatchObject({
-      sender: 'assistant',
-      checkoutNameRequested: true,
-    });
+        message({ ...bot, content, content_attributes: attrs })
+      );
+    const nav = { ekaette_follow_ups: { actions: ['review_checkout'] } };
+    const name = { ekaette_checkout_step: 'name' };
+    const greeting = project('I can help you check out here.', nav);
+    const link = project('Review checkout', nav);
+    const prompt = project('Who is collecting?', name);
+    expect(greeting?.sender).toBe('assistant');
+    expect(link?.checkoutNameRequested).toBeUndefined();
+    expect(prompt?.checkoutNameRequested).toBe(true);
   });
 
   it('includes product titles for a product card', () => {

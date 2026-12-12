@@ -157,6 +157,18 @@ export function savePersistedWebSantaSent(
   record: PersistedWebSantaSent
 ): void {
   const store = readStore(merchantSlug);
+  const original = store.recoveries.find(
+    (r) => r.operationId === record.operationId
+  );
+  // Idempotent retries must not extend the in-flight grace period.
+  if (
+    original?.kind === 'sent' &&
+    original.sentAt !== undefined &&
+    original.cartId === record.cartId &&
+    original.merchantId === record.merchantId &&
+    original.before.version === record.before.version
+  )
+    return;
   store.recoveries = [
     ...store.recoveries.filter((r) => r.operationId !== record.operationId),
     record,

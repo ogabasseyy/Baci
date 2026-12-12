@@ -94,7 +94,8 @@ export function useCartSendQueue(
       const failCommand = (
         code: CartErrorCode,
         retryable: boolean,
-        santaSent?: ReturnType<typeof santa.getSent>
+        santaSent?: ReturnType<typeof santa.getSent>,
+        recovery?: 'unconfirmed'
       ) => {
         dispatch({
           code,
@@ -105,7 +106,7 @@ export function useCartSendQueue(
           type: 'command/failed',
         });
         if (!retryable) {
-          santa.reject();
+          santa.reject(recovery);
           finishImportOp(pending.operationId, { code, ok: false });
         }
       };

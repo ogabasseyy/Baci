@@ -247,3 +247,46 @@ it('retries an empty reply with the same bounded conversation history', async ()
   expect(sent[49].content).toBe('Next question');
   expect(onReply).toHaveBeenCalledTimes(1);
 });
+
+it('round trips the attested shopping selection during Santa conversations', async () => {
+  const previous = 'ek1.02020202-2222-4444-8888-123456789012';
+  const next = 'ek1.02020202-2222-4444-8888-123456789013';
+  const { send, messages } = await request(
+    'ogabassey',
+    false,
+    'Is my original choice available?',
+    { reply: 'In stock.', offers: [] },
+    { previous, next }
+  );
+  expect(send.mock.calls[0][1].headers['x-baci-shopping-state']).toBe(previous);
+  expect(messages[0]?.shoppingState).toBe(next);
+});
+
+it('drops shopping state from rejected Santa responses', async () => {
+  const { messages } = await request(
+    'other-store',
+    false,
+    'Show my choice',
+    { reply: 'Foreign reply', offers: [santaOffer] },
+    { previous: 'old', next: 'foreign-state' }
+  );
+  expect(messages[0]?.shoppingState).toBeUndefined();
+  expect(messages[0]?.id).toBe('error');
+  expect(fulfilSantaCartActions).not.toHaveBeenCalled();
+});
+
+it('ignores oversized Santa shopping state without dropping the verified offer', async () => {
+  const { messages } = await request(
+    'ogabassey',
+    false,
+    'Grant my wish',
+    { reply: 'Verified offer.', offers: [santaOffer] },
+    { previous: 'old', next: 'x'.repeat(3501) }
+  );
+  expect(messages[0]?.shoppingState).toBeUndefined();
+  expect(mockWarn).toHaveBeenCalledWith(
+    'Shopping reply state exceeded the mobile limit',
+    { length: 3501 }
+  );
+  expect(fulfilSantaCartActions).toHaveBeenCalledTimes(1);
+});

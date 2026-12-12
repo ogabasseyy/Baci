@@ -1,4 +1,4 @@
-import { getLinkedUser } from './user-client';
+import { getLinkedUser } from './user-client.ts';
 
 export async function getOwnedMerchant(
   config: Parameters<typeof getLinkedUser>[0],

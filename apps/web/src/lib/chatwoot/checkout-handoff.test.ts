@@ -1,7 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { handOverCheckout } from './checkout-handoff';
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), status: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  post: vi.fn(),
+  status: vi.fn(),
+  alert: vi.fn().mockResolvedValue('notified'),
+}));
 vi.mock('./chat-auto-reply-client', () => ({
   postAssistantMessage: mocks.post,
   setConversationStatus: mocks.status,
@@ -10,7 +14,7 @@ vi.mock('./chat-auto-reply-client', () => ({
 }));
 vi.mock('@/ai/chat-auto-reply', () => ({ generateChatAutoReply: vi.fn() }));
 vi.mock('./chat-handover-alert', () => ({
-  alertMerchantOfHandover: async () => {},
+  alertMerchantOfHandover: mocks.alert,
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,4 +71,16 @@ it.each([
     await handOverCheckout(binding, { binding: store, state: store }, 7)
   ).toBe(moved ? 'handed_over' : 'failed');
   expect(mocks.post).toHaveBeenCalledTimes(moved ? 2 : 0);
+});
+
+it('deduplicates one bridge request without suppressing later handovers', async () => {
+  const first = crypto.randomUUID();
+  mocks.status.mockResolvedValue(true);
+  for (const id of [first, first, crypto.randomUUID()])
+    await handOverCheckout(binding, { binding: store, state: store }, 7, id);
+  const keys = mocks.alert.mock.calls.map(([event]) => event.eventKey);
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toBe(keys[1]);
+  expect(keys[0]).not.toBe(keys[2]);
+  expect(keys[0]).toMatch(/^[a-zA-Z0-9_-]{8,80}$/);
 });

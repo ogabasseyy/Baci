@@ -245,7 +245,7 @@ describe('requestOgabasseyChatReply', () => {
       requestOgabasseyChatReply(true, [], 'I want a gift', 'ogabassey')
     ).resolves.toEqual({ events: [], text: 'Ho ho ho!' });
   });
-  it('passes the opaque shopping checkpoint back only for the attested store', async () => {
+  it.each([true, false])('passes the opaque shopping checkpoint back only for the attested store (Santa %s)', async (santa) => {
     const checkpoint = 'ek1.02020202-2222-4444-8888-123456789012';
     vi.mocked(global.fetch).mockImplementation(async () =>
       new Response('Here are your choices.', {
@@ -256,11 +256,11 @@ describe('requestOgabasseyChatReply', () => {
       })
     );
     const first = await requestOgabasseyChatReply(
-      false, [], 'Show me an iPhone 15', 'ogabassey'
+      santa, [], 'Show me an iPhone 15', 'ogabassey'
     );
     expect(first.shoppingState).toBe(checkpoint);
     await requestOgabasseyChatReply(
-      false, [{ ...first, role: 'model' }], 'How much?', 'ogabassey'
+      santa, [{ ...first, role: 'model' }], 'How much?', 'ogabassey'
     );
     expect(vi.mocked(global.fetch).mock.lastCall?.[1]?.headers).toMatchObject({
       'x-baci-shopping-state': checkpoint,

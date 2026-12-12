@@ -139,6 +139,20 @@ export async function POST(req: Request) {
       .filter((message) => message.role === 'user')
       .at(-1)?.content;
 
+    // Analytics is deliberately best-effort: its failure must not turn a
+    // completed customer reply into an error. Its insert policy still binds the
+    // event to this configured merchant and signed session.
+    const recordReply = (text: string) =>
+      logSantaInteraction({
+        clientIp,
+        customerEmail: validation.data.customerEmail,
+        response: text,
+        tenant,
+        userMessage: latestUserMessage,
+      }).catch((error) =>
+        console.error('[Santa Analytics] Logging error:', error)
+      );
+
     const providers =
       tenant.merchantSlug === 'ogabassey'
         ? getOgabasseyPreferredProviders()
@@ -153,7 +167,21 @@ export async function POST(req: Request) {
         tenant,
         remainingRouteMs()
       );
-      if (response) return response;
+      if (response) {
+        if (response.ok) {
+          // Consume only a clone so the customer retains the original body and headers.
+          try {
+            const body = await response.clone().text();
+            const text = response.headers.get('content-type')?.includes('json')
+              ? JSON.parse(body)?.text
+              : body;
+            if (typeof text === 'string') void recordReply(text);
+          } catch {
+            console.warn('[Santa Analytics] Reply unavailable');
+          }
+        }
+        return response;
+      }
     }
     // Step 5: Generate the prompt using the remaining route budget.
     const systemPrompt = await generateSantaPrompt(
@@ -179,18 +207,7 @@ export async function POST(req: Request) {
     });
 
     const text = formatEkaetteReplyText(rawText);
-    // Analytics is deliberately best-effort: its failure must not turn a
-    // completed customer reply into an error. Its insert policy still binds the
-    // event to this configured merchant and signed session.
-    void logSantaInteraction({
-      clientIp,
-      customerEmail: validation.data.customerEmail,
-      response: text,
-      tenant,
-      userMessage: latestUserMessage,
-    }).catch((error) =>
-      console.error('[Santa Analytics] Logging error:', error)
-    );
+    void recordReply(text);
 
     return new Response(text, {
       headers: {

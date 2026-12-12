@@ -10,7 +10,8 @@ export function handOverCheckout(
     binding: store,
     state,
   }: { binding: ChatwootTenantBinding; state: ChatwootTenantBinding },
-  conversationId: number
+  conversationId: number,
+  requestId: string = crypto.randomUUID()
 ) {
   // apiOrigin identifies the Chatwoot server. The session origin is the storefront.
   if (
@@ -26,6 +27,7 @@ export function handOverCheckout(
     binding,
     conversationId,
     'the shopper requested staff during checkout',
-    `chat-checkout-${binding.accountId}-${conversationId}`
+    // The bridge reuses the same UUID on transport retries. Older clients omit it.
+    `checkout-${binding.accountId}-${conversationId}-${requestId}`
   );
 }

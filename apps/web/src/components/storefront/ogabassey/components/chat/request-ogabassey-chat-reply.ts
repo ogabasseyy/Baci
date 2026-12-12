@@ -70,7 +70,7 @@ export async function requestOgabasseyChatReply(
 ): Promise<OgabasseyChatReply> {
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
   const expectedSlug = storefrontSlug?.trim();
-  const useShoppingState = !isSanta && expectedSlug === 'ogabassey';
+  const useShoppingState = expectedSlug === 'ogabassey';
   const previous = useShoppingState ? history.findLast((message, index) => {
     if (message.role !== 'model' || message.requestFailed) return false;
     const preceding = history[index - 1];

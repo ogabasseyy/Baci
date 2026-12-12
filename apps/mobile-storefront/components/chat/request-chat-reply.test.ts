@@ -241,3 +241,17 @@ it('retries an empty reply with the same bounded conversation history', async ()
   expect(sent[49].content).toBe('Next question');
   expect(onReply).toHaveBeenCalledTimes(1);
 });
+
+it('round trips the attested shopping selection during Santa conversations', async () => {
+  const previous = 'ek1.02020202-2222-4444-8888-123456789012';
+  const next = 'ek1.02020202-2222-4444-8888-123456789013';
+  const { send, messages } = await request(
+    'ogabassey',
+    false,
+    'Is my original choice available?',
+    'In stock.',
+    { previous, next }
+  );
+  expect(send.mock.calls[0][1].headers['x-baci-shopping-state']).toBe(previous);
+  expect(messages[0]?.shoppingState).toBe(next);
+});

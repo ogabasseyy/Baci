@@ -70,7 +70,7 @@ const defaultLedgers: CredentialReaderLedgers = {
     // environment policy extraction. The guarded credential getter and its
     // import authority are unchanged.
     'apps/web/src/env.ts':
-      '0fe6ab654afb2edbc5cf347a9e0e61a8b8d132dcc0fbef4412bda63f3b0adebd',
+      '8ba4265088e79186af21e9c25242a9aef70328f1fcf7cf7e5d3fa8041d69e3e6',
     // Reviewed private-draft input parsing only (8a1c4cd48a); credential reads
     // unchanged. This fingerprint is not a service-role authorization renewal.
     'apps/web/src/scripts/process-ai-storefront-jobs.ts':

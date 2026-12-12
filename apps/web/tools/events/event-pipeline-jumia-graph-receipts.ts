@@ -57,7 +57,7 @@ const sourcePins = new Map<string, string | undefined>([
   ],
   [
     browserImplementation,
-    'bce97d6e21754212c15d98aa352fd8797b1cc91505784773599d7ef62b30a7b2',
+    '00a703eca46b56b2df26976e64cde345152ee1b2d1027ef8a3a242d9e15cf9aa',
   ],
   [
     exchange,
@@ -97,7 +97,7 @@ const sourcePins = new Map<string, string | undefined>([
     cliOrderSync,
     '415e0f1c617ff50c312404f2b247a5fc477a73a50fa6bcc08c8b9eaf071e3aba',
   ],
-  [expo, 'f752004e97514cc7354f2195d40607131e29f30934e6214ff3d2dd53e7d4f3b5'],
+  [expo, '76990f1629ef49894bf151fb2b8d50457ccbbbbafa3b36be0dfafe2df818ad39'],
   [admin, '3981eb3cad61ba750150033bd0098f0e0af227afa07f1c1ed82c3b808a44b8c6'],
 ]);
 

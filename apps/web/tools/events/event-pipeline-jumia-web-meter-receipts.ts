@@ -15,7 +15,7 @@ const consignmentStock = `${api}consignment/get-jumia-consignment-stock.ts`;
 const routes = [
   [
     'actions/route.ts',
-    '6006ef72463b3dad509d92bd77ecba8bd699368e5f30de6282bf525c1a05a725',
+    '63cc59a1608c47f29584952de97c56efa8e3fe894e2bd17f8d1a1745225b3136',
   ],
   [
     'attribute-sets/[attributeSetId]/route.ts',
@@ -67,7 +67,7 @@ const routes = [
   ],
   [
     'products/update/route.ts',
-    'c413972bab2ed9a4db02c480b44c206ad9da80490e283161d55814dea0c15fe2',
+    'ac8d0e4d4aedbc5e3687fa4c1efeea27858d7da74e60199100adbb37b6d56156',
   ],
 ] as const;
 

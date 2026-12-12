@@ -13,6 +13,20 @@ const wire = `${root}jumia-single-https-attempt.ts`;
 const webBinder = `${root}bind-retained-jumia-web-client.ts`;
 const selfAuthorization =
   'apps/web/src/app/api/marketplace/jumia/connect/retained-self-authorization.ts';
+const reviewedWebWires = new Map(
+  Object.entries({
+    [`${root}web-order-expo-acceptance.ts`]:
+      '26a65f835042e174d8be6e8d97dfa7d735c943851c7a6d530a06692f836476f8',
+    [`${root}web-operational-shops-transport.ts`]:
+      'f258aebc8bf5a158f61e5a09ac2de75c20885bc4ca8d3dbb8bf47aa118f964c5',
+    [`${root}web-stock-post-transport.ts`]:
+      'f1c66b93c85f3b721200887eb92a50becf7786c8f03e4c58c22a07956da60ce0',
+    [`${root}web-stock-read-transport.ts`]:
+      'a06c8540b979eb62320ec42ed7d0e92840b50997438c66a142df6cca1fdb04f0',
+    [`${root}web-stock-target-proof.ts`]:
+      'ea374696494160522d5fc86cfdce2aa5343da956c54c8ae20027ed93ab3234ae',
+  })
+);
 const wireConsumers = new Set([
   issuer,
   `${root}jumia-quota-client.ts`,
@@ -22,6 +36,7 @@ const wireConsumers = new Set([
   `${root}jumia-retained-destination-shops.ts`,
   webBinder,
   selfAuthorization,
+  ...reviewedWebWires.keys(),
 ]);
 const rpc = 'read_jumia_preflight_scheduler_credential';
 const role = 'jumia_preflight_credential_reader';
@@ -41,6 +56,7 @@ const coordinatorDependencies = new Map([
 // Exact privileged source receipt. Changing this seam requires a fresh
 // independent review and a deliberate re-pin of the resulting bytes.
 const reviewedSources = new Map([
+  ...reviewedWebWires,
   [issuer, '3e258a956f1a91bdaa60e6021bd0c513f9b9b6e0b62a9620db605b917f0b1f5a'],
   [wire, '143aa373d7e77e400c7c2351f6f3e0751c20ed959d6726035c221b20a481a58e'],
   [
@@ -57,7 +73,7 @@ const reviewedSources = new Map([
   ],
   [
     `${root}create-retained-jumia-web-transport.ts`,
-    'cf0d7ef18f07fb36cb4b8082d0d8177400ccaec382f01e6885a05158936814aa',
+    '64bbf3dd621383028023c3e118929557815eee9aa875e6cfb7c492768829c776',
   ],
   [
     `${root}jumia-retained-transport.ts`,

@@ -11,6 +11,11 @@ const callback = `${api}/callback/runtime-impl.ts`;
 const mobile = `${api}/connect/exchange/route.ts`;
 const destination = `${api}/destination-context/route.ts`;
 const callbackRoot = `${api}/callback/route.ts`;
+const dormantQuotaConsumers = [
+  `${lib}/web-stock-read-transport.ts`,
+  `${lib}/web-operational-shops-transport.ts`,
+  `${lib}/web-stock-target-proof.ts`,
+];
 const reserve = 'reserveJumiaRequestSlot';
 const reservationRpc = 'reserve_jumia_request_slot';
 const quotaAlias = '@/lib/jumia/jumia-quota-client';
@@ -68,9 +73,34 @@ it('accepts only the exact reviewed transports as new retained quota consumers',
 
 it('accepts the quota graph from the real source files', () => {
   const files = new Map(
-    [...sources().keys()].map((path) => [path, readSource(path)])
+    [...sources().keys(), ...dormantQuotaConsumers].map((path) => [
+      path,
+      readSource(path),
+    ])
   );
   expect(jumiaR3AuthorityFindings(files)).toEqual([]);
+});
+
+it.each(
+  dormantQuotaConsumers
+)('pins the dormant quota consumer at %s', (path) => {
+  const source = readSource(path);
+  const localImport = quotaImport.replace(quotaAlias, './jumia-quota-client');
+  const findings = (mutated: string) =>
+    jumiaR3AuthorityFindings(sources().set(path, mutated));
+  expect(findings(source.replace(localImport, ''))).toContain(
+    `${path}: Jumia R3 expected one exact static quota capability import`
+  );
+  expect(findings(source.replace(localImport, quotaImport))).toContain(
+    `${path}: Jumia R3 unauthorized import of ${quota}`
+  );
+  expect(findings(`${source}\nexport { ${reserve} };`)).toContain(
+    `${path}: Jumia R3 unreviewed scheduler credential source`
+  );
+  const sibling = path.replace(/\.ts$/, '-sibling.ts');
+  expect(jumiaR3AuthorityFindings(sources().set(sibling, source))).toContain(
+    `${sibling}: Jumia R3 unauthorized import of ${quota}`
+  );
 });
 
 it('requires an exact quota import when the retained destination call is present', () => {

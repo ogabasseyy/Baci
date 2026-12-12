@@ -134,7 +134,7 @@ const sourcePins = new Map<string, string>([
   ],
   [
     selfAuthorizationRequest,
-    'b5efa1006801ca61eb409e3ae3b205ce11857f63862d9e07d92e75012372e16a',
+    '8ae71a477f1664eab0fead278034d4f71787d7c26d479b32532d264eb4052573',
   ],
   [
     selfAuthorizationValidation,

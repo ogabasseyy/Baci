@@ -113,6 +113,39 @@ describe('Jumia credential read static scope', () => {
     ).toBe(true);
   });
 
+  it.each([
+    'web-order-expo-acceptance',
+    'web-operational-shops-transport',
+    'web-stock-post-transport',
+    'web-stock-read-transport',
+    'web-stock-target-proof',
+  ])('permits the reviewed raw sender wiring for %s and rejects drift', (name) => {
+    const path = `${root}${name}.ts`;
+    const module = './jumia-single-https-attempt';
+    const current = readFileSync(join(repoRoot, path), 'utf8');
+    const findings = (source: string) =>
+      jumiaR3AuthorityFindings(new Map([[path, source]]));
+    const unauthorizedEdge = `${path}: Jumia R3 unauthorized scheduler credential import ${module}`;
+    const unreviewedSource = `${path}: Jumia R3 unreviewed scheduler credential source`;
+
+    expect(findings(current)).not.toContain(unauthorizedEdge);
+    expect(findings(current)).not.toContain(unreviewedSource);
+
+    const changedWire = current.replace(
+      "redirect: 'error'",
+      "redirect: 'follow'"
+    );
+    expect(changedWire).not.toBe(current);
+    expect(findings(changedWire)).toContain(unreviewedSource);
+
+    const changedImport = current.replace(
+      '{ sendJumiaSingleHttpsAttempt }',
+      '{ sendJumiaSingleHttpsAttempt as sendRaw }'
+    );
+    expect(changedImport).not.toBe(current);
+    expect(findings(changedImport)).toContain(unauthorizedEdge);
+  });
+
   it('refuses credential RPC and role literals outside the exact issuer', () => {
     for (const value of [
       role,

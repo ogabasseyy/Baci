@@ -1,5 +1,15 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  getOxygenServerClockOffset,
+  subscribeOxygenServerClock,
+} from '@baci/shared/oxygen';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { selfieLinkExpiration } from './selfie-link-expired';
 
 type Renewal = (
@@ -13,7 +23,15 @@ export function useOxygenHostedSelfieRenewal(
   onRenew: Renewal | undefined,
   onConfirmed: () => void
 ) {
-  const [now, setNow] = useState(Date.now);
+  const clockOffset = useSyncExternalStore(
+    subscribeOxygenServerClock,
+    getOxygenServerClockOffset,
+    getOxygenServerClockOffset
+  );
+  const [checked, setChecked] = useState(() => ({
+    localNow: Date.now(),
+    offset: clockOffset,
+  }));
   const [foreground, setForeground] = useState(
     () =>
       typeof document === 'undefined' || document.visibilityState !== 'hidden'
@@ -21,8 +39,12 @@ export function useOxygenHostedSelfieRenewal(
   const [renewing, setRenewing] = useState(false);
   const [error, setError] = useState('');
   const expiration = selfieLinkExpiration(url);
-  const expired =
-    expiration !== null && expiration <= Math.max(now, Date.now());
+  const effectiveLocalNow =
+    checked.offset === clockOffset
+      ? Math.max(checked.localNow, Date.now())
+      : Date.now();
+  const currentNow = effectiveLocalNow + clockOffset;
+  const expired = expiration !== null && expiration <= currentNow;
   const latest = useRef({ onRenew, onConfirmed, enabled });
   useLayoutEffect(() => {
     latest.current = { onRenew, onConfirmed, enabled };
@@ -61,22 +83,29 @@ export function useOxygenHostedSelfieRenewal(
   }, [enabled]);
   useEffect(() => {
     function update() {
-      setNow(Date.now());
+      setChecked({
+        localNow: Date.now(),
+        offset: getOxygenServerClockOffset(),
+      });
       setForeground(document.visibilityState !== 'hidden');
     }
     document.addEventListener('visibilitychange', update);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (
-      enabled &&
-      expiration !== null &&
-      expiration > Math.max(now, Date.now())
-    )
-      timer = setTimeout(update, Math.min(expiration - Date.now(), 2147483647));
+    const referenceLocalNow =
+      checked.offset === clockOffset
+        ? Math.max(checked.localNow, Date.now())
+        : Date.now();
+    const referenceNow = referenceLocalNow + clockOffset;
+    if (enabled && expiration !== null && expiration > referenceNow)
+      timer = setTimeout(
+        update,
+        Math.min(expiration - referenceNow, 2147483647)
+      );
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [enabled, expiration, now]);
+  }, [enabled, expiration, checked, clockOffset]);
   async function renew(isAutomatic = false) {
     if (
       !latest.current.enabled ||

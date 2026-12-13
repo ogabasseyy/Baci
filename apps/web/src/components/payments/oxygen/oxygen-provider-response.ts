@@ -1,3 +1,4 @@
+import { syncOxygenServerClockFromResponse } from '@baci/shared/oxygen';
 import {
   oxygenActiveLoanCode,
   oxygenActiveLoanMessage,
@@ -32,6 +33,7 @@ export const oxygenRateLimitMessage =
 export async function decodeOxygenResponse(
   response: Response
 ): Promise<unknown> {
+  syncOxygenServerClockFromResponse(response);
   if (response.status === 401) throw new SignInRequired();
   if (response.status === 429)
     throw new OxygenRateLimitError(oxygenRateLimitMessage);

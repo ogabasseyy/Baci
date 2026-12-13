@@ -1,5 +1,7 @@
+import { cartClientCredentialHeaders } from '@/hooks/cart/client-credential';
 import { cartRoute } from '@/hooks/cart/shared-cart-client-support';
 import { initializeCsrfToken } from '@/lib/api-client';
+import { isShoppingSessionRequest } from '@/lib/cart-session-rate-limit-paths';
 import { buildCsrfHeaders } from '@/lib/csrf';
 
 function hasCsrfHeader(headers: Record<string, string>): boolean {
@@ -16,7 +18,11 @@ export async function postChatwootBridgeJson(
   try {
     const url = cartRoute(path, storeSlug);
     const serialized = JSON.stringify(body);
+    const quotaHeaders = isShoppingSessionRequest(path, 'POST')
+      ? cartClientCredentialHeaders(storeSlug)
+      : undefined;
     const initialHeaders = buildCsrfHeaders({
+      ...quotaHeaders,
       'Content-Type': 'application/json',
     });
     let response = await fetch(url, {
@@ -28,13 +34,14 @@ export async function postChatwootBridgeJson(
       signal,
     });
     if (response.status === 403 && !hasCsrfHeader(initialHeaders)) {
-      const csrfToken = await initializeCsrfToken(signal);
+      const csrfToken = await initializeCsrfToken(signal, quotaHeaders);
       if (csrfToken) {
         response = await fetch(url, {
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
           headers: {
+            ...quotaHeaders,
             'Content-Type': 'application/json',
             'x-csrf-token': csrfToken,
           },

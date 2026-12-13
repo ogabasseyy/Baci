@@ -3,6 +3,7 @@ import type {
   SharedCartCommandPort,
 } from '@baci/shared/experience';
 import type { AttemptAdmission } from '@/lib/api-attempt-policy';
+import { cartClientCredentialHeaders } from './client-credential';
 import { cartRoute, fetchSharedCartProducts } from './shared-cart-client';
 import { publicCartSnapshot } from './shared-cart-command-mapping';
 import type { ReceiptStorage } from './shared-cart-operation-receipts';
@@ -38,12 +39,14 @@ export function createExperiencePortForCart(
     )
       return null;
     try {
+      const slug = runtime.optionsRef.current.merchantSlug;
       const r = await fetch(
-        cartRoute(
-          '/api/storefront/cart/continuity',
-          runtime.optionsRef.current.merchantSlug
-        ),
-        { cache: 'no-store', credentials: 'same-origin' }
+        cartRoute('/api/storefront/cart/continuity', slug),
+        {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: cartClientCredentialHeaders(slug),
+        }
       );
       if (!r.ok || !current()) return null;
       const { experienceCartContinuitySchema } = await import(

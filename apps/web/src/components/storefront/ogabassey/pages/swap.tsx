@@ -43,8 +43,8 @@ const createDynamicTradeInModal = () =>
           zIndex: 50,
           padding: '0.75rem 1rem',
           borderRadius: '0.75rem',
-          background: 'var(--swap-ink, #2b211c)',
-          color: 'var(--swap-paper, #fffaf6)',
+          background: 'var(--swap-ink, var(--store-background-text))',
+          color: 'var(--swap-paper, var(--store-background))',
           fontSize: '0.875rem',
           fontWeight: 600,
         }}

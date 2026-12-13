@@ -109,7 +109,8 @@ export class SwapTradeInModalBoundary extends Component<
           alignItems: 'center',
           justifyContent: 'center',
           padding: '1rem',
-          background: 'rgba(20, 15, 13, 0.48)',
+          background:
+            'var(--swap-overlay, color-mix(in srgb, var(--store-overlay, var(--store-background-text)) 48%, transparent))',
         }}
       >
         <CheckoutModalRecoveryTrap
@@ -122,10 +123,11 @@ export class SwapTradeInModalBoundary extends Component<
             width: '100%',
             padding: '1rem',
             borderRadius: '0.75rem',
-            border: '1px solid var(--swap-line, rgba(43, 33, 28, 0.16))',
-            background: 'var(--swap-paper, #fffaf6)',
-            color: 'var(--swap-ink, #2b211c)',
-            boxShadow: '0 16px 36px rgba(43, 33, 28, 0.18)',
+            border: '1px solid var(--swap-line, var(--store-border))',
+            background: 'var(--swap-paper, var(--store-background))',
+            color: 'var(--swap-ink, var(--store-background-text))',
+            boxShadow:
+              '0 16px 36px var(--swap-shadow, color-mix(in srgb, var(--store-background-text) 18%, transparent))',
           }}
         >
           <p

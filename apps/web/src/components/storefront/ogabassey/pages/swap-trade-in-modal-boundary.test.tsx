@@ -116,4 +116,33 @@ describe('SwapTradeInModalBoundary', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('uses CSS theme variables instead of hardcoded color literals', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    function ThrowingChild(): never {
+      throw new Error('boom');
+    }
+
+    render(
+      <SwapTradeInModalBoundary
+        onClose={vi.fn()}
+        onReload={vi.fn()}
+        onRetry={vi.fn()}
+      >
+        <ThrowingChild />
+      </SwapTradeInModalBoundary>
+    );
+
+    const dialog = screen.getByRole('dialog');
+    const card = dialog.firstElementChild as HTMLElement;
+    expect(dialog.style.background).toContain('var(--swap-overlay');
+    expect(card.style.background).toContain('var(--swap-paper');
+    expect(card.style.color).toContain('var(--swap-ink');
+    expect(card.style.border).toContain('var(--swap-line');
+    expect(card.style.boxShadow).toContain('var(--swap-shadow');
+    expect(
+      `${dialog.style.background} ${card.style.background} ${card.style.color} ${card.style.border} ${card.style.boxShadow}`
+    ).not.toMatch(/#[0-9a-f]{3,8}|rgba?\(/i);
+  });
 });

@@ -136,6 +136,18 @@ describe('GET /openapi.json', () => {
         '429': { $ref: '#/components/responses/TooManyRequests' },
       },
     });
+    expect(body.components.securitySchemes.agenticOAuth2).toMatchObject({
+      type: 'oauth2',
+      flows: {
+        clientCredentials: {
+          tokenUrl: 'https://ogabassey.com/.well-known/agent-auth/claim',
+          scopes: {
+            'agent:catalog:read': expect.any(String),
+            'agent:checkout:write': expect.any(String),
+          },
+        },
+      },
+    });
     expect(body.components.schemas.ErrorResponse).toMatchObject({
       type: 'object',
       required: ['error'],

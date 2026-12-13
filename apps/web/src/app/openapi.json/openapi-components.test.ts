@@ -47,6 +47,22 @@ describe('openapi-components', () => {
       components.schemas.CheckoutSessionRequest.properties.items.items.required
     ).toEqual(['id', 'quantity']);
     expect(components.schemas.ErrorResponse.required).toEqual(['error']);
+    expect(components.securitySchemes.agenticOAuth2).toMatchObject({
+      type: 'oauth2',
+      flows: {
+        clientCredentials: {
+          tokenUrl: 'https://ogabassey.com/.well-known/agent-auth/claim',
+          scopes: {
+            'agent:catalog:read': expect.any(String),
+            'agent:checkout:write': expect.any(String),
+          },
+        },
+      },
+    });
+    expect(
+      buildOpenApiComponents(false, 'https://store.example.com/')
+        .securitySchemes.agenticOAuth2.flows.clientCredentials.tokenUrl
+    ).toBe('https://store.example.com/.well-known/agent-auth/claim');
   });
 
   it('scopes OpenAPI handler eligibility, info block, and 404 headers', () => {

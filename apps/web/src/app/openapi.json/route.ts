@@ -217,7 +217,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
         },
       },
     },
-    components: buildOpenApiComponents(paystackDvaPaused),
+    components: buildOpenApiComponents(paystackDvaPaused, baseUrl),
   };
 }
 

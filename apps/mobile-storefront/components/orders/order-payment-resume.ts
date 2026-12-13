@@ -1,4 +1,3 @@
-import { computeOrderNetPayable } from '@baci/shared/lib';
 import { router } from 'expo-router';
 import type { MutableRefObject } from 'react';
 import { toMoneyRouteParam } from '@/components/bnpl-checkout/bnpl-params.schema';
@@ -10,175 +9,22 @@ import {
 } from '@/components/checkout/checkout-screen.constants';
 import { startWalletFundedBankTransferCheckout } from '@/components/checkout/checkout-wallet-funded-bank-transfer';
 import { initializeKlumpAndRoute } from '@/components/checkout/initialize-klump-and-route';
-import type { PaymentSettings } from '@/hooks/useMerchantPaymentSettings';
-import {
-  type CustomerOrderStatusKey,
-  getCustomerOrderStatusKey,
-} from '@/lib/customer-order-status';
+import type { WalletTransferFallback } from '@/components/checkout/wallet-transfer-fallback';
+import { preserveCartForResumedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { trackCheckoutPaymentStarted } from '@/services/analytics';
 import { OrderError, type OrderResponse } from '@/services/orders';
 import type { OrderDetails } from './OrderDetailsScreen.types';
+import { getOrderPaymentResumeInfo } from './order-payment-resume-info';
+import type { EvaluateWalletTransferHold } from './use-order-resume-wallet-policy';
 
-export type ResumableOrderPaymentMethod =
-  | 'bank_transfer'
-  | 'credpal'
-  | 'credit_direct'
-  | 'juicyway'
-  | 'klump'
-  | 'korapay'
-  | 'paystack';
-
-const RESUMABLE_METHODS = new Set<string>([
-  'bank_transfer',
-  'credpal',
-  'credit_direct',
-  'juicyway',
-  'klump',
-  'korapay',
-  'paystack',
-]);
-
-export interface OrderPaymentResumeInfo {
-  method: ResumableOrderPaymentMethod;
-  statusKey: Extract<
-    CustomerOrderStatusKey,
-    'awaiting_payment' | 'payment_failed'
-  >;
-  payableAmount: number;
-  title: string;
-  description: string;
-  buttonLabel: string;
-}
-
-function isResumablePaymentMethod(
-  method: string | null | undefined
-): method is ResumableOrderPaymentMethod {
-  return Boolean(method && RESUMABLE_METHODS.has(method));
-}
-
-function normalizeMethod(method: string | null | undefined): string {
-  return method?.trim().toLowerCase() ?? '';
-}
+export {
+  getOrderPaymentResumeInfo,
+  type OrderPaymentResumeInfo,
+  type ResumableOrderPaymentMethod,
+} from './order-payment-resume-info';
 
 function isNonNegativeFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-function getMethodResumeCopy(
-  method: ResumableOrderPaymentMethod,
-  isFailed: boolean
-): Pick<OrderPaymentResumeInfo, 'title' | 'description' | 'buttonLabel'> {
-  const title = isFailed ? 'Retry your payment' : 'Complete your payment';
-
-  switch (method) {
-    case 'credit_direct':
-      return {
-        title,
-        description: isFailed
-          ? 'Your Credit Direct checkout did not complete. Continue below to try again and confirm this order.'
-          : 'Continue your Credit Direct installment checkout to confirm this order. Processing starts once approved.',
-        buttonLabel: isFailed
-          ? 'Retry Credit Direct Payment'
-          : 'Continue Credit Direct Payment',
-      };
-    case 'credpal':
-      return {
-        title,
-        description: isFailed
-          ? 'Your CredPal checkout did not complete. Continue below to try again and confirm this order.'
-          : 'Continue your CredPal Buy Now, Pay Later checkout to confirm this order.',
-        buttonLabel: isFailed
-          ? 'Retry CredPal Payment'
-          : 'Continue CredPal Payment',
-      };
-    case 'klump':
-      return {
-        title,
-        description: isFailed
-          ? 'Your Klump checkout did not complete. Continue below to try again and confirm this order.'
-          : 'Continue your Klump installment checkout to confirm this order.',
-        buttonLabel: isFailed
-          ? 'Retry Klump Payment'
-          : 'Continue Klump Payment',
-      };
-    case 'bank_transfer':
-      return {
-        title,
-        description: isFailed
-          ? 'Your bank transfer was not completed. Open your transfer account details to pay and confirm this order.'
-          : 'View your bank transfer account details and complete payment to confirm this order.',
-        buttonLabel: isFailed
-          ? 'Retry Bank Transfer'
-          : 'View Transfer Details & Pay',
-      };
-    case 'juicyway':
-      return {
-        title,
-        description: isFailed
-          ? 'Your crypto payment did not complete. Choose your stablecoin network to try again.'
-          : 'Choose your stablecoin network and complete crypto payment to confirm this order.',
-        buttonLabel: isFailed ? 'Retry Crypto Payment' : 'Pay with Crypto',
-      };
-    case 'paystack':
-    case 'korapay':
-      return {
-        title,
-        description: isFailed
-          ? 'Your payment did not go through. Retry online payment to confirm this order.'
-          : 'Complete your online payment to confirm this order and begin processing.',
-        buttonLabel: isFailed ? 'Retry Payment' : 'Pay Now',
-      };
-  }
-}
-
-export function getOrderPaymentResumeInfo(
-  order: Pick<
-    OrderDetails,
-    | 'id'
-    | 'total'
-    | 'amount_paid'
-    | 'wallet_amount_used'
-    | 'payment_method'
-    | 'payment_status'
-    | 'shipping_status'
-    | 'cancelled_at'
-  >
-): OrderPaymentResumeInfo | null {
-  if (!order.id?.trim() || order.cancelled_at) {
-    return null;
-  }
-
-  const normalizedMethod = normalizeMethod(order.payment_method);
-  if (!isResumablePaymentMethod(normalizedMethod)) {
-    return null;
-  }
-
-  const statusKey = getCustomerOrderStatusKey(order.shipping_status, {
-    paymentStatus: order.payment_status,
-    paymentMethod: normalizedMethod,
-  });
-
-  if (statusKey !== 'awaiting_payment' && statusKey !== 'payment_failed') {
-    return null;
-  }
-
-  const payableAmount = computeOrderNetPayable({
-    total: order.total,
-    amountPaid: order.amount_paid ?? 0,
-    walletAmountUsed: order.wallet_amount_used ?? 0,
-    paymentStatus: order.payment_status,
-  });
-
-  if (!Number.isFinite(payableAmount) || payableAmount <= 0) {
-    return null;
-  }
-
-  return {
-    method: normalizedMethod,
-    statusKey,
-    payableAmount,
-    ...getMethodResumeCopy(normalizedMethod, statusKey === 'payment_failed'),
-  };
 }
 
 export interface ResumeOrderPaymentParams {
@@ -186,7 +32,7 @@ export interface ResumeOrderPaymentParams {
   fallbackEmail?: string | null;
   fallbackName?: string | null;
   fallbackPhone?: string | null;
-  paymentSettings?: PaymentSettings | null;
+  evaluateWalletTransferHold?: EvaluateWalletTransferHold;
   isOrderInFlight: MutableRefObject<boolean>;
   setIsProcessing: (value: boolean) => void;
   setPendingCryptoOrder: (value: PendingCryptoOrder | null) => void;
@@ -198,7 +44,7 @@ export async function resumeOrderPayment({
   fallbackEmail,
   fallbackName,
   fallbackPhone,
-  paymentSettings,
+  evaluateWalletTransferHold,
   isOrderInFlight,
   setIsProcessing,
   setPendingCryptoOrder,
@@ -238,6 +84,11 @@ export async function resumeOrderPayment({
   const orderNumber =
     order.order_number?.trim() || order.id.slice(0, 8).toUpperCase();
 
+  // Preserve unrelated items in the mobile cart when resuming an order whose
+  // checkout cleanup scope is not tracked on this device (e.g. web/other-device
+  // orders). Orders with a pending local checkout record keep their scope.
+  preserveCartForResumedOrder(order.id);
+
   const orderResponse: OrderResponse = {
     order: {
       id: order.id,
@@ -254,7 +105,7 @@ export async function resumeOrderPayment({
     amountDueToGateway: payableAmount,
   };
 
-  if (method === 'credit_direct' || method === 'credpal') {
+  if (method === 'credit_direct') {
     setIsProcessing(false);
     isOrderInFlight.current = false;
     router.push({
@@ -323,13 +174,15 @@ export async function resumeOrderPayment({
     return;
   }
 
+  let walletTransferFallback: WalletTransferFallback | undefined;
   if (method === 'bank_transfer') {
-    const walletOrderAutoDebitEnabled = Boolean(
-      paymentSettings?.paystack_enabled &&
-        paymentSettings.wallet_paystack_dva_enabled &&
-        paymentSettings.wallet_order_auto_debit_enabled
-    );
-    if (walletOrderAutoDebitEnabled) {
+    // Fail closed if no live PiggyVest/wallet hold evaluator was provided so
+    // resuming an order can never bypass checkout's wallet transfer hold.
+    const holdDecision = evaluateWalletTransferHold
+      ? evaluateWalletTransferHold({ customerPhone, payableAmount })
+      : { held: true };
+
+    if (!holdDecision.held) {
       const walletFundedIntentId = await startWalletFundedBankTransferCheckout({
         attribution: {
           customerEmail,
@@ -363,6 +216,8 @@ export async function resumeOrderPayment({
         });
         return;
       }
+    } else {
+      walletTransferFallback = holdDecision.walletTransferFallback;
     }
   }
 
@@ -383,6 +238,7 @@ export async function resumeOrderPayment({
     selectedPayment: method,
     setIsProcessing,
     trackingToken,
+    ...(walletTransferFallback ? { walletTransferFallback } : {}),
   });
   isOrderInFlight.current = false;
 }

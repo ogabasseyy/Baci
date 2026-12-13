@@ -124,6 +124,28 @@ export function markScopedOrderCartCleaned(
   }
 }
 
+/**
+ * Protect unrelated items in the shopper's current mobile cart when resuming a
+ * historical order (for example, an unpaid order created on the web or another
+ * device). Orders that already have a pending cart-cleanup entry on this device
+ * keep their recorded scope; unrecorded orders are marked cleaned so payment
+ * completion rails resolve to a no-op instead of `clear_all`.
+ */
+export function preserveCartForResumedOrder(
+  orderId: string | null | undefined
+): void {
+  const key = orderId?.trim();
+  if (!key) return;
+  const current = readState();
+  if (Object.hasOwn(current.pending, key)) {
+    return;
+  }
+  const next = markOrderCartCleanedInState(current, [key]);
+  if (next !== current) {
+    writeState(next);
+  }
+}
+
 export function resetScopedOrderCartCleanupForTests(): void {
   try {
     syncStorage.removeItem(STORAGE_KEY);

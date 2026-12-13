@@ -18,6 +18,9 @@ jest.mock('@/lib/oxygen-order-plan', () => ({
 jest.mock('@/hooks/useMerchantPaymentSettings', () => ({
   useMerchantPaymentSettings: () => ({ data: undefined }),
 }));
+jest.mock('./use-order-resume-wallet-policy', () => ({
+  useOrderResumeWalletPolicy: () => () => ({ held: true }),
+}));
 jest.mock('@/components/checkout/CheckoutPaymentOverlays', () => ({
   CheckoutPaymentOverlays: () => null,
 }));

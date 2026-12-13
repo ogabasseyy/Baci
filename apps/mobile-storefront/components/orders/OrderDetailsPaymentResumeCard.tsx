@@ -1,12 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { CheckoutPaymentOverlays } from '@/components/checkout/CheckoutPaymentOverlays';
 import { useCheckoutCryptoPayment } from '@/components/checkout/use-checkout-crypto-payment';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -16,11 +10,18 @@ import type { CustomerOrderStatusPalette } from '@/lib/customer-order-status';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { OrderError } from '@/services/orders';
 import { useAuthStore } from '@/stores/auth-store';
+import { orderDetailsPaymentResumeCardStyles as styles } from './OrderDetailsPaymentResumeCard.styles';
 import type { OrderDetails } from './OrderDetailsScreen.types';
+import { fetchOrderRecord } from './order-details-data';
 import {
   getOrderPaymentResumeInfo,
+  type OrderPaymentResumeInfo,
   resumeOrderPayment,
 } from './order-payment-resume';
+import {
+  type EvaluateWalletTransferHold,
+  useOrderResumeWalletPolicy,
+} from './use-order-resume-wallet-policy';
 
 interface OrderDetailsPaymentResumeCardProps {
   order: OrderDetails;
@@ -30,19 +31,23 @@ interface OrderDetailsPaymentResumeCardProps {
 
 const NOOP_CLEAR_CART = async () => undefined;
 
-export function OrderDetailsPaymentResumeCard({
-  order,
-  statusPalette,
+function OrderDetailsPaymentResumeContent({
+  evaluateWalletTransferHold,
   onOrderRefresh,
-}: OrderDetailsPaymentResumeCardProps) {
+  order,
+  resumeInfo,
+  statusPalette,
+}: OrderDetailsPaymentResumeCardProps & {
+  evaluateWalletTransferHold?: EvaluateWalletTransferHold;
+  resumeInfo: OrderPaymentResumeInfo;
+}) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const user = useAuthStore((state) => state.user);
   const customer = useAuthStore((state) => state.customer);
-  const { data: paymentSettings } = useMerchantPaymentSettings();
   const [isProcessing, setIsProcessing] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
-  const errorResetKey = `${order.id}|${order.payment_status}`;
+  const errorResetKey = `${order.id}|${order.payment_status}|${order.amount_paid ?? ''}|${order.wallet_amount_used ?? ''}`;
   const [prevErrorResetKey, setPrevErrorResetKey] = useState(errorResetKey);
   if (prevErrorResetKey !== errorResetKey) {
     setPrevErrorResetKey(errorResetKey);
@@ -50,16 +55,11 @@ export function OrderDetailsPaymentResumeCard({
   }
   const isOrderInFlightRef = useRef(false);
 
-  const resumeInfo = getOrderPaymentResumeInfo(order);
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight: isOrderInFlightRef,
     setIsProcessing,
-    total: resumeInfo?.payableAmount ?? order.total,
+    total: resumeInfo.payableAmount,
   });
-
-  if (!resumeInfo) {
-    return null;
-  }
 
   const fallbackName = [customer?.first_name, customer?.last_name]
     .filter(Boolean)
@@ -72,12 +72,34 @@ export function OrderDetailsPaymentResumeCard({
     setIsProcessing(true);
     setResumeError(null);
     try {
+      // Refresh authoritative balances before computing the resumed charge so
+      // partial payments or settlements recorded while this screen stayed open
+      // cannot cause overpayment or stale-amount instructions.
+      let authoritativeOrder = order;
+      if (customer?.id) {
+        try {
+          authoritativeOrder = await fetchOrderRecord(order.id, customer.id);
+        } catch {
+          throw new OrderError(
+            'Could not verify the latest order balance. Please check your connection and try again.',
+            'ORDER_REFRESH_FAILED'
+          );
+        }
+      }
+
+      if (!getOrderPaymentResumeInfo(authoritativeOrder)) {
+        throw new OrderError(
+          'This order is no longer awaiting payment. We have refreshed the latest status.',
+          'ORDER_NOT_PAYABLE'
+        );
+      }
+
       await resumeOrderPayment({
-        order,
+        order: authoritativeOrder,
         fallbackEmail: customer?.email ?? user?.email,
         fallbackName: fallbackName || null,
         fallbackPhone: customer?.phone ?? null,
-        paymentSettings,
+        evaluateWalletTransferHold,
         isOrderInFlight: isOrderInFlightRef,
         setIsProcessing,
         setPendingCryptoOrder: crypto.setPendingOrder,
@@ -189,70 +211,39 @@ export function OrderDetailsPaymentResumeCard({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerCopy: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  amountDue: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  description: {
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#DC2626',
-  },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
+function OrderDetailsBankTransferResumeCard(
+  props: OrderDetailsPaymentResumeCardProps & {
+    resumeInfo: OrderPaymentResumeInfo;
+  }
+) {
+  const { data: paymentSettings } = useMerchantPaymentSettings();
+  const evaluateWalletTransferHold = useOrderResumeWalletPolicy(
+    paymentSettings,
+    props.order.merchant_id
+  );
+  return (
+    <OrderDetailsPaymentResumeContent
+      {...props}
+      evaluateWalletTransferHold={evaluateWalletTransferHold}
+    />
+  );
+}
+
+export function OrderDetailsPaymentResumeCard(
+  props: OrderDetailsPaymentResumeCardProps
+) {
+  const resumeInfo = getOrderPaymentResumeInfo(props.order);
+  if (!resumeInfo) {
+    return null;
+  }
+
+  if (resumeInfo.method === 'bank_transfer') {
+    return (
+      <OrderDetailsBankTransferResumeCard {...props} resumeInfo={resumeInfo} />
+    );
+  }
+
+  return (
+    <OrderDetailsPaymentResumeContent {...props} resumeInfo={resumeInfo} />
+  );
+}

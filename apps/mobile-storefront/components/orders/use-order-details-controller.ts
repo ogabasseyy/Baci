@@ -17,7 +17,10 @@ import { isOrderRealtimePayload } from '@/lib/validation';
 import { useAuthStore } from '@/stores/auth-store';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import { presentOrderCancellationPrompt } from './order-cancellation-prompt';
-import { getOrderTrackingUrl } from './order-details.helpers';
+import {
+  getOrderTrackingUrl,
+  mergeOrderRealtimeUpdate,
+} from './order-details.helpers';
 import {
   fetchLatestInsurancePolicy,
   fetchOrderCanCancel,
@@ -120,21 +123,7 @@ export function useOrderDetailsController() {
 
           setOrder((prevOrder) =>
             prevOrder?.id === payload.new.id
-              ? {
-                  ...prevOrder,
-                  shipping_status:
-                    payload.new.shipping_status ?? prevOrder.shipping_status,
-                  tracking_number:
-                    payload.new.tracking_number ?? prevOrder.tracking_number,
-                  shipping_provider:
-                    payload.new.shipping_provider ??
-                    prevOrder.shipping_provider,
-                  updated_at: payload.new.updated_at ?? prevOrder.updated_at,
-                  payment_status:
-                    payload.new.payment_status ?? prevOrder.payment_status,
-                  payment_method:
-                    payload.new.payment_method ?? prevOrder.payment_method,
-                }
+              ? mergeOrderRealtimeUpdate(prevOrder, payload.new)
               : prevOrder
           );
         }

@@ -9,6 +9,7 @@ import { getCustomerOrderStatusPalette } from '@/lib/customer-order-status';
 import { OrderError } from '@/services/orders';
 import { OrderDetailsPaymentResumeCard } from './OrderDetailsPaymentResumeCard';
 import type { OrderDetails } from './OrderDetailsScreen.types';
+import { fetchOrderRecord } from './order-details-data';
 import { resumeOrderPayment } from './order-payment-resume';
 
 jest.mock('@/components/checkout/CheckoutPaymentOverlays', () => ({
@@ -28,6 +29,14 @@ jest.mock('@/components/checkout/use-checkout-crypto-payment', () => ({
 
 jest.mock('@/hooks/useMerchantPaymentSettings', () => ({
   useMerchantPaymentSettings: () => ({ data: undefined }),
+}));
+
+jest.mock('./use-order-resume-wallet-policy', () => ({
+  useOrderResumeWalletPolicy: () => () => ({ held: true }),
+}));
+
+jest.mock('./order-details-data', () => ({
+  fetchOrderRecord: jest.fn(),
 }));
 
 jest.mock('@/stores/auth-store', () => ({
@@ -54,6 +63,7 @@ jest.mock('./order-payment-resume', () => {
   };
 });
 
+const mockFetchOrderRecord = jest.mocked(fetchOrderRecord);
 const mockResumeOrderPayment = jest.mocked(resumeOrderPayment);
 
 const unpaidCreditDirectOrder: OrderDetails = {
@@ -65,6 +75,8 @@ const unpaidCreditDirectOrder: OrderDetails = {
   tax_amount: 34090.91,
   discount_amount: 4886.37,
   total: 523250,
+  amount_paid: 0,
+  wallet_amount_used: 0,
   payment_method: 'credit_direct',
   payment_status: 'bnpl_pending',
   created_at: '2026-12-10T19:23:46.333Z',
@@ -87,10 +99,18 @@ const awaitingPalette = getCustomerOrderStatusPalette('pending', {
 describe('OrderDetailsPaymentResumeCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFetchOrderRecord.mockResolvedValue(unpaidCreditDirectOrder);
     mockResumeOrderPayment.mockResolvedValue(undefined);
   });
 
-  it('renders a Continue Credit Direct Payment CTA for bnpl_pending orders', async () => {
+  it('refreshes authoritative order balances before resuming payment', async () => {
+    const partiallyPaidOrder: OrderDetails = {
+      ...unpaidCreditDirectOrder,
+      payment_status: 'partially_paid',
+      amount_paid: 100000,
+    };
+    mockFetchOrderRecord.mockResolvedValue(partiallyPaidOrder);
+
     render(
       <OrderDetailsPaymentResumeCard
         order={unpaidCreditDirectOrder}
@@ -106,16 +126,65 @@ describe('OrderDetailsPaymentResumeCard', () => {
     );
 
     await waitFor(() => {
+      expect(mockFetchOrderRecord).toHaveBeenCalledWith(
+        unpaidCreditDirectOrder.id,
+        'cust-1'
+      );
       expect(mockResumeOrderPayment).toHaveBeenCalledWith(
         expect.objectContaining({
-          order: unpaidCreditDirectOrder,
+          order: partiallyPaidOrder,
           fallbackEmail: 'princejackson929@gmail.com',
         })
       );
     });
   });
 
-  it('displays an inline error and refreshes when order is already settled', async () => {
+  it('aborts resume and refreshes once when the server shows the order is already paid', async () => {
+    const onOrderRefresh = jest.fn();
+    mockFetchOrderRecord.mockResolvedValue({
+      ...unpaidCreditDirectOrder,
+      payment_status: 'paid',
+      amount_paid: 523250,
+    });
+
+    render(
+      <OrderDetailsPaymentResumeCard
+        order={unpaidCreditDirectOrder}
+        statusPalette={awaitingPalette}
+        onOrderRefresh={onOrderRefresh}
+      />
+    );
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Continue Credit Direct Payment' })
+    );
+
+    expect(await screen.findByText(/no longer awaiting payment/i)).toBeTruthy();
+    expect(mockResumeOrderPayment).not.toHaveBeenCalled();
+    expect(onOrderRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when authoritative balance refresh fails', async () => {
+    mockFetchOrderRecord.mockRejectedValue(new Error('network error'));
+
+    render(
+      <OrderDetailsPaymentResumeCard
+        order={unpaidCreditDirectOrder}
+        statusPalette={awaitingPalette}
+      />
+    );
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Continue Credit Direct Payment' })
+    );
+
+    expect(
+      await screen.findByText(/Could not verify the latest order balance/i)
+    ).toBeTruthy();
+    expect(mockResumeOrderPayment).not.toHaveBeenCalled();
+  });
+
+  it('displays an inline error and refreshes when resume reports ORDER_NOT_PAYABLE', async () => {
     const onOrderRefresh = jest.fn();
     mockResumeOrderPayment.mockRejectedValue(
       new OrderError('This order is already paid.', 'ORDER_NOT_PAYABLE')
@@ -137,7 +206,7 @@ describe('OrderDetailsPaymentResumeCard', () => {
     expect(onOrderRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('does not render for paid, oxygen, or pay-on-delivery orders', () => {
+  it('does not render for paid, oxygen, credpal, or pay-on-delivery orders', () => {
     const { rerender } = render(
       <OrderDetailsPaymentResumeCard
         order={{ ...unpaidCreditDirectOrder, payment_status: 'paid' }}
@@ -152,6 +221,18 @@ describe('OrderDetailsPaymentResumeCard', () => {
           ...unpaidCreditDirectOrder,
           payment_method: 'oxygen',
           payment_status: 'unpaid',
+        }}
+        statusPalette={awaitingPalette}
+      />
+    );
+    expect(screen.queryByText('Complete your payment')).toBeNull();
+
+    rerender(
+      <OrderDetailsPaymentResumeCard
+        order={{
+          ...unpaidCreditDirectOrder,
+          payment_method: 'credpal',
+          payment_status: 'bnpl_pending',
         }}
         statusPalette={awaitingPalette}
       />

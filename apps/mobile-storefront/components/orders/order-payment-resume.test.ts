@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { initializeGatewayAndRoute } from '@/components/checkout/checkout-payment-initialize';
 import { startWalletFundedBankTransferCheckout } from '@/components/checkout/checkout-wallet-funded-bank-transfer';
 import { initializeKlumpAndRoute } from '@/components/checkout/initialize-klump-and-route';
+import { preserveCartForResumedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { trackCheckoutPaymentStarted } from '@/services/analytics';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import {
@@ -29,6 +30,10 @@ jest.mock('@/components/checkout/initialize-klump-and-route', () => ({
   initializeKlumpAndRoute: jest.fn(),
 }));
 
+jest.mock('@/lib/scoped-order-cart-cleanup', () => ({
+  preserveCartForResumedOrder: jest.fn(),
+}));
+
 jest.mock('@/services/analytics', () => ({
   trackCheckoutPaymentStarted: jest.fn(),
 }));
@@ -39,6 +44,7 @@ const mockStartWalletFunded = jest.mocked(
   startWalletFundedBankTransferCheckout
 );
 const mockInitializeKlump = jest.mocked(initializeKlumpAndRoute);
+const mockPreserveCart = jest.mocked(preserveCartForResumedOrder);
 const mockTrackPaymentStarted = jest.mocked(trackCheckoutPaymentStarted);
 
 const baseOrder: OrderDetails = {
@@ -124,17 +130,18 @@ describe('order-payment-resume', () => {
       });
     });
 
-    it('subtracts prior wallet credit when computing remaining payable balance', () => {
+    it('subtracts prior wallet credit and partial payment when computing payable balance', () => {
       expect(
         getOrderPaymentResumeInfo({
           ...baseOrder,
           payment_method: 'paystack',
           payment_status: 'partially_paid',
           total: 100000,
-          wallet_amount_used: 25000,
+          amount_paid: 40000,
+          wallet_amount_used: 0,
         })
       ).toMatchObject({
-        payableAmount: 75000,
+        payableAmount: 60000,
       });
     });
 
@@ -142,6 +149,10 @@ describe('order-payment-resume', () => {
       [
         'oxygen order (handled by OxygenOrderResume)',
         { payment_method: 'oxygen', payment_status: 'unpaid' },
+      ],
+      [
+        'retired CredPal order',
+        { payment_method: 'credpal', payment_status: 'bnpl_pending' },
       ],
       [
         'pay on delivery order',
@@ -169,7 +180,7 @@ describe('order-payment-resume', () => {
   });
 
   describe('resumeOrderPayment', () => {
-    it('routes Credit Direct orders to /bnpl-checkout with order params', async () => {
+    it('preserves unrelated cart items and routes Credit Direct orders to /bnpl-checkout', async () => {
       const isOrderInFlight = { current: true };
       const setIsProcessing = jest.fn();
 
@@ -181,6 +192,7 @@ describe('order-payment-resume', () => {
         setShowCryptoSelection: jest.fn(),
       });
 
+      expect(mockPreserveCart).toHaveBeenCalledWith(baseOrder.id);
       expect(mockRouterPush).toHaveBeenCalledWith({
         pathname: '/bnpl-checkout',
         params: expect.objectContaining({
@@ -201,7 +213,7 @@ describe('order-payment-resume', () => {
       expect(isOrderInFlight.current).toBe(false);
     });
 
-    it('uses wallet-funded bank transfer when enabled and tracks payment start', async () => {
+    it('uses wallet-funded bank transfer only when live PiggyVest hold is clear', async () => {
       mockStartWalletFunded.mockResolvedValue('intent-123');
       const isOrderInFlight = { current: true };
       const setIsProcessing = jest.fn();
@@ -212,17 +224,14 @@ describe('order-payment-resume', () => {
           payment_method: 'bank_transfer',
           payment_status: 'unpaid',
         },
-        paymentSettings: {
-          paystack_enabled: true,
-          wallet_paystack_dva_enabled: true,
-          wallet_order_auto_debit_enabled: true,
-        } as never,
+        evaluateWalletTransferHold: () => ({ held: false }),
         isOrderInFlight,
         setIsProcessing,
         setPendingCryptoOrder: jest.fn(),
         setShowCryptoSelection: jest.fn(),
       });
 
+      expect(mockPreserveCart).toHaveBeenCalledWith(baseOrder.id);
       expect(mockStartWalletFunded).toHaveBeenCalledWith(
         expect.objectContaining({
           orderId: baseOrder.id,
@@ -240,10 +249,8 @@ describe('order-payment-resume', () => {
       expect(mockInitializeGatewayAndRoute).not.toHaveBeenCalled();
     });
 
-    it('falls back to legacy DVA initialization when wallet-funded intent returns null', async () => {
-      mockStartWalletFunded.mockResolvedValue(null);
+    it('skips wallet-funded bank transfer and passes fallback notice when PiggyVest hold is active', async () => {
       const isOrderInFlight = { current: true };
-      const setIsProcessing = jest.fn();
 
       await resumeOrderPayment({
         order: {
@@ -251,13 +258,61 @@ describe('order-payment-resume', () => {
           payment_method: 'bank_transfer',
           payment_status: 'unpaid',
         },
-        paymentSettings: {
-          paystack_enabled: true,
-          wallet_paystack_dva_enabled: true,
-          wallet_order_auto_debit_enabled: true,
-        } as never,
+        evaluateWalletTransferHold: () => ({
+          held: true,
+          walletTransferFallback: 'piggyvest',
+        }),
         isOrderInFlight,
-        setIsProcessing,
+        setIsProcessing: jest.fn(),
+        setPendingCryptoOrder: jest.fn(),
+        setShowCryptoSelection: jest.fn(),
+      });
+
+      expect(mockStartWalletFunded).not.toHaveBeenCalled();
+      expect(mockInitializeGatewayAndRoute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: baseOrder.id,
+          selectedPayment: 'bank_transfer',
+          walletTransferFallback: 'piggyvest',
+        })
+      );
+    });
+
+    it('fails closed to per-order DVA when no live hold evaluator is provided', async () => {
+      await resumeOrderPayment({
+        order: {
+          ...baseOrder,
+          payment_method: 'bank_transfer',
+          payment_status: 'unpaid',
+        },
+        isOrderInFlight: { current: true },
+        setIsProcessing: jest.fn(),
+        setPendingCryptoOrder: jest.fn(),
+        setShowCryptoSelection: jest.fn(),
+      });
+
+      expect(mockStartWalletFunded).not.toHaveBeenCalled();
+      expect(mockInitializeGatewayAndRoute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: baseOrder.id,
+          selectedPayment: 'bank_transfer',
+        })
+      );
+    });
+
+    it('falls back to legacy DVA initialization when wallet-funded intent returns null', async () => {
+      mockStartWalletFunded.mockResolvedValue(null);
+      const isOrderInFlight = { current: true };
+
+      await resumeOrderPayment({
+        order: {
+          ...baseOrder,
+          payment_method: 'bank_transfer',
+          payment_status: 'unpaid',
+        },
+        evaluateWalletTransferHold: () => ({ held: false }),
+        isOrderInFlight,
+        setIsProcessing: jest.fn(),
         setPendingCryptoOrder: jest.fn(),
         setShowCryptoSelection: jest.fn(),
       });
@@ -272,15 +327,13 @@ describe('order-payment-resume', () => {
     });
 
     it('initializes Paystack gateway for unpaid Paystack orders', async () => {
-      const isOrderInFlight = { current: true };
-
       await resumeOrderPayment({
         order: {
           ...baseOrder,
           payment_method: 'paystack',
           payment_status: 'failed',
         },
-        isOrderInFlight,
+        isOrderInFlight: { current: true },
         setIsProcessing: jest.fn(),
         setPendingCryptoOrder: jest.fn(),
         setShowCryptoSelection: jest.fn(),
@@ -296,15 +349,13 @@ describe('order-payment-resume', () => {
     });
 
     it('initializes Klump and routes for unpaid Klump orders', async () => {
-      const isOrderInFlight = { current: true };
-
       await resumeOrderPayment({
         order: {
           ...baseOrder,
           payment_method: 'klump',
           payment_status: 'bnpl_pending',
         },
-        isOrderInFlight,
+        isOrderInFlight: { current: true },
         setIsProcessing: jest.fn(),
         setPendingCryptoOrder: jest.fn(),
         setShowCryptoSelection: jest.fn(),

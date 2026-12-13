@@ -14,7 +14,7 @@ jest.mock('./analytics-core', () => ({
   trackEvent: jest.fn(),
 }));
 beforeEach(() => jest.clearAllMocks());
-it('binds just once after hydration, clearing a stale identity before the session event', async () => {
+it('keeps one active listener through hydration, clearing a stale identity before the session event', async () => {
   const client = {
     ready: async () => undefined,
     getDistinctId: jest.fn().mockReturnValueOnce('old').mockReturnValue('new'),
@@ -24,9 +24,10 @@ it('binds just once after hydration, clearing a stale identity before the sessio
     .mocked(getPostHog)
     .mockReturnValue(client as unknown as ReturnType<typeof getPostHog>);
   let switchAccount: ((s: unknown) => void) | undefined;
+  const dispose = jest.fn();
   const subscribe = jest.fn((listener: (s: unknown) => void) => {
     switchAccount = listener;
-    return jest.fn();
+    return dispose;
   });
   const user = { id: 'new' };
   const store = {
@@ -36,7 +37,8 @@ it('binds just once after hydration, clearing a stale identity before the sessio
   storefrontMeasurement.start(store);
   storefrontMeasurement.start(store);
   await Promise.resolve();
-  expect(subscribe).toHaveBeenCalledTimes(1);
+  expect(subscribe).toHaveBeenCalledTimes(2);
+  expect(dispose).toHaveBeenCalledTimes(1);
   expect(resetUser).toHaveBeenCalledTimes(1);
   expect(identifyUser).toHaveBeenCalledWith('new');
   expect(trackEvent).toHaveBeenCalledWith('storefront_session_started');

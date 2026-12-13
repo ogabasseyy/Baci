@@ -1,5 +1,6 @@
 import { initAnalytics, trackEvent, trackScreen } from './analytics-core';
 import { captureSantaLink } from './capture-santa-link';
+import { santaEvents } from './santa-events';
 import { storefrontMeasurement } from './storefront-measurement';
 
 let mockDistinct = 'old';
@@ -42,12 +43,11 @@ it('holds a cold link and events during hydration until the restored account rep
   const seen: string[] = [];
   mockCapture.mockImplementation(() => seen.push(mockDistinct));
   const user = { id: 'current' };
+  let signOut!: () => void;
   const store = {
     getState: () => ({ session: { user }, user }),
     subscribe: (listener: (state: unknown) => void) => {
-      void Promise.resolve().then(() =>
-        listener({ session: null, user: null })
-      );
+      signOut = () => listener({ session: null, user: null });
       return jest.fn();
     },
   } as unknown as Parameters<typeof storefrontMeasurement.start>[0];
@@ -57,14 +57,17 @@ it('holds a cold link and events during hydration until the restored account rep
   );
   trackScreen('Santa');
   trackEvent('santa_letter_opened');
+  santaEvents.completion('santa_savings_enrolled', 'savings', 'current')();
   expect(seen).toEqual([]);
   expect(mockScreen).not.toHaveBeenCalled();
   ready();
+  void Promise.resolve().then(signOut);
   await initialized;
-  expect(seen).toEqual(['current', 'current', 'current']);
+  expect(seen).toEqual(['current', 'current', 'current', 'current']);
   expect(mockCapture.mock.calls.map((call) => call[0])).toEqual([
     'santa_campaign_opened',
     'santa_letter_opened',
+    'santa_savings_enrolled',
     'storefront_session_started',
   ]);
   expect(mockScreen).toHaveBeenCalledTimes(1);
@@ -79,4 +82,37 @@ it('fails closed when identity hydration fails and discards pending events', asy
   captureSantaLink(params);
   await initAnalytics();
   expect(mockCapture).not.toHaveBeenCalled();
+});
+
+it('discards the previous account’s pending completions if auth changes during hydration', async () => {
+  mockCapture.mockClear();
+  let change!: (state: unknown) => void;
+  const auth = (id: string) => ({ user: { id }, session: { user: { id } } });
+  const store = {
+    getState: () => auth('a'),
+    subscribe: (listener: (state: unknown) => void) => {
+      change = listener;
+      return jest.fn();
+    },
+  } as unknown as Parameters<typeof storefrontMeasurement.start>[0];
+  mockReady.mockResolvedValue(undefined);
+  const started = initAnalytics((release) =>
+    storefrontMeasurement.start(store, release)
+  );
+  const late = santaEvents.completion('santa_letter_submitted', 'savings', 'a');
+  santaEvents.completion('santa_savings_enrolled', 'savings', 'a')();
+  change(auth('b'));
+  const current = santaEvents.completion(
+    'santa_letter_submitted',
+    'savings',
+    'b'
+  );
+  await started;
+  late();
+  current();
+  expect(mockDistinct).toBe('b');
+  expect(mockCapture.mock.calls.map((call) => call[0])).toEqual([
+    'storefront_session_started',
+    'santa_letter_submitted',
+  ]);
 });

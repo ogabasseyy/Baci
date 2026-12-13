@@ -5,12 +5,12 @@ import {
   resetUser,
   trackEvent,
 } from './analytics-core';
+import { clearPendingAnalyticsEvents } from './pending-analytics-events';
 
 function syncAccount(previous: string | null, current: string | null) {
-  if (previous === current) return current;
+  if (previous === current) return;
   if (previous) resetUser();
   if (current) identifyUser(current);
-  return current;
 }
 
 // Use only the authenticated UUID. Never identify from a deep link, email,
@@ -33,30 +33,38 @@ let generation = 0;
 let unsubscribe: (() => void) | undefined;
 function startAccountMeasurement(store: AccountStore, release?: () => void) {
   const attempt = ++generation;
-  account = { id: null };
   unsubscribe?.();
   unsubscribe = undefined;
+  // Auth controls which completions may be counted, even while the SDK loads.
+  account = { id: authenticatedAccount(store.getState()) };
   const client = getPostHog();
   if (!client) return Promise.resolve(false);
+  let hydrated = false;
+  unsubscribe = store.subscribe((state) => {
+    if (attempt !== generation || getPostHog() !== client) return;
+    try {
+      const next = authenticatedAccount(state);
+      if (next === account.id) return;
+      const previous = account.id;
+      account = { id: next };
+      if (hydrated) syncAccount(previous, next);
+      else clearPendingAnalyticsEvents();
+    } catch {
+      // Telemetry must never interrupt authentication.
+    }
+  });
   return client
     .ready()
     .then(() => {
       if (attempt !== generation || getPostHog() !== client) return false;
       const persisted = client.getDistinctId();
-      let previous = persisted === client.getAnonymousId() ? null : persisted;
-      const sync = (state: AuthState) => {
-        try {
-          const next = authenticatedAccount(state);
-          if (account.id !== next) account = { id: next };
-          previous = syncAccount(previous, next);
-        } catch {
-          // Telemetry must never interrupt authentication.
-        }
-      };
-      sync(store.getState());
+      syncAccount(
+        persisted === client.getAnonymousId() ? null : persisted,
+        account.id
+      );
       if (client.getDistinctId() !== (account.id ?? client.getAnonymousId()))
         return false;
-      unsubscribe = store.subscribe(sync);
+      hydrated = true;
       trackEvent('storefront_session_started');
       // Drain in the same turn as identification, before any queued sign-out.
       release?.();

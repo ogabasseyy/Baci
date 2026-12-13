@@ -10,6 +10,14 @@ description: >-
 runs:
   using: composite
   steps:
+    - name: Restore reviewed capability commit after squash
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.before }}
+        GH_TOKEN: ${{ github.token }}
+        GIT_TERMINAL_PROMPT: '0'
+      run: python3 vps-workers/baci-editorial-context/capability_squash_fetch.py
     - name: Test capability register binding
       shell: bash
       env:

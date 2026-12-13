@@ -163,4 +163,33 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
     );
     expect(preloadLink?.getAttribute('fetchpriority')).toBe('high');
   });
+
+  it('supports imageFetchPriority independently of preload for Row-1 sibling cards', () => {
+    for (const existing of document.head.querySelectorAll(
+      'link[rel="preload"][as="image"]'
+    )) {
+      existing.remove();
+    }
+    render(
+      <ProductIndexCard
+        modern
+        formattedPrice="₦550,000"
+        pathPrefix=""
+        product={makeProduct({
+          image:
+            'https://cdn.ogabassey.com/core-assets/products/iphone-14-midnight.avif',
+        })}
+        imageLoading="eager"
+        imageFetchPriority="high"
+        imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
+      />
+    );
+
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('loading', 'eager');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(
+      document.head.querySelector('link[rel="preload"][as="image"]')
+    ).toBeNull();
+  });
 });

@@ -226,6 +226,14 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
     display: none;
   }
 
+  .storefront-route-body:not(:has(> :not(template, script, style, link))) { min-height: 100dvh; }
+  :where(.storefront-ppr-static-shell.storefront-variant-ogabassey, .storefront-ppr-static-shell:has(.storefront-variant-ogabassey, .ogabassey-storefront-shell, [data-ogabassey-index]))
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)) { min-height: 121px; }
+  @media (min-width: 768px) {
+    :where(.storefront-ppr-static-shell.storefront-variant-ogabassey, .storefront-ppr-static-shell:has(.storefront-variant-ogabassey, .ogabassey-storefront-shell, [data-ogabassey-index]))
+      .storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)) { min-height: 128px; }
+  }
+
   .storefront-ppr-static-shell:has(
       [data-ogabassey-home-lcp-shell],
       [data-ogabassey-home-hero-reserve-fallback],

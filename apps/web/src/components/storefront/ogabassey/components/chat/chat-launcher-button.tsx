@@ -1,6 +1,6 @@
 import { Sparkles, X } from 'lucide-react';
-import Image from 'next/image';
 import type { RefObject } from 'react';
+import { AfricanSantaLauncherIcon } from './african-santa-launcher-icon';
 
 export function ChatLauncherButton({
   ariaBusy,
@@ -53,13 +53,7 @@ export function ChatLauncherButton({
         <X size={28} aria-hidden="true" />
       ) : isFestive ? (
         <div className="relative h-full w-full">
-          <Image
-            src="/african-santa-head.svg"
-            alt=""
-            fill
-            sizes="64px"
-            className="pointer-events-none scale-[1.47] object-contain drop-shadow-xl transition-all hover:brightness-110"
-          />
+          <AfricanSantaLauncherIcon className="pointer-events-none h-full w-full scale-[1.47] object-contain drop-shadow-xl transition-all hover:brightness-110" />
         </div>
       ) : (
         <>

@@ -1,3 +1,5 @@
+@import "./storefront-route-reserve.css";
+
 @layer components {
   /* Keep main anchored while header Suspense fallback becomes live chrome. */
   .ogabassey-header-chrome-loading {

@@ -169,6 +169,8 @@ cwv_runner:
   - '.github/workflows/deploy.yml'
   - '.github/actionlint.yaml'
 deploy_scripts:
+  - 'public/partners/v1/**'
+  - 'apps/web/public/partners/v1/**'
   - '.github/scripts/install-postgresql-hosted.sh'
   - '.github/scripts/cart-quota-*.mjs'
   - '.github/scripts/probe-cart-quota-hook-reload*'

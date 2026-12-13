@@ -29,6 +29,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [schema_version, currency, listings]
                 properties:
                   schema_version: {const: 1}
@@ -60,13 +61,16 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CatalogError'}
         '429':
-          description: The connection exceeded the catalog polling limit. Keep the last good catalog and honor Retry-After.
+          description: The proxy or catalog polling limit was reached. Keep the last good catalog and honor Retry-After.
           headers:
             Retry-After:
-              schema: {type: integer, minimum: 1}
+              schema: {type: integer, minimum: 0}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/CatalogError'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/CatalogError'}
+                  - {$ref: '#/components/schemas/ProxyRateLimit'}
   /quotes:
     post:
       operationId: createDeliveryQuote
@@ -102,7 +106,7 @@ paths:
   /orders:
     post:
       operationId: submitOrder
-      description: Submit a prepaid order with capture evidence, or use the enabled Ship on Credit capability while the quote is valid. Exact replays of an accepted order return the original Baci order ID.
+      description: Requires orders:write. Submit a prepaid order with capture evidence, or use the enabled Ship on Credit capability while the quote is valid. Exact replays of an accepted order return the original Baci order ID.
       security: [{OrderCredential: []}]
       parameters:
         - in: header
@@ -158,13 +162,13 @@ paths:
   /order-submissions:
     get:
       operationId: getOrderSubmission
-      description: Supply exactly one partner_order_id. Duplicate references and additional query parameters are rejected.
+      description: Requires orders:read. Supply exactly one partner_order_id. Duplicate references and additional query parameters are rejected.
       security: [{OrderCredential: []}]
       parameters:
         - in: query
           name: partner_order_id
           required: true
-          schema: {type: string, minLength: 1, maxLength: 128}
+          schema: {type: string, pattern: '^\s*\S(?:[\s\S]{0,126}\S)?\s*$'}
       responses:
         '200': {$ref: '#/components/responses/Receipt'}
         '400': {$ref: '#/components/responses/BadRequest'}
@@ -177,7 +181,7 @@ paths:
   /orders/{orderId}/installments:
     post:
       operationId: requestInvoiceInstallment
-      description: Ogabassey PiggyVest only. Use the same key and amount to poll for exact-amount bank details. Use a new key after the previous installment settles.
+      description: Requires orders:write. Ogabassey PiggyVest only. Use the same key and amount to poll for exact-amount bank details. Use a new key for the next installment after settlement. On 409 INSTALLMENT_EXPIRED, confirm the previous account was unpaid before requesting a replacement with a new key. If a transfer is uncertain, reconcile it first.
       security: [{OrderCredential: []}]
       parameters:
         - in: path
@@ -206,6 +210,11 @@ paths:
               schema:
                 type: object
                 required: [status, amount_minor, request_id]
+                oneOf:
+                  - properties: {status: {const: active}}
+                    required: [account]
+                  - properties: {status: {const: paid}}
+                    not: {required: [account]}
                 properties:
                   status: {enum: [active, paid]}
                   amount_minor: {type: integer, minimum: 1}
@@ -228,15 +237,28 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
           description: The invoice or requested installment is ineligible, in progress, or expired.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '413':
           description: The request body exceeds 1024 bytes.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/Error'}
+                  - {$ref: '#/components/schemas/ProxyPayloadTooLarge'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '502':
           description: The provider declined the reservation. A fresh key may be used for a new request.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /orders/{orderId}:
     get:
       operationId: getOrderTracking
+      description: Requires orders:read.
       security: [{OrderCredential: []}]
       parameters:
         - in: path
@@ -312,15 +334,21 @@ components:
       description: Request body exceeds 8192 bytes.
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/Error'}
+              - {$ref: '#/components/schemas/ProxyPayloadTooLarge'}
     RateLimited:
       description: Retry after the provided delay, or use backoff when no delay is provided.
       headers:
         Retry-After:
-          schema: {type: integer, minimum: 1}
+          schema: {type: integer, minimum: 0}
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/Error'}
+              - {$ref: '#/components/schemas/ProxyRateLimit'}
     InvalidOrderResponse:
       description: Baci could not interpret stored order data. Use the request ID for support and check the original order reference before retrying.
       content:
@@ -332,6 +360,19 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    ProxyRateLimit:
+      type: object
+      required: [error, message, retryAfter]
+      properties:
+        error: {const: Too many requests}
+        message: {type: string}
+        retryAfter: {type: integer, minimum: 0}
+    ProxyPayloadTooLarge:
+      type: object
+      required: [error, maxSize]
+      properties:
+        error: {const: Payload too large}
+        maxSize: {const: 2MB}
     CatalogError:
       type: object
       additionalProperties: false
@@ -341,6 +382,7 @@ components:
         request_id: {type: string, format: uuid}
     CatalogListing:
       type: object
+      additionalProperties: false
       required: [listing_id, product_id, title, image_url, product_url, product_type, brand, condition,
         condition_label, availability, base_price_minor, price_minor, protection_included]
       properties:
@@ -355,6 +397,7 @@ components:
           oneOf:
             - {type: 'null'}
             - type: object
+              additionalProperties: false
               required: [key, label]
               properties:
                 key: {type: [string, 'null']}
@@ -375,25 +418,25 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: Each listing ID can appear once.
+          description: Listing IDs must be unique after trimming surrounding whitespace, even when quantities differ.
           items:
             type: object
             additionalProperties: false
             required: [listing_id, quantity]
             properties:
-              listing_id: {type: string, minLength: 1, maxLength: 128}
+              listing_id: {type: string, pattern: '^\s*\S(?:[\s\S]{0,126}\S)?\s*$'}
               quantity: {type: integer, minimum: 1, maximum: 20}
         destination:
           type: object
           additionalProperties: false
           required: [address_line1, city, state, country_code]
           properties:
-            address_line1: {type: string, minLength: 1, maxLength: 256}
-            address_line2: {type: string, minLength: 1, maxLength: 256}
-            city: {type: string, minLength: 1, maxLength: 100}
-            state: {type: string, minLength: 1, maxLength: 100}
+            address_line1: {type: string, pattern: '^\s*\S(?:[\s\S]{0,254}\S)?\s*$'}
+            address_line2: {type: string, pattern: '^\s*\S(?:[\s\S]{0,254}\S)?\s*$'}
+            city: {type: string, pattern: '^\s*\S(?:[\s\S]{0,98}\S)?\s*$'}
+            state: {type: string, pattern: '^\s*\S(?:[\s\S]{0,98}\S)?\s*$'}
             country_code: {const: NG}
-            postal_code: {type: string, minLength: 1, maxLength: 16}
+            postal_code: {type: string, pattern: '^\s*\S(?:[\s\S]{0,14}\S)?\s*$'}
             coordinates:
               type: object
               additionalProperties: false
@@ -448,7 +491,7 @@ components:
           required: [source, reference, amount_minor, currency]
           properties:
             source: {type: string, pattern: '^[a-z][a-z0-9_-]{0,39}$'}
-            reference: {type: string, minLength: 1, maxLength: 200}
+            reference: {type: string, pattern: '^\s*\S(?:[\s\S]{0,198}\S)?\s*$'}
             amount_minor: {type: integer, minimum: 1, maximum: 9007199254740991}
             currency: {const: NGN}
     CreditOrderSubmission:
@@ -472,7 +515,7 @@ components:
       additionalProperties: false
       required: [name, phone, email]
       properties:
-        name: {type: string, minLength: 1, maxLength: 160}
+        name: {type: string, pattern: '^\s*\S(?:[\s\S]{0,158}\S)?\s*$'}
         phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
         email: {type: string, format: email, maxLength: 254}
     PartnerInvoicePayment:
@@ -538,5 +581,8 @@ components:
               enum: [INVALID_IDEMPOTENCY_KEY, INVALID_REQUEST, UNAUTHORIZED, SCOPE_REQUIRED,
                 ORDER_NOT_FOUND, ORDER_SUBMISSION_NOT_FOUND, QUOTE_NOT_FOUND, LISTING_UNAVAILABLE, ORDER_CONFLICT, ORDER_AMOUNT_MISMATCH, CREDIT_HANDOFF_DISABLED, INVALID_CREDIT_HANDOFF_PROOF, QUOTE_EXPIRED, ORDER_REVIEW_REQUIRED,
                 ADDRESS_UNSERVICEABLE, RATE_LIMITED, CARRIER_UNAVAILABLE, ORDER_INTAKE_UNAVAILABLE,
-                ORDER_LOOKUP_UNAVAILABLE, ORDER_RESPONSE_INVALID, QUOTE_UNAVAILABLE, QUOTE_ORIGIN_UNAVAILABLE, QUOTE_SETTLEMENT_UNAVAILABLE, PAYLOAD_TOO_LARGE]
+                ORDER_LOOKUP_UNAVAILABLE, ORDER_RESPONSE_INVALID, QUOTE_UNAVAILABLE, QUOTE_ORIGIN_UNAVAILABLE, QUOTE_SETTLEMENT_UNAVAILABLE, PAYLOAD_TOO_LARGE,
+                INSTALLMENTS_UNAVAILABLE, INSTALLMENT_RESERVATION_REFUSED, INSTALLMENT_REVIEW,
+                INSTALLMENT_CONFLICT, INSTALLMENT_CLOSED, INSTALLMENT_EXPIRED,
+                INSTALLMENT_AMOUNT_EXCEEDS_BALANCE, INSTALLMENT_IN_PROGRESS]
         request_id: {type: string, format: uuid}

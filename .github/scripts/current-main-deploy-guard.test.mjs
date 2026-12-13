@@ -231,6 +231,8 @@ test('root guide and developer assets trigger web CI and production deployment',
   assert.ok(ci.web.includes('public/guides/**'));
   assert.ok(deployment.web.includes('public/partners/v1/**'));
   assert.ok(ci.web.includes('public/partners/v1/**'));
+  assert.ok(ci.deploy_scripts.includes('public/partners/v1/**'));
+  assert.ok(ci.deploy_scripts.includes('apps/web/public/partners/v1/**'));
   await assert.rejects(verifySupersededFile('public/partners/v1/openapi.json'), /superseded deployment SHA/);
   await assert.rejects(verifySupersededFile('public/guides/chatgpt-ads/01-pixel-setup.png'), /superseded deployment SHA/);
 });

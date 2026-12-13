@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T15:08:29Z",
-  "source_revision": "ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa",
-  "evidence_digest": "8cc430baa6cacfdd0971aa27ffa893281c51206399aa556de506cd2454f9ced8",
-  "claims_digest": "ede4e5fab4d307691f780799e43e064c481ad8419573b4cee07deb0bfc5f334c",
-  "review_scope": "Source evidence only. Re-reviewed builder account linking, onboarding, store authorization and private preview controls. The owner verification, separate store permission decision when required, private draft boundary and simulated commerce remain in place. No change to tool access or rollout status.",
+  "reviewed_at": "2026-12-13T20:14:03Z",
+  "source_revision": "051b3a5fc54b98c2d41d284da35268ccb9041271",
+  "evidence_digest": "eb9ba0e06a79a43a364c3bec5541ac107c558b8d1d787259bead67815eef6a1d",
+  "claims_digest": "fc6024bceb1aa0f691037f7047bed43548c668664b07004bd554f9cb31fdff38",
+  "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
   "capabilities": [
     {
       "id": "payments",

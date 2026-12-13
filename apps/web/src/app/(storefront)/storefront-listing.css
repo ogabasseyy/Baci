@@ -20,6 +20,7 @@
 @source "../../components/themed/themed-button.tsx";
 @source "../../components/ui/button.tsx";
 @source "./[slug]/(catalog)/(listing)";
+@source "./[slug]/app/page.tsx";
 @source "./[slug]/storefront-loading-ui.tsx";
 @source "./[slug]/storefront-route-not-found-content.tsx";
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";
@@ -38,6 +39,7 @@
 @source "../../components/storefront/ogabassey/components/CategoryFiltersSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CategoryRecentCarousel.tsx";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/AppStoreBadges.tsx";
 @source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/LaunchCarousel.tsx";

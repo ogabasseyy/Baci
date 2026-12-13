@@ -247,7 +247,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/refuse-superseded-android-build.sh
+        run: bash .github/scripts/refuse-superseded-storefront-android-build.sh build
 
       - name: Pre-run cleanup of stale secrets
         run: |
@@ -296,10 +296,12 @@ jobs:
       - name: Configure persistent ccache
         run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" configure-ccache
 
+      # Self-hosted baci-android keeps GRADLE_USER_HOME on persistent local disk
+      # via configure-gradle-home; disable GitHub network cache tar/zstdmt upload.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-disabled: true
 
       - name: Reset Gradle 9 compiled DSL caches
         run: |
@@ -492,7 +494,7 @@ jobs:
       - name: Guard Google Play upload against stale main builds
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: upload_guard
-        run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" upload-guard
+        run: bash .github/scripts/refuse-superseded-storefront-android-build.sh upload
         env:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ github.token }}

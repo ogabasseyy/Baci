@@ -64,12 +64,14 @@ EOF
         printf 'CCACHE_BASEDIR=%s\n' "$RUNNER_STATE_DIR"
         printf 'CCACHE_NOHASHDIR=true\n'
         printf 'CCACHE_COMPILERCHECK=content\n'
-        printf 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime\n'
+        printf 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,pch_defines\n'
         printf 'CCACHE_MAXSIZE=10G\n'
         printf 'CCACHE_COMPRESS=true\n'
+        printf 'BACI_ANDROID_CCACHE=1\n'
+        printf 'BACI_CCACHE_BIN=%s\n' "$CCACHE_BIN"
         printf 'BACI_HERMES_CCACHE=1\n'
       } >> "$GITHUB_ENV"
-      "$CCACHE_BIN" --zero-stats >/dev/null 2>&1 || true
+      CCACHE_DIR="$CCACHE_RELEASE_DIR" "$CCACHE_BIN" --zero-stats >/dev/null 2>&1 || true
     fi
     ;;
   expose-posthog-cli)
@@ -169,17 +171,15 @@ EOF
   build-native|build)
     ANDROID_RELEASE_ABIS="${ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a}"
     if [ "$operation" = build-native ]; then
-      # Compile the included source build before the app's packaging budget.
-      GRADLE_TASKS=":react-native:packages:react-native:ReactAndroid:assembleRelease :react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease"
+      # Compile only the substituted ReactAndroid source build before app
+      # packaging; patches/react-native@0.88.0.patch consumes prebuilt Maven
+      # hermes-android, so compiling hermes-engine from source is unused work.
+      gradle_task=":react-native:packages:react-native:ReactAndroid:assembleRelease"
     else
-      GRADLE_TASKS="app:bundleRelease"
+      gradle_task="app:bundleRelease"
     fi
-    GRADLE_ARGS="$GRADLE_TASKS -PreactNativeArchitectures=$ANDROID_RELEASE_ABIS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
-    # shellcheck disable=SC2086
-    ./gradlew $GRADLE_ARGS
-    if [ "$operation" = build-native ] && command -v ccache >/dev/null 2>&1; then
-      ccache --show-stats || true
-    fi
+    ANDROID_RELEASE_ABIS="$ANDROID_RELEASE_ABIS" \
+      bash "$release_script_dir/android-gradle-release.sh" "$gradle_task"
     if [ "$operation" = build ]; then
       release_bundle="app/build/outputs/bundle/release/app-release.aab"
       if [ ! -f "$release_bundle" ]; then

@@ -48,4 +48,30 @@ describe('OAuth callback parameters', () => {
   it('rejects a malformed absolute callback URL', () => {
     expect(() => getOAuthQueryParams('https://[invalid')).toThrow();
   });
+  it('detects standard OAuth error and error_description in query and strips stale code', () => {
+    expect(
+      getOAuthQueryParams(
+        'ogabassey://auth/callback?code=stale&error=server_error&error_description=Database+error'
+      )
+    ).toEqual({
+      params: {
+        error: 'server_error',
+        error_description: 'Database error',
+      },
+      errorCode: 'server_error',
+    });
+  });
+  it('detects standard OAuth error_code in hash fragment', () => {
+    expect(
+      getOAuthQueryParams(
+        'ogabassey://auth/callback#error_code=unexpected_failure&error_description=Provider+failed'
+      )
+    ).toEqual({
+      params: {
+        error_code: 'unexpected_failure',
+        error_description: 'Provider failed',
+      },
+      errorCode: 'unexpected_failure',
+    });
+  });
 });

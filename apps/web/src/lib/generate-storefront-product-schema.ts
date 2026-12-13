@@ -6,6 +6,7 @@ import {
   optionPatterns,
   touchDisplayPattern,
 } from '@/config/variant-description';
+import { distinguishVariantDescriptions } from './distinguish-variant-descriptions';
 import { getProductSchemaDescription } from './get-product-schema-description';
 import { getNormalizedVariantAttribute } from './product-schema-attribute';
 import type { Product, ProductVariant } from './products';
@@ -130,9 +131,12 @@ export function generateStorefrontProductSchema(
     variants.length === schema.hasVariant.length
   ) {
     // generateProductSchema emits one Product per variant in source order.
+    const descriptions = distinguishVariantDescriptions(
+      variants,
+      variants.map((variant) => variant && describeVariant(variant))
+    );
     schema.hasVariant = schema.hasVariant.map((item, index) => {
-      const variant = variants[index];
-      const description = variant && describeVariant(variant);
+      const description = descriptions[index];
       return description && item !== null && typeof item === 'object'
         ? { ...item, description }
         : item;

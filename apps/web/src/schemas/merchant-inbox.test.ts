@@ -6,6 +6,7 @@ import {
   merchantInboxConversationIdSchema,
   merchantInboxListQuerySchema,
   merchantInboxMessagesQuerySchema,
+  merchantInboxReadSchema,
   providerInboxConversationListSchema,
 } from './merchant-inbox';
 
@@ -88,5 +89,25 @@ describe('providerInboxConversationListSchema', () => {
 describe('MERCHANT_INBOX_REPLY_MAX_LENGTH', () => {
   it('is the one reply length limit the app and the server share', () => {
     expect(MERCHANT_INBOX_REPLY_MAX_LENGTH).toBe(CHAT_REPLY_MAX_LENGTH);
+  });
+});
+
+describe('merchantInboxReadSchema', () => {
+  it('accepts undefined, empty object, or bounded ownershipToken', () => {
+    expect(merchantInboxReadSchema.parse(undefined)).toBeUndefined();
+    expect(merchantInboxReadSchema.parse({})).toEqual({});
+    expect(
+      merchantInboxReadSchema.parse({ ownershipToken: 'proof-123' })
+    ).toEqual({ ownershipToken: 'proof-123' });
+  });
+
+  it('rejects unknown fields or oversized ownershipToken', () => {
+    expect(merchantInboxReadSchema.safeParse({ extra: 'nope' }).success).toBe(
+      false
+    );
+    expect(
+      merchantInboxReadSchema.safeParse({ ownershipToken: 'a'.repeat(129) })
+        .success
+    ).toBe(false);
   });
 });

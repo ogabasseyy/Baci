@@ -1,5 +1,4 @@
 import type { NextRequest } from 'next/server';
-import { z } from 'zod';
 import { readMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import { markMerchantInboxConversationRead } from '@/lib/chatwoot/merchant-inbox-extra-client';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
@@ -9,13 +8,10 @@ import {
   resolveMerchantInboxRequest,
 } from '@/lib/chatwoot/merchant-inbox-request';
 import { checkCsrfProtection } from '@/lib/csrf';
-import { merchantInboxConversationIdSchema } from '@/schemas/merchant-inbox';
-
-const readBodySchema = z
-  .strictObject({
-    ownershipToken: z.string().max(128).optional(),
-  })
-  .optional();
+import {
+  merchantInboxConversationIdSchema,
+  merchantInboxReadSchema,
+} from '@/schemas/merchant-inbox';
 
 /** Marks a bound conversation as seen by the merchant so unread counts clear. */
 export async function POST(
@@ -40,7 +36,7 @@ export async function POST(
   if (contentLength !== '0' && request.body) {
     const rawBody = await readMerchantInboxJsonBody(request);
     if (rawBody.ok) {
-      const parsed = readBodySchema.safeParse(rawBody.body);
+      const parsed = merchantInboxReadSchema.safeParse(rawBody.body);
       if (!parsed.success) {
         return merchantInboxError(400, 'Invalid request', 'invalid_request');
       }

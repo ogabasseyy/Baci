@@ -130,6 +130,12 @@ export const merchantInboxReplySchema = z.strictObject({
   ownershipToken: z.string().max(128).optional(),
 });
 
+export const merchantInboxReadSchema = z
+  .strictObject({
+    ownershipToken: z.string().max(128).optional(),
+  })
+  .optional();
+
 export type MerchantInboxSender = 'customer' | 'store' | 'assistant' | 'system';
 
 export type MerchantInboxMessage = {

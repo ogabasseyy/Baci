@@ -84,10 +84,6 @@ export function ConversationThread({
         This conversation could not be loaded. It will retry automatically.
       </p>
     );
-  } else if (messages.length === 0) {
-    body = (
-      <p className="p-6 text-sm text-muted-foreground">No messages yet.</p>
-    );
   } else {
     body = (
       <>
@@ -104,44 +100,52 @@ export function ConversationThread({
             </Button>
           </div>
         )}
-        <ol aria-label="Messages" className="flex flex-col gap-3 p-4">
-          {messages.map((message) => {
-            const mine = message.sender === 'store';
-            const system = message.sender === 'system';
-            return (
-              <li
-                key={message.id}
-                className={cn(
-                  'flex max-w-[85%] flex-col gap-1',
-                  mine ? 'self-end items-end' : 'self-start items-start',
-                  system && 'self-center items-center max-w-full'
-                )}
-              >
-                <span className="text-xs text-muted-foreground">
-                  {senderLabel(message.sender)}
-                  {message.kind === 'product_card' ? ' · Product card' : ''}
-                  {' · '}
-                  {formatInboxTime(message.createdAt)}
-                </span>
-                <p
+        {messages.length === 0 ? (
+          <p className="p-6 text-sm text-muted-foreground">
+            {hasOlder
+              ? 'No visible messages on this page.'
+              : 'No messages yet.'}
+          </p>
+        ) : (
+          <ol aria-label="Messages" className="flex flex-col gap-3 p-4">
+            {messages.map((message) => {
+              const mine = message.sender === 'store';
+              const system = message.sender === 'system';
+              return (
+                <li
+                  key={message.id}
                   className={cn(
-                    'whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
-                    mine && 'bg-primary text-primary-foreground',
-                    !mine && !system && 'bg-muted',
-                    system && 'bg-transparent text-xs text-muted-foreground'
+                    'flex max-w-[85%] flex-col gap-1',
+                    mine ? 'self-end items-end' : 'self-start items-start',
+                    system && 'self-center items-center max-w-full'
                   )}
                 >
-                  {message.text || 'Attachment or unsupported message'}
-                </p>
-                <EkaetteRichAttachments
-                  comparisonCard={message.comparisonCard}
-                  specHighlights={message.specHighlights}
-                  deliveryQuote={message.deliveryQuote}
-                />
-              </li>
-            );
-          })}
-        </ol>
+                  <span className="text-xs text-muted-foreground">
+                    {senderLabel(message.sender)}
+                    {message.kind === 'product_card' ? ' · Product card' : ''}
+                    {' · '}
+                    {formatInboxTime(message.createdAt)}
+                  </span>
+                  <p
+                    className={cn(
+                      'whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
+                      mine && 'bg-primary text-primary-foreground',
+                      !mine && !system && 'bg-muted',
+                      system && 'bg-transparent text-xs text-muted-foreground'
+                    )}
+                  >
+                    {message.text || 'Attachment or unsupported message'}
+                  </p>
+                  <EkaetteRichAttachments
+                    comparisonCard={message.comparisonCard}
+                    specHighlights={message.specHighlights}
+                    deliveryQuote={message.deliveryQuote}
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </>
     );
   }

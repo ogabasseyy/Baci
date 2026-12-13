@@ -134,6 +134,54 @@ describe('useInboxThread', () => {
     expect(result.current.hasNextPage).toBe(true);
   });
 
+  it('ignores locally appended replies when checking window continuity across a burst', async () => {
+    mocks.fetchThread
+      .mockResolvedValueOnce(
+        page([81, 82, 83], { hasOlder: true, nextBefore: 81 })
+      )
+      .mockResolvedValueOnce(
+        page([121, 122, 140], { hasOlder: true, nextBefore: 121 })
+      );
+
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(3));
+
+    // Simulate useInboxReply.appendToThread appending accepted reply ID 140
+    // before the burst (101..120) was ever fetched.
+    client.setQueryData(
+      ['inbox-thread', 'm1', 7],
+      (
+        data:
+          | { pages: InboxThreadPage[]; pageParams: (number | undefined)[] }
+          | undefined
+      ) => {
+        if (!data) return data;
+        const [first, ...rest] = data.pages;
+        return {
+          ...data,
+          pages: [
+            { ...first, messages: [...first.messages, msg(140, 'store')] },
+            ...rest,
+          ],
+        };
+      }
+    );
+
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+    // Must reset to 121..140 with nextBefore=121 so 101..120 are recoverable!
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual([121, 122, 140])
+    );
+    const cached = client.getQueryData<{ pages: InboxThreadPage[] }>([
+      'inbox-thread',
+      'm1',
+      7,
+    ]);
+    expect(cached?.pages[0]?.nextBefore).toBe(121);
+  });
+
   it('shares and awaits an active refresh and performs a fresh read when forceFresh is set', async () => {
     mocks.fetchThread.mockResolvedValueOnce(page([1, 2]));
     const { result } = setup();

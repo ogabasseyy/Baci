@@ -33,9 +33,25 @@ function mergeMessagesById(
   return sortInboxMessages([...byId.values()]);
 }
 
+interface FetchedWindowSnapshot {
+  ids: Set<number>;
+  maxId: number;
+}
+
+function snapshotWindow(messages: InboxMessage[]): FetchedWindowSnapshot {
+  const ids = new Set<number>();
+  let maxId = 0;
+  for (const item of messages) {
+    ids.add(item.id);
+    if (item.id > maxId) maxId = item.id;
+  }
+  return { ids, maxId };
+}
+
 function mergeRefreshedFirstPage(
   current: InfiniteData<InboxThreadPage, number | undefined> | undefined,
-  fresh: InboxThreadPage
+  fresh: InboxThreadPage,
+  fetchedWindow: FetchedWindowSnapshot
 ): InfiniteData<InboxThreadPage, number | undefined> {
   if (!current || current.pages.length === 0) {
     return { pages: [fresh], pageParams: [undefined] };
@@ -45,10 +61,6 @@ function mergeRefreshedFirstPage(
     return { ...current, pages: [fresh, ...olderPages] };
   }
   const freshIds = new Set(fresh.messages.map((m) => m.id));
-  const prevMaxId = prevFirst.messages.reduce(
-    (max, m) => Math.max(max, m.id),
-    0
-  );
   const freshMinId =
     fresh.messages.length > 0
       ? fresh.messages.reduce(
@@ -56,16 +68,31 @@ function mergeRefreshedFirstPage(
           Number.POSITIVE_INFINITY
         )
       : Number.POSITIVE_INFINITY;
+  // Evaluate continuity strictly against server-fetched provider messages,
+  // excluding individually appended local sends so a new send cannot mask a gap.
+  const hasBaseline = fetchedWindow.ids.size > 0;
   const overlapsOrContiguous =
+    !hasBaseline ||
     !fresh.hasOlder ||
     fresh.messages.length === 0 ||
-    freshMinId <= prevMaxId + 1 ||
-    prevFirst.messages.some((m) => freshIds.has(m.id));
+    freshMinId <= fetchedWindow.maxId + 1 ||
+    [...fetchedWindow.ids].some((id) => freshIds.has(id));
 
   if (!overlapsOrContiguous) {
     // A burst larger than one provider page arrived with no overlap: reset so
     // pagination walks continuously through the gap from `fresh.nextBefore`.
-    return { pages: [fresh], pageParams: [undefined] };
+    const freshMaxId = fresh.messages.reduce(
+      (max, m) => Math.max(max, m.id),
+      0
+    );
+    const localNewer = prevFirst.messages.filter(
+      (m) => !fetchedWindow.ids.has(m.id) && m.id > freshMaxId
+    );
+    const resetFirst: InboxThreadPage =
+      localNewer.length > 0
+        ? { ...fresh, messages: mergeMessagesById(localNewer, fresh.messages) }
+        : fresh;
+    return { pages: [resetFirst], pageParams: [undefined] };
   }
 
   const mergedFirst: InboxThreadPage = {
@@ -91,6 +118,16 @@ export function useInboxThread(conversationId: number) {
   const ownershipTokenRef = useRef<string | undefined>(undefined);
   const markedReadForRef = useRef<number | null>(null);
   const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
+  const fetchedWindowRef = useRef<{
+    conversationId: number;
+    snapshot: FetchedWindowSnapshot;
+  }>({ conversationId, snapshot: { ids: new Set(), maxId: 0 } });
+  if (fetchedWindowRef.current.conversationId !== conversationId) {
+    fetchedWindowRef.current = {
+      conversationId,
+      snapshot: { ids: new Set(), maxId: 0 },
+    };
+  }
 
   const query = useInfiniteQuery({
     enabled: !!merchantId,
@@ -99,8 +136,20 @@ export function useInboxThread(conversationId: number) {
       lastPage.hasOlder && lastPage.nextBefore
         ? lastPage.nextBefore
         : undefined,
-    queryFn: ({ pageParam }: { pageParam: number | undefined }) =>
-      fetchInboxThread(conversationId, pageParam, ownershipTokenRef.current),
+    queryFn: async ({ pageParam }: { pageParam: number | undefined }) => {
+      const result = await fetchInboxThread(
+        conversationId,
+        pageParam,
+        ownershipTokenRef.current
+      );
+      if (pageParam === undefined) {
+        fetchedWindowRef.current = {
+          conversationId,
+          snapshot: snapshotWindow(result.messages),
+        };
+      }
+      return result;
+    },
     queryKey: inboxThreadKey(merchantId, conversationId),
     staleTime: 5_000,
   });
@@ -138,13 +187,18 @@ export function useInboxThread(conversationId: number) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
       let returnedMessages = fresh.messages;
+      const previousSnapshot = fetchedWindowRef.current.snapshot;
       queryClient.setQueryData<
         InfiniteData<InboxThreadPage, number | undefined>
       >(inboxThreadKey(merchantId, conversationId), (current) => {
-        const next = mergeRefreshedFirstPage(current, fresh);
+        const next = mergeRefreshedFirstPage(current, fresh, previousSnapshot);
         returnedMessages = next.pages.flatMap((page) => page.messages);
         return next;
       });
+      fetchedWindowRef.current = {
+        conversationId,
+        snapshot: snapshotWindow(fresh.messages),
+      };
       return returnedMessages;
     })();
 

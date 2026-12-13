@@ -90,6 +90,7 @@ describe('useCreditDirectScriptPreload', () => {
   });
 
   it('swallows best-effort preload rejections without an unhandled rejection', async () => {
+    vi.useFakeTimers();
     const unhandledRejections: unknown[] = [];
     const onUnhandledRejection = (reason: unknown) => {
       unhandledRejections.push(reason);
@@ -108,12 +109,13 @@ describe('useCreditDirectScriptPreload', () => {
         })
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.runAllTimersAsync();
 
       expect(mockLoadCreditDirectScript).toHaveBeenCalledTimes(1);
       expect(unhandledRejections).toEqual([]);
     } finally {
       process.off('unhandledRejection', onUnhandledRejection);
+      vi.useRealTimers();
     }
   });
 });

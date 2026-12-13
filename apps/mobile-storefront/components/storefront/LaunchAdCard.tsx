@@ -5,6 +5,10 @@ import type { PaidEvent } from 'react-native-google-mobile-ads';
 import { resolveBannerAdModule } from '@/components/ads/banner-ad-module';
 import { getAdErrorCode } from '@/components/ads/get-ad-error-code';
 import type { MobileAdBannerPlacementKey } from '@/config/mobile-ad-placements';
+import {
+  LAUNCH_AD_HORIZONTAL_PADDING,
+  LAUNCH_AD_MAX_HEIGHT,
+} from '@/constants/launch-ad-bounds';
 import { trackEvent } from '@/services/analytics-core';
 import { useDrawerStore } from '@/stores/drawer-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -164,10 +168,6 @@ export function LaunchAdCard({
     </View>
   );
 }
-
-// Inner banner bounds for the 168px card with 8px padding and Sponsored label.
-const LAUNCH_AD_HORIZONTAL_PADDING = 16;
-const LAUNCH_AD_MAX_HEIGHT = 132;
 
 const styles = StyleSheet.create({
   card: {

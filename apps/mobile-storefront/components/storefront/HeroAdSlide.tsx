@@ -1,8 +1,11 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
-import { resolveBannerAdModule } from '@/components/ads/banner-ad-module';
+import {
+  getAdErrorCode,
+  resolveBannerAdModule,
+} from '@/components/ads/banner-ad-module';
 import type { MobileAdBannerPlacementKey } from '@/config/mobile-ad-placements';
 import { trackEvent } from '@/services/analytics-core';
 import { useDrawerStore } from '@/stores/drawer-store';
@@ -50,6 +53,7 @@ export function HeroAdSlide({
   // Like AdSlot: the full-screen chat modal leaves the route focused.
   const isChatOpen = useUIStore((state) => state.isChatOpen);
   const bannerModule = resolveBannerAdModule();
+  const impressedUnitIdRef = useRef<string | null>(null);
   useEffect(() => {
     // A missing native module (e.g. Expo Go) is a load failure like any
     // other: report it so the carousel drops the slide instead of rotating
@@ -62,6 +66,7 @@ export function HeroAdSlide({
   // carries the ad slide and its page offset, so unmounting the child
   // would jump the visible hero when the overlay lifts.
   if (!isVisible || drawerCovering || !isFocused || isChatOpen) {
+    impressedUnitIdRef.current = null;
     return (
       <View
         accessibilityLabel="Sponsored advertisement"
@@ -90,22 +95,29 @@ export function HeroAdSlide({
     >
       <Text style={styles.label}>Sponsored</Text>
       <BannerAd
-        onAdFailedToLoad={() => {
+        onAdFailedToLoad={(error) => {
+          const afterImpression = impressedUnitIdRef.current === unitId;
           trackEvent('mobile_ad_failed', {
+            ...(afterImpression ? { afterImpression: true } : {}),
+            errorCode: getAdErrorCode(error),
             format: 'banner',
             placement,
           });
-          onAdFailedToLoad?.();
+          if (!afterImpression) {
+            onAdFailedToLoad?.();
+          }
         }}
-        onAdImpression={() =>
+        onAdImpression={() => {
+          impressedUnitIdRef.current = unitId;
           trackEvent('mobile_ad_impression', {
             format: 'banner',
             placement,
-          })
-        }
+          });
+        }}
         onPaid={handlePaid}
         size={BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER}
         unitId={unitId}
+        width={Math.max(1, Math.floor(screenWidth))}
       />
     </View>
   );

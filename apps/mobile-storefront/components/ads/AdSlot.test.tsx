@@ -221,6 +221,38 @@ describe('AdSlot', () => {
     setAdsEnabled(ORIGINAL_ENV);
   });
 
+  it('keeps an already-impressed banner mounted and tags refresh failures with afterImpression', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    setAdsEnabled('true');
+    render(<AdSlot placement="PRODUCT_GRID_MPU" />);
+
+    measureSlot('ad-slot-product-grid-mpu', 320);
+    const banner = screen.UNSAFE_getByType('BannerAd' as never);
+    act(() => {
+      (banner.props as { onAdImpression: () => void }).onAdImpression();
+    });
+    const refreshError = Object.assign(new Error('no-fill'), {
+      code: 'googleMobileAds/error-code-no-fill',
+    });
+    act(() => {
+      (
+        banner.props as { onAdFailedToLoad: (error: Error) => void }
+      ).onAdFailedToLoad(refreshError);
+    });
+
+    expect(screen.getByTestId('ad-slot-product-grid-mpu')).toBeTruthy();
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      afterImpression: true,
+      errorCode: 'googleMobileAds/error-code-no-fill',
+      format: 'banner',
+      placement: 'PRODUCT_GRID_MPU',
+    });
+    setAdsEnabled(ORIGINAL_ENV);
+  });
+
   it('suspends page slots while the drawer is open so only the drawer slot requests', () => {
     // Regression: the drawer owns FOOTER_ANCHOR while open, so page-level
     // slots must unmount (no parallel requests, no hidden-slot impressions).

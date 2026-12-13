@@ -133,4 +133,32 @@ describe('HeroAdSlide', () => {
       mockIsChatOpen = false;
     }
   });
+
+  it('passes screenWidth and records errorCode when HOME_STRIP fails to load', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    const onAdFailedToLoad = jest.fn();
+
+    render(<HeroAdSlide {...props} onAdFailedToLoad={onAdFailedToLoad} />);
+
+    const bannerProps = screen.UNSAFE_getByType('BannerAd' as never).props as {
+      width?: number;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    expect(bannerProps.width).toBe(390);
+
+    const error = Object.assign(new Error('no-fill'), {
+      code: 'googleMobileAds/no-fill',
+    });
+    bannerProps.onAdFailedToLoad(error);
+
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'HOME_STRIP',
+    });
+    expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
+  });
 });

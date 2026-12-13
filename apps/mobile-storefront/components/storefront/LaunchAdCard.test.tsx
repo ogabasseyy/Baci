@@ -62,9 +62,36 @@ describe('LaunchAdCard', () => {
 
     // Assert
     const banner = screen.UNSAFE_getByType('BannerAd' as never) as {
-      props: { size?: unknown };
+      props: { maxHeight?: number; size?: unknown; width?: number };
     };
     expect(banner.props.size).toBe('inline-adaptive-banner');
+    expect(banner.props.width).toBe(152);
+    expect(banner.props.maxHeight).toBe(132);
+  });
+
+  it('records errorCode when the launch card banner fails to load', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    const onAdFailedToLoad = jest.fn();
+
+    render(<LaunchAdCard {...props} onAdFailedToLoad={onAdFailedToLoad} />);
+
+    const bannerProps = screen.UNSAFE_getByType('BannerAd' as never).props as {
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    const error = Object.assign(new Error('internal'), {
+      code: 'googleMobileAds/error-code-internal-error',
+    });
+    bannerProps.onAdFailedToLoad(error);
+
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      errorCode: 'googleMobileAds/error-code-internal-error',
+      format: 'banner',
+      placement: 'PRODUCT_GRID_MPU',
+    });
+    expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
   });
 
   it('withholds the banner while the card is offscreen', () => {

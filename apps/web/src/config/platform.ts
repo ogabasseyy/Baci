@@ -11,6 +11,12 @@ export const PLATFORM_CONFIG = {
   version: '2.0.0',
   currency: 'NGN', // Platform base currency (Nigerian Naira)
   logo: '/baci-logo.svg',
+  contact: {
+    email: 'support@usebaci.com',
+    telephone: '+2349169449282',
+    addressLocality: 'Lagos',
+    addressCountry: 'NG',
+  },
   socialMedia: {
     twitter: 'https://twitter.com/usebaci',
     linkedin: 'https://linkedin.com/company/usebaci',

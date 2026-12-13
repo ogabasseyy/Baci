@@ -2,10 +2,14 @@ import type { Metadata } from 'next';
 import AppBody from '@/components/app-body';
 import { PlatformFooter } from '@/components/platform/footer';
 import { PlatformHeader } from '@/components/platform/header';
+import { PLATFORM_CONFIG } from '@/config/platform';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description: 'Baci Privacy Policy',
+  alternates: {
+    canonical: new URL('/privacy', PLATFORM_CONFIG.url).toString(),
+  },
 };
 
 export default function PrivacyPage() {

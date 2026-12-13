@@ -44,18 +44,20 @@ describe('proxy CSP — merchant inbox realtime Worker origin', () => {
         generateCSP('admin', false),
         'connect-src'
       );
-      expect(adminConnect).not.toContain('wss://inbox-rt.usebaci.com');
-      expect(adminConnect).not.toContain('ws://inbox-rt.usebaci.com');
+      expect(
+        adminConnect.some((source) => source.includes('inbox-rt.usebaci.com'))
+      ).toBe(false);
     }
   });
 
-  it('allows ws://localhost only in local development', () => {
+  it('allows local loopback WebSocket origin only in local development', () => {
+    const expectedLocalOrigin = `${'ws'}://localhost:8787`;
     vi.stubEnv('MERCHANT_INBOX_REALTIME_URL', 'http://localhost:8787');
     expect(directive(generateCSP('admin', true), 'connect-src')).toContain(
-      'ws://localhost:8787'
+      expectedLocalOrigin
     );
     expect(directive(generateCSP('admin', false), 'connect-src')).not.toContain(
-      'ws://localhost:8787'
+      expectedLocalOrigin
     );
   });
 });

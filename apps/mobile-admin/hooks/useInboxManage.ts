@@ -43,6 +43,26 @@ function applyOptimisticUpdate(
   };
 }
 
+function rollbackOptimisticUpdate(
+  current: InboxConversation,
+  previous: InboxConversation,
+  change: InboxUpdate
+): InboxConversation {
+  return {
+    ...current,
+    ...(change.status !== undefined ? { status: previous.status } : {}),
+    ...(change.priority !== undefined ? { priority: previous.priority } : {}),
+    ...(change.followUpAt !== undefined
+      ? {
+          followUp: previous.followUp,
+          snoozedUntil: previous.snoozedUntil,
+          status: previous.status,
+        }
+      : {}),
+    ...(change.addTags || change.removeTags ? { tags: previous.tags } : {}),
+  };
+}
+
 /**
  * Done, follow-up, priority and tags for one chat. Optimistically updates the
  * thread cache so pills respond immediately while keeping mutations serialized
@@ -63,16 +83,15 @@ export function useInboxManage({
       updateInboxConversation(conversationId, update),
     onMutate: (change) => {
       const key = inboxThreadKey(merchantId, conversationId);
-      const previous =
-        queryClient.getQueryData<
-          InfiniteData<InboxThreadPage, number | undefined>
-        >(key);
-      if (previous?.pages[0]) {
-        const [first, ...rest] = previous.pages;
-        queryClient.setQueryData<
-          InfiniteData<InboxThreadPage, number | undefined>
-        >(key, {
-          ...previous,
+      let previousConversation: InboxConversation | undefined;
+      queryClient.setQueryData<
+        InfiniteData<InboxThreadPage, number | undefined>
+      >(key, (current) => {
+        if (!current?.pages[0]) return current;
+        const [first, ...rest] = current.pages;
+        previousConversation = first.conversation;
+        return {
+          ...current,
           pages: [
             {
               ...first,
@@ -80,17 +99,33 @@ export function useInboxManage({
             },
             ...rest,
           ],
-        });
-      }
-      return { previous };
+        };
+      });
+      return { previousConversation };
     },
-    onError: (_error, _change, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(
-          inboxThreadKey(merchantId, conversationId),
-          context.previous
-        );
-      }
+    onError: (_error, change, context) => {
+      const previous = context?.previousConversation;
+      if (!previous) return;
+      queryClient.setQueryData<
+        InfiniteData<InboxThreadPage, number | undefined>
+      >(inboxThreadKey(merchantId, conversationId), (current) => {
+        if (!current?.pages[0]) return current;
+        const [first, ...rest] = current.pages;
+        return {
+          ...current,
+          pages: [
+            {
+              ...first,
+              conversation: rollbackOptimisticUpdate(
+                first.conversation,
+                previous,
+                change
+              ),
+            },
+            ...rest,
+          ],
+        };
+      });
     },
     onSettled: async () => {
       await Promise.all([

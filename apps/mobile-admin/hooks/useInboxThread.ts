@@ -44,6 +44,7 @@ export function useInboxThread(conversationId: number) {
   const queryClient = useQueryClient();
   const ownershipTokenRef = useRef<string | undefined>(undefined);
   const markedReadForRef = useRef<number | null>(null);
+  const markReadInFlightRef = useRef(false);
   const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
   const activeNextPageRef = useRef<Promise<unknown> | null>(null);
   const fetchedWindowRef = useRef<{
@@ -159,6 +160,9 @@ export function useInboxThread(conversationId: number) {
         conversationId,
         snapshot: snapshotInboxWindow(fresh),
       };
+      if (fresh.conversation.unreadCount > 0) {
+        markReadIfNeeded(fresh.conversation);
+      }
       return returnedMessages;
     })();
 
@@ -199,17 +203,19 @@ export function useInboxThread(conversationId: number) {
     return () => clearInterval(timer);
   }, [merchantId, realtimeConnected]);
 
-  // Clear the conversation's unread count once when opened with unread items.
-  useEffect(() => {
+  // Clear the conversation's unread count when opened with unread items and
+  // retry on subsequent refreshes if the initial server request fails.
+  const markReadIfNeeded = (target: InboxThreadPage['conversation'] | null) => {
     if (
       !merchantId ||
-      !conversation ||
-      conversation.unreadCount <= 0 ||
-      markedReadForRef.current === conversationId
+      !target ||
+      target.unreadCount <= 0 ||
+      markedReadForRef.current === conversationId ||
+      markReadInFlightRef.current
     ) {
       return;
     }
-    markedReadForRef.current = conversationId;
+    markReadInFlightRef.current = true;
     queryClient.setQueriesData<InfiniteData<InboxConversationsPage, number>>(
       { queryKey: inboxConversationsKey(merchantId) },
       (data) => {
@@ -227,14 +233,28 @@ export function useInboxThread(conversationId: number) {
     );
     void markInboxConversationRead(conversationId, ownershipTokenRef.current)
       .then(() => {
+        markedReadForRef.current = conversationId;
         void queryClient.invalidateQueries({
           queryKey: inboxWaitingCountKey(merchantId),
         });
       })
       .catch(() => {
         markedReadForRef.current = null;
+      })
+      .finally(() => {
+        markReadInFlightRef.current = false;
       });
-  }, [conversation, conversationId, merchantId, queryClient]);
+  };
+
+  const markReadIfNeededRef = useRef(markReadIfNeeded);
+  markReadIfNeededRef.current = markReadIfNeeded;
+
+  useEffect(() => {
+    if (!merchantId || !conversation || conversation.id !== conversationId) {
+      return;
+    }
+    markReadIfNeededRef.current(conversation);
+  }, [conversation, conversationId, merchantId]);
 
   const seen = new Set<number>();
   const messages = sortInboxMessages(

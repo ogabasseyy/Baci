@@ -100,7 +100,7 @@ it('uses recent safe context for an indirect follow-up and keeps the challenge o
         topic: 'savings',
         language: 'pcm',
         reply:
-          'You no need to save before you write me. You fit still put small money aside every day if you like.',
+          'You no need to save before you write me. We start the Savings Challenge so when you save small small every day, e go show me say you dey make steady effort.',
       },
     },
   });
@@ -113,11 +113,19 @@ it('uses recent safe context for an indirect follow-up and keeps the challenge o
         'You fit write me a letter. Tap “Save draft” now. Come back from 25 to 31 December make you send am yourself.',
     },
   ]);
-  const { prompt } = generate.mock.calls[0][0];
+  const { prompt, system } = generate.mock.calls[0][0];
+  expect(system).toContain(
+    'why we introduced the optional Santa Savings Challenge'
+  );
+  expect(system).toMatch(/a little every day.*diligence/i);
+  expect(system).toContain('Stay in everyday Pidgin');
+  expect(system).toContain('an unfunded wallet');
   expect(prompt).toContain('You fit write me a letter.');
   expect(prompt).not.toContain('x@example.com');
   const text = (await response?.json())?.text;
-  expect(text).toMatch(/no need.*save.*every day/is);
+  expect(text).toMatch(
+    /no need.*Savings Challenge.*every day.*steady effort/is
+  );
   expect(text).not.toContain('December');
   expect(response?.headers.get(storefrontAgentUiContract.actionHeader)).toBe(
     storefrontAgentUiContract.writeSantaLetter

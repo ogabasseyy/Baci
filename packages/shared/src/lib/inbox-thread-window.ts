@@ -11,8 +11,8 @@ export interface InboxWindowSnapshot {
 
 export interface InboxWindowPageInput {
   messages: readonly { id: number }[];
-  hasOlder: boolean;
-  nextBefore: number | null;
+  hasOlder?: boolean;
+  nextBefore?: number | null;
 }
 
 export function createEmptyInboxWindowSnapshot(): InboxWindowSnapshot {
@@ -31,7 +31,7 @@ export function snapshotInboxWindow(
   return {
     ids,
     maxId,
-    nextBefore: page.hasOlder ? page.nextBefore : null,
+    nextBefore: page.hasOlder ? (page.nextBefore ?? null) : null,
     initialized: true,
   };
 }
@@ -52,13 +52,14 @@ export function isInboxWindowContinuous(
   if (!baseline.initialized || !fresh.hasOlder) {
     return true;
   }
+  const freshNextBefore = fresh.nextBefore ?? null;
   if (fresh.messages.length === 0) {
-    if (fresh.nextBefore === null) return false;
+    if (freshNextBefore === null) return false;
     if (baseline.ids.size > 0) {
-      return fresh.nextBefore <= baseline.maxId + 1;
+      return freshNextBefore <= baseline.maxId + 1;
     }
     return (
-      baseline.nextBefore !== null && fresh.nextBefore <= baseline.nextBefore
+      baseline.nextBefore !== null && freshNextBefore <= baseline.nextBefore
     );
   }
   const freshMinId = fresh.messages.reduce(

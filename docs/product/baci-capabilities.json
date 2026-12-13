@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T08:45:35Z",
-  "source_revision": "18a8ee6a5ac1813f5e0f28ddb0ee616ce71a25d4",
-  "evidence_digest": "4a36db8edf7b83f28773c29f937e417dca883b896bdf6eaab5ef126d6e95db65",
-  "claims_digest": "c0d06163b6ed9d929bae5ff75472920ecf977fc494969c6fbb543f457968121b",
-  "review_scope": "Source evidence only. Re-reviewed platform marketing markdown mirrors (/index.html.md, /features.md, /onboarding.md, /pricing.md) and apps/web/src/lib/proxy/platform-markdown-routing.ts after explicit .md mirrors began sending X-Robots-Tag: noindex, noarchive, an HTTP rel=canonical Link to the platform HTML page, and Vary: Accept, x-baci-markdown-mirror. Negotiated Accept: text/markdown responses stay indexable. Existing storefront mirror indexing, ACP/UCP discovery, public read-only MCP, allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
+  "reviewed_at": "2026-12-13T15:08:29Z",
+  "source_revision": "ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa",
+  "evidence_digest": "8cc430baa6cacfdd0971aa27ffa893281c51206399aa556de506cd2454f9ced8",
+  "claims_digest": "ede4e5fab4d307691f780799e43e064c481ad8419573b4cee07deb0bfc5f334c",
+  "review_scope": "Source evidence only. Re-reviewed builder account linking, onboarding, store authorization and private preview controls. The owner verification, separate store permission decision when required, private draft boundary and simulated commerce remain in place. No change to tool access or rollout status.",
   "capabilities": [
     {
       "id": "payments",

@@ -41,6 +41,8 @@ const DYNAMIC_ENTRYPOINTS = [
   // filter searchParams, falling back to the category listing elsewhere.
   'black-friday/page.tsx',
   'santa-savings/page.tsx',
+  // The merchant and device user agent determine the app store redirect.
+  'app/page.tsx',
   // Full-code profiles require the current trusted origin/runtime composition.
   '(catalog)/(listing)/collections/[handle]/page.tsx',
   '(content)/pages/[...experiencePath]/page.tsx',

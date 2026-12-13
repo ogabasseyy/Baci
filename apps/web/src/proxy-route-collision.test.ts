@@ -134,16 +134,17 @@ describe('bugfix: retired-slug prefix strip shadowed a live storefront route', (
   });
 
   it.each([
-    'app',
-    'black-friday',
-    'santa-savings',
-  ])('still strips a suffixed retired %s alias', async (alias) => {
+    ['app', 'iphone-17'],
+    ['app', 'iphone-17.md'],
+    ['black-friday', 'iphone-17'],
+    ['santa-savings', 'iphone-17'],
+  ])('still strips a retired %s alias for %s', async (alias, suffix) => {
     vi.mocked(getSlugForCustomDomain).mockResolvedValue(MERCHANT_SLUG);
     vi.mocked(getCurrentSlugForAlias).mockImplementation(
       async (slug: string) => (slug === alias ? MERCHANT_SLUG : null)
     );
     const request = new NextRequest(
-      `https://${CUSTOM_DOMAIN}/${alias}/iphone-17`
+      `https://${CUSTOM_DOMAIN}/${alias}/${suffix}`
     );
     request.headers.set('host', CUSTOM_DOMAIN);
 
@@ -151,7 +152,7 @@ describe('bugfix: retired-slug prefix strip shadowed a live storefront route', (
 
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe(
-      `https://${CUSTOM_DOMAIN}/iphone-17`
+      `https://${CUSTOM_DOMAIN}/${suffix}`
     );
   });
 });

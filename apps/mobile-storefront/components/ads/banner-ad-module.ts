@@ -13,16 +13,3 @@ export function resolveBannerAdModule(): typeof GoogleMobileAds | null {
     return null;
   }
 }
-
-export function getAdErrorCode(error: unknown): string {
-  if (
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    typeof error.code === 'string' &&
-    error.code.trim().length > 0
-  ) {
-    return error.code;
-  }
-  return 'unknown';
-}

@@ -2,7 +2,7 @@ import * as expoRouter from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
-import { getAdErrorCode } from '@/components/ads/banner-ad-module';
+import { getAdErrorCode } from '@/components/ads/get-ad-error-code';
 import {
   getMobileAdUnitId,
   type MobileAdBannerPlacementKey,

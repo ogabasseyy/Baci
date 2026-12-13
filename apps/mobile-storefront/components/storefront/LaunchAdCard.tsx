@@ -2,10 +2,8 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
-import {
-  getAdErrorCode,
-  resolveBannerAdModule,
-} from '@/components/ads/banner-ad-module';
+import { resolveBannerAdModule } from '@/components/ads/banner-ad-module';
+import { getAdErrorCode } from '@/components/ads/get-ad-error-code';
 import type { MobileAdBannerPlacementKey } from '@/config/mobile-ad-placements';
 import { trackEvent } from '@/services/analytics-core';
 import { useDrawerStore } from '@/stores/drawer-store';

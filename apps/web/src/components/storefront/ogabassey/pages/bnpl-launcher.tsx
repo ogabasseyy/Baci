@@ -7,7 +7,6 @@ import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
 import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
 import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
-import { loadCreditDirectScript } from '@/lib/credit-direct-script-loader';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useCartSafe } from '@/hooks/cart';
 import { useScopedCompletedCartClear } from '@/app/(storefront)/[slug]/(commerce)/checkout/success/use-scoped-completed-cart-clear';
@@ -25,6 +24,7 @@ import {
 } from './checkout/credit-direct-popup-return';
 import { useCreditDirectVerification } from './checkout/hooks/use-credit-direct-verification';
 import { useCreditDirectConfirmationRedirect } from './checkout/hooks/use-credit-direct-confirmation-redirect';
+import { useCreditDirectScriptPreload } from './checkout/hooks/use-credit-direct-script-preload';
 import { CreditDirectVerificationView } from './checkout/components/CreditDirectVerificationView';
 import { captureKlumpCallbackSettlementIfPaid } from './checkout/klump-callback-settlement';
 import { launchCreditDirectCheckout } from './checkout/bnpl-launch-credit-direct';
@@ -526,17 +526,15 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     };
 
     const shouldLoadKlumpScript = gateway === 'klump' && !klumpCallback;
-    useEffect(() => {
-        if (
+    useCreditDirectScriptPreload({
+        enabled:
+            isReady &&
             gateway === 'credit_direct' &&
             !klumpCallback &&
-            !creditDirectPopupMarker
-        ) {
-            void loadCreditDirectScript().catch(() => {
-                // Preload is best-effort; openCreditDirectCheckout handles retry and error reporting.
-            });
-        }
-    }, [gateway, klumpCallback, creditDirectPopupMarker]);
+            !creditDirectPopupMarker &&
+            !creditDirectCompletionReference,
+        orderId,
+    });
 
     const verificationPhase = creditDirectVerification.phase;
     if (

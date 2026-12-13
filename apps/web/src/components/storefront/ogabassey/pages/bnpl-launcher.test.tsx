@@ -22,6 +22,7 @@ const mockPush = vi.fn();
 const mockRouter = { push: mockPush };
 const mockSearchParams = vi.fn();
 const mockOpenCreditDirectCheckout = vi.fn();
+const mockLoadCreditDirectScript = vi.fn(() => Promise.resolve());
 const mockOpenCredPalCheckout = vi.fn();
 const mockApiPost = vi.fn();
 const mockKlumpConstructor = vi.fn();
@@ -52,6 +53,10 @@ vi.mock('@/hooks/cart', () => ({
 vi.mock('@/lib/credit-direct-client', () => ({
   openCreditDirectCheckout: (...args: unknown[]) =>
     mockOpenCreditDirectCheckout(...args),
+}));
+
+vi.mock('@/lib/credit-direct-script-loader', () => ({
+  loadCreditDirectScript: () => mockLoadCreditDirectScript(),
 }));
 
 vi.mock('@/lib/credpal', () => ({
@@ -1834,6 +1839,7 @@ describe('BnplLauncher', () => {
         );
       });
       expect(mockOpenCreditDirectCheckout).not.toHaveBeenCalled();
+      expect(mockLoadCreditDirectScript).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledWith(
         '/api/storefront/orders/order-1?merchant_slug=test-store&token=tok-123',
         expect.objectContaining({ signal: expect.any(AbortSignal) })
@@ -2352,6 +2358,57 @@ describe('BnplLauncher', () => {
         );
       });
       expect(mockOpenCreditDirectCheckout).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('preloads the Credit Direct script before the order request resolves', async () => {
+    let resolveOrderFetch: ((value: Response) => void) | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveOrderFetch = resolve;
+          })
+      )
+    );
+
+    render(<BnplLauncher />);
+
+    await waitFor(() => {
+      expect(mockLoadCreditDirectScript).toHaveBeenCalledTimes(1);
+    });
+    expect(mockOpenCreditDirectCheckout).not.toHaveBeenCalled();
+
+    act(() => {
+      resolveOrderFetch?.(
+        new Response(
+          JSON.stringify({
+            id: 'order-1',
+            order_number: 'ORD-1',
+            total: 50000,
+            currency: 'NGN',
+            tracking_token: 'tok-123',
+            customer_email: 'buyer@example.com',
+            customer_phone: '08012345678',
+            customer_name: 'Ada Buyer',
+            items: [
+              {
+                id: 'item-1',
+                product_id: 'prod-1',
+                name: 'Phone',
+                price: 50000,
+                quantity: 1,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    });
+
+    await waitFor(() => {
+      expect(mockOpenCreditDirectCheckout).toHaveBeenCalledTimes(1);
     });
   });
 });

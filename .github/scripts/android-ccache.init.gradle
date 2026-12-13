@@ -1,0 +1,55 @@
+// Inject ccache compiler launchers into every Android CMake subproject and
+// included build (e.g. ReactAndroid, Reanimated, Worklets, Expo Modules Core,
+// Nitro Modules, MMKV, Screens, Splash Motion, and :app) when configured by
+// the Android release ccache setup step.
+if (System.getenv("BACI_ANDROID_CCACHE") == "1") {
+  String configuredCcache = (System.getenv("BACI_CCACHE_BIN") ?: "").trim()
+  String ccacheBin = configuredCcache.isEmpty() ? "ccache" : configuredCcache
+  String cLauncherArg = ("-DCMAKE_C_COMPILER_LAUNCHER=" + ccacheBin).toString()
+  String cxxLauncherArg = ("-DCMAKE_CXX_COMPILER_LAUNCHER=" + ccacheBin).toString()
+
+  def addCcacheLaunchers = { ext, boolean requireCmakePath ->
+    if (ext == null) return
+    if (requireCmakePath && ext.externalNativeBuild?.cmake?.path == null) return
+    def cmakeArgs = ext.defaultConfig?.externalNativeBuild?.cmake?.arguments
+    if (cmakeArgs == null) return
+    if (!cmakeArgs.any { it.toString().startsWith("-DCMAKE_C_COMPILER_LAUNCHER=") }) {
+      cmakeArgs.add(cLauncherArg)
+    }
+    if (!cmakeArgs.any { it.toString().startsWith("-DCMAKE_CXX_COMPILER_LAUNCHER=") }) {
+      cmakeArgs.add(cxxLauncherArg)
+    }
+  }
+
+  allprojects { proj ->
+    // Application projects (like :app) have cmake.path wired late by the
+    // com.facebook.react plugin's own finalizeDsl callback, so add the
+    // launcher flags unconditionally on application modules; AGP ignores
+    // defaultConfig.externalNativeBuild.cmake.arguments when no CMake build
+    // is configured.
+    proj.pluginManager.withPlugin("com.android.application") {
+      def androidComponents = proj.extensions.findByName("androidComponents")
+      if (androidComponents != null) {
+        androidComponents.finalizeDsl { ext ->
+          addCcacheLaunchers(ext, false)
+        }
+      } else {
+        proj.afterEvaluate {
+          addCcacheLaunchers(proj.extensions.findByName("android"), false)
+        }
+      }
+    }
+    proj.pluginManager.withPlugin("com.android.library") {
+      def androidComponents = proj.extensions.findByName("androidComponents")
+      if (androidComponents != null) {
+        androidComponents.finalizeDsl { ext ->
+          addCcacheLaunchers(ext, true)
+        }
+      } else {
+        proj.afterEvaluate {
+          addCcacheLaunchers(proj.extensions.findByName("android"), true)
+        }
+      }
+    }
+  }
+}

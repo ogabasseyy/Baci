@@ -158,20 +158,27 @@ if RUNNER_TEMP=relative/_temp GITHUB_ENV="$fixture_root/invalid-gradle-env" \
 fi
 [ ! -e "$fixture_root/invalid-gradle-env" ]
 
-# Persistent ccache reuses runner-owned storage and enables Hermes launcher flag.
+# Persistent ccache reuses runner-owned storage, zeroes that directory's stats,
+# and enables the global Android CMake ccache init script.
 fake_ccache_bin="$fixture_root/fake-ccache-bin"
 mkdir -p "$fake_ccache_bin"
 cat > "$fake_ccache_bin/ccache" <<'CCACHE'
 #!/usr/bin/env bash
+printf '%s|%s\n' "${CCACHE_DIR:-}" "$*" >> "${CCACHE_CALL_LOG:-/dev/null}"
 exit 0
 CCACHE
 chmod +x "$fake_ccache_bin/ccache"
 ccache_env="$fixture_root/ccache-env"
-PATH="$fake_ccache_bin:$PATH" RUNNER_TEMP="$runner_temp" GITHUB_ENV="$ccache_env" \
+ccache_log="$fixture_root/ccache-calls"
+PATH="$fake_ccache_bin:$PATH" CCACHE_CALL_LOG="$ccache_log" RUNNER_TEMP="$runner_temp" GITHUB_ENV="$ccache_env" \
   bash "$script" configure-ccache
 grep -Fxq "CCACHE_DIR=$fixture_root/private-runner/ccache" "$ccache_env"
 grep -Fxq "CCACHE_BASEDIR=$fixture_root/private-runner" "$ccache_env"
+grep -Fxq 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,pch_defines' "$ccache_env"
+grep -Fxq 'BACI_ANDROID_CCACHE=1' "$ccache_env"
+grep -Fxq "BACI_CCACHE_BIN=$fake_ccache_bin/ccache" "$ccache_env"
 grep -Fxq 'BACI_HERMES_CCACHE=1' "$ccache_env"
+grep -Fxq "$fixture_root/private-runner/ccache|--zero-stats" "$ccache_log"
 [ "$(LC_ALL=C ls -ld "$fixture_root/private-runner/ccache" | cut -c 1-10)" = "drwx------" ]
 
 if RUNNER_TEMP=relative/_temp GITHUB_ENV="$fixture_root/invalid-ccache-env" \
@@ -222,8 +229,10 @@ with zipfile.ZipFile(sys.argv[1], 'w') as archive:
 PYTHON
 (
   cd "$fixture_root/gradle"
-  GRADLE_CAPTURE="$fixture_root/native-args" bash "$script" build-native
-  GRADLE_CAPTURE="$fixture_root/bundle-args" bash "$script" build
+  BACI_ANDROID_CCACHE=1 BACI_CCACHE_BIN="$fake_ccache_bin/ccache" CCACHE_CALL_LOG="$ccache_log" \
+    GRADLE_CAPTURE="$fixture_root/native-args" bash "$script" build-native
+  BACI_ANDROID_CCACHE=1 BACI_CCACHE_BIN="$fake_ccache_bin/ccache" CCACHE_CALL_LOG="$ccache_log" \
+    GRADLE_CAPTURE="$fixture_root/bundle-args" bash "$script" build
 )
 grep -Fxq -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a' "$fixture_root/native-args"
 grep -Fxq -- '-PreactNativeArchitectures=armeabi-v7a,arm64-v8a' "$fixture_root/bundle-args"
@@ -237,13 +246,21 @@ if (
 fi
 grep -q 'Expected the release bundle at app/build/outputs/bundle/release/app-release.aab' "$fixture_root/missing-bundle-log"
 grep -qx ':react-native:packages:react-native:ReactAndroid:assembleRelease' "$fixture_root/native-args"
-grep -qx ':react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease' "$fixture_root/native-args"
+if grep -q 'hermes-engine:assembleRelease' "$fixture_root/native-args"; then
+  echo 'Expected unused source hermes-engine build to be omitted' >&2
+  exit 1
+fi
 if grep -q 'app:bundleRelease' "$fixture_root/native-args"; then exit 1; fi
 grep -qx 'app:bundleRelease' "$fixture_root/bundle-args"
 for args in "$fixture_root/native-args" "$fixture_root/bundle-args"; do
   grep -qx -- '--build-cache' "$args"
   grep -qx -- '--max-workers=2' "$args"
+  grep -qx -- 'lintVitalRelease' "$args"
+  grep -qx -- 'lintVitalReportRelease' "$args"
+  grep -qx -- '--init-script' "$args"
+  grep -Fxq -- "$script_dir/android-ccache.init.gradle" "$args"
 done
+test "$(grep -c -- '|--show-stats$' "$ccache_log")" -eq 2
 
 if (
   cd "$fixture_root/gradle"

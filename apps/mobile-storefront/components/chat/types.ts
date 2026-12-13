@@ -10,6 +10,7 @@ export interface ChatMessage {
   role: 'user' | 'model';
   text: string;
   timestamp: Date;
+  santaHelp?: boolean;
   events?: StorefrontAgentUiEvent[];
   verifiedSources?: string[];
   shoppingState?: string;

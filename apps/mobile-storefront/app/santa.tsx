@@ -41,13 +41,17 @@ export default function SantaScreen() {
           </Text>
           <Text style={styles.body}>{wishStatus[phase]}</Text>
           <View style={styles.actions}>
-            {wishesOpen ? (
+            {phase !== 'off' ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => openChat('wish')}
                 style={styles.wishButton}
               >
-                <Text style={styles.wishLabel}>Tell Santa your wish</Text>
+                <Text style={styles.wishLabel}>
+                  {wishesOpen
+                    ? 'Tell Santa your wish'
+                    : 'Write a letter to Santa'}
+                </Text>
               </Pressable>
             ) : null}
             <Pressable

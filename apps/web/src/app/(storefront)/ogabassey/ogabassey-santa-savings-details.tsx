@@ -1,4 +1,7 @@
-import { getSantaSavingsEnrollmentPhase } from '@baci/shared/lib/santa-holiday';
+import {
+  getSantaHolidayState,
+  getSantaSavingsEnrollmentPhase,
+} from '@baci/shared/lib/santa-holiday';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -15,13 +18,15 @@ export function OgabasseySantaSavingsDetails({
 }: {
   pathPrefix: string;
 }) {
+  const now = new Date();
   return (
     <section
       aria-labelledby="santa-savings-heading"
       className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12"
     >
       <OgabasseySantaSavingsEnrollment
-        initialPhase={getSantaSavingsEnrollmentPhase()}
+        initialPhase={getSantaSavingsEnrollmentPhase(now)}
+        initialLetterPhase={getSantaHolidayState(now).phase}
         heroTitle={
           <>
             <h1
@@ -54,7 +59,8 @@ export function OgabasseySantaSavingsDetails({
               contributions.
             </li>
             <li>
-              Once you meet your target, you can send Santa a letter in the app.
+              Saving a little each day is one way to show Santa the effort
+              behind your wish. You choose how often to save.
             </li>
           </ol>
         }

@@ -150,15 +150,16 @@ describe('ChatModal', () => {
     });
   });
 
+  it('shows only the custom letter writer inside the keyboard container', () => {
+    renderChatModal({ santaMode: true, children: <Text>Write a letter</Text> });
+    expect(screen.getByText('Write a letter')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Chat message input')).toBeNull();
+  });
+
   it('uses a full-screen modal so keyboard avoidance has the full viewport', () => {
     const { UNSAFE_getByType } = renderChatModal();
 
     expect(UNSAFE_getByType(Modal).props.presentationStyle).toBe('fullScreen');
-  });
-
-  it('creates a safe-area provider inside the modal root', () => {
-    renderChatModal();
-
     expect(screen.getByTestId('chat-safe-area-provider')).toBeOnTheScreen();
   });
 

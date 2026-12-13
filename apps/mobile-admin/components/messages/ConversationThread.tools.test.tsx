@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { back: mocks.back },
+  useIsFocused: () => mocks.isFocused(),
   useNavigation: () => ({ isFocused: mocks.isFocused }),
 }));
 vi.mock('@/components/ui/AppSheetModal', () => ({

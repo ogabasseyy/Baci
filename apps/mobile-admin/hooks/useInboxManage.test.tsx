@@ -35,7 +35,7 @@ describe('useInboxManage', () => {
     await act(() => result.current.update({ status: 'resolved' }));
 
     expect(mocks.update).toHaveBeenCalledWith(9, { status: 'resolved' });
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4));
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['inbox-conversations', 'm1'],
     });
@@ -45,6 +45,9 @@ describe('useInboxManage', () => {
     // bugfix: search results showed the old status/priority/tags after a change
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['inbox-search', 'm1'],
+    });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['inbox-waiting-count', 'm1'],
     });
   });
 
@@ -115,5 +118,113 @@ describe('useInboxManage', () => {
     await act(() => result.current.update({ addTags: ['b'] }));
 
     expect(mocks.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('rolls back only mutated conversation fields without discarding concurrent pages or replies', async () => {
+    let rejectUpdate: (err: Error) => void = () => {};
+    mocks.update.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUpdate = reject;
+        })
+    );
+    const key = ['inbox-thread', 'm1', 9];
+    client.setQueryData(key, {
+      pages: [
+        {
+          conversation: {
+            id: 9,
+            status: 'open',
+            unreadCount: 0,
+            customerName: 'Dry Cherry',
+            priority: null,
+            tags: ['vip'],
+            lastActivityAt: '2026-12-13T12:00:00Z',
+            lastMessage: null,
+          },
+          messages: [
+            {
+              id: 10,
+              sender: 'customer',
+              kind: 'text',
+              text: 'Initial',
+              createdAt: '2026-12-13T12:00:00Z',
+            },
+          ],
+          hasOlder: true,
+          nextBefore: 10,
+        },
+      ],
+      pageParams: [undefined],
+    });
+
+    const { result } = render();
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pending = result.current.update({ priority: 'high' }).catch(() => {});
+    });
+
+    // While update is in flight, a reply is appended and an older page loads.
+    await waitFor(() => {
+      const data = client.getQueryData<{
+        pages: Array<{ conversation: { priority: string | null } }>;
+      }>(key);
+      expect(data?.pages[0].conversation.priority).toBe('high');
+    });
+    client.setQueryData(key, (current: unknown) => {
+      const typed = current as {
+        pages: Array<{ messages: unknown[]; conversation: unknown }>;
+        pageParams: unknown[];
+      };
+      return {
+        pages: [
+          {
+            ...typed.pages[0],
+            messages: [
+              ...typed.pages[0].messages,
+              {
+                id: 11,
+                sender: 'store',
+                kind: 'text',
+                text: 'Accepted reply',
+                createdAt: '2026-12-13T12:01:00Z',
+              },
+            ],
+          },
+          {
+            conversation: typed.pages[0].conversation,
+            messages: [
+              {
+                id: 5,
+                sender: 'customer',
+                kind: 'text',
+                text: 'Older history',
+                createdAt: '2026-12-13T11:00:00Z',
+              },
+            ],
+            hasOlder: false,
+            nextBefore: null,
+          },
+        ],
+        pageParams: [undefined, 10],
+      };
+    });
+
+    await act(async () => {
+      rejectUpdate(new Error('network fail'));
+      await pending;
+    });
+
+    const after = client.getQueryData<{
+      pages: Array<{
+        conversation: { priority: string | null; tags: string[] };
+        messages: Array<{ id: number }>;
+      }>;
+    }>(key);
+    expect(after?.pages).toHaveLength(2);
+    expect(after?.pages[0].conversation.priority).toBeNull();
+    expect(after?.pages[0].conversation.tags).toEqual(['vip']);
+    expect(after?.pages[0].messages.map((m) => m.id)).toEqual([10, 11]);
+    expect(after?.pages[1].messages.map((m) => m.id)).toEqual([5]);
   });
 });

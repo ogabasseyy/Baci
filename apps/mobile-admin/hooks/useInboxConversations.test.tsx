@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), merchant: vi.fn() }));
 
 vi.mock('@/hooks/useMerchant', () => ({ useMerchant: () => mocks.merchant() }));
+vi.mock('@/hooks/useInboxRealtime', () => ({
+  useInboxRealtime: () => ({ connected: false }),
+}));
 vi.mock('@/lib/merchant-inbox-api', () => ({
   fetchInboxConversations: mocks.fetch,
 }));

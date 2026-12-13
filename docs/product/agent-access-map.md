@@ -1,6 +1,13 @@
 # Baci capabilities and agent access
 
 Reviewed 13 December 2026 against source revision
+`ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa`. Rechecked the builder consent and private preview screens.
+Account linking retains the owner check, restart instructions and the option to decline.
+Store authorization shows the verified business name when available and describes
+the requested draft permissions. The preview retains its simulated commerce notice.
+No new permissions or publication capabilities were added.
+
+Previously reviewed 13 December 2026 against source revision
 `18a8ee6a5ac1813f5e0f28ddb0ee616ce71a25d4`. Re-reviewed after explicit platform marketing `.md` mirrors (`/index.html.md`, `/features.md`, `/onboarding.md`, `/pricing.md`) and `apps/web/src/lib/proxy/platform-markdown-routing.ts` began sending `X-Robots-Tag: noindex, noarchive`, an HTTP `rel="canonical"` `Link` to the platform HTML page, and `Vary: Accept, x-baci-markdown-mirror` so shared caches stay partitioned from indexable negotiated `Accept: text/markdown` responses; no unverified capability was promoted and no production rollout status changed.
 
 Previously reviewed 13 December 2026 against source revision

@@ -1,3 +1,4 @@
+import { ConnectionCard } from '@/components/storefront/experience/ConnectionCard';
 import { createClient } from '@/lib/supabase/server';
 import { experiencePreviewPageInput } from '@/schemas/experience-preview';
 import { PreviewClient } from './preview-client';
@@ -15,9 +16,10 @@ export async function PrivatePreviewContent({
       ? `?${new URLSearchParams({ merchant: ids.data.merchant, build: ids.data.build, ...(ids.data.routeId ? { routeId: ids.data.routeId } : {}) }).toString()}`
       : '';
     return (
-      <main>
+      <ConnectionCard>
         <h1>Private full-code preview</h1>
         <a
+          className="inline-block rounded-xl bg-[#392981] px-6 py-3 font-semibold text-white"
           href={
             '/login?redirect=' +
             encodeURIComponent(`/builder/experience/preview${query}`)
@@ -25,15 +27,15 @@ export async function PrivatePreviewContent({
         >
           Sign in to Baci
         </a>
-      </main>
+      </ConnectionCard>
     );
   }
   if (!ids.success)
     return (
-      <main>
+      <ConnectionCard>
         <h1>Private full-code preview</h1>
         <p>Request a fresh private build preview from Baci.</p>
-      </main>
+      </ConnectionCard>
     );
   return (
     <PreviewClient

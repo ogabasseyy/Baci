@@ -254,7 +254,7 @@ export function ExperienceFrame({
       aria-hidden={hidden || undefined}
       inert={hidden}
     >
-      {!host && <p>Private preview · synthetic commerce</p>}
+      {!host && <p className="sr-only">Private preview · synthetic commerce</p>}
       {!host && (
         <ExperiencePreviewNavigation
           canonicalBase={launch.canonicalBase}

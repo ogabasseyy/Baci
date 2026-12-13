@@ -62,9 +62,7 @@ it('shows normal approval to a previously enrolled owner on the signed existing-
     error: null,
   });
   render(await page());
-  expect(
-    screen.getByRole('button', { name: 'Allow linked access' })
-  ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Link account' })).toBeVisible();
   expect(approveAuthorization).not.toHaveBeenCalled();
   expect(checkEnrollment).toHaveBeenCalledOnce();
 });
@@ -72,11 +70,9 @@ it('shows normal approval to a previously enrolled owner on the signed existing-
 it('shows the consent prompt without exposing upstream user or client fields', async () => {
   render(await page());
   expect(
-    screen.getByRole('heading', { name: 'Connect Baci Storefront Builder' })
+    screen.getByRole('heading', { name: 'Link your Baci account?' })
   ).toBeVisible();
-  expect(
-    screen.getByRole('button', { name: 'Allow linked access' })
-  ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Link account' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Decline' })).toBeVisible();
   expect(screen.queryByText('private@example.com')).toBeNull();
   expect(screen.queryByText('Upstream metadata')).toBeNull();

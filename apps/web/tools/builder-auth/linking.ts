@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 export interface ConsentState {
   actorUserId: string;
   ownedMerchantId: string | null;
+  merchantName?: string | null;
+  offlineAccess?: boolean;
   requestedScopes: string[];
   csrf: string;
   resource: string;

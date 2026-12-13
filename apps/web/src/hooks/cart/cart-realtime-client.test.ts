@@ -29,7 +29,13 @@ it('projects only short-lived receive fields from an uncached same-origin reques
   });
   expect(fetcher).toHaveBeenCalledWith(
     '/api/storefront/cart/realtime?merchantSlug=two%20shops',
-    { credentials: 'same-origin', cache: 'no-store' }
+    {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'x-baci-client-credential': expect.stringMatching(/^[a-f0-9-]{36}$/i),
+      },
+    }
   );
   fetcher.mockRestore();
 });

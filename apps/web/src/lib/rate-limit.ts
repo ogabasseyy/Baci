@@ -109,7 +109,7 @@ export function checkRateLimit(
     );
   }
 
-  if (isCartClientRateLimitPath(pathname)) {
+  if (isCartClientRateLimitPath(pathname, request.method)) {
     return checkCartClientRateLimit(
       request,
       pathname,

@@ -1,3 +1,5 @@
+import { cartClientCredentialHeaders } from './client-credential';
+
 export interface CartReceiveAccess {
   topic: string;
   token: string;
@@ -21,6 +23,7 @@ export async function loadCartReceiveAccess(
   const query = slug ? `?merchantSlug=${encodeURIComponent(slug)}` : '';
   const response = await fetch(`/api/storefront/cart/realtime${query}`, {
     credentials: 'same-origin',
+    headers: cartClientCredentialHeaders(slug),
     cache: 'no-store',
   });
   if (response.status >= 500 || response.status === 429) {

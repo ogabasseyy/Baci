@@ -14,11 +14,13 @@ it('rechecks generation and current snapshot after continuity instead of exposin
   });
   vi.stubGlobal(
     'fetch',
-    () =>
-      new Promise<Response>((r) => {
-        release = r;
-        started();
-      })
+    vi.fn(
+      () =>
+        new Promise<Response>((r) => {
+          release = r;
+          started();
+        })
+    )
   );
   const runtime = {
     generationRef: { current: 1 },
@@ -42,6 +44,14 @@ it('rechecks generation and current snapshot after continuity instead of exposin
   const port = createExperiencePortForCart(runtime as never);
   const r = port.readPublic('NGN');
   await fetching;
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/storefront/cart/continuity?merchantSlug=qa1',
+    expect.objectContaining({
+      headers: {
+        'x-baci-client-credential': expect.stringMatching(/^[a-f0-9-]{36}$/i),
+      },
+    })
+  );
   runtime.stateRef.current.confirmed = {
     version: 2,
     lines: [],

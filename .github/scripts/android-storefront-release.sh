@@ -174,35 +174,12 @@ EOF
       # Compile only the substituted ReactAndroid source build before app
       # packaging; patches/react-native@0.88.0.patch consumes prebuilt Maven
       # hermes-android, so compiling hermes-engine from source is unused work.
-      GRADLE_ARGS=(":react-native:packages:react-native:ReactAndroid:assembleRelease")
+      gradle_task=":react-native:packages:react-native:ReactAndroid:assembleRelease"
     else
-      GRADLE_ARGS=("app:bundleRelease")
+      gradle_task="app:bundleRelease"
     fi
-    GRADLE_ARGS+=(
-      "-PreactNativeArchitectures=$ANDROID_RELEASE_ABIS"
-      -x lint
-      -x lintVitalRelease
-      -x lintVitalAnalyzeRelease
-      -x lintVitalReportRelease
-      -x test
-      --configure-on-demand
-      --build-cache
-      --max-workers=2
-      --no-daemon
-      --stacktrace
-    )
-    CCACHE_INIT_SCRIPT="$release_script_dir/android-ccache.init.gradle"
-    if [ "${BACI_ANDROID_CCACHE:-}" = "1" ] && [ -f "$CCACHE_INIT_SCRIPT" ]; then
-      GRADLE_ARGS+=(--init-script "$CCACHE_INIT_SCRIPT")
-    fi
-    ./gradlew "${GRADLE_ARGS[@]}"
-    CCACHE_STATS_BIN="${BACI_CCACHE_BIN:-}"
-    if [ -z "$CCACHE_STATS_BIN" ] || [ ! -x "$CCACHE_STATS_BIN" ]; then
-      CCACHE_STATS_BIN="$(command -v ccache || true)"
-    fi
-    if [ -n "$CCACHE_STATS_BIN" ]; then
-      "$CCACHE_STATS_BIN" --show-stats || true
-    fi
+    ANDROID_RELEASE_ABIS="$ANDROID_RELEASE_ABIS" \
+      bash "$release_script_dir/android-gradle-release.sh" "$gradle_task"
     if [ "$operation" = build ]; then
       release_bundle="app/build/outputs/bundle/release/app-release.aab"
       if [ ! -f "$release_bundle" ]; then

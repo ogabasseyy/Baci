@@ -10,6 +10,10 @@ const workflow = readFileSync(
   new URL('../workflows/android-release.yml', import.meta.url),
   'utf8',
 );
+const gradleReleaseHelper = readFileSync(
+  new URL('./android-gradle-release.sh', import.meta.url),
+  'utf8',
+);
 const guardPath = fileURLToPath(
   new URL('./refuse-superseded-android-build.sh', import.meta.url),
 );
@@ -40,9 +44,18 @@ test('configures runner-owned Gradle storage and persistent ccache before setup-
   );
   assert.match(workflow, /android-storefront-release\.sh" configure-ccache/);
   assert.match(workflow, /android-storefront-release\.sh" fix-hermes/);
-  assert.match(workflow, /android-ccache\.init\.gradle/);
-  assert.match(workflow, /-x lintVitalRelease/);
-  assert.match(workflow, /-PreactNativeArchitectures=armeabi-v7a,arm64-v8a/);
+  assert.match(
+    workflow,
+    /android-gradle-release\.sh" app:bundleRelease/,
+  );
+  assert.match(gradleReleaseHelper, /android-ccache\.init\.gradle/);
+  assert.match(gradleReleaseHelper, /-x lintVitalRelease/);
+  assert.match(gradleReleaseHelper, /-x lintVitalAnalyzeRelease/);
+  assert.match(gradleReleaseHelper, /-x lintVitalReportRelease/);
+  assert.match(
+    gradleReleaseHelper,
+    /ANDROID_RELEASE_ABIS="\$\{ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a\}"/,
+  );
   assert.match(workflow, /runs-on: baci-android/);
   const setupGradleBlock =
     workflow.split('      - name: Setup Gradle')[1]?.split(/\n {6}- /)[0] ?? '';

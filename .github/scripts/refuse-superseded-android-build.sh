@@ -60,6 +60,7 @@ release_inputs=(
   .github/scripts/publish-admin-ota.mjs
   .github/scripts/record-admin-native-fingerprint.mjs
   .github/scripts/android-ccache.init.gradle
+  .github/scripts/android-gradle-release.sh
   .github/scripts/android-storefront-release.sh
   .github/scripts/expoAndroidGradleFixes.js
   .github/scripts/patch-hermes-gradle.mjs

@@ -25,6 +25,7 @@ on:
       - '.github/scripts/publish-admin-ota.mjs'
       - '.github/scripts/record-admin-native-fingerprint.mjs'
       - '.github/scripts/android-ccache.init.gradle'
+      - '.github/scripts/android-gradle-release.sh'
       - '.github/scripts/android-storefront-release.sh'
       - '.github/scripts/expoAndroidGradleFixes.js'
       - '.github/scripts/patch-hermes-gradle.mjs'
@@ -357,33 +358,7 @@ jobs:
           POSTHOG_CLI_PROJECT_ID: ${{ secrets.POSTHOG_CLI_PROJECT_ID }}
           POSTHOG_CLI_HOST: ${{ secrets.POSTHOG_CLI_HOST || 'https://eu.posthog.com' }}
           VERSION_CODE: ${{ env.VERSION_CODE }}
-        run: |
-          GRADLE_ARGS=(
-            app:bundleRelease
-            "-PreactNativeArchitectures=armeabi-v7a,arm64-v8a"
-            -x lint
-            -x lintVitalRelease
-            -x lintVitalAnalyzeRelease
-            -x lintVitalReportRelease
-            -x test
-            --configure-on-demand
-            --build-cache
-            --max-workers=2
-            --no-daemon
-            --stacktrace
-          )
-          CCACHE_INIT_SCRIPT="${GITHUB_WORKSPACE}/.github/scripts/android-ccache.init.gradle"
-          if [ "${BACI_ANDROID_CCACHE:-}" = "1" ] && [ -f "$CCACHE_INIT_SCRIPT" ]; then
-            GRADLE_ARGS+=(--init-script "$CCACHE_INIT_SCRIPT")
-          fi
-          ./gradlew "${GRADLE_ARGS[@]}"
-          CCACHE_STATS_BIN="${BACI_CCACHE_BIN:-}"
-          if [ -z "$CCACHE_STATS_BIN" ] || [ ! -x "$CCACHE_STATS_BIN" ]; then
-            CCACHE_STATS_BIN="$(command -v ccache || true)"
-          fi
-          if [ -n "$CCACHE_STATS_BIN" ]; then
-            "$CCACHE_STATS_BIN" --show-stats || true
-          fi
+        run: bash "${GITHUB_WORKSPACE}/.github/scripts/android-gradle-release.sh" app:bundleRelease
 
       - name: Verify Android release recommendations
         env:

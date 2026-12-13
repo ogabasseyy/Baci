@@ -26,18 +26,23 @@ const IPHONE_ID = '00000000-0000-4000-8000-000000000011';
 describe('POST /api/storefront/pay-on-delivery/eligibility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.checkRateLimit.mockResolvedValue({
-      allowed: true,
-      limit: 120,
-      remaining: 119,
-      resetTime: Date.now() + 60_000,
-    });
     mocks.getStorefrontFeatures.mockResolvedValue({
       status: 200,
       merchantId: MERCHANT_ID,
       features: {},
       degraded: false,
     });
+  });
+
+  it('does not charge the same network counter again after middleware', async () => {
+    const result = await POST(
+      new NextRequest(
+        'https://usebaci.com/api/storefront/pay-on-delivery/eligibility',
+        { method: 'POST', body: '{}' }
+      )
+    );
+    expect(result.status).toBe(400);
+    expect(mocks.checkRateLimit).not.toHaveBeenCalled();
   });
 
   it('returns per-item eligibility and podGroupSummary for a mixed cart', async () => {

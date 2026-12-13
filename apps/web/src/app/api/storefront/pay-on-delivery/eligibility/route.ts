@@ -5,7 +5,6 @@ import {
 } from '@baci/shared/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-import { checkRateLimit } from '@/lib/rate-limit';
 import { getStorefrontFeatures } from '@/lib/storefront/get-storefront-features';
 import { createAnonClient } from '@/lib/supabase/anon';
 
@@ -28,17 +27,7 @@ function unavailableResult() {
 
 export async function POST(request: NextRequest) {
   try {
-    const rateLimit = await checkRateLimit(
-      request,
-      '/api/storefront/pay-on-delivery/eligibility'
-    );
-    if (!rateLimit.allowed) {
-      return jsonNoStore(
-        { error: 'Too many requests. Please try again shortly.' },
-        429
-      );
-    }
-
+    // API middleware already enforces the dedicated eligibility budget.
     let rawBody: unknown;
     try {
       rawBody = await request.json();

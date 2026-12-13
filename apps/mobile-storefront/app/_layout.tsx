@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { startAccountMeasurement } from '@/services/storefront-measurement';
+import { storefrontMeasurement } from '@/services/storefront-measurement';
 import '../global.css';
 import {
   Inter_400Regular,
@@ -172,7 +172,7 @@ export default function RootLayout() {
       });
       await initAnalytics();
       if (CONFIG.MERCHANT_SLUG === 'ogabassey')
-        startAccountMeasurement(useAuthStore);
+        storefrontMeasurement.start(useAuthStore);
       await offlineQueue.initialize();
       recordCrashBreadcrumb('root_layout:offline_queue_initialized');
       registerQueuedCreateOrderHandler();

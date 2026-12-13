@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SANTA_SAVINGS_PALETTE as palette } from '@/constants/santa-savings-palette';
-import { recordSanta } from '@/services/storefront-measurement';
+import { santaEvents } from '@/services/santa-events';
 
 interface LetterProps {
   draftKey: string;
@@ -74,8 +74,12 @@ export function SantaLetterComposer({
         onDraftChange?.('');
         setNotice('Draft deleted.');
       } else {
+        const savedDraft = santaEvents.completion(
+          'santa_letter_draft_saved',
+          'chat'
+        );
         await SecureStore.setItemAsync(draftKey, letter);
-        recordSanta('santa_letter_draft_saved');
+        savedDraft();
         setSaved(letter);
         setNotice(
           'Draft saved on this device. From 25 December, open chat and tap Write a letter to Santa to send it.'

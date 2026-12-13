@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
-import { recordSanta } from '@/services/storefront-measurement';
+import { santaEvents } from '@/services/santa-events';
 import { ChatModal } from './ChatModal';
 import { SantaLetterComposer } from './SantaLetterComposer';
 import { useChat } from './use-chat';
@@ -56,8 +56,8 @@ export function ChatConversation({
     const mode =
       visible && !hidden && festive ? (santaMode ? 'letter' : 'chat') : null;
     if (mode && opened.current !== mode) {
-      if (!opened.current) recordSanta('santa_chat_opened');
-      if (mode === 'letter') recordSanta('santa_letter_opened');
+      if (!opened.current) santaEvents.record('santa_chat_opened');
+      if (mode === 'letter') santaEvents.record('santa_letter_opened');
     }
     opened.current = mode;
   }, [visible, hidden, festive, santaMode]);

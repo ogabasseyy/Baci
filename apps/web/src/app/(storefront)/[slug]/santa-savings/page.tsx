@@ -1,4 +1,4 @@
-import { santaEmailAttribution } from '@baci/shared/lib/santa-holiday';
+import { santaEmailAttribution } from '@baci/shared/lib/santa-email-attribution';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Suspense } from 'react';

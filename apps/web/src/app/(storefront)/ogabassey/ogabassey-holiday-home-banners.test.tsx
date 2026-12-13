@@ -3,6 +3,10 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OgabasseyHolidayHomeBanners } from './ogabassey-holiday-home-banners';
 
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 vi.mock('next/link', () => ({
   default: ({ children, href }: ComponentProps<'a'>) => (
     <a href={href}>{children}</a>
@@ -60,4 +64,22 @@ describe('Ogabassey holiday home banners', () => {
       screen.queryByRole('link', { name: /explore the challenge/i })
     ).not.toBeInTheDocument();
   });
+});
+
+it('keeps the email batch when entering savings via the home banner', () => {
+  const prior = window.location.href;
+  const query =
+    '?utm_source=ogabassey&utm_medium=email&utm_campaign=santa_2026&utm_content=4_8a3d3d26';
+  try {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T14:00:00Z'));
+    window.history.replaceState(null, '', `/${query}&token=private`);
+    render(<OgabasseyHolidayHomeBanners pathPrefix="" />);
+    expect(
+      screen.getByRole('link', { name: /explore the challenge/i })
+    ).toHaveAttribute('href', `/santa-savings${query}`);
+  } finally {
+    window.history.replaceState(null, '', prior);
+    vi.useRealTimers();
+  }
 });

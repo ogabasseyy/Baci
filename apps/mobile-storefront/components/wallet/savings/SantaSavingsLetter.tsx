@@ -13,7 +13,7 @@ import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import type { SantaSavingsPlan } from '@/schemas/santa-savings';
-import { recordSanta } from '@/services/storefront-measurement';
+import { santaEvents } from '@/services/santa-events';
 
 const SANTA_LETTER_MAX_LENGTH = 1500;
 const SANTA_GOOD_DEED_MAX_LENGTH = 1000;
@@ -173,12 +173,16 @@ export function SantaSavingsLetter({
     pending.current = true;
     setIsLoading(true);
     try {
+      const submittedLetter = santaEvents.completion(
+        'santa_letter_submitted',
+        'savings',
+        identity.userId
+      );
       const result = await submitSantaLetter(identity, {
         letter: letter || message,
         ...(letter ? { goodDeed: message } : {}),
       });
-      if (!result.alreadySubmitted)
-        recordSanta('santa_letter_submitted', 'savings');
+      if (!result.alreadySubmitted) submittedLetter();
       submitComplete.current = true;
       setSubmitted(true);
       Keyboard.dismiss();

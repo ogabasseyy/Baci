@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { recordSanta } from '@/services/storefront-measurement';
+import { santaEvents } from '@/services/santa-events';
 import { useUIStore } from '@/stores/ui-store';
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
@@ -92,13 +92,17 @@ export function useChat(
     scrollToBottom();
 
     // Pass the prior history because the request appends this message itself.
+    const submitted =
+      santaMode && newLetter
+        ? santaEvents.completion('santa_letter_submitted', 'chat')
+        : undefined;
     void requestChatReply({
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history,
       messageText: text,
       allowSantaLetter: !!letterPhase,
       onReply: () => {
-        if (santaMode && newLetter) recordSanta('santa_letter_submitted');
+        submitted?.();
         notifyReply();
       },
       santaMode,

@@ -11,8 +11,9 @@ import {
   type CustomEmailDomainEntitlementSource,
   hasCustomEmailDomainEntitlement,
 } from '@/lib/feature-flags';
+import { campaignTemplate } from './campaign-template';
 import { createSesTenant, type SesFetchImplementation } from './client';
-import { campaignTemplate, renderEmailMergeFields } from './merge-fields';
+import { renderEmailMergeFields } from './merge-fields';
 import type { EmailCampaignSegment } from './segment-recipients';
 import {
   associateSesTenantSendingResources,

@@ -1,4 +1,3 @@
-import { santaEmailAttribution } from '@baci/shared/lib/santa-holiday';
 import type { AuthState } from '@/stores/auth-store.types';
 import {
   getPostHog,
@@ -7,7 +6,7 @@ import {
   trackEvent,
 } from './analytics-core';
 
-export function syncAccount(previous: string | null, current: string | null) {
+function syncAccount(previous: string | null, current: string | null) {
   if (previous === current) return current;
   if (previous) resetUser();
   if (current) identifyUser(current);
@@ -16,7 +15,7 @@ export function syncAccount(previous: string | null, current: string | null) {
 
 // Use only the authenticated UUID. Never identify from a deep link, email,
 // stale customer profile, or a session belonging to a different user.
-export function authenticatedAccount({
+function authenticatedAccount({
   session,
   user,
 }: Pick<AuthState, 'session' | 'user'>) {
@@ -28,10 +27,13 @@ type AccountStore = {
   getState: () => AuthState;
   subscribe: (listener: (state: AuthState) => void) => () => void;
 };
+// Replace the identity snapshot even on an A -> guest -> A transition.
+let account: { id: string | null } = { id: null };
 let generation = 0;
 let unsubscribe: (() => void) | undefined;
-export function startAccountMeasurement(store: AccountStore) {
+function startAccountMeasurement(store: AccountStore) {
   const attempt = ++generation;
+  account = { id: null };
   unsubscribe?.();
   unsubscribe = undefined;
   const client = getPostHog();
@@ -44,7 +46,9 @@ export function startAccountMeasurement(store: AccountStore) {
       let previous = persisted === client.getAnonymousId() ? null : persisted;
       const sync = (state: AuthState) => {
         try {
-          previous = syncAccount(previous, authenticatedAccount(state));
+          const next = authenticatedAccount(state);
+          if (account.id !== next) account = { id: next };
+          previous = syncAccount(previous, next);
         } catch {
           // Telemetry must never interrupt authentication.
         }
@@ -55,28 +59,10 @@ export function startAccountMeasurement(store: AccountStore) {
     })
     .catch(() => undefined);
 }
-type SantaEvent =
-  | 'santa_chat_opened'
-  | 'santa_letter_opened'
-  | 'santa_letter_draft_saved'
-  | 'santa_letter_submitted'
-  | 'santa_savings_enrolled';
-export function recordSanta(
-  event: SantaEvent,
-  surface: 'chat' | 'savings' = 'chat'
-) {
-  try {
-    trackEvent(event, { surface }, { flush: true });
-  } catch {
-    // A completed save, submission or enrolment must stay successful offline.
-  }
-}
-export function captureSantaLink(params: Record<string, unknown>) {
-  const source = santaEmailAttribution(params);
-  if (!source) return;
-  try {
-    trackEvent('santa_campaign_opened', source, { flush: true });
-  } catch {
-    /* A link must work even if analytics cannot initialize. */
-  }
-}
+
+export const storefrontMeasurement = {
+  start: startAccountMeasurement,
+  get account(): Readonly<{ id: string | null }> {
+    return account;
+  },
+};

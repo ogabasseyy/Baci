@@ -96,4 +96,27 @@ describe('merchant variant titles', () => {
       'Model S - S - A B - A-B - Used'
     );
   });
+  it('avoids a doubled Used suffix and a bare display number from laptop imports', () => {
+    expect(
+      title('Latitude', {
+        condition_detail: 'UK Used',
+        screen_size: '14',
+        display: '14-inch FHD',
+      })
+    ).toBe('Latitude - 14-inch FHD - UK Used');
+  });
+  it('keeps the CPU from an imported specification prefixed by the model', () => {
+    expect(
+      title(
+        'HP OMEN 16',
+        {
+          processor:
+            'HP OMEN 16 (Gaming) – Intel Core Ultra 9 285H (Series 2), base 2.90GHz',
+          gpu: 'RTX 5070',
+          deviceType: 'Laptop',
+        },
+        'new'
+      )
+    ).toBe('HP OMEN 16 - Intel Core Ultra 9 285H (Series 2) - RTX 5070 - New');
+  });
 });

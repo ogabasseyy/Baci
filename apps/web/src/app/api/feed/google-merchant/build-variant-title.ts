@@ -22,6 +22,7 @@ const excludedKeys = new Set([
   'availabilitynote',
   'sourcenote',
   'warranty',
+  'devicetype',
 ]);
 
 const embeddedSpecs = new Set([
@@ -44,7 +45,11 @@ function tokens(text: string) {
     .trim();
 }
 
-function titleValue(key: string, value: string) {
+function titleValue(key: string, value: string, name: string) {
+  if (key === 'processor' && value.startsWith(name)) {
+    const cpu = value.split(' – ')[1]?.split(', base ')[0];
+    if (cpu && /^(Intel|AMD) /i.test(cpu)) return cpu;
+  }
   if (key === 'processor' && /\bryzen\b/i.test(value)) {
     // Some imported AMD model names carry an Intel generation annotation.
     return value.replace(/(?:\{\d+th gen\}|, \d+th gen)$/i, '').trim();
@@ -57,7 +62,11 @@ export function buildVariantTitle(
   attributes: Record<string, string | number>,
   condition: string
 ) {
-  const suffix = ` - ${condition}`;
+  const ukUsed =
+    condition === 'Used' &&
+    typeof attributes.condition_detail === 'string' &&
+    /^uk used$/i.test(attributes.condition_detail);
+  const suffix = ukUsed ? ' - UK Used' : ` - ${condition}`;
   const budget = FEED_CONSTANTS.TITLE_MAX_LENGTH - suffix.length;
   if (name.length > budget) {
     const prefix = name.slice(0, budget - 3).replace(/[\uD800-\uDBFF]$/, '');
@@ -73,7 +82,15 @@ export function buildVariantTitle(
     const raw = attributes[key];
     if (typeof raw !== 'string' || excludedKeys.has(key.replaceAll('_', '')))
       continue;
-    const value = titleValue(key, raw);
+    if (key === 'condition_detail' && ukUsed) continue;
+    if (
+      key === 'screen_size' &&
+      /^\d+(?:\.\d+)?$/.test(raw) &&
+      typeof attributes.display === 'string' &&
+      attributes.display.startsWith(`${raw}-inch`)
+    )
+      continue;
+    const value = titleValue(key, raw, name);
     const part = tokens(value);
     if (!value || seen.has(value.toLowerCase())) continue;
     if (embeddedSpecs.has(key) && part && nameTokens.includes(` ${part} `))

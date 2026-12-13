@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { router, Stack, useNavigation } from 'expo-router';
+import { router, Stack, useIsFocused, useNavigation } from 'expo-router';
 import {
   ActivityIndicator,
   Pressable,
@@ -31,7 +31,8 @@ export function ConversationThread({
 }) {
   const { colors } = useTheme();
   const navigation = useNavigation();
-  const thread = useInboxThread(conversationId);
+  const isFocused = useIsFocused();
+  const thread = useInboxThread(conversationId, { isFocused });
   const { messages, conversation, refetch } = thread;
   const customer = useInboxCustomer({
     conversationId,

@@ -6,7 +6,11 @@ import {
 } from '@baci/shared';
 import type { InfiniteData } from '@tanstack/react-query';
 import { sortInboxMessages } from '@/lib/merchant-inbox-format';
-import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
+import type {
+  InboxConversationsPage,
+  InboxMessage,
+  InboxThreadPage,
+} from '@/schemas/merchant-inbox';
 
 export interface SerializedInboxWindow {
   ids: number[];
@@ -107,4 +111,33 @@ export function mergeRefreshedFirstPage(
     nextBefore: prevFirst.nextBefore,
   };
   return { ...current, pages: [mergedFirst, ...olderPages] };
+}
+
+export function clearConversationListUnread(
+  data: InfiniteData<InboxConversationsPage, number> | undefined,
+  conversationId: number
+): InfiniteData<InboxConversationsPage, number> | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      conversations: page.conversations.map((item) =>
+        item.id === conversationId ? { ...item, unreadCount: 0 } : item
+      ),
+    })),
+  };
+}
+
+export function flattenUniqueMessages(
+  pages: CachedInboxThreadPage[] | undefined
+): InboxMessage[] {
+  const seen = new Set<number>();
+  return sortInboxMessages(
+    (pages ?? []).flatMap((page) => page.messages)
+  ).filter((message) => {
+    if (seen.has(message.id)) return false;
+    seen.add(message.id);
+    return true;
+  });
 }

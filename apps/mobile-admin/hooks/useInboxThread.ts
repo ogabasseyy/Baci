@@ -4,9 +4,12 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import {
   type CachedInboxThreadPage,
+  clearConversationListUnread,
+  flattenUniqueMessages,
   mergeRefreshedFirstPage,
   readServerWindowSnapshot,
   serializeServerWindow,
@@ -20,7 +23,6 @@ import {
 } from '@/lib/inbox-query-keys';
 import { fetchInboxThread } from '@/lib/merchant-inbox-api';
 import { markInboxConversationRead } from '@/lib/merchant-inbox-extra-api';
-import { sortInboxMessages } from '@/lib/merchant-inbox-format';
 import type {
   InboxConversationsPage,
   InboxMessage,
@@ -31,14 +33,27 @@ const FALLBACK_POLL_MS = 15_000;
 const REALTIME_FALLBACK_POLL_MS = 60_000;
 
 /**
- * One conversation. Page 0 is the newest messages; "load earlier" fetches the
- * page before the oldest one the server told us about.
- *
- * Refreshes ONLY page 0 on realtime wakeups or fallback poll ticks, merging
- * overlapping messages so older boundary messages are never dropped and
- * coordinating cache writes with in-flight pagination.
+ * One conversation. Page 0 is the newest messages; "load earlier" fetches older
+ * pages while coordinating page-0 refreshes with in-flight pagination.
  */
-export function useInboxThread(conversationId: number) {
+export function useInboxThread(
+  conversationId: number,
+  options?: { isFocused?: boolean }
+) {
+  const isFocused = options?.isFocused ?? true;
+  const [isAppActive, setIsAppActive] = useState(
+    () => (AppState.currentState ?? 'active') === 'active'
+  );
+  useEffect(() => {
+    setIsAppActive((AppState.currentState ?? 'active') === 'active');
+    const sub = AppState.addEventListener?.('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => sub?.remove?.();
+  }, []);
+  const canAcknowledgeRead = isFocused && isAppActive;
+  const canAcknowledgeReadRef = useRef(canAcknowledgeRead);
+  canAcknowledgeReadRef.current = canAcknowledgeRead;
   const { merchant } = useMerchant();
   const merchantId = merchant?.id;
   const queryClient = useQueryClient();
@@ -102,11 +117,7 @@ export function useInboxThread(conversationId: number) {
     }
   };
 
-  /**
-   * Refreshes only the newest page in place without refetching older pages.
-   * Coordinates with in-flight pagination so stale older-page results cannot
-   * overwrite a refreshed or burst-reset cache.
-   */
+  /** Refreshes page 0 in place while coordinating with in-flight pagination. */
   const refreshLatestPage = async (options?: {
     forceFresh?: boolean;
   }): Promise<InboxMessage[]> => {
@@ -208,10 +219,11 @@ export function useInboxThread(conversationId: number) {
       !merchantId ||
       !target ||
       target.unreadCount <= 0 ||
+      !canAcknowledgeReadRef.current ||
+      (AppState.currentState ?? 'active') !== 'active' ||
       markReadInFlightRef.current
-    ) {
+    )
       return;
-    }
     const watermark = pageMessages.reduce(
       (max, m) => Math.max(max, m.id),
       target.lastMessage?.id ?? 0
@@ -222,18 +234,7 @@ export function useInboxThread(conversationId: number) {
     markReadInFlightRef.current = true;
     queryClient.setQueriesData<InfiniteData<InboxConversationsPage, number>>(
       { queryKey: inboxConversationsKey(merchantId) },
-      (data) => {
-        if (!data) return data;
-        return {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            conversations: page.conversations.map((item) =>
-              item.id === conversationId ? { ...item, unreadCount: 0 } : item
-            ),
-          })),
-        };
-      }
+      (data) => clearConversationListUnread(data, conversationId)
     );
     void markInboxConversationRead(conversationId, ownershipTokenRef.current)
       .then(() => {
@@ -257,20 +258,23 @@ export function useInboxThread(conversationId: number) {
   markReadIfNeededRef.current = markReadIfNeeded;
 
   useEffect(() => {
-    if (!merchantId || !conversation || conversation.id !== conversationId) {
+    if (
+      !canAcknowledgeRead ||
+      !merchantId ||
+      !conversation ||
+      conversation.id !== conversationId
+    )
       return;
-    }
     markReadIfNeededRef.current(conversation, latestPage?.messages ?? []);
-  }, [conversation, conversationId, latestPage?.messages, merchantId]);
+  }, [
+    canAcknowledgeRead,
+    conversation,
+    conversationId,
+    latestPage?.messages,
+    merchantId,
+  ]);
 
-  const seen = new Set<number>();
-  const messages = sortInboxMessages(
-    (query.data?.pages ?? []).flatMap((page) => page.messages)
-  ).filter((message) => {
-    if (seen.has(message.id)) return false;
-    seen.add(message.id);
-    return true;
-  });
+  const messages = flattenUniqueMessages(query.data?.pages);
 
   return {
     ...query,

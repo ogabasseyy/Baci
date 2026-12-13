@@ -22,6 +22,7 @@ vi.mock('@shopify/flash-list', () => ({ FlashList: FlashListMock }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { back: mocks.back, push: mocks.push },
+  useIsFocused: () => mocks.isFocused(),
   useNavigation: () => ({ isFocused: mocks.isFocused }),
 }));
 vi.mock('@/components/ui/AppSheetModal', () => ({
@@ -43,7 +44,7 @@ vi.mock('@/hooks/useInboxPriorChats', () => ({
   useInboxPriorChats: () => mocks.priorChats(),
 }));
 vi.mock('@/hooks/useInboxThread', () => ({
-  useInboxThread: () => mocks.thread(),
+  useInboxThread: (...args: unknown[]) => mocks.thread(...args),
 }));
 vi.mock('@/lib/api-client', async () => {
   const errors = await import('@/lib/api-errors');
@@ -172,6 +173,12 @@ describe('ConversationThread', () => {
     fireEvent.click(screen.getByText('1 previous chat'));
     fireEvent.click(screen.getByText('Earlier warranty question'));
     expect(mocks.push).toHaveBeenCalledWith('/(admin)/messages/2');
+  });
+
+  it('passes navigation focus state to useInboxThread', () => {
+    mocks.isFocused.mockReturnValue(false);
+    renderThread();
+    expect(mocks.thread).toHaveBeenCalledWith(9, { isFocused: false });
   });
 
   it('shows a retry button when loading earlier messages fails', () => {

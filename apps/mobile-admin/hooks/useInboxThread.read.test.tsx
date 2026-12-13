@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { inboxConversationsKey } from '@/lib/inbox-query-keys';
 import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
 
 const mocks = vi.hoisted(() => ({
@@ -9,7 +10,24 @@ const mocks = vi.hoisted(() => ({
   fetchThread: vi.fn(),
   markRead: vi.fn(),
   realtime: vi.fn(),
+  appState: {
+    currentState: 'active',
+    listeners: new Set<(state: string) => void>(),
+    addEventListener(
+      _event: string,
+      listener: (state: string) => void
+    ): { remove: () => void } {
+      mocks.appState.listeners.add(listener);
+      return { remove: () => mocks.appState.listeners.delete(listener) };
+    },
+    emit(next: string) {
+      mocks.appState.currentState = next;
+      for (const listener of mocks.appState.listeners) listener(next);
+    },
+  },
 }));
+
+vi.mock('react-native', () => ({ AppState: mocks.appState }));
 
 vi.mock('@/hooks/useMerchant', () => ({ useMerchant: () => mocks.merchant() }));
 vi.mock('@/hooks/useInboxRealtime', () => ({
@@ -55,18 +73,24 @@ function page(
   };
 }
 
-function setup() {
+function setup(initialFocused = true) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useInboxThread(7), { wrapper });
+  const hook = renderHook(
+    ({ isFocused }: { isFocused: boolean }) => useInboxThread(7, { isFocused }),
+    { initialProps: { isFocused: initialFocused }, wrapper }
+  );
+  return { ...hook, client };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.appState.currentState = 'active';
+  mocks.appState.listeners.clear();
   mocks.merchant.mockReturnValue({ merchant: { id: 'm1' } });
   mocks.realtime.mockReturnValue({ connected: false });
   mocks.markRead.mockResolvedValue(undefined);
@@ -152,5 +176,85 @@ describe('useInboxThread read-state tracking', () => {
       expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-new')
     );
     expect(mocks.markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps messages unread while covered in navigation stack and marks read on focus', async () => {
+    mocks.fetchThread.mockResolvedValueOnce(page([10])).mockResolvedValueOnce(
+      page([10, 11], {
+        conversation: {
+          id: 7,
+          status: 'open',
+          unreadCount: 1,
+          customerName: 'Dry Cherry',
+          lastActivityAt: '2026-12-13T12:01:00Z',
+          lastMessage: msg(11),
+        },
+        ownershipToken: 'proof-covered',
+      })
+    );
+
+    const { result, rerender, client } = setup(true);
+    client.setQueryData(inboxConversationsKey('m1'), {
+      pages: [
+        {
+          conversations: [{ id: 7, unreadCount: 1 }],
+          nextPage: null,
+        },
+      ],
+      pageParams: [1],
+    });
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+
+    rerender({ isFocused: false });
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+
+    expect(mocks.markRead).not.toHaveBeenCalled();
+    const listCache = client.getQueryData<{
+      pages: Array<{
+        conversations: Array<{ id: number; unreadCount: number }>;
+      }>;
+    }>(inboxConversationsKey('m1'));
+    expect(listCache?.pages[0]?.conversations[0]?.unreadCount).toBe(1);
+
+    rerender({ isFocused: true });
+    await waitFor(() =>
+      expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-covered')
+    );
+  });
+
+  it('keeps messages unread while app is backgrounded and marks read on foreground', async () => {
+    mocks.fetchThread.mockResolvedValueOnce(page([10])).mockResolvedValueOnce(
+      page([10, 12], {
+        conversation: {
+          id: 7,
+          status: 'open',
+          unreadCount: 1,
+          customerName: 'Dry Cherry',
+          lastActivityAt: '2026-12-13T12:02:00Z',
+          lastMessage: msg(12),
+        },
+        ownershipToken: 'proof-bg',
+      })
+    );
+
+    const { result } = setup(true);
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+
+    act(() => {
+      mocks.appState.emit('background');
+    });
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+    expect(mocks.markRead).not.toHaveBeenCalled();
+
+    act(() => {
+      mocks.appState.emit('active');
+    });
+    await waitFor(() =>
+      expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-bg')
+    );
   });
 });

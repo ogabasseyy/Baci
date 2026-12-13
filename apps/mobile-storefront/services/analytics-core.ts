@@ -9,8 +9,8 @@ import {
 import { buildAnalyticsTracingHostnames } from './analytics-tracing-hostnames';
 import {
   clearPendingAnalyticsEvents,
-  drainPendingAnalyticsEvents,
   enqueuePendingAnalyticsEvent,
+  flushPendingAnalyticsEvents,
 } from './pending-analytics-events';
 
 const log = createLogger('Analytics');
@@ -128,24 +128,7 @@ export function initAnalytics(): void {
     });
 
     registerAnalyticsSuperProperties();
-    let shouldFlush = false;
-    for (const event of drainPendingAnalyticsEvents()) {
-      const client = posthogClient;
-      const captured = runPostHogSafely('capture', () =>
-        client.capture(
-          event.name,
-          { ...sanitizeAnalyticsProperties(event.properties) },
-          { timestamp: new Date(event.timestamp) }
-        )
-      );
-      if (captured && event.flush) {
-        shouldFlush = true;
-      }
-    }
-    if (shouldFlush && posthogClient) {
-      const client = posthogClient;
-      runPostHogSafely('flush', () => client.flush());
-    }
+    flushPendingAnalyticsEvents(posthogClient, runPostHogSafely);
 
     log.info('PostHog initialized');
   } catch (error) {
@@ -246,7 +229,16 @@ export function trackScreen(
   screenName: string,
   properties?: Record<string, unknown>
 ): void {
-  if (!posthogClient) return;
+  if (!posthogClient) {
+    if (!analyticsUnavailable)
+      enqueuePendingAnalyticsEvent({
+        kind: 'screen',
+        name: screenName,
+        properties,
+        timestamp: new Date().toISOString(),
+      });
+    return;
+  }
   const client = posthogClient;
   runPostHogSafely('screen', () =>
     client.screen(screenName, {

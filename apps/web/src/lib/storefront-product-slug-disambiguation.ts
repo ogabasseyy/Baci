@@ -37,6 +37,14 @@ function tokenizeProductIdentity(value: string): Set<string> {
 
   const tokens = new Set<string>();
 
+  // A slash in a capacity pair is dropped when the storefront builds the
+  // slug. Keep the order and units so other configurations still disambiguate.
+  for (const pair of normalized.matchAll(
+    /\b(\d{1,4}(?:gb|tb|mb))\s*\/\s*(\d{1,4}(?:gb|tb|mb))\b/g
+  )) {
+    tokens.add(pair[1] + pair[2]);
+  }
+
   for (const token of normalized.match(/[a-z0-9]+/g) ?? []) {
     tokens.add(token);
 

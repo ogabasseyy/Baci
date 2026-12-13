@@ -12,7 +12,13 @@ export interface GiftCardPageProps {
 
 export function GiftCardView(props: GiftCardPageProps) {
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-8">
+    <main
+      className={
+        props.replacementSlug
+          ? 'mx-auto max-w-6xl px-4 pb-12 pt-4 sm:px-6 lg:px-8 lg:pt-6'
+          : 'mx-auto max-w-2xl space-y-6 px-4 py-8'
+      }
+    >
       {!props.replacementSlug && (
         <h1 className="text-3xl font-bold">Gift Cards</h1>
       )}

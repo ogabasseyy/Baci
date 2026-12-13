@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, expect, it, vi } from 'vitest';
 import ReplacementPage from './buy/[giftCardSlug]/page';
@@ -6,6 +7,14 @@ import GiftCardPage from './page';
 const { getGiftCardPreviewQuote, createClient } = vi.hoisted(() => ({
   getGiftCardPreviewQuote: vi.fn(),
   createClient: vi.fn(),
+}));
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+vi.mock('@/lib/storefront-product-lcp-image', () => ({
+  getCachedStorefrontProductLcpImage: async () => null,
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/cached-data', () => ({
@@ -21,6 +30,9 @@ vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
     productId: '2844',
     denomination: 10,
   }),
+}));
+vi.mock('@/lib/gift-cards/pilot-wallet-review-config', () => ({
+  getGiftCardPilotReviewConfig: () => null,
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient }));
 vi.mock('./pilot-wallet-form', () => ({
@@ -69,7 +81,8 @@ it('quotes the US $4 digital replacement on its own page without payment', async
   await stream.allReady;
   const html = await new Response(stream).text();
 
-  expect(html).toContain('Digital gift card for a United States account.');
+  expect(html).toContain('PlayStation Store US $4 Gift Card');
+  expect(html).toContain('United States');
   expect(html).toContain('₦7,050.24');
   expect(html).toContain(
     '/ogabassey/gift-cards/buy/playstation-store-us-gift-card-4'

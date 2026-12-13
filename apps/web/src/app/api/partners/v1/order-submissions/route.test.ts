@@ -49,6 +49,19 @@ describe('partner order submission lookup', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it('looks up 128 Unicode code points after trimming but rejects 129', async () => {
+    const id = '😀'.repeat(128);
+    mocks.rpc.mockResolvedValue({
+      data: { ...receipt, partner_order_id: id },
+      error: null,
+    });
+    const lookup = (value: string) =>
+      GET(request(`?partner_order_id=${encodeURIComponent(value)}`));
+    expect((await lookup(` ${id} `)).status).toBe(200);
+    expect((await lookup(`${id}a`)).status).toBe(400);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects duplicate order references without querying storage', async () => {
     const response = await GET(
       request('?partner_order_id=first&partner_order_id=second')

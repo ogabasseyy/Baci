@@ -34,7 +34,8 @@ export async function GET(request: Request) {
     orderReferences.length !== 1 ||
     query.size !== orderReferences.length ||
     !partnerOrderId ||
-    partnerOrderId.length > 128
+    // Match the Unicode code-point limit used by Zod at submission.
+    Array.from(partnerOrderId).length > 128
   ) {
     return invalid(400, 'INVALID_REQUEST');
   }

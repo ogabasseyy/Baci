@@ -8,6 +8,14 @@ describe('CrossRem listing bindings', () => {
     expect(parsed).toEqual(baseline);
   });
 
+  it('limits catalog listing IDs to the trimmed quote input length', () => {
+    const valid = 'x'.repeat(128);
+    const parse = (listingId: string) =>
+      crossRemListingBindingsSchema.safeParse([{ ...baseline[0], listingId }]);
+    expect(parse(` ${valid} `).success).toBe(true);
+    expect(parse(`${valid}x`).success).toBe(false);
+  });
+
   it('rejects inconsistent condition fallbacks and ambiguous sellable identifiers', () => {
     const valid = baseline[0];
     for (const patch of [

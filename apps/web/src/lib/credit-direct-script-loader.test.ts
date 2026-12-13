@@ -41,7 +41,7 @@ describe('loadCreditDirectScript resilience', () => {
     vi.useFakeTimers();
     vi.restoreAllMocks();
     document
-      .querySelectorAll(`script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`)
+      .querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
       .forEach((script) => {
         script.remove();
       });
@@ -52,7 +52,7 @@ describe('loadCreditDirectScript resilience', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document
-      .querySelectorAll(`script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`)
+      .querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
       .forEach((script) => {
         script.remove();
       });
@@ -277,9 +277,32 @@ describe('loadCreditDirectScript resilience', () => {
     expect(appendedScripts).toHaveLength(3);
     const resolutionExpectation = expect(promise).resolves.toBeUndefined();
     window.Connect = createMockConnect();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(20_000);
 
     await resolutionExpectation;
     expect(isCreditDirectLoaded()).toBe(true);
+  });
+
+  it('uses a cache-busting retry query param on retries and reports distinct timeout errors', async () => {
+    const { appendedScripts } = spyHeadAppend();
+
+    const promise = loadCreditDirectScript();
+    const rejectionExpectation = expect(promise).rejects.toThrow(
+      'Timed out loading Credit Direct script'
+    );
+
+    expect(appendedScripts[0].src).toBe(CREDIT_DIRECT_SCRIPT_URL);
+    await vi.advanceTimersByTimeAsync(10_000 + 300);
+
+    expect(appendedScripts[1].src).toBe(`${CREDIT_DIRECT_SCRIPT_URL}?retry=1`);
+    await vi.advanceTimersByTimeAsync(15_000 + 600);
+
+    expect(appendedScripts[2].src).toBe(`${CREDIT_DIRECT_SCRIPT_URL}?retry=2`);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await rejectionExpectation;
+    expect(
+      document.querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
+    ).toHaveLength(0);
   });
 });

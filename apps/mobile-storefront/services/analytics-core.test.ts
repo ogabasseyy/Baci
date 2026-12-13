@@ -314,4 +314,17 @@ describe('analytics core', () => {
     expect(() => captureException(new Error('too early'))).not.toThrow();
     expect(mockCaptureException).not.toHaveBeenCalled();
   });
+
+  it('queues trackScreen calls made before initAnalytics and flushes them after init', async () => {
+    jest.resetModules();
+    const { initAnalytics, trackScreen } = await import('./analytics-core');
+
+    trackScreen('/(tabs)');
+    expect(mockScreen).not.toHaveBeenCalled();
+
+    initAnalytics();
+    expect(mockScreen).toHaveBeenCalledWith('/(tabs)', {
+      timestamp: '2026-05-29T12:00:00.000Z',
+    });
+  });
 });

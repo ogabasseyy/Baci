@@ -9,6 +9,7 @@ import { CONFIG } from '@/lib/config';
 
 const inactiveHoliday = {
   phase: 'off',
+  seasonYear: null,
   showSavingsBanner: false,
   savingsChallengeEnded: false,
 } as const;
@@ -16,6 +17,8 @@ const inactiveHoliday = {
 function readSantaHoliday(now = new Date()) {
   return {
     ...getSantaHolidayState(now),
+    // The active December window in Lagos falls entirely within one UTC year.
+    seasonYear: now.getUTCFullYear(),
     savingsChallengeEnded: hasSantaSavingsChallengeEnded(now),
   };
 }
@@ -36,6 +39,7 @@ export function useSantaHoliday() {
       const current = readSantaHoliday(now);
       setHoliday((previous) =>
         previous.phase === current.phase &&
+        previous.seasonYear === current.seasonYear &&
         previous.showSavingsBanner === current.showSavingsBanner &&
         previous.savingsChallengeEnded === current.savingsChallengeEnded
           ? previous

@@ -41,6 +41,10 @@ export async function tryOgabasseyPhoneResponse(
   const turn = await withTimeout(
     orchestrateEkaetteTurn({
       kind: 'chat',
+      santaLetters:
+        acceptsAgentUi(request) &&
+        request.headers.get(storefrontAgentUiContract.santaLetterHeader) ===
+          '1',
       messages,
       tenant,
       deadlineMs: Date.now() + deadline,
@@ -118,7 +122,13 @@ export async function tryOgabasseyPhoneResponse(
     ),
     tenant.merchantSlug
   );
-  if (orderAction) response.headers.set('x-baci-chat-action', 'orders');
+  if ('showWriter' in turn && turn.showWriter)
+    response.headers.set(
+      storefrontAgentUiContract.actionHeader,
+      storefrontAgentUiContract.writeSantaLetter
+    );
+  if (orderAction)
+    response.headers.set(storefrontAgentUiContract.actionHeader, 'orders');
   if (rich && reply.verifiedSources?.length) {
     response.headers.set(
       storefrontAgentUiContract.verifiedSourcesHeader,

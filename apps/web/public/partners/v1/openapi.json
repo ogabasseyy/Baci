@@ -24,6 +24,7 @@
           {
             "in": "header",
             "name": "If-None-Match",
+            "description": "Send only the ETag saved with your last complete catalog. Omit this header for the first download or if the saved catalog is missing. A wildcard (*) cannot validate your copy.",
             "schema": {
               "type": "string"
             }
@@ -43,6 +44,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "schema_version",
                     "currency",
@@ -67,7 +69,7 @@
             }
           },
           "304": {
-            "description": "The saved catalog is current. There is no response body.",
+            "description": "No response body. Reuse the saved catalog only when you sent its specific ETag.",
             "headers": {
               "ETag": {
                 "schema": {
@@ -104,19 +106,26 @@
             }
           },
           "429": {
-            "description": "The connection exceeded the catalog polling limit. Keep the last good catalog and honor Retry-After.",
+            "description": "The proxy or catalog polling limit was reached. Keep the last good catalog and honor Retry-After.",
             "headers": {
               "Retry-After": {
                 "schema": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 0
                 }
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogError"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CatalogError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProxyRateLimit"
+                    }
+                  ]
                 }
               }
             }
@@ -171,7 +180,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "409": {
             "description": "A listing is missing, retired, unavailable, or has insufficient quantity.",
@@ -185,6 +194,9 @@
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
             "description": "No eligible door-delivery service for the address.",
@@ -208,7 +220,7 @@
     "/orders": {
       "post": {
         "operationId": "submitOrder",
-        "description": "Submit a prepaid order with capture evidence, or use the enabled Ship on Credit capability while the quote is valid. Exact replays of an accepted order return the original Baci order ID.",
+        "description": "Requires orders:write. Submit a prepaid order with capture evidence, or use the enabled Ship on Credit capability while the quote is valid. Exact replays of an accepted order return the original Baci order ID.",
         "security": [
           {
             "OrderCredential": []
@@ -291,7 +303,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -309,6 +321,9 @@
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -324,7 +339,7 @@
     "/order-submissions": {
       "get": {
         "operationId": "getOrderSubmission",
-        "description": "Supply exactly one partner_order_id. Duplicate references and additional query parameters are rejected.",
+        "description": "Requires orders:read. Supply exactly one partner_order_id. Duplicate references and additional query parameters are rejected.",
         "security": [
           {
             "OrderCredential": []
@@ -337,8 +352,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+              "pattern": "^\\s*\\S(?:[\\s\\S]{0,126}\\S)?\\s*$"
             }
           }
         ],
@@ -373,7 +387,7 @@
     "/orders/{orderId}/installments": {
       "post": {
         "operationId": "requestInvoiceInstallment",
-        "description": "Ogabassey PiggyVest only. Use the same key and amount to poll for exact-amount bank details. Use a new key after the previous installment settles.",
+        "description": "Requires orders:write. Ogabassey PiggyVest only. Use the same key and amount to poll for exact-amount bank details. Use a new key for the next installment after settlement. On 409 INSTALLMENT_EXPIRED, confirm the previous account was unpaid before requesting a replacement with a new key. If a transfer is uncertain, reconcile it first.",
         "security": [
           {
             "OrderCredential": []
@@ -385,8 +399,7 @@
             "name": "orderId",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/RequestUuid"
             }
           },
           {
@@ -427,10 +440,35 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "status",
                     "amount_minor",
                     "request_id"
+                  ],
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "active"
+                        }
+                      },
+                      "required": [
+                        "account"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "paid"
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "account"
+                        ]
+                      }
+                    }
                   ],
                   "properties": {
                     "status": {
@@ -461,6 +499,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "status",
                     "amount_minor",
@@ -493,22 +532,53 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "The invoice or requested installment is ineligible, in progress, or expired."
+            "description": "The invoice or requested installment is ineligible, in progress, or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "413": {
-            "description": "The request body exceeds 1024 bytes."
+            "description": "The request body exceeds 1024 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProxyPayloadTooLarge"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
           "502": {
-            "description": "The provider declined the reservation. A fresh key may be used for a new request."
+            "description": "The provider declined the reservation. A fresh key may be used for a new request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -519,6 +589,7 @@
     "/orders/{orderId}": {
       "get": {
         "operationId": "getOrderTracking",
+        "description": "Requires orders:read.",
         "security": [
           {
             "OrderCredential": []
@@ -530,8 +601,7 @@
             "name": "orderId",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/RequestUuid"
             }
           }
         ],
@@ -542,6 +612,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "order_id",
                     "partner_order_id",
@@ -598,6 +669,7 @@
                         },
                         {
                           "type": "object",
+                          "additionalProperties": false,
                           "required": [
                             "provider",
                             "tracking_number"
@@ -696,6 +768,54 @@
           }
         }
       },
+      "UnsupportedMediaType": {
+        "description": "Send the request body as application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "const": "Unsupported Content-Type"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PostForbidden": {
+        "description": "The proxy rejected the origin or the credential lacks access to this operation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "Invalid Origin header",
+                        "Cross-origin request blocked"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
       "Forbidden": {
         "description": "Credential lacks permission for this operation.",
         "content": {
@@ -721,7 +841,14 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "$ref": "#/components/schemas/ProxyPayloadTooLarge"
+                }
+              ]
             }
           }
         }
@@ -732,14 +859,21 @@
           "Retry-After": {
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             }
           }
         },
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/Error"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "$ref": "#/components/schemas/ProxyRateLimit"
+                }
+              ]
             }
           }
         }
@@ -766,6 +900,49 @@
       }
     },
     "schemas": {
+      "RequestUuid": {
+        "type": "string",
+        "description": "Bare UUID without a URN prefix.",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ProxyRateLimit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error",
+          "message",
+          "retryAfter"
+        ],
+        "properties": {
+          "error": {
+            "const": "Too many requests"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryAfter": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProxyPayloadTooLarge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error",
+          "maxSize"
+        ],
+        "properties": {
+          "error": {
+            "const": "Payload too large"
+          },
+          "maxSize": {
+            "const": "2MB"
+          }
+        }
+      },
       "CatalogError": {
         "type": "object",
         "additionalProperties": false,
@@ -785,6 +962,7 @@
       },
       "CatalogListing": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "listing_id",
           "product_id",
@@ -802,7 +980,8 @@
         ],
         "properties": {
           "listing_id": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\S(?:[\\s\\S]{0,126}\\S)?$"
           },
           "product_id": {
             "type": "string",
@@ -838,6 +1017,7 @@
               },
               {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "key",
                   "label"
@@ -899,7 +1079,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 20,
-            "description": "Each listing ID can appear once.",
+            "description": "Listing IDs must be unique after trimming surrounding whitespace, even when quantities differ.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -910,8 +1090,7 @@
               "properties": {
                 "listing_id": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128
+                  "pattern": "^\\s*\\S(?:[\\s\\S]{0,126}\\S)?\\s*$"
                 },
                 "quantity": {
                   "type": "integer",
@@ -933,31 +1112,26 @@
             "properties": {
               "address_line1": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,254}\\S)?\\s*$"
               },
               "address_line2": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,254}\\S)?\\s*$"
               },
               "city": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,98}\\S)?\\s*$"
               },
               "state": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,98}\\S)?\\s*$"
               },
               "country_code": {
                 "const": "NG"
               },
               "postal_code": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 16
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,14}\\S)?\\s*$"
               },
               "coordinates": {
                 "type": "object",
@@ -985,6 +1159,7 @@
       },
       "DeliveryQuote": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "quote_id",
           "currency",
@@ -1011,6 +1186,7 @@
             "type": "array",
             "items": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "listing_id",
                 "quantity",
@@ -1087,8 +1263,7 @@
         ],
         "properties": {
           "quote_id": {
-            "type": "string",
-            "format": "uuid"
+            "$ref": "#/components/schemas/RequestUuid"
           },
           "partner_order_id": {
             "type": "string",
@@ -1114,8 +1289,7 @@
               },
               "reference": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,198}\\S)?\\s*$"
               },
               "amount_minor": {
                 "type": "integer",
@@ -1141,8 +1315,7 @@
         ],
         "properties": {
           "quote_id": {
-            "type": "string",
-            "format": "uuid"
+            "$ref": "#/components/schemas/RequestUuid"
           },
           "partner_order_id": {
             "type": "string",
@@ -1173,8 +1346,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*\\S(?:[\\s\\S]{0,158}\\S)?\\s*$"
           },
           "phone": {
             "type": "string",
@@ -1183,13 +1355,15 @@
           "email": {
             "type": "string",
             "format": "email",
-            "maxLength": 254
+            "maxLength": 254,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         }
       },
       "PartnerInvoicePayment": {
         "type": "object",
-        "description": "Installment balances and the active payment account for an accepted credit order.",
+        "additionalProperties": false,
+        "description": "For Ogabassey PiggyVest orders, submission and tracking return account as null. Request bank details from POST /orders/{orderId}/installments and use only the account returned with active status.",
         "required": [
           "total_minor",
           "amount_paid_minor",
@@ -1230,6 +1404,7 @@
       },
       "PartnerInvoiceAccount": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "account_number",
           "account_name",
@@ -1255,6 +1430,7 @@
       },
       "OrderReceipt": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "submission_id",
           "partner_order_id",
@@ -1348,6 +1524,7 @@
       },
       "Error": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "error",
           "request_id"
@@ -1355,6 +1532,7 @@
         "properties": {
           "error": {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "code"
             ],
@@ -1384,7 +1562,15 @@
                   "QUOTE_UNAVAILABLE",
                   "QUOTE_ORIGIN_UNAVAILABLE",
                   "QUOTE_SETTLEMENT_UNAVAILABLE",
-                  "PAYLOAD_TOO_LARGE"
+                  "PAYLOAD_TOO_LARGE",
+                  "INSTALLMENTS_UNAVAILABLE",
+                  "INSTALLMENT_RESERVATION_REFUSED",
+                  "INSTALLMENT_REVIEW",
+                  "INSTALLMENT_CONFLICT",
+                  "INSTALLMENT_CLOSED",
+                  "INSTALLMENT_EXPIRED",
+                  "INSTALLMENT_AMOUNT_EXCEEDS_BALANCE",
+                  "INSTALLMENT_IN_PROGRESS"
                 ]
               }
             }

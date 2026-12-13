@@ -5,6 +5,10 @@ runs:
   using: composite
   steps:
     - shell: bash
+      run: bash .github/scripts/android-gradle-release.test.sh
+    - shell: bash
+      run: node --test .github/scripts/android-ccache.init.gradle.test.mjs
+    - shell: bash
       run: bash .github/scripts/android-storefront-release.test.sh
     - shell: bash
       run: node .github/scripts/android-native-library-check.test.mjs

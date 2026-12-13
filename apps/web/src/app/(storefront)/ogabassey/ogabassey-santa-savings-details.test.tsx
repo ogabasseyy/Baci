@@ -51,6 +51,25 @@ describe('Ogabassey Santa Savings details', () => {
     );
   });
 
+  it('distinguishes guest letters from Wallet targets through the Lagos letter window', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-24T22:59:59Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+    expect(screen.getByText(/saving a little each day/i)).toBeVisible();
+    expect(screen.getByText(/without signing in or joining/i)).toBeVisible();
+    expect(screen.getByText(/floating Santa head/i)).toBeVisible();
+    expect(screen.getByText(/Save draft/)).toBeVisible();
+    expect(screen.queryByText(/Once you meet your target/)).toBeNull();
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.queryByText(/Save draft/)).toBeNull();
+    expect(screen.getByText(/Send to Santa/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(24 * 60 * 60 * 1_000));
+    expect(screen.getByText(/challenge has ended/i)).toBeVisible();
+    expect(screen.getByText(/Send to Santa/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(6 * 24 * 60 * 60 * 1_000));
+    expect(screen.queryByText(/floating Santa head/i)).toBeNull();
+  });
+
   it('server-renders the current enrollment phase before hydration', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));

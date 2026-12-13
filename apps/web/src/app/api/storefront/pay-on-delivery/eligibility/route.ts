@@ -4,10 +4,13 @@ import {
   resolvePayOnDeliverySubdivisionCode,
 } from '@baci/shared/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
+import { CHECKOUT_RATE_LIMITS } from '@/lib/checkout-rate-limits';
 import { logger } from '@/lib/logger';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { applyRateLimit, getRateLimitBucketKey } from '@/lib/rate-limit';
 import { getStorefrontFeatures } from '@/lib/storefront/get-storefront-features';
 import { createAnonClient } from '@/lib/supabase/anon';
+
+const ELIGIBILITY_PATH = '/api/storefront/pay-on-delivery/eligibility';
 
 function jsonNoStore(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -28,9 +31,12 @@ function unavailableResult() {
 
 export async function POST(request: NextRequest) {
   try {
-    const rateLimit = await checkRateLimit(
-      request,
-      '/api/storefront/pay-on-delivery/eligibility'
+    // Every rewrite reaches this fixed policy regardless of its original URL.
+    // Keep it independent of ingress so direct calls are never double charged.
+    const rateLimit = await applyRateLimit(
+      `eligibility-handler:${getRateLimitBucketKey(request)}`,
+      ELIGIBILITY_PATH,
+      CHECKOUT_RATE_LIMITS[ELIGIBILITY_PATH]
     );
     if (!rateLimit.allowed) {
       return jsonNoStore(

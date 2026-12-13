@@ -31,6 +31,10 @@ it('gives visitors campaign details and an ordinary chat enquiry before wishes o
   expect(
     screen.queryByRole('button', { name: /tell santa your wish/i })
   ).toBeNull();
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Write a letter to Santa' })
+  );
+  expect(useUIStore.getState().chatMode).toBe('wish');
   fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));
   expect(useUIStore.getState()).toMatchObject({
     chatMode: 'assistant',

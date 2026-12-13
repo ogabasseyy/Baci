@@ -18,6 +18,7 @@ interface LetterProps {
   onDraftChange?: (value: string) => void;
   canSend: boolean;
   onQuestion: () => void;
+  onViewReply?: () => void;
   onSavings?: () => void;
   onSend: (text: string) => void;
 }
@@ -29,6 +30,7 @@ export function SantaLetterComposer({
   onDraftChange,
   canSend,
   onQuestion,
+  onViewReply,
   onSavings,
   onSend,
 }: LetterProps) {
@@ -97,6 +99,15 @@ export function SantaLetterComposer({
       <Text accessibilityRole="header" style={styles.title}>
         Write a letter to Santa
       </Text>
+      {onViewReply && (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.link}
+          onPress={onViewReply}
+        >
+          <Text style={styles.linkText}>View Santa’s last reply</Text>
+        </Pressable>
+      )}
       <Text style={styles.body}>
         {canSend
           ? 'Send your letter by 31 December, Lagos time. Look for Santa’s reply here.'

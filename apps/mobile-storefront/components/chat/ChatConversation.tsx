@@ -19,7 +19,10 @@ export function ChatConversation({
   hidden: boolean;
   visible: boolean;
   santaMode: boolean;
-  letter?: Omit<ComponentProps<typeof SantaLetterComposer>, 'onSend'>;
+  letter?: Omit<
+    ComponentProps<typeof SantaLetterComposer>,
+    'onSend' | 'onViewReply'
+  >;
   onWriteLetter?: () => void;
   onClose: () => void;
 }) {
@@ -59,8 +62,7 @@ export function ChatConversation({
   return (
     <ChatModal
       festive={festive}
-      onWriteLetter={onWriteLetter}
-      onReplyWriteLetter={
+      onWriteLetter={
         phase && onWriteLetter
           ? () => {
               setNewLetter(true);
@@ -107,6 +109,7 @@ export function ChatConversation({
           error={failed}
           retryText={staged ?? retryText}
           onDraftChange={setStaged}
+          onViewReply={hasReply ? () => setNewLetter(false) : undefined}
           onSend={(text) => {
             setNewLetter(false);
             setStaged(undefined);

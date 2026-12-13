@@ -168,7 +168,10 @@ it('keeps actions off outside the seasonal Ogabassey chat', async () => {
   ).not.toHaveProperty(storefrontAgentUiContract.santaLetterHeader);
   expect(screen.queryByText('Write my letter')).toBeNull();
 });
-it('opens a fresh writer from a reply even after a previous wish was answered', async () => {
+it.each([
+  'Write my letter',
+  'Write a letter to Santa',
+])('opens a fresh writer from %s after a previous wish was answered', async (entry) => {
   reply('You can write to me.');
   jest.mocked(global.fetch).mockResolvedValueOnce(
     new Response(JSON.stringify({ reply: 'Merry Christmas!', offers: [] }), {
@@ -193,11 +196,15 @@ it('opens a fresh writer from a reply even after a previous wish was answered', 
   });
   expect(screen.getByText('Merry Christmas!')).toBeTruthy();
   fireEvent.press(screen.getByText('Back to chat'));
-  fireEvent.press(screen.getByText('Write my letter'));
+  fireEvent.press(screen.getByRole('button', { name: entry }));
   await waitFor(
     () => expect(screen.getByLabelText('Your letter to Santa')).toBeEnabled(),
     { timeout: 600 }
   );
+  fireEvent.press(
+    screen.getByRole('button', { name: 'View Santa’s last reply' })
+  );
+  expect(screen.getByText('Merry Christmas!')).toBeTruthy();
   const calls = jest.mocked(global.fetch).mock.calls;
   expect(calls).toHaveLength(2);
   expect(calls[1][0]).toMatch(/chat\/santa$/);

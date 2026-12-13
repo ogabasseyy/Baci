@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  getOxygenServerClockOffset,
+  oxygenServerNow,
+  subscribeOxygenServerClock,
+} from '@baci/shared/oxygen';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
@@ -17,6 +22,11 @@ type Options = {
 export function useOxygenSelfieRenewal(options: Options) {
   const current = useRef(options);
   current.current = options;
+  const clockOffset = useSyncExternalStore(
+    subscribeOxygenServerClock,
+    getOxygenServerClockOffset,
+    getOxygenServerClockOffset
+  );
   const [now, setNow] = useState(Date.now);
   const [foreground, setForeground] = useState(
     AppState.currentState === 'active'
@@ -28,7 +38,8 @@ export function useOxygenSelfieRenewal(options: Options) {
   const inFlight = useRef(false);
   const alive = useRef(true);
   const expiresAt = oxygenSelfieExpiresAt(options.url);
-  const expired = expiresAt !== null && expiresAt <= Math.max(now, Date.now());
+  const currentNow = Math.max(now, Date.now()) + clockOffset;
+  const expired = expiresAt !== null && expiresAt <= currentNow;
   useEffect(() => {
     alive.current = true;
     const listener = AppState.addEventListener('change', (state) => {
@@ -42,9 +53,10 @@ export function useOxygenSelfieRenewal(options: Options) {
   }, []);
   useEffect(() => {
     if (!options.enabled || !foreground || expiresAt === null) return;
-    const delay = expiresAt - Date.now();
+    const referenceNow = Math.max(now, Date.now()) + clockOffset;
+    const delay = expiresAt - referenceNow;
     if (delay <= 0) {
-      if (now < expiresAt) setNow(Date.now());
+      if (now + clockOffset < expiresAt) setNow(Date.now());
       return;
     }
     const timer = setTimeout(
@@ -52,7 +64,7 @@ export function useOxygenSelfieRenewal(options: Options) {
       Math.min(delay, 2147483647)
     );
     return () => clearTimeout(timer);
-  }, [options.enabled, foreground, expiresAt, now]);
+  }, [options.enabled, foreground, expiresAt, now, clockOffset]);
 
   async function renew() {
     const p = current.current;
@@ -111,7 +123,7 @@ export function useOxygenSelfieRenewal(options: Options) {
           state.error ||
           !fresh ||
           fresh === p.url ||
-          (expiry !== null && expiry <= Date.now())
+          (expiry !== null && expiry <= oxygenServerNow())
         )
           throw new Error('Renewal unavailable');
         recordOxygenSelfieDiagnostic('renewal_succeeded');

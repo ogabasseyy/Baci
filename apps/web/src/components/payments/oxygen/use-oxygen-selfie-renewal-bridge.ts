@@ -1,4 +1,5 @@
 'use client';
+import { syncOxygenServerClockFromResponse } from '@baci/shared/oxygen';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fetchWithCsrf } from '@/lib/api-client';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
@@ -100,6 +101,7 @@ export function useOxygenSelfieRenewalBridge(
             : AbortSignal.timeout(20_000),
         }
       );
+      syncOxygenServerClockFromResponse(response);
       if (!response.ok) throw new Error('Status unavailable');
       const result = oxygenSelfieStatusSchema.parse(await response.json());
       if (

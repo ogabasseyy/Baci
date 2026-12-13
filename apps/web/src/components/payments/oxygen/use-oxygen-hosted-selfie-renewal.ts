@@ -1,5 +1,15 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  getOxygenServerClockOffset,
+  subscribeOxygenServerClock,
+} from '@baci/shared/oxygen';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { selfieLinkExpiration } from './selfie-link-expired';
 
 type Renewal = (
@@ -13,6 +23,11 @@ export function useOxygenHostedSelfieRenewal(
   onRenew: Renewal | undefined,
   onConfirmed: () => void
 ) {
+  const clockOffset = useSyncExternalStore(
+    subscribeOxygenServerClock,
+    getOxygenServerClockOffset,
+    getOxygenServerClockOffset
+  );
   const [now, setNow] = useState(Date.now);
   const [foreground, setForeground] = useState(
     () =>
@@ -21,8 +36,8 @@ export function useOxygenHostedSelfieRenewal(
   const [renewing, setRenewing] = useState(false);
   const [error, setError] = useState('');
   const expiration = selfieLinkExpiration(url);
-  const expired =
-    expiration !== null && expiration <= Math.max(now, Date.now());
+  const currentNow = Math.max(now, Date.now()) + clockOffset;
+  const expired = expiration !== null && expiration <= currentNow;
   const latest = useRef({ onRenew, onConfirmed, enabled });
   useLayoutEffect(() => {
     latest.current = { onRenew, onConfirmed, enabled };
@@ -66,17 +81,17 @@ export function useOxygenHostedSelfieRenewal(
     }
     document.addEventListener('visibilitychange', update);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (
-      enabled &&
-      expiration !== null &&
-      expiration > Math.max(now, Date.now())
-    )
-      timer = setTimeout(update, Math.min(expiration - Date.now(), 2147483647));
+    const referenceNow = Math.max(now, Date.now()) + clockOffset;
+    if (enabled && expiration !== null && expiration > referenceNow)
+      timer = setTimeout(
+        update,
+        Math.min(expiration - referenceNow, 2147483647)
+      );
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [enabled, expiration, now]);
+  }, [enabled, expiration, now, clockOffset]);
   async function renew(isAutomatic = false) {
     if (
       !latest.current.enabled ||

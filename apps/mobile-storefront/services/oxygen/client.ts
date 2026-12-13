@@ -15,6 +15,7 @@ import {
   oxygenSelfieBlockHeader,
   oxygenWorkflowRequestSchema,
   oxygenWorkflowSnapshotSchema,
+  syncOxygenServerClockFromResponse,
   validateOxygenFile,
 } from '@baci/shared/oxygen';
 import { z } from 'zod';
@@ -108,7 +109,7 @@ export function createOxygenClient(options: {
     let response: Pick<
       Response,
       'redirected' | 'url' | 'ok' | 'status' | 'json'
-    >;
+    > & { headers?: Pick<Headers, 'get'> };
     try {
       const fetch = multipart?.fetch ?? options.fetch;
       response = await fetch(
@@ -131,6 +132,7 @@ export function createOxygenClient(options: {
       (response.url && new URL(response.url).origin !== profile.apiOrigin)
     )
       throw new OxygenClientError('scope');
+    syncOxygenServerClockFromResponse(response);
     if (!response.ok) {
       return throwOxygenResponseError(response, method, path);
     }

@@ -4,10 +4,12 @@ import AppBody from '@/components/app-body';
 import { PlatformFooter } from '@/components/platform/footer';
 import { PlatformHeader } from '@/components/platform/header';
 import { Button } from '@/components/ui/button';
+import { PLATFORM_CONFIG } from '@/config/platform';
 
 export const metadata: Metadata = {
   title: 'About Us - Baci',
   description: 'Learn about the mission and team behind Baci.',
+  alternates: { canonical: new URL('/about', PLATFORM_CONFIG.url).toString() },
 };
 
 export default function AboutPage() {

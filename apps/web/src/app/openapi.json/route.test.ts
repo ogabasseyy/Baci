@@ -346,4 +346,52 @@ describe('GET /openapi.json', () => {
     expect(response.status).toBe(200);
     expect(body.servers).toEqual([{ url: 'https://ogabassey.com' }]);
   });
+
+  it('serves a platform-safe OpenAPI 3.1 spec with OAuth scopes on usebaci.com', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://usebaci.com/openapi.json', {
+        headers: { host: 'usebaci.com' },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(body.openapi).toBe('3.1.0');
+    expect(body.info.title).toBe('Baci Platform API');
+    expect(body.servers).toEqual([{ url: 'https://usebaci.com' }]);
+    expect(body.paths).toMatchObject({
+      '/.well-known/api-catalog': { get: { operationId: 'getApiCatalog' } },
+      '/.well-known/oauth-authorization-server': {
+        get: { operationId: 'getOAuthAuthorizationServerMetadata' },
+      },
+      '/.well-known/agent-skills/index.json': {
+        get: { operationId: 'getAgentSkillsIndex' },
+      },
+      '/api/products': { get: { operationId: 'listMerchantProducts' } },
+      '/api/orders': { get: { operationId: 'listMerchantOrders' } },
+    });
+    expect(body.paths).not.toHaveProperty(
+      '/.well-known/oauth-protected-resource'
+    );
+    expect(body.paths['/api/products'].get.security).toEqual([
+      { merchantSessionCookie: [] },
+    ]);
+    expect(body.paths['/api/orders'].get.security).toEqual([
+      { merchantSessionCookie: [] },
+    ]);
+    expect(
+      body.components.securitySchemes.baciOAuth2.flows.authorizationCode
+    ).toMatchObject({
+      authorizationUrl: expect.stringMatching(/\/auth\/v1\/oauth\/authorize$/),
+      tokenUrl: expect.stringMatching(/\/auth\/v1\/oauth\/token$/),
+      scopes: expect.objectContaining({
+        openid: expect.any(String),
+        email: expect.any(String),
+      }),
+    });
+    expect(body.components.schemas.ErrorResponse.required).toEqual(['error']);
+  });
 });

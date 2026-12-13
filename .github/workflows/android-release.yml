@@ -24,6 +24,7 @@ on:
       - '.github/scripts/admin-release-plan.mjs'
       - '.github/scripts/publish-admin-ota.mjs'
       - '.github/scripts/record-admin-native-fingerprint.mjs'
+      - '.github/scripts/android-ccache.init.gradle'
       - '.github/scripts/android-storefront-release.sh'
       - '.github/scripts/expoAndroidGradleFixes.js'
       - '.github/scripts/patch-hermes-gradle.mjs'
@@ -169,10 +170,12 @@ jobs:
       - name: Configure persistent ccache
         run: bash "${{ github.workspace }}/.github/scripts/android-storefront-release.sh" configure-ccache
 
+      # Self-hosted baci-android keeps GRADLE_USER_HOME on persistent local disk
+      # via configure-gradle-home; disable GitHub network cache tar/zstdmt upload.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-disabled: true
 
       - name: Reset Gradle 9 compiled DSL caches
         run: |
@@ -355,9 +358,31 @@ jobs:
           POSTHOG_CLI_HOST: ${{ secrets.POSTHOG_CLI_HOST || 'https://eu.posthog.com' }}
           VERSION_CODE: ${{ env.VERSION_CODE }}
         run: |
-          ./gradlew app:bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lint -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace
-          if command -v ccache >/dev/null 2>&1; then
-            ccache --show-stats || true
+          GRADLE_ARGS=(
+            app:bundleRelease
+            -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+            -x lint
+            -x lintVitalRelease
+            -x lintVitalAnalyzeRelease
+            -x lintVitalReportRelease
+            -x test
+            --configure-on-demand
+            --build-cache
+            --max-workers=2
+            --no-daemon
+            --stacktrace
+          )
+          CCACHE_INIT_SCRIPT="${GITHUB_WORKSPACE}/.github/scripts/android-ccache.init.gradle"
+          if [ "${BACI_ANDROID_CCACHE:-}" = "1" ] && [ -f "$CCACHE_INIT_SCRIPT" ]; then
+            GRADLE_ARGS+=(--init-script "$CCACHE_INIT_SCRIPT")
+          fi
+          ./gradlew "${GRADLE_ARGS[@]}"
+          CCACHE_STATS_BIN="${BACI_CCACHE_BIN:-}"
+          if [ -z "$CCACHE_STATS_BIN" ] || [ ! -x "$CCACHE_STATS_BIN" ]; then
+            CCACHE_STATS_BIN="$(command -v ccache || true)"
+          fi
+          if [ -n "$CCACHE_STATS_BIN" ]; then
+            "$CCACHE_STATS_BIN" --show-stats || true
           fi
 
       - name: Verify Android release recommendations

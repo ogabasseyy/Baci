@@ -28,7 +28,7 @@ for (const [index, release] of android.entries()) {
     assert.equal(guard.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
     assert.equal(guard.run, index === 0
       ? 'bash .github/scripts/refuse-superseded-android-build.sh build'
-      : 'bash .github/scripts/refuse-superseded-android-build.sh');
+      : 'bash .github/scripts/refuse-superseded-storefront-android-build.sh build');
     assert.ok(steps.some(step => step.name === 'Guard Google Play upload against stale main builds'));
     if (index === 0) return; // Covered with Git fixtures in android-admin-release-budget.test.mjs.
     const directory = mkdtempSync(join(tmpdir(), 'baci-early-main-'));

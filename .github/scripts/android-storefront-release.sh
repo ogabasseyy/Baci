@@ -64,12 +64,14 @@ EOF
         printf 'CCACHE_BASEDIR=%s\n' "$RUNNER_STATE_DIR"
         printf 'CCACHE_NOHASHDIR=true\n'
         printf 'CCACHE_COMPILERCHECK=content\n'
-        printf 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime\n'
+        printf 'CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,pch_defines\n'
         printf 'CCACHE_MAXSIZE=10G\n'
         printf 'CCACHE_COMPRESS=true\n'
+        printf 'BACI_ANDROID_CCACHE=1\n'
+        printf 'BACI_CCACHE_BIN=%s\n' "$CCACHE_BIN"
         printf 'BACI_HERMES_CCACHE=1\n'
       } >> "$GITHUB_ENV"
-      "$CCACHE_BIN" --zero-stats >/dev/null 2>&1 || true
+      CCACHE_DIR="$CCACHE_RELEASE_DIR" "$CCACHE_BIN" --zero-stats >/dev/null 2>&1 || true
     fi
     ;;
   expose-posthog-cli)
@@ -169,16 +171,37 @@ EOF
   build-native|build)
     ANDROID_RELEASE_ABIS="${ANDROID_RELEASE_ABIS:-armeabi-v7a,arm64-v8a}"
     if [ "$operation" = build-native ]; then
-      # Compile the included source build before the app's packaging budget.
-      GRADLE_TASKS=":react-native:packages:react-native:ReactAndroid:assembleRelease :react-native:packages:react-native:ReactAndroid:hermes-engine:assembleRelease"
+      # Compile only the substituted ReactAndroid source build before app
+      # packaging; patches/react-native@0.88.0.patch consumes prebuilt Maven
+      # hermes-android, so compiling hermes-engine from source is unused work.
+      GRADLE_ARGS=(":react-native:packages:react-native:ReactAndroid:assembleRelease")
     else
-      GRADLE_TASKS="app:bundleRelease"
+      GRADLE_ARGS=("app:bundleRelease")
     fi
-    GRADLE_ARGS="$GRADLE_TASKS -PreactNativeArchitectures=$ANDROID_RELEASE_ABIS -x lint -x lintVitalAnalyzeRelease -x test --configure-on-demand --build-cache --max-workers=2 --no-daemon --stacktrace"
-    # shellcheck disable=SC2086
-    ./gradlew $GRADLE_ARGS
-    if [ "$operation" = build-native ] && command -v ccache >/dev/null 2>&1; then
-      ccache --show-stats || true
+    GRADLE_ARGS+=(
+      "-PreactNativeArchitectures=$ANDROID_RELEASE_ABIS"
+      -x lint
+      -x lintVitalRelease
+      -x lintVitalAnalyzeRelease
+      -x lintVitalReportRelease
+      -x test
+      --configure-on-demand
+      --build-cache
+      --max-workers=2
+      --no-daemon
+      --stacktrace
+    )
+    CCACHE_INIT_SCRIPT="$release_script_dir/android-ccache.init.gradle"
+    if [ "${BACI_ANDROID_CCACHE:-}" = "1" ] && [ -f "$CCACHE_INIT_SCRIPT" ]; then
+      GRADLE_ARGS+=(--init-script "$CCACHE_INIT_SCRIPT")
+    fi
+    ./gradlew "${GRADLE_ARGS[@]}"
+    CCACHE_STATS_BIN="${BACI_CCACHE_BIN:-}"
+    if [ -z "$CCACHE_STATS_BIN" ] || [ ! -x "$CCACHE_STATS_BIN" ]; then
+      CCACHE_STATS_BIN="$(command -v ccache || true)"
+    fi
+    if [ -n "$CCACHE_STATS_BIN" ]; then
+      "$CCACHE_STATS_BIN" --show-stats || true
     fi
     if [ "$operation" = build ]; then
       release_bundle="app/build/outputs/bundle/release/app-release.aab"

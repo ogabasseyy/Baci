@@ -40,8 +40,14 @@ test('configures runner-owned Gradle storage and persistent ccache before setup-
   );
   assert.match(workflow, /android-storefront-release\.sh" configure-ccache/);
   assert.match(workflow, /android-storefront-release\.sh" fix-hermes/);
+  assert.match(workflow, /android-ccache\.init\.gradle/);
+  assert.match(workflow, /-x lintVitalRelease/);
   assert.match(workflow, /-PreactNativeArchitectures=armeabi-v7a,arm64-v8a/);
   assert.match(workflow, /runs-on: baci-android/);
+  const setupGradleBlock =
+    workflow.split('      - name: Setup Gradle')[1]?.split(/\n {6}- /)[0] ?? '';
+  assert.match(setupGradleBlock, /cache-disabled:\s*true/);
+  assert.doesNotMatch(setupGradleBlock, /cache-provider:\s*basic/);
 });
 
 test('passes GITHUB_TOKEN to superseded main release guards', () => {

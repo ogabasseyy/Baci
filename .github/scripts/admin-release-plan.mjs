@@ -31,7 +31,7 @@ const workspaceInputs = new Set([
 const platformInputs = {
   iOS: /^(apps\/mobile-admin\/(ios\/|fastlane\/.*|Gemfile(\.lock)?$|GoogleService-Info\.plist$)|\.github\/workflows\/ios-release\.yml$|\.github\/scripts\/patch-ios-activesupport\.rb$)/,
   Android:
-    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release|pnpm-install-with-retry)\.sh$|\.github\/scripts\/(expoAndroidGradleFixes\.js|patch-hermes-gradle\.mjs)$)/,
+    /^(apps\/mobile-admin\/(android\/|google-services\.json$)|\.github\/workflows\/android-release\.yml$|\.github\/actions\/(setup-pnpm-store|pnpm-install-cached)\/|\.github\/scripts\/(refuse-superseded-android-build|android-storefront-release|pnpm-install-with-retry)\.sh$|\.github\/scripts\/(android-ccache\.init\.gradle|expoAndroidGradleFixes\.js|patch-hermes-gradle\.mjs)$)/,
 };
 
 function git(...args) {

@@ -1,5 +1,5 @@
+import { CHECKOUT_RATE_LIMITS } from './checkout-rate-limits';
 import type { RateLimitConfig, RateLimitResult } from './rate-limit';
-import { isCheckoutRateLimitPattern } from './rate-limit-routes';
 
 // ---------------------------------------------------------------------------
 // In-memory fallback (when Redis is unavailable)
@@ -35,7 +35,7 @@ export function checkMemoryRateLimit(
 ): RateLimitResult {
   // Only the fixed checkout allowlist shares a slot. Each operation keeps
   // its own window, and cleanup cannot remove a sibling with a live window.
-  const checkout = isCheckoutRateLimitPattern(pattern);
+  const checkout = Object.hasOwn(CHECKOUT_RATE_LIMITS, pattern);
   const key = checkout
     ? `checkout-network:${identifier}`
     : `${identifier}:${pattern}`;

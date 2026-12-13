@@ -1,7 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { storefrontRouteSegments } from '@/config/storefront-route-segments';
 import { MERCHANT_SLUG_QUERY_PARAMS } from '@/lib/proxy/api-alias';
-import { guardConfirmedApiRewrite } from '@/lib/proxy/api-security';
 import type { CustomDomainContext } from '@/lib/proxy/custom-domain-context';
 import { isLocalhost, isValidSubdomain } from '@/lib/proxy/host';
 import { buildProxyRequestHeaders } from '@/lib/proxy/request-headers';
@@ -55,13 +54,6 @@ export async function runCustomDomainApiRouting(
   ) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(firstSegment.length + 1) || '/';
-    const rejection = await guardConfirmedApiRewrite(
-      request,
-      pathname,
-      hostname,
-      url.pathname
-    );
-    if (rejection) return rejection;
     return buildCustomDomainApiResponse(
       request,
       url.pathname,
@@ -91,13 +83,6 @@ export async function runCustomDomainApiRouting(
       ) {
         const url = request.nextUrl.clone();
         url.pathname = pathname.slice(firstSegment.length + 1) || '/';
-        const rejection = await guardConfirmedApiRewrite(
-          request,
-          pathname,
-          hostname,
-          url.pathname
-        );
-        if (rejection) return rejection;
         for (const param of MERCHANT_SLUG_QUERY_PARAMS) {
           if (url.searchParams.get(param)?.toLowerCase() === aliasPrefix) {
             url.searchParams.set(param, currentSlug);

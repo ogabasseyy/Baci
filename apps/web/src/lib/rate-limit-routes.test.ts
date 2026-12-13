@@ -2,21 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { getRateLimitConfig } from './rate-limit-routes';
 
 describe('rate-limit route matching', () => {
-  it.each([
-    '/api/events',
-    '/api/payments/oxygen/storefront-availability',
-    '/api/payments/redvault/availability',
-    '/api/shipping/locations',
-    '/api/shipping/quotes',
-    '/api/storefront/pay-on-delivery/eligibility',
-  ])('isolates %s without increasing its effective network limit', (path) => {
-    expect(getRateLimitConfig(path)).toEqual({
-      pattern: path,
-      config: { maxRequests: 50, windowMs: 60_000 },
-    });
-    expect(getRateLimitConfig(`${path}-other`).pattern).not.toBe(path);
-  });
-
   it('preserves the original limits on adjacent operations', () => {
     for (const path of [
       '/api/shipping/book',

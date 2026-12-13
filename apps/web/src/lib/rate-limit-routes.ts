@@ -1,3 +1,5 @@
+import { CHECKOUT_RATE_LIMITS } from './checkout-rate-limits';
+
 interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
@@ -14,33 +16,8 @@ interface RateLimitMatch {
   pattern: string;
 }
 
-const CHECKOUT_LIMITS: Record<string, RateLimitConfig> = {
-  // Concurrent checkout tabs send analytics and refresh availability while
-  // loading delivery options. Keep each operation at the existing 50/min
-  // network ceiling so background traffic cannot crowd out courier quotes.
-  // Provider limits still apply independently of these middleware counters.
-  '/api/events': { maxRequests: 50, windowMs: 60_000 },
-  '/api/payments/oxygen/storefront-availability': {
-    maxRequests: 50,
-    windowMs: 60_000,
-  },
-  '/api/payments/redvault/availability': { maxRequests: 50, windowMs: 60_000 },
-  '/api/shipping/locations': { maxRequests: 50, windowMs: 60_000 },
-  '/api/shipping/quotes': { maxRequests: 50, windowMs: 60_000 },
-  // Eligibility used to charge the 100/min storefront counter both in
-  // middleware and in the handler. Enforce the same 50 calls once here.
-  '/api/storefront/pay-on-delivery/eligibility': {
-    maxRequests: 50,
-    windowMs: 60_000,
-  },
-};
-
-export function isCheckoutRateLimitPattern(pattern: string): boolean {
-  return Object.hasOwn(CHECKOUT_LIMITS, pattern);
-}
-
 const RATE_LIMITS: Record<string, RateLimitConfig> = {
-  ...CHECKOUT_LIMITS,
+  ...CHECKOUT_RATE_LIMITS,
   '/api/storefront/experience': { maxRequests: 240, windowMs: 60_000 },
   // Submission writes have their own budget; typing and result reads do not consume it.
   '/api/search/submissions': { maxRequests: 20, windowMs: 60_000 },

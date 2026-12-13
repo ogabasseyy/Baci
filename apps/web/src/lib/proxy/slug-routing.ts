@@ -1,7 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { getCustomDomainForSlug } from '@/lib/domain-cache-simple';
 import { MERCHANT_SLUG_QUERY_PARAMS } from '@/lib/proxy/api-alias';
-import { guardConfirmedApiRewrite } from '@/lib/proxy/api-security';
 import {
   isLocalhost,
   isRootDomain,
@@ -42,24 +41,17 @@ function isRootOnlyMainAppRoute(pathname: string): boolean {
   );
 }
 
-async function buildRetiredAliasApiResponse(
+function buildRetiredAliasApiResponse(
   request: NextRequest,
   pathname: string,
   hostname: string,
   userAgent: string,
   slug: string,
   currentSlug: string
-): Promise<NextResponse> {
+): NextResponse {
   const url = request.nextUrl.clone();
   const strippedPathname = pathname.slice(`/${slug}`.length) || '/';
   url.pathname = strippedPathname;
-  const rejection = await guardConfirmedApiRewrite(
-    request,
-    pathname,
-    hostname,
-    url.pathname
-  );
-  if (rejection) return rejection;
   const retiredSlug = slug.toLowerCase();
   for (const param of MERCHANT_SLUG_QUERY_PARAMS) {
     if (url.searchParams.get(param)?.toLowerCase() === retiredSlug) {

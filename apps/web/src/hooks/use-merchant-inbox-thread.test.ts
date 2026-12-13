@@ -193,4 +193,67 @@ describe('useMerchantInboxThread', () => {
       'proof-7'
     );
   });
+
+  it('keeps realtime-refreshed unread messages unread while tab is hidden and marks read when visible again', async () => {
+    vi.useFakeTimers();
+    const conversationsRef = {
+      current: [
+        { ...conversation(7), status: 'open', unreadCount: 0 },
+      ] satisfies MerchantInboxConversation[],
+    };
+    const setConversations = vi.fn();
+    const reloadThreadRef = { current: null as (() => void) | null };
+
+    api.fetchMerchantInboxThread
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: { ...conversation(7), status: 'open', unreadCount: 0 },
+        messages: [message(10)],
+        ownershipToken: 'proof-7',
+      })
+      .mockResolvedValue({
+        ok: true,
+        conversation: { ...conversation(7), status: 'open', unreadCount: 1 },
+        messages: [message(10), message(11)],
+        ownershipToken: 'proof-7',
+      });
+    realtimeApi.markMerchantInboxRead.mockResolvedValue(true);
+
+    renderHook(() =>
+      useMerchantInboxThread({
+        selectedId: 7,
+        realtimeConnected: true,
+        conversationsRef,
+        setConversations,
+        reloadThreadRef,
+      })
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(realtimeApi.markMerchantInboxRead).not.toHaveBeenCalled();
+
+    const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      await act(async () => {
+        reloadThreadRef.current?.();
+        await Promise.resolve();
+      });
+      expect(setConversations).not.toHaveBeenCalled();
+      expect(realtimeApi.markMerchantInboxRead).not.toHaveBeenCalled();
+
+      hiddenSpy.mockReturnValue(false);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await Promise.resolve();
+      });
+      expect(setConversations).toHaveBeenCalledTimes(1);
+      expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledWith(
+        7,
+        'proof-7'
+      );
+    } finally {
+      hiddenSpy.mockRestore();
+    }
+  });
 });

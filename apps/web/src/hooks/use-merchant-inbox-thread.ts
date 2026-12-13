@@ -140,7 +140,7 @@ export function useMerchantInboxThread({
         nextBeforeRef.current = result.nextBefore ?? null;
       }
 
-      if (!markReadInFlight) {
+      if (!markReadInFlight && !document.hidden) {
         const plan = computeThreadReadPlan({
           conversations: conversationsRef.current,
           conversationId,

@@ -12,19 +12,33 @@ import type { OrderDetails } from './OrderDetailsScreen.types';
 import { fetchOrderRecord } from './order-details-data';
 import { resumeOrderPayment } from './order-payment-resume';
 
+const mockClearCart = jest
+  .fn<() => Promise<void>>()
+  .mockResolvedValue(undefined);
+const mockCheckoutPaymentOverlays = jest.fn((_props: unknown) => null);
+const mockUseCheckoutCryptoPayment = jest.fn((_params: { total: number }) => ({
+  cryptoPayment: null,
+  handleCryptoConfirm: jest.fn(),
+  setCryptoPayment: jest.fn(),
+  setPendingOrder: jest.fn(),
+  setShowCryptoSelection: jest.fn(),
+  showCryptoSelection: false,
+}));
+
 jest.mock('@/components/checkout/CheckoutPaymentOverlays', () => ({
-  CheckoutPaymentOverlays: () => null,
+  CheckoutPaymentOverlays: (props: unknown) =>
+    mockCheckoutPaymentOverlays(props),
 }));
 
 jest.mock('@/components/checkout/use-checkout-crypto-payment', () => ({
-  useCheckoutCryptoPayment: () => ({
-    cryptoPayment: null,
-    handleCryptoConfirm: jest.fn(),
-    setCryptoPayment: jest.fn(),
-    setPendingOrder: jest.fn(),
-    setShowCryptoSelection: jest.fn(),
-    showCryptoSelection: false,
-  }),
+  useCheckoutCryptoPayment: (params: { total: number }) =>
+    mockUseCheckoutCryptoPayment(params),
+}));
+
+jest.mock('@/stores/cart-store', () => ({
+  useCartStore: (
+    selector: (state: { clearCart: typeof mockClearCart }) => unknown
+  ) => selector({ clearCart: mockClearCart }),
 }));
 
 jest.mock('@/hooks/useMerchantPaymentSettings', () => ({
@@ -204,6 +218,47 @@ describe('OrderDetailsPaymentResumeCard', () => {
 
     expect(await screen.findByText('This order is already paid.')).toBeTruthy();
     expect(onOrderRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the crypto amount baseline after refreshing a partially paid Juicyway order and passes the real clearCart callback', async () => {
+    const juicywayOrder: OrderDetails = {
+      ...unpaidCreditDirectOrder,
+      payment_method: 'juicyway',
+      payment_status: 'unpaid',
+      total: 100000,
+      amount_paid: 0,
+    };
+    const partiallyPaidJuicyway: OrderDetails = {
+      ...juicywayOrder,
+      payment_status: 'partially_paid',
+      amount_paid: 40000,
+    };
+    mockFetchOrderRecord.mockResolvedValue(partiallyPaidJuicyway);
+    const onOrderRefresh = jest.fn();
+
+    render(
+      <OrderDetailsPaymentResumeCard
+        order={juicywayOrder}
+        statusPalette={awaitingPalette}
+        onOrderRefresh={onOrderRefresh}
+      />
+    );
+
+    expect(mockUseCheckoutCryptoPayment).toHaveBeenLastCalledWith(
+      expect.objectContaining({ total: 100000 })
+    );
+    expect(mockCheckoutPaymentOverlays).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clearCart: mockClearCart })
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Pay with Crypto' }));
+
+    await waitFor(() => {
+      expect(mockUseCheckoutCryptoPayment).toHaveBeenLastCalledWith(
+        expect.objectContaining({ total: 60000 })
+      );
+      expect(onOrderRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('does not render for paid, oxygen, credpal, or pay-on-delivery orders', () => {

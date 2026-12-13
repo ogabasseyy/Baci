@@ -10,6 +10,7 @@ import type { CustomerOrderStatusPalette } from '@/lib/customer-order-status';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { OrderError } from '@/services/orders';
 import { useAuthStore } from '@/stores/auth-store';
+import { useCartStore } from '@/stores/cart-store';
 import { orderDetailsPaymentResumeCardStyles as styles } from './OrderDetailsPaymentResumeCard.styles';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import { fetchOrderRecord } from './order-details-data';
@@ -29,8 +30,6 @@ interface OrderDetailsPaymentResumeCardProps {
   onOrderRefresh?: () => void;
 }
 
-const NOOP_CLEAR_CART = async () => undefined;
-
 function OrderDetailsPaymentResumeContent({
   evaluateWalletTransferHold,
   onOrderRefresh,
@@ -45,20 +44,27 @@ function OrderDetailsPaymentResumeContent({
   const colors = Colors[colorScheme ?? 'light'];
   const user = useAuthStore((state) => state.user);
   const customer = useAuthStore((state) => state.customer);
+  const clearCart = useCartStore((state) => state.clearCart);
   const [isProcessing, setIsProcessing] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
-  const errorResetKey = `${order.id}|${order.payment_status}|${order.amount_paid ?? ''}|${order.wallet_amount_used ?? ''}`;
+  const [refreshedPayableAmount, setRefreshedPayableAmount] = useState<
+    number | null
+  >(null);
+  const errorResetKey = `${order.id}|${order.payment_status}|${order.total}|${order.amount_paid ?? ''}|${order.wallet_amount_used ?? ''}`;
   const [prevErrorResetKey, setPrevErrorResetKey] = useState(errorResetKey);
   if (prevErrorResetKey !== errorResetKey) {
     setPrevErrorResetKey(errorResetKey);
     setResumeError(null);
+    setRefreshedPayableAmount(null);
   }
   const isOrderInFlightRef = useRef(false);
+  const activePayableAmount =
+    refreshedPayableAmount ?? resumeInfo.payableAmount;
 
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight: isOrderInFlightRef,
     setIsProcessing,
-    total: resumeInfo.payableAmount,
+    total: activePayableAmount,
   });
 
   const fallbackName = [customer?.first_name, customer?.last_name]
@@ -87,11 +93,18 @@ function OrderDetailsPaymentResumeContent({
         }
       }
 
-      if (!getOrderPaymentResumeInfo(authoritativeOrder)) {
+      const authoritativeResumeInfo =
+        getOrderPaymentResumeInfo(authoritativeOrder);
+      if (!authoritativeResumeInfo) {
         throw new OrderError(
           'This order is no longer awaiting payment. We have refreshed the latest status.',
           'ORDER_NOT_PAYABLE'
         );
+      }
+
+      if (authoritativeResumeInfo.payableAmount !== activePayableAmount) {
+        setRefreshedPayableAmount(authoritativeResumeInfo.payableAmount);
+        onOrderRefresh?.();
       }
 
       await resumeOrderPayment({
@@ -149,7 +162,7 @@ function OrderDetailsPaymentResumeContent({
               {resumeInfo.title}
             </Text>
             <Text style={[styles.amountDue, { color: statusPalette.accent }]}>
-              {`Amount due: ${formatNgnCurrency(resumeInfo.payableAmount)}`}
+              {`Amount due: ${formatNgnCurrency(activePayableAmount)}`}
             </Text>
           </View>
         </View>
@@ -201,7 +214,7 @@ function OrderDetailsPaymentResumeContent({
 
       {resumeInfo.method === 'juicyway' ? (
         <CheckoutPaymentOverlays
-          clearCart={NOOP_CLEAR_CART}
+          clearCart={clearCart}
           colors={colors}
           crypto={crypto}
           isProcessing={isProcessing}

@@ -68,4 +68,56 @@ describe('OrderDetailsTimelineCard', () => {
     fireEvent.press(screen.getByRole('button', { name: /track order/i }));
     expect(onTrackOrder).toHaveBeenCalledTimes(1);
   });
+
+  it('shows processing and delivery timeframe guidance before delivery and hides it when delivered', () => {
+    const awaitingMeta = getCustomerOrderStatusMeta('pending', 'Ogabassey', {
+      paymentStatus: 'bnpl_pending',
+      paymentMethod: 'credit_direct',
+    });
+    const awaitingPalette = getCustomerOrderStatusPalette('pending', {
+      paymentStatus: 'bnpl_pending',
+      paymentMethod: 'credit_direct',
+    });
+
+    const { rerender } = render(
+      <OrderDetailsTimelineCard
+        shippingStatus="pending"
+        paymentStatus="bnpl_pending"
+        paymentMethod="credit_direct"
+        deliveryMethod="pickup_station"
+        shippingProvider="GIGL"
+        shippingCity="Calabar"
+        shippingState="Cross River"
+        statusMeta={awaitingMeta}
+        statusPalette={awaitingPalette}
+        colors={colors}
+        onTrackOrder={jest.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText(/Processing begins once payment is confirmed/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /GIG Logistics station pickup in Calabar: estimated 2–5 business days/i
+      )
+    ).toBeTruthy();
+
+    const deliveredMeta = getCustomerOrderStatusMeta('delivered');
+    const deliveredPalette = getCustomerOrderStatusPalette('delivered');
+    rerender(
+      <OrderDetailsTimelineCard
+        shippingStatus="delivered"
+        statusMeta={deliveredMeta}
+        statusPalette={deliveredPalette}
+        colors={colors}
+        onTrackOrder={jest.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByText(/Processing begins once payment is confirmed/i)
+    ).toBeNull();
+  });
 });

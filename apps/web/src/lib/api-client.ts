@@ -210,10 +210,12 @@ export async function apiPut<T = unknown>(
  */
 export async function apiPatch<T = unknown>(
   url: string,
-  data?: unknown
+  data?: unknown,
+  headers?: HeadersInit
 ): Promise<T> {
   const response = await fetchWithCsrf(url, {
     method: 'PATCH',
+    headers,
     body: data ? JSON.stringify(data) : undefined,
   });
 

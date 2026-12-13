@@ -2,6 +2,7 @@ import type {
   MerchantSettingsRecord,
   MerchantSettingsUpdatePayload,
 } from '@baci/shared';
+import { nativeBuildVersion } from 'expo-application';
 import { apiClient } from './api-client';
 import { supabase } from './supabase';
 
@@ -17,8 +18,18 @@ export function updateMerchantSettings(
   merchantId: string,
   payload: MerchantSettingsUpdatePayload
 ) {
+  const platform = process.env.EXPO_OS ?? 'mobile';
+  const social =
+    payload.social_media !== undefined || payload.clear_social_media;
   return apiClient<MerchantSettingsResponse>('/api/merchant/settings', {
     method: 'PATCH',
+    ...(social
+      ? {
+          headers: {
+            'x-baci-social-client': `${platform}:${nativeBuildVersion ?? 'unknown'}`,
+          },
+        }
+      : {}),
     body: JSON.stringify({ ...payload, merchantId }),
   });
 }

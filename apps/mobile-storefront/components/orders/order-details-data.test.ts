@@ -86,6 +86,15 @@ describe('order-details-data', () => {
       expect(mockOrderSelect).toHaveBeenCalledWith(
         expect.stringContaining('cancelled_at')
       );
+      expect(mockOrderSelect).toHaveBeenCalledWith(
+        expect.stringContaining('tracking_token')
+      );
+      expect(mockOrderSelect).toHaveBeenCalledWith(
+        expect.stringContaining('delivery_method')
+      );
+      expect(mockOrderSelect).toHaveBeenCalledWith(
+        expect.stringContaining('customer_email')
+      );
     });
 
     it('throws when the order fetch errors', async () => {

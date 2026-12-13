@@ -67,7 +67,9 @@ describe('DevelopersPage', () => {
       '#partner-api'
     );
     expect(container.querySelector('#partner-api')).toBeInTheDocument();
-    expect(container.querySelector('a[href="/openapi.json"]')).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /View Platform OpenAPI/i })
+    ).toHaveAttribute('href', '/openapi.json');
     expect(
       screen.getByRole('link', { name: /Submit a Storefront Template/i })
     ).toHaveAttribute('href', '/developers/submit');

@@ -1,3 +1,4 @@
+import type { OrderRow } from '@/lib/validation';
 import type { OrderDetails, RawOrderDetails } from './OrderDetailsScreen.types';
 
 export function formatOrderDetailsDate(dateString: string): string {
@@ -29,6 +30,47 @@ export function getOrderTrackingUrl(
   return shippingProvider
     ? providerUrls[shippingProvider.toLowerCase()]
     : undefined;
+}
+
+function parseRealtimeNumber(
+  value: number | string | null | undefined
+): number | null | undefined {
+  if (value === undefined || value === null) return value;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function mergeOrderRealtimeUpdate(
+  prevOrder: OrderDetails,
+  incoming: OrderRow
+): OrderDetails {
+  const parsedTotal = parseRealtimeNumber(incoming.total);
+  const parsedAmountPaid = parseRealtimeNumber(incoming.amount_paid);
+  const parsedWalletAmountUsed = parseRealtimeNumber(
+    incoming.wallet_amount_used
+  );
+
+  return {
+    ...prevOrder,
+    total: typeof parsedTotal === 'number' ? parsedTotal : prevOrder.total,
+    amount_paid:
+      parsedAmountPaid === undefined ? prevOrder.amount_paid : parsedAmountPaid,
+    wallet_amount_used:
+      parsedWalletAmountUsed === undefined
+        ? prevOrder.wallet_amount_used
+        : parsedWalletAmountUsed,
+    cancelled_at:
+      incoming.cancelled_at === undefined
+        ? prevOrder.cancelled_at
+        : incoming.cancelled_at,
+    shipping_status: incoming.shipping_status ?? prevOrder.shipping_status,
+    tracking_number: incoming.tracking_number ?? prevOrder.tracking_number,
+    shipping_provider:
+      incoming.shipping_provider ?? prevOrder.shipping_provider,
+    updated_at: incoming.updated_at ?? prevOrder.updated_at,
+    payment_status: incoming.payment_status ?? prevOrder.payment_status,
+    payment_method: incoming.payment_method ?? prevOrder.payment_method,
+  };
 }
 
 export function mapOrderDetails(data: RawOrderDetails): OrderDetails {

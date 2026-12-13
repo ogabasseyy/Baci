@@ -7,6 +7,7 @@ import {
   getOgabasseyImageFormatProps,
   type OgabasseyImageFormatPropsInput,
 } from '@/lib/ogabassey-image-format-sources';
+import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-raw-asset-url';
 
 /**
  * Drop-in replacement for `next/image`'s `<Image>` on surfaces that render
@@ -71,8 +72,30 @@ export function CdnFormatImage({
     getOgabasseyImageFormatProps(input);
   const avifSource = disableAvifTier ? null : computedAvifSource;
   const [failedAvifSrcSet, setFailedAvifSrcSet] = useState<string | null>(null);
+  const [failedTransformSrc, setFailedTransformSrc] = useState<string | null>(
+    null
+  );
+  const [prevImgSrc, setPrevImgSrc] = useState(imgProps.src);
+  if (prevImgSrc !== imgProps.src) {
+    setPrevImgSrc(imgProps.src);
+    if (failedAvifSrcSet !== null) {
+      setFailedAvifSrcSet(null);
+    }
+    if (failedTransformSrc !== null) {
+      setFailedTransformSrc(null);
+    }
+  }
   const isAvifDisabled =
     avifSource !== null && failedAvifSrcSet === avifSource.srcSet;
+  const rawFallbackSrc = unwrapOgabasseyRawAssetUrl(imgProps.src);
+  // cdn-transformer can return HTTP 500 on .avif origin files while the raw
+  // CDN asset is HTTP 200; only retry raw origin after the AVIF tier already
+  // ran (so the browser proved AVIF support via isAvifDisabled).
+  const hasRawFallback =
+    rawFallbackSrc !== null &&
+    rawFallbackSrc !== imgProps.src &&
+    /\.avif(?:$|[?#])/i.test(rawFallbackSrc);
+  const useRawFallback = hasRawFallback && failedTransformSrc === imgProps.src;
 
   const handleError: ReactEventHandler<HTMLImageElement> = (event) => {
     const img = event.currentTarget;
@@ -84,11 +107,22 @@ export function CdnFormatImage({
     // the caller's onError instead of being swallowed. `currentSrc` names the
     // tier the browser actually selected, and AVIF candidate URLs are the only
     // ones carrying `format=avif`.
-    if (avifSource && img.currentSrc.includes('format=avif')) {
+    if (
+      !isAvifDisabled &&
+      avifSource &&
+      img.currentSrc.includes('format=avif')
+    ) {
       // Render without the failed React-owned <source>; the remaining <img>
       // fallback is already in the tree. Invoke the caller only if that
       // fallback subsequently fails as well.
       setFailedAvifSrcSet(avifSource.srcSet);
+      return;
+    }
+
+    if (isAvifDisabled && hasRawFallback && !useRawFallback) {
+      // Both transformed tiers failed (e.g., cdn-transformer HTTP 500 on an
+      // .avif origin asset); fall back to the direct unresized CDN asset URL.
+      setFailedTransformSrc(imgProps.src);
       return;
     }
 
@@ -99,27 +133,40 @@ export function CdnFormatImage({
     imgProps.fetchPriority ?? (input.preload ? 'high' : undefined);
 
   if (input.preload) {
-    const avifHref = avifSource
-      ? rewriteOgabasseyTransformUrlFormat(imgProps.src, 'avif')
-      : null;
-    if (avifSource && avifHref) {
-      preload(avifHref, {
+    if (useRawFallback && rawFallbackSrc) {
+      preload(rawFallbackSrc, {
         as: 'image',
         fetchPriority: resolvedFetchPriority,
-        imageSizes: avifSource.sizes,
-        imageSrcSet: avifSource.srcSet,
         type: 'image/avif',
       });
     } else {
-      preload(imgProps.src, {
-        as: 'image',
-        fetchPriority: resolvedFetchPriority,
-        imageSizes: imgProps.sizes,
-        imageSrcSet: imgProps.srcSet,
-      });
+      const avifHref =
+        avifSource && !isAvifDisabled
+          ? rewriteOgabasseyTransformUrlFormat(imgProps.src, 'avif')
+          : null;
+      if (avifSource && !isAvifDisabled && avifHref) {
+        preload(avifHref, {
+          as: 'image',
+          fetchPriority: resolvedFetchPriority,
+          imageSizes: avifSource.sizes,
+          imageSrcSet: avifSource.srcSet,
+          type: 'image/avif',
+        });
+      } else {
+        preload(imgProps.src, {
+          as: 'image',
+          fetchPriority: resolvedFetchPriority,
+          imageSizes: imgProps.sizes,
+          imageSrcSet: imgProps.srcSet,
+        });
+      }
     }
   }
 
+  // Intentionally allow raw `.avif` fallback on both preload/LCP and card
+  // surfaces: when cdn-transformer fails with HTTP 500, serving the
+  // already-AVIF-compressed origin asset (keeping explicit width/height on
+  // sized images or container bounds on `fill` layouts) avoids broken images.
   const img = (
     // biome-ignore lint/performance/noImgElement: intentional — per-format <picture> tiers require a raw <img>; props come from getImageProps so this stays next/image-equivalent.
     <img
@@ -129,6 +176,9 @@ export function CdnFormatImage({
       onError={handleError}
       onLoad={onLoad}
       ref={ref}
+      sizes={useRawFallback ? undefined : imgProps.sizes}
+      src={useRawFallback && rawFallbackSrc ? rawFallbackSrc : imgProps.src}
+      srcSet={useRawFallback ? undefined : imgProps.srcSet}
     />
   );
 

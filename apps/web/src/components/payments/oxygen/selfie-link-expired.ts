@@ -1,3 +1,5 @@
+import { oxygenServerNow } from '@baci/shared/oxygen';
+
 /** A token expiry is only a UI hint; provider responses remain authoritative. */
 export function selfieLinkExpiration(url: string): number | null {
   try {
@@ -24,5 +26,5 @@ export function selfieLinkExpiration(url: string): number | null {
 
 export function selfieLinkExpired(url: string): boolean {
   const expiration = selfieLinkExpiration(url);
-  return expiration !== null && expiration <= Date.now();
+  return expiration !== null && expiration <= oxygenServerNow();
 }

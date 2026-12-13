@@ -1,10 +1,39 @@
 import {
+  createEmptyInboxWindowSnapshot,
   type InboxWindowSnapshot,
   isInboxWindowContinuous,
 } from '@baci/shared';
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { sortInboxMessages } from '@/lib/merchant-inbox-format';
 import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
+
+const windowSnapshotsByClient = new WeakMap<
+  QueryClient,
+  Map<string, InboxWindowSnapshot>
+>();
+
+export function getCachedInboxWindowSnapshot(
+  queryClient: QueryClient,
+  key: string
+): InboxWindowSnapshot {
+  return (
+    windowSnapshotsByClient.get(queryClient)?.get(key) ??
+    createEmptyInboxWindowSnapshot()
+  );
+}
+
+export function setCachedInboxWindowSnapshot(
+  queryClient: QueryClient,
+  key: string,
+  snapshot: InboxWindowSnapshot
+): void {
+  let map = windowSnapshotsByClient.get(queryClient);
+  if (!map) {
+    map = new Map();
+    windowSnapshotsByClient.set(queryClient, map);
+  }
+  map.set(key, snapshot);
+}
 
 function mergeMessagesById(
   existing: InboxMessage[],
@@ -29,7 +58,10 @@ export function mergeRefreshedFirstPage(
     return { ...current, pages: [fresh, ...olderPages] };
   }
 
-  if (!isInboxWindowContinuous(fetchedWindow, fresh)) {
+  if (
+    !fetchedWindow.initialized ||
+    !isInboxWindowContinuous(fetchedWindow, fresh)
+  ) {
     // A burst (visible or hidden) moved the window with no overlap: reset so
     // pagination walks continuously down through the gap from `fresh.nextBefore`.
     const freshMaxId = fresh.messages.reduce(

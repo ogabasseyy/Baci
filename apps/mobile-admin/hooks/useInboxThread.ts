@@ -1,16 +1,15 @@
-import {
-  createEmptyInboxWindowSnapshot,
-  type InboxWindowSnapshot,
-  isInboxWindowContinuous,
-  snapshotInboxWindow,
-} from '@baci/shared';
+import { isInboxWindowContinuous, snapshotInboxWindow } from '@baci/shared';
 import {
   type InfiniteData,
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { mergeRefreshedFirstPage } from '@/hooks/inbox-thread-window';
+import {
+  getCachedInboxWindowSnapshot,
+  mergeRefreshedFirstPage,
+  setCachedInboxWindowSnapshot,
+} from '@/hooks/inbox-thread-window';
 import { useInboxRealtime } from '@/hooks/useInboxRealtime';
 import { useMerchant } from '@/hooks/useMerchant';
 import {
@@ -47,18 +46,9 @@ export function useInboxThread(conversationId: number) {
   const markReadInFlightRef = useRef(false);
   const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
   const activeNextPageRef = useRef<Promise<unknown> | null>(null);
-  const fetchedWindowRef = useRef<{
-    conversationId: number;
-    snapshot: InboxWindowSnapshot;
-  }>({ conversationId, snapshot: createEmptyInboxWindowSnapshot() });
-  if (fetchedWindowRef.current.conversationId !== conversationId) {
-    fetchedWindowRef.current = {
-      conversationId,
-      snapshot: createEmptyInboxWindowSnapshot(),
-    };
-  }
 
   const queryKey = inboxThreadKey(merchantId, conversationId);
+  const snapshotKey = `${merchantId ?? ''}:${conversationId}`;
 
   const query = useInfiniteQuery({
     enabled: !!merchantId,
@@ -74,10 +64,11 @@ export function useInboxThread(conversationId: number) {
         ownershipTokenRef.current
       );
       if (pageParam === undefined) {
-        fetchedWindowRef.current = {
-          conversationId,
-          snapshot: snapshotInboxWindow(result),
-        };
+        setCachedInboxWindowSnapshot(
+          queryClient,
+          snapshotKey,
+          snapshotInboxWindow(result)
+        );
       }
       return result;
     },
@@ -134,8 +125,17 @@ export function useInboxThread(conversationId: number) {
       if (fresh.ownershipToken) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
-      const previousSnapshot = fetchedWindowRef.current.snapshot;
-      const continuous = isInboxWindowContinuous(previousSnapshot, fresh);
+      const previousSnapshot = getCachedInboxWindowSnapshot(
+        queryClient,
+        snapshotKey
+      );
+      const cachedData =
+        queryClient.getQueryData<
+          InfiniteData<InboxThreadPage, number | undefined>
+        >(queryKey);
+      const continuous = previousSnapshot.initialized
+        ? isInboxWindowContinuous(previousSnapshot, fresh)
+        : !cachedData?.pages.length;
 
       if (!continuous) {
         // Cancel obsolete pre-burst pagination so it cannot restore old pages.
@@ -156,10 +156,11 @@ export function useInboxThread(conversationId: number) {
         returnedMessages = next.pages.flatMap((page) => page.messages);
         return next;
       });
-      fetchedWindowRef.current = {
-        conversationId,
-        snapshot: snapshotInboxWindow(fresh),
-      };
+      setCachedInboxWindowSnapshot(
+        queryClient,
+        snapshotKey,
+        snapshotInboxWindow(fresh)
+      );
       if (fresh.conversation.unreadCount > 0) {
         markReadIfNeeded(fresh.conversation);
       }

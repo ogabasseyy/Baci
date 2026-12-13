@@ -236,4 +236,51 @@ describe('useInboxThread', () => {
     });
     expect(mocks.markRead).toHaveBeenCalledTimes(2);
   });
+
+  it('restores the fetched-window baseline when reopening a cached thread within staleTime', async () => {
+    mocks.fetchThread
+      .mockResolvedValueOnce(
+        page([81, 82, 83], { hasOlder: true, nextBefore: 81 })
+      )
+      .mockResolvedValueOnce(
+        page([121, 122, 123], { hasOlder: true, nextBefore: 121 })
+      );
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    // Initial mount fetches [81..83] and caches it for 5s staleTime.
+    const firstMount = renderHook(() => useInboxThread(7), { wrapper });
+    await waitFor(() =>
+      expect(firstMount.result.current.messages).toHaveLength(3)
+    );
+    firstMount.unmount();
+
+    // Reopen within staleTime: useInfiniteQuery reuses cache without calling fetchThread.
+    const reopened = renderHook(() => useInboxThread(7), { wrapper });
+    expect(reopened.result.current.messages.map((m) => m.id)).toEqual([
+      81, 82, 83,
+    ]);
+    expect(mocks.fetchThread).toHaveBeenCalledTimes(1);
+
+    // Burst refresh [121..123] must detect the gap using the persisted baseline and reset!
+    await act(async () => {
+      await reopened.result.current.refreshLatestPage();
+    });
+    await waitFor(() =>
+      expect(reopened.result.current.messages.map((m) => m.id)).toEqual([
+        121, 122, 123,
+      ])
+    );
+    const cached = client.getQueryData<{ pages: InboxThreadPage[] }>([
+      'inbox-thread',
+      'm1',
+      7,
+    ]);
+    expect(cached?.pages[0]?.nextBefore).toBe(121);
+  });
 });

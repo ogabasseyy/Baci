@@ -11,7 +11,13 @@ export function getOAuthQueryParams(input: string): {
   new URLSearchParams(url.hash.replace(/^#/, '')).forEach((value, key) => {
     params[key] = value;
   });
-  const errorCode = params.errorCode ?? null;
+  const rawErrorCode =
+    params.errorCode ||
+    params.error ||
+    params.error_code ||
+    params.error_description ||
+    null;
+  const errorCode = rawErrorCode ?? null;
   delete params.errorCode;
   if (errorCode) delete params.code;
   return { errorCode, params };

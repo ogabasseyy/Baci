@@ -59,13 +59,18 @@ export function identityKeyOfDisplay(item: SharedCartDisplayItem): string {
 export function displayLineMatchesAddLane(
   line: Pick<
     SharedCartDisplayItem,
-    'quizVoucherToken' | 'quizAwardId' | 'negotiatedPrice' | 'negotiationStatus'
+    | 'quizVoucherToken'
+    | 'quizAwardId'
+    | 'negotiatedPrice'
+    | 'negotiationStatus'
+    | 'isSantaOffer'
   >,
   lane: {
     voucherToken?: string;
     voucherAwardId?: string;
     negotiatedUnitPriceMinor?: number;
     negotiationStatus?: string;
+    isSantaOffer?: boolean;
   }
 ): boolean {
   const lineNegotiatedMinor =
@@ -76,6 +81,7 @@ export function displayLineMatchesAddLane(
     (line.quizVoucherToken ?? undefined) === lane.voucherToken &&
     (line.quizAwardId ?? undefined) === lane.voucherAwardId &&
     lineNegotiatedMinor === lane.negotiatedUnitPriceMinor &&
-    (line.negotiationStatus ?? 'none') === (lane.negotiationStatus ?? 'none')
+    (line.negotiationStatus ?? 'none') === (lane.negotiationStatus ?? 'none') &&
+    Boolean(line.isSantaOffer) === Boolean(lane.isSantaOffer)
   );
 }

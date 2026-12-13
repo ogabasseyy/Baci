@@ -81,7 +81,10 @@ export function Footer({
                 {quickLinks.map((link) => (
                   <li key={link.label}>
                     <Link
-                      href={toStorefrontRoute(link.url)}
+                      href={
+                        // The scoped URL is already checked. Avoid re-inferring Next’s route union here.
+                        toStorefrontRoute(link.url) as never
+                      }
                       className="hover:text-white transition-colors"
                     >
                       {link.label}

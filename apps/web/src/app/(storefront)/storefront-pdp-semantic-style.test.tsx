@@ -10,6 +10,16 @@ describe('StorefrontPdpSemanticStyle', () => {
     expect(html).toContain('data-href="storefront-pdp-semantic"');
     expect(html).toContain('.ogabassey-pdp-details-region');
     expect(html).toContain('[data-ogabassey-pdp-server-details]');
+    expect(html).toMatch(
+      /\[data-ogabassey-pdp-deferred-detail-client\]\s*\{\s*display:\s*flow-root/
+    );
+    expect(html).toMatch(
+      /\[data-ogabassey-pdp-deferred-rails\]\s*>\s*div\s*>\s*section\s*\{\s*min-block-size:\s*34rem/
+    );
+    expect(html).toMatch(
+      /@media screen\s*\{\s*\[data-ogabassey-pdp-server-spec-grid\],\s*\.ogabassey-pdp-semantic-sections\s*\{[^}]*content-visibility:\s*auto/
+    );
+    expect(html).toMatch(/contain-intrinsic-block-size:\s*auto /);
     expect(html).not.toContain('\n  ');
 
     render(<StorefrontPdpSemanticStyle />);

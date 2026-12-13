@@ -100,8 +100,10 @@ export default function BankTransferScreen() {
   const isWalletFunded = validatedParams.mode === 'wallet_funded';
 
   const routeToOrderSuccess = async ({
+    paymentConfirmed = false,
     successReference,
   }: {
+    paymentConfirmed?: boolean;
     successReference?: string;
   }) => {
     await clearCartForCompletedOrder({ orderId, clearCart });
@@ -134,6 +136,7 @@ export default function BankTransferScreen() {
         orderId,
         orderNumber: orderNumber || '',
         paymentMethod: 'bank_transfer',
+        ...(paymentConfirmed ? { paymentConfirmed: 'true' } : {}),
         ...(successReference ? { reference: successReference } : {}),
         ...(trackingToken && { trackingToken }),
       },
@@ -180,7 +183,10 @@ export default function BankTransferScreen() {
           value: fundedTotal,
         });
       }
-      void routeToOrderSuccess({ successReference: settlementReference });
+      void routeToOrderSuccess({
+        paymentConfirmed: true,
+        successReference: settlementReference,
+      });
     },
     onError: () => {
       Alert.alert(

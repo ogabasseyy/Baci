@@ -3,7 +3,7 @@ import { eventPipelinePiggyvestCredentialPaths } from './event-pipeline-piggyves
 
 describe('eventPipelinePiggyvestCredentialPaths', () => {
   it('pins the five reviewed chains plus the invoice confirmation chains', () => {
-    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(23);
+    expect(eventPipelinePiggyvestCredentialPaths).toHaveLength(24);
     for (const chain of eventPipelinePiggyvestCredentialPaths) {
       expect(chain[chain.length - 1]).toBe('apps/web/src/env.ts');
     }
@@ -16,6 +16,7 @@ describe('eventPipelinePiggyvestCredentialPaths', () => {
     expect(direct.map(([route]) => route).sort()).toEqual([
       'apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts',
       'apps/web/src/app/api/orders/[id]/piggyvest-account/route.ts',
+      'apps/web/src/app/api/partners/v1/orders/[orderId]/installments/route.ts',
       'apps/web/src/app/api/storefront/customer/wallet/piggyvest-plan/route.ts',
       'apps/web/src/app/api/webhooks/piggyvest/route.ts',
     ]);

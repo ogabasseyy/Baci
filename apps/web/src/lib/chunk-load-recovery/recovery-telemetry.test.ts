@@ -32,6 +32,7 @@ describe('sendChunkRecoveryTelemetry', () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('posts a capture payload to the ingest proxy via sendBeacon', async () => {
@@ -200,5 +201,28 @@ describe('sendChunkRecoveryTelemetry', () => {
     // handler (attached synchronously in the source) has a chance to run;
     // an unhandled rejection here would fail the test process.
     await Promise.resolve();
+  });
+
+  it('reuses a stable tab-scoped fallback distinct_id across beacons when PostHog has not persisted one', async () => {
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      configurable: true,
+      value: sendBeacon,
+    });
+
+    sendChunkRecoveryTelemetry(baseTelemetry);
+    sendChunkRecoveryTelemetry(baseTelemetry);
+
+    const firstPayload = await (sendBeacon.mock.calls[0][1] as Blob)
+      .text()
+      .then((text) => JSON.parse(text));
+    const secondPayload = await (sendBeacon.mock.calls[1][1] as Blob)
+      .text()
+      .then((text) => JSON.parse(text));
+
+    expect(firstPayload.properties.distinct_id).toMatch(/^chunk-recovery-/);
+    expect(secondPayload.properties.distinct_id).toBe(
+      firstPayload.properties.distinct_id
+    );
   });
 });

@@ -29,9 +29,21 @@ export async function negotiateChatAgentUiResponse(
   headers.delete('Content-Length');
   let body = text;
   if (rich) {
+    // Older native builds validate v1 cards with a strict product schema.
+    const supportsSelection =
+      request.headers.get(storefrontAgentUiContract.productSelectionHeader) ===
+      '1';
+    const compatibleEvents = supportsSelection
+      ? events
+      : events.map((event) => ({
+          ...event,
+          products: event.products.map(
+            ({ selection: _selection, ...product }) => product
+          ),
+        }));
     body = JSON.stringify(
       storefrontAgentUiContract.responseSchema.parse({
-        events,
+        events: compatibleEvents,
         text,
         version: 1,
       })

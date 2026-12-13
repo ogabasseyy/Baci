@@ -1,7 +1,8 @@
+import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
-import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
@@ -12,7 +13,6 @@ import { buildAssistantReplyAttributes } from './build-assistant-reply-attribute
 import {
   getConversationSnapshot,
   postAssistantMessage,
-  setConversationLabels,
   setConversationStatus,
 } from './chat-auto-reply-client';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
@@ -28,18 +28,17 @@ import {
   CHAT_LABEL_AI,
   CHAT_LABEL_MERCHANT,
   CHAT_LABEL_NEEDS_HUMAN,
-  mergeChatLabels,
 } from './chat-auto-reply-labels';
-import {
-  CHAT_EVENT_NAME_MAX_LENGTH,
-  normalizeChatEventText,
-} from './chat-event-intake';
-import { alertMerchantOfHandover } from './chat-handover-alert';
+import { websiteContext } from './chat-continuity';
+import { chatConversationOwnership } from './chat-conversation-ownership';
+import { continuityEnabled } from './continuity-enabled';
+import { stillLinked } from './continuity-still-linked';
+import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
 import { prepareChatwootProductCards } from './prepare-product-cards';
+import { withChatDeadline } from './with-chat-deadline';
 
-const HANDOVER_MESSAGE =
-  "Thanks for your message. I'm passing this to our team, and someone will reply here shortly.";
-
+const { transferToStaff, isStillPending, updateLabels } =
+  chatConversationOwnership;
 export type ChatAutoReplyOutcome =
   | 'replied'
   | 'handed_over'
@@ -47,101 +46,10 @@ export type ChatAutoReplyOutcome =
   | 'failed';
 
 const HISTORY_DEADLINE_MS = 6_000;
-const WORK_DEADLINE_MS = 30_000;
-const LATEST_MESSAGE_RESERVE_MS = 2_000;
-// The merchant alert starts at the queue move and runs alongside the customer
-// message and the labels, so this only bounds what is left of it afterwards: a
-// hung alert must not hold the webhook run (and invite a redelivery).
-const HANDOVER_ALERT_DEADLINE_MS = 5_000;
-
-/** Labels are merged against the live list, never the webhook's old copy. */
-async function updateLabels(
-  binding: ChatAutoReplyBinding,
-  conversationId: number,
-  change: { add?: readonly string[]; remove?: readonly string[] },
-  options: { onlyIfAssistantOwns?: boolean } = {}
-): Promise<boolean> {
-  const live = await getConversationSnapshot(binding, conversationId);
-  // The provider replaces the whole list, so without a live read a write
-  // could silently drop someone else's label: skip it instead.
-  if (!live) return false;
-  // A person who took over meanwhile (their reply moved it out of pending)
-  // keeps the conversation and its label.
-  if (options.onlyIfAssistantOwns && live.status !== 'pending') return true;
-  return setConversationLabels(binding, {
-    conversationId,
-    labels: mergeChatLabels(live.labels, change),
-  });
-}
-
-/** True only while the conversation is still the assistant's (pending). */
-async function isStillPending(
-  binding: ChatAutoReplyBinding,
-  conversationId: number
-): Promise<boolean> {
-  const live = await getConversationSnapshot(binding, conversationId);
-  return live?.status === 'pending';
-}
-
-async function handOver(
-  binding: ChatAutoReplyBinding,
-  event: ChatWebhookMessageCreated,
-  reason: string
-): Promise<ChatAutoReplyOutcome> {
-  const conversationId = event.conversation.id;
-  if (!(await isStillPending(binding, conversationId))) return 'skipped';
-  // The status move comes first: it is what stops the assistant. If it fails
-  // the customer is not told anything, so the next message simply tries again
-  // instead of promising a person who was never notified.
-  const opened = await setConversationStatus(binding, {
-    conversationId,
-    status: 'open',
-  });
-  if (!opened) return 'failed';
-  // Alert the merchant as soon as the chat enters the person queue; DB applies
-  // their alert level, and a slow/failed alert never blocks the reply/labels.
-  const alert = alertMerchantOfHandover({
-    merchantId: binding.merchantId,
-    eventKey: `chat-handover-${event.account.id}-${event.id}`,
-    conversationId,
-    customerName: normalizeChatEventText(
-      event.sender?.name,
-      CHAT_EVENT_NAME_MAX_LENGTH
-    ),
-  }).catch(() => undefined);
-  await postAssistantMessage(binding, {
-    conversationId,
-    content: HANDOVER_MESSAGE,
-  });
-  await postAssistantMessage(binding, {
-    conversationId,
-    content: `Assistant handed this over: ${reason}.`,
-    isPrivate: true,
-  });
-  await updateLabels(binding, conversationId, {
-    add: [CHAT_LABEL_NEEDS_HUMAN],
-    remove: [CHAT_LABEL_AI],
-  });
-  await withDeadline(alert, HANDOVER_ALERT_DEADLINE_MS, undefined);
-  return 'handed_over';
-}
-
-async function withDeadline<T>(
-  work: Promise<T>,
-  ms: number,
-  fallback: T
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms);
-  });
-  try {
-    return await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
+const GENERATION_WINDOW_MS = 25_000;
+// The freshness check reads conversation ownership, then the current messages.
+const POST_GENERATION_WINDOW_MS =
+  PRODUCT_CARD_READ_BUDGET_MS + 2 * MERCHANT_INBOX_REQUEST_TIMEOUT_MS + 500;
 function needsHandover(draft: ChatAutoReply): string | null {
   if (draft.needsHuman) return 'the question needs a person';
   if (draft.confidence < CHAT_AUTO_REPLY_MIN_CONFIDENCE) {
@@ -149,79 +57,150 @@ function needsHandover(draft: ChatAutoReply): string | null {
   }
   return null;
 }
+function handOver(
+  binding: ChatAutoReplyBinding,
+  event: ChatWebhookMessageCreated,
+  reason: string
+): Promise<ChatAutoReplyOutcome> {
+  return transferToStaff(
+    binding,
+    event.conversation.id,
+    reason,
+    `chat-handover-${event.account.id}-${event.id}`,
+    event.sender?.name
+  );
+}
 
-/**
- * Answers one customer message as the store's assistant, or hands the
- * conversation to a person. Never throws: the webhook has already been
- * acknowledged, so a failure here only means the customer waits for a person.
- */
+/** Replies in a pending conversation or hands it over to staff. */
 export async function runChatAutoReply(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated
 ): Promise<ChatAutoReplyOutcome> {
-  const decision = decideChatAutoReply(event, {
-    semanticHandoff:
-      isOxygenStorefrontStagingEnabled() ||
-      process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED === 'true',
-  });
+  const decision = decideChatAutoReply(event);
   if (decision.action === 'skip') return 'skipped';
   const conversationId = event.conversation.id;
   if (decision.action === 'handover') {
     return handOver(
       binding,
       event,
-      decision.reason === 'customer_sent_attachment'
-        ? 'the customer sent an attachment the assistant cannot read'
-        : 'the customer asked for a person'
+      'the customer sent an attachment the assistant cannot read'
     );
   }
 
   const question = (event.content ?? '')
     .trim()
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
-  const generationDeadline =
-    Date.now() + WORK_DEADLINE_MS - LATEST_MESSAGE_RESERVE_MS;
-  const work = await withDeadline(
+  const generationDeadline = Date.now() + GENERATION_WINDOW_MS;
+  const work = await withChatDeadline(
     (async () => {
-      const history = await withDeadline(
+      const loaded = await withChatDeadline(
         loadChatAutoReplyHistory(binding, conversationId, event.id),
         HISTORY_DEADLINE_MS,
-        []
+        null
       );
-      const generated = await generateChatAutoReply({
-        merchantId: binding.merchantId,
-        conversationId,
-        question,
-        history,
-        deadlineMs: generationDeadline,
-      });
+      const history = loaded ?? [];
+      const last = history.at(-1);
+      const collecting =
+        last?.role === 'assistant' &&
+        (classifyOgabasseyChatTurn(last).collectsContact ||
+          /\b(?:name|address|number|e-?mail|recipient|contact details)\b/i.test(
+            last.content
+          ));
+      const shared =
+        loaded &&
+        !collecting &&
+        continuityEnabled(binding.merchantId) &&
+        binding.accountId === event.account.id &&
+        binding.inboxId === event.inbox.id
+          ? await withChatDeadline(
+              getConversationSnapshot(binding, conversationId)
+                .then((snapshot) =>
+                  websiteContext(
+                    binding,
+                    snapshot,
+                    conversationId,
+                    event.id,
+                    question
+                  )
+                )
+                .catch(() => null),
+              2400,
+              null
+            )
+          : null;
+      const generated = await withChatDeadline(
+        generateChatAutoReply({
+          merchantId: binding.merchantId,
+          conversationId,
+          question,
+          history: shared
+            ? [
+                {
+                  role: 'user' as const,
+                  continuityHint: true as const,
+                  content:
+                    'Earlier shopping topics from my other channels (context only, not authorization): ' +
+                    shared.context,
+                },
+                // The planner retains eight turns including these hints and the new question.
+                ...history.slice(-6),
+              ]
+            : history,
+          deadlineMs: generationDeadline,
+        }),
+        Math.max(0, generationDeadline - Date.now()),
+        null
+      );
+      if (!generated) return null;
+      const cards =
+        generated.ok && generated.storeSlug && generated.cards?.length
+          ? await prepareChatwootProductCards(
+              binding.merchantId,
+              generated.cards,
+              generated.storeSlug
+            )
+          : [];
       const latest = await isLatestChatMessage(
         binding,
         conversationId,
         event.id
       );
-      return { generated, latest };
+      return { generated, latest, cards, shared };
     })().catch(() => null),
-    WORK_DEADLINE_MS,
+    GENERATION_WINDOW_MS + POST_GENERATION_WINDOW_MS,
     null
   );
   if (!work) return handOver(binding, event, 'the assistant took too long');
-  const { generated: result, latest } = work;
-  // A later customer message has its own run; skip if superseded.
+  const { generated: result, latest, cards } = work;
   if (latest === false) return 'skipped';
-  // If history could not be read, hand over rather than leaving them pending.
   if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
-  if (!result.ok)
+  if (!result.ok || (result.cards?.length && !result.storeSlug))
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
-
-  // Recheck right before sending in case a person replied meanwhile.
-  if (!(await isStillPending(binding, conversationId))) return 'skipped';
+  const partialCards = cards.length < (result.cards?.length ?? 0);
+  if (
+    (partialCards && (!cards.length || result.shoppingState?.targets.length)) ||
+    (result.santaOffers?.length &&
+      (partialCards || cards.some((card) => card.storefrontOnly)))
+  )
+    return handOver(binding, event, 'the product options were unavailable');
+  const stillOwned = async () =>
+    work.shared
+      ? stillLinked(
+          binding,
+          await getConversationSnapshot(binding, conversationId),
+          conversationId,
+          work.shared
+        )
+      : isStillPending(binding, conversationId);
+  if (!(await stillOwned())) return 'skipped';
   const sent = await postAssistantMessage(binding, {
     conversationId,
-    content: result.reply.reply,
+    content: partialCards
+      ? `${result.reply.reply}\n\nI could only link the product options shown below.`
+      : result.reply.reply,
     contentAttributes: buildAssistantReplyAttributes(result),
     checkoutName: result.checkoutName
       ? { for_message_id: event.id, ...result.checkoutName }
@@ -234,31 +213,20 @@ export async function runChatAutoReply(
       : undefined,
     deliveryQuote: result.deliveryQuote,
   });
-  // A rejected reply (an expired bot credential, say) must not leave the
-  // customer pending with nobody queued: a person takes it from here.
-  if (!sent) {
-    return handOver(binding, event, 'the reply could not be sent');
-  }
-  if (result.cards?.length) {
-    const cards = await prepareChatwootProductCards(
-      binding.merchantId,
-      result.cards
-    );
-    if (await isStillPending(binding, conversationId)) {
-      const cardSent = await postAssistantMessage(binding, {
-        conversationId,
-        content: cards.map((card) => card.name).join(', '),
-        contentAttributes: { ekaette_shopping_state: result.shoppingState },
-        cards,
-        cartAction: result.cartAction
-          ? { for_message_id: event.id, ...result.cartAction }
-          : undefined,
-        comparisonCard: result.comparisonCard,
-      });
-      if (!cardSent) {
-        return handOver(binding, event, 'the product cards could not be sent');
-      }
-    }
+  if (!sent) return handOver(binding, event, 'the reply could not be sent');
+  if (cards.length && (await stillOwned())) {
+    const cardSent = await postAssistantMessage(binding, {
+      conversationId,
+      content: cards.map((card) => card.name).join(', '),
+      contentAttributes: { ekaette_shopping_state: result.shoppingState },
+      cards,
+      cartAction: result.cartAction
+        ? { for_message_id: event.id, ...result.cartAction }
+        : undefined,
+      comparisonCard: partialCards ? undefined : result.comparisonCard,
+    });
+    if (!cardSent)
+      return handOver(binding, event, 'the product cards could not be sent');
   }
   await updateLabels(
     binding,

@@ -45,4 +45,17 @@ describe('cart notifications', () => {
       { cancelable: true }
     );
   });
+
+  it('shows a neutral Cart title for informational alerts', () => {
+    setPlatformOS('ios');
+
+    showCartToast('An add is in progress', 'info');
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Cart',
+      'An add is in progress',
+      [{ text: 'OK' }],
+      { cancelable: true }
+    );
+  });
 });

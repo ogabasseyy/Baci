@@ -1016,4 +1016,62 @@ describe('capturePostHogWebVitals', () => {
     expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
     expect(mocks.scrollResetContext).not.toHaveBeenCalled();
   });
+
+  it('flushes queued sendInstantly conversion events when __loaded flips without a queued pageview', async () => {
+    vi.useFakeTimers();
+    try {
+      const { captureClientEvent } = await import('./capture-client-event');
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+
+      captureClientEvent(
+        'payment_completed',
+        { order_id: 'order-no-pv', payment_status: 'paid' },
+        { sendInstantly: true }
+      );
+      initializePostHogBrowser({
+        NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+      });
+      expect(mocks.posthogCapture).not.toHaveBeenCalled();
+
+      // Simulate posthog.__loaded flipping without invoking the loaded callback
+      // while pendingPostHogPageviews is empty.
+      mocks.posthogCapture.mockReturnValueOnce({ event: 'payment_completed' });
+      mocks.posthogClient.__loaded = true;
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(mocks.posthogCapture).toHaveBeenCalledWith(
+        'payment_completed',
+        {
+          app_surface: 'web',
+          order_id: 'order-no-pv',
+          payment_status: 'paid',
+        },
+        { send_instantly: true }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('routes non-throwing PostHog capture rejection (undefined return, e.g. rate limit) to onDropped', async () => {
+    const { captureClientEvent } = await import('./capture-client-event');
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+    const onDelivered = vi.fn();
+    const onDropped = vi.fn();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+    loadPostHogClient();
+
+    mocks.posthogCapture.mockReturnValueOnce(undefined);
+    captureClientEvent(
+      'payment_completed',
+      { order_id: 'order-rate-limited', payment_status: 'paid' },
+      { sendInstantly: true, onDelivered, onDropped }
+    );
+
+    expect(onDelivered).not.toHaveBeenCalled();
+    expect(onDropped).toHaveBeenCalledTimes(1);
+  });
 });

@@ -55,6 +55,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('generateChatAutoReply comparison assembly', () => {
+  it('hands over before answering when the resolved store has no slug', async () => {
+    mocks.tenant.mockResolvedValueOnce({
+      merchantId: MERCHANT,
+      merchantSlug: '',
+    });
+
+    await expect(
+      generateChatAutoReply({
+        merchantId: MERCHANT,
+        conversationId: 7,
+        question: 'Which phone should I buy?',
+        history: [],
+      })
+    ).resolves.toEqual({ ok: false, reason: 'unavailable' });
+    expect(mocks.search).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
   it('assembles a comparisonCard when multi-product recommendations return 2+ cards', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
     mocks.search.mockResolvedValueOnce({

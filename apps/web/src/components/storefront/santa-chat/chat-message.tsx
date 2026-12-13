@@ -59,12 +59,12 @@ export function ChatMessage({ message }: ChatMessageProps) {
 
   const avatar = isModel ? (
     <Image
-      src="https://img.icons8.com/plasticine/100/santa.png"
+      src="/african-santa-head.svg"
       alt="Santa Claus"
       width={40}
       height={40}
       sizes="40px"
-      className="rounded-full shadow-lg self-start object-cover animate-bounce"
+      className="scale-[1.47] self-start object-contain animate-bounce"
       style={{
         animationDuration: '2.5s',
         animationTimingFunction: 'ease-in-out',

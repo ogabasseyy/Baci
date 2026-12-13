@@ -1,3 +1,5 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
+import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { BRAND, palette } from '@/constants/Colors';
 import { SavingsSelectedPhoneCard } from './SavingsSelectedPhoneCard';
@@ -14,6 +16,7 @@ import type {
 import type { SavingsVariantOptionGroup } from './start-savings-variant-options';
 
 type StartSavingsProductFieldsProps = {
+  collapsibleVariants?: boolean;
   onSearchFocusChange?: (focused: boolean) => void;
   colors: StartSavingsColors;
   controller: StartSavingsController;
@@ -24,6 +27,7 @@ export function StartSavingsProductFields(
     | (StartSavingsProductFieldsProps & { mode?: 'plan' })
     | {
         mode: 'draft';
+        collapsibleVariants?: boolean;
         onSearchFocusChange?: (focused: boolean) => void;
         colors: StartSavingsColors;
         controller: StartSavingsProductController;
@@ -31,6 +35,7 @@ export function StartSavingsProductFields(
 ) {
   return (
     <ProductSearchSection
+      collapsibleVariants={props.collapsibleVariants}
       onSearchFocusChange={props.onSearchFocusChange}
       colors={props.colors}
       controller={props.controller}
@@ -47,11 +52,13 @@ export function StartSavingsProductFields(
 }
 
 function ProductSearchSection({
+  collapsibleVariants = false,
   colors,
   controller,
   variantPicker,
   onSearchFocusChange,
 }: {
+  collapsibleVariants?: boolean;
   onSearchFocusChange?: (focused: boolean) => void;
   colors: StartSavingsColors;
   controller: StartSavingsProductController;
@@ -60,6 +67,16 @@ function ProductSearchSection({
     onSelect: (axis: string, value: string) => void;
   } | null;
 }) {
+  const [variantsExpanded, setVariantsExpanded] = useState(false);
+  const canCollapseVariants = Boolean(
+    collapsibleVariants &&
+      variantPicker &&
+      variantPicker.groups.length > 0 &&
+      controller.selectedProduct &&
+      !controller.selectedProduct.requiresVariantSelection &&
+      !controller.selectedCatalogProduct?.searchPreview
+  );
+  const showVariantOptions = !canCollapseVariants || variantsExpanded;
   return (
     <View style={styles.section}>
       {!controller.selectedProduct ? (
@@ -92,7 +109,33 @@ function ProductSearchSection({
             )}
             onChange={() => controller.setSearchValue('')}
           />
-          {variantPicker ? (
+          {canCollapseVariants ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                variantsExpanded ? 'Hide device options' : 'Edit device options'
+              }
+              accessibilityState={{ expanded: variantsExpanded }}
+              onPress={() => setVariantsExpanded((open) => !open)}
+              style={[
+                styles.variantToggleButton,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={variantsExpanded ? 'chevron-up' : 'options-outline'}
+                size={14}
+                color={colors.text}
+              />
+              <Text style={[styles.variantToggleText, { color: colors.text }]}>
+                {variantsExpanded ? 'Hide options' : 'Edit options'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {variantPicker && showVariantOptions ? (
             <VariantOptions
               colors={colors}
               groups={variantPicker.groups}

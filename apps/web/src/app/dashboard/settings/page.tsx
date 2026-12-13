@@ -2,6 +2,7 @@ import {
   BadgeCheck,
   ChevronRight,
   CreditCard,
+  Mail,
   Receipt,
   Shield,
   ShieldCheck,
@@ -157,6 +158,15 @@ export default async function SettingsPage() {
       href: '/dashboard/settings/trust' as const,
       label: 'Manage Trust & Policies',
       icon: ShieldCheck,
+      visible: true,
+    },
+    {
+      title: 'Custom Email Domain',
+      description:
+        'Verify your domain DNS records so orders and newsletters send from your own store domain.',
+      href: '/dashboard/settings/email-domain' as const,
+      label: 'Manage Email Domain',
+      icon: Mail,
       visible: true,
     },
     {

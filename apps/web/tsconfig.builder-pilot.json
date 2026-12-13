@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.builder-mcp.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": [
+    "tools/builder-pilot/service.ts",
+    "tools/builder-auth/draft-country-cutover.test.ts",
+    "tools/builder-auth/edit-apply-replay.test.ts",
+    "tools/builder-pilot/runtime/*-main.ts",
+    "src/types/googletag.d.ts",
+    "src/types/static-assets.d.ts"
+  ]
+}

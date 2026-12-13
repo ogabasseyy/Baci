@@ -50,6 +50,7 @@ type Props = {
     addressWaiting: boolean;
     comparingPlans: boolean;
     acceptedPlanReference?: string;
+    approvalRejection?: string;
   };
   actions: {
     submit: Provider['submit'];
@@ -97,6 +98,7 @@ export function OxygenProviderStages({
     addressWaiting,
     comparingPlans,
     acceptedPlanReference,
+    approvalRejection,
   } = view;
   const {
     submit,
@@ -172,6 +174,8 @@ export function OxygenProviderStages({
                 : undefined
             }
             approvePlan={approval.approvePlan}
+            approvalRejection={approvalRejection}
+            onClearApprovalRejection={clearError}
             approvalBusy={disabled}
             approvalCodeStarted={snapshot.approvalOtpReady}
             cancelUnavailablePlan={() => submit({ action: 'cancel_booking' })}

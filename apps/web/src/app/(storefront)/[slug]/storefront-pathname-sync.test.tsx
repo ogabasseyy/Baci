@@ -42,3 +42,36 @@ describe('StorefrontPathnameSync', () => {
     expect(screen.getByText('Static sibling')).toBeInTheDocument();
   });
 });
+
+it.each([
+  'cart',
+  'search',
+  'checkout',
+])('resets forward scroll before %s paints and respects history', (route) => {
+  pathnameState.pending = null;
+  pathnameState.value = '/acme/products/phone';
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const sync = () => (
+    <StorefrontPathnameSync onPathnameChange={vi.fn()} scrollBasePath="/acme" />
+  );
+  try {
+    const view = render(sync());
+    expect(scroll).not.toHaveBeenCalled();
+    pathnameState.value = `/acme/${route}`;
+    view.rerender(sync());
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({
+      top: 0,
+      behavior: 'instant',
+    });
+    pathnameState.value = '/acme/products';
+    view.rerender(sync());
+    window.history.replaceState(null, '', `/acme/${route}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    pathnameState.value = `/acme/${route}`;
+    view.rerender(sync());
+    expect(scroll).toHaveBeenCalledOnce();
+  } finally {
+    scroll.mockRestore();
+    window.history.replaceState(null, '', '/');
+  }
+});

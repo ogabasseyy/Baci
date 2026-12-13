@@ -139,6 +139,9 @@ describe('dashboard settings page', () => {
     expect(
       screen.getByRole('link', { name: /manage shipping rates/i })
     ).toHaveAttribute('href', '/dashboard/settings/shipping');
+    expect(
+      screen.getByRole('link', { name: /manage email domain/i })
+    ).toHaveAttribute('href', '/dashboard/settings/email-domain');
   });
 
   it('hides Nigerian KYC settings for India merchants', async () => {

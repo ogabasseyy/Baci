@@ -16,6 +16,15 @@ describe('customer order status helpers', () => {
     expect(getCustomerOrderStatusKey('confirmed')).toBe('confirmed');
   });
 
+  it('keeps payment pending while an unpaid transfer is processing', () => {
+    expect(
+      getCustomerOrderStatusKey('processing', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'bank_transfer',
+      })
+    ).toBe('awaiting_payment');
+  });
+
   it('treats out for delivery as on the way', () => {
     expect(getCustomerOrderStatusKey('out_for_delivery')).toBe('shipped');
     expect(getCustomerOrderStatusMeta('out_for_delivery')).toMatchObject({
@@ -86,5 +95,51 @@ describe('customer order status helpers', () => {
       'current',
       'upcoming',
     ]);
+  });
+
+  it('shows Awaiting payment instead of Order placed for unpaid or pending non-POD orders', () => {
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'credit_direct',
+      })
+    ).toBe('awaiting_payment');
+    expect(
+      getCustomerOrderStatusMeta('pending', 'Ogabassey', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'paystack',
+      })
+    ).toMatchObject({
+      key: 'awaiting_payment',
+      label: 'Awaiting payment',
+      shortLabel: 'Unpaid',
+    });
+    expect(
+      getCustomerOrderProgressIndex('pending', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'bank_transfer',
+      })
+    ).toBe(-1);
+
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'failed',
+        paymentMethod: 'paystack',
+      })
+    ).toBe('payment_failed');
+
+    // Paid orders and Pay on Delivery orders still show Order placed.
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'paid',
+        paymentMethod: 'paystack',
+      })
+    ).toBe('placed');
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'pending',
+        paymentMethod: 'pay_on_delivery',
+      })
+    ).toBe('placed');
   });
 });

@@ -22,6 +22,7 @@ jest.mock('./QuizPrizeClaimPanel', () => ({
   },
 }));
 jest.mock('expo-router', () => ({
+  useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }),
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('@/services/quiz-leaderboard', () => ({
@@ -161,13 +162,10 @@ describe('QuizResultsPanel lifecycle', () => {
     );
 
     expect(screen.getByText("You're all done!")).toBeTruthy();
-    // bugfix: with no submission timestamp the server clock was shown as
-    // the finish time; the line now stays generic.
-    expect(screen.getByText(/Your finish time is recorded/)).toBeTruthy();
-    expect(screen.queryByText(/You finished at/)).toBeNull();
-    expect(screen.getByText(/Ties go to the faster finish/)).toBeTruthy();
-    expect(screen.getByText('Quiz ends in')).toBeTruthy();
+    expect(screen.getByText('Results in')).toBeTruthy();
     expect(screen.getByRole('timer')).toHaveTextContent('0:30');
+    expect(screen.queryByText(/You finished at/)).toBeNull();
+    expect(screen.queryByText(/Ties go to the faster finish/)).toBeNull();
     expect(fetchQuizLeaderboard).not.toHaveBeenCalled();
   });
 

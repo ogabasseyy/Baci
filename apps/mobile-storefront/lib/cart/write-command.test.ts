@@ -1,4 +1,5 @@
 import type { CartLine, CartSnapshot } from '@baci/shared/cart';
+import { pendingCartBodySchema } from '@/schemas/cart-pending-request';
 import { nativeWriteCommand, snapshotInputLines } from './write-command';
 
 const line = (overrides: Record<string, unknown> = {}): CartLine =>
@@ -165,4 +166,186 @@ it('projects snapshot lines into replace inputs', () => {
   expect(snapshotInputLines(snapshot())).toEqual([
     { item: { productId: 'prod-1' }, quantity: 2 },
   ]);
+});
+
+describe('exclusiveOffer add admission checks', () => {
+  const validOffer = {
+    currency: 'NGN',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  };
+
+  it('preserves the grant in a canonical add and its persisted retry', () => {
+    const santaOfferId = '99999999-9999-4999-8999-999999999999';
+    const command = nativeWriteCommand(
+      {
+        type: 'add',
+        exclusiveOffer: validOffer,
+        item: {
+          name: 'Phone',
+          slug: 'phone',
+          product_id: '33333333-3333-4333-8333-333333333333',
+          price: 100,
+          quantity: 1,
+          isSantaOffer: true,
+          santaOfferId,
+          negotiatedPrice: 98,
+          negotiationStatus: 'accepted',
+        },
+      },
+      snapshot()
+    );
+    expect(command).toMatchObject({
+      type: 'add',
+      isSantaOffer: true,
+      santaOfferId,
+    });
+    const body = {
+      kind: 'command',
+      cartId: snapshot().cartId,
+      input: { operationId: 'add', expectedVersion: 1, command },
+    };
+    expect(pendingCartBodySchema.parse(body)).toEqual(body);
+  });
+
+  it('accepts valid discounted and full-price exclusive adds', () => {
+    expect(
+      nativeWriteCommand(
+        {
+          type: 'add',
+          exclusiveOffer: validOffer,
+          item: {
+            product_id: 'prod-2',
+            quantity: 1,
+            price: 100,
+            negotiatedPrice: 98.43,
+            negotiationStatus: 'accepted',
+          } as never,
+        },
+        snapshot()
+      )
+    ).toEqual({
+      type: 'add',
+      item: { productId: 'prod-2' },
+      quantity: 1,
+      isSantaOffer: true,
+      negotiatedUnitPriceMinor: 9843,
+      negotiationStatus: 'accepted',
+    });
+
+    expect(
+      nativeWriteCommand(
+        {
+          type: 'add',
+          exclusiveOffer: validOffer,
+          item: {
+            product_id: 'prod-2',
+            quantity: 1,
+            price: 100,
+          } as never,
+        },
+        snapshot()
+      )
+    ).toEqual({
+      type: 'add',
+      item: { productId: 'prod-2' },
+      quantity: 1,
+      isSantaOffer: true,
+    });
+  });
+
+  it.each([
+    {
+      label: 'currency mismatch',
+      exclusiveOffer: { ...validOffer, currency: 'USD' },
+      item: { product_id: 'prod-2', quantity: 1, price: 100 },
+    },
+    {
+      label: 'expired offer',
+      exclusiveOffer: { ...validOffer, expiresAt: '2020-01-01T00:00:00.000Z' },
+      item: { product_id: 'prod-2', quantity: 1, price: 100 },
+    },
+    {
+      label: 'malformed expiry',
+      exclusiveOffer: { ...validOffer, expiresAt: 'not-a-date' },
+      item: { product_id: 'prod-2', quantity: 1, price: 100 },
+    },
+    {
+      label: 'quantity above one',
+      exclusiveOffer: validOffer,
+      item: { product_id: 'prod-2', quantity: 2, price: 100 },
+    },
+    {
+      label: 'zero quantity',
+      exclusiveOffer: validOffer,
+      item: { product_id: 'prod-2', quantity: 0, price: 100 },
+    },
+    {
+      label: 'inexact negotiated minor-unit price',
+      exclusiveOffer: validOffer,
+      item: {
+        product_id: 'prod-2',
+        quantity: 1,
+        price: 100,
+        negotiatedPrice: 98.001,
+      },
+    },
+    {
+      label: 'inexact catalog minor-unit price',
+      exclusiveOffer: validOffer,
+      item: {
+        product_id: 'prod-2',
+        quantity: 1,
+        price: 100.005,
+        negotiatedPrice: 98,
+      },
+    },
+    {
+      label: 'existing product already in snapshot',
+      exclusiveOffer: validOffer,
+      item: { product_id: 'prod-1', quantity: 1, price: 100 },
+    },
+  ])('rejects invalid_item on $label', ({ exclusiveOffer, item }) => {
+    expect(() =>
+      nativeWriteCommand(
+        {
+          type: 'add',
+          exclusiveOffer,
+          item: item as never,
+        },
+        snapshot()
+      )
+    ).toThrow(expect.objectContaining({ code: 'invalid_item' }));
+  });
+
+  it('pins Santa offer lines to one unit on quantity edits while permitting removal', () => {
+    const pinned = new Set(['line-1']);
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 2 },
+        snapshot(),
+        pinned
+      )
+    ).toBeNull();
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 1 },
+        snapshot(),
+        pinned
+      )
+    ).toEqual({ type: 'set_quantity', lineId: 'line-1', quantity: 1 });
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 0 },
+        snapshot(),
+        pinned
+      )
+    ).toEqual({ type: 'remove', lineId: 'line-1' });
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 2 },
+        snapshot([line({ isSantaOffer: true, quantity: 1 })]),
+        new Set()
+      )
+    ).toBeNull();
+  });
 });

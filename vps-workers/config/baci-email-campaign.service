@@ -1,0 +1,15 @@
+[Unit]
+Description=Baci scoped marketing email queue
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=%h/.config/baci/email-marketing.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/baci-worker/app-live
+Environment=NODE_ENV=production
+EnvironmentFile=%h/.config/baci/email-marketing.env
+Environment=TSX_TSCONFIG_PATH=apps/web/tsconfig.json
+ExecStart=/usr/bin/node --conditions=react-server --import tsx vps-workers/scripts/email-scheduler.mjs
+NoNewPrivileges=true
+UMask=0077

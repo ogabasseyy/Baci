@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import { QuizRouteBackButton } from '@/components/quiz/QuizRouteBackButton';
 import { QuizScreen } from '@/components/quiz/QuizScreen';
@@ -14,6 +14,7 @@ import { SnowEffect } from '@/components/ui/SnowEffect';
 
 export default function QuizRoute() {
   const router = useRouter();
+  const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const colors = QUIZ_STAGE_COLORS;
   const { backHandlerRef, onBack } = useQuizRouteNavigation();
   return (
@@ -47,6 +48,7 @@ export default function QuizRoute() {
         <SnowEffect />
         <QuizScreen
           backHandlerRef={backHandlerRef}
+          focusedEventId={eventId}
           onSignIn={() => router.push('/auth/login')}
         />
       </StorefrontScreenShell>

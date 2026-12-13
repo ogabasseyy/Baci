@@ -29,6 +29,19 @@ describe('chatwootCheckoutTurnRequestSchema', () => {
     });
   });
 
+  it('retains a validated request ID for retries and accepts older clients', () => {
+    const requestId = '550e8400-e29b-41d4-a716-446655440000';
+    expect(
+      chatwootCheckoutTurnRequestSchema.parse({ ...VALID_REQUEST, requestId })
+    ).toMatchObject({ requestId });
+    expect(
+      chatwootCheckoutTurnRequestSchema.safeParse({
+        ...VALID_REQUEST,
+        requestId: 'bad',
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects unknown steps and oversized option lists', () => {
     expect(
       chatwootCheckoutTurnRequestSchema.safeParse({

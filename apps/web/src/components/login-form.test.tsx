@@ -75,6 +75,7 @@ describe('LoginForm', () => {
       expect(mockSignInWithOAuth).toHaveBeenCalledWith({
         provider: 'google',
         options: {
+          queryParams: { prompt: 'select_account' },
           redirectTo: 'http://localhost:3000/auth/callback?next=%2Fdashboard',
         },
       });
@@ -105,6 +106,7 @@ describe('LoginForm', () => {
       expect(mockSignInWithOAuth).toHaveBeenCalledWith({
         provider: 'google',
         options: {
+          queryParams: { prompt: 'select_account' },
           redirectTo: 'http://localhost:3000/auth/callback?next=%2Fadmin',
         },
       });

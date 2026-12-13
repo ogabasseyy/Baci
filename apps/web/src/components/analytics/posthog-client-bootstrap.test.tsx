@@ -69,9 +69,33 @@ afterEach(() => {
   mocks.scheduleIdleBoot.mockImplementation(() => () => undefined);
   vi.resetModules();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('PostHogClientBootstrap', () => {
+  it('skips the SDK for production builds without a project token', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN', ' ');
+    const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+    render(<PostHogClientBootstrap />);
+    expect(mocks.scheduleIdleBoot).not.toHaveBeenCalled();
+  });
+
+  it('allows input after the SDK loads and cancels a stale idle boot', async () => {
+    const turn = Promise.withResolvers<void>();
+    const yieldTask = vi.fn(() => turn.promise);
+    vi.stubGlobal('scheduler', { yield: yieldTask });
+    const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+    const { unmount } = render(<PostHogClientBootstrap />);
+    fireDeferredBoot('idle');
+    await vi.waitFor(() => expect(yieldTask).toHaveBeenCalledOnce());
+    expect(mocks.initializePostHogBrowser).not.toHaveBeenCalled();
+    unmount();
+    turn.resolve();
+    await turn.promise;
+    expect(mocks.initializePostHogBrowser).not.toHaveBeenCalled();
+  });
+
   it('initializes PostHog after mount on non-blog pages', async () => {
     vi.stubGlobal('location', { pathname: '/', href: 'https://usebaci.com/' });
     const { PostHogClientBootstrap } = await importPostHogClientBootstrap();

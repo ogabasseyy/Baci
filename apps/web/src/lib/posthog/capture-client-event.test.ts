@@ -133,4 +133,34 @@ describe('captureClientEvent', () => {
 
     expect(sink).toHaveBeenCalledTimes(2);
   });
+
+  it('preserves sendInstantly conversion events ahead of background events when the pre-init queue overflows', async () => {
+    const { captureClientEvent, connectClientEventSink } = await loadModule();
+    const sink = vi.fn();
+    const onDelivered = vi.fn();
+    const onDropped = vi.fn();
+
+    captureClientEvent(
+      'payment_completed',
+      { order_id: 'order-vip', payment_status: 'paid' },
+      { sendInstantly: true, onDelivered, onDropped }
+    );
+    for (let index = 0; index < 25; index += 1) {
+      captureClientEvent('wallet_funding_surface_opened', { index });
+    }
+
+    connectClientEventSink(sink);
+
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+    expect(sink).toHaveBeenCalledWith(
+      'payment_completed',
+      {
+        app_surface: 'web',
+        order_id: 'order-vip',
+        payment_status: 'paid',
+      },
+      { sendInstantly: true }
+    );
+  });
 });

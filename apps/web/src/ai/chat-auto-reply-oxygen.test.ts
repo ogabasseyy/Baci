@@ -58,7 +58,10 @@ describe('generateChatAutoReply Oxygen guidance admission', () => {
       remaining: 5,
       resetIn: 1,
     });
-    mocks.tenant.mockResolvedValue({ merchantId: MERCHANT });
+    mocks.tenant.mockResolvedValue({
+      merchantId: MERCHANT,
+      merchantSlug: 'demo',
+    });
     mocks.currency.mockResolvedValue({ currency: 'NGN' });
     mocks.search.mockResolvedValue({
       products: [{ name: 'Demo Phone X', price: 450000, stock: 2 }],

@@ -16,7 +16,7 @@ function createWelcomeMessage(santaMode: boolean): ChatMessage {
     id: 'welcome',
     role: 'model',
     text: santaMode
-      ? 'Ho ho ho! How can Santa AI help you today?'
+      ? 'Ho ho ho! How can Santa help you today?'
       : 'Hello! How can I help you today?',
     timestamp: new Date(),
   };

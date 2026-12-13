@@ -1,0 +1,73 @@
+import { expect, it, vi } from 'vitest';
+import { chatReplyFixture } from './chat-auto-reply.test-support';
+
+const { generateChatAutoReply, mocks, input, reply } = chatReplyFixture;
+const checkout = (content: string) => [
+  { role: 'assistant' as const, content, checkoutNameRequested: true as const },
+];
+it('does not search the catalog with an incomplete name from a reworded checkout prompt', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  mocks.generate.mockResolvedValueOnce({ object: { checkoutName: null } });
+  const result = await generateChatAutoReply({
+    ...input,
+    history: checkout('Whose name should appear here?'),
+    question: 'Ada',
+  });
+  expect(mocks.search).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ ok: true, suggestions: ['review_checkout'] });
+});
+it('a structured shopping interruption resumes even after an explicit name prompt', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  mocks.generate
+    .mockResolvedValueOnce({
+      object: { checkoutName: null, shoppingQuestion: true },
+    })
+    .mockResolvedValueOnce({
+      object: { ...reply, reply: 'The Demo Phone X is available.' },
+    });
+  await generateChatAutoReply({
+    ...input,
+    history: checkout('What’s your name and surname?'),
+    question: 'Is the Demo Phone X available?',
+  });
+  expect(mocks.search).toHaveBeenCalled();
+});
+it('removes email addresses before product search and generation', async () => {
+  mocks.generate.mockResolvedValueOnce({ object: reply });
+  await generateChatAutoReply({
+    ...input,
+    question:
+      'Does the Demo Phone X support NFC? Reply to buyer@example.invalid.',
+  });
+  expect(mocks.search).toHaveBeenCalled();
+  for (const helper of [mocks.search, mocks.generate])
+    expect(JSON.stringify(helper.mock.calls)).not.toContain(
+      'buyer@example.invalid'
+    );
+});
+
+it('lets the customer leave the name step for staff without capturing a name', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  mocks.generate.mockResolvedValueOnce({
+    object: { checkoutName: null, needsHuman: true },
+  });
+  const result = await generateChatAutoReply({
+    ...input,
+    history: checkout('Name?'),
+    question: 'I need your colleague please',
+  });
+  expect(result).toMatchObject({ ok: true, reply: { needsHuman: true } });
+  expect(result).not.toHaveProperty('checkoutName');
+  expect(mocks.search).not.toHaveBeenCalled();
+});
+
+it('never sends a pasted account number to the name interpreter', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  await generateChatAutoReply({
+    ...input,
+    history: checkout('Name?'),
+    question: 'My number is 08012345678',
+  });
+  expect(mocks.generate).not.toHaveBeenCalled();
+  expect(mocks.search).not.toHaveBeenCalled();
+});

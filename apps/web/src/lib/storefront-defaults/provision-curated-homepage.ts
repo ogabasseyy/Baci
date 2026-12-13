@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { generateInitialTemplate } from '@/lib/initial-template-generator';
+import { isPrivateDraftStorage } from '@/lib/website-builder/draft-storage';
 import type { BrandColors } from '@/types';
 
 type Stage = 'auth' | 'template' | 'insert' | 'read_after_conflict';
@@ -13,9 +13,13 @@ export type CuratedHomepageProvisionResult =
 interface CuratedHomepageClient {
   auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> };
   from: (table: 'page_configs') => unknown;
-  rpc?: (
-    name: 'builder_private_onboard',
-    args: { p_merchant_id: string; p_config: unknown }
+  rpc: (
+    ...params:
+      | [
+          'builder_private_onboard',
+          { p_merchant_id: string; p_config: unknown },
+        ]
+      | ['builder_require_private_storage', Record<string, never>]
   ) => PromiseLike<{ data: unknown; error: unknown }>;
 }
 
@@ -108,8 +112,7 @@ export async function provisionCuratedHomepage({
   }
 
   const pageConfigs = supabase.from('page_configs') as PageConfigQuery;
-  if (BUILDER_PRIVATE_STORAGE_ENABLED) {
-    if (!supabase.rpc) return { status: 'failed', stage: 'insert' };
+  if (await isPrivateDraftStorage(supabase)) {
     const { data, error } = await supabase.rpc('builder_private_onboard', {
       p_merchant_id: merchantId,
       p_config: config,

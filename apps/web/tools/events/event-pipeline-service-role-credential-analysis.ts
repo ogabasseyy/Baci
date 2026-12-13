@@ -65,14 +65,16 @@ const defaultLedgers: CredentialReaderLedgers = {
       'd86b574dac4cf45c72cc54eb7ad1178af4bbb6064a5a3e73e9309ea73d20a221',
     'apps/web/src/app/api/shipping/webhooks/[provider]/route.ts':
       '2a2713042ae099e9deb7ac4be9e05631fbf72d18789689a26fa0e4896f2189d5',
-    // Refreshed after extracting defaultFalseBooleanStringSchema into
-    // schemas/default-false-boolean-string.ts; credential readers are unchanged.
+    // Reviewed #4640 at ebeb0d44: the private Builder pilot prohibits the
+    // service-role key; normal web runtime still requires it after the
+    // environment policy extraction. The guarded credential getter and its
+    // import authority are unchanged.
     'apps/web/src/env.ts':
-      '5bd18b813f9e192ec01e11c3fc32d40b8a22f207ce2216317a15a1f1981e87bd',
-    // Reviewed private-draft input parsing only (8a1c4cd48a); credential reads
+      '0fe6ab654afb2edbc5cf347a9e0e61a8b8d132dcc0fbef4412bda63f3b0adebd',
+    // Reviewed #4792 (e5ed59e495): queued job parsing only. Credential reads
     // unchanged. This fingerprint is not a service-role authorization renewal.
     'apps/web/src/scripts/process-ai-storefront-jobs.ts':
-      'a730ed7b56887a231aa4a483526354162ec1dcb514a47fd899e0c347e2268d03',
+      '7059c558bd9c81ff9754a96f19fb50672a80c5f3f55d037dd1765ae9e0fc6586',
     // Reviewed #3847 (1a17a9b900): the five isolated-release jobs below only
     // swapped inline entrypoint detection for vps-workers/lib/is-entrypoint.mjs
     // (symlinked releases); credential reads unchanged. This fingerprint is not

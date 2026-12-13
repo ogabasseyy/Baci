@@ -1,5 +1,8 @@
 import { QuizServiceError } from './quiz-types';
 
+const ENTRY_CLOSED =
+  'This quiz isn’t accepting entries. Join after it starts and leave time for at least one full question.';
+
 /**
  * Friendly, player-facing copy for known quiz error codes. The mobile client
  * receives the *semantic* code the web route emits (e.g. `QUIZ_ANSWER_TOO_LATE`
@@ -16,8 +19,8 @@ export const QUIZ_ERROR_MESSAGES: Record<string, string> = {
     'Time ran out on that question. Start a new attempt to try again.',
   QUIZ_ANSWER_TOO_FAST:
     'That answer came in a little too fast. Wait a moment and try again.',
-  QUIZ_EVENT_NOT_OPEN:
-    'This quiz is not open right now. Check back when it starts.',
+  QUIZ_EVENT_NOT_OPEN: ENTRY_CLOSED,
+  QZ002: ENTRY_CLOSED,
   QUIZ_QUESTION_NOT_FOUND: 'This quiz has no available questions right now.',
   QUIZ_QUESTION_NOT_ISSUED:
     'This question is not ready for answers yet. Please try again.',

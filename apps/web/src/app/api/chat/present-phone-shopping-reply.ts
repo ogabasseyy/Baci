@@ -1,4 +1,5 @@
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
+import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import type { FastCatalogReply } from './fast-catalog-reply';
 import type { PhoneShoppingResult } from './phone-shopping-result';
@@ -17,6 +18,21 @@ export function presentPhoneShoppingReply(
   collector.capture('searchProducts', {
     products: [...new Map(cards.map((card) => [card.id, card])).values()],
   });
+  const events = collector.getEvents().map((event) => ({
+    ...event,
+    products: event.products.map((product) => {
+      const matches = results.filter(({ products }) =>
+        products.some(({ id }) => id === product.id)
+      );
+      const selection =
+        matches.length === 1 ? matches[0].facts?.selection : undefined;
+      const parsed = storefrontAgentUiContract.productSchema.safeParse({
+        ...product,
+        selection,
+      });
+      return selection && parsed.success ? parsed.data : product;
+    }),
+  }));
   if (topic) {
     for (const result of results) {
       if (result.spec) {
@@ -33,7 +49,7 @@ export function presentPhoneShoppingReply(
     );
   }
   return {
-    events: collector.getEvents(),
+    events,
     targetProductIds: targetProductIds.every((id) => id !== undefined)
       ? targetProductIds
       : [],

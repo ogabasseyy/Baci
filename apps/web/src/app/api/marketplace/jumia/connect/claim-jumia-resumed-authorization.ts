@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { jumiaAuthorizationCrypto } from '@/lib/jumia/authorization-crypto';
 import { findJumiaAuthorizationMetadata } from '@/lib/jumia/find-jumia-authorization-metadata';
+import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
 import {
   acquireJumiaAuthorizationRefreshLease,
   type JumiaAuthorizationRefreshState,
@@ -22,13 +23,22 @@ export async function claimJumiaResumedAuthorization(args: {
   clientKeyHash: string;
   encryptionKey: string;
   merchantId: string;
+  requireNoStoredGrant?: true;
   supabase: SupabaseClient;
 }): Promise<ResumedJumiaAuthorizationLease | null> {
   const authorizationRows = await findJumiaAuthorizationMetadata({
+    ...(args.requireNoStoredGrant && { requireValidRows: true }),
     clientKeyHash: args.clientKeyHash,
     merchantId: args.merchantId,
     supabase: args.supabase,
   });
+  if (args.requireNoStoredGrant && authorizationRows.length) {
+    // The 45s refresh lease is not a durable unknown-outcome fence.
+    throw new JumiaApiError(
+      503,
+      'Stored Jumia authorization refresh is unavailable'
+    );
+  }
   const authorization = authorizationRows[0] ?? null;
   if (!authorization?.refresh_token_expires_at) return null;
   const { data: integrationRows, error: integrationError } = await args.supabase

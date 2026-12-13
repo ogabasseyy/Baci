@@ -7,11 +7,18 @@ import { merchant } from '../../fixtures';
 
 export function Providers({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const santaOfferFixture = pathname === '/santa-wish-checkout';
   const skipRootCartProvider =
-    pathname === '/checkout-shared' || pathname === '/payment-handoff';
+    pathname === '/checkout-shared' ||
+    pathname === '/payment-handoff' ||
+    santaOfferFixture;
   return (
     <StorefrontMerchantProvider
-      initialMerchant={merchant}
+      initialMerchant={
+        santaOfferFixture
+          ? { ...merchant, price_negotiation_enabled: true }
+          : merchant
+      }
       initialRoutingMode="domain"
     >
       {skipRootCartProvider ? (

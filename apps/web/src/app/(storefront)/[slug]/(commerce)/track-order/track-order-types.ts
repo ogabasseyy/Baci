@@ -12,7 +12,8 @@ export interface TimelineEvent {
     | 'processing'
     | 'shipped'
     | 'delivered'
-    | 'cancelled';
+    | 'cancelled'
+    | 'returned';
 }
 
 export interface OrderData {

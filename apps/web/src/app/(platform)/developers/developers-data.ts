@@ -10,7 +10,7 @@ export const DEVELOPERS_PAGE_URL = `${DEVELOPERS_CANONICAL_BASE}/developers`;
 export const DEVELOPERS_PAGE_TITLE =
   'Baci Developers — API, MCP & Agent Integration Docs';
 export const DEVELOPERS_PAGE_DESCRIPTION =
-  'Public developer documentation for the Baci commerce API, OpenAPI schema, Model Context Protocol (MCP) storefront endpoints, rate limits, and deprecation policy.';
+  'Integrate Baci catalogs, delivery quotes, orders, invoice installments and tracking. Explore the partner OpenAPI contract and storefront MCP endpoints.';
 
 export const DISCOVERY_ENDPOINTS = [
   {

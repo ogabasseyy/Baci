@@ -212,6 +212,78 @@ describe('deriveCheckoutScreenModel', () => {
     );
   });
 
+  it('hides discount input for accepted negotiated/Santa lines and keeps it visible for pending, rejected, or non-negotiated lines', () => {
+    const acceptedLegacyInput = makeInput();
+    acceptedLegacyInput.display.checkoutCart = [
+      {
+        ...acceptedLegacyInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'accepted',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(acceptedLegacyInput).summary.presentation
+        .discount.visible
+    ).toBe(false);
+
+    const acceptedSharedCartInput = makeInput();
+    acceptedSharedCartInput.display.checkoutCart = [
+      {
+        ...acceptedSharedCartInput.display.checkoutCart[0],
+        price: 85_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'accepted',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(acceptedSharedCartInput).summary.presentation
+        .discount.visible
+    ).toBe(false);
+
+    const pendingInput = makeInput();
+    pendingInput.display.checkoutCart = [
+      {
+        ...pendingInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'pending',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(pendingInput).summary.presentation.discount
+        .visible
+    ).toBe(true);
+
+    const rejectedInput = makeInput();
+    rejectedInput.display.checkoutCart = [
+      {
+        ...rejectedInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'rejected',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(rejectedInput).summary.presentation.discount
+        .visible
+    ).toBe(true);
+
+    const nonNegotiatedInput = makeInput();
+    nonNegotiatedInput.display.checkoutCart = [
+      {
+        ...nonNegotiatedInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: undefined,
+        negotiationStatus: 'none',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(nonNegotiatedInput).summary.presentation
+        .discount.visible
+    ).toBe(true);
+  });
+
   it('keeps payment delivery validation unlocked when switching payment method on a resumed order without a live cart', () => {
     const order: ResumedOrder = {
       id: 'order-oxy-1',

@@ -46,6 +46,7 @@ export default function OrderSuccessScreen() {
     orderNumber,
     reference,
     trackingToken,
+    paymentConfirmed,
     paymentMethod,
     deliveryEstimate,
     reconciliation,
@@ -139,10 +140,7 @@ export default function OrderSuccessScreen() {
   const receiptPreview = useReceiptPreview({
     documentKind: isProformaDocument ? 'proforma' : undefined,
   });
-  // Server-confirmation polling (async settlement paid-completion and
-  // delivery-gated invoice_generated capture) lives in a dedicated hook
-  // so this screen stays under the 300-line route limit.
-  useOrderSuccessCompletionPolling({
+  const settlementConfirmed = useOrderSuccessCompletionPolling({
     customerEmail: customer?.email,
     disabled: isReconciliation || isParamVerificationUnresolved,
     orderId,
@@ -180,16 +178,18 @@ export default function OrderSuccessScreen() {
     receiptPreview.isLoading || receiptPreview.isOpen || !receiptDismissed;
   receiptPreviewActiveRef.current = isReceiptPreviewActive;
 
-  // Purchase-success side effects (order notification, post-purchase
-  // interstitial, permission soft-ask) live in a dedicated hook so this
-  // screen stays under the 300-line limit; all three wait for an
-  // authoritative deferred status.
+  const isPaymentConfirmed =
+    paymentConfirmed === 'true' ||
+    isPaidOrder ||
+    bankOfferPaid ||
+    settlementConfirmed;
   const {
     handlePermissionDeny,
     handlePermissionGrant,
     isPermissionFlowActive,
     showPermissionModal,
   } = useOrderSuccessSideEffects({
+    isPaymentConfirmed,
     isReconciliation,
     statusAuthoritative:
       deferredStatusAuthoritative && !isParamVerificationUnresolved,

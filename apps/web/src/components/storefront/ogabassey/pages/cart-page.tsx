@@ -2,7 +2,7 @@
 // Migrated from temp-source/components/CartPage.tsx
 import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuthSafe } from '@/contexts/auth-context';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -99,10 +99,6 @@ export const CartPage: React.FC<CartPageProps> = ({
     onNavigate: (route) => router.push(route),
     isAuthenticated: Boolean(user),
   });
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
 
   const handleNegotiationSuccess = (finalPrice: number) => {
     if (!negotiationState) return;

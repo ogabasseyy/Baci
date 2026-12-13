@@ -66,6 +66,9 @@ jest.mock('@/constants/Colors', () => ({
   },
 }));
 jest.mock('@/constants/layout', () => ({
+  ...jest.requireActual<typeof import('@/constants/layout')>(
+    '@/constants/layout'
+  ),
   getChatWidgetBottomOffset: jest.fn((offset: number) => offset),
 }));
 jest.mock('@/lib/optional-gesture-handler', () => ({
@@ -88,13 +91,6 @@ jest.mock('@/stores/ui-store', () => ({
   ),
 }));
 jest.mock('./ChatModal', () => ({ ChatModal: jest.fn(() => null) }));
-// The real hidden-route list, so a route dropped from it fails here.
-jest.mock('./constants', () => ({
-  EDGE_MARGIN: 16,
-  isChatHiddenRoute:
-    jest.requireActual<typeof import('./constants')>('./constants')
-      .isChatHiddenRoute,
-}));
 jest.mock('./styles', () => ({
   styles: new Proxy({}, { get: () => ({}) }),
 }));
@@ -194,10 +190,7 @@ describe('Ogabassey holiday chat', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it.each([
-    false,
-    true,
-  ])('announces the December 25 wish opening while opening enquiries (gesture: %s)', (gesture) => {
+  it.each([false, true])('opens festive enquiries (gesture: %s)', (gesture) => {
     mockGestureEnabled = gesture;
     jest.setSystemTime(new Date('2026-11-30T22:59:59Z'));
     const early = render(<ChatWidget />);
@@ -206,10 +199,14 @@ describe('Ogabassey holiday chat', () => {
 
     jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
     render(<ChatWidget />);
-    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
+    expect(screen.getByTestId('santa-head-fab')).toHaveStyle({
+      width: 60,
+      height: 60,
+    });
     const launcher = screen.getByRole('button', {
       name: /open chat assistant/i,
     });
+    expect(chatProps()).toMatchObject({ santaMode: false, festive: true });
     expect(launcher.props.accessibilityHint).toBe(
       'Ask a question. Santa starts taking wishes on December 25.'
     );

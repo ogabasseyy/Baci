@@ -148,7 +148,16 @@ describe('runOgabasseyCatalogAgent budgets', () => {
       }
     );
 
-    const exclusiveResult = await runOgabasseyCatalogAgent(baseOptions());
+    const exclusiveResult = await runOgabasseyCatalogAgent({
+      ...baseOptions(),
+      messages: [
+        {
+          role: 'user',
+          content: 'Show me laptops with a budget of ₦2,000,000',
+        },
+        { role: 'user', content: 'Show me laptops under my budget' },
+      ],
+    });
     expect(rawSearchExecute).toHaveBeenCalledWith(
       expect.objectContaining({ maxPrice: 2_000_000, query: 'MacBook' }),
       { abortSignal: attemptSignal }

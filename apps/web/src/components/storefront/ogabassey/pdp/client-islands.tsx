@@ -4,6 +4,7 @@ import { OgabasseyPdpDeferredDetailIsland } from './deferred-detail-island';
 import { OgabasseyPdpProductViewTracker } from './product-view-tracker.client';
 
 interface OgabasseyPdpBelowFoldIslandProps {
+  currency: string;
   product: Product;
   semanticSections?: ReactNode;
   serverPrimaryDetails?: ReactNode;
@@ -11,6 +12,7 @@ interface OgabasseyPdpBelowFoldIslandProps {
 }
 
 export function OgabasseyPdpBelowFoldIsland({
+  currency,
   product,
   semanticSections = null,
   serverPrimaryDetails = null,
@@ -22,6 +24,7 @@ export function OgabasseyPdpBelowFoldIsland({
       {typeof product.rawPrice === 'number' &&
       Number.isFinite(product.rawPrice) ? (
         <OgabasseyPdpProductViewTracker
+          currency={currency}
           productId={String(product.id)}
           name={product.name}
           price={product.rawPrice}

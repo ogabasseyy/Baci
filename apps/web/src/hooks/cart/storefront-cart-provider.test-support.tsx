@@ -98,3 +98,25 @@ export function mockAdoptedProviderCart(
     warnings: [],
   });
 }
+
+export function makeProviderSantaOffer(
+  expiry: number,
+  onSettled: (status: 'applied' | 'rejected') => void
+) {
+  const product = { ...makeProviderProduct(), max_discount_percentage: 2 };
+  return {
+    product,
+    options: {
+      santaOffer: {
+        productId: product.id,
+        slug: 'phone',
+        name: product.name,
+        catalogPrice: 100,
+        grantedPrice: 98,
+        currency: 'NGN',
+        expiresAt: new Date(expiry).toISOString(),
+        onSettled,
+      },
+    },
+  };
+}

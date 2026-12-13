@@ -15,6 +15,9 @@ const mockCancelOrder = jest.fn<(reason?: string) => Promise<boolean>>();
 const mockNotCancellableRef = { current: false };
 const mockRemoveChannel = jest.fn();
 const mockTrackingWakeup = { current: null as (() => void) | null };
+const mockOrderUpdate = {
+  current: null as ((payload?: unknown) => void) | null,
+};
 const mockUseLocalSearchParams = jest.fn<() => { id?: string }>();
 const mockAuthState: {
   user: { id: string } | null;
@@ -52,10 +55,6 @@ jest.mock('@/lib/logger', () => ({
   }),
 }));
 
-jest.mock('@/lib/validation', () => ({
-  isOrderRealtimePayload: () => false,
-}));
-
 jest.mock('@/lib/post-purchase-actions', () => ({
   BACI_GOOGLE_REVIEW_URL: 'https://example.com/review',
   CUSTOMER_CANCELLATION_REASONS: [
@@ -86,13 +85,15 @@ jest.mock('@/lib/supabase', () => {
       (
         type: string,
         config: { event?: string },
-        callback: (() => void) | undefined
+        callback: ((payload?: unknown) => void) | undefined
       ) => {
         if (
           type === 'broadcast' &&
           config.event === 'shipment_tracking_changed'
         ) {
           mockTrackingWakeup.current = callback ?? null;
+        } else if (type === 'postgres_changes' && config.event === 'UPDATE') {
+          mockOrderUpdate.current = callback ?? null;
         }
         return channel;
       }
@@ -128,6 +129,7 @@ describe('useOrderDetailsController tracking wakeups', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockTrackingWakeup.current = null;
+    mockOrderUpdate.current = null;
     mockNotCancellableRef.current = false;
     mockUseLocalSearchParams.mockReturnValue({ id: 'order-1' });
     mockAuthState.user = { id: 'user-1' };
@@ -155,6 +157,31 @@ describe('useOrderDetailsController tracking wakeups', () => {
         fetchCallsBefore
       )
     );
+  });
+
+  it('updates payment status and method when a transfer settles', async () => {
+    const id = '6b5355e8-54d3-4cb3-ac91-551bbfda9ca0';
+    mockUseLocalSearchParams.mockReturnValue({ id });
+    mockOrderSingle.mockResolvedValue({
+      data: { id, payment_status: 'unpaid', payment_method: 'credit_direct' },
+      error: null,
+    });
+
+    const { result } = renderHook(() => useOrderDetailsController());
+    await waitFor(() =>
+      expect(result.current.order?.payment_status).toBe('unpaid')
+    );
+
+    await act(async () => {
+      mockOrderUpdate.current?.({
+        new: { id, payment_status: 'paid', payment_method: 'bank_transfer' },
+      });
+    });
+
+    expect(result.current.order).toMatchObject({
+      payment_status: 'paid',
+      payment_method: 'bank_transfer',
+    });
   });
 
   it('alerts and refetches when the order can no longer be cancelled', async () => {

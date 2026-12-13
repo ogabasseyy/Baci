@@ -1,3 +1,8 @@
+// The inline checkout owns the active step. A navigation suggestion is
+// not a request to collect a name in the general conversation.
+export const INLINE_CHECKOUT_GUIDANCE =
+  'Follow the checkout prompts here to review your cart and choose how to pay.';
+
 const FALSE_CART_MUTATION_CLAIM =
   /\b(?:i(?:['’]ve| have| just)?\s+added|added\s+(?:it|that|this|the\b[^.!?\n]*)\s+to\s+(?:your\s+)?cart|placed\s+(?:your\s+)?order)\b/i;
 

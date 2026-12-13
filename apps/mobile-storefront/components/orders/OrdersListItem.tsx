@@ -35,6 +35,7 @@ export interface OrdersListItemOrder {
   tax_amount: number;
   total: number;
   payment_status: string;
+  payment_method?: string | null;
   created_at: string;
   items_count: number;
   items: OrdersListItemProduct[];
@@ -53,8 +54,23 @@ export function OrdersListItem({
   formatDate,
   onPress,
 }: OrdersListItemProps) {
-  const statusMeta = getCustomerOrderStatusMeta(item.shipping_status);
-  const statusPalette = getCustomerOrderStatusPalette(item.shipping_status);
+  const paymentContext = {
+    paymentStatus: item.payment_status,
+    paymentMethod: item.payment_method,
+  };
+  const statusMeta = getCustomerOrderStatusMeta(
+    item.shipping_status,
+    undefined,
+    paymentContext
+  );
+  const statusPalette = getCustomerOrderStatusPalette(
+    item.shipping_status,
+    paymentContext
+  );
+  const datePrefix =
+    statusMeta.key === 'awaiting_payment' || statusMeta.key === 'payment_failed'
+      ? 'Created'
+      : 'Placed';
   const orderCardShadowStyle = getOrdersListItemShadowStyle(
     Platform.OS === 'web' ? 'web' : 'native',
     statusPalette.accent
@@ -110,7 +126,7 @@ export function OrdersListItem({
               {statusMeta.label}
             </Text>
             <Text style={[styles.orderDate, { color: colors.textSecondary }]}>
-              Placed {formatDate(item.created_at)}
+              {datePrefix} {formatDate(item.created_at)}
             </Text>
           </View>
         </View>

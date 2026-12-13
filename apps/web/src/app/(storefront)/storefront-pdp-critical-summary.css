@@ -1,2 +1,14 @@
 @import "./storefront-pdp-critical-commerce.css";
 @import "./storefront-pdp-editorial.css";
+
+@layer components {
+  /* Hold room for the purchase note while the cart preference resolves. */
+  @media (width < 1024px) {
+    [data-ogabassey-pdp-commerce-controls]:has(
+        > [data-ogabassey-pdp-commerce-primary-action][aria-busy="true"]
+      ) {
+      align-content: start;
+      min-block-size: 7.25rem;
+    }
+  }
+}

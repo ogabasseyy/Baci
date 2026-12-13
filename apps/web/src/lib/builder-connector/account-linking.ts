@@ -5,11 +5,20 @@ import type { BuilderContext, BuilderIdentity, BuilderToolName } from './types';
 type ResolverDependencies = {
   supabase: { url: string; anonKey: string };
   /** Private backend only: validates live grant/version and renews its dedicated session. */
-  resolveLinkedAccessToken: (identity: BuilderIdentity) => Promise<string>;
+  resolveLinkedAccessToken: (
+    identity: BuilderIdentity,
+    minimumValidityMs?: number
+  ) => Promise<string>;
 };
 export function createBuilderUserClientResolver(deps: ResolverDependencies) {
-  return async function resolveBuilderUserClient(identity: BuilderIdentity) {
-    const accessToken = await deps.resolveLinkedAccessToken(identity);
+  return async function resolveBuilderUserClient(
+    identity: BuilderIdentity,
+    minimumValidityMs?: number
+  ) {
+    const accessToken = await deps.resolveLinkedAccessToken(
+      identity,
+      minimumValidityMs
+    );
     return createAuthenticatedUserClient({
       ...deps.supabase,
       accessToken,

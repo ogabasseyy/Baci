@@ -151,3 +151,7 @@ describe('POST /api/ai-jobs/[id]/apply outcomes', () => {
     });
   });
 });
+
+vi.mock('@/lib/website-builder/draft-storage', () => ({
+  isPrivateDraftStorage: async () => false,
+}));

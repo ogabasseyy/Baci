@@ -22,7 +22,7 @@ vi.mock('@/components/storefront/use-cookie-consent', () => ({
   useCookieConsent: () => mockUseCookieConsent(),
 }));
 
-vi.mock('./gpt-tag-configuration', () => ({
+vi.mock('./gpt-page-path', () => ({
   setGoogleAdManagerPath: (pathname?: string | null) =>
     mockSetGoogleAdManagerPath(pathname),
 }));

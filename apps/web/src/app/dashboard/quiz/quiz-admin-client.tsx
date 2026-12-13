@@ -20,6 +20,10 @@ import { resyncQuizAuthoringScheduledEnd } from './quiz-authoring-scheduled-end'
 import { quizDatetimeLocalToIso } from './quiz-datetime-local';
 import { suggestedQuizDuration } from './quiz-duration';
 import { QuizEventsOverview } from './quiz-events-overview';
+import {
+  buildPartialNoticeMessage,
+  QuizPartialNotice,
+} from './quiz-partial-notice';
 import { QuizWorkflowSteps } from './quiz-workflow-steps';
 
 export function QuizAdminClient({
@@ -42,6 +46,7 @@ export function QuizAdminClient({
   const [configuration, setConfiguration] =
     useState<QuizDraftConfiguration | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [partialNotice, setPartialNotice] = useState<string | null>(null);
   const [activationError, setActivationError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
@@ -52,6 +57,7 @@ export function QuizAdminClient({
 
   const generate = (next: QuizDraftConfiguration) => {
     setError(null);
+    setPartialNotice(null);
     setActivationError(null);
     setResult(null);
     setConfiguration(next);
@@ -80,6 +86,7 @@ export function QuizAdminClient({
     })
       .then((draft) => {
         setResult(draft);
+        setPartialNotice(buildPartialNoticeMessage(draft));
         const actualCount = draft.questions.length;
         const requestedCount =
           next.topics.length * next.questionCountPerTopic +
@@ -284,6 +291,8 @@ export function QuizAdminClient({
           {error}
         </p>
       ) : null}
+
+      <QuizPartialNotice message={partialNotice} />
 
       {result && configuration && !isLaunched ? (
         <QuizAdminResult

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   approved: vi.fn(() => false),
+  deliverPush: vi.fn(),
   invalidateQuizProductCaches: vi.fn(),
   isQuizDeadlineClockHealthy: vi.fn(),
   phase: vi.fn(() => '1a'),
@@ -28,6 +29,11 @@ vi.mock('./quiz-sweep-watermarks', () => ({
 }));
 vi.mock('./quiz-product-cache-invalidation', () => ({
   invalidateQuizProductCaches: mocks.invalidateQuizProductCaches,
+}));
+
+vi.mock('./deliver-quiz-go-live-push', () => ({
+  deliverQuizGoLivePush: mocks.deliverPush,
+  QUIZ_PUSH_BATCH_SIZE: 50,
 }));
 
 vi.mock('./run-quiz-edge-web-publisher', () => ({
@@ -62,6 +68,38 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     mocks.invalidateQuizProductCaches.mockResolvedValue(true);
     mocks.rpc.mockResolvedValue({ data: {}, error: null });
     mocks.publishToWeb.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps quiz push off by default and outside the authorized VPS modes', async () => {
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', '');
+    await finalizeDueQuizEvents({ deadlineMode: 'database-clock' });
+    expect(mocks.deliverPush).not.toHaveBeenCalled();
+
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', 'true');
+    await finalizeDueQuizEvents();
+    expect(mocks.deliverPush).not.toHaveBeenCalled();
+  });
+
+  it('forwards scheduled promotion to the enabled VPS push worker', async () => {
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', 'true');
+    mocks.deliverPush.mockResolvedValue({
+      claimed: 0,
+      failedCompletions: 0,
+      outcomes: { accepted: 0, rejected: 0, unknown: 0 },
+    });
+    mocks.rpc.mockImplementation(async (name) => ({
+      data:
+        name === 'process_due_quiz_deadlines_v2'
+          ? { scheduledPromoted: 1 }
+          : {},
+      error: null,
+    }));
+    await finalizeDueQuizEvents({ deadlineMode: 'vps-failover' });
+    expect(mocks.deliverPush).toHaveBeenCalledExactlyOnceWith({
+      rpc: mocks.rpc,
+    });
   });
 
   it('keeps worker maintenance and cache invalidation while the database owns deadlines', async () => {

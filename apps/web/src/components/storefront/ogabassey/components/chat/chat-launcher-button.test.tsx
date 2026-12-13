@@ -15,6 +15,7 @@ describe('ChatLauncherButton', () => {
     );
 
     const launcher = screen.getByRole('button', { name: 'Ask a question' });
+    expect(launcher).toHaveClass('ogabassey-chat-button--santa');
     fireEvent.click(launcher);
 
     expect(launcher.querySelector('img')).toHaveAttribute(

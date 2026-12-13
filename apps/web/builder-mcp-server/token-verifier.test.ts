@@ -26,6 +26,11 @@ it('accepts only the dedicated resource issuer/audience/expiry/algorithm, never 
   await expect(verify(await sign())).resolves.toBeUndefined();
   for (const token of [
     await sign('https://other.test'),
+    await sign(
+      'https://builder-auth.usebaci.com',
+      'https://builder-mcp.usebaci.com/builder/mcp'
+    ),
+    await sign(BUILDER_ISSUER, 'https://builder-mcp.usebaci.com/builder/mcp'),
     await sign(BUILDER_ISSUER, 'authenticated'),
     await sign(BUILDER_ISSUER, [BUILDER_RESOURCE, 'authenticated']),
     await sign(BUILDER_ISSUER, BUILDER_RESOURCE, 1),

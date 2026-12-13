@@ -14,6 +14,26 @@ describe('gpt-tag-configuration', () => {
     delete (window as { googletag?: typeof window.googletag }).googletag;
   });
 
+  it('retains the latest path before the ad runtime loads without creating a tag', async () => {
+    vi.resetModules();
+    const { setGoogleAdManagerPath } = await import('./gpt-page-path');
+    setGoogleAdManagerPath('/smartphones/iphone-14');
+    setGoogleAdManagerPath('/ogabassey/quiz');
+    expect(window.googletag).toBeUndefined();
+    const { configureGoogleTagServices } = await import('./gpt-tag-configuration');
+    const setConfig = vi.fn();
+    window.googletag = {
+      cmd: { push: (callback: () => void) => callback() },
+      enableServices: vi.fn(),
+      pubads: () => ({}),
+      setConfig,
+    } as unknown as typeof window.googletag;
+    await new Promise<void>(configureGoogleTagServices);
+    expect(setConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      targeting: expect.objectContaining({ path: '/ogabassey/quiz' }),
+    }));
+  });
+
   it('configures GPT page settings through setConfig before enabling services', async () => {
     const pubAdsService = {
       collapseEmptyDivs: vi.fn(),

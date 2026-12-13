@@ -1,4 +1,4 @@
-import { ArrowRight, Megaphone, TicketPercent } from 'lucide-react';
+import { ArrowRight, Mail, Megaphone, TicketPercent } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -11,7 +11,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { getMerchantForUser } from '@/lib/merchant-server';
-import { routes } from '@/lib/routes';
+import { asRoute, routes } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: 'Marketing | Baci',
@@ -35,6 +35,14 @@ const marketingSections = [
       'Connect sales channels and tracking pixels for Google, Meta, TikTok, and more.',
     href: routes.dashboardIntegrations,
     icon: Megaphone,
+  },
+  {
+    id: 'email-campaigns',
+    title: 'Email Campaigns',
+    description:
+      'Stage, test, and send segmented customer campaigns and Santa 2026 follow-ups.',
+    href: asRoute('/dashboard/marketing/email'),
+    icon: Mail,
   },
 ];
 

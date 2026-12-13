@@ -13,26 +13,37 @@ type Props = {
   controller: StartSavingsController;
 };
 
-/**
- * Shown in the same sheet once the plan is created. Honest about money: with
- * no head start nothing has been saved yet, so it says what comes next
- * instead of congratulating a ₦0 start.
- */
-export function StartSavingsDoneContent({ colors, controller }: Props) {
-  const pace = `${formatNgnCurrency(controller.contributionValue)} ${savingsPaceWords(controller.frequency)}`;
+function savingsDoneMessage(controller: StartSavingsController): string {
   const headStart =
     controller.sourceMode === 'auto_debit'
       ? 0
       : controller.effectiveInitialContribution;
+  const deposit = formatNgnCurrency(headStart);
+  if (controller.isLumpSumMode) {
+    if (headStart <= 0) {
+      return 'Nothing has been taken yet. Add your deposit from your wallet.';
+    }
+    if (headStart >= controller.targetValue) {
+      return `Your ${deposit} deposit covers the whole phone. Your plan is complete.`;
+    }
+    return `Your ${deposit} deposit is in. You can add more anytime from your wallet.`;
+  }
+  if (headStart > 0 && headStart >= controller.targetValue) {
+    return `Your ${deposit} head start covers the whole phone. Your plan is complete.`;
+  }
+  const pace = `${formatNgnCurrency(controller.contributionValue)} ${savingsPaceWords(controller.frequency)}`;
   const startsOn = formatDateTimeDisplay(controller.startDate, 'date');
-  const message =
-    headStart > 0 && headStart >= controller.targetValue
-      ? `Your ${formatNgnCurrency(headStart)} head start covers the whole phone. Your plan is complete.`
-      : controller.sourceMode === 'auto_debit'
-        ? `Nothing has been taken yet. We’ll charge your saved card ${pace} from ${startsOn}.`
-        : headStart > 0
-          ? `Your ${formatNgnCurrency(headStart)} head start is in. Next, save ${pace}.`
-          : `Nothing has been taken yet. Save ${pace} from ${startsOn}, from your wallet.`;
+  if (controller.sourceMode === 'auto_debit') {
+    return `Nothing has been taken yet. We’ll charge your saved card ${pace} from ${startsOn}.`;
+  }
+  if (headStart > 0) {
+    return `Your ${deposit} head start is in. Next, save ${pace}.`;
+  }
+  return `Nothing has been taken yet. Save ${pace} from ${startsOn}, from your wallet.`;
+}
+
+/** Shows the plan's funding status once setup finishes. */
+export function StartSavingsDoneContent({ colors, controller }: Props) {
   return (
     <>
       <View style={styles.successIconWrap}>
@@ -45,7 +56,7 @@ export function StartSavingsDoneContent({ colors, controller }: Props) {
         Your plan is set
       </Text>
       <Text style={[styles.doneBody, { color: colors.textSecondary }]}>
-        {message}
+        {savingsDoneMessage(controller)}
       </Text>
       {controller.primaryWallet ? (
         <Text style={[styles.doneBody, { color: colors.textSecondary }]}>

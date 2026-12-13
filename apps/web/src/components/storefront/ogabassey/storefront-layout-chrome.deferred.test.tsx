@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/hooks/cart', () => ({
-  useCartSafe: () => mockCartState,
+  useCartOpen: () => mockCartState.isCartOpen,
 }));
 
 vi.mock('./layout/navbar', () => ({

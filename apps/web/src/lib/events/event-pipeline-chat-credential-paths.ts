@@ -9,8 +9,8 @@ const scopedJwt = 'apps/web/src/lib/supabase/scoped-jwt.ts';
 const jwtSigningMaterial = 'apps/web/src/lib/agentic/jwt-signing-material.ts';
 
 // The configured chat tenant resolves through the cached storefront merchant
-// reader, and Santa analytics mints short-lived scoped RLS clients. Both reach
-// the credential-bearing environment module through these exact import paths.
+// reader. Santa analytics and offer grants use short-lived scoped clients.
+// Only these exact paths may reach the credential-bearing environment module.
 const merchantTail = [
   storefrontMerchant,
   merchantIdentifierAlias,
@@ -18,6 +18,11 @@ const merchantTail = [
   envPath,
 ];
 const scopedJwtTail = [scopedJwt, jwtSigningMaterial, envPath];
+const santaGrantPath = [
+  'apps/web/src/app/api/chat/santa/wish-grants.ts',
+  scopedSupabase,
+  ...scopedJwtTail,
+] as const;
 
 export const eventPipelineChatCredentialPaths = [
   ['apps/web/src/ai/chat-order-cancellation.ts', chatTenant, ...merchantTail],
@@ -47,6 +52,7 @@ export const eventPipelineChatCredentialPaths = [
     chatTenant,
     ...merchantTail,
   ],
+  ['apps/web/src/app/api/chat/santa/product/route.ts', ...santaGrantPath],
   [
     'apps/web/src/app/api/chat/santa/route.ts',
     'apps/web/src/app/api/chat/santa/santa-analytics.ts',
@@ -54,10 +60,12 @@ export const eventPipelineChatCredentialPaths = [
     ...scopedJwtTail,
   ],
   ['apps/web/src/app/api/chat/santa/route.ts', chatTenant, ...merchantTail],
+  ['apps/web/src/app/api/chat/santa/route.ts', ...santaGrantPath],
   [
     'apps/web/src/app/api/chat/santa/santa-analytics.ts',
     scopedSupabase,
     ...scopedJwtTail,
   ],
+  santaGrantPath,
   [chatTenant, ...merchantTail],
 ] as const;

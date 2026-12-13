@@ -1,5 +1,5 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import {
   type OwnerRequestContext,
   requireExperienceOwner,
@@ -26,7 +26,7 @@ export interface WorkerCompilerSettings {
  * credential-free runsc Node 24 sandbox before build finalization.
  */
 export async function compileVerifiedWorkerCandidate(
-  execute: typeof runLocalQualification,
+  execute: QualificationExecutor,
   manifest: ExperienceManifest,
   settings: WorkerCompilerSettings
 ): Promise<{

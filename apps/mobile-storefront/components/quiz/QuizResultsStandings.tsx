@@ -10,10 +10,8 @@ import { buildQuizStandingsView } from './quiz-standings-view';
 type QuizStyles = ReturnType<typeof createQuizStyles>;
 
 interface QuizResultsStandingsProps {
-  /** The player already submitted, so their own row is in flight to the live board. */
+  /** The server may still be processing the attempt. Only confirmed entries count. */
   awaitingSelfEntry?: boolean;
-  /** Optimistic display name for the player while their own row is still syncing. */
-  currentPlayerDisplayName?: string | null;
   leaderboard: QuizLeaderboard | null;
   leaderboardError: boolean;
   /** The server is holding the live board back; say so instead of spinning. */
@@ -24,7 +22,6 @@ interface QuizResultsStandingsProps {
 
 export function QuizResultsStandings({
   awaitingSelfEntry = false,
-  currentPlayerDisplayName = null,
   leaderboard,
   leaderboardError,
   liveBoardHidden = false,
@@ -38,17 +35,11 @@ export function QuizResultsStandings({
       podium.some((entry) => entry.isCurrentCustomer) ||
       rows.some((entry) => entry.isCurrentCustomer)
   );
-  const showOptimisticSelfRow =
+  const showSyncStatus =
     awaitingSelfEntry &&
     !leaderboardError &&
     !liveBoardHidden &&
     !hasCurrentPlayerOnBoard;
-  const hasOtherPlayersOnBoard = podium.length > 0 || rows.length > 0;
-  const optimisticName = currentPlayerDisplayName?.trim() || 'You';
-  const displayedParticipantCount = showOptimisticSelfRow
-    ? Math.max(participantCount ?? 0, podium.length + rows.length + 1)
-    : participantCount;
-
   // Entries carry no id and tied players can share a name, so a repeat
   // counter keeps every row's key distinct even on an exact tie.
   const repeats = new Map<string, number>();
@@ -68,10 +59,10 @@ export function QuizResultsStandings({
               ? 'Final standings'
               : 'Live standings'}
           </Text>
-          {displayedParticipantCount != null ? (
+          {participantCount != null ? (
             <Text style={styles.finalStandingsMeta}>
-              {displayedParticipantCount}{' '}
-              {displayedParticipantCount === 1 ? 'participant' : 'participants'}
+              {participantCount}{' '}
+              {participantCount === 1 ? 'participant' : 'participants'}
             </Text>
           ) : null}
         </View>
@@ -91,33 +82,13 @@ export function QuizResultsStandings({
       {!leaderboard &&
       !leaderboardError &&
       !liveBoardHidden &&
-      !showOptimisticSelfRow ? (
+      !showSyncStatus ? (
         <ActivityIndicator
           accessibilityLabel="Loading standings"
           color={styles.finalStandingsTitle.color}
         />
       ) : null}
       <QuizStandingsPodium entries={podium} styles={styles} />
-      {showOptimisticSelfRow ? (
-        <View
-          accessibilityLabel={`${optimisticName}, score pending`}
-          style={[styles.finalStandingRow, styles.finalStandingCurrentRow]}
-        >
-          <Text style={styles.finalStandingRank}>#—</Text>
-          <QuizPlayerAvatar
-            accentColor={styles.finalStandingsTitle.color}
-            displayName={optimisticName}
-            surfaceColor={styles.finalStandingCurrentRow.backgroundColor}
-          />
-          <View style={styles.finalStandingIdentity}>
-            <Text numberOfLines={1} style={styles.finalStandingName}>
-              {optimisticName === 'You' ? 'You' : `${optimisticName}  (You)`}
-            </Text>
-            <Text style={styles.finalStandingTime}>Submitted</Text>
-          </View>
-          <Text style={styles.finalStandingScore}>Pending</Text>
-        </View>
-      ) : null}
       {keyedRows.map(({ entry, key }) => {
         const finishTime = formatQuizStandingTime(entry.totalTimeSeconds);
         return (
@@ -150,22 +121,14 @@ export function QuizResultsStandings({
           </View>
         );
       })}
-      {showOptimisticSelfRow ? (
+      {showSyncStatus ? (
         <View style={styles.standingsSyncRow}>
           <ActivityIndicator
-            accessibilityLabel={
-              hasOtherPlayersOnBoard
-                ? 'Updating rankings with your score'
-                : 'Loading other player rankings'
-            }
+            accessibilityLabel="Checking standings"
             color={styles.finalStandingsTitle.color}
             size="small"
           />
-          <Text style={styles.eventMeta}>
-            {hasOtherPlayersOnBoard
-              ? 'Updating rankings with your score…'
-              : 'Loading other player rankings…'}
-          </Text>
+          <Text style={styles.eventMeta}>Checking standings…</Text>
         </View>
       ) : null}
       {pointsBehindTopTen !== null ? (

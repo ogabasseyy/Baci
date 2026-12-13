@@ -94,7 +94,7 @@ describe('ChatMessageBubble', () => {
     expect(screen.getByText('Ogabassey AI')).toBeDefined();
   });
 
-  it('renders AI message with "Santa AI" label in santa mode', () => {
+  it('renders AI message with "Santa" label in santa mode', () => {
     render(
       <ChatMessageBubble
         message={modelMessage}
@@ -103,7 +103,7 @@ describe('ChatMessageBubble', () => {
         onAddToCart={onAddToCart}
       />
     );
-    expect(screen.getByText('Santa AI')).toBeDefined();
+    expect(screen.getByText('Santa')).toBeDefined();
   });
 
   it('renders AI message text content', () => {

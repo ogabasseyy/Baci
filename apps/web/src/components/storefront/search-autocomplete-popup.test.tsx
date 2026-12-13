@@ -46,6 +46,35 @@ function renderPopup(
 }
 
 describe('SearchAutocompletePopup', () => {
+  it('keeps lazy popup styles below utilities and follows merchant colors', () => {
+    const { container } = renderPopup({ highlightedIndex: 0 });
+    const popup = container.querySelector('[data-search-popup]');
+    const css = popup?.querySelector('style')?.textContent;
+    expect(css?.trim()).toMatch(/^@layer components\s*\{/);
+    expect(css).toContain('var(--store-background, Canvas)');
+    expect(css).toContain('var(--store-background-text)');
+    expect(css).toContain('var(--store-primary)');
+    expect(css).not.toMatch(/#[a-f0-9]{3,8}|\bwhite\b(?!-space)/i);
+    expect(popup).toHaveClass(
+      'bg-store-background',
+      'text-store-background-text'
+    );
+    expect(screen.getByRole('option')).toHaveClass('bg-store-primary/10');
+  });
+
+  it('pairs secondary surfaces with the merchant secondary text color', () => {
+    renderPopup({
+      loading: true,
+      suggestions: [{ ...product, category: 'Phones' }],
+    });
+    for (const label of ['Phones', 'Searching…']) {
+      expect(screen.getByText(label)).toHaveClass(
+        'bg-store-secondary',
+        'text-store-secondary-text'
+      );
+    }
+  });
+
   it('renders product options that select and close', () => {
     const { props } = renderPopup();
 
@@ -217,5 +246,28 @@ describe('SearchAutocompletePopup', () => {
     expect(action).toHaveClass('border-store-border');
     expect(action).toHaveClass('bg-store-secondary');
     expect(action.className).not.toContain('gray-');
+  });
+});
+
+it('positions results outside the header and keeps the submit action above async options', () => {
+  const { container } = renderPopup({ canSubmitSearch: true });
+  const button = screen.getByRole('button', { name: /See all results/i });
+  const list = screen.getByRole('listbox');
+  // jsdom does not compute styles inside cascade layers. Apply the same
+  // declarations without the layer wrapper to verify the lazy geometry.
+  const style = container.querySelector('style');
+  if (!style?.textContent) throw new Error('Missing popup stylesheet');
+  style.textContent = style.textContent
+    .trim()
+    .replace(/^@layer components\s*\{([\s\S]*)\}$/, '$1');
+  expect(list.parentElement).toHaveStyle({ position: 'absolute' });
+  expect(
+    button.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  const thumbnail = container.querySelector('img')?.parentElement;
+  expect(thumbnail).toHaveStyle({
+    position: 'relative',
+    width: '40px',
+    height: '40px',
   });
 });

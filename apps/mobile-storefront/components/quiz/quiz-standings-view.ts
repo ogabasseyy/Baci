@@ -6,6 +6,30 @@ import type {
 const PODIUM_SIZE = 3;
 const TOP_ROWS_END_RANK = 5;
 const TOP_TEN_RANK = 10;
+const MAX_VISIBLE_ROWS = 3;
+
+function capStandingsRows(
+  rows: QuizLeaderboardEntry[],
+  currentPlayer: QuizLeaderboardEntry | null,
+  boardFlagsPlayer: boolean
+): QuizLeaderboardEntry[] {
+  if (rows.length <= MAX_VISIBLE_ROWS) return rows;
+  if (currentPlayer) {
+    const selfIndex = rows.findIndex((entry) =>
+      boardFlagsPlayer
+        ? entry.isCurrentCustomer
+        : isSameEntry(entry, currentPlayer)
+    );
+    if (selfIndex >= 0) {
+      const start = Math.max(
+        0,
+        Math.min(selfIndex - 1, rows.length - MAX_VISIBLE_ROWS)
+      );
+      return rows.slice(start, start + MAX_VISIBLE_ROWS);
+    }
+  }
+  return rows.slice(0, MAX_VISIBLE_ROWS);
+}
 
 export interface QuizStandingsView {
   /** Ranks 1 to 3 when the board has all three; otherwise empty. */
@@ -56,7 +80,11 @@ export function buildQuizStandingsView(
         : isSameEntry(entry, currentPlayer)
     );
   if (playerIsShown || !currentPlayer) {
-    return { podium, rows: nextRanks, pointsBehindTopTen: null };
+    return {
+      podium,
+      rows: capStandingsRows(nextRanks, currentPlayer, boardFlagsPlayer),
+      pointsBehindTopTen: null,
+    };
   }
 
   const neighbours = entries.filter(
@@ -68,10 +96,13 @@ export function buildQuizStandingsView(
   // Neighbours sit exactly one rank away, so none can be the player's own
   // row. They are never de-duplicated by name: two different players can
   // share a display name at a tied rank and both must stay visible.
-  const rows = [
-    ...neighbours,
-    { ...currentPlayer, isCurrentCustomer: true },
-  ].sort((a, b) => a.rank - b.rank);
+  const rows = capStandingsRows(
+    [...neighbours, { ...currentPlayer, isCurrentCustomer: true }].sort(
+      (a, b) => a.rank - b.rank
+    ),
+    currentPlayer,
+    true
+  );
   // The lowest-placed player still inside the top ten, not "rank 10": ties
   // can skip that rank (8, 8, 11 or 9, 9, 11) and the gap must still be
   // reported. Only a board that lists past the top ten can tell.

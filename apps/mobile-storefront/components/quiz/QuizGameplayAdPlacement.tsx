@@ -28,6 +28,7 @@ export function QuizGameplayAdPlacement({
   styles,
 }: QuizGameplayAdPlacementProps) {
   const inline = layout === 'inline';
+  const placement = inline ? 'quiz_results_inline' : 'quiz_question_footer';
   const { width: windowWidth } = useWindowDimensions();
   // The finished-screen ad is a fixed-size rectangle. In a window narrower
   // than the ad (split screen) it would clip, so it is left out instead,
@@ -40,6 +41,7 @@ export function QuizGameplayAdPlacement({
   const handlePaid = (event: PaidEvent) => {
     trackQuizAdEvent('quiz_ad_paid', {
       currency: event.currency,
+      placement,
       precision: String(event.precision),
       valueMicros: event.value,
     });
@@ -60,9 +62,12 @@ export function QuizGameplayAdPlacement({
           onAdFailedToLoad={(error) => {
             trackQuizAdEvent('quiz_ad_failed', {
               errorCode: getAdErrorCode(error),
+              placement,
             });
           }}
-          onAdImpression={() => trackQuizAdEvent('quiz_ad_impression')}
+          onAdImpression={() =>
+            trackQuizAdEvent('quiz_ad_impression', { placement })
+          }
           onPaid={handlePaid}
           size={
             inline

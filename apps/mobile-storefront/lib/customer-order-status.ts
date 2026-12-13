@@ -1,164 +1,28 @@
-export type CustomerOrderStatusKey =
-  | 'placed'
-  | 'confirmed'
-  | 'shipped'
-  | 'delivered'
-  | 'cancelled'
-  | 'returned';
+import {
+  type CustomerOrderPaymentContext,
+  getCustomerOrderStatusKey,
+} from '@baci/shared/lib/customer-order-status';
 
-export type CustomerOrderProgressState = 'completed' | 'current' | 'upcoming';
+export { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 
-export type CustomerOrderStatusIconName =
-  | 'receipt-outline'
-  | 'checkmark-circle-outline'
-  | 'car-outline'
-  | 'checkmark-done-outline'
-  | 'close-circle-outline'
-  | 'return-down-back-outline';
+import {
+  CUSTOMER_ORDER_PROGRESS_STEPS,
+  CUSTOMER_ORDER_STATUS_META,
+  CUSTOMER_ORDER_STATUS_PALETTES,
+  type CustomerOrderProgressState,
+  type CustomerOrderStatusMeta,
+  type CustomerOrderStatusPalette,
+} from './customer-order-status-constants';
 
-export interface CustomerOrderStatusMeta {
-  key: CustomerOrderStatusKey;
-  label: string;
-  shortLabel: string;
-  description: string;
-  icon: CustomerOrderStatusIconName;
-}
-
-export interface CustomerOrderStatusPalette {
-  accent: string;
-  surface: string;
-  border: string;
-}
-
-export const CUSTOMER_ORDER_PROGRESS_STEPS = [
-  {
-    key: 'placed',
-    label: 'Placed',
-    icon: 'receipt-outline',
-  },
-  {
-    key: 'confirmed',
-    label: 'Confirmed',
-    icon: 'checkmark-circle-outline',
-  },
-  {
-    key: 'shipped',
-    label: 'Shipped',
-    icon: 'car-outline',
-  },
-  {
-    key: 'delivered',
-    label: 'Delivered',
-    icon: 'checkmark-done-outline',
-  },
-] as const;
-
-const CUSTOMER_ORDER_STATUS_META: Record<
-  CustomerOrderStatusKey,
-  CustomerOrderStatusMeta
-> = {
-  placed: {
-    key: 'placed',
-    label: 'Order placed',
-    shortLabel: 'Placed',
-    description: 'We have received your order.',
-    icon: 'receipt-outline',
-  },
-  confirmed: {
-    key: 'confirmed',
-    label: 'Order confirmed',
-    shortLabel: 'Confirmed',
-    description:
-      'The merchant has confirmed your order and is getting it ready.',
-    icon: 'checkmark-circle-outline',
-  },
-  shipped: {
-    key: 'shipped',
-    label: 'Shipped',
-    shortLabel: 'Shipped',
-    description: 'Your order has left the merchant and is heading to you.',
-    icon: 'car-outline',
-  },
-  delivered: {
-    key: 'delivered',
-    label: 'Delivered',
-    shortLabel: 'Delivered',
-    description: 'Your order has been delivered successfully.',
-    icon: 'checkmark-done-outline',
-  },
-  cancelled: {
-    key: 'cancelled',
-    label: 'Cancelled',
-    shortLabel: 'Cancelled',
-    description: 'This order has been cancelled.',
-    icon: 'close-circle-outline',
-  },
-  returned: {
-    key: 'returned',
-    label: 'Returned',
-    shortLabel: 'Returned',
-    description: 'This order was returned after delivery.',
-    icon: 'return-down-back-outline',
-  },
-};
-
-const CUSTOMER_ORDER_STATUS_PALETTES: Record<
-  CustomerOrderStatusKey,
-  CustomerOrderStatusPalette
-> = {
-  placed: {
-    accent: '#DC2626',
-    surface: 'rgba(220, 38, 38, 0.10)',
-    border: 'rgba(220, 38, 38, 0.18)',
-  },
-  confirmed: {
-    accent: '#2563EB',
-    surface: 'rgba(37, 99, 235, 0.10)',
-    border: 'rgba(37, 99, 235, 0.18)',
-  },
-  shipped: {
-    accent: '#7C3AED',
-    surface: 'rgba(124, 58, 237, 0.10)',
-    border: 'rgba(124, 58, 237, 0.18)',
-  },
-  delivered: {
-    accent: '#059669',
-    surface: 'rgba(5, 150, 105, 0.10)',
-    border: 'rgba(5, 150, 105, 0.18)',
-  },
-  cancelled: {
-    accent: '#DC2626',
-    surface: 'rgba(220, 38, 38, 0.10)',
-    border: 'rgba(220, 38, 38, 0.18)',
-  },
-  returned: {
-    accent: '#6B7280',
-    surface: 'rgba(107, 114, 128, 0.12)',
-    border: 'rgba(107, 114, 128, 0.18)',
-  },
-};
-
-export function getCustomerOrderStatusKey(
-  status: string | null | undefined
-): CustomerOrderStatusKey {
-  switch (status) {
-    case 'shipped':
-    case 'out_for_delivery':
-      return 'shipped';
-    case 'delivered':
-      return 'delivered';
-    case 'cancelled':
-    case 'refunded':
-      return 'cancelled';
-    case 'returned':
-      return 'returned';
-    case 'processing':
-    case 'confirmed':
-      return 'confirmed';
-    default:
-      return 'placed';
-  }
-}
+export {
+  CUSTOMER_ORDER_PROGRESS_STEPS,
+  type CustomerOrderPaymentContext,
+  type CustomerOrderProgressState,
+  type CustomerOrderStatusIconName,
+  type CustomerOrderStatusKey,
+  type CustomerOrderStatusMeta,
+  type CustomerOrderStatusPalette,
+} from './customer-order-status-constants';
 
 // Personalize the merchant-referencing copy with the store's name when known,
 // e.g. "Ogabassey has confirmed your order…" instead of "The merchant has…".
@@ -188,22 +52,30 @@ function withMerchantName(
 
 export function getCustomerOrderStatusMeta(
   status: string | null | undefined,
-  merchantName?: string | null
+  merchantName?: string | null,
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderStatusMeta {
-  const meta = CUSTOMER_ORDER_STATUS_META[getCustomerOrderStatusKey(status)];
+  const meta =
+    CUSTOMER_ORDER_STATUS_META[
+      getCustomerOrderStatusKey(status, paymentContext)
+    ];
   return withMerchantName(meta, merchantName);
 }
 
 export function getCustomerOrderStatusPalette(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderStatusPalette {
-  return CUSTOMER_ORDER_STATUS_PALETTES[getCustomerOrderStatusKey(status)];
+  return CUSTOMER_ORDER_STATUS_PALETTES[
+    getCustomerOrderStatusKey(status, paymentContext)
+  ];
 }
 
 export function getCustomerOrderProgressIndex(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): number {
-  const key = getCustomerOrderStatusKey(status);
+  const key = getCustomerOrderStatusKey(status, paymentContext);
 
   switch (key) {
     case 'placed':
@@ -221,9 +93,10 @@ export function getCustomerOrderProgressIndex(
 
 export function getCustomerOrderProgressState(
   status: string | null | undefined,
-  stepKey: (typeof CUSTOMER_ORDER_PROGRESS_STEPS)[number]['key']
+  stepKey: (typeof CUSTOMER_ORDER_PROGRESS_STEPS)[number]['key'],
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderProgressState {
-  const currentIndex = getCustomerOrderProgressIndex(status);
+  const currentIndex = getCustomerOrderProgressIndex(status, paymentContext);
   const stepIndex = CUSTOMER_ORDER_PROGRESS_STEPS.findIndex(
     (step) => step.key === stepKey
   );

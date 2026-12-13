@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyPdpCriticalCommerce } from './critical-commerce';
 
-vi.mock('./critical-commerce.client', () => ({
+vi.mock('./critical-commerce-entry.client', () => ({
   OgabasseyPdpCriticalCommerceConditionFact: ({
     fallbackCondition,
   }: {

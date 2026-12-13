@@ -67,7 +67,7 @@ export function mapOxygenActionFailureResponse({
   }
 
   if (
-    action === 'validate_customer' &&
+    (action === 'validate_customer' || action === 'approve_booking') &&
     failure instanceof OxygenProviderFailure &&
     failure.outcome === 'rejected' &&
     failure.code === oxygenInvalidOtpCode

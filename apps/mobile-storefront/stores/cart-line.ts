@@ -146,6 +146,9 @@ export function isSameCartLine(
   existingItem: CartItem,
   incomingItem: Omit<CartItem, 'id'>
 ) {
+  if (existingItem.isSantaOffer || incomingItem.isSantaOffer) {
+    return false;
+  }
   const existingHasVoucher = hasVoucherIdentifier(existingItem);
   const incomingHasVoucher = hasVoucherIdentifier(incomingItem);
 

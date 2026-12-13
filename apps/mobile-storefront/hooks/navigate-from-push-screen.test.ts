@@ -47,6 +47,17 @@ describe('navigateFromPushScreen', () => {
     resolveCustomerId.mockResolvedValue('customer-1');
   });
 
+  it('opens the requested quiz and ignores an invalid event id', () => {
+    const eventId = 'b9fd6e7c-6f23-446f-8a96-218bd18ab9ca';
+    navigateFromPushScreen('quiz', { eventId: '/wallet' });
+    expect(push).not.toHaveBeenCalled();
+    navigateFromPushScreen('quiz', { eventId });
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/quiz',
+      params: { eventId },
+    });
+  });
+
   it('routes to a specific order when an id is provided', () => {
     navigateFromPushScreen('order-details', { id: 'order-123' });
 

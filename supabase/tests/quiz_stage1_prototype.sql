@@ -425,11 +425,13 @@ BEGIN
   VALUES (v_q_id, v_attempt_id, '88000000-0000-4000-8000-000000000511', '88000000-0000-4000-8000-000000000611', 1);
 
   INSERT INTO public.quiz_attempt_answers (attempt_question_id, answer_payload, answered_at, answered_in_ms, score_delta)
-  VALUES (v_q_id, '{"v2":true}'::jsonb, pg_catalog.clock_timestamp(), 500, 1);
+  VALUES (v_q_id, pg_catalog.jsonb_build_object(
+    'v2', true, 'selected_answer_hash', pg_catalog.repeat('a', 64)
+  ), pg_catalog.clock_timestamp(), 500, 1);
 
   SELECT score INTO v_score FROM public.quiz_attempts WHERE id = v_attempt_id;
   SELECT score INTO v_standing_score FROM public.quiz_live_standings_v2 WHERE attempt_id = v_attempt_id;
-  IF v_score <> 1 OR v_standing_score <> 1 THEN
+  IF v_score IS DISTINCT FROM 1 OR v_standing_score IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'legacy postgres triggers did not fire (score=%, standing=%)', v_score, v_standing_score;
   END IF;
 
@@ -852,7 +854,7 @@ BEGIN
   -- 1) Alice (311): score 1, elapsed 2000ms, submitted 10:00:12.000Z (attempt ...901)
   -- 2) Bob (313):   score 1, elapsed 2000ms, submitted 10:00:12.000Z (attempt ...900 -> smaller attempt_id wins!)
   -- 3) Carol (314): score 1 (Q1 on-time, Q2 late at exact deadline >= issued_at + 10s -> 0), elapsed 2000ms, submitted 10:00:13.000Z
-  -- 4) Minor (315): 0-answer started attempt -> score 0, submitted_at = persisted_close_at
+  -- 4) Minor (315): 0-answer started attempt -> score 0, retained for audit without a rank
   v_batch := pg_catalog.jsonb_build_array(
     pg_catalog.jsonb_build_object(
       'attempt_id', '88000000-0000-4000-8000-000000000901',
@@ -928,7 +930,7 @@ BEGIN
 
   SELECT score INTO v_carol_score FROM public.quiz_attempts WHERE id = '88000000-0000-4000-8000-000000000902';
   SELECT score INTO v_minor_score FROM public.quiz_attempts WHERE id = '88000000-0000-4000-8000-000000000903';
-  IF v_carol_score <> 1 OR v_minor_score <> 0 THEN
+  IF v_carol_score IS DISTINCT FROM 1 OR v_minor_score IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'unexpected late/0-answer scores: carol=%, minor=%', v_carol_score, v_minor_score;
   END IF;
 
@@ -940,8 +942,7 @@ BEGIN
   IF v_ranks IS DISTINCT FROM ARRAY[
     '88000000-0000-4000-8000-000000000900'::uuid,
     '88000000-0000-4000-8000-000000000901'::uuid,
-    '88000000-0000-4000-8000-000000000902'::uuid,
-    '88000000-0000-4000-8000-000000000903'::uuid
+    '88000000-0000-4000-8000-000000000902'::uuid
   ] THEN
     RAISE EXCEPTION 'tiebreak order mismatch (attempt_id & submitted_at): %', v_ranks;
   END IF;

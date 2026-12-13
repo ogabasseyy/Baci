@@ -8,6 +8,20 @@ function buildSupabase(result: { data: unknown; error: unknown }) {
 }
 
 describe('findJumiaAuthorizationMetadata', () => {
+  it.each(
+    [null, {}, [{ id: 'bad' }]].map((data) => ({ data }))
+  )('cannot use malformed metadata as proof there is no persisted grant', async ({
+    data,
+  }) => {
+    await expect(
+      findJumiaAuthorizationMetadata({
+        supabase: buildSupabase({ data, error: null }),
+        clientKeyHash: 'd'.repeat(64),
+        merchantId: 'tenant',
+        requireValidRows: true,
+      })
+    ).rejects.toThrow('Invalid Jumia authorization metadata');
+  });
   it('returns safe metadata from the scoped RPC', async () => {
     const supabase = buildSupabase({
       data: [

@@ -103,11 +103,10 @@ describe('QuizResultsStandings', () => {
     expect(screen.queryByText('Standings open when the quiz ends.')).toBeNull();
   });
 
-  it('shows optimistic self row and "Loading other player rankings…" instead of "0 participants" right after submit', () => {
+  it('preserves an empty server board while checking for a result', () => {
     render(
       <QuizResultsStandings
         awaitingSelfEntry
-        currentPlayerDisplayName="bassey"
         leaderboard={{
           currentPlayer: null,
           entries: [],
@@ -120,18 +119,16 @@ describe('QuizResultsStandings', () => {
       />
     );
 
-    expect(screen.getByText('bassey  (You)')).toBeTruthy();
-    expect(screen.getByText('Pending')).toBeTruthy();
-    expect(screen.getByText('Loading other player rankings…')).toBeTruthy();
-    expect(screen.getByText('1 participant')).toBeTruthy();
-    expect(screen.queryByText('0 participants')).toBeNull();
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('0 participants')).toBeTruthy();
   });
 
-  it('shows participantCount and existing entries alongside optimistic self row and "Loading other player rankings…" when others are already listed', () => {
+  it('preserves the reported count while other players are listed', () => {
     render(
       <QuizResultsStandings
         awaitingSelfEntry
-        currentPlayerDisplayName="bassey"
         leaderboard={{
           currentPlayer: null,
           entries: [
@@ -154,17 +151,16 @@ describe('QuizResultsStandings', () => {
       />
     );
 
-    expect(screen.getByText('bassey  (You)')).toBeTruthy();
-    expect(screen.getByText('Updating rankings with your score…')).toBeTruthy();
-    expect(screen.getByText('2 participants')).toBeTruthy();
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('1 participant')).toBeTruthy();
     expect(screen.getByText('Ekei')).toBeTruthy();
   });
 
-  it('shows optimistic self row and 4 participants when 3 other players already fill the podium', () => {
+  it('does not add a fourth player to a full podium', () => {
     render(
       <QuizResultsStandings
         awaitingSelfEntry
-        currentPlayerDisplayName="bassey"
         leaderboard={{
           currentPlayer: null,
           entries: [
@@ -205,16 +201,15 @@ describe('QuizResultsStandings', () => {
       />
     );
 
-    expect(screen.getByText('bassey  (You)')).toBeTruthy();
-    expect(screen.getByText('Updating rankings with your score…')).toBeTruthy();
-    expect(screen.getByText('4 participants')).toBeTruthy();
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('3 participants')).toBeTruthy();
   });
 
-  it('does not duplicate the optimistic self row when the current player is already on the podium', () => {
+  it('stops checking when the current player is already on the podium', () => {
     render(
       <QuizResultsStandings
         awaitingSelfEntry
-        currentPlayerDisplayName="bassey"
         leaderboard={{
           currentPlayer: null,
           entries: [
@@ -256,7 +251,7 @@ describe('QuizResultsStandings', () => {
     );
 
     expect(screen.queryByText('Pending')).toBeNull();
-    expect(screen.queryByText('Updating rankings with your score…')).toBeNull();
+    expect(screen.queryByText('Checking standings…')).toBeNull();
     expect(screen.getByText('3 participants')).toBeTruthy();
   });
 });

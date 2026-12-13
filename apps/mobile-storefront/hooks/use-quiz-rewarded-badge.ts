@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { resolveRewardedAdModule } from '@/components/ads/rewarded-ad-module';
 import { getQuizMobileAdsConfig } from '@/config/quiz-mobile-ads';
 import { useQuizMobileAds } from '@/hooks/use-quiz-mobile-ads';
-import { setQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
+import {
+  isQuizInterstitialFlowActive,
+  isQuizRewardedFlowActive,
+  setQuizRewardedFlowActive,
+} from '@/lib/quiz-fullscreen-ownership';
 import { isAdultDateOfBirth } from '@/schemas/date-of-birth';
 import { useAuthStore } from '@/stores/auth-store';
 import { useQuizBadgeStore } from '@/stores/quiz-badge-store';
@@ -60,6 +64,7 @@ export function useQuizRewardedBadge({
   // Background transitions abandon pending loads (see module); the ref
   // lets presentation guards read app state without rerendering.
   const appStateRef = useRewardedAppState(sessionRef, () => {
+    setQuizRewardedFlowActive(false);
     setIsWatching(false);
   });
   const dateOfBirth = useAuthStore((state) => state.customer?.date_of_birth);
@@ -102,12 +107,11 @@ export function useQuizRewardedBadge({
     setIsWatching(false);
     setWatchFailed(false);
     setJustEarned(false);
-    setQuizRewardedFlowActive(false);
     return () => {
       generationRef.current += 1;
-      setQuizRewardedFlowActive(false);
       const session = sessionRef.current;
       if (!session) return;
+      setQuizRewardedFlowActive(false);
       session.settled = true;
       session.cleanups.forEach((unsubscribe) => {
         unsubscribe();
@@ -144,8 +148,8 @@ export function useQuizRewardedBadge({
       });
       session.cleanups = [];
       sessionRef.current = null;
+      setQuizRewardedFlowActive(false);
     }
-    setQuizRewardedFlowActive(false);
     setIsWatching(false);
     setWatchFailed(false);
     setJustEarned(false);
@@ -153,7 +157,16 @@ export function useQuizRewardedBadge({
   };
 
   const watchAd = () => {
-    if (!available || !userId || !adState.rewardedUnitId || isWatching) return;
+    if (
+      !available ||
+      !userId ||
+      !adState.rewardedUnitId ||
+      isWatching ||
+      isQuizRewardedFlowActive() ||
+      isQuizInterstitialFlowActive()
+    ) {
+      return;
+    }
     const mobileAds = resolveRewardedAdModule();
     if (!mobileAds) {
       // Native ads module missing (e.g. Expo Go): say so instead of a dead tap.
@@ -181,8 +194,9 @@ export function useQuizRewardedBadge({
       session.cleanups = [];
     };
     const finish = () => {
+      if (sessionRef.current !== session) return;
       cleanup();
-      if (sessionRef.current === session) sessionRef.current = null;
+      sessionRef.current = null;
       setQuizRewardedFlowActive(false);
       setIsWatching(false);
     };

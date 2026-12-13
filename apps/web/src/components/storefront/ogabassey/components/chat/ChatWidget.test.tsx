@@ -379,34 +379,6 @@ describe('ChatWidget - chat window when open', () => {
     expect(bouncingDots.length).toBeGreaterThan(0);
   });
 
-  it('renders "Santa AI" header in santa theme mode', () => {
-    vi.mocked(useV2Theme).mockReturnValue({
-      theme: 'santa',
-      setTheme: vi.fn(),
-      toggleTheme: vi.fn(),
-    });
-
-    vi.mocked(useOgabasseyChat).mockReturnValue({
-      isOpen: true,
-      setIsOpen: vi.fn(),
-      messages: [],
-      input: '',
-      setInput: vi.fn(),
-      isLoading: false,
-      proactiveMsg: null,
-      setProactiveMsg: vi.fn(),
-      messagesEndRef: { current: null },
-      handleSend: vi.fn(),
-      handleSubmit: vi.fn(),
-      handleAddSantaWishToCart: vi.fn(),
-    });
-
-    render(<ChatWidget />);
-    expect(screen.getByText(/Santa AI/)).toBeDefined();
-    const avatar = screen.getByRole('img', { name: 'Santa' });
-    expect(avatar).toHaveAttribute('width', '36');
-    expect(avatar).toHaveAttribute('height', '36');
-  });
 });
 
 describe('ChatWidget - proactive nudge bubble', () => {

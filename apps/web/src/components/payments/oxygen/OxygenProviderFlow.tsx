@@ -165,6 +165,7 @@ function OxygenProviderSession({
   const {
     activeLoanError,
     phoneError,
+    approvalRejection,
     showErrorBanner,
     inlineErrorHandlesExit,
     unavailableHandlesExit,
@@ -172,6 +173,8 @@ function OxygenProviderSession({
     snapshot,
     error,
     errorAction,
+    providerRejected,
+    acceptedPlanReference,
     needsSignIn,
     existingBvnError,
   });
@@ -271,6 +274,7 @@ function OxygenProviderSession({
             addressWaiting,
             comparingPlans,
             acceptedPlanReference,
+            approvalRejection,
           }}
           actions={{
             submit,

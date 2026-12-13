@@ -22,7 +22,11 @@
     },
     "components/quiz/QuizPrizeCheckoutSimulationScreen.tsx",
     {
-      "path": "components/checkout/CheckoutScreenView.styles.ts",
+      "path": "components/quiz/use-quiz-music-interruption-recovery.ts",
+      "justification": "Reviewed iOS-only playlist recovery for native audio-session interruptions caused by video ads."
+    },
+    {
+      "path": "components/checkout/CheckoutScreenView.crypto.styles.ts",
       "justification": "Reviewed platform-specific monospace font selection for the crypto payment address."
     },
     {

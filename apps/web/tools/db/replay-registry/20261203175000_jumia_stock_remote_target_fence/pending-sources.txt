@@ -1,0 +1,1 @@
+cb1ce421f8326f683223f9a20e9a7e8bb06cd1657deeb2b6c786005880fba04a 20261203175000_jumia_stock_remote_target_fence.sql

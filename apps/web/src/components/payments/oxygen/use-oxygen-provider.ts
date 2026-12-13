@@ -14,6 +14,7 @@ import { mayRetryFailedSelfie } from './oxygen-failed-selfie-retry';
 import { oxygenPendingActionBlocked } from './oxygen-pending-action-blocked';
 import {
   decodeOxygenResponse as decode,
+  OxygenInvalidOtpError,
   OxygenProviderRejectionError,
   SignInRequired,
 } from './oxygen-provider-response';
@@ -180,7 +181,11 @@ export function useOxygenProvider(orderId: string) {
             mayRetryFailedSelfie(snapshot, recovered, failure)
         );
         setErrorAction(command.action);
-        setProviderRejected(failure instanceof OxygenProviderRejectionError);
+        setProviderRejected(
+          failure instanceof OxygenProviderRejectionError ||
+            (command.action === 'approve_booking' &&
+              failure instanceof OxygenInvalidOtpError)
+        );
         setError(oxygenSubmitErrorMessage(failure, command.action, recovered));
       }
       return false;

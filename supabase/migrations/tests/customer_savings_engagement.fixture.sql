@@ -11,7 +11,7 @@ CREATE TABLE public.products(
 );
 CREATE TABLE public.customer_savings_goals(
   id uuid PRIMARY KEY, merchant_id uuid NOT NULL REFERENCES public.merchants(id), customer_id uuid NOT NULL REFERENCES public.customers(id),
-  product_id uuid REFERENCES public.products(id), source_mode text,
+  product_id uuid REFERENCES public.products(id), source_mode text, metadata jsonb DEFAULT '{}',
   title text NOT NULL DEFAULT 'Test phone', target_amount numeric NOT NULL DEFAULT 1000, current_amount numeric NOT NULL DEFAULT 0,
   contribution_amount numeric NOT NULL DEFAULT 100, contribution_frequency text NOT NULL DEFAULT 'daily',
   preferred_debit_time time DEFAULT '09:00', start_date date NOT NULL DEFAULT current_date,

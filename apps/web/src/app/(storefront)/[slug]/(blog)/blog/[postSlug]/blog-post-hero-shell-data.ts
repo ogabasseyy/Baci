@@ -108,6 +108,10 @@ export async function resolveBlogPostHeroShell(
       category: post.category,
       published_at: post.published_at,
       reading_time_minutes: resolveBlogReadingTimeMinutes(post),
+      summary:
+        merchant.slug === 'ogabassey' && post.category === 'Smartphones'
+          ? post.excerpt
+          : undefined,
       title: post.title,
     },
   };

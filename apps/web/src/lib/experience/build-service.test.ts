@@ -32,3 +32,43 @@ it('accepts the pinned workspace package graph without treating package metadata
     })
   ).toMatchObject({ digest });
 });
+
+it('returns only the exact merchant and job build identifiers after finalization', async () => {
+  const { readExperienceOperation } = await import('./build-service');
+  const filters: string[][] = [];
+  const ctx = {
+    merchantId: 'store',
+    supabase: {
+      auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) },
+      rpc: async () => ({ data: true }),
+      from: (table: string) => ({
+        select() {
+          return this;
+        },
+        eq(field: string, value: string) {
+          filters.push([table, field, value]);
+          return this;
+        },
+        maybeSingle: async () => ({
+          data:
+            table === 'experience_jobs'
+              ? { id: 'job', status: 'finalized', expires_at: 'later' }
+              : {
+                  id: 'build',
+                  build_digest: 'a'.repeat(64),
+                  host_origin: 'https://example.test',
+                },
+        }),
+      }),
+    },
+  };
+  await expect(readExperienceOperation(ctx as never, 'job')).resolves.toEqual({
+    id: 'job',
+    status: 'finalized',
+    expires_at: 'later',
+    buildId: 'build',
+    buildDigest: 'a'.repeat(64),
+  });
+  expect(filters).toContainEqual(['experience_builds', 'merchant_id', 'store']);
+  expect(filters).toContainEqual(['experience_builds', 'job_id', 'job']);
+});

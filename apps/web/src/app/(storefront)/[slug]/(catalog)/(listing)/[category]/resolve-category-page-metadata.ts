@@ -47,7 +47,10 @@ export interface CategoryPageMetadataProps {
 export async function resolveCategoryPageMetadata({
   params,
   searchParams,
-}: CategoryPageMetadataProps): Promise<Metadata> {
+  paginatedRoute = false,
+}: CategoryPageMetadataProps & {
+  paginatedRoute?: boolean;
+}): Promise<Metadata> {
   const { slug, category } = await params;
   // Over-long / repeatedly-encoded bot segments can never match; bail before
   // getCachedMerchant (keys on slug) or getCachedCategoryPageData ->
@@ -60,24 +63,17 @@ export async function resolveCategoryPageMetadata({
     notFound();
   }
 
-  // Cache Components invariant: keep generateMetadata request-searchParams-free
-  // for static OgaBassey tenants so Next.js prerenders <title>, <meta
-  // name="description">, and canonical into <head> of the static PPR shell
-  // instead of streaming metadata into <body>. Non-static tenants render
-  // dynamically and keep query-specific pagination/filter/noindex metadata.
-  // Filtered or invalid-page query URLs on static OgaBassey tenants emit a
-  // hoisted <meta name="robots" content="noindex, follow" /> inside Suspense in
-  // CategoryPageContent.
-  const resolvedSearchParams = usesSearchParamsFreeCategoryMetadata(slug)
-    ? {}
-    : await searchParams;
+  // Page one keeps the static PPR head. Later pages have a dedicated
+  // route so their sole canonical, title and robots use the actual query.
+  const resolvedSearchParams =
+    !paginatedRoute && usesSearchParamsFreeCategoryMetadata(slug)
+      ? {}
+      : await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
-
-  // Only reachable for dynamic (non-static-OgaBassey) tenants because static
-  // OgaBassey skips `searchParams` above so `currentPage` is always 1 here;
-  // invalid `?page=` on static OgaBassey PPR routes is handled inside Suspense
-  // in `CategoryPageContent` with a hoisted `noindex, follow` meta tag.
-  if (!currentPage) {
+  if (
+    !currentPage ||
+    (paginatedRoute && (currentPage < 2 || !Number.isSafeInteger(currentPage)))
+  ) {
     notFound();
   }
 

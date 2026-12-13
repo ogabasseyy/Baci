@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { JumiaApiError } from '@/lib/jumia/helpers';
 import type { PendingFeedMapping } from '@/lib/jumia/jumia-feed-reconciliation-batch';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { logger } from '@/lib/logger';
 import { AMBIGUOUS_JUMIA_EXPORT_ERROR } from '../export/mark-ambiguous-jumia-export';
 import {
@@ -19,6 +20,13 @@ type FeedLookupFailureResult =
   | { kind: 'response'; response: Response };
 
 function hasStatus(error: unknown, status: number): boolean {
+  if (error instanceof JumiaRetainedTransportError) {
+    return (
+      error.phase === 'attempted' &&
+      error.reason === 'upstream' &&
+      error.upstreamStatus === status
+    );
+  }
   if (error instanceof JumiaApiError) return error.status === status;
   return (
     typeof error === 'object' &&
@@ -36,6 +44,18 @@ export async function handleJumiaFeedLookupFailure(args: {
   merchantId: string;
   supabase: SupabaseClient;
 }): Promise<FeedLookupFailureResult> {
+  if (
+    args.error instanceof JumiaRetainedTransportError &&
+    args.error.phase === 'not-sent'
+  ) {
+    return {
+      kind: 'response',
+      response: Response.json(
+        { error: 'Jumia feed status is unavailable. Try again later.' },
+        { status: args.error.status }
+      ),
+    };
+  }
   const isMissingFeedLookup = hasStatus(args.error, 404);
   if (isMissingFeedLookup && args.mappingsForFeed.length > 0) {
     try {

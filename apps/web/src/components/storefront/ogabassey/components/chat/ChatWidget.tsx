@@ -114,7 +114,6 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   const buttonClasses = [
     'ogabassey-chat-button',
     isOpen && 'ogabassey-chat-button--open',
-    showSantaLauncher && 'ogabassey-chat-button--santa',
   ]
     .filter(Boolean)
     .join(' ');
@@ -146,7 +145,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
           <ChatPanelHeader
             assistantName={chatBrand.assistantName}
             closeButtonRef={closeButtonRef}
-            isSanta={isSanta}
+            isSanta={showSantaLauncher}
             merchantName={chatBrand.merchantName}
             onClose={closeChat}
             panelId={panelId}
@@ -173,6 +172,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
                     key={idx}
                     message={msg}
                     index={idx}
+                    festive={showSantaLauncher}
                     isSanta={isSanta}
                     onAddToCart={handleAddSantaWishToCart}
                   />

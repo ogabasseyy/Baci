@@ -1,0 +1,1 @@
+export const PRODUCT_CARD_READ_BUDGET_MS = 3_000;

@@ -8,6 +8,14 @@ INSERT INTO public.customer_savings_goals(id,merchant_id,customer_id,contributio
  ('44000000-0000-4000-8000-000000000001','11000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','daily','2026-09-01','2026-12-01'),
  ('44000000-0000-4000-8000-000000000002','11000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','monthly','2026-01-31','2026-12-01'),
  ('44000000-0000-4000-8000-000000000003','11000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','weekly','2026-09-07','2026-12-01');
+INSERT INTO public.customer_savings_goals(id,merchant_id,customer_id,source_mode,metadata,start_date,maturity_date)
+VALUES ('44000000-0000-4000-8000-000000000004','11000000-0000-4000-8000-000000000001','22000000-0000-4000-8000-000000000001','manual','{"oneTimeDeposit":true}','2026-09-01','2026-12-01');
+SELECT savings_notifications.generate_due('2026-09-28T10:00:00Z');
+SELECT pg_temp.assert_true(NOT EXISTS (
+  SELECT FROM savings_notifications.events WHERE goal_id='44000000-0000-4000-8000-000000000004'
+    AND type='missed_contribution'
+), 'A partial one-time deposit does not create a recurring missed-contribution reminder');
+DELETE FROM public.customer_savings_goals WHERE id='44000000-0000-4000-8000-000000000004';
 SELECT set_config('request.jwt.claim.sub','33000000-0000-4000-8000-000000000001',true);
 SELECT savings_notifications.generate_due('2026-09-28T10:00:00Z');
 SELECT pg_temp.assert_true((SELECT count(*)=0 FROM savings_notifications.events WHERE type='weekly_summary'), 'Digest off by default');

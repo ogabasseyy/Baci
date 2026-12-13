@@ -34,7 +34,11 @@ jest.mock('@/stores/quiz-badge-store', () => ({
   useQuizBadgeStore: (selector: (state: unknown) => unknown) =>
     selector({ getBadge: () => null, unlockBadge: mockUnlockBadge }),
 }));
+const mockHasRewardedOwner = jest.fn(() => false);
+
 jest.mock('@/lib/quiz-fullscreen-ownership', () => ({
+  isQuizInterstitialFlowActive: () => false,
+  isQuizRewardedFlowActive: () => mockHasRewardedOwner(),
   setQuizRewardedFlowActive: (active: boolean) =>
     mockSetQuizRewardedFlowActive(active),
 }));
@@ -67,6 +71,7 @@ describe('useQuizRewardedBadge fullscreen ownership', () => {
     mockAuthCustomer.date_of_birth = null;
     mockUnlockBadge.mockClear();
     mockSetQuizRewardedFlowActive.mockClear();
+    mockHasRewardedOwner.mockReturnValue(false);
     mockAd.show.mockClear();
     mockUseQuizMobileAds.mockReturnValue({
       canRequestAds: true,
@@ -74,6 +79,24 @@ describe('useQuizRewardedBadge fullscreen ownership', () => {
       initialized: true,
       rewardedUnitId: 'rewarded-unit',
     });
+  });
+
+  it('does not start or clear an ad owned by a different rewarded placement', () => {
+    mockHasRewardedOwner.mockReturnValue(true);
+    const { result, unmount } = renderHook(() =>
+      useQuizRewardedBadge({
+        eventId: 'event-1',
+        eventTitle: 'Today Quiz',
+        remainingSeconds: 120,
+        status: 'scheduled',
+        userId: 'user-1',
+      })
+    );
+
+    act(result.current.watchAd);
+    expect(result.current.isWatching).toBe(false);
+    unmount();
+    expect(mockSetQuizRewardedFlowActive).not.toHaveBeenCalled();
   });
 
   it('flags a retryable failure when the ad errors', () => {
@@ -112,6 +135,7 @@ describe('useQuizRewardedBadge fullscreen ownership', () => {
     );
 
     mockSetQuizRewardedFlowActive.mockClear();
+    mockHasRewardedOwner.mockReturnValue(false);
     act(() => result.current.watchAd());
     expect(mockSetQuizRewardedFlowActive).toHaveBeenCalledWith(true);
     act(() => listeners.get('closed')?.());
@@ -133,6 +157,7 @@ describe('useQuizRewardedBadge fullscreen ownership', () => {
     );
 
     mockSetQuizRewardedFlowActive.mockClear();
+    mockHasRewardedOwner.mockReturnValue(false);
     act(() => result.current.watchAd());
     act(() =>
       listeners.get(RewardedAdEventType.EARNED_REWARD)?.({ amount: 1 })

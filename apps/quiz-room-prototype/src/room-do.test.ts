@@ -60,14 +60,27 @@ it('archives the v2 answer transcript while skipping the legacy queue', async ()
     answer: 'opt-a',
     receivedAtMs: endsAtMs - 9000,
   });
-  const seal = await room.seal(endsAtMs);
-  expect(seal.batchCount).toBe(0);
   const reader = {
     eventId: config.eventId,
     customerId: ticket.customerId,
     userId: ticket.userId,
     attemptId: attempt.attemptId,
   };
+  expect(room.getManifestAnswerBreakdown(reader)).toBeNull();
+  const seal = await room.seal(endsAtMs);
+  expect(seal.batchCount).toBe(0);
+  await expect(room.getManifestAnswerBreakdown(reader)).resolves.toMatchObject({
+    breakdown: [
+      { isCorrect: true },
+      { isCorrect: false, selectedOptionLabel: null },
+    ],
+  });
+  expect(
+    room.getManifestAnswerBreakdown({ ...reader, userId: 'other' })
+  ).toBeNull();
+  expect(
+    room.getManifestAnswerBreakdown({ ...reader, customerId: 'other' })
+  ).toBeNull();
   expect(room.getManifestAttemptPendingAt(reader)).toBe(endsAtMs);
   expect(
     room.getManifestAttemptPendingAt({ ...reader, attemptId: 'absent' })

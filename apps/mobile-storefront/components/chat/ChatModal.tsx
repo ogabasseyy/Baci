@@ -30,6 +30,7 @@ import type { ChatMessage } from './types';
 interface ChatModalProps {
   visible: boolean;
   santaMode: boolean;
+  festive?: boolean;
   poweredByLabel?: string;
   letterMode?: boolean;
   composerDisabled?: boolean;
@@ -72,6 +73,7 @@ export function ChatModal({
 
 function ChatModalContent({
   santaMode,
+  festive = false,
   poweredByLabel = CHAT_POWERED_BY_LABEL,
   letterMode = false,
   composerDisabled = false,
@@ -90,6 +92,8 @@ function ChatModalContent({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const insets = useSafeAreaInsets();
+  const showSanta = festive || santaMode || letterMode;
+  const closeBackground = santaMode ? 'rgba(255,255,255,0.2)' : colors.muted;
   const santaBackground = letterMode
     ? SANTA_SAVINGS_PALETTE.surface
     : '#FFF5F5';
@@ -97,9 +101,14 @@ function ChatModalContent({
     ? SANTA_SAVINGS_PALETTE.background
     : BRAND.primary;
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => {
-    return <ChatMessageRow item={item} santaMode={santaMode} colors={colors} />;
-  };
+  const renderMessage = ({ item }: { item: ChatMessage }) => (
+    <ChatMessageRow
+      item={item}
+      festive={showSanta}
+      santaMode={santaMode}
+      colors={colors}
+    />
+  );
 
   return (
     <View
@@ -123,22 +132,18 @@ function ChatModalContent({
         ]}
       >
         <View style={styles.headerLeft}>
-          <View
-            style={[
-              styles.headerAvatar,
-              {
-                backgroundColor: santaMode
-                  ? 'rgba(255,255,255,0.2)'
-                  : colors.muted,
-              },
-            ]}
-          >
-            {santaMode ? (
-              <SantaAvatar size={28} testID="santa-head-header" />
-            ) : (
+          {showSanta ? (
+            <SantaAvatar
+              size={styles.headerAvatar.width}
+              testID="santa-head-header"
+            />
+          ) : (
+            <View
+              style={[styles.headerAvatar, { backgroundColor: colors.muted }]}
+            >
               <Text style={styles.headerAvatarEmoji}>✨</Text>
-            )}
-          </View>
+            </View>
+          )}
           <View>
             <Text
               style={[
@@ -146,7 +151,7 @@ function ChatModalContent({
                 { color: santaMode ? '#FFFFFF' : colors.text },
               ]}
             >
-              {letterMode ? 'Santa' : santaMode ? 'Santa AI' : 'Ogabassey AI'}
+              {showSanta ? 'Santa' : 'Ogabassey AI'}
             </Text>
             <Text
               style={[
@@ -158,19 +163,12 @@ function ChatModalContent({
                 },
               ]}
             >
-              {letterMode ? poweredByLabel : 'Online'}
+              {showSanta ? 'Powered by Ekaette' : 'Online'}
             </Text>
           </View>
         </View>
         <Pressable
-          style={[
-            styles.closeButton,
-            {
-              backgroundColor: santaMode
-                ? 'rgba(255,255,255,0.2)'
-                : colors.muted,
-            },
-          ]}
+          style={[styles.closeButton, { backgroundColor: closeBackground }]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel="Close chat"
@@ -213,7 +211,7 @@ function ChatModalContent({
                       },
                     ]}
                   >
-                    <TypingIndicator />
+                    <TypingIndicator festive={showSanta} />
                   </View>
                 </View>
               ) : null
@@ -287,7 +285,7 @@ function ChatModalContent({
               </Pressable>
             </View>
           ) : null}
-          {!letterMode ? (
+          {!showSanta ? (
             <Text style={[styles.poweredBy, { color: colors.textSecondary }]}>
               {poweredByLabel}
             </Text>

@@ -212,6 +212,7 @@ async function runCustomDomainRoutingInternal(
     hostname,
     userAgent,
     merchantIdentifier: domainMerchantSlug ?? domain,
+    pendingCanonical: context.pendingCanonical,
     onPdpConfirmedLive: () => {
       pdpConfirmedLive = true;
     },

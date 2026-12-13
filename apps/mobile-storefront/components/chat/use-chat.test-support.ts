@@ -115,6 +115,7 @@ import { useChat } from './use-chat';
 export const chatHookFixture = {
   state: mockChatState,
   makeMockResponse,
+  mockFulfilSantaCartActions,
   mockRouterPush,
   useChat,
 };

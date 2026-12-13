@@ -68,8 +68,13 @@ function priceLine(raw: RawCartLine): {
 
   const line: CartLine = {
     assuranceRate: raw.assuranceRate ?? undefined,
+    catalogUnitPriceMinor: raw.unitPriceMinor,
     hasAssurance: raw.hasAssurance || undefined,
     id: raw.id,
+    ...(raw.isSantaOffer ? { isSantaOffer: true } : {}),
+    ...(raw.isSantaOffer && raw.santaOperationId
+      ? { santaOperationId: raw.santaOperationId }
+      : {}),
     item: {
       condition:
         raw.condition === 'new' ||

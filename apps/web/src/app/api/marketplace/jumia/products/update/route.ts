@@ -3,9 +3,11 @@ import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { flattenError } from 'zod';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { JumiaApiError } from '@/lib/jumia/helpers';
 import { loadJumiaMarketplaceCurrency } from '@/lib/jumia/jumia-marketplace-currency';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { loadIntegrationScopedMappings } from '@/lib/jumia/product-mapping-scope';
 import { logger } from '@/lib/logger';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
@@ -18,8 +20,12 @@ import {
   pushPriceUpdates,
   pushStatusUpdates,
 } from './jumia-product-update-feeds';
+import { persistJumiaLocalProductUpdate } from './persist-jumia-local-product-update';
 import { persistSubmittedJumiaPriceUpdate } from './persist-submitted-jumia-price-update';
-import { verifyJumiaUpdateOAuthScope } from './verify-jumia-update-oauth-scope';
+import {
+  createRetainedJumiaUpdateOAuthScope,
+  verifyJumiaUpdateOAuthScope,
+} from './verify-jumia-update-oauth-scope';
 
 export async function POST(request: NextRequest) {
   try {
@@ -109,14 +115,15 @@ export async function POST(request: NextRequest) {
       throw err;
     }
 
+    const mappingScope = {
+      supabase,
+      merchantId,
+      productId,
+      shopId: client.shopId,
+      marketplaceKey: client.marketplaceKey,
+    };
     const { mappings, error: mappingError } =
-      await loadIntegrationScopedMappings({
-        supabase,
-        merchantId,
-        productId,
-        shopId: client.shopId,
-        marketplaceKey: client.marketplaceKey,
-      });
+      await loadIntegrationScopedMappings(mappingScope);
     if (mappingError) {
       logger.error({
         message: 'Failed to load Jumia mappings',
@@ -136,10 +143,11 @@ export async function POST(request: NextRequest) {
     const readyMappings = mappings.filter(
       (mapping) => mapping.jumia_product_id
     );
+    const needsStatusUpdate = Object.hasOwn(overrides, 'is_active');
     const needsPriceUpdate = hasJumiaPriceOverrides(overrides);
     const readiness = getJumiaProductUpdateReadiness(
       mappings,
-      Object.hasOwn(overrides, 'is_active'),
+      needsStatusUpdate,
       needsPriceUpdate
     );
     if (readiness) {
@@ -170,14 +178,12 @@ export async function POST(request: NextRequest) {
       }
       marketplaceCurrency = currencyResult.currency;
     }
-    // The push helpers refuse unscoped OAuth feeds, so verify scope before
-    // mutating local mappings; otherwise the response reports failure while
-    // local prices/statuses reflect changes Jumia never accepted.
-    if (
-      Object.hasOwn(overrides, 'is_active') ||
-      (needsPriceUpdate && marketplaceCurrency)
-    ) {
-      const updateScope = await verifyJumiaUpdateOAuthScope(client);
+    const { signal } = request;
+    const proof = bindRetainedJumiaWebClient(client, 'product-update', signal)
+      ? createRetainedJumiaUpdateOAuthScope(client, signal)
+      : undefined;
+    if (needsStatusUpdate || (needsPriceUpdate && marketplaceCurrency)) {
+      const updateScope = await verifyJumiaUpdateOAuthScope(client, proof);
       if (!updateScope.ok) {
         return NextResponse.json(
           {
@@ -194,77 +200,59 @@ export async function POST(request: NextRequest) {
       }
     }
     const updatedAt = new Date().toISOString();
-    // Collision-free optimistic-lock token: timestamps only have
-    // millisecond precision, so same-tick saves would share a stamp and
-    // both pass the post-feed guard.
-    const updateToken = randomUUID();
-    // Status pushes target every ready variant, so the local status write
-    // keeps the pre-push blanket scope. Price/sale fields are persisted after
-    // the feed instead, scoped to submitted SKUs: a jumia_prices subset must
-    // not stamp sale metadata on variants Jumia never received.
-    const mappingUpdate: Record<string, unknown> = {
-      updated_at: updatedAt,
-    };
-    if (Object.hasOwn(overrides, 'is_active')) {
-      mappingUpdate.is_active = overrides.is_active;
-    }
-    const mappingIds = readyMappings.map((mapping) => mapping.id);
-    const { error: updateError } = await supabase
-      .from('jumia_product_mappings')
-      .update(mappingUpdate)
-      .in('id', mappingIds)
-      .eq('merchant_id', merchantId);
-
-    if (updateError) {
-      logger.error({
-        message: 'Local mapping update failed',
-        error: updateError,
+    const writeLocalMapping = (acceptedStatusFeedId?: string) =>
+      persistJumiaLocalProductUpdate({
+        ...mappingScope,
+        mappings: readyMappings,
+        updatedAt,
+        isActive: overrides.is_active,
+        acceptedStatusFeedId,
       });
-      return NextResponse.json(
-        { error: 'Failed to update local mapping' },
-        { status: 500 }
-      );
-    }
+    let local = proof ? null : await writeLocalMapping();
+    if (local && !local.ok) return local.response;
 
     const feedIds: string[] = [];
     const feedErrors: string[] = [];
 
-    if (Object.hasOwn(overrides, 'is_active')) {
+    if (needsStatusUpdate) {
       await pushStatusUpdates(
         client,
         mappings,
         overrides.is_active ?? true,
         feedIds,
-        feedErrors
+        feedErrors,
+        proof
       );
+      if (proof && feedIds[0]) {
+        local = await writeLocalMapping(feedIds[0]);
+        if (!local.ok) return local.response;
+      }
     }
 
-    let submittedPriceSkus: string[] = [];
+    let submittedSkus: string[] = [];
     if (needsPriceUpdate && marketplaceCurrency) {
-      const pricePush = await pushPriceUpdates(
+      ({ submittedSkus } = await pushPriceUpdates(
         client,
         mappings,
         overrides,
         marketplaceCurrency,
         feedIds,
-        feedErrors
-      );
-      submittedPriceSkus = pricePush.submittedSkus;
+        feedErrors,
+        proof
+      ));
     }
 
-    // Persist only what Jumia accepted: committing beforehand would leave
-    // local prices ahead of the provider when submission fails, while a
-    // partial feed must still persist its submitted subset. A post-push
-    // persistence failure keeps the accepted feed ids so the caller can
-    // reconcile instead of blindly resubmitting.
+    const statusToken = local?.statusToken;
     const persistResult = await persistSubmittedJumiaPriceUpdate({
       supabase,
       merchantId,
-      mappings: readyMappings,
+      mappings: statusToken
+        ? readyMappings.map((m) => ({ ...m, update_token: statusToken }))
+        : readyMappings,
       overrides,
-      submittedSkus: submittedPriceSkus,
+      submittedSkus,
       updatedAt,
-      updateToken,
+      updateToken: randomUUID(),
     });
     if (!persistResult.ok) {
       return NextResponse.json(
@@ -283,6 +271,15 @@ export async function POST(request: NextRequest) {
       ...(feedErrors.length > 0 && { errors: feedErrors }),
     });
   } catch (error) {
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'not-sent'
+    ) {
+      return NextResponse.json(
+        { error: 'Jumia product updates are unavailable. Try again later.' },
+        { status: error.status }
+      );
+    }
     logger.error({ message: 'Update Jumia Product Error', error });
     return NextResponse.json(
       {

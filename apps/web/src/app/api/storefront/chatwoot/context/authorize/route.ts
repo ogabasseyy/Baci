@@ -79,7 +79,8 @@ export async function POST(request: NextRequest) {
     if (includeCartSnapshot) {
       const projectedCartSnapshot = projectChatwootCartReview(
         cartContext.cart,
-        cartContext.productNames
+        cartContext.productNames,
+        cartContext.lineLabels
       );
       const parsedCartSnapshot = chatwootCartReviewSnapshotSchema.safeParse(
         projectedCartSnapshot

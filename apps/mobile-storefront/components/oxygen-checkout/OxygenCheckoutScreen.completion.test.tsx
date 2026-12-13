@@ -88,6 +88,7 @@ describe('saved native Oxygen checkout completion', () => {
         orderId: 'order',
         orderNumber: 'ORD-STAGING-1',
         paymentMethod: 'oxygen',
+        paymentConfirmed: 'true',
       },
     });
     result.rerender(<OxygenCheckoutScreen orderId="order" />);
@@ -98,7 +99,7 @@ describe('saved native Oxygen checkout completion', () => {
     jest
       .mocked(readOwnedOxygenOrder)
       .mockRejectedValueOnce(
-        new ZeroBalanceOxygenOrderError('order', 'ORD-ZERO-1')
+        new ZeroBalanceOxygenOrderError('order', 'ORD-ZERO-1', 'track-zero')
       );
     render(<OxygenCheckoutScreen orderId="order" />);
 
@@ -117,6 +118,7 @@ describe('saved native Oxygen checkout completion', () => {
         orderId: 'order',
         orderNumber: 'ORD-ZERO-1',
         paymentMethod: 'oxygen',
+        trackingToken: 'track-zero',
       },
     });
   });

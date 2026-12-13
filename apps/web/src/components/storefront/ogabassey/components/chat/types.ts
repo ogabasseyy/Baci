@@ -93,7 +93,7 @@ export const DEFAULT_OGABASSEY_CHAT_GREETING =
 export const DEFAULT_OGABASSEY_CHAT_ERROR_FALLBACK =
   'Looks like we hit a quick network hiccup. Please try sending that again, or reach our team on WhatsApp if you need urgent help.';
 export const DEFAULT_SANTA_CHAT_GREETING =
-  'Ho ho ho! How can Santa AI help you today?';
+  'Ho ho ho! How can Santa help you today?';
 export const DEFAULT_SANTA_CHAT_ERROR_FALLBACK =
   "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!";
 

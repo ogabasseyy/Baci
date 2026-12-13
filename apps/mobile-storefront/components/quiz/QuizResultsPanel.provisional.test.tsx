@@ -3,14 +3,15 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { QuizResultsPanel } from './QuizResultsPanel';
+import { QuizRewardedBreakdown } from './QuizRewardedBreakdown';
 import { createQuizStyles } from './QuizScreen.styles';
 import { useQuizResultsLeaderboard } from './use-quiz-results-leaderboard';
 
 jest.mock('./use-quiz-results-leaderboard', () => ({
   useQuizResultsLeaderboard: jest.fn(),
 }));
-jest.mock('@/stores/auth-store', () => ({
-  useAuthStore: { getState: () => ({ user: { id: 'user-1' } }) },
+jest.mock('./QuizRewardedBreakdown', () => ({
+  QuizRewardedBreakdown: jest.fn(() => null),
 }));
 jest.mock('./QuizPrizeClaimPanel', () => ({ QuizPrizeClaimPanel: () => null }));
 jest.mock('expo-router', () => ({
@@ -57,6 +58,7 @@ const props = {
 
 describe('provisional quiz score', () => {
   beforeEach(() => {
+    jest.mocked(QuizRewardedBreakdown).mockClear();
     jest.mocked(useQuizResultsLeaderboard).mockReturnValue({
       leaderboard: {
         currentPlayer,
@@ -70,10 +72,10 @@ describe('provisional quiz score', () => {
       isSelfSyncing: false,
     });
   });
-  it('shows only the authenticated personal provisional best score', () => {
+  it('omits duplicate provisional best score text above live standings', () => {
     render(<QuizResultsPanel {...props} />);
-    expect(screen.getByText('Provisional best score')).toBeTruthy();
-    expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.queryByText('Provisional best score')).toBeNull();
+    expect(QuizRewardedBreakdown).not.toHaveBeenCalled();
     expect(screen.queryByText('Other')).toBeNull();
     expect(screen.queryByText('#2')).toBeNull();
     expect(
@@ -136,6 +138,7 @@ describe('provisional quiz score', () => {
       />
     );
     expect(screen.getByText('You placed #3')).toBeTruthy();
+    expect(QuizRewardedBreakdown).toHaveBeenCalled();
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 
@@ -233,7 +236,7 @@ describe('provisional quiz score', () => {
     expect(screen.getByText('Live standings')).toBeTruthy();
   });
 
-  it('bugfix: shows optimistic self row and enables fast self-sync even when submittedAt is null on buzzer finish', () => {
+  it('syncs buzzer finishes without adding an unconfirmed player to the board', () => {
     jest.mocked(useQuizResultsLeaderboard).mockReturnValue({
       leaderboard: {
         currentPlayer: null,
@@ -256,20 +259,14 @@ describe('provisional quiz score', () => {
       participantCount: 1,
       isSelfSyncing: true,
     });
-    render(
-      <QuizResultsPanel
-        {...props}
-        currentPlayerDisplayName="bassey"
-        submittedAt={null}
-      />
-    );
+    render(<QuizResultsPanel {...props} submittedAt={null} />);
 
     expect(
       jest.mocked(useQuizResultsLeaderboard).mock.lastCall?.[0]
         .awaitingSelfEntry
     ).toBe(true);
-    expect(screen.getByText('bassey  (You)')).toBeTruthy();
-    expect(screen.getByText('Updating rankings with your score…')).toBeTruthy();
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('1 participant')).toBeTruthy();
   });
 
   it('shows an in-app shop CTA for finalized non-winners when sponsorProductSlug is set', () => {

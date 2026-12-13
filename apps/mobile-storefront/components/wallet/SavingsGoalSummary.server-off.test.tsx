@@ -109,6 +109,22 @@ describe('SavingsGoalSummary', () => {
     expect(screen.queryByText(/\/week|due by/)).toBeNull();
   });
 
+  it('keeps progress visible for a partial one-time deposit without a recurring pace', () => {
+    render(
+      <SavingsGoalSummary
+        colors={Colors.light}
+        goal={{
+          ...goal,
+          contribution_amount: 200000,
+          current_amount: 200000,
+          one_time_deposit: true,
+        }}
+      />
+    );
+    expect(screen.getByText('₦200,000 of ₦250,000')).toBeOnTheScreen();
+    expect(screen.queryByText(/Your plan:/)).toBeNull();
+  });
+
   it('skips the pace line when there is no plan pace and no usable date', () => {
     render(
       <SavingsGoalSummary

@@ -8,11 +8,11 @@ import {
   authenticateApiRequest,
   getMerchantIdForApiUser,
 } from '@/lib/api-auth';
+import { exchangeJumiaCode, getJumiaRedirectUri } from '@/lib/jumia/helpers';
 import {
-  exchangeJumiaCode,
-  getJumiaRedirectUri,
-  JumiaApiError,
-} from '@/lib/jumia/helpers';
+  discoverFreshJumiaOAuthShops,
+  isJumiaFreshOAuthShopQuotaSelected,
+} from '@/lib/jumia/jumia-fresh-oauth-shops';
 import {
   getActiveSelfAuthorizedJumiaShopIds,
   getJumiaOAuthShopIdsConflictingWithSelfAuthorization,
@@ -23,6 +23,7 @@ import {
 } from '@/lib/merchant-feature-gates';
 import { buildJumiaOAuthIntegrationRows } from './build-jumia-oauth-integration-rows';
 import { discoverJumiaOAuthShops } from './discover-jumia-oauth-shops';
+import { jumiaOAuthExchangeResponses } from './jumia-oauth-exchange-responses';
 import {
   claimJumiaOAuthHandoffTicket,
   finalizeJumiaOAuthHandoffTicket,
@@ -96,7 +97,8 @@ export async function POST(request: NextRequest) {
 
     // Atomically claim the ticket — the RPC verifies auth.uid ownership,
     // merchant permission, status, and expiry inside one transaction.
-    // Finalize only after OAuth persistence succeeds so retries remain possible.
+    // Finalize only after OAuth persistence succeeds. Keep the claim once the
+    // provider has accepted the code so a retry cannot exchange it again.
     let ticketClaimed: boolean;
     try {
       ticketClaimed = await claimJumiaOAuthHandoffTicket(auth.supabase, {
@@ -125,8 +127,23 @@ export async function POST(request: NextRequest) {
     const jumiaClientId = getJumiaClientId();
     const jumiaClientSecret = getJumiaClientSecret();
     const appUrl = getConfiguredAppUrl();
+    const quotaSelected = isJumiaFreshOAuthShopQuotaSelected();
+    // The selected path must never use the legacy implicit staging default.
+    const configuredEnvironment = quotaSelected
+      ? process.env.JUMIA_ENVIRONMENT
+      : undefined;
+    const environment =
+      configuredEnvironment === 'staging' ||
+      configuredEnvironment === 'production'
+        ? configuredEnvironment
+        : undefined;
 
-    if (!jumiaClientId || !jumiaClientSecret || !appUrl) {
+    if (
+      !jumiaClientId ||
+      !jumiaClientSecret ||
+      !appUrl ||
+      (quotaSelected && !environment)
+    ) {
       await releaseJumiaOAuthHandoffTicket(auth.supabase, {
         merchantId,
         ticketId,
@@ -145,21 +162,10 @@ export async function POST(request: NextRequest) {
         clientId: jumiaClientId,
         clientSecret: jumiaClientSecret,
         redirectUri: jumiaRedirectUri,
+        ...(environment === undefined ? {} : { environment }),
       });
     } catch (exchangeError) {
-      const safeExchangeError =
-        exchangeError instanceof JumiaApiError
-          ? {
-              message: exchangeError.message,
-              status: exchangeError.status,
-            }
-          : exchangeError instanceof Error
-            ? { message: exchangeError.message }
-            : { message: String(exchangeError) };
-      console.error(
-        '[Jumia Exchange] Token exchange failed:',
-        safeExchangeError
-      );
+      jumiaOAuthExchangeResponses.logTokenExchangeFailure(exchangeError);
       await releaseJumiaOAuthHandoffTicket(auth.supabase, {
         merchantId,
         ticketId,
@@ -168,19 +174,41 @@ export async function POST(request: NextRequest) {
     }
 
     const expiresInSeconds =
-      Number.isFinite(tokens.expires_in) && tokens.expires_in > 0
+      environment !== undefined ||
+      (Number.isFinite(tokens.expires_in) && tokens.expires_in > 0)
         ? tokens.expires_in
         : 3600;
     const tokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000);
 
-    const { shops: discoveredShops, isFallbackShop } =
-      await discoverJumiaOAuthShops({
-        merchantId,
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token || '',
-        tokenExpiresAt,
-        supabase: auth.supabase,
-      });
+    const discovery =
+      environment === undefined
+        ? await discoverJumiaOAuthShops({
+            merchantId,
+            accessToken: tokens.access_token,
+            refreshToken: tokens.refresh_token || '',
+            tokenExpiresAt,
+            supabase: auth.supabase,
+          })
+        : await discoverFreshJumiaOAuthShops({
+            accessToken: tokens.access_token,
+            environment,
+            signal: request.signal,
+            tokenExpiresAt,
+          }).then((shops) =>
+            shops?.length ? { shops, isFallbackShop: false } : null
+          );
+    if (!discovery) {
+      // The exchanged code is spent: neither release nor finalize this claim.
+      return NextResponse.json(
+        {
+          error:
+            'Could not find your shops after authorization. Please reconnect Jumia to start a fresh OAuth flow.',
+          code: 'jumia_oauth_shop_discovery_reconnect',
+        },
+        { status: 502 }
+      );
+    }
+    const { shops: discoveredShops, isFallbackShop } = discovery;
 
     const existingActiveShopIds = new Set(
       (existingIntegrations ?? [])
@@ -258,20 +286,7 @@ export async function POST(request: NextRequest) {
       .filter((i) => i.is_active && !existingActiveShopIds.has(i.shop_id))
       .map((i) => i.shop_id);
 
-    if (isFallbackShop && newShopIds.length === 0) {
-      return NextResponse.json({
-        success: false,
-        incomplete: true,
-        message:
-          'Connected but no active shops discovered. Please check your Jumia Vendor Center.',
-        shops: [],
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      shops: newShopIds,
-    });
+    return jumiaOAuthExchangeResponses.success(newShopIds, isFallbackShop);
   } catch (error) {
     console.error(
       '[Jumia Exchange] Unexpected error:',

@@ -28,24 +28,13 @@ function requestValues(input: Record<string, unknown> | FormData) {
       )
     : input;
 }
-/** Bounded, allowlisted response metadata. Never retain headers or full response bodies. */
-export async function readOxygenFailureDiagnostic(
+function oxygenHttpDiagnostic(
   response: Response,
-  operation: NonNullable<OxygenProviderDiagnostic['operation']>,
-  input: Record<string, unknown> | FormData,
-  secrets: string[],
-  startedAt: number,
-  onDetails?: (details: string[]) => void,
-  onRawBytes?: (bytes: Uint8Array) => void
-): Promise<OxygenProviderDiagnostic> {
-  const result = oxygenDiagnostic(
-    operation,
-    'http',
-    response.status >= 400 && response.status < 500 && response.status !== 408
-      ? 'rejected'
-      : 'indeterminate',
-    startedAt
-  );
+  operation: OxygenProviderDiagnostic['operation'],
+  outcome: OxygenProviderDiagnostic['outcome'],
+  startedAt: number
+) {
+  const result = oxygenDiagnostic(operation, 'http', outcome, startedAt);
   result.httpStatus = response.status;
   const requestId =
     response.headers.get('x-request-id') ?? response.headers.get('request-id');
@@ -57,6 +46,82 @@ export async function readOxygenFailureDiagnostic(
     )
   )
     result.providerRequestId = requestId;
+  return result;
+}
+
+export function oxygenFailureMessage(data: Record<string, unknown>) {
+  if (typeof data.message === 'string') return data.message;
+  return typeof data.error === 'string' ? data.error : null;
+}
+
+function captureOxygenFailureBody(
+  result: OxygenProviderDiagnostic,
+  body: unknown,
+  input: Record<string, unknown> | FormData,
+  secrets: string[],
+  onDetails?: (details: string[]) => void
+) {
+  result.capture = 'parsed';
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    return result;
+  const data = body as Record<string, unknown>;
+  const values = requestValues(input);
+  onDetails?.(oxygenFailureDetails(data, values, secrets));
+  const message = oxygenFailureMessage(data);
+  if (message)
+    result.providerMessage = redactOxygenDiagnosticText(
+      message,
+      values,
+      secrets
+    );
+  const rawCode = data.response_code;
+  const code =
+    typeof rawCode === 'string' || typeof rawCode === 'number'
+      ? String(rawCode)
+      : '';
+  if (/^[a-z0-9_-]{1,32}$/i.test(code) && !/\d{6}/.test(code))
+    result.providerCode = redactOxygenDiagnosticText(
+      code,
+      values,
+      secrets,
+      false
+    ).slice(0, 32);
+  return result;
+}
+
+export function oxygenApprovalRejectionDiagnostic(
+  response: Response,
+  body: Record<string, unknown>,
+  input: Record<string, unknown> | FormData,
+  secrets: string[],
+  startedAt: number
+) {
+  return captureOxygenFailureBody(
+    oxygenHttpDiagnostic(response, 'approve', 'rejected', startedAt),
+    body,
+    input,
+    secrets
+  );
+}
+
+/** Bounded, allowlisted response metadata. Never retain headers or full response bodies. */
+export async function readOxygenFailureDiagnostic(
+  response: Response,
+  operation: NonNullable<OxygenProviderDiagnostic['operation']>,
+  input: Record<string, unknown> | FormData,
+  secrets: string[],
+  startedAt: number,
+  onDetails?: (details: string[]) => void,
+  onRawBytes?: (bytes: Uint8Array) => void
+): Promise<OxygenProviderDiagnostic> {
+  const result = oxygenHttpDiagnostic(
+    response,
+    operation,
+    response.status >= 400 && response.status < 500 && response.status !== 408
+      ? 'rejected'
+      : 'indeterminate',
+    startedAt
+  );
   const reader = response.body?.getReader();
   if (!reader) {
     result.capture = 'unavailable';
@@ -90,32 +155,7 @@ export async function readOxygenFailureDiagnostic(
       result.capture = 'non_json';
       return result;
     }
-    result.capture = 'parsed';
-    if (typeof body !== 'object' || body === null || Array.isArray(body))
-      return result;
-    const data = body as Record<string, unknown>;
-    onDetails?.(oxygenFailureDetails(data, requestValues(input), secrets));
-    const message =
-      typeof data.message === 'string'
-        ? data.message
-        : typeof data.error === 'string'
-          ? data.error
-          : null;
-    if (message)
-      result.providerMessage = redactOxygenDiagnosticText(
-        message,
-        requestValues(input),
-        secrets
-      );
-    const code = String(data.response_code ?? '');
-    if (/^[a-z0-9_-]{1,32}$/i.test(code) && !/\d{6}/.test(code))
-      result.providerCode = redactOxygenDiagnosticText(
-        code,
-        requestValues(input),
-        secrets,
-        false
-      ).slice(0, 32);
-    return result;
+    return captureOxygenFailureBody(result, body, input, secrets, onDetails);
   } catch {
     result.capture = 'unavailable';
     return result;

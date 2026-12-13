@@ -6,6 +6,18 @@ import {
 import { QuizServiceError } from './quiz-types';
 
 describe('getFriendlyQuizErrorMessage', () => {
+  it.each([
+    'QUIZ_EVENT_NOT_OPEN',
+    'QZ002',
+  ])('explains late starts for %s', (code) => {
+    expect(
+      getFriendlyQuizErrorMessage(
+        new QuizServiceError('quiz_event_not_open', code, 409),
+        'fallback'
+      )
+    ).toContain('full question');
+  });
+
   it('maps the new attempt-cap semantic code to friendly copy', () => {
     const error = new QuizServiceError(
       'attempt_limit_reached',

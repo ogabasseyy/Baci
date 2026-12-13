@@ -6,18 +6,19 @@ import {
 } from '@/components/storefront/ogabassey/types';
 import type { VariantAttributeSource } from '@/components/storefront/ogabassey/variant-attributes';
 import {
-  getRenderableVariantAxes,
   mergeVariantAxisOptions,
   normalizeVariantAttributes,
 } from '@/components/storefront/ogabassey/variant-attributes';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { Product } from '@/lib/products';
+import { getRenderableAxesFromOptions } from '@/lib/storefront-specs/variant-attributes';
 import { getPdpPriceFormatter } from './pdp-price-formatter';
 
 /** Converts server-side Product data to the Ogabassey template format. */
 export function toOgabasseyProduct(
   product: Product,
-  currency: CurrencyConfig
+  currency: CurrencyConfig,
+  derivedSpecData?: ReturnType<typeof buildOgabasseyProductSpecData>
 ): OgabasseyProduct {
   // Format price in the merchant's own currency AND locale.
   const formatter = getPdpPriceFormatter(currency);
@@ -35,10 +36,12 @@ export function toOgabasseyProduct(
     rawVariantAttributes,
     product.condition
   );
-  const { detailedSpecs, specs } = buildOgabasseyProductSpecData({
-    ...product,
-    variant_attributes: normalizedVariantAttributes,
-  });
+  const { detailedSpecs, specs } =
+    derivedSpecData ??
+    buildOgabasseyProductSpecData({
+      ...product,
+      variant_attributes: normalizedVariantAttributes,
+    });
 
   // Derive storage options - check multiple sources.
   // Priority: explicit storage_options > normalized variant attributes > variants.
@@ -50,11 +53,7 @@ export function toOgabasseyProduct(
   // Compute attributeAxes from both denormalized metadata and actual variants.
   // This keeps selectors visible when variant rows are incomplete, while still
   // allowing public storefront queries to enrich pricing/availability once RLS permits them.
-  const attributeAxes = getRenderableVariantAxes(
-    product.variants,
-    rawVariantAttributes,
-    product.condition
-  );
+  const attributeAxes = getRenderableAxesFromOptions(mergedVariantAxisOptions);
 
   return {
     id: product.id,

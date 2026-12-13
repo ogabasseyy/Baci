@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import {
   OgabasseyPdpCriticalCommerceConditionFact,
   OgabasseyPdpCriticalCommerceControls,
-} from './critical-commerce.client';
+} from './critical-commerce-entry.client';
 import type { OgabasseyPdpCriticalProduct } from './critical-product';
 import { ProductOwnershipLinks } from './product-ownership-links';
 

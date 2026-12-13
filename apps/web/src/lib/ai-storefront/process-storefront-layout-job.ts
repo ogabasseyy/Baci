@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import {
   getAiStorefrontDesignRationale,
   normalizeAiStorefrontLayout,
@@ -24,8 +23,12 @@ export async function processStorefrontLayoutJob({
   merchantId,
   input,
   jobId,
-}: ProcessStorefrontLayoutJobArgs) {
-  if (BUILDER_PRIVATE_STORAGE_ENABLED) {
+}: Omit<ProcessStorefrontLayoutJobArgs, 'input'> & {
+  input: StorefrontLayoutJobInput & { starterConfig?: unknown };
+}) {
+  // Workers roll out before web. Only jobs queued before the database
+  // contract can omit a snapshot. Never retry an invalid snapshot as legacy.
+  if ('starterConfig' in input) {
     const stored = storedStorefrontLayoutJobInputSchema.parse(input);
     const { starterConfig, ...semantic } = stored;
     return processStorefrontLayoutSnapshot({

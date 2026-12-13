@@ -29,6 +29,12 @@ describe('QuizScreen utils', () => {
     expect(canPlayAnotherQuizAttempt(event, '2026-08-16T12:04:00.000Z')).toBe(
       true
     );
+    expect(canPlayAnotherQuizAttempt(event, '2026-08-16T12:04:30.000Z')).toBe(
+      true
+    );
+    expect(canPlayAnotherQuizAttempt(event, '2026-08-16T12:04:30.001Z')).toBe(
+      false
+    );
     expect(canPlayAnotherQuizAttempt(event, '2026-08-16T12:05:00.000Z')).toBe(
       false
     );

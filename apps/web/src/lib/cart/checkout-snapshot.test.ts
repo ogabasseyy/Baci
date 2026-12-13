@@ -102,4 +102,11 @@ it('accepts old snapshots without a name and bounds reviewed names', () => {
       lines: [{ ...line, productName: '😀'.repeat(201) }],
     })?.lines[0]?.productName
   ).toBeNull();
+  expect(parseSnapshot(snapshot)?.lines[0]?.isSantaOffer).toBeUndefined();
+  expect(
+    parseSnapshot({
+      ...snapshot,
+      lines: [{ ...line, isSantaOffer: true }],
+    })?.lines[0]?.isSantaOffer
+  ).toBe(true);
 });

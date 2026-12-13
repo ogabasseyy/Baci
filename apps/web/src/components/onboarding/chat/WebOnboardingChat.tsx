@@ -1,9 +1,7 @@
 'use client';
 
 import { ArrowUp, Eye, EyeOff, Globe, Loader2 } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Logo } from '@/components/logo';
 import { OnboardingPuckPreview } from '@/components/onboarding-puck-preview';
 import { PasswordStrengthIndicator } from '@/components/password-strength-indicator';
 import { Button } from '@/components/ui/button';
@@ -13,6 +11,7 @@ import { ChatMessageBubble } from './ChatMessageBubble';
 import { CountryPickerDialog } from './CountryPickerDialog';
 import { LogoDropzoneChip } from './LogoDropzoneChip';
 import { MobileStorePreviewDialog } from './MobileStorePreviewDialog';
+import { OnboardingAccountShell } from './OnboardingAccountShell';
 import { useWebOnboardingChat } from './use-web-onboarding-chat';
 import {
   getWebQuickRepliesForStep,
@@ -45,32 +44,10 @@ export default function WebOnboardingChat() {
   }, [chat.messages.length, chat.isBusy]);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-7xl flex-col px-3 py-4 sm:px-6 lg:py-6">
-      <header className="mb-4 flex items-center justify-between">
-        <Link
-          href="/"
-          aria-label="Baci home"
-          className="inline-flex items-center"
-        >
-          <Logo width={88} height={28} priority />
-        </Link>
-        <div className="text-xs text-muted-foreground">
-          {chat.user ? (
-            <span>Signed in as {chat.user.email}</span>
-          ) : (
-            <span>
-              Already have an account?{' '}
-              <Link
-                href="/login"
-                className="font-medium text-primary underline underline-offset-4"
-              >
-                Sign in
-              </Link>
-            </span>
-          )}
-        </div>
-      </header>
-
+    <OnboardingAccountShell
+      user={chat.user}
+      busy={chat.isBusy || chat.isLaunching}
+    >
       <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
         <section
           aria-label="Store setup chat"
@@ -280,6 +257,6 @@ export default function WebOnboardingChat() {
         brandColors={chat.data.brandColors}
         returnFocusRef={previewButtonRef}
       />
-    </div>
+    </OnboardingAccountShell>
   );
 }

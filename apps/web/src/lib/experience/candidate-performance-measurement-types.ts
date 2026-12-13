@@ -1,5 +1,5 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import type { OfflineAsset } from '../../../tools/experience-runner/materialize-assets';
 
 export type Candidate = {
@@ -11,7 +11,7 @@ export type Candidate = {
 };
 
 export type LocalAsset = OfflineAsset;
-export type Execute = typeof runLocalQualification;
+export type Execute = QualificationExecutor;
 
 export type CandidatePerformanceInput = {
   execute: Execute;

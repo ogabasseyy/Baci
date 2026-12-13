@@ -9,6 +9,7 @@ import {
   oxygenExistingBvnRejection,
 } from './existing-bvn';
 import { oxygenInvalidOtpCode } from './otp-rejection';
+import { oxygenFailureMessage } from './provider-diagnostic';
 import type { OxygenObservedResponse } from './response-evidence';
 import {
   oxygenStatementLinkSentCode,
@@ -21,6 +22,46 @@ export type RecognizedOxygenRejectionCode =
   | typeof oxygenStatementLinkSentCode
   | typeof oxygenInvalidOtpCode
   | typeof oxygenExistingBvnCode;
+
+const otpValidationFailed = 'OTP validation failed. Please try again';
+
+function isApprovalOtpMessage(message: string | null) {
+  return message === 'Invalid OTP' || message === otpValidationFailed;
+}
+
+function asRecord(value: unknown) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function hasApprovalEvidence(
+  data: Record<string, unknown>,
+  explicitlyRejected: boolean
+) {
+  return (
+    (typeof data.status === 'string' &&
+      ['APPROVED', 'ACTIVATED'].includes(data.status.trim().toUpperCase())) ||
+    data.status === true ||
+    data.success === true ||
+    Object.hasOwn(data, 'split_payment_link') ||
+    Object.hasOwn(data, 'repayment_setup_link') ||
+    (!explicitlyRejected && Object.hasOwn(data, 'loan_reference'))
+  );
+}
+
+export function readApprovalOtpRejection(body: unknown) {
+  const data = asRecord(body);
+  if (!data || !isApprovalOtpMessage(oxygenFailureMessage(data))) return;
+  const explicitlyRejected = data.status === false || data.success === false;
+  if (hasApprovalEvidence(data, explicitlyRejected)) return;
+  // Preserve ambiguous responses carrying booking evidence in an envelope.
+  for (const key of ['data', 'result', 'booking', 'loan']) {
+    const nested = asRecord(data[key]);
+    if (nested && hasApprovalEvidence(nested, explicitlyRejected)) return;
+  }
+  return data;
+}
 
 export function recognizeOxygenHttpRejectionCode(
   operation: OxygenProviderDiagnostic['operation'],
@@ -49,10 +90,12 @@ export function recognizeOxygenHttpRejectionCode(
   if (activeLoan) return oxygenActiveLoanCode;
 
   const invalidOtp =
-    (operation === 'validate_existing' || operation === 'validate_new') &&
     diagnostic.httpStatus === 400 &&
     diagnostic.outcome === 'rejected' &&
-    diagnostic.providerMessage === 'OTP validation failed. Please try again';
+    (operation === 'approve'
+      ? isApprovalOtpMessage(diagnostic.providerMessage)
+      : (operation === 'validate_existing' || operation === 'validate_new') &&
+        diagnostic.providerMessage === otpValidationFailed);
   if (invalidOtp) return oxygenInvalidOtpCode;
 
   return undefined;

@@ -5,6 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-cdn-image-url';
 import { CdnFormatImage } from './cdn-format-image';
 
+const preloadSpy = vi.hoisted(() => vi.fn());
+
+vi.mock('react-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-dom')>();
+  return { ...actual, preload: preloadSpy };
+});
+
 vi.mock('next/image', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next/image')>();
   return { ...actual };
@@ -13,10 +20,12 @@ vi.mock('next/image', async (importOriginal) => {
 const CDN = 'https://cdn.ogabassey.com';
 const RAW_AVIF = `${CDN}/core-assets/products/maxitech-f0hm00hcus-20261207.avif`;
 const RAW_AVIF_ALT = `${CDN}/core-assets/products/maxitech-364k5ua-20261207.avif`;
+const NON_AVIF_JPG = `${CDN}/core-assets/products/phone-640.jpg`;
 
 describe('CdnFormatImage raw-origin fallback', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    preloadSpy.mockClear();
   });
 
   afterEach(() => {
@@ -228,6 +237,11 @@ describe('CdnFormatImage raw-origin fallback', () => {
 
     const avifSource = container.querySelector('source[type="image/avif"]');
     expect(avifSource?.getAttribute('srcset')).toContain('format=avif');
+    expect(preloadSpy).toHaveBeenCalledWith(
+      expect.stringContaining('format=avif'),
+      expect.objectContaining({ type: 'image/avif' })
+    );
+    preloadSpy.mockClear();
 
     const img = container.querySelector('img') as HTMLImageElement;
     expect(img.getAttribute('src')).toContain('format=jpeg');
@@ -243,12 +257,54 @@ describe('CdnFormatImage raw-origin fallback', () => {
       configurable: true,
       value: `${CDN}/image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
     });
+    preloadSpy.mockClear();
     fireEvent.error(jpegImg);
 
     const rawImg = container.querySelector('img') as HTMLImageElement;
     expect(rawImg.getAttribute('src')).toBe(RAW_AVIF);
     expect(rawImg.getAttribute('width')).toBe('280');
     expect(rawImg.getAttribute('height')).toBe('280');
+    expect(preloadSpy).toHaveBeenCalledWith(
+      RAW_AVIF,
+      expect.objectContaining({ as: 'image', type: 'image/avif' })
+    );
+    expect(preloadSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('format='),
+      expect.anything()
+    );
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('keeps 2-tier onError propagation without raw fallback for non-AVIF .jpg origin URLs', () => {
+    const onError = vi.fn();
+    const { container } = render(
+      <CdnFormatImage
+        alt="Smartphone"
+        height={280}
+        onError={onError}
+        sizes="(max-width: 768px) 50vw, 280px"
+        src={NON_AVIF_JPG}
+        width={280}
+      />
+    );
+
+    const img = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(img, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=avif/core-assets/products/phone-640.jpg`,
+    });
+    fireEvent.error(img);
+    expect(onError).not.toHaveBeenCalled();
+
+    const jpegImg = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(jpegImg, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=jpeg/core-assets/products/phone-640.jpg`,
+    });
+    fireEvent.error(jpegImg);
+
+    const finalImg = container.querySelector('img') as HTMLImageElement;
+    expect(finalImg.getAttribute('src')).toContain('format=jpeg');
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });

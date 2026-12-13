@@ -12,6 +12,17 @@ interface SwapTradeInModalBoundaryProps {
 
 interface SwapTradeInModalBoundaryState {
   hasError: boolean;
+  isChunkLoadError: boolean;
+}
+
+const CHUNK_LOAD_ERROR_PATTERN =
+  /chunkloaderror|loading chunk|failed to fetch dynamically imported module|importing a module script failed/i;
+
+function isChunkLoadFailure(error: Error): boolean {
+  return (
+    error.name === 'ChunkLoadError' ||
+    CHUNK_LOAD_ERROR_PATTERN.test(error.message)
+  );
 }
 
 /**
@@ -23,12 +34,18 @@ export class SwapTradeInModalBoundary extends Component<
   SwapTradeInModalBoundaryProps,
   SwapTradeInModalBoundaryState
 > {
-  state: SwapTradeInModalBoundaryState = { hasError: false };
+  state: SwapTradeInModalBoundaryState = {
+    hasError: false,
+    isChunkLoadError: false,
+  };
   private readonly dialogRef = createRef<HTMLDivElement>();
-  private readonly retryButtonRef = createRef<HTMLButtonElement>();
+  private readonly primaryActionRef = createRef<HTMLButtonElement>();
 
-  static getDerivedStateFromError(): SwapTradeInModalBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error): SwapTradeInModalBoundaryState {
+    return {
+      hasError: true,
+      isChunkLoadError: isChunkLoadFailure(error),
+    };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -41,7 +58,7 @@ export class SwapTradeInModalBoundary extends Component<
 
   componentDidMount(): void {
     if (this.state.hasError) {
-      this.retryButtonRef.current?.focus();
+      this.primaryActionRef.current?.focus();
     }
   }
 
@@ -50,12 +67,12 @@ export class SwapTradeInModalBoundary extends Component<
     prevState: SwapTradeInModalBoundaryState
   ): void {
     if (!prevState.hasError && this.state.hasError) {
-      this.retryButtonRef.current?.focus();
+      this.primaryActionRef.current?.focus();
     }
   }
 
   private handleRetry = (): void => {
-    this.setState({ hasError: false });
+    this.setState({ hasError: false, isChunkLoadError: false });
     this.props.onRetry();
   };
 
@@ -68,7 +85,7 @@ export class SwapTradeInModalBoundary extends Component<
   };
 
   private handleClose = (): void => {
-    this.setState({ hasError: false });
+    this.setState({ hasError: false, isChunkLoadError: false });
     this.props.onClose();
   };
 
@@ -118,25 +135,48 @@ export class SwapTradeInModalBoundary extends Component<
               fontWeight: 600,
             }}
           >
-            Unable to open the trade-in estimator. Try again, or reload the page
-            if the issue persists.
+            {this.state.isChunkLoadError
+              ? 'Could not load the trade-in estimator. Reload the page to get the latest version, or try again.'
+              : 'Unable to open the trade-in estimator. Try again, or reload the page if the issue persists.'}
           </p>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button
-              ref={this.retryButtonRef}
-              type="button"
-              className="swap-button swap-button--primary"
-              onClick={this.handleRetry}
-            >
-              Try again
-            </button>
-            <button
-              type="button"
-              className="swap-button"
-              onClick={this.handleReload}
-            >
-              Reload page
-            </button>
+            {this.state.isChunkLoadError ? (
+              <>
+                <button
+                  ref={this.primaryActionRef}
+                  type="button"
+                  className="swap-button swap-button--primary"
+                  onClick={this.handleReload}
+                >
+                  Reload page
+                </button>
+                <button
+                  type="button"
+                  className="swap-button"
+                  onClick={this.handleRetry}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  ref={this.primaryActionRef}
+                  type="button"
+                  className="swap-button swap-button--primary"
+                  onClick={this.handleRetry}
+                >
+                  Try again
+                </button>
+                <button
+                  type="button"
+                  className="swap-button"
+                  onClick={this.handleReload}
+                >
+                  Reload page
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="swap-button"

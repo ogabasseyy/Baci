@@ -135,24 +135,33 @@ export function CdnFormatImage({
     imgProps.fetchPriority ?? (input.preload ? 'high' : undefined);
 
   if (input.preload) {
-    const avifHref = avifSource
-      ? rewriteOgabasseyTransformUrlFormat(imgProps.src, 'avif')
-      : null;
-    if (avifSource && avifHref) {
-      preload(avifHref, {
+    if (useRawFallback && rawFallbackSrc) {
+      preload(rawFallbackSrc, {
         as: 'image',
         fetchPriority: resolvedFetchPriority,
-        imageSizes: avifSource.sizes,
-        imageSrcSet: avifSource.srcSet,
         type: 'image/avif',
       });
     } else {
-      preload(imgProps.src, {
-        as: 'image',
-        fetchPriority: resolvedFetchPriority,
-        imageSizes: imgProps.sizes,
-        imageSrcSet: imgProps.srcSet,
-      });
+      const avifHref =
+        avifSource && !isAvifDisabled
+          ? rewriteOgabasseyTransformUrlFormat(imgProps.src, 'avif')
+          : null;
+      if (avifSource && !isAvifDisabled && avifHref) {
+        preload(avifHref, {
+          as: 'image',
+          fetchPriority: resolvedFetchPriority,
+          imageSizes: avifSource.sizes,
+          imageSrcSet: avifSource.srcSet,
+          type: 'image/avif',
+        });
+      } else {
+        preload(imgProps.src, {
+          as: 'image',
+          fetchPriority: resolvedFetchPriority,
+          imageSizes: imgProps.sizes,
+          imageSrcSet: imgProps.srcSet,
+        });
+      }
     }
   }
 

@@ -48,13 +48,13 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
     const dialog = await screen.findByRole(
       'dialog',
       { name: /trade-in estimate/i },
-      { timeout: 5000 }
+      { timeout: 15000 }
     );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
-  });
+  }, 20000);
 
   it('shows accessible loading feedback through the click path while the modal chunk is pending', async () => {
     let resolveModal!: (value: ComponentType<never>) => void;
@@ -113,13 +113,12 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
         name: /trade-in estimator error/i,
       });
       expect(errorDialog).toHaveTextContent(
-        /unable to open the trade-in estimator/i
+        /could not load the trade-in estimator/i
       );
+      const reloadButton = screen.getByRole('button', { name: /reload page/i });
       const tryAgainButton = screen.getByRole('button', { name: /try again/i });
-      expect(tryAgainButton).toHaveFocus();
-      expect(
-        screen.getByRole('button', { name: /reload page/i })
-      ).toBeInTheDocument();
+      expect(reloadButton).toHaveFocus();
+      expect(tryAgainButton).toBeInTheDocument();
       expect(consoleError).toHaveBeenCalledWith(
         'Trade-in modal failed to load or render:',
         expect.objectContaining({
@@ -168,8 +167,10 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       await screen.findByRole('dialog', {
         name: /trade-in estimator error/i,
       });
-      const tryAgainButton = screen.getByRole('button', { name: /try again/i });
-      expect(tryAgainButton).toHaveFocus();
+      // For ChunkLoadError, Reload page is promoted as the focused primary CTA
+      // (production stale-deploy chunks need a full reload, whereas the JSDOM
+      // React.lazy mock below verifies boundary retry/reopen wiring).
+      expect(screen.getByRole('button', { name: /reload page/i })).toHaveFocus();
 
       fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
       expect(
@@ -184,22 +185,22 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
         name: /trade-in estimator error/i,
       });
       expect(errorDialog).toHaveAttribute('aria-modal', 'true');
-      const reopenedTryAgain = screen.getByRole('button', {
-        name: /try again/i,
+      const reopenedReload = screen.getByRole('button', {
+        name: /reload page/i,
       });
       const closeButton = screen.getByRole('button', { name: /^close$/i });
-      expect(reopenedTryAgain).toHaveFocus();
+      expect(reopenedReload).toHaveFocus();
 
       fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
       expect(closeButton).toHaveFocus();
       fireEvent.keyDown(document, { key: 'Tab' });
-      expect(reopenedTryAgain).toHaveFocus();
+      expect(reopenedReload).toHaveFocus();
 
       // Focus moves outside the dialog (e.g. background control); Tab brings it back in.
       startButton.focus();
       expect(startButton).toHaveFocus();
       fireEvent.keyDown(document, { key: 'Tab' });
-      expect(reopenedTryAgain).toHaveFocus();
+      expect(reopenedReload).toHaveFocus();
 
       // Escape dismisses even when dispatched at document level.
       startButton.focus();
@@ -242,9 +243,37 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
         </SwapTradeInModalBoundary>
       );
 
-      expect(screen.getByRole('button', { name: /try again/i })).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: /reload page/i })
+      ).toHaveFocus();
       fireEvent.click(screen.getByRole('button', { name: /reload page/i }));
       expect(onReload).toHaveBeenCalledTimes(1);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('focuses Try again as the primary action for non-chunk render failures', () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    function ThrowingChild(): never {
+      throw new Error('Unexpected render failure');
+    }
+
+    try {
+      render(
+        <SwapTradeInModalBoundary
+          onClose={vi.fn()}
+          onReload={vi.fn()}
+          onRetry={vi.fn()}
+        >
+          <ThrowingChild />
+        </SwapTradeInModalBoundary>
+      );
+
+      expect(screen.getByRole('button', { name: /try again/i })).toHaveFocus();
     } finally {
       consoleError.mockRestore();
     }

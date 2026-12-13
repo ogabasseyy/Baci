@@ -8,6 +8,7 @@ export type CreditDirectInitFailureSource =
 
 const CREDIT_DIRECT_INIT_FAILURE_DETAILS = {
   script_load_failed: 'Failed to load Credit Direct checkout script',
+  script_load_timeout: 'Timed out loading Credit Direct checkout script',
   sdk_missing_after_load: 'Credit Direct Connect SDK missing after script load',
   sign_request_failed: 'Failed to initialize Credit Direct signature',
   popup_setup_failed: 'Failed to prepare Credit Direct checkout popup',
@@ -31,6 +32,9 @@ export function classifyCreditDirectInitFailureReason(
   reason: string
 ): CreditDirectInitFailureReasonCode {
   const normalized = reason.trim().toLowerCase();
+  if (normalized.includes('timed out loading credit direct script')) {
+    return 'script_load_timeout';
+  }
   if (normalized.includes('failed to load credit direct script')) {
     return 'script_load_failed';
   }

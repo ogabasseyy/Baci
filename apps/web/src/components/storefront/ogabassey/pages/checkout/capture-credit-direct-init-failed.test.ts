@@ -27,6 +27,11 @@ describe('captureCreditDirectInitFailed', () => {
       )
     ).toBe('script_load_failed');
     expect(
+      classifyCreditDirectInitFailureReason(
+        'Timed out loading Credit Direct script'
+      )
+    ).toBe('script_load_timeout');
+    expect(
       classifyCreditDirectInitFailureReason('Credit Direct SDK failed to load')
     ).toBe('sdk_missing_after_load');
     expect(

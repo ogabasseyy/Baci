@@ -17,11 +17,30 @@ vi.mock('./host', async (importOriginal) => {
   };
 });
 
-import { getApiSecurityContext, runApiSecurityStage } from './api-security';
+import {
+  getApiSecurityContext,
+  guardConfirmedApiRewrite,
+  runApiSecurityStage,
+} from './api-security';
 
 type HostModule = typeof import('./host');
 
 describe('API security stage', () => {
+  it('validates a confirmed target missed by the early classifier before rewriting', async () => {
+    const path = '/shipping/api/storefront/pay-on-delivery/eligibility';
+    const request = new NextRequest(`https://usebaci.com${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+    });
+    const denied = await guardConfirmedApiRewrite(
+      request,
+      path,
+      'usebaci.com',
+      '/api/storefront/pay-on-delivery/eligibility'
+    );
+    expect(denied?.status).toBe(415);
+  });
+
   it('blocks foreign browser origins for sessionless search assistance', async () => {
     const request = new NextRequest('https://usebaci.com/api/search/assist', {
       method: 'POST',

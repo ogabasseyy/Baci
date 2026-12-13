@@ -64,6 +64,26 @@ export function getApiSecurityContext(
 }
 
 /**
+ * A confirmed current or retired merchant slug can also be a storefront
+ * route name, excluded from speculative alias matching. In that case the
+ * early stage missed the canonical API path. Guard it immediately before
+ * the rewrite. Never charge a path that the early stage already counted.
+ */
+export function guardConfirmedApiRewrite(
+  request: NextRequest,
+  pathname: string,
+  hostname: string,
+  target: string
+): Promise<NextResponse | null> {
+  const early = getApiSecurityContext(pathname, hostname, request.method);
+  if (early.apiRateLimitPathname === target) return Promise.resolve(null);
+  return runApiSecurityStage(
+    request,
+    getApiSecurityContext(target, hostname, request.method)
+  );
+}
+
+/**
  * Preserves the alias-shaped API guard order: rate limiting happens before the
  * confirmed alias lookup, and validation applies only to the confirmed path.
  */

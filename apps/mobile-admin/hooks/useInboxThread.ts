@@ -4,6 +4,12 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import {
+  type FetchedWindowSnapshot,
+  isWindowContinuous,
+  mergeRefreshedFirstPage,
+  snapshotWindow,
+} from '@/hooks/inbox-thread-window';
 import { useInboxRealtime } from '@/hooks/useInboxRealtime';
 import { useMerchant } from '@/hooks/useMerchant';
 import {
@@ -23,93 +29,13 @@ import type {
 const FALLBACK_POLL_MS = 15_000;
 const REALTIME_FALLBACK_POLL_MS = 60_000;
 
-function mergeMessagesById(
-  existing: InboxMessage[],
-  incoming: InboxMessage[]
-): InboxMessage[] {
-  const byId = new Map<number, InboxMessage>();
-  for (const item of existing) byId.set(item.id, item);
-  for (const item of incoming) byId.set(item.id, item);
-  return sortInboxMessages([...byId.values()]);
-}
-
-interface FetchedWindowSnapshot {
-  ids: Set<number>;
-  maxId: number;
-}
-
-function snapshotWindow(messages: InboxMessage[]): FetchedWindowSnapshot {
-  const ids = new Set<number>();
-  let maxId = 0;
-  for (const item of messages) {
-    ids.add(item.id);
-    if (item.id > maxId) maxId = item.id;
-  }
-  return { ids, maxId };
-}
-
-function mergeRefreshedFirstPage(
-  current: InfiniteData<InboxThreadPage, number | undefined> | undefined,
-  fresh: InboxThreadPage,
-  fetchedWindow: FetchedWindowSnapshot
-): InfiniteData<InboxThreadPage, number | undefined> {
-  if (!current || current.pages.length === 0) {
-    return { pages: [fresh], pageParams: [undefined] };
-  }
-  const [prevFirst, ...olderPages] = current.pages;
-  if (!prevFirst || prevFirst.messages.length === 0) {
-    return { ...current, pages: [fresh, ...olderPages] };
-  }
-  const freshIds = new Set(fresh.messages.map((m) => m.id));
-  const freshMinId =
-    fresh.messages.length > 0
-      ? fresh.messages.reduce(
-          (min, m) => Math.min(min, m.id),
-          Number.POSITIVE_INFINITY
-        )
-      : Number.POSITIVE_INFINITY;
-  // Evaluate continuity strictly against server-fetched provider messages,
-  // excluding individually appended local sends so a new send cannot mask a gap.
-  const hasBaseline = fetchedWindow.ids.size > 0;
-  const overlapsOrContiguous =
-    !hasBaseline ||
-    !fresh.hasOlder ||
-    fresh.messages.length === 0 ||
-    freshMinId <= fetchedWindow.maxId + 1 ||
-    [...fetchedWindow.ids].some((id) => freshIds.has(id));
-
-  if (!overlapsOrContiguous) {
-    // A burst larger than one provider page arrived with no overlap: reset so
-    // pagination walks continuously through the gap from `fresh.nextBefore`.
-    const freshMaxId = fresh.messages.reduce(
-      (max, m) => Math.max(max, m.id),
-      0
-    );
-    const localNewer = prevFirst.messages.filter(
-      (m) => !fetchedWindow.ids.has(m.id) && m.id > freshMaxId
-    );
-    const resetFirst: InboxThreadPage =
-      localNewer.length > 0
-        ? { ...fresh, messages: mergeMessagesById(localNewer, fresh.messages) }
-        : fresh;
-    return { pages: [resetFirst], pageParams: [undefined] };
-  }
-
-  const mergedFirst: InboxThreadPage = {
-    ...fresh,
-    messages: mergeMessagesById(prevFirst.messages, fresh.messages),
-    hasOlder: prevFirst.hasOlder,
-    nextBefore: prevFirst.nextBefore,
-  };
-  return { ...current, pages: [mergedFirst, ...olderPages] };
-}
-
 /**
  * One conversation. Page 0 is the newest messages; "load earlier" fetches the
  * page before the oldest one the server told us about.
  *
  * Refreshes ONLY page 0 on realtime wakeups or fallback poll ticks, merging
- * overlapping messages so older boundary messages are never dropped.
+ * overlapping messages so older boundary messages are never dropped and
+ * coordinating cache writes with in-flight pagination.
  */
 export function useInboxThread(conversationId: number) {
   const { merchant } = useMerchant();
@@ -118,6 +44,7 @@ export function useInboxThread(conversationId: number) {
   const ownershipTokenRef = useRef<string | undefined>(undefined);
   const markedReadForRef = useRef<number | null>(null);
   const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
+  const activeNextPageRef = useRef<Promise<unknown> | null>(null);
   const fetchedWindowRef = useRef<{
     conversationId: number;
     snapshot: FetchedWindowSnapshot;
@@ -128,6 +55,8 @@ export function useInboxThread(conversationId: number) {
       snapshot: { ids: new Set(), maxId: 0 },
     };
   }
+
+  const queryKey = inboxThreadKey(merchantId, conversationId);
 
   const query = useInfiniteQuery({
     enabled: !!merchantId,
@@ -150,7 +79,7 @@ export function useInboxThread(conversationId: number) {
       }
       return result;
     },
-    queryKey: inboxThreadKey(merchantId, conversationId),
+    queryKey,
     staleTime: 5_000,
   });
 
@@ -160,11 +89,28 @@ export function useInboxThread(conversationId: number) {
     ownershipTokenRef.current = latestPage.ownershipToken;
   }
 
+  /** Serializes older-page fetches behind any active page-0 refresh. */
+  const fetchNextPage = async (
+    ...args: Parameters<typeof query.fetchNextPage>
+  ) => {
+    if (activeRefreshRef.current) {
+      await activeRefreshRef.current.catch(() => undefined);
+    }
+    const run = query.fetchNextPage(...args);
+    activeNextPageRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (activeNextPageRef.current === run) {
+        activeNextPageRef.current = null;
+      }
+    }
+  };
+
   /**
    * Refreshes only the newest page in place without refetching older pages.
-   * Shares and awaits any in-flight refresh; when `forceFresh` is true (e.g.
-   * retrying an unconfirmed send), awaits the in-flight request then runs a
-   * fresh read so reconciliation always reflects post-send server state.
+   * Coordinates with in-flight pagination so stale older-page results cannot
+   * overwrite a refreshed or burst-reset cache.
    */
   const refreshLatestPage = async (options?: {
     forceFresh?: boolean;
@@ -186,11 +132,24 @@ export function useInboxThread(conversationId: number) {
       if (fresh.ownershipToken) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
-      let returnedMessages = fresh.messages;
       const previousSnapshot = fetchedWindowRef.current.snapshot;
+      const continuous = isWindowContinuous(previousSnapshot, fresh);
+
+      if (!continuous) {
+        // Cancel obsolete pre-burst pagination so it cannot restore old pages.
+        await queryClient.cancelQueries({ queryKey });
+      } else if (activeNextPageRef.current) {
+        // Let the user's in-flight older page land before merging page 0.
+        await activeNextPageRef.current.catch(() => undefined);
+      }
+      if (queryClient.isFetching({ queryKey }) > 0) {
+        await queryClient.cancelQueries({ queryKey });
+      }
+
+      let returnedMessages = fresh.messages;
       queryClient.setQueryData<
         InfiniteData<InboxThreadPage, number | undefined>
-      >(inboxThreadKey(merchantId, conversationId), (current) => {
+      >(queryKey, (current) => {
         const next = mergeRefreshedFirstPage(current, fresh, previousSnapshot);
         returnedMessages = next.pages.flatMap((page) => page.messages);
         return next;
@@ -288,6 +247,7 @@ export function useInboxThread(conversationId: number) {
   return {
     ...query,
     conversation,
+    fetchNextPage,
     messages,
     merchantId,
     ownershipToken: latestPage?.ownershipToken ?? ownershipTokenRef.current,

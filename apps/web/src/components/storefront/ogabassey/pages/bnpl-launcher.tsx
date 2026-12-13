@@ -7,6 +7,7 @@ import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
 import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
 import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
+import { loadCreditDirectScript } from '@/lib/credit-direct-script-loader';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useCartSafe } from '@/hooks/cart';
 import { useScopedCompletedCartClear } from '@/app/(storefront)/[slug]/(commerce)/checkout/success/use-scoped-completed-cart-clear';
@@ -525,6 +526,17 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     };
 
     const shouldLoadKlumpScript = gateway === 'klump' && !klumpCallback;
+    useEffect(() => {
+        if (
+            gateway === 'credit_direct' &&
+            !klumpCallback &&
+            !creditDirectPopupMarker
+        ) {
+            void loadCreditDirectScript().catch(() => {
+                // Preload is best-effort; openCreditDirectCheckout handles retry and error reporting.
+            });
+        }
+    }, [gateway, klumpCallback, creditDirectPopupMarker]);
 
     const verificationPhase = creditDirectVerification.phase;
     if (

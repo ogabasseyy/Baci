@@ -23,12 +23,66 @@ import type {
 const FALLBACK_POLL_MS = 15_000;
 const REALTIME_FALLBACK_POLL_MS = 60_000;
 
+function mergeMessagesById(
+  existing: InboxMessage[],
+  incoming: InboxMessage[]
+): InboxMessage[] {
+  const byId = new Map<number, InboxMessage>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  return sortInboxMessages([...byId.values()]);
+}
+
+function mergeRefreshedFirstPage(
+  current: InfiniteData<InboxThreadPage, number | undefined> | undefined,
+  fresh: InboxThreadPage
+): InfiniteData<InboxThreadPage, number | undefined> {
+  if (!current || current.pages.length === 0) {
+    return { pages: [fresh], pageParams: [undefined] };
+  }
+  const [prevFirst, ...olderPages] = current.pages;
+  if (!prevFirst || prevFirst.messages.length === 0) {
+    return { ...current, pages: [fresh, ...olderPages] };
+  }
+  const freshIds = new Set(fresh.messages.map((m) => m.id));
+  const prevMaxId = prevFirst.messages.reduce(
+    (max, m) => Math.max(max, m.id),
+    0
+  );
+  const freshMinId =
+    fresh.messages.length > 0
+      ? fresh.messages.reduce(
+          (min, m) => Math.min(min, m.id),
+          Number.POSITIVE_INFINITY
+        )
+      : Number.POSITIVE_INFINITY;
+  const overlapsOrContiguous =
+    !fresh.hasOlder ||
+    fresh.messages.length === 0 ||
+    freshMinId <= prevMaxId + 1 ||
+    prevFirst.messages.some((m) => freshIds.has(m.id));
+
+  if (!overlapsOrContiguous) {
+    // A burst larger than one provider page arrived with no overlap: reset so
+    // pagination walks continuously through the gap from `fresh.nextBefore`.
+    return { pages: [fresh], pageParams: [undefined] };
+  }
+
+  const mergedFirst: InboxThreadPage = {
+    ...fresh,
+    messages: mergeMessagesById(prevFirst.messages, fresh.messages),
+    hasOlder: prevFirst.hasOlder,
+    nextBefore: prevFirst.nextBefore,
+  };
+  return { ...current, pages: [mergedFirst, ...olderPages] };
+}
+
 /**
  * One conversation. Page 0 is the newest messages; "load earlier" fetches the
  * page before the oldest one the server told us about.
  *
- * Refreshes ONLY page 0 on realtime wakeups or fallback poll ticks so loading
- * older history never causes multi-page polling amplification.
+ * Refreshes ONLY page 0 on realtime wakeups or fallback poll ticks, merging
+ * overlapping messages so older boundary messages are never dropped.
  */
 export function useInboxThread(conversationId: number) {
   const { merchant } = useMerchant();
@@ -36,7 +90,7 @@ export function useInboxThread(conversationId: number) {
   const queryClient = useQueryClient();
   const ownershipTokenRef = useRef<string | undefined>(undefined);
   const markedReadForRef = useRef<number | null>(null);
-  const refreshingLatestRef = useRef(false);
+  const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
 
   const query = useInfiniteQuery({
     enabled: !!merchantId,
@@ -57,13 +111,24 @@ export function useInboxThread(conversationId: number) {
     ownershipTokenRef.current = latestPage.ownershipToken;
   }
 
-  /** Refreshes only the newest page in place without refetching older pages. */
-  const refreshLatestPage = async (): Promise<InboxMessage[]> => {
-    if (!merchantId || refreshingLatestRef.current) {
-      return (query.data?.pages ?? []).flatMap((page) => page.messages);
+  /**
+   * Refreshes only the newest page in place without refetching older pages.
+   * Shares and awaits any in-flight refresh; when `forceFresh` is true (e.g.
+   * retrying an unconfirmed send), awaits the in-flight request then runs a
+   * fresh read so reconciliation always reflects post-send server state.
+   */
+  const refreshLatestPage = async (options?: {
+    forceFresh?: boolean;
+  }): Promise<InboxMessage[]> => {
+    if (!merchantId) return [];
+    if (activeRefreshRef.current) {
+      if (!options?.forceFresh) {
+        return activeRefreshRef.current;
+      }
+      await activeRefreshRef.current.catch(() => undefined);
     }
-    refreshingLatestRef.current = true;
-    try {
+
+    const run = (async () => {
       const fresh = await fetchInboxThread(
         conversationId,
         undefined,
@@ -72,18 +137,24 @@ export function useInboxThread(conversationId: number) {
       if (fresh.ownershipToken) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
+      let returnedMessages = fresh.messages;
       queryClient.setQueryData<
         InfiniteData<InboxThreadPage, number | undefined>
       >(inboxThreadKey(merchantId, conversationId), (current) => {
-        if (!current || current.pages.length === 0) {
-          return { pages: [fresh], pageParams: [undefined] };
-        }
-        const [, ...olderPages] = current.pages;
-        return { ...current, pages: [fresh, ...olderPages] };
+        const next = mergeRefreshedFirstPage(current, fresh);
+        returnedMessages = next.pages.flatMap((page) => page.messages);
+        return next;
       });
-      return fresh.messages;
+      return returnedMessages;
+    })();
+
+    activeRefreshRef.current = run;
+    try {
+      return await run;
     } finally {
-      refreshingLatestRef.current = false;
+      if (activeRefreshRef.current === run) {
+        activeRefreshRef.current = null;
+      }
     }
   };
 
@@ -125,7 +196,6 @@ export function useInboxThread(conversationId: number) {
       return;
     }
     markedReadForRef.current = conversationId;
-    // Optimistically clear unread badge in cached conversation lists.
     queryClient.setQueriesData<InfiniteData<InboxConversationsPage, number>>(
       { queryKey: inboxConversationsKey(merchantId) },
       (data) => {

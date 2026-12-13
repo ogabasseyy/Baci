@@ -26,6 +26,7 @@ import { matchesView } from './merchant-inbox-views';
 const MIN_VISIBLE_MESSAGES_PER_PAGE = 12;
 const MAX_BACKFILL_PAGES = 3;
 const MAX_PRIOR_CONVERSATIONS = 10;
+const MAX_WAITING_COUNT_PAGES = 3;
 
 export interface ParsedMessagePage {
   messages: MerchantInboxMessage[];
@@ -212,28 +213,50 @@ export async function listContactPriorConversations(
   return { ok: true, conversations };
 }
 
+async function collectStatusPages(
+  binding: MerchantInboxBinding,
+  status: 'open' | 'pending'
+): Promise<
+  | { ok: true; conversations: MerchantInboxConversation[]; hasMore: boolean }
+  | MerchantInboxFailure
+> {
+  const collected: MerchantInboxConversation[] = [];
+  let hasMore = false;
+  for (let page = 1; page <= MAX_WAITING_COUNT_PAGES; page += 1) {
+    const result = await listMerchantInboxConversations(binding, {
+      page,
+      status,
+    });
+    if (!result.ok) return result;
+    collected.push(...result.conversations);
+    hasMore = result.hasMore;
+    if (!hasMore) break;
+  }
+  return { ok: true, conversations: collected, hasMore };
+}
+
 /**
  * Lightweight count of conversations waiting for a store reply. Queries only
- * active (`open` + `pending`) conversations in parallel instead of crawling
- * resolved chats or customer badge tables.
+ * active (`open` + `pending`) conversations in parallel and uses the provider's
+ * own `hasMore` signal instead of a hardcoded page size.
  */
 export async function getMerchantInboxWaitingCount(
   binding: MerchantInboxBinding
 ): Promise<
   { ok: true; count: number; hasMore: boolean } | MerchantInboxFailure
 > {
-  const [openPage, pendingPage] = await Promise.all([
-    listMerchantInboxConversations(binding, { page: 1, status: 'open' }),
-    listMerchantInboxConversations(binding, { page: 1, status: 'pending' }),
+  const [openResult, pendingResult] = await Promise.all([
+    collectStatusPages(binding, 'open'),
+    collectStatusPages(binding, 'pending'),
   ]);
-  if (!openPage.ok) return openPage;
-  if (!pendingPage.ok) return pendingPage;
+  if (!openResult.ok) return openResult;
+  if (!pendingResult.ok) return pendingResult;
 
   const seen = new Set<number>();
   let count = 0;
   for (const chat of [
-    ...openPage.conversations,
-    ...pendingPage.conversations,
+    ...openResult.conversations,
+    ...pendingResult.conversations,
   ]) {
     if (seen.has(chat.id)) continue;
     seen.add(chat.id);
@@ -241,8 +264,9 @@ export async function getMerchantInboxWaitingCount(
       count += 1;
     }
   }
-  const hasMore =
-    openPage.conversations.length >= 25 ||
-    pendingPage.conversations.length >= 25;
-  return { ok: true, count, hasMore };
+  return {
+    ok: true,
+    count,
+    hasMore: openResult.hasMore || pendingResult.hasMore,
+  };
 }

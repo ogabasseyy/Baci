@@ -7,7 +7,12 @@ const api = vi.hoisted(() => ({
   fetchMerchantInboxThread: vi.fn(),
   sendMerchantInboxReply: vi.fn(),
 }));
+const realtimeApi = vi.hoisted(() => ({
+  fetchMerchantInboxRealtimeToken: vi.fn(),
+  markMerchantInboxRead: vi.fn(),
+}));
 vi.mock('@/lib/merchant-inbox-api', () => api);
+vi.mock('@/lib/merchant-inbox-realtime-api', () => realtimeApi);
 
 import {
   INBOX_LIST_POLL_MS,
@@ -23,6 +28,8 @@ import {
 beforeEach(() => {
   vi.clearAllMocks();
   resetInboxApi(api);
+  realtimeApi.fetchMerchantInboxRealtimeToken.mockResolvedValue(null);
+  realtimeApi.markMerchantInboxRead.mockResolvedValue(undefined);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -193,5 +200,32 @@ describe('useMerchantInbox list and thread polling', () => {
     });
     expect(result.current.listState).toBe('ready');
     expect(api.fetchMerchantInboxConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears local unreadCount and marks an unread conversation read once', async () => {
+    api.fetchMerchantInboxConversations.mockResolvedValue({
+      ok: true,
+      conversations: [{ ...conversation(7), unreadCount: 3 }, conversation(8)],
+      hasMore: false,
+    });
+    api.fetchMerchantInboxThread.mockResolvedValue({
+      ok: true,
+      conversation: { ...conversation(7), unreadCount: 3 },
+      messages: [message(30)],
+      ownershipToken: 'proof-7',
+    });
+
+    const { result } = renderHook(() => useMerchantInbox());
+    await waitFor(() => expect(result.current.listState).toBe('ready'));
+
+    act(() => result.current.selectConversation(7));
+    await waitFor(() => expect(result.current.threadState).toBe('ready'));
+
+    expect(result.current.selectedConversation?.unreadCount).toBe(0);
+    expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledTimes(1);
+    expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledWith(
+      7,
+      'proof-7'
+    );
   });
 });

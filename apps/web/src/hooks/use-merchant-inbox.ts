@@ -116,6 +116,8 @@ export function useMerchantInbox() {
   // blocks nor shows as "sending" in another conversation.
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(null);
+  const conversationsRef = useRef<MerchantInboxConversation[]>([]);
+  conversationsRef.current = conversations;
   const pendingReplies = useRef<PendingReply[]>([]);
   const nextBeforeRef = useRef<number | null>(null);
   const ownershipTokensRef = useRef(new Map<number, string>());
@@ -228,17 +230,18 @@ export function useMerchantInbox() {
         }
         if (!markedRead) {
           markedRead = true;
-          let hadUnread = false;
-          setConversations((prev) =>
-            prev.map((c) => {
-              if (c.id === conversationId && c.unreadCount > 0) {
-                hadUnread = true;
-                return { ...c, unreadCount: 0 };
-              }
-              return c;
-            })
-          );
-          if (hadUnread) {
+          const listUnread =
+            conversationsRef.current.find((c) => c.id === conversationId)
+              ?.unreadCount ?? 0;
+          const serverUnread = result.conversation?.unreadCount;
+          if (listUnread > 0 || (serverUnread ?? 0) > 0) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === conversationId ? { ...c, unreadCount: 0 } : c
+              )
+            );
+          }
+          if ((serverUnread ?? listUnread) > 0) {
             void markMerchantInboxRead(conversationId, result.ownershipToken);
           }
         }

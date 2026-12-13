@@ -138,6 +138,7 @@ export async function fetchMerchantInboxThread(
 ): Promise<
   | {
       ok: true;
+      conversation: MerchantInboxConversation;
       messages: MerchantInboxMessage[];
       hasOlder?: boolean;
       nextBefore?: number | null;
@@ -156,6 +157,7 @@ export async function fetchMerchantInboxThread(
   if (!result.ok) return result;
   return {
     ok: true,
+    conversation: result.data.conversation,
     messages: result.data.messages,
     ...(result.data.hasOlder !== undefined
       ? { hasOlder: result.data.hasOlder }

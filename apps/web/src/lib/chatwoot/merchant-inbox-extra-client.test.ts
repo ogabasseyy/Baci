@@ -150,9 +150,11 @@ describe('sparse-page backfill and ownership proof fast paths', () => {
     }
   });
 
-  it('computes waiting count from open and pending conversations', async () => {
+  it('computes an exact waiting count once the provider reaches an empty page', async () => {
     stubFetch((url) => {
       const status = url.searchParams.get('status');
+      const page = Number(url.searchParams.get('page') ?? '1');
+      if (page > 1) return { body: { data: { payload: [] } } };
       if (status === 'open') {
         return {
           body: {
@@ -195,6 +197,33 @@ describe('sparse-page backfill and ownership proof fast paths', () => {
       ok: true,
       count: 2,
       hasMore: false,
+    });
+  });
+
+  it('reports hasMore from provider paging even when page size is below 25', async () => {
+    stubFetch((url) => {
+      const status = url.searchParams.get('status');
+      const page = Number(url.searchParams.get('page') ?? '1');
+      if (status === 'pending') return { body: { data: { payload: [] } } };
+      return {
+        body: {
+          data: {
+            payload: Array.from({ length: 10 }, (_, idx) => ({
+              ...conversation((page - 1) * 10 + idx + 1, 20),
+              status: 'open',
+              last_non_activity_message: message(100 + idx, {
+                message_type: 0,
+              }),
+            })),
+          },
+        },
+      };
+    });
+
+    await expect(getMerchantInboxWaitingCount(binding)).resolves.toEqual({
+      ok: true,
+      count: 30,
+      hasMore: true,
     });
   });
 });

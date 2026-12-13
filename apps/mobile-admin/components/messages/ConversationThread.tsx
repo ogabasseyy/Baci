@@ -52,7 +52,7 @@ export function ConversationThread({
     ownershipToken: thread.ownershipToken,
     refreshThread: async () => {
       if (thread.refreshLatestPage) {
-        return thread.refreshLatestPage();
+        return thread.refreshLatestPage({ forceFresh: true });
       }
       const result = await refetch();
       if (result.isError) throw result.error;

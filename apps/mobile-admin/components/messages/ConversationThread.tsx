@@ -1,7 +1,7 @@
+import { FlashList } from '@shopify/flash-list';
 import { router, Stack, useNavigation } from 'expo-router';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   StyleSheet,
   Text,
@@ -12,15 +12,17 @@ import { CustomerCard } from '@/components/messages/CustomerCard';
 import { CustomerUnavailable } from '@/components/messages/CustomerUnavailable';
 import { MessageBubble } from '@/components/messages/MessageBubble';
 import { ReplyBox } from '@/components/messages/ReplyBox';
+import { ThreadContextBanner } from '@/components/messages/ThreadContextBanner';
 import { AppHeaderKeyboardContainer } from '@/components/ui/AppHeaderKeyboardContainer';
 import { SPACING, TYPOGRAPHY } from '@/constants/theme';
 import { useInboxCustomer } from '@/hooks/useInboxCustomer';
 import { useInboxManage } from '@/hooks/useInboxManage';
+import { useInboxPriorChats } from '@/hooks/useInboxPriorChats';
 import { useInboxReply } from '@/hooks/useInboxReply';
 import { useInboxThread } from '@/hooks/useInboxThread';
 import { useTheme } from '@/hooks/useTheme';
 import { inboxDisplayName } from '@/lib/merchant-inbox-format';
-import { buildThreadRows } from '@/lib/merchant-inbox-rows';
+import { buildThreadRows, type ThreadRow } from '@/lib/merchant-inbox-rows';
 
 export function ConversationThread({
   conversationId,
@@ -35,6 +37,11 @@ export function ConversationThread({
     conversationId,
     merchantId: thread.merchantId,
   });
+  const priorChats = useInboxPriorChats({
+    conversationId,
+    merchantId: thread.merchantId,
+    contactId: conversation?.contactId,
+  });
   const manage = useInboxManage({
     conversationId,
     merchantId: thread.merchantId,
@@ -42,15 +49,67 @@ export function ConversationThread({
   const reply = useInboxReply({
     conversationId,
     merchantId: thread.merchantId,
+    ownershipToken: thread.ownershipToken,
     refreshThread: async () => {
+      if (thread.refreshLatestPage) {
+        return thread.refreshLatestPage();
+      }
       const result = await refetch();
       if (result.isError) throw result.error;
       return (result.data?.pages ?? []).flatMap((page) => page.messages);
     },
   });
+
+  // Merge pending/failed optimistic replies without duplicating messages
+  // already echoed back by the server.
+  const serverClientIds = new Set(
+    messages
+      .map((m) => m.clientMessageId)
+      .filter((id): id is string => Boolean(id))
+  );
+  const combinedMessages = [
+    ...messages,
+    ...reply.optimisticMessages.filter(
+      (item) => !serverClientIds.has(item.clientMessageId)
+    ),
+  ];
   const latestId = messages.reduce((max, m) => Math.max(max, m.id), 0);
-  // Newest first: the list is inverted so it opens at the latest message.
-  const rows = buildThreadRows(messages).reverse();
+  const rows = buildThreadRows(combinedMessages);
+
+  const loadEarlier = () => {
+    if (thread.hasNextPage && !thread.isFetchingNextPage) {
+      void thread.fetchNextPage();
+    }
+  };
+
+  const renderOlderHeader = () => {
+    if (thread.isFetchNextPageError) {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          onPress={loadEarlier}
+          style={styles.retry}
+        >
+          <Text style={{ color: colors.error }}>
+            Could not load earlier messages · Tap to retry
+          </Text>
+        </Pressable>
+      );
+    }
+    if (!thread.hasNextPage) return null;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        disabled={thread.isFetchingNextPage}
+        onPress={loadEarlier}
+        style={styles.retry}
+      >
+        <Text style={{ color: colors.primary }}>
+          {thread.isFetchingNextPage ? 'Loading…' : 'Load earlier messages'}
+        </Text>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -65,7 +124,7 @@ export function ConversationThread({
         <View style={styles.centered}>
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
-      ) : thread.isError && messages.length === 0 ? (
+      ) : thread.isError && combinedMessages.length === 0 ? (
         <View style={styles.centered}>
           <Text style={[styles.title, { color: colors.text }]}>
             Could not load this conversation.
@@ -95,9 +154,6 @@ export function ConversationThread({
               onUpdate={manage.update}
             />
           ) : null}
-          {/* A failed check says so: never loaded, or the card below may be
-              old. A chat already confirmed as a guest (null) stays quiet, with
-              nothing to hide or retry. */}
           {customer.isError && customer.data !== null ? (
             <CustomerUnavailable
               colors={colors}
@@ -110,58 +166,65 @@ export function ConversationThread({
           {customer.data ? (
             <CustomerCard colors={colors} customer={customer.data} />
           ) : null}
-          <FlatList
-            contentContainerStyle={styles.list}
-            data={rows}
-            inverted
-            keyboardShouldPersistTaps="handled"
-            keyExtractor={(item) => item.key}
-            ListFooterComponent={
-              thread.hasNextPage ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={thread.isFetchingNextPage}
-                  onPress={() => {
-                    thread.fetchNextPage();
-                  }}
-                  style={styles.retry}
-                >
-                  <Text style={{ color: colors.primary }}>
-                    {thread.isFetchingNextPage
-                      ? 'Loading…'
-                      : 'Load earlier messages'}
-                  </Text>
-                </Pressable>
-              ) : undefined
-            }
-            renderItem={({ item }) =>
-              item.kind === 'day' ? (
-                <View style={styles.dayWrap}>
-                  <Text
-                    style={[
-                      styles.day,
-                      {
-                        backgroundColor: colors.card,
-                        color: colors.textSecondary,
-                      },
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </View>
-              ) : (
-                <MessageBubble colors={colors} message={item.message} />
-              )
-            }
-            style={styles.flex}
+          <ThreadContextBanner
+            colors={colors}
+            onOpenChat={(id) => router.push(`/(admin)/messages/${id}` as never)}
+            priorChats={priorChats.data ?? []}
+            refererPath={conversation?.refererPath}
           />
+          <View style={styles.flex}>
+            <FlashList<ThreadRow>
+              contentContainerStyle={styles.list}
+              data={rows}
+              getItemType={(item) => item.kind}
+              keyboardShouldPersistTaps="handled"
+              keyExtractor={(item) => item.key}
+              ListHeaderComponent={renderOlderHeader()}
+              maintainVisibleContentPosition={{
+                autoscrollToBottomThreshold: 0.2,
+                startRenderingFromBottom: true,
+              }}
+              onStartReached={() => {
+                if (!thread.isFetchNextPageError) {
+                  loadEarlier();
+                }
+              }}
+              onStartReachedThreshold={0.2}
+              renderItem={({ item }) =>
+                item.kind === 'day' ? (
+                  <View style={styles.dayWrap}>
+                    <Text
+                      style={[
+                        styles.day,
+                        {
+                          backgroundColor: colors.card,
+                          color: colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                ) : (
+                  <MessageBubble
+                    colors={colors}
+                    message={item.message}
+                    onDismiss={reply.dismissMessage}
+                    onRetry={(clientId) => {
+                      void reply.retryMessage(clientId);
+                    }}
+                  />
+                )
+              }
+            />
+          </View>
           <ReplyBox
             canSend={reply.canSend}
             colors={colors}
             draft={reply.draft}
             onChangeDraft={reply.setDraft}
             onSend={() => {
-              reply.send(latestId);
+              void reply.send(latestId);
             }}
             status={reply.status}
           />

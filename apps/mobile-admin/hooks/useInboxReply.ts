@@ -1,14 +1,16 @@
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   inboxConversationsKey,
   inboxSearchPrefix,
   inboxThreadKey,
+  inboxWaitingCountKey,
 } from '@/lib/inbox-query-keys';
 import { isDefinitelyNotSent, sendInboxReply } from '@/lib/merchant-inbox-api';
 import {
   INBOX_REPLY_MAX_LENGTH,
   type InboxMessage,
+  type InboxMessageDeliveryStatus,
   type InboxThreadPage,
 } from '@/schemas/merchant-inbox';
 
@@ -18,51 +20,61 @@ export type InboxReplyStatus =
   | 'failed' // the server refused it: safe to send again
   | 'unconfirmed'; // outcome unknown: check the thread before sending again
 
+export interface OptimisticInboxMessage extends InboxMessage {
+  clientMessageId: string;
+  deliveryStatus: InboxMessageDeliveryStatus;
+  lastKnownId: number;
+}
+
 interface Options {
   conversationId: number;
   merchantId: string | undefined;
+  /** Short-lived proof from the thread read to skip the redundant GET hop. */
+  ownershipToken?: string;
   /** Reloads the thread and returns the store messages now on the server. */
   refreshThread: () => Promise<InboxMessage[]>;
 }
 
+let tempIdCounter = -1;
+
+function createClientMessageId(): string {
+  const random = Math.random().toString(36).slice(2, 10);
+  return `m_${Date.now().toString(36)}_${random}`;
+}
+
 /**
- * Reply state machine. `sending` blocks every further send, so a double tap
- * cannot post twice; after an unknown outcome the next send first looks for
- * the same text in the refreshed thread and only posts when it is absent.
+ * Optimistic reply outbox. Tapping Send immediately clears the composer and
+ * appends a sending bubble so rapid replies feel instant; sends are serialized
+ * per conversation to preserve message order, and failures attach inline retry
+ * controls to the specific bubble without blocking new messages.
  */
 export function useInboxReply({
   conversationId,
   merchantId,
+  ownershipToken,
   refreshThread,
 }: Options) {
   const queryClient = useQueryClient();
-  const [draft, setDraftState] = useState('');
-  const [status, setStatus] = useState<InboxReplyStatus>('idle');
-  const [lastKnownId, setLastKnownId] = useState(0);
-
-  const setDraft = (next: string) => {
-    setDraftState(next);
-    if (status === 'failed' || status === 'unconfirmed') {
-      setStatus('idle');
-    }
-  };
+  const [draft, setDraft] = useState('');
+  const [optimisticMessages, setOptimisticMessages] = useState<
+    OptimisticInboxMessage[]
+  >([]);
+  const queueTail = useRef<Promise<unknown>>(Promise.resolve());
+  const ownershipRef = useRef(ownershipToken);
+  ownershipRef.current = ownershipToken;
 
   const text = draft.trim();
-  const canSend =
-    status !== 'sending' &&
-    text.length > 0 &&
-    text.length <= INBOX_REPLY_MAX_LENGTH;
+  const canSend = text.length > 0 && text.length <= INBOX_REPLY_MAX_LENGTH;
 
-  /**
-   * A reply changes the chat's last message, so the lists and any cached
-   * search results (which hold whole chat snapshots) are refreshed.
-   */
   const refreshLists = () => {
     void queryClient.invalidateQueries({
       queryKey: inboxConversationsKey(merchantId),
     });
     void queryClient.invalidateQueries({
       queryKey: inboxSearchPrefix(merchantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: inboxWaitingCountKey(merchantId),
     });
   };
 
@@ -86,42 +98,132 @@ export function useInboxReply({
     );
   };
 
-  const send = async (currentLatestId: number) => {
-    if (!canSend) return;
-    const body = text;
-    setStatus('sending');
+  const removeOptimistic = (clientMessageId: string) => {
+    setOptimisticMessages((prev) =>
+      prev.filter((item) => item.clientMessageId !== clientMessageId)
+    );
+  };
+
+  const updateOptimisticStatus = (
+    clientMessageId: string,
+    deliveryStatus: InboxMessageDeliveryStatus
+  ) => {
+    setOptimisticMessages((prev) =>
+      prev.map((item) =>
+        item.clientMessageId === clientMessageId
+          ? { ...item, deliveryStatus }
+          : item
+      )
+    );
+  };
+
+  const deliver = async (
+    entry: OptimisticInboxMessage,
+    checkFirst: boolean
+  ) => {
     try {
-      if (status === 'unconfirmed') {
+      if (checkFirst) {
         let messages: InboxMessage[];
         try {
           messages = await refreshThread();
         } catch {
-          // Still cannot tell whether it went out: stay unconfirmed.
-          setStatus('unconfirmed');
+          updateOptimisticStatus(entry.clientMessageId, 'unconfirmed');
           return;
         }
         const delivered = messages.some(
           (m) =>
-            m.sender === 'store' && m.id > lastKnownId && m.text.trim() === body
+            m.sender === 'store' &&
+            ((m.clientMessageId &&
+              m.clientMessageId === entry.clientMessageId) ||
+              (m.id > entry.lastKnownId && m.text.trim() === entry.text))
         );
         if (delivered) {
+          removeOptimistic(entry.clientMessageId);
           refreshLists();
-          setDraft('');
-          setStatus('idle');
           return;
         }
-      } else {
-        setLastKnownId(currentLatestId);
       }
-      const message = await sendInboxReply(conversationId, body);
+
+      const message = await sendInboxReply(
+        conversationId,
+        entry.text,
+        undefined,
+        {
+          clientMessageId: entry.clientMessageId,
+          ...(ownershipRef.current
+            ? { ownershipToken: ownershipRef.current }
+            : {}),
+        }
+      );
       appendToThread(message);
+      removeOptimistic(entry.clientMessageId);
       refreshLists();
-      setDraft('');
-      setStatus('idle');
     } catch (error) {
-      setStatus(isDefinitelyNotSent(error) ? 'failed' : 'unconfirmed');
+      updateOptimisticStatus(
+        entry.clientMessageId,
+        isDefinitelyNotSent(error) ? 'failed' : 'unconfirmed'
+      );
     }
   };
 
-  return { canSend, draft, send, setDraft, status };
+  const enqueue = (task: () => Promise<void>): Promise<void> => {
+    const run = queueTail.current.catch(() => undefined).then(task);
+    queueTail.current = run;
+    return run;
+  };
+
+  const send = (currentLatestId: number): Promise<void> => {
+    if (!canSend) return Promise.resolve();
+    const body = text;
+    const entry: OptimisticInboxMessage = {
+      id: tempIdCounter--,
+      clientMessageId: createClientMessageId(),
+      sender: 'store',
+      kind: 'text',
+      text: body,
+      createdAt: new Date().toISOString(),
+      deliveryStatus: 'sending',
+      lastKnownId: currentLatestId,
+    };
+    setDraft('');
+    setOptimisticMessages((prev) => [...prev, entry]);
+    return enqueue(() => deliver(entry, false));
+  };
+
+  const retryMessage = (clientMessageId: string): Promise<void> => {
+    const target = optimisticMessages.find(
+      (item) => item.clientMessageId === clientMessageId
+    );
+    if (!target || target.deliveryStatus === 'sending') {
+      return Promise.resolve();
+    }
+    const checkFirst = target.deliveryStatus === 'unconfirmed';
+    updateOptimisticStatus(clientMessageId, 'sending');
+    return enqueue(() => deliver(target, checkFirst));
+  };
+
+  const dismissMessage = (clientMessageId: string) => {
+    removeOptimistic(clientMessageId);
+  };
+
+  const status: InboxReplyStatus = optimisticMessages.some(
+    (m) => m.deliveryStatus === 'sending'
+  )
+    ? 'sending'
+    : optimisticMessages.some((m) => m.deliveryStatus === 'unconfirmed')
+      ? 'unconfirmed'
+      : optimisticMessages.some((m) => m.deliveryStatus === 'failed')
+        ? 'failed'
+        : 'idle';
+
+  return {
+    canSend,
+    dismissMessage,
+    draft,
+    optimisticMessages,
+    retryMessage,
+    send,
+    setDraft,
+    status,
+  };
 }

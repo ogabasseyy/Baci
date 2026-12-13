@@ -84,9 +84,16 @@ export default function MessagesPage() {
                     >
                       <ArrowLeft className="size-4" aria-hidden="true" />
                     </Button>
-                    <h2 className="truncate font-semibold">
-                      {inbox.selectedConversation?.customerName ?? 'Customer'}
-                    </h2>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate font-semibold">
+                        {inbox.selectedConversation?.customerName ?? 'Customer'}
+                      </h2>
+                      {inbox.selectedConversation?.refererPath && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          From {inbox.selectedConversation.refererPath}
+                        </p>
+                      )}
+                    </div>
                   </header>
                   {/* Keyed so scroll position never carries into another chat.
                       The two keys differ: siblings sharing one key are not
@@ -96,6 +103,11 @@ export default function MessagesPage() {
                     messages={inbox.messages}
                     ownReplyId={inbox.ownReplyId}
                     state={inbox.threadState}
+                    hasOlder={inbox.hasOlderMessages}
+                    loadingOlder={inbox.loadingOlderMessages}
+                    onLoadEarlier={() => {
+                      void inbox.loadEarlierMessages();
+                    }}
                   />
                   {/* Keyed so a draft never carries into another conversation. */}
                   <ReplyBox

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useMerchantInboxRealtime } from '@/hooks/use-merchant-inbox-realtime';
 import { compareMerchantInboxMessages } from '@/lib/chatwoot/merchant-inbox-projection';
 import {
   fetchMerchantInboxConversations,
@@ -8,6 +9,7 @@ import {
   type MerchantInboxApiErrorCode,
   sendMerchantInboxReply,
 } from '@/lib/merchant-inbox-api';
+import { markMerchantInboxRead } from '@/lib/merchant-inbox-realtime-api';
 import type {
   MerchantInboxConversation,
   MerchantInboxMessage,
@@ -15,6 +17,7 @@ import type {
 
 export const INBOX_LIST_POLL_MS = 15_000;
 export const INBOX_THREAD_POLL_MS = 4_000;
+const REALTIME_FALLBACK_POLL_MS = 60_000;
 
 export type MerchantInboxListState =
   | 'loading'
@@ -59,15 +62,14 @@ type PendingReply = {
  * so one still missing is kept even when the poll already holds a newer
  * customer message.
  */
-function mergePolledMessages(
-  polled: MerchantInboxMessage[],
-  pending: MerchantInboxMessage[]
+function mergeUniqueMessages(
+  existing: MerchantInboxMessage[],
+  incoming: MerchantInboxMessage[]
 ): MerchantInboxMessage[] {
-  const polledIds = new Set(polled.map((message) => message.id));
-  const missing = pending.filter((message) => !polledIds.has(message.id));
-  return missing.length === 0
-    ? polled
-    : [...polled, ...missing].sort(compareMerchantInboxMessages);
+  const byId = new Map<number, MerchantInboxMessage>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  return [...byId.values()].sort(compareMerchantInboxMessages);
 }
 
 /** Polls while visible and refreshes at once when the tab is shown again. */
@@ -98,6 +100,8 @@ export function useMerchantInbox() {
   const [listState, setListState] = useState<MerchantInboxListState>('loading');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [messages, setMessages] = useState<MerchantInboxMessage[]>([]);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [threadState, setThreadState] =
     useState<MerchantInboxThreadState>('idle');
   // Id of the reply this browser just had accepted: only it may pull the
@@ -113,6 +117,23 @@ export function useMerchantInbox() {
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(null);
   const pendingReplies = useRef<PendingReply[]>([]);
+  const nextBeforeRef = useRef<number | null>(null);
+  const ownershipTokensRef = useRef(new Map<number, string>());
+  const reloadListRef = useRef<(() => void) | null>(null);
+  const reloadThreadRef = useRef<(() => void) | null>(null);
+
+  const { connected: realtimeConnected } = useMerchantInboxRealtime(
+    listState === 'ready',
+    (signal) => {
+      reloadListRef.current?.();
+      if (
+        signal.conversationId === undefined ||
+        signal.conversationId === selectedIdRef.current
+      ) {
+        reloadThreadRef.current?.();
+      }
+    }
+  );
 
   function selectConversation(conversationId: number | null) {
     selectedIdRef.current = conversationId;
@@ -150,23 +171,35 @@ export function useMerchantInbox() {
         current === 'ready' && next === 'unavailable' ? current : next
       );
     }
+    reloadListRef.current = () => void load();
     void load();
-    const stop = startVisiblePolling(() => void load(), INBOX_LIST_POLL_MS);
+    const stop = startVisiblePolling(
+      () => void load(),
+      realtimeConnected ? REALTIME_FALLBACK_POLL_MS : INBOX_LIST_POLL_MS
+    );
     return () => {
       active = false;
+      reloadListRef.current = null;
       stop();
     };
-  }, []);
+  }, [realtimeConnected]);
 
   useEffect(() => {
     if (selectedId === null) {
       setMessages([]);
+      setHasOlderMessages(false);
+      setLoadingOlderMessages(false);
+      nextBeforeRef.current = null;
       setThreadState('idle');
       return;
     }
     let active = true;
+    let markedRead = false;
     const conversationId = selectedId;
     setMessages([]);
+    setHasOlderMessages(false);
+    setLoadingOlderMessages(false);
+    nextBeforeRef.current = null;
     setThreadState('loading');
     setSendError(null);
     let inFlight = false;
@@ -177,12 +210,38 @@ export function useMerchantInbox() {
       inFlight = true;
       let result: Awaited<ReturnType<typeof fetchMerchantInboxThread>>;
       try {
-        result = await fetchMerchantInboxThread(conversationId);
+        const ownershipToken = ownershipTokensRef.current.get(conversationId);
+        result = ownershipToken
+          ? await fetchMerchantInboxThread(conversationId, { ownershipToken })
+          : await fetchMerchantInboxThread(conversationId);
       } finally {
         inFlight = false;
       }
       if (!active) return;
       if (result.ok) {
+        if (result.ownershipToken) {
+          ownershipTokensRef.current.set(conversationId, result.ownershipToken);
+        }
+        if (nextBeforeRef.current === null) {
+          setHasOlderMessages(Boolean(result.hasOlder));
+          nextBeforeRef.current = result.nextBefore ?? null;
+        }
+        if (!markedRead) {
+          markedRead = true;
+          let hadUnread = false;
+          setConversations((prev) =>
+            prev.map((c) => {
+              if (c.id === conversationId && c.unreadCount > 0) {
+                hadUnread = true;
+                return { ...c, unreadCount: 0 };
+              }
+              return c;
+            })
+          );
+          if (hadUnread) {
+            void markMerchantInboxRead(conversationId, result.ownershipToken);
+          }
+        }
         const polledIds = new Set(result.messages.map((message) => message.id));
         const now = Date.now();
         // Stop tracking this conversation's replies once the server returns
@@ -194,26 +253,56 @@ export function useMerchantInbox() {
             (pending.conversationId !== conversationId ||
               !polledIds.has(pending.message.id))
         );
-        setMessages(
-          mergePolledMessages(
-            result.messages,
-            pendingReplies.current
-              .filter((pending) => pending.conversationId === conversationId)
-              .map((pending) => pending.message)
-          )
+        const pendingForChat = pendingReplies.current
+          .filter((pending) => pending.conversationId === conversationId)
+          .map((pending) => pending.message);
+        setMessages((current) =>
+          mergeUniqueMessages(current, [...result.messages, ...pendingForChat])
         );
         setThreadState('ready');
         return;
       }
       setThreadState((current) => (current === 'ready' ? current : 'error'));
     }
+    reloadThreadRef.current = () => void load();
     void load();
-    const stop = startVisiblePolling(() => void load(), INBOX_THREAD_POLL_MS);
+    const stop = startVisiblePolling(
+      () => void load(),
+      realtimeConnected ? REALTIME_FALLBACK_POLL_MS : INBOX_THREAD_POLL_MS
+    );
     return () => {
       active = false;
+      reloadThreadRef.current = null;
       stop();
     };
-  }, [selectedId]);
+  }, [selectedId, realtimeConnected]);
+
+  async function loadEarlierMessages() {
+    const conversationId = selectedIdRef.current;
+    const before = nextBeforeRef.current;
+    if (conversationId === null || before === null || loadingOlderMessages) {
+      return;
+    }
+    setLoadingOlderMessages(true);
+    try {
+      const ownershipToken = ownershipTokensRef.current.get(conversationId);
+      const result = await fetchMerchantInboxThread(conversationId, {
+        before,
+        ...(ownershipToken ? { ownershipToken } : {}),
+      });
+      if (selectedIdRef.current !== conversationId) return;
+      if (result.ok) {
+        if (result.ownershipToken) {
+          ownershipTokensRef.current.set(conversationId, result.ownershipToken);
+        }
+        setMessages((current) => mergeUniqueMessages(current, result.messages));
+        setHasOlderMessages(Boolean(result.hasOlder));
+        nextBeforeRef.current = result.nextBefore ?? null;
+      }
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }
 
   /** Resolves true when the reply was accepted, so the composer can clear. */
   async function sendReply(content: string): Promise<boolean> {
@@ -229,7 +318,12 @@ export function useMerchantInbox() {
     sendInFlight.current.add(conversationId);
     setSendingIds((current) => [...current, conversationId]);
     setSendError(null);
-    const result = await sendMerchantInboxReply(conversationId, trimmed);
+    const ownershipToken = ownershipTokensRef.current.get(conversationId);
+    const result = ownershipToken
+      ? await sendMerchantInboxReply(conversationId, trimmed, {
+          ownershipToken,
+        })
+      : await sendMerchantInboxReply(conversationId, trimmed);
     sendInFlight.current.delete(conversationId);
     setSendingIds((current) => current.filter((id) => id !== conversationId));
     // The merchant may have opened another conversation while this was in
@@ -254,7 +348,10 @@ export function useMerchantInbox() {
   return {
     conversations,
     hasMoreConversations,
+    hasOlderMessages,
     listState,
+    loadEarlierMessages,
+    loadingOlderMessages,
     messages,
     ownReplyId,
     selectConversation,

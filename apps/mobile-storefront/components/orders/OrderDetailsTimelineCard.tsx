@@ -6,6 +6,7 @@ import {
   type CustomerOrderStatusMeta,
   getCustomerOrderProgressState,
 } from '@/lib/customer-order-status';
+import { getOrderDeliveryGuidance } from './order-delivery-guidance';
 
 interface OrderDetailsTimelineCardColors {
   border: string;
@@ -25,6 +26,10 @@ interface OrderDetailsTimelineCardProps {
   shippingStatus: string;
   paymentStatus?: string | null;
   paymentMethod?: string | null;
+  deliveryMethod?: string | null;
+  shippingProvider?: string | null;
+  shippingCity?: string | null;
+  shippingState?: string | null;
   statusMeta: CustomerOrderStatusMeta;
   statusPalette: OrderDetailsTimelineCardStatusPalette;
   colors: OrderDetailsTimelineCardColors;
@@ -36,12 +41,24 @@ export function OrderDetailsTimelineCard({
   shippingStatus,
   paymentStatus,
   paymentMethod,
+  deliveryMethod,
+  shippingProvider,
+  shippingCity,
+  shippingState,
   statusMeta,
   statusPalette,
   colors,
   trackingNumber,
   onTrackOrder,
 }: OrderDetailsTimelineCardProps) {
+  const deliveryGuidance = getOrderDeliveryGuidance({
+    statusKey: statusMeta.key,
+    deliveryMethod,
+    shippingProvider,
+    shippingCity,
+    shippingState,
+    trackingNumber,
+  });
   return (
     <View style={[styles.card, { backgroundColor: colors.card }]}>
       <Text style={[styles.sectionTitle, { color: colors.text }]}>
@@ -143,6 +160,48 @@ export function OrderDetailsTimelineCard({
         </View>
       </View>
 
+      {deliveryGuidance && (
+        <View
+          style={[
+            styles.guidanceBox,
+            {
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          {deliveryGuidance.processingText ? (
+            <View style={styles.guidanceRow}>
+              <Ionicons
+                name="time-outline"
+                size={16}
+                color={colors.textSecondary}
+                style={styles.guidanceIcon}
+              />
+              <Text
+                style={[styles.guidanceText, { color: colors.textSecondary }]}
+              >
+                {deliveryGuidance.processingText}
+              </Text>
+            </View>
+          ) : null}
+          {deliveryGuidance.deliveryText ? (
+            <View style={styles.guidanceRow}>
+              <Ionicons
+                name="cube-outline"
+                size={16}
+                color={colors.textSecondary}
+                style={styles.guidanceIcon}
+              />
+              <Text
+                style={[styles.guidanceText, { color: colors.textSecondary }]}
+              >
+                {deliveryGuidance.deliveryText}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
       {Boolean(trackingNumber) && (
         <TouchableOpacity
           style={[styles.trackButton, { borderColor: BRAND.primary }]}
@@ -224,6 +283,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     marginTop: 4,
+  },
+  guidanceBox: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  guidanceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  guidanceIcon: {
+    marginTop: 2,
+  },
+  guidanceText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
   },
   trackButton: {
     flexDirection: 'row',

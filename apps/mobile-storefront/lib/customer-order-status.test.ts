@@ -59,6 +59,18 @@ describe('customer order status helpers', () => {
     expect(isCustomerOrderClosed('cancelled')).toBe(true);
     expect(isCustomerOrderClosed('returned')).toBe(true);
     expect(isCustomerOrderClosed('shipped')).toBe(false);
+    expect(
+      isCustomerOrderClosed('pending', {
+        paymentStatus: 'cancelled',
+        paymentMethod: 'credit_direct',
+      })
+    ).toBe(true);
+    expect(
+      isCustomerOrderClosed('pending', {
+        paymentStatus: 'bnpl_pending',
+        paymentMethod: 'credit_direct',
+      })
+    ).toBe(false);
   });
 
   it('returns consistent customer-facing status palettes', () => {

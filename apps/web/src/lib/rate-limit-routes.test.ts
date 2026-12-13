@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { getRateLimitConfig } from './rate-limit-routes';
 
 describe('rate-limit route matching', () => {
+  it('preserves the original limits on adjacent operations', () => {
+    for (const path of [
+      '/api/shipping/book',
+      '/api/shipping/cancel',
+      '/api/payments/oxygen/other',
+    ]) {
+      expect(getRateLimitConfig(path)).toEqual({
+        pattern: 'default',
+        config: { maxRequests: 50, windowMs: 60_000 },
+      });
+    }
+    expect(getRateLimitConfig('/api/storefront/auth/session').pattern).toBe(
+      '/api/storefront'
+    );
+  });
+
   it('isolates submission writes from autocomplete and search reads', () => {
     expect(getRateLimitConfig('/api/search/submissions')).toMatchObject({
       pattern: '/api/search/submissions',

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getStorefrontFeatures: vi.fn(),
   createAnonClient: vi.fn(),
-  checkRateLimit: vi.fn(),
 }));
 
 vi.mock('@/lib/storefront/get-storefront-features', () => ({
@@ -13,9 +12,12 @@ vi.mock('@/lib/storefront/get-storefront-features', () => ({
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: mocks.createAnonClient,
 }));
-vi.mock('@/lib/rate-limit', () => ({
-  checkRateLimit: mocks.checkRateLimit,
-}));
+vi.mock('@/lib/redis', () => ({ getRedis: () => null }));
+
+import {
+  __resetRateLimitStoreForTesting,
+  checkRateLimit,
+} from '@/lib/rate-limit';
 
 import { POST } from './route';
 
@@ -26,18 +28,39 @@ const IPHONE_ID = '00000000-0000-4000-8000-000000000011';
 describe('POST /api/storefront/pay-on-delivery/eligibility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.checkRateLimit.mockResolvedValue({
-      allowed: true,
-      limit: 120,
-      remaining: 119,
-      resetTime: Date.now() + 60_000,
-    });
+    __resetRateLimitStoreForTesting();
     mocks.getStorefrontFeatures.mockResolvedValue({
       status: 200,
       merchantId: MERCHANT_ID,
       features: {},
       degraded: false,
     });
+  });
+
+  it('counts each canonical request once and bounds all rewrite spellings before database access', async () => {
+    const path = '/api/storefront/pay-on-delivery/eligibility';
+    const makeRequest = (pathname: string) =>
+      new NextRequest(`https://usebaci.com${pathname}`, {
+        method: 'POST',
+        headers: { 'x-real-ip': '192.0.2.1' },
+        body: '{}',
+      });
+    // Invalid payloads must be rejected before any merchant or catalog reads.
+    // Each normal request traverses both the public and handler checks.
+    for (let i = 0; i < 49; i++) {
+      const req = makeRequest(path);
+      expect((await checkRateLimit(req)).allowed).toBe(true);
+      expect((await POST(req)).status).toBe(400);
+    }
+    expect((await POST(makeRequest(`/shipping${path}`))).status).toBe(400);
+    expect((await checkRateLimit(makeRequest(path))).allowed).toBe(true);
+    for (const pathname of [path, `/shop${path}`, `/shipping${path}`]) {
+      const response = await POST(makeRequest(pathname));
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    }
+    expect(mocks.getStorefrontFeatures).not.toHaveBeenCalled();
+    expect(mocks.createAnonClient).not.toHaveBeenCalled();
   });
 
   it('returns per-item eligibility and podGroupSummary for a mixed cart', async () => {

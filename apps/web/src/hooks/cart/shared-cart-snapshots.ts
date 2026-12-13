@@ -12,6 +12,11 @@ import {
   fetchSharedCartSnapshot,
 } from './shared-cart-client';
 import { FETCH_COALESCE_MS } from './shared-cart-hook-support';
+import {
+  cartProductForLine,
+  fetchCartVariantPhotos,
+  needsCartProduct,
+} from './shared-cart-line-images';
 import { isTerminalCart } from './shared-cart-queue';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
@@ -55,24 +60,36 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         if (!live()) return;
         const universe = latestSnapshotRef.current?.lines ?? [];
         const known = stateRef.current.products;
-        const ids = [...pendingHydrationRef.current].filter((id) =>
-          universe.some(
-            (line) =>
-              line.item.productId === id &&
-              known[cartLineIdentity(line.item)] === undefined
-          )
+        const missing = universe.filter(
+          ({ item }) =>
+            pendingHydrationRef.current.has(item.productId) &&
+            needsCartProduct(item, known[cartLineIdentity(item)])
         );
         pendingHydrationRef.current.clear();
-        if (ids.length === 0) return;
-        const products = await fetchSharedCartProducts(
-          ids,
-          optionsRef.current.merchantId
-        );
+        if (!missing.length) return;
+        const items = missing.map((line) => line.item);
+        const requested = new Set(items.map((item) => cartLineIdentity(item)));
+        const [products, photos] = await Promise.all([
+          fetchSharedCartProducts(
+            [...new Set(items.map((item) => item.productId))],
+            optionsRef.current.merchantId
+          ),
+          fetchCartVariantPhotos(items),
+        ]);
         if (!live()) return;
         const keyed: Record<string, Product> = {};
-        for (const line of latestSnapshotRef.current?.lines ?? []) {
-          const product = products.get(line.item.productId);
-          if (product) keyed[cartLineIdentity(line.item)] = product;
+        for (const { item } of latestSnapshotRef.current?.lines ?? []) {
+          const key = cartLineIdentity(item);
+          const product = products.get(item.productId);
+          // A different colour may have arrived while this batch was in flight.
+          if (product && requested.has(key)) {
+            keyed[key] = cartProductForLine(
+              item,
+              product,
+              photos,
+              stateRef.current.products[key]
+            );
+          }
         }
         if (Object.keys(keyed).length > 0) {
           dispatch({

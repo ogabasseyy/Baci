@@ -1,4 +1,5 @@
 import { isProductVariantPurchasable } from '@baci/shared/lib/is-product-variant-purchasable';
+import { catalogSelectionImage } from '@/lib/catalog-selection-image';
 import { isPurchasableProduct } from './product-card-is-purchasable-product';
 import { isRecord } from './product-card-is-record';
 import { toCardName } from './product-card-name';
@@ -145,11 +146,11 @@ export function projectChatwootProductCard(input: {
       }
       const variantCondition =
         normalizedVariantCondition ?? normalizedCondition(product.condition);
-      const variantImage =
-        toImage(candidate.primary_image) ??
-        (Array.isArray(candidate.images)
-          ? candidate.images.map(toImage).find(Boolean)
-          : undefined);
+      const variantImage = catalogSelectionImage(
+        candidate,
+        product.color_images,
+        attributes.color
+      );
       variants.push({
         id: candidate.id as string,
         ...(variantImage ? { image: variantImage } : {}),

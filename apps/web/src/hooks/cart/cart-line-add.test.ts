@@ -25,6 +25,7 @@ describe('applyStorefrontCartLineAdd', () => {
   it('checks the cart currency when committing a Santa line', () => {
     const santaProduct = {
       ...product,
+      price: 100,
       slug: 'phone',
       max_discount_percentage: 2,
     };

@@ -15,6 +15,7 @@ interface LetterProps {
   draftKey: string;
   error?: string;
   retryText?: string;
+  onDraftChange?: (value: string) => void;
   canSend: boolean;
   onQuestion: () => void;
   onSavings?: () => void;
@@ -25,6 +26,7 @@ export function SantaLetterComposer({
   draftKey,
   error,
   retryText,
+  onDraftChange,
   canSend,
   onQuestion,
   onSavings,
@@ -32,7 +34,8 @@ export function SantaLetterComposer({
 }: LetterProps) {
   const { bottom } = useSafeAreaInsets();
   const [guide, setGuide] = useState(false);
-  const [letter, setLetter] = useState(retryText ?? '');
+  const [initialText] = useState(retryText);
+  const [letter, setLetter] = useState(initialText ?? '');
   const [saved, setSaved] = useState('');
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState('');
@@ -42,7 +45,7 @@ export function SantaLetterComposer({
     SecureStore.getItemAsync(draftKey)
       .then((draft) => {
         if (!active) return;
-        setLetter(retryText ?? draft ?? '');
+        setLetter(initialText ?? draft ?? '');
         setSaved(draft ?? '');
       })
       .catch(() => {
@@ -55,7 +58,7 @@ export function SantaLetterComposer({
     return () => {
       active = false;
     };
-  }, [draftKey, retryText]);
+  }, [draftKey, initialText]);
 
   async function saveDraft(remove = false) {
     if (busy) return;
@@ -65,12 +68,13 @@ export function SantaLetterComposer({
         await SecureStore.deleteItemAsync(draftKey);
         setSaved('');
         setLetter('');
+        onDraftChange?.('');
         setNotice('Draft deleted.');
       } else {
         await SecureStore.setItemAsync(draftKey, letter);
         setSaved(letter);
         setNotice(
-          'Draft saved on this device. Tap the Santa head again from 25 December to send it.'
+          'Draft saved on this device. From 25 December, open chat and tap Write a letter to Santa to send it.'
         );
       }
     } catch {
@@ -131,7 +135,7 @@ export function SantaLetterComposer({
           <Text style={styles.body}>
             {canSend
               ? '4. Tap Send to Santa and look for his reply in this chat.'
-              : '4. Tap Save draft. From 25 December, tap the floating Santa head again and choose Send to Santa.'}
+              : '4. Tap Save draft. From 25 December, tap the floating Santa head, choose Write a letter to Santa, then tap Send to Santa.'}
           </Text>
           <Text style={styles.note}>
             Keep your address, card details and PIN private. A wish is never
@@ -156,6 +160,7 @@ export function SantaLetterComposer({
         value={letter}
         onChangeText={(value) => {
           setLetter(value);
+          onDraftChange?.(value);
           setNotice('');
         }}
       />
@@ -198,7 +203,7 @@ export function SantaLetterComposer({
           style={styles.link}
           onPress={onQuestion}
         >
-          <Text style={styles.linkText}>Ask a question</Text>
+          <Text style={styles.linkText}>Back to chat</Text>
         </Pressable>
         {onSavings && (
           <Pressable

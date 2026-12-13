@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { type ComponentProps, useEffect } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { ChatModal } from './ChatModal';
@@ -11,7 +11,8 @@ export function ChatConversation({
   hidden,
   visible,
   santaMode,
-  letter,
+  letter: campaign,
+  onWriteLetter,
   onClose,
 }: {
   festive?: boolean;
@@ -19,12 +20,20 @@ export function ChatConversation({
   visible: boolean;
   santaMode: boolean;
   letter?: Omit<ComponentProps<typeof SantaLetterComposer>, 'onSend'>;
+  onWriteLetter?: () => void;
   onClose: () => void;
 }) {
-  const chat = useChat(santaMode);
-  const draftKey = letter?.draftKey;
+  // Retain both sessions across the banner and Back to chat. Only the active
+  // session can consume a new enquiry, and each sends its own history.
+  const shopping = useChat(false, !santaMode);
+  const santa = useChat(true, santaMode);
+  const chat = santaMode ? santa : shopping;
+  const letter = santaMode ? campaign : undefined;
+  const [staged, setStaged] = useState<string>();
+  const draftKey = campaign?.draftKey;
   const hasReply =
-    !!draftKey && chat.messages.some((message) => message.id.startsWith('ai-'));
+    !!draftKey &&
+    santa.messages.some((message) => message.id.startsWith('ai-'));
   useEffect(() => {
     // Keep saved letters on network errors and rejected or out-of-window replies.
     if (hasReply && draftKey) {
@@ -43,6 +52,8 @@ export function ChatConversation({
   return (
     <ChatModal
       festive={festive}
+      onWriteLetter={onWriteLetter}
+      onBackToChat={letter?.onQuestion}
       visible={visible}
       santaMode={santaMode}
       letterMode={!!letter}
@@ -59,7 +70,7 @@ export function ChatConversation({
                 fontWeight: '700',
               }}
             >
-              Ask a question
+              Back to chat
             </Text>
           </Pressable>
         ) : undefined
@@ -79,8 +90,12 @@ export function ChatConversation({
         <SantaLetterComposer
           {...letter}
           error={failed}
-          retryText={retryText}
-          onSend={(text) => chat.handleSend(text, true)}
+          retryText={staged ?? retryText}
+          onDraftChange={setStaged}
+          onSend={(text) => {
+            setStaged(undefined);
+            chat.handleSend(text, true);
+          }}
         />
       ) : null}
     </ChatModal>

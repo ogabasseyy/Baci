@@ -80,7 +80,7 @@ it('submits a guest letter only to public Santa chat and clears the draft on rep
   expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
     messages: [{ role: 'user', content: draft }],
   });
-  fireEvent.press(screen.getByText('Ask a question'));
+  fireEvent.press(screen.getByText('Back to chat'));
   expect(props.letter.onQuestion).toHaveBeenCalled();
 });
 
@@ -109,4 +109,24 @@ it('does not delete a draft if the server says wishes are closed', async () => {
     messages: [{ role: 'user', content: edited }],
   });
   await screen.findByDisplayValue(edited);
+});
+
+it('restores an unsaved letter after a shopper goes back to chat without submitting it', async () => {
+  global.fetch = jest.fn();
+  const { rerender } = render(<ChatConversation {...props} />);
+  const field = await screen.findByDisplayValue(draft);
+  fireEvent.changeText(field, 'Dear Santa, my next phone');
+  rerender(
+    <ChatConversation {...props} letter={undefined} santaMode={false} />
+  );
+  expect(screen.queryByLabelText('Your letter to Santa')).toBeNull();
+  rerender(<ChatConversation {...props} />);
+  await waitFor(() =>
+    expect(screen.getByLabelText('Your letter to Santa')).toBeEnabled()
+  );
+  expect(screen.getByLabelText('Your letter to Santa')).toHaveProp(
+    'value',
+    'Dear Santa, my next phone'
+  );
+  expect(global.fetch).not.toHaveBeenCalled();
 });

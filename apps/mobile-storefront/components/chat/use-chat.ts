@@ -30,11 +30,11 @@ function notifyReply() {
   }
 }
 
-export function useChat(santaMode: boolean) {
+export function useChat(santaMode: boolean, active = true) {
   const { isChatOpen, chatInitialMessage } = useUIStore(
     useShallow((state) => ({
-      isChatOpen: state.isChatOpen,
-      chatInitialMessage: state.chatInitialMessage,
+      isChatOpen: active && state.isChatOpen,
+      chatInitialMessage: santaMode ? null : state.chatInitialMessage,
     }))
   );
 

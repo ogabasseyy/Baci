@@ -39,7 +39,7 @@ it('helps a guest write a letter, with optional savings and a separate enquiry',
   press('How to write a letter to Santa');
   expect(screen.getByText(/Dear Santa, I/i)).toBeTruthy();
   expect(screen.getByText(/budget/i)).toBeTruthy();
-  press('Ask a question');
+  press('Back to chat');
   expect(props.onQuestion).toHaveBeenCalledTimes(1);
   press('Explore the Savings Challenge');
   expect(props.onSavings).toHaveBeenCalledTimes(1);

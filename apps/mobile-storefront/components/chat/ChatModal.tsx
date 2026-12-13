@@ -29,6 +29,8 @@ import type { ChatMessage } from './types';
 
 interface ChatModalProps {
   children?: ReactNode;
+  onWriteLetter?: () => void;
+  onBackToChat?: () => void;
   visible: boolean;
   santaMode: boolean;
   festive?: boolean;
@@ -63,7 +65,7 @@ export function ChatModal({
       visible={visible}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={handleClose}
+      onRequestClose={contentProps.onBackToChat ?? handleClose}
     >
       <SafeAreaProvider style={styles.modalContainer}>
         <ChatModalContent {...contentProps} onClose={handleClose} />
@@ -74,6 +76,8 @@ export function ChatModal({
 
 function ChatModalContent({
   children,
+  onWriteLetter,
+  onBackToChat,
   santaMode,
   festive = false,
   poweredByLabel = CHAT_POWERED_BY_LABEL,
@@ -124,6 +128,8 @@ function ChatModalContent({
     >
       <ChatHeader
         showSanta={showSanta}
+        onWriteLetter={onWriteLetter}
+        onBackToChat={onBackToChat}
         santaMode={santaMode}
         santaAccent={santaAccent}
         onClose={onClose}

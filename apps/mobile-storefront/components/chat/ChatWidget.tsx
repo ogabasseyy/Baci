@@ -71,11 +71,11 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
 
   const {
     festive: showSantaAvatar,
-    label,
+    sessionKey,
     hint,
     letter,
-  } = useSantaLetter(chatMode === 'wish');
-  const santaMode = !!letter;
+  } = useSantaLetter();
+  const santaMode = !!letter && chatMode === 'wish';
 
   const {
     composedGesture,
@@ -113,8 +113,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
     if (Platform.OS === 'ios') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-    if (showSantaAvatar) openChat(undefined, 'wish');
-    else openChat();
+    openChat();
   }
 
   const fabStyle = [
@@ -207,11 +206,13 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
           <GestureDetector gesture={composedGesture}>
             <View
               accessibilityRole="button"
-              accessibilityLabel={`${label}. Drag to move.`}
+              accessibilityLabel="Open chat assistant. Drag to move."
               accessibilityHint={
                 hint ?? 'Double tap to open chat, or drag to reposition'
               }
-              accessibilityActions={[{ name: 'activate', label }]}
+              accessibilityActions={[
+                { name: 'activate', label: 'Open chat assistant' },
+              ]}
               onAccessibilityTap={handleOpen}
               onAccessibilityAction={(event) => {
                 if (event.nativeEvent.actionName === 'activate') {
@@ -229,7 +230,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
               style={fabStyle}
               onPress={handleOpen}
               accessibilityRole="button"
-              accessibilityLabel={`${label}. Drag to move.`}
+              accessibilityLabel="Open chat assistant. Drag to move."
               accessibilityHint={hint ?? 'Double tap to open chat'}
             >
               {fabContent}
@@ -279,9 +280,14 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   return (
     <>
       {launcher}
-      {/* Remount on a mode change or wish expiry so one endpoint never receives the other's in-memory turns. */}
+      {/* Keep both conversations until a shopper or season change. */}
       <ChatConversation
-        key={letter?.draftKey ?? 'assistant'}
+        key={sessionKey}
+        onWriteLetter={
+          showSantaAvatar && chatMode === 'assistant'
+            ? () => openChat(undefined, 'wish')
+            : undefined
+        }
         letter={letter}
         hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}

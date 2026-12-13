@@ -2,7 +2,6 @@
 
 import {
   createEmptyInboxWindowSnapshot,
-  type InboxWindowSnapshot,
   isInboxWindowContinuous,
   snapshotInboxWindow,
 } from '@baci/shared';
@@ -46,11 +45,7 @@ interface UseMerchantInboxThreadOptions {
   reloadThreadRef: React.RefObject<(() => void) | null>;
 }
 
-/**
- * Selected conversation thread: loads and polls the newest page, handles
- * earlier-page pagination, gap recovery, read-state sync with retry, and reply
- * submission without losing history on realtime reconnects.
- */
+/** Selected thread state: polling, pagination, read sync, and replies. */
 export function useMerchantInboxThread({
   selectedId,
   realtimeConnected,
@@ -72,9 +67,7 @@ export function useMerchantInboxThread({
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
-  const fetchedWindowRef = useRef<InboxWindowSnapshot>(
-    createEmptyInboxWindowSnapshot()
-  );
+  const fetchedWindowRef = useRef(createEmptyInboxWindowSnapshot());
   const threadEpochRef = useRef(0);
   const pendingReplies = useRef<PendingReply[]>([]);
   const nextBeforeRef = useRef<number | null>(null);
@@ -234,9 +227,8 @@ export function useMerchantInboxThread({
       if (
         selectedIdRef.current !== conversationId ||
         threadEpochRef.current !== epoch
-      ) {
+      )
         return;
-      }
       if (result.ok) {
         if (result.ownershipToken) {
           ownershipTokensRef.current.set(conversationId, result.ownershipToken);
@@ -257,9 +249,8 @@ export function useMerchantInboxThread({
       conversationId === null ||
       !trimmed ||
       sendInFlight.current.has(conversationId)
-    ) {
+    )
       return false;
-    }
     sendInFlight.current.add(conversationId);
     setSendingIds((current) => [...current, conversationId]);
     setSendError(null);

@@ -219,16 +219,18 @@ export async function PATCH(request: NextRequest) {
 
     if (social) {
       const saved = merchant.social_media;
+      const patch = Object.entries(incomingSocialMedia);
       const matches =
         merchant.id === merchantId &&
         saved != null &&
         typeof saved === 'object' &&
         !Array.isArray(saved) &&
-        (shouldClearSocialMedia
-          ? Object.keys(saved).length === 0
-          : Object.entries(incomingSocialMedia).every(
-              ([key, value]) => (saved[key] ?? '') === (value ?? '').trim()
-            ));
+        (!shouldClearSocialMedia ||
+          Object.keys(saved).length ===
+            patch.filter(([, value]) => value?.trim()).length) &&
+        patch.every(
+          ([key, value]) => (saved[key] ?? '') === (value ?? '').trim()
+        );
       trace(matches ? 'receipt_matched' : 'receipt_mismatch');
     }
     try {

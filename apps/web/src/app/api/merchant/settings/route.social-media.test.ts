@@ -8,17 +8,14 @@ const mockHasPermission = vi.fn();
 const mockRpc = vi.fn();
 const setHeader = vi.fn().mockReturnThis();
 const DEFAULT_MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
-
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
 }));
-
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: (...args: unknown[]) =>
     mockAuthenticateApiRequest(...args),
   hasPermission: (...args: unknown[]) => mockHasPermission(...args),
 }));
-
 vi.mock('@/lib/get-merchant-for-api-request', () => ({
   getMerchantForApiRequest: (...args: unknown[]) =>
     mockGetMerchantForApiRequest(...args),
@@ -27,9 +24,7 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
     ...context.staffAccess,
   }),
 }));
-
 const { PATCH } = await import('./route');
-
 function createPatchRequest(body: Record<string, unknown>): NextRequest {
   return new Request('http://localhost/api/merchant/settings', {
     method: 'PATCH',
@@ -42,7 +37,6 @@ function createPatchRequest(body: Record<string, unknown>): NextRequest {
     },
   }) as unknown as NextRequest;
 }
-
 describe('PATCH /api/merchant/settings social media', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -70,7 +64,6 @@ describe('PATCH /api/merchant/settings social media', () => {
       error: null,
     });
   });
-
   it('merges a partial social payload over existing handles so untouched ones survive', async () => {
     const response = await PATCH(
       createPatchRequest({
@@ -78,7 +71,6 @@ describe('PATCH /api/merchant/settings social media', () => {
         social_media: { instagram: '@newinsta' },
       })
     );
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: false,
@@ -87,25 +79,20 @@ describe('PATCH /api/merchant/settings social media', () => {
       p_social_media: { instagram: '@newinsta' },
     });
   });
-
   it('fails closed when the atomic social_media update fails', async () => {
     mockRpc.mockResolvedValue({
       data: null,
       error: { message: 'rpc failure' },
     });
-
     const response = await PATCH(
       createPatchRequest({ social_media: { instagram: '@newinsta' } })
     );
-
     expect(response.status).toBe(500);
   });
-
   it('clears all social handles when clear_social_media is true', async () => {
     const response = await PATCH(
       createPatchRequest({ social_media: {}, clear_social_media: true })
     );
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: true,
@@ -114,12 +101,10 @@ describe('PATCH /api/merchant/settings social media', () => {
       p_social_media: {},
     });
   });
-
   it('honors clear_social_media even when social_media is omitted', async () => {
     const response = await PATCH(
       createPatchRequest({ clear_social_media: true })
     );
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: true,
@@ -128,7 +113,6 @@ describe('PATCH /api/merchant/settings social media', () => {
       p_social_media: {},
     });
   });
-
   it('treats the current full-form all-blank payload as an explicit clear', async () => {
     const social_media = {
       twitter: '',
@@ -140,9 +124,7 @@ describe('PATCH /api/merchant/settings social media', () => {
       linkedin: '',
       snapchat: '',
     };
-
     const response = await PATCH(createPatchRequest({ social_media }));
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: true,
@@ -151,7 +133,6 @@ describe('PATCH /api/merchant/settings social media', () => {
       p_social_media: social_media,
     });
   });
-
   it('sends partial blank handles to the atomic merge without the clear flag', async () => {
     const response = await PATCH(
       createPatchRequest({
@@ -159,7 +140,6 @@ describe('PATCH /api/merchant/settings social media', () => {
         social_media: { twitter: '', instagram: '' },
       })
     );
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: false,
@@ -171,7 +151,6 @@ describe('PATCH /api/merchant/settings social media', () => {
       },
     });
   });
-
   it('replaces with a full social object while preserving merge semantics', async () => {
     const response = await PATCH(
       createPatchRequest({
@@ -182,7 +161,6 @@ describe('PATCH /api/merchant/settings social media', () => {
         },
       })
     );
-
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: false,
@@ -275,6 +253,30 @@ describe('PATCH /api/merchant/settings social media', () => {
           client: 'web',
           outcome: 'receipt_matched',
           operation: 'merge',
+        })
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it('matches a clear followed by a replacement in one save', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      mockRpc.mockResolvedValueOnce({
+        data: { id: DEFAULT_MERCHANT_ID, social_media: { twitter: '@new' } },
+        error: null,
+      });
+      await PATCH(
+        createPatchRequest({
+          clear_social_media: true,
+          social_media: { twitter: '@new', facebook: ' ' },
+        })
+      );
+      expect(log).toHaveBeenCalledWith(
+        'merchant.social.save',
+        expect.objectContaining({
+          operation: 'clear',
+          outcome: 'receipt_matched',
         })
       );
     } finally {

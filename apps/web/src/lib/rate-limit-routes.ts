@@ -14,7 +14,33 @@ interface RateLimitMatch {
   pattern: string;
 }
 
+const CHECKOUT_LIMITS: Record<string, RateLimitConfig> = {
+  // Concurrent checkout tabs send analytics and refresh availability while
+  // loading delivery options. Keep each operation at the existing 50/min
+  // network ceiling so background traffic cannot crowd out courier quotes.
+  // Provider limits still apply independently of these middleware counters.
+  '/api/events': { maxRequests: 50, windowMs: 60_000 },
+  '/api/payments/oxygen/storefront-availability': {
+    maxRequests: 50,
+    windowMs: 60_000,
+  },
+  '/api/payments/redvault/availability': { maxRequests: 50, windowMs: 60_000 },
+  '/api/shipping/locations': { maxRequests: 50, windowMs: 60_000 },
+  '/api/shipping/quotes': { maxRequests: 50, windowMs: 60_000 },
+  // Eligibility used to charge the 100/min storefront counter both in
+  // middleware and in the handler. Enforce the same 50 calls once here.
+  '/api/storefront/pay-on-delivery/eligibility': {
+    maxRequests: 50,
+    windowMs: 60_000,
+  },
+};
+
+export function isCheckoutRateLimitPattern(pattern: string): boolean {
+  return Object.hasOwn(CHECKOUT_LIMITS, pattern);
+}
+
 const RATE_LIMITS: Record<string, RateLimitConfig> = {
+  ...CHECKOUT_LIMITS,
   '/api/storefront/experience': { maxRequests: 240, windowMs: 60_000 },
   // Submission writes have their own budget; typing and result reads do not consume it.
   '/api/search/submissions': { maxRequests: 20, windowMs: 60_000 },
@@ -50,24 +76,6 @@ const RATE_LIMITS: Record<string, RateLimitConfig> = {
   // Merchant Agent Phase 1 pilot: IP ceiling sits above the per-user+merchant
   // 25/min sliding window so multi-staff stores behind NAT don't starve.
   '/api/merchant/agent': { maxRequests: 60, windowMs: 60_000 },
-  // Concurrent checkout tabs send analytics and refresh availability while
-  // loading delivery options. Keep each operation at the existing 50/min
-  // network ceiling so background traffic cannot crowd out courier quotes.
-  // Provider limits still apply independently of these middleware counters.
-  '/api/events': { maxRequests: 50, windowMs: 60_000 },
-  '/api/payments/oxygen/storefront-availability': {
-    maxRequests: 50,
-    windowMs: 60_000,
-  },
-  '/api/payments/redvault/availability': { maxRequests: 50, windowMs: 60_000 },
-  '/api/shipping/locations': { maxRequests: 50, windowMs: 60_000 },
-  '/api/shipping/quotes': { maxRequests: 50, windowMs: 60_000 },
-  // Eligibility used to charge the 100/min storefront counter both in
-  // middleware and in the handler. Enforce the same 50 calls once here.
-  '/api/storefront/pay-on-delivery/eligibility': {
-    maxRequests: 50,
-    windowMs: 60_000,
-  },
   // Keep autocomplete traffic from consuming the generic API budget before
   // the follow-up place-details request can complete.
   '/api/places': { maxRequests: 60, windowMs: 60_000 },

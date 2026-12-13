@@ -1,6 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { storefrontRouteSegments } from '@/config/storefront-route-segments';
 import { MERCHANT_SLUG_QUERY_PARAMS } from '@/lib/proxy/api-alias';
+import {
+  getApiSecurityContext,
+  runApiSecurityStage,
+} from '@/lib/proxy/api-security';
 import type { CustomDomainContext } from '@/lib/proxy/custom-domain-context';
 import { isLocalhost, isValidSubdomain } from '@/lib/proxy/host';
 import { buildProxyRequestHeaders } from '@/lib/proxy/request-headers';
@@ -54,6 +58,17 @@ export async function runCustomDomainApiRouting(
   ) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(firstSegment.length + 1) || '/';
+    // The early classifier excludes route names that may still be the
+    // merchant's current slug. Guard the confirmed API target here only
+    // when the early stage did not already charge that canonical path.
+    const early = getApiSecurityContext(pathname, hostname, request.method);
+    if (early.apiRateLimitPathname !== url.pathname) {
+      const rejection = await runApiSecurityStage(
+        request,
+        getApiSecurityContext(url.pathname, hostname, request.method)
+      );
+      if (rejection) return rejection;
+    }
     return buildCustomDomainApiResponse(
       request,
       url.pathname,

@@ -114,8 +114,9 @@ export function getCustomerOrderProgressState(
 }
 
 export function isCustomerOrderClosed(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): boolean {
-  const key = getCustomerOrderStatusKey(status);
+  const key = getCustomerOrderStatusKey(status, paymentContext);
   return key === 'cancelled' || key === 'returned';
 }

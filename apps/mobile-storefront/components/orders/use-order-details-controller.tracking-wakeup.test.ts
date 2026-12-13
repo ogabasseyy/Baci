@@ -75,6 +75,9 @@ jest.mock('@/hooks/use-cancel-order', () => ({
 }));
 
 jest.mock('./order-details.helpers', () => ({
+  ...jest.requireActual<typeof import('./order-details.helpers')>(
+    './order-details.helpers'
+  ),
   getOrderTrackingUrl: () => null,
   mapOrderDetails: (raw: unknown) => raw,
 }));

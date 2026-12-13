@@ -15,6 +15,25 @@ jest.mock('./use-order-details-controller', () => ({
 jest.mock('@/lib/oxygen-order-plan', () => ({
   readOxygenOrderPlan: jest.fn(),
 }));
+jest.mock('@/hooks/useMerchantPaymentSettings', () => ({
+  useMerchantPaymentSettings: () => ({ data: undefined }),
+}));
+jest.mock('./use-order-resume-wallet-policy', () => ({
+  useOrderResumeWalletPolicy: () => () => ({ held: true }),
+}));
+jest.mock('@/components/checkout/CheckoutPaymentOverlays', () => ({
+  CheckoutPaymentOverlays: () => null,
+}));
+jest.mock('@/components/checkout/use-checkout-crypto-payment', () => ({
+  useCheckoutCryptoPayment: () => ({
+    cryptoPayment: null,
+    handleCryptoConfirm: jest.fn(),
+    setCryptoPayment: jest.fn(),
+    setPendingOrder: jest.fn(),
+    setShowCryptoSelection: jest.fn(),
+    showCryptoSelection: false,
+  }),
+}));
 
 const readPlan = jest.mocked(readOxygenOrderPlan);
 const getController = jest.mocked(useOrderDetailsController);
@@ -72,6 +91,7 @@ function showOrder(
       openPreviewByOrderId: jest.fn(),
       closePreview: jest.fn(),
     },
+    refetch: jest.fn(),
   });
   render(
     <SafeAreaProvider initialMetrics={metrics}>
@@ -118,4 +138,40 @@ it('shows Awaiting payment instead of Order placed for unpaid non-POD orders', (
   });
   expect(screen.getByText('Awaiting payment')).toBeVisible();
   expect(screen.queryByText('Order placed')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'View Transfer Details & Pay' })
+  ).toBeVisible();
+});
+
+it('shows Awaiting payment, resume CTA, and delivery ETA for bnpl_pending Credit Direct orders', () => {
+  showOrder('credit_direct', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'bnpl_pending',
+    delivery_method: 'pickup_station',
+    shipping_provider: 'GIGL',
+    shipping_address: {
+      name: 'Prince Davis',
+      phone: '+2347054591055',
+      address: 'Presbyterian Drive',
+      city: 'Calabar',
+      state: 'Cross River',
+    },
+  });
+  expect(screen.getByText('Awaiting payment')).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Continue Credit Direct Payment' })
+  ).toBeVisible();
+  expect(
+    screen.getByText(/GIG Logistics station pickup in Calabar/i)
+  ).toBeVisible();
+});
+
+it('renders the closed state and hides payment resume when payment_status is cancelled', () => {
+  showOrder('credit_direct', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'cancelled',
+  });
+  expect(screen.getByLabelText('cancelled status icon')).toBeVisible();
+  expect(screen.queryByText('Order Status')).toBeNull();
+  expect(screen.queryByText('Complete your payment')).toBeNull();
 });

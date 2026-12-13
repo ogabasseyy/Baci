@@ -16,7 +16,7 @@ import { readChatWebhookBody } from '@/lib/chatwoot/chat-webhook-body';
 import { getChatWebhookBinding } from '@/lib/chatwoot/chat-webhook-config';
 import { verifyChatWebhookSignature } from '@/lib/chatwoot/chat-webhook-signature';
 import { getMerchantInboxBinding } from '@/lib/chatwoot/merchant-inbox-config';
-import { notifyMerchantInboxRealtime } from '@/lib/chatwoot/merchant-inbox-realtime';
+import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import {
   chatWebhookEnvelopeSchema,
   chatWebhookMessageCreatedSchema,
@@ -173,13 +173,11 @@ export async function POST(
     return respond(200, { received: true, handled: false });
   }
   const notifyRealtime = () =>
-    after(() =>
-      notifyMerchantInboxRealtime({
-        merchantId: binding.merchantId,
-        conversationId: event.conversation.id,
-        kind: 'message',
-      })
-    );
+    scheduleMerchantInboxRealtimeNotify({
+      merchantId: binding.merchantId,
+      conversationId: event.conversation.id,
+      kind: 'message',
+    });
 
   // A staff reply takes the conversation over from the assistant.
   if (isMerchantReply(event)) {
@@ -231,6 +229,8 @@ export async function POST(
       ? null
       : assistantFor(binding);
   if (assistant) after(() => runChatAutoReply(assistant, event));
-  notifyRealtime();
+  if (!result.duplicate && result.outcome !== 'ignored') {
+    notifyRealtime();
+  }
   return respond(200, { received: true, handled: true });
 }

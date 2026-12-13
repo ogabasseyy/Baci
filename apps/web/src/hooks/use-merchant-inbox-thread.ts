@@ -24,6 +24,7 @@ import type {
   MerchantInboxMessage,
 } from '@/schemas/merchant-inbox';
 import {
+  applyPolledThreadMessages,
   clearConversationUnread,
   computeThreadReadPlan,
   mergeMessage,
@@ -173,19 +174,21 @@ export function useMerchantInboxThread({
         }
       }
 
-      const { remaining, forConversation: pendingForChat } =
-        reconcilePendingReplies(
-          pendingReplies.current,
-          conversationId,
-          result.messages,
-          Date.now()
-        );
-      pendingReplies.current = remaining;
-      const incoming = [...result.messages, ...pendingForChat];
+      const reconciled = reconcilePendingReplies(
+        pendingReplies.current,
+        conversationId,
+        result.messages,
+        Date.now()
+      );
+      pendingReplies.current = reconciled.remaining;
       setMessages((current) =>
-        hasGap
-          ? mergeUniqueMessages([], incoming)
-          : mergeUniqueMessages(current, incoming)
+        applyPolledThreadMessages(
+          current,
+          result.messages,
+          reconciled.forConversation,
+          reconciled.expiredIds,
+          hasGap
+        )
       );
       setThreadState('ready');
     }

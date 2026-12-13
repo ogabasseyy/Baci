@@ -17,18 +17,36 @@ export function reconcilePendingReplies(
   conversationId: number,
   polledMessages: MerchantInboxMessage[],
   now: number
-): { remaining: PendingReply[]; forConversation: MerchantInboxMessage[] } {
+): {
+  remaining: PendingReply[];
+  forConversation: MerchantInboxMessage[];
+  expiredIds: Set<number>;
+} {
   const polledIds = new Set(polledMessages.map((m) => m.id));
-  const remaining = pending.filter(
-    (entry) =>
-      now - entry.sentAt < PENDING_REPLY_TTL_MS &&
-      (entry.conversationId !== conversationId ||
-        !polledIds.has(entry.message.id))
-  );
+  const expiredIds = new Set<number>();
+  const remaining: PendingReply[] = [];
+  for (const entry of pending) {
+    const expired = now - entry.sentAt >= PENDING_REPLY_TTL_MS;
+    if (expired) {
+      if (
+        entry.conversationId === conversationId &&
+        !polledIds.has(entry.message.id)
+      ) {
+        expiredIds.add(entry.message.id);
+      }
+      continue;
+    }
+    if (
+      entry.conversationId !== conversationId ||
+      !polledIds.has(entry.message.id)
+    ) {
+      remaining.push(entry);
+    }
+  }
   const forConversation = remaining
     .filter((entry) => entry.conversationId === conversationId)
     .map((entry) => entry.message);
-  return { remaining, forConversation };
+  return { remaining, forConversation, expiredIds };
 }
 
 export function mergeMessage(
@@ -74,6 +92,22 @@ export function clearConversationUnread(
   return conversations.map((c) =>
     c.id === conversationId ? { ...c, unreadCount: 0 } : c
   );
+}
+
+export function applyPolledThreadMessages(
+  current: MerchantInboxMessage[],
+  polled: MerchantInboxMessage[],
+  pendingForChat: MerchantInboxMessage[],
+  expiredIds: Set<number>,
+  hasGap: boolean
+): MerchantInboxMessage[] {
+  const incoming = [...polled, ...pendingForChat];
+  if (hasGap) return mergeUniqueMessages([], incoming);
+  const base =
+    expiredIds.size > 0
+      ? current.filter((m) => !expiredIds.has(m.id))
+      : current;
+  return mergeUniqueMessages(base, incoming);
 }
 
 export function mergeUniqueMessages(

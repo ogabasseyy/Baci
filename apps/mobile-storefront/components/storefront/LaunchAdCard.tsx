@@ -61,7 +61,21 @@ export function LaunchAdCard({
   // Like AdSlot: the full-screen chat modal leaves the route focused.
   const isChatOpen = useUIStore((state) => state.isChatOpen);
   const bannerModule = resolveBannerAdModule();
-  const impressedUnitIdRef = useRef<string | null>(null);
+  const impressedKeyRef = useRef<string | null>(null);
+  const bannerWidth = Math.max(
+    1,
+    Math.floor(cardWidth - LAUNCH_AD_HORIZONTAL_PADDING)
+  );
+  const isSuspended = !isVisible || drawerCovering || !isFocused || isChatOpen;
+  const activeRequestKey =
+    bannerModule && !isSuspended
+      ? `${unitId}:${bannerWidth}:${LAUNCH_AD_MAX_HEIGHT}`
+      : null;
+  useEffect(() => {
+    if (impressedKeyRef.current !== activeRequestKey) {
+      impressedKeyRef.current = null;
+    }
+  }, [activeRequestKey]);
   useEffect(() => {
     // A missing native module (e.g. Expo Go) is a load failure like any
     // other: report it so the carousel drops the card instead of showing a
@@ -74,8 +88,7 @@ export function LaunchAdCard({
   // carries the ad sentinel and its scroll offset, so unmounting the
   // child would clamp the list and jump the visible product when the
   // overlay lifts.
-  if (!isVisible || drawerCovering || !isFocused || isChatOpen) {
-    impressedUnitIdRef.current = null;
+  if (isSuspended) {
     return (
       <View
         accessibilityLabel="Sponsored advertisement"
@@ -120,9 +133,12 @@ export function LaunchAdCard({
         Sponsored
       </Text>
       <BannerAd
+        key={activeRequestKey}
         maxHeight={LAUNCH_AD_MAX_HEIGHT}
         onAdFailedToLoad={(error) => {
-          const afterImpression = impressedUnitIdRef.current === unitId;
+          const afterImpression =
+            activeRequestKey !== null &&
+            impressedKeyRef.current === activeRequestKey;
           trackEvent('mobile_ad_failed', {
             ...(afterImpression ? { afterImpression: true } : {}),
             errorCode: getAdErrorCode(error),
@@ -134,7 +150,7 @@ export function LaunchAdCard({
           }
         }}
         onAdImpression={() => {
-          impressedUnitIdRef.current = unitId;
+          impressedKeyRef.current = activeRequestKey;
           trackEvent('mobile_ad_impression', {
             format: 'banner',
             placement,
@@ -145,10 +161,7 @@ export function LaunchAdCard({
         // the 168px launch card without clipping or full-screen fallback.
         size={BannerAdSize.INLINE_ADAPTIVE_BANNER}
         unitId={unitId}
-        width={Math.max(
-          1,
-          Math.floor(cardWidth - LAUNCH_AD_HORIZONTAL_PADDING)
-        )}
+        width={bannerWidth}
       />
     </View>
   );

@@ -94,6 +94,62 @@ describe('LaunchAdCard', () => {
     expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves an impressed card on refresh failure but resets impression state when cardWidth changes', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    const onAdFailedToLoad = jest.fn();
+
+    const { rerender } = render(
+      <LaunchAdCard {...props} onAdFailedToLoad={onAdFailedToLoad} />
+    );
+
+    const initialBannerProps = screen.UNSAFE_getByType('BannerAd' as never)
+      .props as {
+      onAdImpression: () => void;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    initialBannerProps.onAdImpression();
+    initialBannerProps.onAdFailedToLoad(
+      Object.assign(new Error('no-fill'), { code: 'googleMobileAds/no-fill' })
+    );
+
+    expect(onAdFailedToLoad).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      afterImpression: true,
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'PRODUCT_GRID_MPU',
+    });
+
+    trackEvent.mockClear();
+    rerender(
+      <LaunchAdCard
+        {...props}
+        cardWidth={200}
+        onAdFailedToLoad={onAdFailedToLoad}
+      />
+    );
+
+    const resizedBannerProps = screen.UNSAFE_getByType('BannerAd' as never)
+      .props as {
+      width?: number;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    expect(resizedBannerProps.width).toBe(184);
+    resizedBannerProps.onAdFailedToLoad(
+      Object.assign(new Error('no-fill'), { code: 'googleMobileAds/no-fill' })
+    );
+
+    expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'PRODUCT_GRID_MPU',
+    });
+  });
+
   it('withholds the banner while the card is offscreen', () => {
     // Regression: the list eagerly renders its initial batch, so an
     // offscreen card must not construct its native banner. The same-size

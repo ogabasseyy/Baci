@@ -53,7 +53,16 @@ export function HeroAdSlide({
   // Like AdSlot: the full-screen chat modal leaves the route focused.
   const isChatOpen = useUIStore((state) => state.isChatOpen);
   const bannerModule = resolveBannerAdModule();
-  const impressedUnitIdRef = useRef<string | null>(null);
+  const impressedKeyRef = useRef<string | null>(null);
+  const bannerWidth = Math.max(1, Math.floor(screenWidth));
+  const isSuspended = !isVisible || drawerCovering || !isFocused || isChatOpen;
+  const activeRequestKey =
+    bannerModule && !isSuspended ? `${unitId}:${bannerWidth}` : null;
+  useEffect(() => {
+    if (impressedKeyRef.current !== activeRequestKey) {
+      impressedKeyRef.current = null;
+    }
+  }, [activeRequestKey]);
   useEffect(() => {
     // A missing native module (e.g. Expo Go) is a load failure like any
     // other: report it so the carousel drops the slide instead of rotating
@@ -65,8 +74,7 @@ export function HeroAdSlide({
   // but keep the fixed-size placeholder mounted: the carousel still
   // carries the ad slide and its page offset, so unmounting the child
   // would jump the visible hero when the overlay lifts.
-  if (!isVisible || drawerCovering || !isFocused || isChatOpen) {
-    impressedUnitIdRef.current = null;
+  if (isSuspended) {
     return (
       <View
         accessibilityLabel="Sponsored advertisement"
@@ -95,8 +103,11 @@ export function HeroAdSlide({
     >
       <Text style={styles.label}>Sponsored</Text>
       <BannerAd
+        key={activeRequestKey}
         onAdFailedToLoad={(error) => {
-          const afterImpression = impressedUnitIdRef.current === unitId;
+          const afterImpression =
+            activeRequestKey !== null &&
+            impressedKeyRef.current === activeRequestKey;
           trackEvent('mobile_ad_failed', {
             ...(afterImpression ? { afterImpression: true } : {}),
             errorCode: getAdErrorCode(error),
@@ -108,7 +119,7 @@ export function HeroAdSlide({
           }
         }}
         onAdImpression={() => {
-          impressedUnitIdRef.current = unitId;
+          impressedKeyRef.current = activeRequestKey;
           trackEvent('mobile_ad_impression', {
             format: 'banner',
             placement,
@@ -117,7 +128,7 @@ export function HeroAdSlide({
         onPaid={handlePaid}
         size={BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER}
         unitId={unitId}
-        width={Math.max(1, Math.floor(screenWidth))}
+        width={bannerWidth}
       />
     </View>
   );

@@ -1,3 +1,5 @@
+import { CHECKOUT_RATE_LIMITS } from './checkout-rate-limits';
+
 interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
@@ -15,6 +17,7 @@ interface RateLimitMatch {
 }
 
 const RATE_LIMITS: Record<string, RateLimitConfig> = {
+  ...CHECKOUT_RATE_LIMITS,
   '/api/storefront/experience': { maxRequests: 240, windowMs: 60_000 },
   // Submission writes have their own budget; typing and result reads do not consume it.
   '/api/search/submissions': { maxRequests: 20, windowMs: 60_000 },

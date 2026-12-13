@@ -184,7 +184,9 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 that affect how you plan to use this product category.
               </p>
               <p>
-                Before checkout, confirm live availability, selected variant,
+                {page.merchant.slug === 'ogabassey'
+                  ? 'Before checkout, review the selected variant,'
+                  : 'Before checkout, confirm live availability, selected variant,'}{' '}
                 regional compatibility and included accessories on the product
                 page. Similar model names can hide different storage, platform,
                 display or bundle details, so use the table as a shortlist

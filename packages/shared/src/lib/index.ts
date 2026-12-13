@@ -25,6 +25,7 @@ export * from './get-paystack-dva-account-number';
 export * from './gigl-shipping-retention-payment-methods';
 export * from './gigl-tracking-status';
 export * from './has-active-search-refinements';
+export * from './inbox-realtime-transport';
 export * from './inbox-thread-window';
 export * from './is-finite-number';
 export * from './is-same-facet-choice';

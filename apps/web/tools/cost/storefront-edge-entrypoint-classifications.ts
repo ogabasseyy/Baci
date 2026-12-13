@@ -36,6 +36,8 @@ const RELEASE_ENTRYPOINTS = [
 ] as const;
 
 const DYNAMIC_ENTRYPOINTS = [
+  // The app download destination depends on the merchant and User-Agent.
+  'app/page.tsx',
   '(catalog)/(listing)/[category]/catalog/pages/page.tsx',
   // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
   // filter searchParams, falling back to the category listing elsewhere.

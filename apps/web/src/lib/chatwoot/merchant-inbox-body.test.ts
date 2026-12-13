@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MERCHANT_INBOX_BODY_MAX_BYTES,
   readMerchantInboxJsonBody,
+  readOptionalMerchantInboxJsonBody,
 } from './merchant-inbox-body';
 
 const post = (body: string, headers: Record<string, string> = {}) =>
@@ -39,5 +40,34 @@ describe('readMerchantInboxJsonBody', () => {
       })
     );
     expect(result).toEqual({ ok: false });
+  });
+});
+
+describe('readOptionalMerchantInboxJsonBody', () => {
+  it('accepts absent or empty bodies as undefined and parses valid JSON', async () => {
+    expect(
+      await readOptionalMerchantInboxJsonBody(
+        new Request('https://x.test/', { method: 'POST' })
+      )
+    ).toEqual({ ok: true, body: undefined });
+    expect(await readOptionalMerchantInboxJsonBody(post('   '))).toEqual({
+      ok: true,
+      body: undefined,
+    });
+    expect(
+      await readOptionalMerchantInboxJsonBody(post('{"ownershipToken":"p"}'))
+    ).toEqual({ ok: true, body: { ownershipToken: 'p' } });
+  });
+
+  it('rejects malformed or oversized bodies', async () => {
+    expect(await readOptionalMerchantInboxJsonBody(post('{bad'))).toEqual({
+      ok: false,
+    });
+    const big = JSON.stringify({
+      ownershipToken: 'a'.repeat(MERCHANT_INBOX_BODY_MAX_BYTES),
+    });
+    expect(await readOptionalMerchantInboxJsonBody(post(big))).toEqual({
+      ok: false,
+    });
   });
 });

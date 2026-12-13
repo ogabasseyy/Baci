@@ -15,7 +15,7 @@ import {
   oxygenCheckoutOrderSchema,
 } from '@/schemas/oxygen-checkout-order';
 import { oxygenCustomerPrefillSchema } from '@/schemas/oxygen-customer-prefill';
-import { OxygenApplicationDialog } from './OxygenApplicationDialog';
+import { DeferredOxygenApplicationDialog } from './DeferredOxygenApplicationDialog';
 import { OxygenMobileOrderSummary } from './OxygenMobileOrderSummary';
 import { OxygenRecoverySignIn } from './OxygenRecoverySignIn';
 import { OxygenSavedOrderSummary } from './OxygenSavedOrderSummary';
@@ -149,7 +149,7 @@ export async function OxygenStorefrontCheckout({
                 additional payment is required.
               </p>
             ) : (
-              <OxygenApplicationDialog
+              <DeferredOxygenApplicationDialog
                 orderId={orderId}
                 merchantSlug={merchantSlug}
                 allowChooseAnotherPaymentMethod

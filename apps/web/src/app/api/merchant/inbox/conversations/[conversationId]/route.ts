@@ -5,6 +5,7 @@ import { syncChatFollowUpReminder } from '@/lib/chatwoot/chat-follow-up-reminder
 import { readChatFollowUpReminderVersion } from '@/lib/chatwoot/chat-follow-up-reminder-version';
 import { readMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import { updateMerchantInboxConversation } from '@/lib/chatwoot/merchant-inbox-manage-client';
+import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import {
   merchantInboxError,
   merchantInboxJson,
@@ -75,6 +76,11 @@ export async function PATCH(
         followUp: result.conversation.followUp,
         snoozedUntil: result.conversation.snoozedUntil,
       },
+    });
+    scheduleMerchantInboxRealtimeNotify({
+      merchantId: resolved.binding.merchantId,
+      conversationId: conversationId.data,
+      kind: 'update',
     });
     return merchantInboxJson({ conversation: result.conversation });
   }

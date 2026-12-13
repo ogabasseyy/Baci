@@ -1,123 +1,69 @@
-import { renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ conversations: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  merchant: vi.fn(),
+  fetchWaitingCount: vi.fn(),
+}));
 
-vi.mock('@/hooks/useInboxConversations', () => ({
-  useInboxConversations: (view?: string) => mocks.conversations(view),
+vi.mock('@/hooks/useMerchant', () => ({
+  useMerchant: () => mocks.merchant(),
+}));
+vi.mock('@/lib/merchant-inbox-extra-api', () => ({
+  fetchInboxWaitingCount: mocks.fetchWaitingCount,
 }));
 
 import { useWaitingChatCount } from './useWaitingChatCount';
 
-const chat = (id: number) => ({ id });
-
-beforeEach(() => vi.clearAllMocks());
-
-describe('useWaitingChatCount', () => {
-  it('counts the chats in the Needs reply view, across pages', () => {
-    mocks.conversations.mockReturnValue({
-      data: {
-        pages: [
-          { conversations: [chat(1), chat(2)] },
-          { conversations: [chat(3)] },
-        ],
-      },
-    });
-
-    const { result } = renderHook(() => useWaitingChatCount());
-
-    expect(result.current).toEqual({ count: 3, hasMore: false });
-    expect(mocks.conversations).toHaveBeenCalledWith('needs_reply');
+function renderWaitingCount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
   });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return renderHook(() => useWaitingChatCount(), { wrapper });
+}
 
-  it('is zero while loading, on error and for an empty view', () => {
-    mocks.conversations.mockReturnValue({ data: undefined });
-    expect(renderHook(() => useWaitingChatCount()).result.current.count).toBe(
-      0
-    );
-
-    mocks.conversations.mockReturnValue({ data: { pages: [] } });
-    expect(renderHook(() => useWaitingChatCount()).result.current.count).toBe(
-      0
-    );
-
-    mocks.conversations.mockReturnValue({
-      data: { pages: [{ conversations: [] }] },
-    });
-    expect(renderHook(() => useWaitingChatCount()).result.current.count).toBe(
-      0
-    );
-  });
-
-  it('bugfix: relies on the server view, so a finished or answered chat is not counted', () => {
-    // The server returns only live chats whose last message is the shopper's;
-    // the count must not re-filter or widen it, whatever the rows look like.
-    mocks.conversations.mockReturnValue({
-      data: { pages: [{ conversations: [chat(1)] }] },
-    });
-    expect(renderHook(() => useWaitingChatCount()).result.current.count).toBe(
-      1
-    );
-  });
-
-  it('bugfix: says the count may be higher while more pages are still to load', () => {
-    mocks.conversations.mockReturnValue({
-      data: { pages: [{ conversations: [chat(1), chat(2)] }] },
-      fetchNextPage: vi.fn(),
-      hasNextPage: true,
-    });
-
-    expect(renderHook(() => useWaitingChatCount()).result.current).toEqual({
-      count: 2,
-      hasMore: true,
-    });
-  });
-
-  it('bugfix: counts a chat once when it shows up on two pages', () => {
-    mocks.conversations.mockReturnValue({
-      data: {
-        pages: [
-          { conversations: [chat(1), chat(2)] },
-          { conversations: [chat(2)] },
-        ],
-      },
-    });
-
-    expect(renderHook(() => useWaitingChatCount()).result.current.count).toBe(
-      2
-    );
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.merchant.mockReturnValue({ merchant: { id: 'm1' } });
 });
 
-/** A query with more pages behind the ones loaded. */
-const morePages = (pages: number, state: Record<string, boolean> = {}) => {
-  const fetchNextPage = vi.fn();
-  mocks.conversations.mockReturnValue({
-    data: {
-      pages: Array.from({ length: pages }, () => ({ conversations: [] })),
-    },
-    fetchNextPage,
-    hasNextPage: true,
-    isError: false,
-    isFetching: false,
-    ...state,
-  });
-  renderHook(() => useWaitingChatCount());
-  return fetchNextPage;
-};
+describe('useWaitingChatCount', () => {
+  it('reads the lightweight waiting count endpoint for the signed-in store', async () => {
+    mocks.fetchWaitingCount.mockResolvedValue({ count: 3, hasMore: false });
 
-describe('useWaitingChatCount reaching an exact count', () => {
-  it('bugfix: follows the pages to their end instead of stopping at the first', () => {
-    // A non-empty page always reports more, even when nothing else is waiting.
-    expect(morePages(1)).toHaveBeenCalledWith({ cancelRefetch: false });
+    const { result } = renderWaitingCount();
+
+    await waitFor(() =>
+      expect(result.current).toEqual({ count: 3, hasMore: false })
+    );
+    expect(mocks.fetchWaitingCount).toHaveBeenCalledOnce();
   });
 
-  it('stops after the same number of pages as the list', () => {
-    expect(morePages(5)).not.toHaveBeenCalled();
+  it('reports hasMore when the waiting count exceeds a single page', async () => {
+    mocks.fetchWaitingCount.mockResolvedValue({ count: 25, hasMore: true });
+
+    const { result } = renderWaitingCount();
+
+    await waitFor(() =>
+      expect(result.current).toEqual({ count: 25, hasMore: true })
+    );
   });
 
-  it('waits for a running fetch and does not repeat a failed one', () => {
-    expect(morePages(1, { isFetching: true })).not.toHaveBeenCalled();
-    expect(morePages(1, { isError: true })).not.toHaveBeenCalled();
+  it('returns zero while loading, when signed out, or on error', async () => {
+    mocks.merchant.mockReturnValue({ merchant: null });
+    const signedOut = renderWaitingCount();
+    expect(signedOut.result.current).toEqual({ count: 0, hasMore: false });
+    expect(mocks.fetchWaitingCount).not.toHaveBeenCalled();
+
+    mocks.merchant.mockReturnValue({ merchant: { id: 'm1' } });
+    mocks.fetchWaitingCount.mockRejectedValue(new Error('down'));
+    const errored = renderWaitingCount();
+    await waitFor(() => expect(mocks.fetchWaitingCount).toHaveBeenCalledOnce());
+    expect(errored.result.current).toEqual({ count: 0, hasMore: false });
   });
 });

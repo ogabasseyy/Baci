@@ -47,6 +47,27 @@ describe('openapi-components', () => {
       components.schemas.CheckoutSessionRequest.properties.items.items.required
     ).toEqual(['id', 'quantity']);
     expect(components.schemas.ErrorResponse.required).toEqual(['error']);
+    expect(components.securitySchemes.agenticBearerHmac['x-scopes']).toEqual({
+      'agent:catalog:read': expect.any(String),
+      'agent:checkout:write': expect.any(String),
+    });
+    expect(components.securitySchemes.storefrontOAuth2).toMatchObject({
+      type: 'oauth2',
+      flows: {
+        authorizationCode: {
+          authorizationUrl: expect.stringMatching(
+            /\/auth\/v1\/oauth\/authorize$/
+          ),
+          tokenUrl: expect.stringMatching(/\/auth\/v1\/oauth\/token$/),
+          scopes: {
+            openid: expect.any(String),
+            email: expect.any(String),
+            profile: expect.any(String),
+            offline_access: expect.any(String),
+          },
+        },
+      },
+    });
   });
 
   it('scopes OpenAPI handler eligibility, info block, and 404 headers', () => {

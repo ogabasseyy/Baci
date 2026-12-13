@@ -7,7 +7,12 @@ const api = vi.hoisted(() => ({
   fetchMerchantInboxThread: vi.fn(),
   sendMerchantInboxReply: vi.fn(),
 }));
+const realtimeApi = vi.hoisted(() => ({
+  fetchMerchantInboxRealtimeToken: vi.fn(),
+  markMerchantInboxRead: vi.fn(),
+}));
 vi.mock('@/lib/merchant-inbox-api', () => api);
+vi.mock('@/lib/merchant-inbox-realtime-api', () => realtimeApi);
 
 import {
   INBOX_LIST_POLL_MS,
@@ -23,6 +28,10 @@ import {
 beforeEach(() => {
   vi.clearAllMocks();
   resetInboxApi(api);
+  realtimeApi.fetchMerchantInboxRealtimeToken.mockResolvedValue({
+    enabled: false,
+  });
+  realtimeApi.markMerchantInboxRead.mockResolvedValue(undefined);
 });
 
 afterEach(() => vi.useRealTimers());

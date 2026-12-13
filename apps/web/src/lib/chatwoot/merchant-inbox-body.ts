@@ -45,3 +45,20 @@ export async function readMerchantInboxJsonBody(
     return { ok: false };
   }
 }
+
+/**
+ * Optional JSON body reader for endpoints where an empty/absent body is valid,
+ * while malformed or oversized bodies must still be rejected.
+ */
+export async function readOptionalMerchantInboxJsonBody(
+  request: Request
+): Promise<MerchantInboxBodyResult> {
+  const text = await readCapped(request, MERCHANT_INBOX_BODY_MAX_BYTES);
+  if (text === null) return { ok: false };
+  if (!text.trim()) return { ok: true, body: undefined };
+  try {
+    return { ok: true, body: JSON.parse(text) as unknown };
+  } catch {
+    return { ok: false };
+  }
+}

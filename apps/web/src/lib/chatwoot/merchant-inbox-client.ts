@@ -4,21 +4,23 @@ import {
   type MerchantInboxConversation,
   type MerchantInboxMessage,
   providerInboxConversationListSchema,
-  providerInboxMessageListSchema,
 } from '@/schemas/merchant-inbox';
 import type { MerchantInboxBinding } from './merchant-inbox-config';
 import { readCustomerLinkToken } from './merchant-inbox-customer-link';
+import { fetchBackfilledMessagePage } from './merchant-inbox-extra-client';
 import { buildMerchantInboxListRows } from './merchant-inbox-list-rows';
 import {
-  compareMerchantInboxMessages,
   projectMerchantInboxConversation,
   projectMerchantInboxMessage,
 } from './merchant-inbox-projection';
-import { PROVIDER_MESSAGE_PAGE_SIZE } from './merchant-inbox-provider-limits';
 import {
   MERCHANT_INBOX_REQUEST_TIMEOUT_MS,
   readMerchantInboxProvider,
 } from './merchant-inbox-provider-read';
+import {
+  issueConversationOwnershipToken,
+  verifyConversationOwnershipToken,
+} from './merchant-inbox-realtime';
 import {
   type MerchantInboxView,
   providerQueryForView,
@@ -146,7 +148,7 @@ export async function getMerchantInboxConversation(
 /** Returns one page of a bound conversation's messages, oldest first. */
 export async function listMerchantInboxMessages(
   binding: MerchantInboxBinding,
-  input: { conversationId: number; before?: number }
+  input: { conversationId: number; before?: number; ownershipToken?: string }
 ): Promise<
   | {
       ok: true;
@@ -155,55 +157,48 @@ export async function listMerchantInboxMessages(
       /** True when an older page may exist; page with `nextBefore`. */
       hasOlder: boolean;
       nextBefore: number | null;
+      ownershipToken: string;
     }
   | MerchantInboxFailure
 > {
-  const owned = await getMerchantInboxConversation(
+  const proofValid = verifyConversationOwnershipToken(
     binding,
-    input.conversationId
+    input.conversationId,
+    input.ownershipToken
   );
-  if (!owned.ok) return owned;
-  const response = await providerGet(
-    binding,
-    `/conversations/${input.conversationId}/messages`,
-    input.before ? { before: String(input.before) } : undefined
-  );
-  if (!response.ok) return failure(response);
-  const parsed = providerInboxMessageListSchema.safeParse(response.body);
-  if (!parsed.success) return { ok: false, code: 'unavailable' };
-  const messages = parsed.data.payload
-    .map(projectMerchantInboxMessage)
-    .filter((value): value is MerchantInboxMessage => value !== null)
-    .sort(compareMerchantInboxMessages);
-  // The cursor is the oldest provider row, including rows not shown (private
-  // notes, activity), so paging never stalls on a page of hidden rows.
-  const rawIds = parsed.data.payload
-    .map((raw) =>
-      raw !== null && typeof raw === 'object'
-        ? (raw as { id?: unknown }).id
-        : null
-    )
-    .filter(
-      (id): id is number =>
-        typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+
+  let owned: Awaited<ReturnType<typeof getMerchantInboxConversation>>;
+  let pageResult: Awaited<ReturnType<typeof fetchBackfilledMessagePage>>;
+
+  if (proofValid) {
+    // Ownership is already cryptographically proven for this immutable inbox_id,
+    // so the fresh conversation snapshot and messages can run in parallel.
+    [owned, pageResult] = await Promise.all([
+      getMerchantInboxConversation(binding, input.conversationId),
+      fetchBackfilledMessagePage(binding, input.conversationId, input.before),
+    ]);
+    if (!owned.ok) return owned;
+  } else {
+    owned = await getMerchantInboxConversation(binding, input.conversationId);
+    if (!owned.ok) return owned;
+    pageResult = await fetchBackfilledMessagePage(
+      binding,
+      input.conversationId,
+      input.before
     );
-  // The chat engine's message finder returns at most 20 rows per page, hidden
-  // rows included (`limit(20)` in v4.19.1, verified in its source), so a page
-  // with fewer rows is the oldest one: a short chat must not offer "load
-  // earlier". A full page may have an older one, and paging still ends on an
-  // empty page. Re-check the size when the engine is upgraded.
-  // Fullness counts the rows the engine sent, not only those with a usable id:
-  // a full page holding a malformed row must still page on. The cursor needs
-  // at least one usable id, so without one paging ends.
-  const hasOlder =
-    parsed.data.payload.length >= PROVIDER_MESSAGE_PAGE_SIZE &&
-    rawIds.length > 0;
+  }
+  if (!pageResult.ok) return pageResult;
+
   return {
     ok: true,
     conversation: owned.conversation,
-    messages,
-    hasOlder,
-    nextBefore: hasOlder ? Math.min(...rawIds) : null,
+    messages: pageResult.page.messages,
+    hasOlder: pageResult.page.hasOlder,
+    nextBefore: pageResult.page.nextBefore,
+    ownershipToken: issueConversationOwnershipToken(
+      binding,
+      input.conversationId
+    ),
   };
 }
 
@@ -214,17 +209,29 @@ export async function listMerchantInboxMessages(
  */
 export async function sendMerchantInboxReply(
   binding: MerchantInboxBinding,
-  input: { conversationId: number; content: string }
+  input: {
+    conversationId: number;
+    content: string;
+    clientMessageId?: string;
+    ownershipToken?: string;
+  }
 ): Promise<
   | { ok: true; message: MerchantInboxMessage }
   | MerchantInboxFailure
   | { ok: false; code: 'delivery_unknown' }
 > {
-  const owned = await getMerchantInboxConversation(
+  const proofValid = verifyConversationOwnershipToken(
     binding,
-    input.conversationId
+    input.conversationId,
+    input.ownershipToken
   );
-  if (!owned.ok) return owned;
+  if (!proofValid) {
+    const owned = await getMerchantInboxConversation(
+      binding,
+      input.conversationId
+    );
+    if (!owned.ok) return owned;
+  }
 
   const url = new URL(
     `/api/v1/accounts/${binding.accountId}/conversations/${input.conversationId}/messages`,
@@ -244,6 +251,7 @@ export async function sendMerchantInboxReply(
         content: input.content,
         message_type: 'outgoing',
         private: false,
+        ...(input.clientMessageId ? { echo_id: input.clientMessageId } : {}),
       }),
       redirect: 'error',
       signal: AbortSignal.timeout(MERCHANT_INBOX_REQUEST_TIMEOUT_MS),
@@ -273,5 +281,10 @@ export async function sendMerchantInboxReply(
   if (message?.sender !== 'store') {
     return { ok: false, code: 'delivery_unknown' };
   }
-  return { ok: true, message };
+  return {
+    ok: true,
+    message: input.clientMessageId
+      ? { ...message, clientMessageId: input.clientMessageId }
+      : message,
+  };
 }

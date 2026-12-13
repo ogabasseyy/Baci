@@ -49,6 +49,8 @@ describe('ProductSlideBody dimensions and srcSet cap', () => {
     );
     expect(source?.getAttribute('width')).toBe('560');
     expect(source?.getAttribute('height')).toBe('256');
+    expect(source?.getAttribute('sizes')).toMatch(/^\(max-width: 480px\) 32vw/);
+    expect(source?.getAttribute('srcset')).toContain('384w');
     expect(source?.getAttribute('srcset')).toContain('640w');
     expect(source?.getAttribute('srcset')).toContain('1200w');
     expect(source?.getAttribute('srcset')).toContain('1920w');

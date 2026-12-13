@@ -141,4 +141,65 @@ describe('search docking', () => {
     expect(slot.dataset.docked).toBeUndefined();
     cleanup?.();
   });
+
+  it('batches DOM layout reads before style writes on initial mount and resize refresh', () => {
+    const events: string[] = [];
+    let notifyResize: ResizeObserverCallback | undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          notifyResize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+
+    const slot = document.createElement('div');
+    const header = document.createElement('header');
+    document.body.append(header, slot);
+    let headerHeight = 120;
+    Object.defineProperty(header, 'offsetHeight', {
+      get: () => {
+        events.push('read:headerHeight');
+        return headerHeight;
+      },
+    });
+    vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(() => {
+      events.push('read:slotRect');
+      return { bottom: 450, height: 126, top: 324 } as DOMRect;
+    });
+    const originalSetProperty = slot.style.setProperty.bind(slot.style);
+    vi.spyOn(slot.style, 'setProperty').mockImplementation((prop, value) => {
+      events.push(`write:${prop}`);
+      originalSetProperty(prop, value);
+    });
+
+    const cleanup = attachSearchDocking(slot, header);
+    expect(events.slice(0, 4)).toEqual([
+      'read:headerHeight',
+      'read:slotRect',
+      'write:--oa-search-top',
+      'write:--oa-search-slot-height',
+    ]);
+
+    events.length = 0;
+    headerHeight = 96;
+    notifyResize?.([], {} as ResizeObserver);
+    expect(events).toEqual([
+      'read:headerHeight',
+      'read:slotRect',
+      'write:--oa-search-top',
+    ]);
+
+    cleanup?.();
+  });
 });

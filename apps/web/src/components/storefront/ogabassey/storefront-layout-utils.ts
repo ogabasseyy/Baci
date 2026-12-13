@@ -42,6 +42,17 @@ export function shouldEnableOgabasseyGoogleStoreWidget(
   );
 }
 
+const PRIVATE_FOOTER_AD_SEGMENTS = new Set([
+  'cart',
+  'checkout',
+  'account',
+  'orders',
+  'wallet',
+  'order-success',
+  'track-order',
+  'auth',
+]);
+
 export function shouldHideOgabasseyNavigation(
   pathname?: string | null,
   initialHideNavigation = false
@@ -60,6 +71,37 @@ export function shouldHideOgabasseyNavigation(
     pathname.includes('/track-order') ||
     pathname.includes('/auth/')
   );
+}
+
+/** Hide footer GPT ad slots and reserve space on private transactional routes. */
+export function shouldHideOgabasseyFooterAd(
+  pathname?: string | null,
+  basePath?: string | null
+): boolean {
+  if (!pathname) {
+    return false;
+  }
+
+  const cleanPath = pathname.split(/[?#]/)[0]?.trim().toLowerCase() ?? '';
+  if (!cleanPath) {
+    return false;
+  }
+
+  const normalizedBase =
+    basePath?.trim().toLowerCase().replace(/\/+$/g, '') ?? '';
+  let relativePath = cleanPath;
+  if (
+    normalizedBase &&
+    (relativePath === normalizedBase ||
+      relativePath.startsWith(`${normalizedBase}/`))
+  ) {
+    relativePath = relativePath.slice(normalizedBase.length);
+  } else if (!normalizedBase) {
+    relativePath = relativePath.replace(/^\/ogabassey(?=\/|$)/, '');
+  }
+
+  const firstSegment = relativePath.split('/').filter(Boolean)[0];
+  return firstSegment ? PRIVATE_FOOTER_AD_SEGMENTS.has(firstSegment) : false;
 }
 
 export function getOgabasseyLayoutStyle(

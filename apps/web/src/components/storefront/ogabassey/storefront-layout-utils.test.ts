@@ -4,6 +4,7 @@ import {
   getOgabasseyBasePath,
   getOgabasseyLayoutStyle,
   shouldEnableOgabasseyGoogleStoreWidget,
+  shouldHideOgabasseyFooterAd,
   shouldHideOgabasseyNavigation,
 } from './storefront-layout-utils';
 
@@ -51,6 +52,36 @@ describe('storefront-layout-utils', () => {
     expect(shouldHideOgabasseyNavigation('/ogabassey/products', true)).toBe(
       true
     );
+  });
+
+  it('hides the footer ad slot on private transactional routes only', () => {
+    expect(shouldHideOgabasseyFooterAd('/cart')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/ogabassey/cart')).toBe(true);
+    expect(
+      shouldHideOgabasseyFooterAd('/ogabassey/cart', '/ogabassey')
+    ).toBe(true);
+    expect(
+      shouldHideOgabasseyFooterAd('/other-store/cart', '/other-store')
+    ).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/account')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/orders/123')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/wallet')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/order-success')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/checkout')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/track-order')).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/auth/login')).toBe(true);
+
+    expect(shouldHideOgabasseyFooterAd('/')).toBe(false);
+    expect(shouldHideOgabasseyFooterAd('/smartphones')).toBe(false);
+    expect(shouldHideOgabasseyFooterAd('/smartphones/wallet-case')).toBe(
+      false
+    );
+    expect(shouldHideOgabasseyFooterAd('/products/cart-organizer')).toBe(false);
+    expect(
+      shouldHideOgabasseyFooterAd('/ogabassey/products/cart-organizer')
+    ).toBe(false);
+    expect(shouldHideOgabasseyFooterAd(null)).toBe(false);
+    expect(shouldHideOgabasseyFooterAd(undefined)).toBe(false);
   });
 
   it('builds the storefront style variables from merchant brand colors', () => {

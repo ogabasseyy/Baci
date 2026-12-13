@@ -106,6 +106,27 @@ describe('StorefrontChromeRuntime footer fallback reservation', () => {
       screen.queryByRole('link', { name: /warranty/i })
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    { basePath: '/ogabassey', pathname: '/ogabassey/cart', expectedHref: '/ogabassey/about' },
+    { basePath: '', pathname: '/cart', expectedHref: '/about' },
+  ])('omits the pre-footer ad reserve on private route $pathname while keeping semantic footer links', ({
+    basePath,
+    pathname,
+    expectedHref,
+  }) => {
+    mockUsePathname.mockReturnValue(pathname);
+
+    render(<StorefrontChromeRuntime basePath={basePath} section="footer" />);
+
+    expect(
+      screen.queryByTestId('footer-ad-fallback-reserve')
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /about us/i })).toHaveAttribute(
+      'href',
+      expectedHref
+    );
+  });
 });
 
 it('includes both store destinations in the initial Ogabassey footer HTML only', () => {

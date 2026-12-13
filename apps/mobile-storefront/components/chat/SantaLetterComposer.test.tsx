@@ -5,8 +5,12 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { recordSanta } from '@/services/storefront-measurement';
 import { SantaLetterComposer } from './SantaLetterComposer';
 
+jest.mock('@/services/storefront-measurement', () => ({
+  recordSanta: jest.fn(),
+}));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),
   setItemAsync: jest.fn(),
@@ -53,6 +57,7 @@ it('saves locally before opening and waits for an explicit send after midnight',
   fireEvent.changeText(field(), sample);
   press('Save draft');
   await screen.findByText(/Draft saved/);
+  expect(recordSanta).toHaveBeenCalledWith('santa_letter_draft_saved');
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith(props.draftKey, sample);
   rerender(<SantaLetterComposer {...props} canSend />);
   expect(props.onSend).not.toHaveBeenCalled();
@@ -81,6 +86,7 @@ it('keeps the letter editable when storage fails', async () => {
   fireEvent.changeText(field(), sample);
   press('Save draft');
   await screen.findByText(/couldn’t save/i);
+  expect(recordSanta).not.toHaveBeenCalled();
   expect(field()).toHaveProp('value', sample);
   expect(props.onSend).not.toHaveBeenCalled();
 });

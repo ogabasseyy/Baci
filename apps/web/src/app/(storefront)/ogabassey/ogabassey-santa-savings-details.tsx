@@ -15,8 +15,10 @@ import { OgabasseySantaSavingsEnrollment } from './ogabassey-santa-savings-enrol
 
 export function OgabasseySantaSavingsDetails({
   pathPrefix,
+  attribution,
 }: {
   pathPrefix: string;
+  attribution?: Record<string, string>;
 }) {
   const now = new Date();
   return (
@@ -69,7 +71,12 @@ export function OgabasseySantaSavingsDetails({
           <Button asChild>
             <a
               aria-describedby="santa-savings-download-help"
-              href="ogabassey://wallet/savings/santa"
+              href={
+                attribution
+                  ? 'ogabassey://wallet/savings/santa?' +
+                    new URLSearchParams(attribution).toString()
+                  : 'ogabassey://wallet/savings/santa'
+              }
             >
               Open challenge in the app
             </a>

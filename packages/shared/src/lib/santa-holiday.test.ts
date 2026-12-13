@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getSantaHolidayState,
   getSantaSavingsEnrollmentPhase,
+  santaEmailAttribution,
 } from './santa-holiday';
 
 describe('Ogabassey Santa holiday state', () => {
@@ -34,4 +35,20 @@ describe('the inclusive December 7–25, 2026 Lagos savings window', () => {
   ])('reports %s as %s', (timestamp, phase) => {
     expect(getSantaSavingsEnrollmentPhase(new Date(timestamp))).toBe(phase);
   });
+});
+
+it('only forwards the four Santa parameters from known campaign batches', () => {
+  const source = {
+    utm_source: 'ogabassey',
+    utm_medium: 'email',
+    utm_campaign: 'santa_2026',
+    utm_content: '1a_02c0b105',
+  };
+  expect(santaEmailAttribution({ ...source, token: 'secret' })).toEqual(source);
+  expect(
+    santaEmailAttribution({ ...source, utm_content: '1a_00000000' })
+  ).toBeUndefined();
+  expect(
+    santaEmailAttribution({ ...source, utm_campaign: ['santa_2026'] })
+  ).toBeUndefined();
 });

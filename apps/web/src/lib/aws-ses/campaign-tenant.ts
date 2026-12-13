@@ -12,7 +12,7 @@ import {
   hasCustomEmailDomainEntitlement,
 } from '@/lib/feature-flags';
 import { createSesTenant, type SesFetchImplementation } from './client';
-import { renderEmailMergeFields } from './merge-fields';
+import { campaignTemplate, renderEmailMergeFields } from './merge-fields';
 import type { EmailCampaignSegment } from './segment-recipients';
 import {
   associateSesTenantSendingResources,
@@ -284,11 +284,7 @@ export function renderCampaignForRecipient(params: {
     campaignId: params.campaign.id,
   });
   const rendered = renderEmailMergeFields(
-    {
-      subject: params.campaign.subject,
-      html: params.campaign.html_body,
-      text: params.campaign.text_body,
-    },
+    campaignTemplate(params.merchantId, params.campaign),
     {
       recipientEmail: params.recipientEmail,
       recipientName: params.recipientName ?? null,

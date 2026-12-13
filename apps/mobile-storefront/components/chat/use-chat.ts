@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
+import { recordSanta } from '@/services/storefront-measurement';
 import { useUIStore } from '@/stores/ui-store';
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
@@ -96,7 +97,10 @@ export function useChat(
       history,
       messageText: text,
       allowSantaLetter: !!letterPhase,
-      onReply: notifyReply,
+      onReply: () => {
+        if (santaMode && newLetter) recordSanta('santa_letter_submitted');
+        notifyReply();
+      },
       santaMode,
       scrollToBottom,
       setIsLoading,

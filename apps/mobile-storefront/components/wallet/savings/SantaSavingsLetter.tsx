@@ -13,6 +13,7 @@ import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { submitSantaLetter } from '@/lib/submit-santa-letter';
 import type { SantaSavingsPlan } from '@/schemas/santa-savings';
+import { recordSanta } from '@/services/storefront-measurement';
 
 const SANTA_LETTER_MAX_LENGTH = 1500;
 const SANTA_GOOD_DEED_MAX_LENGTH = 1000;
@@ -176,6 +177,8 @@ export function SantaSavingsLetter({
         letter: letter || message,
         ...(letter ? { goodDeed: message } : {}),
       });
+      if (!result.alreadySubmitted)
+        recordSanta('santa_letter_submitted', 'savings');
       submitComplete.current = true;
       setSubmitted(true);
       Keyboard.dismiss();

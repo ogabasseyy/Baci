@@ -6,6 +6,7 @@ import {
   cancelSavingsReminderNotification,
   scheduleSavingsReminderNotification,
 } from '@/services/savings-reminder-notifications';
+import { recordSanta } from '@/services/storefront-measurement';
 import { handOffToWallet } from './hand-off-to-wallet';
 import { rememberPlanInterestAnswer } from './plan-interest-answers';
 import {
@@ -171,6 +172,8 @@ export async function runSavingsGoalSubmission(
     // The plan exists now: record it before anything can cut this short (a
     // form edit or reload in flight), so a later submit never creates another.
     input.onPlanCreated?.(result.goalId);
+    if (input.santaTargetPercent && isCurrent())
+      recordSanta('santa_savings_enrolled', 'savings');
     if (input.deferInitialContribution && input.onContinueInWallet) {
       input.onHandOffPending?.(result.goalId);
     }

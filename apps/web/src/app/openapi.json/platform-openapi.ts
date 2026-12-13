@@ -82,11 +82,26 @@ function jsonArrayFieldResponse(description: string, fieldName: string) {
   };
 }
 
+function getSupabaseAuthCookieName(supabaseUrl: string): string {
+  try {
+    const projectRef = new URL(supabaseUrl).hostname.split('.')[0];
+    if (projectRef) {
+      return `sb-${projectRef}-auth-token`;
+    }
+  } catch {
+    // Fallback to generic Supabase SSR cookie template when URL is malformed.
+  }
+  return 'sb-<project-ref>-auth-token';
+}
+
 export function buildPlatformOpenApiDocument(baseUrl: string) {
   const oauthMetadata = buildOAuthAuthorizationServerMetadata({
     baseUrl,
     supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
   });
+  const authCookieName = getSupabaseAuthCookieName(
+    env.NEXT_PUBLIC_SUPABASE_URL
+  );
 
   return {
     openapi: '3.1.0',
@@ -207,9 +222,8 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
         merchantSessionCookie: {
           type: 'apiKey',
           in: 'cookie',
-          name: 'sb-access-token',
-          description:
-            'Authenticated merchant dashboard session cookies issued by Supabase Auth.',
+          name: authCookieName,
+          description: `Authenticated merchant dashboard session issued by @supabase/ssr. Send the encoded session cookie \`${authCookieName}\` (or its numbered chunk cookies \`${authCookieName}.0\`, \`${authCookieName}.1\`, ... when chunked).`,
         },
         baciOAuth2: {
           type: 'oauth2',

@@ -49,6 +49,8 @@ describe('buildPlatformOpenApiDocument', () => {
     expect(doc.components.securitySchemes.merchantSessionCookie).toMatchObject({
       type: 'apiKey',
       in: 'cookie',
+      name: expect.stringMatching(/^sb-[a-z0-9-]+-auth-token$/),
+      description: expect.stringContaining('.0'),
     });
     expect(
       doc.components.securitySchemes.baciOAuth2.flows.authorizationCode

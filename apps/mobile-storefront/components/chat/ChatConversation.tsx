@@ -1,7 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
-import { type ComponentProps, useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
+import { santaEvents } from '@/services/santa-events';
 import { ChatModal } from './ChatModal';
 import { SantaLetterComposer } from './SantaLetterComposer';
 import { useChat } from './use-chat';
@@ -50,6 +51,16 @@ export function ChatConversation({
       void SecureStore.deleteItemAsync(draftKey).catch(() => undefined);
     }
   }, [hasReply, draftKey]);
+  const opened = useRef<'chat' | 'letter' | null>(null);
+  useEffect(() => {
+    const mode =
+      visible && !hidden && festive ? (santaMode ? 'letter' : 'chat') : null;
+    if (mode && opened.current !== mode) {
+      if (!opened.current) santaEvents.record('santa_chat_opened');
+      if (mode === 'letter') santaEvents.record('santa_letter_opened');
+    }
+    opened.current = mode;
+  }, [visible, hidden, festive, santaMode]);
   if (hidden) return null;
   const last = chat.messages.at(-1);
   const failed =

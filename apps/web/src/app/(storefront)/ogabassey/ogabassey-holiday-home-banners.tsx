@@ -1,9 +1,11 @@
 'use client';
 
+import { santaEmailAttribution } from '@baci/shared/lib/santa-email-attribution';
 import type { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { ArrowRight, Info } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSantaHolidayState } from '@/components/storefront/ogabassey/use-santa-holiday-state';
 import { BLACK_FRIDAY_PATH } from '@/config/ogabassey-black-friday';
 import { asRoute } from '@/lib/routes';
@@ -21,6 +23,19 @@ export function OgabasseyHolidayHomeBanners({
 }) {
   const { phase, showSavingsBanner } = useSantaHolidayState(true, initialState);
 
+  const search = useSearchParams();
+  const attribution = santaEmailAttribution(
+    Object.fromEntries(
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].map((key) => [
+        key,
+        search?.getAll(key).length === 1 ? search.get(key) : null,
+      ])
+    )
+  );
+  const query = attribution
+    ? `?${new URLSearchParams(attribution).toString()}`
+    : '';
+
   if (phase === 'off') {
     return hasFestiveDeals ? (
       <OgabasseyBlackFridayHomeLink pathPrefix={pathPrefix} />
@@ -31,7 +46,7 @@ export function OgabasseyHolidayHomeBanners({
     <section aria-label="Holiday campaigns" className={styles.banners}>
       <Link
         className={`${styles.banner} ${styles.wishes}`}
-        href={asRoute(`${pathPrefix}${BLACK_FRIDAY_PATH}#wishes`)}
+        href={asRoute(`${pathPrefix}${BLACK_FRIDAY_PATH}${query}#wishes`)}
         prefetch={false}
       >
         <div className={styles.copy}>
@@ -57,7 +72,7 @@ export function OgabasseyHolidayHomeBanners({
       {showSavingsBanner ? (
         <Link
           className={`${styles.banner} ${styles.savings}`}
-          href={asRoute(`${pathPrefix}/santa-savings`)}
+          href={asRoute(`${pathPrefix}/santa-savings${query}`)}
           prefetch={false}
         >
           <div className={styles.copy}>

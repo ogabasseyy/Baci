@@ -30,6 +30,7 @@ export const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS: ReadonlySet<string> =
   new Set<string>([
     'account',
     'admin',
+    'app',
     'auth',
     'black-friday',
     'cart',

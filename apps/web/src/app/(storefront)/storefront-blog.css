@@ -283,6 +283,7 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/AppStoreBadges.tsx";
 @source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/Logo.tsx";

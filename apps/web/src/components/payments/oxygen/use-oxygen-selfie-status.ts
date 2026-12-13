@@ -1,4 +1,5 @@
 'use client';
+import { syncOxygenServerClockFromResponse } from '@baci/shared/oxygen';
 import { useEffect, useRef, useState } from 'react';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { oxygenSelfieStatusSchema } from '@/schemas/oxygen-selfie-status';
@@ -31,6 +32,7 @@ export function useOxygenSelfieStatus(
             ]),
           }
         );
+        syncOxygenServerClockFromResponse(response);
         if (!response.ok) throw new Error('Status unavailable');
         const status = oxygenSelfieStatusSchema.parse(await response.json());
         if (stopped) return;

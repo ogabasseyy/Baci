@@ -17,6 +17,9 @@ export function PlatformSchemas() {
     url: PLATFORM_CONFIG.url,
     logo: `${PLATFORM_CONFIG.url}${PLATFORM_CONFIG.logo}`,
     description: PLATFORM_CONFIG.description,
+    email: PLATFORM_CONFIG.contact.email,
+    telephone: PLATFORM_CONFIG.contact.telephone,
+    country: PLATFORM_CONFIG.contact.addressCountry,
     socialMedia: PLATFORM_CONFIG.socialMedia,
   };
 
@@ -28,7 +31,15 @@ export function PlatformSchemas() {
   );
 
   // Remove @context from individual schemas — @graph provides it once
-  const { '@context': _orgCtx, ...orgWithoutContext } = organizationSchema;
+  const { '@context': _orgCtx, ...orgBase } = organizationSchema;
+  const orgWithoutContext = {
+    ...orgBase,
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: PLATFORM_CONFIG.contact.addressLocality,
+      addressCountry: PLATFORM_CONFIG.contact.addressCountry,
+    },
+  };
   const { '@context': _wsCtx, ...wsWithoutContext } = websiteSchema;
 
   return (

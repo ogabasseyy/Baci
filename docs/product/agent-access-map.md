@@ -1,6 +1,12 @@
 # Baci capabilities and agent access
 
 Reviewed 13 December 2026 against source revision
+`18a8ee6a5ac1813f5e0f28ddb0ee616ce71a25d4`. Re-reviewed after explicit platform marketing `.md` mirrors (`/index.html.md`, `/features.md`, `/onboarding.md`, `/pricing.md`) and `apps/web/src/lib/proxy/platform-markdown-routing.ts` began sending `X-Robots-Tag: noindex, noarchive`, an HTTP `rel="canonical"` `Link` to the platform HTML page, and `Vary: Accept, x-baci-markdown-mirror` so shared caches stay partitioned from indexable negotiated `Accept: text/markdown` responses; no unverified capability was promoted and no production rollout status changed.
+
+Previously reviewed 13 December 2026 against source revision
+`61ba0aeaee3bf28d5a7ea4598a110a861bb9bbb6`. Re-reviewed after explicit storefront `.md` markdown mirrors (`apps/web/src/app/api/llm/[...segments]/route.ts`, `apps/web/src/lib/proxy/machine-responses.ts`) began sending `X-Robots-Tag: noindex, noarchive` and an HTTP `rel="canonical"` `Link` to the HTML page, while negotiated `Accept: text/markdown` responses stay indexable; no unverified capability was promoted and no production rollout status changed.
+
+Previously reviewed 13 December 2026 against source revision
 `c4496147a2a3c505a606c35ec063d9bc167df59b`. The category pagination rewrite applies
 to later listing pages on Ogabassey. The internal listing route only serves HTML.
 The existing Vary policy, API and MCP routes, and discovery rules are unchanged.

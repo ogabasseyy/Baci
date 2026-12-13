@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T02:52:26+00:00",
-  "source_revision": "c4496147a2a3c505a606c35ec063d9bc167df59b",
-  "evidence_digest": "1cef7688cc6bf66d461ba37e0d79244d70d6f6e4e5dea05eb3c20d0676a00a7d",
-  "claims_digest": "a52216d35a824f97602047abf2db4f5cd3386cbc481db16da4e6a0a7423118db",
-  "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite and HTML route classification alongside the merged pilot changes. API permissions, agent discovery rules and MCP configuration are unchanged. No production status changed.",
+  "reviewed_at": "2026-12-13T08:45:35Z",
+  "source_revision": "18a8ee6a5ac1813f5e0f28ddb0ee616ce71a25d4",
+  "evidence_digest": "4a36db8edf7b83f28773c29f937e417dca883b896bdf6eaab5ef126d6e95db65",
+  "claims_digest": "c0d06163b6ed9d929bae5ff75472920ecf977fc494969c6fbb543f457968121b",
+  "review_scope": "Source evidence only. Re-reviewed platform marketing markdown mirrors (/index.html.md, /features.md, /onboarding.md, /pricing.md) and apps/web/src/lib/proxy/platform-markdown-routing.ts after explicit .md mirrors began sending X-Robots-Tag: noindex, noarchive, an HTTP rel=canonical Link to the platform HTML page, and Vary: Accept, x-baci-markdown-mirror. Negotiated Accept: text/markdown responses stay indexable. Existing storefront mirror indexing, ACP/UCP discovery, public read-only MCP, allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

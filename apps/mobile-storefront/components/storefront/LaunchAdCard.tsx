@@ -1,9 +1,14 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
 import { resolveBannerAdModule } from '@/components/ads/banner-ad-module';
+import { getAdErrorCode } from '@/components/ads/get-ad-error-code';
 import type { MobileAdBannerPlacementKey } from '@/config/mobile-ad-placements';
+import {
+  LAUNCH_AD_HORIZONTAL_PADDING,
+  LAUNCH_AD_MAX_HEIGHT,
+} from '@/constants/launch-ad-bounds';
 import { trackEvent } from '@/services/analytics-core';
 import { useDrawerStore } from '@/stores/drawer-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -58,6 +63,21 @@ export function LaunchAdCard({
   // Like AdSlot: the full-screen chat modal leaves the route focused.
   const isChatOpen = useUIStore((state) => state.isChatOpen);
   const bannerModule = resolveBannerAdModule();
+  const impressedKeyRef = useRef<string | null>(null);
+  const bannerWidth = Math.max(
+    1,
+    Math.floor(cardWidth - LAUNCH_AD_HORIZONTAL_PADDING)
+  );
+  const isSuspended = !isVisible || drawerCovering || !isFocused || isChatOpen;
+  const activeRequestKey =
+    bannerModule && !isSuspended
+      ? `${unitId}:${bannerWidth}:${LAUNCH_AD_MAX_HEIGHT}`
+      : null;
+  useEffect(() => {
+    if (impressedKeyRef.current !== activeRequestKey) {
+      impressedKeyRef.current = null;
+    }
+  }, [activeRequestKey]);
   useEffect(() => {
     // A missing native module (e.g. Expo Go) is a load failure like any
     // other: report it so the carousel drops the card instead of showing a
@@ -70,7 +90,7 @@ export function LaunchAdCard({
   // carries the ad sentinel and its scroll offset, so unmounting the
   // child would clamp the list and jump the visible product when the
   // overlay lifts.
-  if (!isVisible || drawerCovering || !isFocused || isChatOpen) {
+  if (isSuspended) {
     return (
       <View
         accessibilityLabel="Sponsored advertisement"
@@ -115,25 +135,35 @@ export function LaunchAdCard({
         Sponsored
       </Text>
       <BannerAd
-        onAdFailedToLoad={() => {
+        key={activeRequestKey}
+        maxHeight={LAUNCH_AD_MAX_HEIGHT}
+        onAdFailedToLoad={(error) => {
+          const afterImpression =
+            activeRequestKey !== null &&
+            impressedKeyRef.current === activeRequestKey;
           trackEvent('mobile_ad_failed', {
+            ...(afterImpression ? { afterImpression: true } : {}),
+            errorCode: getAdErrorCode(error),
             format: 'banner',
             placement,
           });
-          onAdFailedToLoad?.();
+          if (!afterImpression) {
+            onAdFailedToLoad?.();
+          }
         }}
-        onAdImpression={() =>
+        onAdImpression={() => {
+          impressedKeyRef.current = activeRequestKey;
           trackEvent('mobile_ad_impression', {
             format: 'banner',
             placement,
-          })
-        }
+          });
+        }}
         onPaid={handlePaid}
-        // Inline adaptive sizes to the card width: an anchored creative
-        // resolves for the full screen width and would clip horizontally
-        // under the card's 82%-of-window width, padding, and overflow.
+        // Inline adaptive sizes to the inner card width and caps height to fit
+        // the 168px launch card without clipping or full-screen fallback.
         size={BannerAdSize.INLINE_ADAPTIVE_BANNER}
         unitId={unitId}
+        width={bannerWidth}
       />
     </View>
   );

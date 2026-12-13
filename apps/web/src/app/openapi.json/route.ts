@@ -13,6 +13,7 @@ import {
   buildOpenApiResponseHeaders,
   OPENAPI_EXTERNAL_DOCS,
 } from '@/app/openapi.json/openapi-policy';
+import { buildPlatformOpenApiDocument } from '@/app/openapi.json/platform-openapi';
 import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
 import { isAgenticPaystackDvaPaused } from '@/lib/agentic/agentic-paystack-dva-paused';
 import { withDiscoveryRateLimitHeaders } from '@/lib/agentic/agentic-response-headers';
@@ -23,6 +24,17 @@ import {
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
+
+function jsonSuccessResponse(description: string) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: { type: 'object', additionalProperties: true },
+      },
+    },
+  };
+}
 
 function buildOpenApiDocument(baseUrl: string, storeName: string) {
   const paystackDvaPaused = isAgenticPaystackDvaPaused();
@@ -48,14 +60,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Catalog search results',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Catalog search results'),
             ...STANDARD_ERROR_RESPONSES,
           },
         },
@@ -75,14 +80,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Catalog products',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Catalog products'),
             ...STANDARD_ERROR_RESPONSES,
           },
         },
@@ -102,14 +100,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Product details',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Product details'),
             ...RESOURCE_ERROR_RESPONSES,
           },
         },
@@ -129,14 +120,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Checkout session',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Checkout session'),
             ...STANDARD_ERROR_RESPONSES,
             '409': { $ref: '#/components/responses/Conflict' },
           },
@@ -152,14 +136,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             API_VERSION_PARAMETER_REF,
           ],
           responses: {
-            '200': {
-              description: 'Checkout session',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Checkout session'),
             ...RESOURCE_ERROR_RESPONSES,
           },
         },
@@ -182,14 +159,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Updated checkout session',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Updated checkout session'),
             ...RESOURCE_ERROR_RESPONSES,
             '409': { $ref: '#/components/responses/Conflict' },
           },
@@ -219,16 +189,11 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             },
           },
           responses: {
-            '200': {
-              description: paystackDvaPaused
+            '200': jsonSuccessResponse(
+              paystackDvaPaused
                 ? 'Order and machine-readable payment instructions'
-                : 'Order and machine-readable Paystack bank transfer instructions',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+                : 'Order and machine-readable Paystack bank transfer instructions'
+            ),
             ...RESOURCE_ERROR_RESPONSES,
             '402': buildErrorResponseDefinition('Payment Required'),
             '409': { $ref: '#/components/responses/Conflict' },
@@ -246,14 +211,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             API_VERSION_PARAMETER_REF,
           ],
           responses: {
-            '200': {
-              description: 'Order details',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Order details'),
             ...RESOURCE_ERROR_RESPONSES,
           },
         },
@@ -265,12 +223,19 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
 
 export async function GET(request: Request): Promise<NextResponse> {
   const resolved = await resolveStorefrontAgentMerchant(request);
-  const { merchant, hostname, isOgabasseyHost } = resolved;
+  const { merchant, hostname, isOgabasseyHost, isStorefrontHost } = resolved;
   const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
     contentType: 'application/json',
   });
   if (blocked) {
     return withDiscoveryRateLimitHeaders(blocked, '/openapi.json');
+  }
+
+  const baseUrl = buildRequestBaseUrl(request);
+  if (!isStorefrontHost) {
+    return NextResponse.json(buildPlatformOpenApiDocument(baseUrl), {
+      headers: buildOpenApiResponseHeaders(),
+    });
   }
 
   // `/api/agentic/*` currently resolves the configured merchant; withhold on other hosts.
@@ -293,8 +258,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     fallback: 'Storefront',
   });
 
-  return NextResponse.json(
-    buildOpenApiDocument(buildRequestBaseUrl(request), storeName),
-    { headers: buildOpenApiResponseHeaders() }
-  );
+  return NextResponse.json(buildOpenApiDocument(baseUrl, storeName), {
+    headers: buildOpenApiResponseHeaders(),
+  });
 }

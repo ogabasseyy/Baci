@@ -28,7 +28,9 @@ import {
 beforeEach(() => {
   vi.clearAllMocks();
   resetInboxApi(api);
-  realtimeApi.fetchMerchantInboxRealtimeToken.mockResolvedValue(null);
+  realtimeApi.fetchMerchantInboxRealtimeToken.mockResolvedValue({
+    enabled: false,
+  });
   realtimeApi.markMerchantInboxRead.mockResolvedValue(undefined);
 });
 
@@ -227,5 +229,137 @@ describe('useMerchantInbox list and thread polling', () => {
       7,
       'proof-7'
     );
+  });
+
+  it('resets retained history and pagination cursor when a refresh has a non-overlapping gap', async () => {
+    vi.useFakeTimers();
+    api.fetchMerchantInboxThread
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: conversation(7),
+        messages: [message(81), message(82)],
+        hasOlder: true,
+        nextBefore: 81,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: conversation(7),
+        messages: [message(121), message(122)],
+        hasOlder: true,
+        nextBefore: 121,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: conversation(7),
+        messages: [message(101), message(102)],
+        hasOlder: true,
+        nextBefore: 101,
+      });
+
+    const { result } = renderHook(() => useMerchantInbox());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    act(() => result.current.selectConversation(7));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual([81, 82]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INBOX_THREAD_POLL_MS);
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual([121, 122]);
+    expect(result.current.hasOlderMessages).toBe(true);
+
+    // Loading earlier messages must now page below 121 (recovering 101..102), not 81!
+    await act(async () => {
+      await result.current.loadEarlierMessages();
+    });
+    expect(api.fetchMerchantInboxThread).toHaveBeenLastCalledWith(7, {
+      before: 121,
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual([
+      101, 102, 121, 122,
+    ]);
+  });
+
+  it('preserves loaded thread history when realtime connectivity changes', async () => {
+    class FakeWs {
+      static OPEN = 1;
+      static instances: FakeWs[] = [];
+      readyState = 0;
+      listeners = new Map<string, Array<(e?: unknown) => void>>();
+      constructor() {
+        FakeWs.instances.push(this);
+      }
+      addEventListener(type: string, cb: (e?: unknown) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(cb);
+        this.listeners.set(type, list);
+      }
+      emit(type: string) {
+        for (const cb of this.listeners.get(type) ?? []) cb({});
+      }
+      send() {}
+      close() {
+        this.readyState = 3;
+        this.emit('close');
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWs);
+    try {
+      realtimeApi.fetchMerchantInboxRealtimeToken.mockResolvedValue({
+        enabled: true,
+        wsUrl: 'wss://rt.example.test/ws',
+        token: 'tok',
+        expiresAt: '2026-12-13T18:00:00Z',
+      });
+      api.fetchMerchantInboxThread
+        .mockResolvedValueOnce({
+          ok: true,
+          conversation: conversation(7),
+          messages: [message(81), message(82)],
+          hasOlder: true,
+          nextBefore: 81,
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          conversation: conversation(7),
+          messages: [message(79), message(80)],
+          hasOlder: false,
+          nextBefore: null,
+        });
+
+      const { result, unmount } = renderHook(() => useMerchantInbox());
+      await waitFor(() => expect(result.current.listState).toBe('ready'));
+      act(() => result.current.selectConversation(7));
+      await waitFor(() => expect(result.current.threadState).toBe('ready'));
+      await act(() => result.current.loadEarlierMessages());
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        79, 80, 81, 82,
+      ]);
+
+      await waitFor(() => expect(FakeWs.instances.length).toBeGreaterThan(0));
+      const ws = FakeWs.instances[0];
+      act(() => {
+        ws.readyState = FakeWs.OPEN;
+        ws.emit('open');
+      });
+      // History and ready state must stay intact when WS connects and disconnects.
+      expect(result.current.threadState).toBe('ready');
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        79, 80, 81, 82,
+      ]);
+
+      act(() => ws.close());
+      expect(result.current.threadState).toBe('ready');
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        79, 80, 81, 82,
+      ]);
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

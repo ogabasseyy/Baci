@@ -49,6 +49,7 @@ export function useMerchantInboxRealtime(
 
     const scheduleReconnect = () => {
       if (cancelled) return;
+      clearTimers();
       const delay = Math.min(
         BASE_RECONNECT_MS * 2 ** attempt,
         MAX_RECONNECT_MS
@@ -63,7 +64,14 @@ export function useMerchantInboxRealtime(
       if (cancelled) return;
       const ticket = await fetchMerchantInboxRealtimeToken();
       if (cancelled) return;
-      if (!ticket?.enabled) {
+      if (ticket === null) {
+        // Transient fetch failure (timeout, 5xx, offline): retry with backoff.
+        setConnected(false);
+        scheduleReconnect();
+        return;
+      }
+      if (!ticket.enabled) {
+        // Realtime explicitly disabled on the server: stay on fallback polling.
         setConnected(false);
         return;
       }

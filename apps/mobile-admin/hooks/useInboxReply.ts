@@ -62,6 +62,7 @@ export function useInboxReply({
   const queueTail = useRef<Promise<unknown>>(Promise.resolve());
   const ownershipRef = useRef(ownershipToken);
   ownershipRef.current = ownershipToken;
+  const deliveredServerIdsRef = useRef(new Set<string>());
 
   const text = draft.trim();
   const canSend = text.length > 0 && text.length <= INBOX_REPLY_MAX_LENGTH;
@@ -130,14 +131,21 @@ export function useInboxReply({
           updateOptimisticStatus(entry.clientMessageId, 'unconfirmed');
           return;
         }
-        const delivered = messages.some(
-          (m) =>
-            m.sender === 'store' &&
-            ((m.clientMessageId &&
-              m.clientMessageId === entry.clientMessageId) ||
-              (m.id > entry.lastKnownId && m.text.trim() === entry.text))
-        );
-        if (delivered) {
+        const matched = messages.find((m) => {
+          if (m.sender !== 'store') return false;
+          if (m.clientMessageId) {
+            return m.clientMessageId === entry.clientMessageId;
+          }
+          // Legacy fallback when the server does not echo clientMessageId:
+          // only match an unclaimed store message newer than entry.lastKnownId.
+          return (
+            m.id > entry.lastKnownId &&
+            m.text.trim() === entry.text &&
+            !deliveredServerIdsRef.current.has(`${conversationId}:${m.id}`)
+          );
+        });
+        if (matched) {
+          deliveredServerIdsRef.current.add(`${conversationId}:${matched.id}`);
           removeOptimistic(entry.clientMessageId);
           refreshLists();
           return;
@@ -155,6 +163,7 @@ export function useInboxReply({
             : {}),
         }
       );
+      deliveredServerIdsRef.current.add(`${conversationId}:${message.id}`);
       appendToThread(message);
       removeOptimistic(entry.clientMessageId);
       refreshLists();

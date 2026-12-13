@@ -142,4 +142,36 @@ describe('useMerchantInboxRealtime', () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
     unmount();
   });
+
+  it('retries transient null ticket failures with backoff until a ticket succeeds', async () => {
+    vi.useFakeTimers();
+    fetchToken.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      enabled: true,
+      wsUrl: 'wss://rt.example.test/ws',
+      token: 'recovered-tok',
+      expiresAt: '2026-12-13T18:00:00Z',
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useMerchantInboxRealtime(true, vi.fn())
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    act(() => {
+      FakeWebSocket.instances[0].readyState = FakeWebSocket.OPEN;
+      FakeWebSocket.instances[0].emit('open');
+    });
+    expect(result.current.connected).toBe(true);
+    unmount();
+  });
 });

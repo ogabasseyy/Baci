@@ -72,17 +72,31 @@ function mergeUniqueMessages(
   return [...byId.values()].sort(compareMerchantInboxMessages);
 }
 
-/** Polls while visible and refreshes at once when the tab is shown again. */
-function startVisiblePolling(load: () => void, intervalMs: number): () => void {
-  const timer = window.setInterval(() => {
-    if (!document.hidden) load();
-  }, intervalMs);
+function hasNonOverlappingMessageGap(
+  existing: MerchantInboxMessage[],
+  fresh: MerchantInboxMessage[],
+  freshHasOlder: boolean
+): boolean {
+  if (existing.length === 0 || !freshHasOlder || fresh.length === 0) {
+    return false;
+  }
+  const freshIds = new Set(fresh.map((m) => m.id));
+  if (existing.some((m) => freshIds.has(m.id))) return false;
+  const prevMaxId = existing.reduce((max, m) => Math.max(max, m.id), 0);
+  const freshMinId = fresh.reduce(
+    (min, m) => Math.min(min, m.id),
+    Number.POSITIVE_INFINITY
+  );
+  return freshMinId > prevMaxId + 1;
+}
+
+/** Refreshes at once when the tab becomes visible again. */
+function listenVisibleRefresh(load: () => void): () => void {
   const onVisibilityChange = () => {
     if (!document.hidden) load();
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
   return () => {
-    window.clearInterval(timer);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }
@@ -118,6 +132,9 @@ export function useMerchantInbox() {
   const selectedIdRef = useRef<number | null>(null);
   const conversationsRef = useRef<MerchantInboxConversation[]>([]);
   conversationsRef.current = conversations;
+  const messagesRef = useRef<MerchantInboxMessage[]>([]);
+  messagesRef.current = messages;
+  const threadEpochRef = useRef(0);
   const pendingReplies = useRef<PendingReply[]>([]);
   const nextBeforeRef = useRef<number | null>(null);
   const ownershipTokensRef = useRef(new Map<number, string>());
@@ -175,19 +192,28 @@ export function useMerchantInbox() {
     }
     reloadListRef.current = () => void load();
     void load();
-    const stop = startVisiblePolling(
-      () => void load(),
-      realtimeConnected ? REALTIME_FALLBACK_POLL_MS : INBOX_LIST_POLL_MS
-    );
+    const stopVisibility = listenVisibleRefresh(() => void load());
     return () => {
       active = false;
       reloadListRef.current = null;
-      stop();
+      stopVisibility();
     };
+  }, []);
+
+  useEffect(() => {
+    const intervalMs = realtimeConnected
+      ? REALTIME_FALLBACK_POLL_MS
+      : INBOX_LIST_POLL_MS;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) reloadListRef.current?.();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
   }, [realtimeConnected]);
 
   useEffect(() => {
+    threadEpochRef.current += 1;
     if (selectedId === null) {
+      messagesRef.current = [];
       setMessages([]);
       setHasOlderMessages(false);
       setLoadingOlderMessages(false);
@@ -197,7 +223,9 @@ export function useMerchantInbox() {
     }
     let active = true;
     let markedRead = false;
+    let initializedCursor = false;
     const conversationId = selectedId;
+    messagesRef.current = [];
     setMessages([]);
     setHasOlderMessages(false);
     setLoadingOlderMessages(false);
@@ -224,8 +252,17 @@ export function useMerchantInbox() {
         if (result.ownershipToken) {
           ownershipTokensRef.current.set(conversationId, result.ownershipToken);
         }
-        if (nextBeforeRef.current === null) {
-          setHasOlderMessages(Boolean(result.hasOlder));
+        const hasGap = hasNonOverlappingMessageGap(
+          messagesRef.current,
+          result.messages,
+          Boolean(result.hasOlder)
+        );
+        if (!initializedCursor || hasGap) {
+          initializedCursor = true;
+          if (hasGap) {
+            threadEpochRef.current += 1;
+          }
+          setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));
           nextBeforeRef.current = result.nextBefore ?? null;
         }
         if (!markedRead) {
@@ -259,9 +296,23 @@ export function useMerchantInbox() {
         const pendingForChat = pendingReplies.current
           .filter((pending) => pending.conversationId === conversationId)
           .map((pending) => pending.message);
-        setMessages((current) =>
-          mergeUniqueMessages(current, [...result.messages, ...pendingForChat])
-        );
+        if (hasGap) {
+          const resetMessages = mergeUniqueMessages(
+            [],
+            [...result.messages, ...pendingForChat]
+          );
+          messagesRef.current = resetMessages;
+          setMessages(resetMessages);
+        } else {
+          setMessages((current) => {
+            const merged = mergeUniqueMessages(current, [
+              ...result.messages,
+              ...pendingForChat,
+            ]);
+            messagesRef.current = merged;
+            return merged;
+          });
+        }
         setThreadState('ready');
         return;
       }
@@ -269,20 +320,29 @@ export function useMerchantInbox() {
     }
     reloadThreadRef.current = () => void load();
     void load();
-    const stop = startVisiblePolling(
-      () => void load(),
-      realtimeConnected ? REALTIME_FALLBACK_POLL_MS : INBOX_THREAD_POLL_MS
-    );
+    const stopVisibility = listenVisibleRefresh(() => void load());
     return () => {
       active = false;
       reloadThreadRef.current = null;
-      stop();
+      stopVisibility();
     };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (selectedId === null) return;
+    const intervalMs = realtimeConnected
+      ? REALTIME_FALLBACK_POLL_MS
+      : INBOX_THREAD_POLL_MS;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) reloadThreadRef.current?.();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
   }, [selectedId, realtimeConnected]);
 
   async function loadEarlierMessages() {
     const conversationId = selectedIdRef.current;
     const before = nextBeforeRef.current;
+    const epoch = threadEpochRef.current;
     if (conversationId === null || before === null || loadingOlderMessages) {
       return;
     }
@@ -293,12 +353,21 @@ export function useMerchantInbox() {
         before,
         ...(ownershipToken ? { ownershipToken } : {}),
       });
-      if (selectedIdRef.current !== conversationId) return;
+      if (
+        selectedIdRef.current !== conversationId ||
+        threadEpochRef.current !== epoch
+      ) {
+        return;
+      }
       if (result.ok) {
         if (result.ownershipToken) {
           ownershipTokensRef.current.set(conversationId, result.ownershipToken);
         }
-        setMessages((current) => mergeUniqueMessages(current, result.messages));
+        setMessages((current) => {
+          const merged = mergeUniqueMessages(current, result.messages);
+          messagesRef.current = merged;
+          return merged;
+        });
         setHasOlderMessages(Boolean(result.hasOlder));
         nextBeforeRef.current = result.nextBefore ?? null;
       }

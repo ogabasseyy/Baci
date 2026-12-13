@@ -202,4 +202,107 @@ describe('useInboxReply (optimistic send queue)', () => {
     expect(result.current.optimisticMessages).toHaveLength(0);
     expect(result.current.status).toBe('idle');
   });
+
+  it('does not confuse two identical queued replies when retrying an unconfirmed second send (echoed clientMessageId)', async () => {
+    let releaseFirst: (v: unknown) => void = () => {};
+    let firstClientId = '';
+    sendInboxReply
+      .mockImplementationOnce(
+        (_url: string, init: { body: string }) =>
+          new Promise((resolve) => {
+            firstClientId = JSON.parse(init.body).clientMessageId;
+            releaseFirst = resolve;
+          })
+      )
+      .mockRejectedValueOnce(new NetworkError('slow', { isTimeout: true }));
+
+    const refreshThread = vi.fn(async () => [
+      { ...sent, id: 20, text: 'Same text', clientMessageId: firstClientId },
+    ]);
+    const { result } = setup(refreshThread);
+
+    act(() => result.current.setDraft('Same text'));
+    let firstSend: Promise<void> = Promise.resolve();
+    act(() => {
+      firstSend = result.current.send(3);
+    });
+    act(() => result.current.setDraft('Same text'));
+    let secondSend: Promise<void> = Promise.resolve();
+    act(() => {
+      secondSend = result.current.send(3);
+    });
+
+    await waitFor(() => expect(firstClientId).not.toBe(''));
+    await act(async () => {
+      releaseFirst({
+        message: {
+          ...sent,
+          id: 20,
+          text: 'Same text',
+          clientMessageId: firstClientId,
+        },
+      });
+      await Promise.all([firstSend, secondSend]);
+    });
+
+    expect(result.current.optimisticMessages).toHaveLength(1);
+    const secondClientId = result.current.optimisticMessages[0].clientMessageId;
+    expect(secondClientId).not.toBe(firstClientId);
+
+    sendInboxReply.mockResolvedValueOnce({
+      message: {
+        ...sent,
+        id: 21,
+        text: 'Same text',
+        clientMessageId: secondClientId,
+      },
+    });
+    await act(() => result.current.retryMessage(secondClientId));
+    // Must resend the second reply instead of matching the first reply!
+    expect(sendInboxReply).toHaveBeenCalledTimes(3);
+    expect(result.current.optimisticMessages).toHaveLength(0);
+  });
+
+  it('does not reuse another queued reply delivery on legacy servers without clientMessageId', async () => {
+    let releaseFirst: (v: unknown) => void = () => {};
+    sendInboxReply
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          })
+      )
+      .mockRejectedValueOnce(new NetworkError('slow', { isTimeout: true }));
+
+    // Server returns only the first reply (id: 20) without clientMessageId.
+    const refreshThread = vi.fn(async () => [
+      { ...sent, id: 20, text: 'Duplicate' },
+    ]);
+    const { result } = setup(refreshThread);
+
+    act(() => result.current.setDraft('Duplicate'));
+    let firstSend: Promise<void> = Promise.resolve();
+    act(() => {
+      firstSend = result.current.send(3);
+    });
+    act(() => result.current.setDraft('Duplicate'));
+    let secondSend: Promise<void> = Promise.resolve();
+    act(() => {
+      secondSend = result.current.send(3);
+    });
+
+    await waitFor(() => expect(sendInboxReply).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      releaseFirst({ message: { ...sent, id: 20, text: 'Duplicate' } });
+      await Promise.all([firstSend, secondSend]);
+    });
+
+    const secondClientId = result.current.optimisticMessages[0].clientMessageId;
+    sendInboxReply.mockResolvedValueOnce({
+      message: { ...sent, id: 21, text: 'Duplicate' },
+    });
+    await act(() => result.current.retryMessage(secondClientId));
+    expect(sendInboxReply).toHaveBeenCalledTimes(3);
+    expect(result.current.optimisticMessages).toHaveLength(0);
+  });
 });

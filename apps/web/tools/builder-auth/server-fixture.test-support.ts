@@ -156,7 +156,7 @@ export async function withBrokerFixture(
           url.includes('/auth/v1/user')
             ? { id: actor, aud: 'authenticated', role: 'authenticated' }
             : ownedTarget
-              ? [{ id: ownedTarget }]
+              ? [{ id: ownedTarget, business_name: 'Orbit Studio' }]
               : []
         )
       );

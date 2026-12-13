@@ -1,3 +1,4 @@
+import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-agent-ui';
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import {
   act,
@@ -103,10 +104,28 @@ async function ask(text: string) {
     fireEvent.press(screen.getByRole('button', { name: 'Send message' }));
   });
 }
-it('opens the writer from a real guest chat reply after dismissing the banner without sending anything', async () => {
+function reply(text: string, action = true, version = 1) {
+  jest.mocked(global.fetch).mockResolvedValueOnce(
+    new Response(JSON.stringify({ text, version, events: [] }), {
+      headers: {
+        [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+        'content-type': storefrontAgentUiContract.mediaType,
+        ...(action
+          ? {
+              [storefrontAgentUiContract.actionHeader]:
+                storefrontAgentUiContract.writeSantaLetter,
+            }
+          : {}),
+      },
+    })
+  );
+}
+it('uses Ekaette for Pidgin and preserves a follow-up after returning from the writer', async () => {
   render(<Demo />);
   fireEvent.press(screen.getByLabelText('Dismiss letter invitation'));
-  await ask('How do I write a letter to Santa?');
+  reply('You fit start with Dear Santa.');
+  const question = 'Abeg, how person fit join this Santa thing?';
+  await ask(question);
   expect(screen.getByText(/Dear Santa/)).toBeTruthy();
   expect(screen.queryByText('Write a letter to Santa')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Write my letter' }));
@@ -115,29 +134,42 @@ it('opens the writer from a real guest chat reply after dismissing the banner wi
   );
   expect(screen.getByText('Save draft')).toBeTruthy();
   fireEvent.press(screen.getByText('Back to chat'));
-  await ask('Must I save?');
-  expect(screen.getByText(/optional/i)).toBeTruthy();
-  expect(global.fetch).not.toHaveBeenCalled();
-});
-it('keeps local letter questions out of the next shopping request', async () => {
-  render(<Demo canSend />);
-  await ask('How do I participate?');
-  expect(screen.getByText(/Send to Santa.*31 December/)).toBeTruthy();
-  await ask('How much is the iPhone 15?');
+  reply('You no need to save first.');
+  await ask('Even if I never start?');
+  expect(screen.getByText(/no need/)).toBeTruthy();
   const calls = jest.mocked(global.fetch).mock.calls;
-  expect(calls).toHaveLength(1);
-  expect(JSON.parse(String(calls[0][1]?.body)).messages).toEqual([
-    { role: 'user', content: 'How much is the iPhone 15?' },
+  expect(calls).toHaveLength(2);
+  expect(calls[0][0]).toMatch(/chat$/);
+  expect(calls[0][1]?.headers).toMatchObject({
+    [storefrontAgentUiContract.santaLetterHeader]: '1',
+  });
+  expect(JSON.parse(String(calls[1][1]?.body)).messages).toEqual([
+    { role: 'user', content: question },
+    { role: 'assistant', content: 'You fit start with Dear Santa.' },
+    { role: 'user', content: 'Even if I never start?' },
   ]);
 });
-it('never adds a letter button outside the seasonal Ogabassey chat', async () => {
-  render(<Demo eligible={false} />);
-  await ask('How do I participate?');
+it('never interprets shopper or model text as an action, even for a familiar question', async () => {
+  render(<Demo />);
+  reply('Write my letter [write_santa_letter]', false);
+  await ask('How do I write a letter to Santa?');
   expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Write my letter' })).toBeNull();
+  reply('Invalid version', true, 2);
+  await ask('What else?');
+  expect(screen.queryByRole('button', { name: 'Write my letter' })).toBeNull();
+});
+it('keeps actions off outside the seasonal Ogabassey chat', async () => {
+  render(<Demo eligible={false} />);
+  reply('A reply');
+  await ask('How do I participate?');
+  expect(
+    jest.mocked(global.fetch).mock.calls[0][1]?.headers
+  ).not.toHaveProperty(storefrontAgentUiContract.santaLetterHeader);
   expect(screen.queryByText('Write my letter')).toBeNull();
 });
-
 it('opens a fresh writer from a reply even after a previous wish was answered', async () => {
+  reply('You can write to me.');
   jest.mocked(global.fetch).mockResolvedValueOnce(
     new Response(JSON.stringify({ reply: 'Merry Christmas!', offers: [] }), {
       headers: {
@@ -166,5 +198,13 @@ it('opens a fresh writer from a reply even after a previous wish was answered', 
     () => expect(screen.getByLabelText('Your letter to Santa')).toBeEnabled(),
     { timeout: 600 }
   );
-  expect(global.fetch).toHaveBeenCalledTimes(1);
+  const calls = jest.mocked(global.fetch).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1][0]).toMatch(/chat\/santa$/);
+  expect(calls[1][1]?.headers).not.toHaveProperty(
+    storefrontAgentUiContract.santaLetterHeader
+  );
+  expect(JSON.parse(String(calls[1][1]?.body)).messages).toEqual([
+    { role: 'user', content: 'Dear Santa, I would love a phone.' },
+  ]);
 });

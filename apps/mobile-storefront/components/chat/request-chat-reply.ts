@@ -41,6 +41,7 @@ function boundedShoppingState(state: string | null) {
 }
 
 type RequestChatReplyArgs = {
+  allowSantaLetter?: boolean;
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
   messageText: string;
@@ -52,6 +53,7 @@ type RequestChatReplyArgs = {
 };
 
 export async function requestChatReply({
+  allowSantaLetter,
   createMessageId,
   history,
   messageText,
@@ -63,6 +65,8 @@ export async function requestChatReply({
 }: RequestChatReplyArgs): Promise<void> {
   try {
     const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
+    const letterEnabled =
+      allowSantaLetter && !santaMode && expectedMerchantSlug === 'ogabassey';
     const endpoint = santaMode
       ? `${API_BASE_URL}/api/chat/santa`
       : `${API_BASE_URL}/api/chat`;
@@ -124,6 +128,9 @@ export async function requestChatReply({
               ? SANTA_WISH_OFFER_MEDIA_TYPE
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
+            ...(letterEnabled
+              ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
+              : {}),
             ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
             ...(santaMode
               ? {}
@@ -163,6 +170,7 @@ export async function requestChatReply({
               response.headers.get(SHOPPING_STATE_HEADER)
             ),
             verifiedSources: undefined,
+            santaHelp: false,
           };
         }
 
@@ -178,7 +186,7 @@ export async function requestChatReply({
               : 'Chat storefront header missing'
           );
         }
-        const { text, events, verifiedSources } =
+        const { text, events, verifiedSources, santaHelp } =
           await readShoppingChatReply(response);
         let rejectedRoutes = 0;
         getChatDisplayProducts(events, () => rejectedRoutes++);
@@ -199,6 +207,7 @@ export async function requestChatReply({
             response.headers.get('x-baci-chat-fallback') ===
               'catalog_unavailable',
           merchantSlug,
+          santaHelp: letterEnabled && santaHelp,
           offers: [],
           shoppingState: boundedShoppingState(
             response.headers.get(SHOPPING_STATE_HEADER)
@@ -244,6 +253,11 @@ export async function requestChatReply({
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
         text: santaMode ? displayText : formatEkaetteReplyText(displayText),
+        ...(chatReply.santaHelp &&
+        !chatReply.catalogUnavailable &&
+        displayText.trim()
+          ? { santaHelp: true }
+          : {}),
         ...(chatReply.shoppingState
           ? { shoppingState: chatReply.shoppingState }
           : {}),

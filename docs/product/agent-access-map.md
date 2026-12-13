@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 13 December 2026 against source revision
-`02e3e87204c200913a3b254362b9d3e3a1e29658`. Rechecked Ogabassey homepage and Santa Savings social cards.
+`2c48d48dd090e5565aa8d26932c28ada044d8d30`. Rechecked Ogabassey homepage and Santa Savings social cards.
 The existing merchant checks, title length limits and agent access remain unchanged.
 This review makes no production rollout claim.
 

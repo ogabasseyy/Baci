@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -21,6 +21,13 @@ function createFixture(files = rootFiles) {
       '.vercel/output/static/guides',
     ]) {
       const path = join(root, prefix, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `bytes for ${file}`);
+    }
+  }
+  for (const file of ['openapi.json', 'commerce-stack.svg']) {
+    for (const prefix of ['apps/web/public', 'public', '.vercel/output/static']) {
+      const path = join(root, prefix, 'partners/v1', file);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, `bytes for ${file}`);
     }
@@ -151,3 +158,32 @@ test('fails closed when a required guide directory is absent or empty', () => {
     rmSync(empty, { recursive: true, force: true });
   }
 });
+
+for (const file of ['openapi.json', 'commerce-stack.svg']) {
+  test(`the production public folder ships the web app's ${file}`, () => {
+    const asset = `public/partners/v1/${file}`;
+    const app = readFileSync(new URL(`../../apps/web/${asset}`, import.meta.url));
+    const production = readFileSync(new URL(`../../${asset}`, import.meta.url));
+    assert.ok(app.length > 0);
+    assert.ok(production.equals(app));
+    if (file === 'openapi.json') {
+      assert.equal(JSON.parse(production.toString()).openapi, '3.1.0');
+    } else {
+      assert.match(production.toString(), /^<svg\s/);
+    }
+  });
+
+  test(`rejects missing or mismatched developer assets for ${file}`, (t) => {
+    const root = createFixture();
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    for (const prefix of ['public', '.vercel/output/static']) {
+      const path = join(root, prefix, 'partners/v1', file);
+      rmSync(path);
+      assert.throws(() => assertGuidePrebuilt(root), (error) => error.message.includes(file));
+      writeFileSync(path, '<html>Store Not Found</html>');
+      assert.throws(() => assertGuidePrebuilt(root), (error) => error.message.includes(file));
+      writeFileSync(path, `bytes for ${file}`);
+    }
+    assert.doesNotThrow(() => assertGuidePrebuilt(root));
+  });
+}

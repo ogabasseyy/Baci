@@ -304,6 +304,7 @@ web:
   - '.github/scripts/background-step.sh'
   - '.github/scripts/background-step.test.mjs'
   - 'public/guides/**'
+  - 'public/partners/v1/**'
   - 'supabase/functions/_shared/scheduled-notification*'
   - 'supabase/functions/process-scheduled-notifications/**'
   - 'supabase/migrations/*customer_checkout_shipping_recovery*'

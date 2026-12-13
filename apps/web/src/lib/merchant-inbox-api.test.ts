@@ -130,6 +130,7 @@ describe('fetchMerchantInboxThread', () => {
     });
     await expect(fetchMerchantInboxThread(7)).resolves.toEqual({
       ok: true,
+      conversation,
       messages: [message],
     });
     expect(fetchMock.mock.calls[0][0]).toBe(

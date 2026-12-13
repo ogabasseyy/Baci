@@ -61,12 +61,16 @@ export async function searchInbox(
 /** The newest messages of a conversation, or the page before `before`. */
 export async function fetchInboxThread(
   conversationId: number,
-  before?: number
+  before?: number,
+  ownershipToken?: string
 ): Promise<InboxThreadPage> {
   const query = before ? `?before=${before}` : '';
-  const data = await apiClient<unknown>(
-    `${BASE}/${conversationId}/messages${query}`
-  );
+  const url = `${BASE}/${conversationId}/messages${query}`;
+  const data = ownershipToken
+    ? await apiClient<unknown>(url, {
+        headers: { 'x-inbox-ownership-token': ownershipToken },
+      })
+    : await apiClient<unknown>(url);
   return inboxThreadResponseSchema.parse(data);
 }
 
@@ -79,11 +83,20 @@ export async function fetchInboxThread(
 export async function sendInboxReply(
   conversationId: number,
   content: string,
-  merchantId?: string
+  merchantId?: string,
+  options?: { clientMessageId?: string; ownershipToken?: string }
 ): Promise<InboxMessage> {
+  const payload: Record<string, string> = { content };
+  if (merchantId) payload.merchantId = merchantId;
+  if (options?.clientMessageId) {
+    payload.clientMessageId = options.clientMessageId;
+  }
+  if (options?.ownershipToken) {
+    payload.ownershipToken = options.ownershipToken;
+  }
   const data = await apiClient<unknown>(`${BASE}/${conversationId}/messages`, {
     method: 'POST',
-    body: JSON.stringify(merchantId ? { content, merchantId } : { content }),
+    body: JSON.stringify(payload),
   });
   return inboxReplyResponseSchema.parse(data).message;
 }

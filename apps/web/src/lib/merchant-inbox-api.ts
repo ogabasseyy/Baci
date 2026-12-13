@@ -133,21 +133,48 @@ export async function fetchMerchantInboxConversations(): Promise<
 }
 
 export async function fetchMerchantInboxThread(
-  conversationId: number
+  conversationId: number,
+  options?: { before?: number; ownershipToken?: string }
 ): Promise<
-  { ok: true; messages: MerchantInboxMessage[] } | MerchantInboxApiFailure
+  | {
+      ok: true;
+      conversation: MerchantInboxConversation;
+      messages: MerchantInboxMessage[];
+      hasOlder?: boolean;
+      nextBefore?: number | null;
+      ownershipToken?: string;
+    }
+  | MerchantInboxApiFailure
 > {
+  const query = options?.before ? `?before=${options.before}` : '';
   const result = await request(
-    `${BASE_PATH}/${conversationId}/messages`,
-    merchantInboxThreadResponseSchema
+    `${BASE_PATH}/${conversationId}/messages${query}`,
+    merchantInboxThreadResponseSchema,
+    options?.ownershipToken
+      ? { headers: { 'x-inbox-ownership-token': options.ownershipToken } }
+      : undefined
   );
   if (!result.ok) return result;
-  return { ok: true, messages: result.data.messages };
+  return {
+    ok: true,
+    conversation: result.data.conversation,
+    messages: result.data.messages,
+    ...(result.data.hasOlder !== undefined
+      ? { hasOlder: result.data.hasOlder }
+      : {}),
+    ...(result.data.nextBefore !== undefined
+      ? { nextBefore: result.data.nextBefore }
+      : {}),
+    ...(result.data.ownershipToken
+      ? { ownershipToken: result.data.ownershipToken }
+      : {}),
+  };
 }
 
 export async function sendMerchantInboxReply(
   conversationId: number,
-  content: string
+  content: string,
+  options?: { clientMessageId?: string; ownershipToken?: string }
 ): Promise<
   { ok: true; message: MerchantInboxMessage } | MerchantInboxApiFailure
 > {
@@ -157,7 +184,15 @@ export async function sendMerchantInboxReply(
     {
       method: 'POST',
       headers: buildCsrfHeaders({ 'content-type': 'application/json' }),
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({
+        content,
+        ...(options?.clientMessageId
+          ? { clientMessageId: options.clientMessageId }
+          : {}),
+        ...(options?.ownershipToken
+          ? { ownershipToken: options.ownershipToken }
+          : {}),
+      }),
     }
   );
   if (!result.ok) return result;

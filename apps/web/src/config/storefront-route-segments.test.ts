@@ -46,3 +46,12 @@ describe('storefrontRouteSegments.shouldStripRetiredSlugPrefix', () => {
     ).toBe(false);
   });
 });
+
+it('preserves only the exact app download page for a retired app slug', () => {
+  expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('app', 1)).toBe(
+    false
+  );
+  expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('app', 2)).toBe(
+    true
+  );
+});

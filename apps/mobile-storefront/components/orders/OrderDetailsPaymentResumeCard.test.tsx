@@ -12,12 +12,13 @@ import type { OrderDetails } from './OrderDetailsScreen.types';
 import { fetchOrderRecord } from './order-details-data';
 import { resumeOrderPayment } from './order-payment-resume';
 
+let mockActiveCryptoPayment: Record<string, unknown> | null = null;
 const mockClearCart = jest
   .fn<() => Promise<void>>()
   .mockResolvedValue(undefined);
 const mockCheckoutPaymentOverlays = jest.fn((_props: unknown) => null);
 const mockUseCheckoutCryptoPayment = jest.fn((_params: { total: number }) => ({
-  cryptoPayment: null,
+  cryptoPayment: mockActiveCryptoPayment,
   handleCryptoConfirm: jest.fn(),
   setCryptoPayment: jest.fn(),
   setPendingOrder: jest.fn(),
@@ -113,6 +114,7 @@ const awaitingPalette = getCustomerOrderStatusPalette('pending', {
 describe('OrderDetailsPaymentResumeCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockActiveCryptoPayment = null;
     mockFetchOrderRecord.mockResolvedValue(unpaidCreditDirectOrder);
     mockResumeOrderPayment.mockResolvedValue(undefined);
   });
@@ -259,6 +261,52 @@ describe('OrderDetailsPaymentResumeCard', () => {
       );
       expect(onOrderRefresh).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('hides the resume CTA once paid via realtime while keeping an active crypto payment modal mounted', () => {
+    const juicywayOrder: OrderDetails = {
+      ...unpaidCreditDirectOrder,
+      payment_method: 'juicyway',
+      payment_status: 'unpaid',
+    };
+    mockActiveCryptoPayment = {
+      orderId: juicywayOrder.id,
+      orderNumber: juicywayOrder.order_number,
+      address: '0xabc',
+      chain: 'ETH',
+      currency: 'USDC',
+      amount: 523250,
+      cryptoAmount: '350',
+      confirmationTime: '2m',
+      reference: 'JW-123',
+      paymentId: 'pay-123',
+    };
+
+    const { rerender } = render(
+      <OrderDetailsPaymentResumeCard
+        order={juicywayOrder}
+        statusPalette={awaitingPalette}
+      />
+    );
+    expect(screen.getByText('Complete your payment')).toBeTruthy();
+    mockCheckoutPaymentOverlays.mockClear();
+
+    rerender(
+      <OrderDetailsPaymentResumeCard
+        order={{ ...juicywayOrder, payment_status: 'paid' }}
+        statusPalette={awaitingPalette}
+      />
+    );
+
+    expect(screen.queryByText('Complete your payment')).toBeNull();
+    expect(mockCheckoutPaymentOverlays).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clearCart: mockClearCart,
+        crypto: expect.objectContaining({
+          cryptoPayment: mockActiveCryptoPayment,
+        }),
+      })
+    );
   });
 
   it('does not render for paid, oxygen, credpal, or pay-on-delivery orders', () => {

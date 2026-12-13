@@ -191,6 +191,7 @@ export function OrderDetailsScreen() {
           )}
 
           <OrderDetailsPaymentResumeCard
+            key={order.id}
             order={order}
             statusPalette={statusPalette}
             onOrderRefresh={refetch}

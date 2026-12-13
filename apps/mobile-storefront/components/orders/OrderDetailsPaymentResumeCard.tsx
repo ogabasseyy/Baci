@@ -38,7 +38,7 @@ function OrderDetailsPaymentResumeContent({
   statusPalette,
 }: OrderDetailsPaymentResumeCardProps & {
   evaluateWalletTransferHold?: EvaluateWalletTransferHold;
-  resumeInfo: OrderPaymentResumeInfo;
+  resumeInfo: OrderPaymentResumeInfo | null;
 }) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -59,13 +59,18 @@ function OrderDetailsPaymentResumeContent({
   }
   const isOrderInFlightRef = useRef(false);
   const activePayableAmount =
-    refreshedPayableAmount ?? resumeInfo.payableAmount;
+    refreshedPayableAmount ?? resumeInfo?.payableAmount ?? order.total;
 
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight: isOrderInFlightRef,
     setIsProcessing,
     total: activePayableAmount,
   });
+
+  const hasActiveCryptoPayment = Boolean(crypto.cryptoPayment);
+  if (!resumeInfo && !hasActiveCryptoPayment) {
+    return null;
+  }
 
   const fallbackName = [customer?.first_name, customer?.last_name]
     .filter(Boolean)
@@ -133,86 +138,91 @@ function OrderDetailsPaymentResumeContent({
     }
   };
 
+  const shouldRenderCryptoOverlays =
+    resumeInfo?.method === 'juicyway' || hasActiveCryptoPayment;
+
   return (
     <>
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: colors.card,
-            borderColor: statusPalette.border,
-          },
-        ]}
-      >
-        <View style={styles.headerRow}>
-          <View
-            style={[
-              styles.iconWrap,
-              { backgroundColor: statusPalette.surface },
-            ]}
-          >
-            <Ionicons
-              name="card-outline"
-              size={20}
-              color={statusPalette.accent}
-            />
-          </View>
-          <View style={styles.headerCopy}>
-            <Text style={[styles.title, { color: colors.text }]}>
-              {resumeInfo.title}
-            </Text>
-            <Text style={[styles.amountDue, { color: statusPalette.accent }]}>
-              {`Amount due: ${formatNgnCurrency(activePayableAmount)}`}
-            </Text>
-          </View>
-        </View>
-
-        <Text style={[styles.description, { color: colors.textSecondary }]}>
-          {resumeInfo.description}
-        </Text>
-
-        {resumeError ? (
-          <View
-            accessibilityRole="alert"
-            style={[
-              styles.errorBox,
-              {
-                backgroundColor: 'rgba(220, 38, 38, 0.08)',
-                borderColor: 'rgba(220, 38, 38, 0.24)',
-              },
-            ]}
-          >
-            <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
-            <Text style={styles.errorText}>{resumeError}</Text>
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={resumeInfo.buttonLabel}
-          accessibilityState={{ busy: isProcessing, disabled: isProcessing }}
-          disabled={isProcessing}
-          onPress={() => {
-            void handleResumePayment();
-          }}
+      {resumeInfo ? (
+        <View
           style={[
-            styles.primaryButton,
-            { backgroundColor: BRAND.primary },
-            isProcessing && styles.primaryButtonDisabled,
+            styles.card,
+            {
+              backgroundColor: colors.card,
+              borderColor: statusPalette.border,
+            },
           ]}
         >
-          {isProcessing ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Ionicons name="lock-closed-outline" size={16} color="#FFFFFF" />
-          )}
-          <Text style={styles.primaryButtonText}>
-            {isProcessing ? 'Opening payment...' : resumeInfo.buttonLabel}
-          </Text>
-        </TouchableOpacity>
-      </View>
+          <View style={styles.headerRow}>
+            <View
+              style={[
+                styles.iconWrap,
+                { backgroundColor: statusPalette.surface },
+              ]}
+            >
+              <Ionicons
+                name="card-outline"
+                size={20}
+                color={statusPalette.accent}
+              />
+            </View>
+            <View style={styles.headerCopy}>
+              <Text style={[styles.title, { color: colors.text }]}>
+                {resumeInfo.title}
+              </Text>
+              <Text style={[styles.amountDue, { color: statusPalette.accent }]}>
+                {`Amount due: ${formatNgnCurrency(activePayableAmount)}`}
+              </Text>
+            </View>
+          </View>
 
-      {resumeInfo.method === 'juicyway' ? (
+          <Text style={[styles.description, { color: colors.textSecondary }]}>
+            {resumeInfo.description}
+          </Text>
+
+          {resumeError ? (
+            <View
+              accessibilityRole="alert"
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: 'rgba(220, 38, 38, 0.08)',
+                  borderColor: 'rgba(220, 38, 38, 0.24)',
+                },
+              ]}
+            >
+              <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
+              <Text style={styles.errorText}>{resumeError}</Text>
+            </View>
+          ) : null}
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={resumeInfo.buttonLabel}
+            accessibilityState={{ busy: isProcessing, disabled: isProcessing }}
+            disabled={isProcessing}
+            onPress={() => {
+              void handleResumePayment();
+            }}
+            style={[
+              styles.primaryButton,
+              { backgroundColor: BRAND.primary },
+              isProcessing && styles.primaryButtonDisabled,
+            ]}
+          >
+            {isProcessing ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name="lock-closed-outline" size={16} color="#FFFFFF" />
+            )}
+            <Text style={styles.primaryButtonText}>
+              {isProcessing ? 'Opening payment...' : resumeInfo.buttonLabel}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {shouldRenderCryptoOverlays ? (
         <CheckoutPaymentOverlays
           clearCart={clearCart}
           colors={colors}
@@ -246,14 +256,19 @@ export function OrderDetailsPaymentResumeCard(
   props: OrderDetailsPaymentResumeCardProps
 ) {
   const resumeInfo = getOrderPaymentResumeInfo(props.order);
-  if (!resumeInfo) {
-    return null;
-  }
+  const normalizedMethod =
+    props.order.payment_method?.trim().toLowerCase() ?? '';
 
-  if (resumeInfo.method === 'bank_transfer') {
+  if (resumeInfo?.method === 'bank_transfer') {
     return (
       <OrderDetailsBankTransferResumeCard {...props} resumeInfo={resumeInfo} />
     );
+  }
+
+  // Keep Juicyway content mounted across realtime paid transitions so an active
+  // CheckoutCryptoPaymentModal can finish cart cleanup and /order-success handoff.
+  if (!resumeInfo && normalizedMethod !== 'juicyway') {
+    return null;
   }
 
   return (

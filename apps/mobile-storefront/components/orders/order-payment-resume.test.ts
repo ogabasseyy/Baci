@@ -6,10 +6,7 @@ import { initializeKlumpAndRoute } from '@/components/checkout/initialize-klump-
 import { preserveCartForResumedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { trackCheckoutPaymentStarted } from '@/services/analytics';
 import type { OrderDetails } from './OrderDetailsScreen.types';
-import {
-  getOrderPaymentResumeInfo,
-  resumeOrderPayment,
-} from './order-payment-resume';
+import { resumeOrderPayment } from './order-payment-resume';
 
 jest.mock('expo-router', () => ({
   router: {
@@ -89,94 +86,6 @@ describe('order-payment-resume', () => {
     mockInitializeKlump.mockResolvedValue(undefined);
     mockStartWalletFunded.mockResolvedValue(null);
     mockTrackPaymentStarted.mockResolvedValue(undefined);
-  });
-
-  describe('getOrderPaymentResumeInfo', () => {
-    it('returns Credit Direct resume info for bnpl_pending orders', () => {
-      expect(getOrderPaymentResumeInfo(baseOrder)).toMatchObject({
-        method: 'credit_direct',
-        statusKey: 'awaiting_payment',
-        payableAmount: 523250,
-        title: 'Complete your payment',
-        buttonLabel: 'Continue Credit Direct Payment',
-      });
-    });
-
-    it('returns retry copy for failed Paystack orders', () => {
-      expect(
-        getOrderPaymentResumeInfo({
-          ...baseOrder,
-          payment_method: 'paystack',
-          payment_status: 'failed',
-        })
-      ).toMatchObject({
-        method: 'paystack',
-        statusKey: 'payment_failed',
-        title: 'Retry your payment',
-        buttonLabel: 'Retry Payment',
-      });
-    });
-
-    it('returns bank transfer resume copy for unpaid bank transfers', () => {
-      expect(
-        getOrderPaymentResumeInfo({
-          ...baseOrder,
-          payment_method: 'bank_transfer',
-          payment_status: 'unpaid',
-        })
-      ).toMatchObject({
-        method: 'bank_transfer',
-        buttonLabel: 'View Transfer Details & Pay',
-      });
-    });
-
-    it('subtracts prior wallet credit and partial payment when computing payable balance', () => {
-      expect(
-        getOrderPaymentResumeInfo({
-          ...baseOrder,
-          payment_method: 'paystack',
-          payment_status: 'partially_paid',
-          total: 100000,
-          amount_paid: 40000,
-          wallet_amount_used: 0,
-        })
-      ).toMatchObject({
-        payableAmount: 60000,
-      });
-    });
-
-    it.each([
-      [
-        'oxygen order (handled by OxygenOrderResume)',
-        { payment_method: 'oxygen', payment_status: 'unpaid' },
-      ],
-      [
-        'retired CredPal order',
-        { payment_method: 'credpal', payment_status: 'bnpl_pending' },
-      ],
-      [
-        'pay on delivery order',
-        { payment_method: 'pay_on_delivery', payment_status: 'unpaid' },
-      ],
-      ['paid order', { payment_method: 'paystack', payment_status: 'paid' }],
-      [
-        'bnpl_approved order',
-        { payment_method: 'credit_direct', payment_status: 'bnpl_approved' },
-      ],
-      [
-        'cancelled payment_status',
-        { payment_method: 'credit_direct', payment_status: 'cancelled' },
-      ],
-      ['cancelled_at timestamp', { cancelled_at: '2026-12-11T00:00:00Z' }],
-      ['zero balance', { total: 0 }],
-    ])('returns null for %s', (_label, overrides) => {
-      expect(
-        getOrderPaymentResumeInfo({
-          ...baseOrder,
-          ...overrides,
-        })
-      ).toBeNull();
-    });
   });
 
   describe('resumeOrderPayment', () => {

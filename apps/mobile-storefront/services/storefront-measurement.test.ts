@@ -17,7 +17,7 @@ beforeEach(() => jest.clearAllMocks());
 it('binds just once after hydration, clearing a stale identity before the session event', async () => {
   const client = {
     ready: async () => undefined,
-    getDistinctId: () => 'old',
+    getDistinctId: jest.fn().mockReturnValueOnce('old').mockReturnValue('new'),
     getAnonymousId: () => 'anon',
   };
   jest

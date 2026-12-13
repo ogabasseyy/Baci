@@ -170,9 +170,12 @@ export default function RootLayout() {
       recordCrashBreadcrumb('root_layout:auth_initialized', {
         hasUser: Boolean(useAuthStore.getState().user?.id),
       });
-      await initAnalytics();
-      if (CONFIG.MERCHANT_SLUG === 'ogabassey')
-        storefrontMeasurement.start(useAuthStore);
+      // SDK hydration must not hold up offline orders or app startup.
+      void initAnalytics(
+        CONFIG.MERCHANT_SLUG === 'ogabassey'
+          ? (release) => storefrontMeasurement.start(useAuthStore, release)
+          : undefined
+      );
       await offlineQueue.initialize();
       recordCrashBreadcrumb('root_layout:offline_queue_initialized');
       registerQueuedCreateOrderHandler();

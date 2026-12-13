@@ -31,17 +31,17 @@ type AccountStore = {
 let account: { id: string | null } = { id: null };
 let generation = 0;
 let unsubscribe: (() => void) | undefined;
-function startAccountMeasurement(store: AccountStore) {
+function startAccountMeasurement(store: AccountStore, release?: () => void) {
   const attempt = ++generation;
   account = { id: null };
   unsubscribe?.();
   unsubscribe = undefined;
   const client = getPostHog();
-  if (!client) return;
-  void client
+  if (!client) return Promise.resolve(false);
+  return client
     .ready()
     .then(() => {
-      if (attempt !== generation || getPostHog() !== client) return;
+      if (attempt !== generation || getPostHog() !== client) return false;
       const persisted = client.getDistinctId();
       let previous = persisted === client.getAnonymousId() ? null : persisted;
       const sync = (state: AuthState) => {
@@ -54,10 +54,15 @@ function startAccountMeasurement(store: AccountStore) {
         }
       };
       sync(store.getState());
+      if (client.getDistinctId() !== (account.id ?? client.getAnonymousId()))
+        return false;
       unsubscribe = store.subscribe(sync);
       trackEvent('storefront_session_started');
+      // Drain in the same turn as identification, before any queued sign-out.
+      release?.();
+      return true;
     })
-    .catch(() => undefined);
+    .catch(() => false);
 }
 
 export const storefrontMeasurement = {

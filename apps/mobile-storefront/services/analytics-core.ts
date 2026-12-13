@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import PostHog from 'posthog-react-native';
 import { createLogger } from '@/lib/logger';
+import { sanitizeAnalyticsPersonProperties } from './analytics-person-properties';
 import {
   type AnalyticsProperties,
   sanitizeAnalyticsCaptureEvent,
@@ -62,30 +63,10 @@ function registerAnalyticsSuperProperties(): void {
   );
 }
 
-function hasFilteredValue(value: unknown): boolean {
-  if (value === '[Filtered]') return true;
-  if (typeof value === 'string') return value.includes('[Filtered]');
-  if (Array.isArray(value)) return value.some(hasFilteredValue);
-  if (value && typeof value === 'object') {
-    return Object.values(value).some(hasFilteredValue);
-  }
-  return false;
-}
-
-function sanitizeAnalyticsPersonProperties(
-  properties: Record<string, unknown> | undefined
-): AnalyticsProperties {
-  const sanitized = sanitizeAnalyticsProperties(properties) ?? {};
-  return Object.entries(sanitized).reduce<AnalyticsProperties>(
-    (filteredProperties, [key, value]) => {
-      if (!hasFilteredValue(value)) filteredProperties[key] = value;
-      return filteredProperties;
-    },
-    {}
-  );
-}
-
-export function initAnalytics(): void {
+let synchronizingIdentity = false;
+export async function initAnalytics(
+  synchronize?: (release: () => void) => Promise<boolean>
+): Promise<void> {
   if (!POSTHOG_API_KEY) {
     analyticsUnavailable = true;
     log.warn('PostHog API key not configured');
@@ -93,6 +74,8 @@ export function initAnalytics(): void {
   }
 
   try {
+    synchronizingIdentity = Boolean(synchronize);
+    analyticsUnavailable = false;
     posthogClient = new PostHog(POSTHOG_API_KEY, {
       host: POSTHOG_HOST,
       addTracingHeaders: buildAnalyticsTracingHostnames({
@@ -128,8 +111,23 @@ export function initAnalytics(): void {
     });
 
     registerAnalyticsSuperProperties();
-    flushPendingAnalyticsEvents(posthogClient, runPostHogSafely);
-
+    const client = posthogClient;
+    // Keep cold links and events arriving during SDK hydration in the same
+    // bounded queue until the restored account has replaced any stale ID.
+    const release = () => {
+      if (client !== posthogClient) return;
+      synchronizingIdentity = false;
+      flushPendingAnalyticsEvents(client, runPostHogSafely);
+    };
+    if (synchronize) {
+      const synced = await synchronize(release).catch(() => false);
+      if (client !== posthogClient) return;
+      if (!synced || synchronizingIdentity) {
+        analyticsUnavailable = true;
+        clearPendingAnalyticsEvents();
+        return;
+      }
+    } else release();
     log.info('PostHog initialized');
   } catch (error) {
     analyticsUnavailable = true;
@@ -191,7 +189,7 @@ export function trackEvent(
   properties?: Record<string, unknown>,
   options?: { flush?: boolean }
 ): boolean {
-  if (!posthogClient) {
+  if (!posthogClient || synchronizingIdentity) {
     if (analyticsUnavailable) return false;
     return enqueuePendingAnalyticsEvent({
       name: eventName,
@@ -229,7 +227,7 @@ export function trackScreen(
   screenName: string,
   properties?: Record<string, unknown>
 ): void {
-  if (!posthogClient) {
+  if (!posthogClient || synchronizingIdentity) {
     if (!analyticsUnavailable)
       enqueuePendingAnalyticsEvent({
         kind: 'screen',

@@ -1,5 +1,6 @@
+import { resetOxygenServerClock } from '@baci/shared/oxygen';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { useOxygenSelfieRenewalBridge } from './use-oxygen-selfie-renewal-bridge';
 
@@ -242,4 +243,47 @@ it('bounds a stalled submission without permitting an overlapping renewal', asyn
   } finally {
     vi.useRealTimers();
   }
+});
+
+afterEach(() => {
+  resetOxygenServerClock();
+  vi.useRealTimers();
+});
+
+it('calibrates from selfie-status Date header so renewal opens a fresh 5-minute link on a +56m fast clock', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-13T10:12:20Z'));
+  const oldExp = Math.floor(Date.parse('2026-12-13T09:10:00Z') / 1000);
+  const newExp = Math.floor(Date.parse('2026-12-13T09:21:25Z') / 1000);
+  const oldUrl = `https://selfie.example/?securityToken=a.${btoa(JSON.stringify({ exp: oldExp }))}.c`;
+  const freshUrl = `https://selfie.example/?securityToken=a.${btoa(JSON.stringify({ exp: newExp }))}.c`;
+  m.fetch.mockResolvedValueOnce(
+    Response.json(
+      { confirmed: false, checkedAt: '2026-12-13T09:16:24Z' },
+      { headers: { Date: 'Sun, 13 Dec 2026 09:16:24 GMT' } }
+    )
+  );
+  const submit = vi.fn().mockResolvedValue(true);
+  const open = vi.fn();
+  const initialSnapshot = {
+    ...snapshot,
+    state: { ...snapshot.state, selfieUrl: oldUrl },
+  };
+  const { result, rerender } = renderHook(
+    ({ current }) =>
+      useOxygenSelfieRenewalBridge(current, false, submit, open, true),
+    { initialProps: { current: initialSnapshot } }
+  );
+
+  await expect(result.current(oldUrl, 'same-workflow', true)).resolves.toBe(
+    'renewed'
+  );
+  rerender({
+    current: {
+      ...initialSnapshot,
+      version: initialSnapshot.version + 1,
+      state: { ...initialSnapshot.state, selfieUrl: freshUrl },
+    },
+  });
+  expect(open).toHaveBeenCalledWith(freshUrl, 'same-workflow');
 });

@@ -133,4 +133,88 @@ describe('HeroAdSlide', () => {
       mockIsChatOpen = false;
     }
   });
+
+  it('passes screenWidth and records errorCode when HOME_STRIP fails to load', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    const onAdFailedToLoad = jest.fn();
+
+    render(<HeroAdSlide {...props} onAdFailedToLoad={onAdFailedToLoad} />);
+
+    const bannerProps = screen.UNSAFE_getByType('BannerAd' as never).props as {
+      width?: number;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    expect(bannerProps.width).toBe(390);
+
+    const error = Object.assign(new Error('no-fill'), {
+      code: 'googleMobileAds/no-fill',
+    });
+    bannerProps.onAdFailedToLoad(error);
+
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'HOME_STRIP',
+    });
+    expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves an impressed slide on refresh failure but resets impression state when screenWidth changes', () => {
+    const { trackEvent } = jest.requireMock('@/services/analytics-core') as {
+      trackEvent: jest.Mock;
+    };
+    trackEvent.mockClear();
+    const onAdFailedToLoad = jest.fn();
+
+    const { rerender } = render(
+      <HeroAdSlide {...props} onAdFailedToLoad={onAdFailedToLoad} />
+    );
+
+    const initialBannerProps = screen.UNSAFE_getByType('BannerAd' as never)
+      .props as {
+      onAdImpression: () => void;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    initialBannerProps.onAdImpression();
+    initialBannerProps.onAdFailedToLoad(
+      Object.assign(new Error('no-fill'), { code: 'googleMobileAds/no-fill' })
+    );
+
+    expect(onAdFailedToLoad).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      afterImpression: true,
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'HOME_STRIP',
+    });
+
+    trackEvent.mockClear();
+    rerender(
+      <HeroAdSlide
+        {...props}
+        onAdFailedToLoad={onAdFailedToLoad}
+        screenWidth={430}
+      />
+    );
+
+    const resizedBannerProps = screen.UNSAFE_getByType('BannerAd' as never)
+      .props as {
+      width?: number;
+      onAdFailedToLoad: (error: Error) => void;
+    };
+    expect(resizedBannerProps.width).toBe(430);
+    resizedBannerProps.onAdFailedToLoad(
+      Object.assign(new Error('no-fill'), { code: 'googleMobileAds/no-fill' })
+    );
+
+    expect(onAdFailedToLoad).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenCalledWith('mobile_ad_failed', {
+      errorCode: 'googleMobileAds/no-fill',
+      format: 'banner',
+      placement: 'HOME_STRIP',
+    });
+  });
 });

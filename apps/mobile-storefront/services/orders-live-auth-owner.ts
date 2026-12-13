@@ -98,7 +98,8 @@ export async function resolveCheckoutOrderAuth({
 
   if (
     !outcome.result.session &&
-    outcome.failureReason === 'discarded' &&
+    (outcome.failureReason === 'discarded' ||
+      outcome.failureReason === 'refresh_rejected') &&
     authenticatedOwner
   ) {
     const activeSession = await readActiveCheckoutSession(auth);
@@ -110,7 +111,10 @@ export async function resolveCheckoutOrderAuth({
         !storedSession ||
         activeSession.access_token !== storedSession.access_token ||
         activeSession.refresh_token !== storedSession.refresh_token;
-      if (rotated) {
+      const isRotatedSessionExpired =
+        typeof activeSession.expires_at === 'number' &&
+        activeSession.expires_at * 1000 <= Date.now();
+      if (rotated && !isRotatedSessionExpired) {
         outcome = {
           result: {
             authorizationHeaders: {
@@ -120,7 +124,7 @@ export async function resolveCheckoutOrderAuth({
             session: activeSession,
           },
         };
-      } else {
+      } else if (rotated || outcome.failureReason === 'discarded') {
         outcome = await resolveCheckoutAuthDetailed(
           auth,
           activeSession,

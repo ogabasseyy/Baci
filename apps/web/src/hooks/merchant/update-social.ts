@@ -26,8 +26,12 @@ export function updateSocial(
   merchantId: string,
   socialMedia: SocialMediaValues
 ): Promise<UpdateSocialResponse> {
-  return apiPatch<UpdateSocialResponse>('/api/merchant/settings', {
-    merchantId,
-    social_media: socialMedia,
-  });
+  return apiPatch<UpdateSocialResponse>(
+    '/api/merchant/settings',
+    {
+      merchantId,
+      social_media: socialMedia,
+    },
+    { 'x-baci-social-client': 'web' }
+  );
 }

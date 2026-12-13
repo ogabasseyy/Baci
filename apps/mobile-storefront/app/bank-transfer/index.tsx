@@ -33,7 +33,7 @@ const WALLET_ORDER_SETTLEMENT_REFERENCE_PREFIX = 'WALLET-DVA-ORDER-';
 const handleClose = (): void => {
   Alert.alert(
     'Leave Payment?',
-    'Your order has been created. You can complete payment later using the account details sent to your email.',
+    'Your order has been saved. You can resume payment anytime from your Orders screen.',
     [
       { text: 'Stay', style: 'cancel' },
       {

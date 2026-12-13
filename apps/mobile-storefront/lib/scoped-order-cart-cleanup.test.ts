@@ -2,6 +2,7 @@ import { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import {
   clearCartForCompletedOrder,
+  preserveCartForResumedOrder,
   recordScopedOrderCartCleanup,
   resetScopedOrderCartCleanupForTests,
 } from './scoped-order-cart-cleanup';
@@ -74,6 +75,34 @@ describe('scoped-order-cart-cleanup', () => {
     });
 
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(clearCart).not.toHaveBeenCalled();
+  });
+
+  it('preserves unrelated items in the current cart when resuming a historical order', async () => {
+    preserveCartForResumedOrder('order-from-web');
+
+    const clearCart = jest.fn();
+    await clearCartForCompletedOrder({
+      orderId: 'order-from-web',
+      clearCart,
+    });
+
+    expect(clearCart).not.toHaveBeenCalled();
+  });
+
+  it('keeps an existing local pending cleanup scope when resuming an order created from this cart', async () => {
+    recordScopedOrderCartCleanup('order-from-mobile-cart', ['line-phone']);
+    preserveCartForResumedOrder('order-from-mobile-cart');
+
+    const clearCart = jest.fn();
+    const removeItem = jest.fn();
+    await clearCartForCompletedOrder({
+      orderId: 'order-from-mobile-cart',
+      clearCart,
+      removeItem,
+    });
+
+    expect(removeItem).toHaveBeenCalledWith('line-phone');
     expect(clearCart).not.toHaveBeenCalled();
   });
 });

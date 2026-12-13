@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "8f457532ad2243d07d68425be6ccbfd6803ca207",
+  "originMainSha": "8c4df98a7ec0777b439a2922459c1fd1fff1fdf7",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "a9cb6b9d6ea0d72e6ddda0ccab8c40d379be49c2588044126c2f500be36d7083",
-  "routingProxyInputSha256": "fbd25d0cc8c8738e992a3e4c9f025aa6f4d0956e710f91dc1e54bf2d51e7c3f0",
+  "routeTreeSha256": "0c3386597e1cccdad7ac9ac91ddaef41e5fa15d26431926caee18b4aeadda749",
+  "routingProxyInputSha256": "c02c7c5582c696e3d14876deba702948167ec067891fc40ef7e0b96d2dbcdf5a",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -6099,6 +6099,30 @@
     },
     {
       "decision": "edge_release",
+      "id": "public-asset:social/ogabassey-home-v1.jpg",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "reason": "storefront_referenced_public_asset",
+      "routePattern": "/social/ogabassey-home-v1.jpg",
+      "sourceKind": "public_asset",
+      "sourcePath": "apps/web/public/social/ogabassey-home-v1.jpg"
+    },
+    {
+      "decision": "edge_release",
+      "id": "public-asset:social/santa-savings-2026-v1.jpg",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "reason": "storefront_referenced_public_asset",
+      "routePattern": "/social/santa-savings-2026-v1.jpg",
+      "sourceKind": "public_asset",
+      "sourcePath": "apps/web/public/social/santa-savings-2026-v1.jpg"
+    },
+    {
+      "decision": "edge_release",
       "id": "public-asset:template-previews/ogabassey-v2.png",
       "methods": [
         "GET",
@@ -9833,5 +9857,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "35763472da1607a9db3e7f512b6071e86b2b487eca070604f1434fd900d1836b"
+  "inventorySha256": "09b3953577b0cb09722ddbb31de5a3fd8d2e92308c9b7ab6c2028cbb7120a17f"
 }

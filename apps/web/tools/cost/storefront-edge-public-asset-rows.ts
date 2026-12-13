@@ -21,6 +21,8 @@ const PUBLIC_ASSETS = [
   'placeholder.png',
   'placeholder.svg',
   'template-previews/ogabassey-v2.png',
+  'social/ogabassey-home-v1.jpg',
+  'social/santa-savings-2026-v1.jpg',
 ] as const;
 
 /** Exact public files referenced by released storefront browser output. */

@@ -36,7 +36,7 @@ it('release workflows regenerate native projects before compiling', () => {
     );
     const compile = source.indexOf(
       platform === 'android'
-        ? './gradlew app:bundleRelease'
+        ? '.github/scripts/android-gradle-release.sh" app:bundleRelease'
         : 'bundle exec fastlane ios release'
     );
     expect(prebuild).toBeGreaterThanOrEqual(0);

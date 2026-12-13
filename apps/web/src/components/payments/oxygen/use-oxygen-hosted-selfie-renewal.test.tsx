@@ -68,3 +68,33 @@ it('does not treat a fresh 5-minute selfie link as expired when device clock is 
   expect(renew).toHaveBeenCalledTimes(1);
   unmount();
 });
+
+it('discards stale checked timestamps when a fast device clock is corrected back to UTC', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-13T10:12:20Z'));
+  syncOxygenServerClockFromHeader('Sun, 13 Dec 2026 09:16:23 GMT');
+
+  const makeUrl = (expIso: string) =>
+    `https://selfie.example/?securityToken=a.${btoa(JSON.stringify({ exp: Math.floor(Date.parse(expIso) / 1000) }))}.c`;
+  const renew = vi.fn().mockResolvedValue('renewed');
+  const confirmed = vi.fn();
+
+  const { result, rerender, unmount } = renderHook(
+    ({ link }) => useOxygenHostedSelfieRenewal(link, true, renew, confirmed),
+    { initialProps: { link: makeUrl('2026-12-13T09:17:23Z') } }
+  );
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(61_000);
+  });
+  expect(result.current.expired).toBe(true);
+
+  vi.setSystemTime(new Date('2026-12-13T09:17:24Z'));
+  act(() => {
+    syncOxygenServerClockFromHeader('Sun, 13 Dec 2026 09:17:24 GMT');
+  });
+  rerender({ link: makeUrl('2026-12-13T09:22:24Z') });
+
+  expect(result.current.expired).toBe(false);
+  unmount();
+});

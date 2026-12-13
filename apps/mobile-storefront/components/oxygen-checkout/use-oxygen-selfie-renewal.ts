@@ -27,7 +27,10 @@ export function useOxygenSelfieRenewal(options: Options) {
     getOxygenServerClockOffset,
     getOxygenServerClockOffset
   );
-  const [now, setNow] = useState(Date.now);
+  const [checked, setChecked] = useState(() => ({
+    localNow: Date.now(),
+    offset: clockOffset,
+  }));
   const [foreground, setForeground] = useState(
     AppState.currentState === 'active'
   );
@@ -38,13 +41,22 @@ export function useOxygenSelfieRenewal(options: Options) {
   const inFlight = useRef(false);
   const alive = useRef(true);
   const expiresAt = oxygenSelfieExpiresAt(options.url);
-  const currentNow = Math.max(now, Date.now()) + clockOffset;
+  const effectiveLocalNow =
+    checked.offset === clockOffset
+      ? Math.max(checked.localNow, Date.now())
+      : Date.now();
+  const currentNow = effectiveLocalNow + clockOffset;
   const expired = expiresAt !== null && expiresAt <= currentNow;
   useEffect(() => {
     alive.current = true;
     const listener = AppState.addEventListener('change', (state) => {
       setForeground(state === 'active');
-      if (state === 'active') setNow(Date.now());
+      if (state === 'active') {
+        setChecked({
+          localNow: Date.now(),
+          offset: getOxygenServerClockOffset(),
+        });
+      }
     });
     return () => {
       alive.current = false;
@@ -53,18 +65,34 @@ export function useOxygenSelfieRenewal(options: Options) {
   }, []);
   useEffect(() => {
     if (!options.enabled || !foreground || expiresAt === null) return;
-    const referenceNow = Math.max(now, Date.now()) + clockOffset;
+    const referenceLocalNow =
+      checked.offset === clockOffset
+        ? Math.max(checked.localNow, Date.now())
+        : Date.now();
+    const referenceNow = referenceLocalNow + clockOffset;
     const delay = expiresAt - referenceNow;
     if (delay <= 0) {
-      if (now + clockOffset < expiresAt) setNow(Date.now());
+      if (
+        checked.offset !== clockOffset ||
+        checked.localNow + clockOffset < expiresAt
+      ) {
+        setChecked({
+          localNow: Date.now(),
+          offset: getOxygenServerClockOffset(),
+        });
+      }
       return;
     }
     const timer = setTimeout(
-      () => setNow(Date.now()),
+      () =>
+        setChecked({
+          localNow: Date.now(),
+          offset: getOxygenServerClockOffset(),
+        }),
       Math.min(delay, 2147483647)
     );
     return () => clearTimeout(timer);
-  }, [options.enabled, foreground, expiresAt, now, clockOffset]);
+  }, [options.enabled, foreground, expiresAt, checked, clockOffset]);
 
   async function renew() {
     const p = current.current;

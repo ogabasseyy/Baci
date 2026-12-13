@@ -28,7 +28,10 @@ export function useOxygenHostedSelfieRenewal(
     getOxygenServerClockOffset,
     getOxygenServerClockOffset
   );
-  const [now, setNow] = useState(Date.now);
+  const [checked, setChecked] = useState(() => ({
+    localNow: Date.now(),
+    offset: clockOffset,
+  }));
   const [foreground, setForeground] = useState(
     () =>
       typeof document === 'undefined' || document.visibilityState !== 'hidden'
@@ -36,7 +39,11 @@ export function useOxygenHostedSelfieRenewal(
   const [renewing, setRenewing] = useState(false);
   const [error, setError] = useState('');
   const expiration = selfieLinkExpiration(url);
-  const currentNow = Math.max(now, Date.now()) + clockOffset;
+  const effectiveLocalNow =
+    checked.offset === clockOffset
+      ? Math.max(checked.localNow, Date.now())
+      : Date.now();
+  const currentNow = effectiveLocalNow + clockOffset;
   const expired = expiration !== null && expiration <= currentNow;
   const latest = useRef({ onRenew, onConfirmed, enabled });
   useLayoutEffect(() => {
@@ -76,12 +83,19 @@ export function useOxygenHostedSelfieRenewal(
   }, [enabled]);
   useEffect(() => {
     function update() {
-      setNow(Date.now());
+      setChecked({
+        localNow: Date.now(),
+        offset: getOxygenServerClockOffset(),
+      });
       setForeground(document.visibilityState !== 'hidden');
     }
     document.addEventListener('visibilitychange', update);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const referenceNow = Math.max(now, Date.now()) + clockOffset;
+    const referenceLocalNow =
+      checked.offset === clockOffset
+        ? Math.max(checked.localNow, Date.now())
+        : Date.now();
+    const referenceNow = referenceLocalNow + clockOffset;
     if (enabled && expiration !== null && expiration > referenceNow)
       timer = setTimeout(
         update,
@@ -91,7 +105,7 @@ export function useOxygenHostedSelfieRenewal(
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [enabled, expiration, now, clockOffset]);
+  }, [enabled, expiration, checked, clockOffset]);
   async function renew(isAutomatic = false) {
     if (
       !latest.current.enabled ||

@@ -17,9 +17,16 @@ export function useOxygenSelfieExpiration(
     getOxygenServerClockOffset
   );
   const [lastUsableSelfie, setLastUsableSelfie] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState(() => ({
+    localNow: 0,
+    offset: clockOffset,
+  }));
   const expiration = url ? selfieLinkExpiration(url) : null;
-  const currentNow = Math.max(Date.now(), tick) + clockOffset;
+  const effectiveLocalNow =
+    tick.offset === clockOffset
+      ? Math.max(Date.now(), tick.localNow)
+      : Date.now();
+  const currentNow = effectiveLocalNow + clockOffset;
   const expiredSelfie = Boolean(
     url && expiration !== null && expiration <= currentNow
   );
@@ -29,9 +36,17 @@ export function useOxygenSelfieExpiration(
   useEffect(() => {
     if (!active || !required || !url || expiredSelfie) return;
     if (expiration === null) return;
-    const referenceNow = Math.max(Date.now(), tick) + clockOffset;
+    const referenceLocalNow =
+      tick.offset === clockOffset
+        ? Math.max(Date.now(), tick.localNow)
+        : Date.now();
+    const referenceNow = referenceLocalNow + clockOffset;
     const timer = window.setTimeout(
-      () => setTick(Date.now()),
+      () =>
+        setTick({
+          localNow: Date.now(),
+          offset: getOxygenServerClockOffset(),
+        }),
       Math.min(Math.max(expiration - referenceNow, 1), 2147483647)
     );
     return () => window.clearTimeout(timer);

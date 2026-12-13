@@ -13,6 +13,8 @@ export const swapPageStyles = `
   --swap-green: color-mix(in srgb, var(--store-swap-sustainability-tint, #27804b) 60%, var(--swap-ink));
   --swap-green-surface: color-mix(in srgb, var(--swap-paper) 90%, var(--store-swap-sustainability-tint, #27804b));
   --swap-green-border: color-mix(in srgb, var(--swap-paper) 78%, var(--store-swap-sustainability-tint, #27804b));
+  --swap-overlay: color-mix(in srgb, var(--store-overlay, var(--swap-ink)) 48%, transparent);
+  --swap-shadow: color-mix(in srgb, var(--swap-ink) 18%, transparent);
   color:var(--swap-ink); background:var(--swap-paper);
 }
 .ogabassey-swap-page { padding:28px 16px 24px; }

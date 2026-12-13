@@ -52,7 +52,7 @@ it.each([
   });
 });
 
-it('keeps device-specific app store redirects on the origin', () => {
+it('keeps the device-dependent app download redirect on the origin', () => {
   expect(
     STOREFRONT_EDGE_ENTRYPOINT_CLASSIFICATIONS.get('app/page.tsx')
   ).toEqual({

@@ -158,3 +158,26 @@ it.each([
   await expect(categoryMetadataProps.params).resolves.toEqual(expectedParams);
   expect(categoryMetadataProps.searchParams).toBe(props.searchParams);
 });
+
+it.each([
+  [
+    '1a_02c0b105',
+    '?utm_source=ogabassey&utm_medium=email&utm_campaign=santa_2026&utm_content=1a_02c0b105',
+  ],
+  ['anything-private', ''],
+])('forwards only validated email attribution %s', async (tag, expected) => {
+  await renderPage({
+    ...makePageProps('ogabassey'),
+    searchParams: Promise.resolve({
+      filter: 'example',
+      utm_source: 'ogabassey',
+      utm_medium: 'email',
+      utm_campaign: 'santa_2026',
+      utm_content: tag,
+      token: 'secret',
+    }),
+  });
+  expect(
+    screen.getByRole('link', { name: 'Open challenge in the app' })
+  ).toHaveAttribute('href', `ogabassey://wallet/savings/santa${expected}`);
+});

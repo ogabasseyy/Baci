@@ -36,13 +36,13 @@ const RELEASE_ENTRYPOINTS = [
 ] as const;
 
 const DYNAMIC_ENTRYPOINTS = [
+  // The app download destination depends on the merchant and User-Agent.
+  'app/page.tsx',
   '(catalog)/(listing)/[category]/catalog/pages/page.tsx',
   // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
   // filter searchParams, falling back to the category listing elsewhere.
   'black-friday/page.tsx',
   'santa-savings/page.tsx',
-  // The merchant and device user agent determine the app store redirect.
-  'app/page.tsx',
   // Full-code profiles require the current trusted origin/runtime composition.
   '(catalog)/(listing)/collections/[handle]/page.tsx',
   '(content)/pages/[...experiencePath]/page.tsx',

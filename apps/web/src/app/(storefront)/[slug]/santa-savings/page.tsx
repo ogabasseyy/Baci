@@ -1,3 +1,4 @@
+import { santaEmailAttribution } from '@baci/shared/lib/santa-email-attribution';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
@@ -79,7 +80,13 @@ async function SantaSavingsRuntime(props: PageProps) {
 
   const context = resolveMerchantContextIdentifier(await headers());
   const pathPrefix = context || isDomainIdentifier(slug) ? '' : `/${slug}`;
-  return <OgabasseySantaSavingsDetails pathPrefix={pathPrefix} />;
+  const attribution = santaEmailAttribution(await props.searchParams);
+  return (
+    <OgabasseySantaSavingsDetails
+      pathPrefix={pathPrefix}
+      attribution={attribution}
+    />
+  );
 }
 
 export default function SantaSavingsPage(props: PageProps) {

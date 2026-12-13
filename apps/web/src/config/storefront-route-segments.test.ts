@@ -47,7 +47,7 @@ describe('storefrontRouteSegments.shouldStripRetiredSlugPrefix', () => {
   });
 });
 
-it('preserves only the exact app download page for a retired app slug', () => {
+it('preserves the exact app page and still redirects retired app prefixes', () => {
   expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('app', 1)).toBe(
     false
   );

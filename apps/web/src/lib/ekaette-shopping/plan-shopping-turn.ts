@@ -12,8 +12,10 @@ import {
 import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { seasonalShoppingPlanSchema } from '@/schemas/seasonal-shopping-plan';
 import { conflictsWithSelection } from './conflicts-with-selection';
 import { readShoppingAmounts } from './read-shopping-amounts';
+import { santaLetterBrief } from './santa-letter-brief';
 
 const SYSTEM = `Decide the next customer service or shopping action for this conversation. No action has been executed. Return JSON only. Always return {intent, targets, budget, priority}. Use the whole utterance, including negation, idioms, code switching and informal Nigerian English. A mention is not necessarily a preference.
 Use advice for questions about risks, condition checks, pitfalls or what to inspect before buying a phone. Set checks to one to three relevant keys from activation, battery, repairs, network, hardware in order of importance. For advice, return empty targets, null priority and null budget. Never interpret figurative language or the colour of an accessory as a requested finish. Only change options if the customer actually requests them. If asking about price or stock together with an option change, use lookup and include all changes.
@@ -26,9 +28,16 @@ For each changed option that isn't directly beside a named phone or choice, prov
 budget is null or {currency, amount, exclusive}. Put a ceiling on an individual target only when the shopper applies it to that device. Use the top-level budget for a shared ceiling. Preserve a still-relevant target budget from the previous state. Set the target budget to null when the shopper removes it. Interpret local budget shorthand in the storefront's currency, preserve an explicitly different currency, and never convert. Set exclusive for strictly under. priority is null or one of price, stock, storage, camera, battery, performance, expandable_storage, display, sim, water_resistance, specs. Use expandable_storage for memory-card or microSD compatibility.
 Do not supply prices, stock, recommendations, policies, URLs, or product identifiers. Other and clarify have empty targets.
 Use this JSON Schema exactly. Omit optional fields unless relevant. Use [] for unspecified arrays. An empty option list in the previous selection means no preference was made, so narrowing that choice requires lookup.
-${JSON.stringify(shoppingPlanSchema.toJSONSchema({ io: 'input' }))}`;
+`;
+const shoppingSystem =
+  SYSTEM + JSON.stringify(shoppingPlanSchema.toJSONSchema({ io: 'input' }));
+const seasonalSystem =
+  SYSTEM +
+  JSON.stringify(seasonalShoppingPlanSchema.toJSONSchema({ io: 'input' })) +
+  '\n';
 
 export async function planShoppingTurn(input: {
+  santaPhase?: 'coming' | 'wishes';
   currency: string;
   messages: OgabasseyChatTurn[];
   prior?: ShoppingState;
@@ -75,12 +84,20 @@ export async function planShoppingTurn(input: {
   const amountsMentioned = [
     ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
   ];
+  const instructions = input.santaPhase
+    ? seasonalSystem + santaLetterBrief(input.santaPhase)
+    : shoppingSystem;
   const generate = (system: string, timeoutMs: number) =>
     generateObjectWithChain({
       chain: providers,
-      schema: shoppingPlanSchema,
+      schema: input.santaPhase
+        ? seasonalShoppingPlanSchema
+        : shoppingPlanSchema,
       system: amountsMentioned.length
         ? system +
+          (input.santaPhase
+            ? '\nOnly for ordinary shopping, apply this guidance. A Christmas wish can mention an amount without requesting a lookup.'
+            : '') +
           '\nThe shopper mentioned a monetary amount. Determine its role from context. If the shopper sets a spending limit, use lookup with the numeric budget and preserve the selected product. A price quote is not necessarily a spending limit. Recheck cannot carry an amount. Ask for clarification if unsure.'
         : system,
       prompt: JSON.stringify({
@@ -90,13 +107,18 @@ export async function planShoppingTurn(input: {
         ...(amountsMentioned.length ? { amountsMentioned } : {}),
       }),
       overallTimeoutMs: timeoutMs,
-      perProviderTimeoutMs: Math.min(timeoutMs, 2500),
+      // A single provider can spend the remaining planner budget composing
+      // an answer. Keep room for failover when another provider is present.
+      perProviderTimeoutMs:
+        input.santaPhase && providers.length === 1
+          ? timeoutMs
+          : Math.min(timeoutMs, 2500),
       abortSignal: input.signal,
       providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
       maxOutputTokens: 500,
     });
   try {
-    const { object } = await generate(SYSTEM, input.timeoutMs);
+    const { object } = await generate(instructions, input.timeoutMs);
     // One bounded consistency check. A single active item is already identified,
     // even when the shopper has not chosen its options yet.
     const left = deadline - Date.now();
@@ -113,7 +135,7 @@ export async function planShoppingTurn(input: {
       !input.signal?.aborted
     ) {
       const review = await generate(
-        SYSTEM +
+        instructions +
           '\nThe previous decision could not be applied. Exactly one product is active. Check the shopper’s requirements against its saved attributes and budget. When a requested value is absent or different, use lookup, include reference 0 and return the full updated target. Keep clarify if uncertain.',
         Math.min(left, 2500)
       ).catch(() => null);

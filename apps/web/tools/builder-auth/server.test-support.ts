@@ -88,7 +88,8 @@ export async function exerciseBroker(isPilot: boolean) {
         assert(!consent.text.includes('dedicated-upstream'));
         assert(!consent.text.includes('refreshToken'));
         if (pilot) {
-          assert(consent.text.includes(pilot.merchantId));
+          assert(!consent.text.includes(pilot.merchantId));
+          assert(consent.text.includes('Orbit Studio'));
           assert(!consent.text.includes('name="create"'));
         }
         const csrf = /name="csrf" value="([^"]+)"/.exec(consent.text)?.[1];

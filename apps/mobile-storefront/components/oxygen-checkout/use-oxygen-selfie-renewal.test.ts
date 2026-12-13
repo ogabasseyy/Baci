@@ -1,3 +1,7 @@
+import {
+  resetOxygenServerClock,
+  syncOxygenServerClockFromHeader,
+} from '@baci/shared/oxygen';
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
@@ -33,8 +37,13 @@ function setup(
   };
 }
 beforeEach(() => {
+  resetOxygenServerClock();
   AppState.currentState = 'active';
   jest.mocked(recordOxygenSelfieDiagnostic).mockClear();
+});
+afterEach(() => {
+  resetOxygenServerClock();
+  jest.useRealTimers();
 });
 it('checks completion then automatically renews only the existing selfie link once', async () => {
   const s = setup();
@@ -212,5 +221,40 @@ it.each([
   expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith('confirmed');
   expect(recordOxygenSelfieDiagnostic).not.toHaveBeenCalledWith(
     'renewal_failed'
+  );
+});
+
+it('accepts a fresh 5-minute selfie link when the Android clock is +56m ahead of UTC', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-13T10:12:20Z'));
+  syncOxygenServerClockFromHeader('Sun, 13 Dec 2026 09:16:23 GMT');
+
+  const firstExp = Math.floor(Date.parse('2026-12-13T09:21:23Z') / 1000);
+  const renewedExp = Math.floor(Date.parse('2026-12-13T09:26:23Z') / 1000);
+  const firstUrl = `https://selfie.example/?securityToken=a.${Buffer.from(JSON.stringify({ exp: firstExp })).toString('base64url')}.c`;
+  const renewedUrl = `https://selfie.example/?securityToken=a.${Buffer.from(JSON.stringify({ exp: renewedExp })).toString('base64url')}.c`;
+
+  const s = setup(false, renewedUrl);
+  const { result } = renderHook(() =>
+    useOxygenSelfieRenewal({ ...s.options, url: firstUrl })
+  );
+
+  expect(result.current.expired).toBe(false);
+  expect(s.selfieStatus).not.toHaveBeenCalled();
+
+  await act(async () => {
+    jest.advanceTimersByTime(299_000);
+  });
+  expect(result.current.expired).toBe(false);
+  expect(s.selfieStatus).not.toHaveBeenCalled();
+
+  await act(async () => {
+    jest.advanceTimersByTime(1_000);
+  });
+  await act(async () => {});
+  expect(result.current.expired).toBe(true);
+  expect(s.execute).toHaveBeenCalledWith({ action: 'selfie_link' });
+  expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith(
+    'renewal_succeeded'
   );
 });

@@ -432,7 +432,10 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     expect(mcpRes.status).toBe(404);
 
     const openApiRes = await getOpenApi(previewReq('/openapi.json'));
-    expect(openApiRes.status).toBe(404);
+    expect(openApiRes.status).toBe(200);
+    const openApiBody = await openApiRes.text();
+    expect(openApiBody).toContain('Baci Platform API');
+    expect(openApiBody.toLowerCase()).not.toContain('ogabassey');
 
     const oauthRes = await getOAuthProtectedResource(
       previewReq('/.well-known/oauth-protected-resource')

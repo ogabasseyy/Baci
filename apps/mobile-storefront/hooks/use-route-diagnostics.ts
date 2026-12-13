@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import { useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
+import { trackScreen } from '@/services/analytics-core';
 
 /** File-system route patterns exclude customer IDs, slugs and search params. */
 export function useRouteDiagnostics(): void {
@@ -30,6 +31,11 @@ export function useRouteDiagnostics(): void {
       });
     } catch {
       // Navigation must still work when the native SDK is unavailable.
+    }
+    try {
+      trackScreen(route, from ? { previous_screen: from } : undefined);
+    } catch {
+      // Analytics screen capture is best-effort and must never interrupt navigation.
     }
   }, [route]);
 }

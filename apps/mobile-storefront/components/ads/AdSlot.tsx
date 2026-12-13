@@ -1,7 +1,8 @@
 import * as expoRouter from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PaidEvent } from 'react-native-google-mobile-ads';
+import { getAdErrorCode } from '@/components/ads/get-ad-error-code';
 import {
   getMobileAdUnitId,
   type MobileAdBannerPlacementKey,
@@ -42,11 +43,6 @@ const useOptionalIsFocused =
     ? expoRouter.useIsFocused
     : () => false;
 
-function getAdErrorCode(error: Error): string {
-  if ('code' in error && typeof error.code === 'string') return error.code;
-  return 'unknown';
-}
-
 /**
  * App-wide banner slot. Resolves its unit ID from the placement registry
  * (sample IDs in dev, per-placement production IDs), renders nothing while
@@ -70,6 +66,7 @@ export function AdSlot({
   // placements never retain a blank "Sponsored" slot. Declared with the
   // other hooks, above the early returns.
   const [loadFailed, setLoadFailed] = useState(false);
+  const impressedKeyRef = useRef<string | null>(null);
   // The banner is sized to the slot it sits in, not the device: an adaptive
   // banner defaults to full device width, which crops it inside narrower
   // hosts (the navigation drawer, padded cards). A cropped ad breaks AdMob
@@ -104,6 +101,7 @@ export function AdSlot({
     isChatOpen ||
     (drawerCovering && !visibleWhileDrawerOpen)
   ) {
+    impressedKeyRef.current = null;
     return null;
   }
 
@@ -150,6 +148,7 @@ export function AdSlot({
           (slotWidth === null ||
             Math.abs(measured - slotWidth) >= SLOT_WIDTH_CHANGE_THRESHOLD)
         ) {
+          impressedKeyRef.current = null;
           setSlotWidth(measured);
         }
       }}
@@ -170,19 +169,26 @@ export function AdSlot({
               // for that size instead of relying on a prop-update reload.
               key={slotWidth}
               onAdFailedToLoad={(error) => {
+                const requestKey = `${config.unitId}:${slotWidth}`;
+                const afterImpression = impressedKeyRef.current === requestKey;
                 trackEvent('mobile_ad_failed', {
+                  ...(afterImpression ? { afterImpression: true } : {}),
                   errorCode: getAdErrorCode(error),
                   format: 'banner',
                   placement,
                 });
-                setLoadFailed(true);
+                // A background refresh no-fill must not collapse an already-rendered banner.
+                if (!afterImpression) {
+                  setLoadFailed(true);
+                }
               }}
-              onAdImpression={() =>
+              onAdImpression={() => {
+                impressedKeyRef.current = `${config.unitId}:${slotWidth}`;
                 trackEvent('mobile_ad_impression', {
                   format: 'banner',
                   placement,
-                })
-              }
+                });
+              }}
               onPaid={handlePaid}
               size={bannerSize}
               unitId={config.unitId}

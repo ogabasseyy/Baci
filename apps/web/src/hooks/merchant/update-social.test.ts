@@ -3,7 +3,7 @@ import { updateSocial } from './update-social';
 
 const mockApiPatch = vi.fn();
 vi.mock('@/lib/api-client', () => ({
-  apiPatch: (url: string, data?: unknown) => mockApiPatch(url, data),
+  apiPatch: (...args: unknown[]) => mockApiPatch(...args),
 }));
 
 describe('updateSocial', () => {
@@ -23,10 +23,14 @@ describe('updateSocial', () => {
     });
 
     // Assert
-    expect(mockApiPatch).toHaveBeenCalledWith('/api/merchant/settings', {
-      merchantId: '11111111-1111-4111-8111-111111111111',
-      social_media: { twitter: '@oga' },
-    });
+    expect(mockApiPatch).toHaveBeenCalledWith(
+      '/api/merchant/settings',
+      {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        social_media: { twitter: '@oga' },
+      },
+      { 'x-baci-social-client': 'web' }
+    );
     expect(result.merchant.social_media).toEqual({ twitter: '@oga' });
   });
 

@@ -1,11 +1,10 @@
-import {
-  buildPlatformPricingMarkdown,
-  markdownResponse,
-} from '@/lib/llms-markdown';
+import { buildPlatformPricingMarkdown } from '@/lib/llms-markdown';
+import { createPlatformMarkdownResponse } from '@/lib/platform-markdown-response';
 
 export function GET(request: Request) {
-  const url = new URL(request.url);
-  return markdownResponse(
-    buildPlatformPricingMarkdown(`${url.protocol}//${url.host}`)
+  return createPlatformMarkdownResponse(
+    request,
+    '/pricing',
+    buildPlatformPricingMarkdown
   );
 }

@@ -22,6 +22,8 @@ const committedIdentitySettings = {
   updated_at: '2026-07-30T20:00:00.000Z',
 };
 
+vi.mock('expo-application', () => ({ nativeBuildVersion: '799' }));
+
 vi.mock('./supabase', () => ({
   supabase: { rpc: mocks.rpc },
 }));
@@ -51,7 +53,14 @@ describe('merchant settings mutation clients', () => {
 
     expect(mocks.apiClient).toHaveBeenCalledWith(
       '/api/merchant/settings',
-      expect.objectContaining({ method: 'PATCH' })
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: {
+          'x-baci-social-client': expect.stringMatching(
+            /^(android|ios|mobile):799$/
+          ),
+        },
+      })
     );
     const request = mocks.apiClient.mock.calls[0]?.[1] as { body: string };
     expect(JSON.parse(request.body)).toEqual({
@@ -74,7 +83,14 @@ describe('merchant settings mutation clients', () => {
 
     expect(mocks.apiClient).toHaveBeenCalledWith(
       '/api/merchant/settings',
-      expect.objectContaining({ method: 'PATCH' })
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: {
+          'x-baci-social-client': expect.stringMatching(
+            /^(android|ios|mobile):799$/
+          ),
+        },
+      })
     );
     const request = mocks.apiClient.mock.calls[0]?.[1] as { body: string };
     expect(JSON.parse(request.body)).toEqual({

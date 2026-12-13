@@ -1,5 +1,6 @@
 import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-complete-request-schema';
 import {
+  buildStorefrontOpenApiSecuritySchemes,
   OPENAPI_COMPONENT_HEADERS,
   OPENAPI_DEPRECATION_POLICY,
   OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
@@ -38,16 +39,12 @@ export function buildErrorResponseDefinition(description: string) {
   };
 }
 
-export function buildOpenApiComponents(paystackDvaPaused: boolean) {
+export function buildOpenApiComponents(
+  paystackDvaPaused: boolean,
+  baseUrl = 'https://ogabassey.com'
+) {
   return {
-    securitySchemes: {
-      agenticBearerHmac: {
-        type: 'http',
-        scheme: 'bearer',
-        description:
-          'Bearer token plus HMAC request-signing headers described in /agent-commerce.json.',
-      },
-    },
+    securitySchemes: buildStorefrontOpenApiSecuritySchemes(baseUrl),
     parameters: {
       SessionId: {
         name: 'id',

@@ -256,3 +256,20 @@ it('sends SDK navigation results through epoch-tracking channel.send', async () 
     }),
   });
 });
+
+it('closes without claiming expiry when preview access cannot be verified', async () => {
+  vi.useFakeTimers();
+  const launch = {
+    ...baseLaunch('lost-preview-access'),
+    src: 'http://127.0.0.1:4101/private',
+    canonicalBase: window.location.origin,
+  };
+  render(<ExperienceFrame launch={launch} isActive={async () => false} />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Preview unavailable. Reopen the preview to check access.'
+  );
+  expect(screen.queryByTitle('Private full-code experience')).toBeNull();
+});

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { getRateLimitConfig } from '@/lib/rate-limit-routes';
 import { createFrameActivity } from './experience-frame-activity';
 
 it('allows bounded initial host binding while checking admission once', async () => {
@@ -89,4 +90,60 @@ it('fails closed on denial, binding timeout, and private preview expiry', async 
   now = 1_000;
   previewTick();
   expect(expired).toHaveBeenCalledOnce();
+});
+
+it('keeps three private previews under the shared request budget until expiry', async () => {
+  const { config } = getRateLimitConfig('/api/builder-experience/preview');
+  let now = 0;
+  const calls: number[] = [];
+  const closed = vi.fn();
+  const ticks = Array.from({ length: 3 }, () =>
+    createFrameActivity({
+      host: false,
+      hostActive: () => false,
+      expiresAt: 600_000,
+      isActive: async () => {
+        calls.push(now);
+        return true;
+      },
+      onInactive: closed,
+      now: () => now,
+    })
+  );
+  for (now = 1000; now < 600_000; now += 1000) {
+    for (const tick of ticks) tick();
+    await Promise.resolve();
+    const recent = calls.filter((time) => time > now - config.windowMs);
+    // Leave room for each tab's CSRF request and launch.
+    expect(recent.length + 6).toBeLessThan(config.maxRequests);
+  }
+  expect(calls).toHaveLength(360);
+  expect(closed).not.toHaveBeenCalled();
+  for (const tick of ticks) tick();
+  expect(closed).toHaveBeenCalledTimes(3);
+});
+
+it('checks on the first tick and closes when a later preview check denies access', async () => {
+  let now = 1000;
+  const closed = vi.fn();
+  const isActive = vi.fn(async () => now < 6000);
+  const tick = createFrameActivity({
+    host: false,
+    hostActive: () => false,
+    expiresAt: 600_000,
+    isActive,
+    onInactive: closed,
+    now: () => now,
+  });
+  tick();
+  await Promise.resolve();
+  expect(isActive).toHaveBeenCalledOnce();
+  now = 5999;
+  tick();
+  await Promise.resolve();
+  expect(isActive).toHaveBeenCalledOnce();
+  now = 6000;
+  tick();
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(isActive).toHaveBeenCalledTimes(2);
 });

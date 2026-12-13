@@ -80,4 +80,19 @@ describe('markdownResponse indexing headers', () => {
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, noarchive');
     expect(response.headers.get('Link')).toBeNull();
   });
+
+  it('appends deduplicated varyHeaders alongside Accept', () => {
+    const response = markdownResponse('# Features\n', {
+      varyHeaders: [
+        'Accept',
+        MARKDOWN_MIRROR_REQUEST_HEADER,
+        MARKDOWN_MIRROR_REQUEST_HEADER.toUpperCase(),
+        '  ',
+      ],
+    });
+
+    expect(response.headers.get('Vary')).toBe(
+      `Accept, ${MARKDOWN_MIRROR_REQUEST_HEADER}`
+    );
+  });
 });

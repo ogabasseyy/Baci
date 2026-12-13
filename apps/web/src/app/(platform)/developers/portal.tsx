@@ -168,6 +168,9 @@ export function Portal({ children }: { children: ReactNode }) {
             </div>
           ))}
           <div>
+            <a href="/openapi.json">
+              View Platform OpenAPI <ArrowUpRight size={15} />
+            </a>
             <a href="/llms.txt">
               Read Platform llms.txt <ArrowUpRight size={15} />
             </a>

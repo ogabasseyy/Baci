@@ -107,7 +107,7 @@ export function campaignTemplate(
     subject,
     html: html.replace(
       /href="(https:\/\/ogabassey\.com(?:\/black-friday|\/)?)(#wishes)?"/g,
-      `href="$1${params.replaceAll('&', '&amp;')}$2"`
+      `href="$1${escapeHtmlAttribute(params)}$2"`
     ),
     text: text.replace(
       /(https:\/\/ogabassey\.com(?:\/black-friday|\/)?)(#wishes)?(?=\s|$)/g,

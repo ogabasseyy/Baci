@@ -40,10 +40,13 @@ describe('campaign-tenant helpers', () => {
       '?utm_source=ogabassey&utm_medium=email&utm_campaign=santa_2026&utm_content=' +
       tag +
       (path.includes('#') ? '#wishes' : '');
+    const expectedHtml =
+      url.split('#')[0] +
+      '?utm_source=ogabassey&amp;utm_medium=email&amp;utm_campaign=santa_2026&amp;utm_content=' +
+      tag +
+      (path.includes('#') ? '#wishes' : '');
     expect(result.text).toBe(expected);
-    expect(result.html).toContain(
-      `href="${expected.replaceAll('&', '&amp;')}"`
-    );
+    expect(result.html).toContain(`href="${expectedHtml}"`);
     expect(result.html).toContain('com?utm_source=ogabassey');
     expect(render('other').html).toBe(html);
     expect(render(merchant, 'other').text).toBe(url);

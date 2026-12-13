@@ -1,6 +1,9 @@
 'use client';
 
-import { getSantaSavingsEnrollmentPhase } from '@baci/shared/lib/santa-holiday';
+import {
+  getSantaHolidayState,
+  getSantaSavingsEnrollmentPhase,
+} from '@baci/shared/lib/santa-holiday';
 import { type ReactNode, useEffect, useState } from 'react';
 import { subscribeToSantaHolidayClock } from '@/components/storefront/ogabassey/subscribe-to-santa-holiday-clock';
 import styles from './ogabassey-holiday-home-banners.module.css';
@@ -12,6 +15,7 @@ const statusCopy = {
 };
 
 type SavingsEnrollmentProps = {
+  initialLetterPhase?: ReturnType<typeof getSantaHolidayState>['phase'];
   initialPhase: ReturnType<typeof getSantaSavingsEnrollmentPhase>;
   heroTitle: ReactNode;
   heroArt: ReactNode;
@@ -20,6 +24,7 @@ type SavingsEnrollmentProps = {
 };
 
 export function OgabasseySantaSavingsEnrollment({
+  initialLetterPhase = 'off',
   initialPhase,
   heroTitle,
   heroArt,
@@ -27,12 +32,14 @@ export function OgabasseySantaSavingsEnrollment({
   children,
 }: SavingsEnrollmentProps) {
   const [phase, setPhase] = useState(initialPhase);
+  const [letterPhase, setLetterPhase] = useState(initialLetterPhase);
   const upcoming = phase === 'upcoming';
 
   useEffect(
     () =>
       subscribeToSantaHolidayClock((now) => {
         setPhase(getSantaSavingsEnrollmentPhase(now));
+        setLetterPhase(getSantaHolidayState(now).phase);
       }),
     []
   );
@@ -62,6 +69,23 @@ export function OgabasseySantaSavingsEnrollment({
               Auto-debit is off for this challenge.
             </p>
           </>
+        )}
+        {letterPhase !== 'off' && (
+          <div className="space-y-2">
+            <h2 className="font-semibold text-xl">
+              Just want to write to Santa?
+            </h2>
+            <p>
+              You can write without signing in or joining the challenge. In the
+              Ogabassey app, tap the floating Santa head and choose “Write a
+              letter to Santa” in chat.
+            </p>
+            <p>
+              {letterPhase === 'coming'
+                ? 'Tap “Save draft” to keep your letter on this device. From 25 to 31 December, reopen it and tap “Send to Santa”.'
+                : 'Write a new letter or open your draft, then tap “Send to Santa” by 31 December, Lagos time.'}
+            </p>
+          </div>
         )}
         {children}
       </div>

@@ -174,10 +174,10 @@ export async function runSavingsGoalSubmission(
     if (result.success !== true) {
       throw new Error('Unable to create savings plan.');
     }
+    if (input.santaTargetPercent) enrolled();
     // The plan exists now: record it before anything can cut this short (a
     // form edit or reload in flight), so a later submit never creates another.
     input.onPlanCreated?.(result.goalId);
-    if (input.santaTargetPercent && isCurrent()) enrolled();
     if (input.deferInitialContribution && input.onContinueInWallet) {
       input.onHandOffPending?.(result.goalId);
     }

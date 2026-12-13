@@ -1,4 +1,5 @@
 import 'server-only';
+import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import {
   classifyOgabasseyChatTurn,
@@ -12,9 +13,11 @@ import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers'
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
+import { santaLetterReply } from './santa-letter-reply';
 import { shoppingCheckpoint } from './shopping-checkpoint';
 
 const INSPECTION = {
@@ -46,12 +49,14 @@ const serviceGuidance = {
 };
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
+  showWriter?: boolean;
   service?: ServiceIntent;
   reply: FastCatalogReply;
   state?: ShoppingState;
   checkpoint?: string;
 };
 export async function orchestrateShoppingTurn(input: {
+  santaLetters?: boolean;
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
   prior?: ShoppingState;
@@ -86,7 +91,12 @@ export async function orchestrateShoppingTurn(input: {
       ? undefined
       : legacy;
   if (signal.aborted) return null;
+  const santaPhase =
+    input.santaLetters && tenant.merchantSlug === 'ogabassey'
+      ? getSantaHolidayState().phase
+      : 'off';
   const { admitted, plan } = await requestShoppingDecision({
+    santaPhase: santaPhase === 'off' ? undefined : santaPhase,
     tenant,
     signal,
     deadlineMs,
@@ -100,6 +110,23 @@ export async function orchestrateShoppingTurn(input: {
   if (signal.aborted) return null;
   if (plan) {
     input.onDecision?.(plan.intent);
+    if (
+      santaPhase !== 'off' &&
+      plan.intent === 'offer' &&
+      'santaLetter' in plan
+    ) {
+      const decision = santaLetterPlan.safeParse(plan.santaLetter);
+      const { phase } = getSantaHolidayState();
+      if (decision.success && phase === santaPhase) {
+        const { text, showWriter } = santaLetterReply(decision.data, phase);
+        return {
+          showWriter,
+          reply: { text, events: [] },
+          state: prior,
+          checkpoint: prior ? input.checkpoint : undefined,
+        };
+      }
+    }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
       return {

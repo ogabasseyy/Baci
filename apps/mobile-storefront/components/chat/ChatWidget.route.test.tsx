@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { ChatModal } from './ChatModal';
 import { ChatWidget } from './ChatWidget';
 import type { ChatMessage } from './types';
-import { useChat } from './use-chat';
 
 const mockUsePathname = jest.fn(() => '/quiz');
 const mockOpenChat = jest.fn();
@@ -12,15 +11,7 @@ let mockChatMode: 'assistant' | 'wish' | 'savings-question';
 let mockIsChatOpen = false;
 let mockGestureEnabled = false;
 
-jest.mock('react-native-gesture-handler', () => {
-  const { View } =
-    jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    GestureDetector: ({ children }: { children?: ReactNode }) => (
-      <View>{children}</View>
-    ),
-  };
-});
+jest.mock('@/stores/auth-store', () => ({ useAuthStore: () => undefined }));
 
 jest.mock('@react-native-vector-icons/ionicons', () => 'Ionicons');
 jest.mock('expo-haptics', () => ({
@@ -190,11 +181,20 @@ describe('Ogabassey holiday chat', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it.each([false, true])('opens festive enquiries (gesture: %s)', (gesture) => {
+  it.each([
+    false,
+    true,
+  ])('opens regular chat before Christmas (gesture: %s)', (gesture) => {
     mockGestureEnabled = gesture;
     jest.setSystemTime(new Date('2026-11-30T22:59:59Z'));
     const early = render(<ChatWidget />);
     expect(screen.queryByTestId('santa-head-fab')).toBeNull();
+    fireEvent(
+      screen.getByRole('button', { name: /open chat assistant/i }),
+      gesture ? 'accessibilityTap' : 'press'
+    );
+    expect(mockOpenChat).toHaveBeenCalledWith();
+    mockOpenChat.mockClear();
     early.unmount();
 
     jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
@@ -208,29 +208,32 @@ describe('Ogabassey holiday chat', () => {
     });
     expect(chatProps()).toMatchObject({ santaMode: false, festive: true });
     expect(launcher.props.accessibilityHint).toBe(
-      'Ask a question. Santa starts taking wishes on December 25.'
+      'Ask a question or choose Write a letter to Santa in chat.'
     );
     fireEvent(launcher, gesture ? 'accessibilityTap' : 'press');
     expect(mockOpenChat).toHaveBeenCalledWith();
-    expect(useChat).toHaveBeenLastCalledWith(false);
+    expect(chatProps().onWriteLetter).toBeDefined();
   });
 
-  it('keeps the festive launcher available for ordinary enquiries when wishes are open', () => {
+  it('keeps chat first on Christmas Day until the banner is tapped', () => {
     jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
     const { rerender } = render(<ChatWidget />);
-    expect(useChat).toHaveBeenLastCalledWith(false);
+    expect(chatProps().santaMode).toBe(false);
     expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
     fireEvent.press(
       screen.getByRole('button', { name: /open chat assistant/i })
     );
     expect(mockOpenChat).toHaveBeenCalledWith();
+    chatProps().onWriteLetter?.();
+    expect(mockOpenChat).toHaveBeenLastCalledWith(undefined, 'wish');
 
     mockChatMode = 'wish';
     rerender(<ChatWidget />);
-    expect(useChat).toHaveBeenLastCalledWith(true);
+    expect(chatProps().santaMode).toBe(true);
+    expect(chatProps().onWriteLetter).toBeUndefined();
   });
 
-  it('starts with fresh history when switching between enquiry and wish endpoints', () => {
+  it('isolates letter messages and restores the original enquiry on return', () => {
     jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
     mockIsChatOpen = true;
     const { rerender } = render(<ChatWidget />);
@@ -245,7 +248,7 @@ describe('Ogabassey holiday chat', () => {
 
     mockChatMode = 'assistant';
     rerender(<ChatWidget />);
-    expect(chatProps()).toMatchObject({ santaMode: false, messages: [] });
+    expect(chatProps().messages[0]?.text).toBe('Ordinary enquiry');
   });
 
   it('clears the wish history when a mounted chat reaches the end of the wish window', () => {
@@ -274,6 +277,7 @@ describe('Ogabassey holiday chat', () => {
 
     const { rerender } = render(<ChatWidget />);
     expect(screen.queryByRole('button')).toBeNull();
+    expect(chatProps().onWriteLetter).toBeUndefined();
     expect(modal.mock.calls.at(-1)?.[0]).toMatchObject({
       visible: true,
       santaMode: false,

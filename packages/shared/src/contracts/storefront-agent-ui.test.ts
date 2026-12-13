@@ -33,3 +33,11 @@ it.each([
       .success
   ).toBe(accepted);
 });
+
+it('keeps native Santa invitations compatible across separate app and API releases', () => {
+  expect(storefrontAgentUiContract).toMatchObject({
+    santaLetterHeader: 'x-baci-santa-letter',
+    actionHeader: 'x-baci-chat-action',
+    writeSantaLetter: 'write_santa_letter',
+  });
+});

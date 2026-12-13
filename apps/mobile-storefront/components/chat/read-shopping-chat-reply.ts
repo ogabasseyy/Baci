@@ -29,6 +29,7 @@ export async function readShoppingChatReply(
   text: string;
   events: StorefrontAgentUiEvent[];
   verifiedSources?: string[];
+  santaHelp?: true;
 }> {
   const text = await readChatResponseText(response);
   const mediaType = response.headers
@@ -131,6 +132,12 @@ export async function readShoppingChatReply(
   return {
     text: envelope.text,
     events,
+    ...(response.headers.get(storefrontAgentUiContract.actionHeader) ===
+      storefrontAgentUiContract.writeSantaLetter &&
+    !envelope.events.length &&
+    storefrontAgentUiContract.responseSchema.safeParse(payload).success
+      ? { santaHelp: true as const }
+      : {}),
     ...(verifiedSources ? { verifiedSources } : {}),
   };
 }

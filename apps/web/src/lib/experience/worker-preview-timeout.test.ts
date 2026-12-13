@@ -43,6 +43,10 @@ describe('worker-preview execution deadline', () => {
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
     });
 
+    // A healthy worker must boot before we can test a hung request. The
+    // harness shares its dispatch budget with startup, including cold CI boots.
+    const healthyBootBudgetMs = 1000;
+
     // 1. Direct harness deadline returns 504 and disposes runtime
     const harness = await startWorkerPreviewHarness({
       merchantId: '11111111-1111-4111-8111-111111111111',
@@ -50,7 +54,7 @@ describe('worker-preview execution deadline', () => {
       ownerUserId: 'owner-1',
       previewToken: 'prv_timeout_test_token_123456',
       release,
-      dispatchTimeoutMs: 250,
+      dispatchTimeoutMs: healthyBootBudgetMs,
       anonClient: {
         rpc: () =>
           Promise.resolve({
@@ -232,7 +236,7 @@ describe('worker-preview execution deadline', () => {
     };
     const s1 = await registry.issueSession({
       ...lookup,
-      dispatchTimeoutMs: 250,
+      dispatchTimeoutMs: healthyBootBudgetMs,
     });
     const timedOut = await s1.harness.fetch(
       new Request(
@@ -250,7 +254,7 @@ describe('worker-preview execution deadline', () => {
       buildId: 'build-retry',
       buildDigest: 'b'.repeat(64),
       sourceDigest: conditionalRelease.sourceDigest,
-      dispatchTimeoutMs: 250,
+      dispatchTimeoutMs: healthyBootBudgetMs,
     });
     expect(s2.harness).not.toBe(s1.harness);
     const healthy = await s2.harness.fetch(

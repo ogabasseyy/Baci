@@ -176,4 +176,51 @@ describe('platform-markdown-routing', () => {
       'https://usebaci.com/api/llm/ogabassey/about'
     );
   });
+
+  it('marks lowercase and mixed-case platform .md mirrors and strips spoofed markers on negotiated canonical URLs', async () => {
+    const lowercaseMirror = await runPlatformMarkdownRoutingStage(
+      makePlatformRequest('/features.md'),
+      '/features.md',
+      'usebaci.com',
+      'TestAgent/1.0'
+    );
+    expect(
+      lowercaseMirror?.headers.get(
+        'x-middleware-request-x-baci-markdown-mirror'
+      )
+    ).toBe('explicit');
+
+    const uppercaseMirror = await runPlatformMarkdownRoutingStage(
+      makePlatformRequest('/FEATURES.MD'),
+      '/FEATURES.MD',
+      'usebaci.com',
+      'TestAgent/1.0'
+    );
+    expect(
+      uppercaseMirror?.headers.get(
+        'x-middleware-request-x-baci-markdown-mirror'
+      )
+    ).toBe('explicit');
+
+    const spoofedNegotiated = new NextRequest('https://usebaci.com/features', {
+      headers: {
+        host: 'usebaci.com',
+        'user-agent': 'TestAgent/1.0',
+        accept: 'text/markdown',
+        'x-baci-markdown-mirror': 'explicit',
+      },
+    });
+    const negotiatedRes = await runPlatformMarkdownRoutingStage(
+      spoofedNegotiated,
+      '/features',
+      'usebaci.com',
+      'TestAgent/1.0'
+    );
+    expect(negotiatedRes?.headers.get('x-middleware-rewrite')).toBe(
+      'https://usebaci.com/features.md'
+    );
+    expect(
+      negotiatedRes?.headers.get('x-middleware-request-x-baci-markdown-mirror')
+    ).toBeNull();
+  });
 });

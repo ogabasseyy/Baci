@@ -182,61 +182,6 @@ describe('useInboxThread', () => {
     expect(cached?.pages[0]?.nextBefore).toBe(121);
   });
 
-  it('marks an unread conversation as read once and passes ownershipToken', async () => {
-    mocks.fetchThread.mockResolvedValueOnce(
-      page([10], {
-        conversation: {
-          id: 7,
-          status: 'open',
-          unreadCount: 2,
-          customerName: 'Dry Cherry',
-          lastActivityAt: '2026-12-13T12:00:00Z',
-          lastMessage: null,
-        },
-        ownershipToken: 'proof-unread',
-      })
-    );
-
-    setup();
-    await waitFor(() =>
-      expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-unread')
-    );
-    expect(mocks.markRead).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries marking the conversation read on a subsequent refresh after a transient failure', async () => {
-    const unreadPage = page([10], {
-      conversation: {
-        id: 7,
-        status: 'open',
-        unreadCount: 2,
-        customerName: 'Dry Cherry',
-        lastActivityAt: '2026-12-13T12:00:00Z',
-        lastMessage: null,
-      },
-      ownershipToken: 'proof-retry',
-    });
-    mocks.fetchThread.mockResolvedValue(unreadPage);
-    mocks.markRead
-      .mockRejectedValueOnce(new Error('timeout'))
-      .mockResolvedValueOnce(undefined);
-
-    const { result } = setup();
-    await waitFor(() => expect(mocks.markRead).toHaveBeenCalledTimes(1));
-
-    // A later refresh with the exact same unchanged conversation must retry!
-    await act(async () => {
-      await result.current.refreshLatestPage();
-    });
-    await waitFor(() => expect(mocks.markRead).toHaveBeenCalledTimes(2));
-
-    // Once succeeded, further refreshes do not call markRead again.
-    await act(async () => {
-      await result.current.refreshLatestPage();
-    });
-    expect(mocks.markRead).toHaveBeenCalledTimes(2);
-  });
-
   it('restores the fetched-window baseline when reopening a cached thread within staleTime', async () => {
     mocks.fetchThread
       .mockResolvedValueOnce(

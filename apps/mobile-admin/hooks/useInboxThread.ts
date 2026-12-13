@@ -1,4 +1,4 @@
-import { isInboxWindowContinuous, snapshotInboxWindow } from '@baci/shared';
+import { isInboxWindowContinuous } from '@baci/shared';
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -6,11 +6,10 @@ import {
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import {
-  getCommittedInboxWindowSnapshot,
-  getServerPageSnapshot,
+  type CachedInboxThreadPage,
   mergeRefreshedFirstPage,
-  setCachedInboxWindowSnapshot,
-  tagServerPageSnapshot,
+  readServerWindowSnapshot,
+  serializeServerWindow,
 } from '@/hooks/inbox-thread-window';
 import { useInboxRealtime } from '@/hooks/useInboxRealtime';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -53,25 +52,27 @@ export function useInboxThread(conversationId: number) {
   const activeNextPageRef = useRef<Promise<unknown> | null>(null);
 
   const queryKey = inboxThreadKey(merchantId, conversationId);
-  const snapshotKey = `${merchantId ?? ''}:${conversationId}`;
 
   const query = useInfiniteQuery({
     enabled: !!merchantId,
     initialPageParam: undefined as number | undefined,
-    getNextPageParam: (lastPage: InboxThreadPage) =>
+    getNextPageParam: (lastPage: CachedInboxThreadPage) =>
       lastPage.hasOlder && lastPage.nextBefore
         ? lastPage.nextBefore
         : undefined,
-    queryFn: async ({ pageParam }: { pageParam: number | undefined }) => {
+    queryFn: async ({
+      pageParam,
+    }: {
+      pageParam: number | undefined;
+    }): Promise<CachedInboxThreadPage> => {
       const result = await fetchInboxThread(
         conversationId,
         pageParam,
         ownershipTokenRef.current
       );
-      if (pageParam === undefined) {
-        tagServerPageSnapshot(result, snapshotInboxWindow(result));
-      }
-      return result;
+      return pageParam === undefined
+        ? { ...result, serverWindow: serializeServerWindow(result) }
+        : result;
     },
     queryKey,
     staleTime: 5_000,
@@ -82,14 +83,6 @@ export function useInboxThread(conversationId: number) {
   if (latestPage?.ownershipToken) {
     ownershipTokenRef.current = latestPage.ownershipToken;
   }
-
-  // Persist the server-fetched baseline only after the full query commits.
-  useEffect(() => {
-    const committed = getServerPageSnapshot(latestPage);
-    if (committed) {
-      setCachedInboxWindowSnapshot(queryClient, snapshotKey, committed);
-    }
-  }, [latestPage, queryClient, snapshotKey]);
 
   /** Serializes older-page fetches behind any active page-0 refresh. */
   const fetchNextPage = async (
@@ -136,13 +129,9 @@ export function useInboxThread(conversationId: number) {
       }
       const cachedData =
         queryClient.getQueryData<
-          InfiniteData<InboxThreadPage, number | undefined>
+          InfiniteData<CachedInboxThreadPage, number | undefined>
         >(queryKey);
-      const previousSnapshot = getCommittedInboxWindowSnapshot(
-        queryClient,
-        snapshotKey,
-        cachedData?.pages[0]
-      );
+      const previousSnapshot = readServerWindowSnapshot(cachedData?.pages[0]);
       const continuous = previousSnapshot.initialized
         ? isInboxWindowContinuous(previousSnapshot, fresh)
         : !cachedData?.pages.length;
@@ -160,17 +149,12 @@ export function useInboxThread(conversationId: number) {
 
       let returnedMessages = fresh.messages;
       queryClient.setQueryData<
-        InfiniteData<InboxThreadPage, number | undefined>
+        InfiniteData<CachedInboxThreadPage, number | undefined>
       >(queryKey, (current) => {
-        const next = mergeRefreshedFirstPage(current, fresh, previousSnapshot);
+        const next = mergeRefreshedFirstPage(current, fresh);
         returnedMessages = next.pages.flatMap((page) => page.messages);
         return next;
       });
-      setCachedInboxWindowSnapshot(
-        queryClient,
-        snapshotKey,
-        snapshotInboxWindow(fresh)
-      );
       if (fresh.conversation.unreadCount > 0) {
         markReadIfNeeded(fresh.conversation, fresh.messages);
       }

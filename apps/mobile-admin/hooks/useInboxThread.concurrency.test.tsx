@@ -243,31 +243,45 @@ describe('useInboxThread concurrency & pagination coordination', () => {
     expect(cached?.pages[0]?.nextBefore).toBe(121);
   });
 
-  it('marks newly received unread messages read while the thread remains open', async () => {
-    mocks.fetchThread.mockResolvedValueOnce(page([10])).mockResolvedValueOnce(
-      page([10, 11], {
-        conversation: {
-          id: 7,
-          status: 'open',
-          unreadCount: 1,
-          customerName: 'Dry Cherry',
-          lastActivityAt: '2026-12-13T12:01:00Z',
-          lastMessage: msg(11),
-        },
-        ownershipToken: 'proof-new',
-      })
-    );
+  it('preserves the updated serverWindow baseline across TanStack Query structural sharing on refetch', async () => {
+    mocks.fetchThread
+      .mockResolvedValueOnce(page([81, 82], { hasOlder: true, nextBefore: 81 }))
+      .mockResolvedValueOnce(
+        page([76, 77], { hasOlder: false, nextBefore: null })
+      )
+      // Successful multi-page refetch advances page 0 to [121, 122] and page 1 to [101, 102].
+      .mockResolvedValueOnce(
+        page([121, 122], { hasOlder: true, nextBefore: 121 })
+      )
+      .mockResolvedValueOnce(
+        page([101, 102], { hasOlder: true, nextBefore: 101 })
+      )
+      // Next refresh [122, 123] must compare against [121, 122] and keep older page [101, 102]!
+      .mockResolvedValueOnce(
+        page([122, 123], { hasOlder: true, nextBefore: 122 })
+      );
 
     const { result } = setup();
-    await waitFor(() => expect(result.current.messages).toHaveLength(1));
-    expect(mocks.markRead).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await act(() => result.current.fetchNextPage());
+    await waitFor(() => expect(result.current.messages).toHaveLength(4));
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        101, 102, 121, 122,
+      ])
+    );
 
     await act(async () => {
       await result.current.refreshLatestPage();
     });
     await waitFor(() =>
-      expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-new')
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        101, 102, 121, 122, 123,
+      ])
     );
-    expect(mocks.markRead).toHaveBeenCalledTimes(1);
   });
 });

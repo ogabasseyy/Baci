@@ -2,60 +2,52 @@ import {
   createEmptyInboxWindowSnapshot,
   type InboxWindowSnapshot,
   isInboxWindowContinuous,
+  snapshotInboxWindow,
 } from '@baci/shared';
-import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import type { InfiniteData } from '@tanstack/react-query';
 import { sortInboxMessages } from '@/lib/merchant-inbox-format';
 import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
 
-const windowSnapshotsByClient = new WeakMap<
-  QueryClient,
-  Map<string, InboxWindowSnapshot>
->();
-const serverSnapshotByPage = new WeakMap<
-  InboxThreadPage,
-  InboxWindowSnapshot
->();
-
-/** Tags a raw server page-0 result without advancing the cache baseline yet. */
-export function tagServerPageSnapshot(
-  page: InboxThreadPage,
-  snapshot: InboxWindowSnapshot
-): void {
-  serverSnapshotByPage.set(page, snapshot);
+export interface SerializedInboxWindow {
+  ids: number[];
+  maxId: number;
+  nextBefore: number | null;
+  initialized: boolean;
 }
 
-export function getServerPageSnapshot(
-  page: InboxThreadPage | undefined
-): InboxWindowSnapshot | undefined {
-  return page ? serverSnapshotByPage.get(page) : undefined;
+/**
+ * Cached page-0 shape carrying the plain-data server window snapshot through
+ * TanStack Query structural sharing, local reply appends, and remounts.
+ */
+export interface CachedInboxThreadPage extends InboxThreadPage {
+  serverWindow?: SerializedInboxWindow;
 }
 
-export function getCommittedInboxWindowSnapshot(
-  queryClient: QueryClient,
-  key: string,
-  committedPage: InboxThreadPage | undefined
+export function serializeServerWindow(
+  page: InboxThreadPage
+): SerializedInboxWindow {
+  const snap = snapshotInboxWindow(page);
+  return {
+    ids: [...snap.ids],
+    maxId: snap.maxId,
+    nextBefore: snap.nextBefore,
+    initialized: snap.initialized,
+  };
+}
+
+export function readServerWindowSnapshot(
+  page: CachedInboxThreadPage | undefined
 ): InboxWindowSnapshot {
-  const fromPage = committedPage
-    ? serverSnapshotByPage.get(committedPage)
-    : undefined;
-  return (
-    fromPage ??
-    windowSnapshotsByClient.get(queryClient)?.get(key) ??
-    createEmptyInboxWindowSnapshot()
-  );
-}
-
-export function setCachedInboxWindowSnapshot(
-  queryClient: QueryClient,
-  key: string,
-  snapshot: InboxWindowSnapshot
-): void {
-  let map = windowSnapshotsByClient.get(queryClient);
-  if (!map) {
-    map = new Map();
-    windowSnapshotsByClient.set(queryClient, map);
+  const raw = page?.serverWindow;
+  if (!raw?.initialized) {
+    return createEmptyInboxWindowSnapshot();
   }
-  map.set(key, snapshot);
+  return {
+    ids: new Set(raw.ids),
+    maxId: raw.maxId,
+    nextBefore: raw.nextBefore,
+    initialized: true,
+  };
 }
 
 function mergeMessagesById(
@@ -69,24 +61,25 @@ function mergeMessagesById(
 }
 
 export function mergeRefreshedFirstPage(
-  current: InfiniteData<InboxThreadPage, number | undefined> | undefined,
+  current: InfiniteData<CachedInboxThreadPage, number | undefined> | undefined,
   fresh: InboxThreadPage,
-  fetchedWindow: InboxWindowSnapshot
-): InfiniteData<InboxThreadPage, number | undefined> {
+  fetchedWindow?: InboxWindowSnapshot
+): InfiniteData<CachedInboxThreadPage, number | undefined> {
+  const freshWindow = serializeServerWindow(fresh);
+  const freshWithWindow: CachedInboxThreadPage = {
+    ...fresh,
+    serverWindow: freshWindow,
+  };
   if (!current || current.pages.length === 0) {
-    return { pages: [fresh], pageParams: [undefined] };
+    return { pages: [freshWithWindow], pageParams: [undefined] };
   }
   const [prevFirst, ...olderPages] = current.pages;
   if (!prevFirst) {
-    return { ...current, pages: [fresh, ...olderPages] };
+    return { ...current, pages: [freshWithWindow, ...olderPages] };
   }
 
-  if (
-    !fetchedWindow.initialized ||
-    !isInboxWindowContinuous(fetchedWindow, fresh)
-  ) {
-    // A burst (visible or hidden) moved the window with no overlap: reset so
-    // pagination walks continuously down through the gap from `fresh.nextBefore`.
+  const baseline = fetchedWindow ?? readServerWindowSnapshot(prevFirst);
+  if (!baseline.initialized || !isInboxWindowContinuous(baseline, fresh)) {
     const freshMaxId = fresh.messages.reduce(
       (max, m) => Math.max(max, m.id),
       0
@@ -94,18 +87,21 @@ export function mergeRefreshedFirstPage(
     const localNewer =
       freshMaxId > 0
         ? prevFirst.messages.filter(
-            (m) => !fetchedWindow.ids.has(m.id) && m.id > freshMaxId
+            (m) => !baseline.ids.has(m.id) && m.id > freshMaxId
           )
         : [];
-    const resetFirst: InboxThreadPage =
+    const resetFirst: CachedInboxThreadPage =
       localNewer.length > 0
-        ? { ...fresh, messages: mergeMessagesById(localNewer, fresh.messages) }
-        : fresh;
+        ? {
+            ...freshWithWindow,
+            messages: mergeMessagesById(localNewer, fresh.messages),
+          }
+        : freshWithWindow;
     return { pages: [resetFirst], pageParams: [undefined] };
   }
 
-  const mergedFirst: InboxThreadPage = {
-    ...fresh,
+  const mergedFirst: CachedInboxThreadPage = {
+    ...freshWithWindow,
     messages: mergeMessagesById(prevFirst.messages, fresh.messages),
     hasOlder: prevFirst.hasOlder,
     nextBefore: prevFirst.nextBefore,

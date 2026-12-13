@@ -367,15 +367,21 @@ describe('GET /openapi.json', () => {
       '/.well-known/oauth-authorization-server': {
         get: { operationId: 'getOAuthAuthorizationServerMetadata' },
       },
-      '/.well-known/oauth-protected-resource': {
-        get: { operationId: 'getOAuthProtectedResourceMetadata' },
-      },
       '/.well-known/agent-skills/index.json': {
         get: { operationId: 'getAgentSkillsIndex' },
       },
       '/api/products': { get: { operationId: 'listMerchantProducts' } },
       '/api/orders': { get: { operationId: 'listMerchantOrders' } },
     });
+    expect(body.paths).not.toHaveProperty(
+      '/.well-known/oauth-protected-resource'
+    );
+    expect(body.paths['/api/products'].get.security).toEqual([
+      { merchantSessionCookie: [] },
+    ]);
+    expect(body.paths['/api/orders'].get.security).toEqual([
+      { merchantSessionCookie: [] },
+    ]);
     expect(
       body.components.securitySchemes.baciOAuth2.flows.authorizationCode
     ).toMatchObject({
@@ -383,8 +389,7 @@ describe('GET /openapi.json', () => {
       tokenUrl: expect.stringMatching(/\/auth\/v1\/oauth\/token$/),
       scopes: expect.objectContaining({
         openid: expect.any(String),
-        'catalog:read': expect.any(String),
-        'orders:read': expect.any(String),
+        email: expect.any(String),
       }),
     });
     expect(body.components.schemas.ErrorResponse.required).toEqual(['error']);

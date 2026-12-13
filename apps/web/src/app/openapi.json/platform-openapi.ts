@@ -14,13 +14,13 @@ const JSON_ERROR_RESPONSE = {
   },
 } as const;
 
-const PAGINATION_PARAMETERS = [
+const PRODUCT_LIST_PARAMETERS = [
   {
     name: 'limit',
     in: 'query',
     required: false,
     schema: { type: 'integer', minimum: 1, maximum: 100 },
-    description: 'Maximum number of records to return per page.',
+    description: 'Maximum number of products to return per page.',
   },
   {
     name: 'page',
@@ -28,6 +28,30 @@ const PAGINATION_PARAMETERS = [
     required: false,
     schema: { type: 'integer', minimum: 1 },
     description: '1-based page number.',
+  },
+] as const;
+
+const ORDER_LIST_PARAMETERS = [
+  {
+    name: 'payment_status',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+    description: 'Optional payment status filter.',
+  },
+  {
+    name: 'shipping_status',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+    description: 'Optional shipping status filter.',
+  },
+  {
+    name: 'search',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+    description: 'Optional search filter for order number or customer details.',
   },
 ] as const;
 
@@ -70,7 +94,7 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
       title: 'Baci Platform API',
       version: AGENTIC_API_VERSION,
       description:
-        'Public discovery and authenticated merchant commerce APIs for the Baci platform (usebaci.com). Storefront-specific agentic checkout and read-only MCP endpoints are served on each published merchant storefront host. Deprecated API versions receive at least 90 days advance notice via RFC 8594 Deprecation, Sunset, and Link headers.',
+        'Public discovery and authenticated merchant dashboard APIs for the Baci platform (usebaci.com). Storefront-specific agentic checkout and read-only MCP endpoints are served on each published merchant storefront host. Deprecated API versions receive at least 90 days advance notice via RFC 8594 Deprecation, Sunset, and Link headers.',
       'x-deprecation-policy': OPENAPI_DEPRECATION_POLICY,
     },
     externalDocs: OPENAPI_EXTERNAL_DOCS,
@@ -134,34 +158,6 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           },
         },
       },
-      '/.well-known/oauth-protected-resource': {
-        get: {
-          operationId: 'getOAuthProtectedResourceMetadata',
-          summary: 'Fetch RFC 9728 OAuth 2.0 protected resource metadata',
-          description:
-            'Returns OAuth 2.0 protected resource metadata and authorized issuers for Baci APIs.',
-          responses: {
-            '200': {
-              description: 'OAuth 2.0 protected resource metadata',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      resource: { type: 'string', format: 'uri' },
-                      authorization_servers: {
-                        type: 'array',
-                        items: { type: 'string', format: 'uri' },
-                      },
-                    },
-                    additionalProperties: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
       '/.well-known/agent-skills/index.json': {
         get: {
           operationId: 'getAgentSkillsIndex',
@@ -178,9 +174,9 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           operationId: 'listMerchantProducts',
           summary: 'List products for the authenticated merchant',
           description:
-            'Returns paginated catalog products scoped to the authenticated merchant account.',
-          security: [{ baciOAuth2: ['catalog:read'] }, { bearerAuth: [] }],
-          parameters: [...PAGINATION_PARAMETERS],
+            'Returns paginated catalog products scoped to the cookie-authenticated merchant dashboard session.',
+          security: [{ merchantSessionCookie: [] }],
+          parameters: [...PRODUCT_LIST_PARAMETERS],
           responses: {
             '200': jsonArrayFieldResponse(
               'Paginated merchant products',
@@ -195,14 +191,11 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           operationId: 'listMerchantOrders',
           summary: 'List orders for the authenticated merchant',
           description:
-            'Returns paginated merchant orders with fulfillment and payment status.',
-          security: [{ baciOAuth2: ['orders:read'] }, { bearerAuth: [] }],
-          parameters: [...PAGINATION_PARAMETERS],
+            'Returns merchant orders filtered by payment status, shipping status, or search term for the cookie-authenticated merchant dashboard session.',
+          security: [{ merchantSessionCookie: [] }],
+          parameters: [...ORDER_LIST_PARAMETERS],
           responses: {
-            '200': jsonArrayFieldResponse(
-              'Paginated merchant orders',
-              'orders'
-            ),
+            '200': jsonArrayFieldResponse('Merchant orders', 'orders'),
             ...AUTHENTICATED_ERROR_RESPONSES,
           },
         },
@@ -211,36 +204,29 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
     components: {
       headers: OPENAPI_COMPONENT_HEADERS,
       securitySchemes: {
+        merchantSessionCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'sb-access-token',
+          description:
+            'Authenticated merchant dashboard session cookies issued by Supabase Auth.',
+        },
         baciOAuth2: {
           type: 'oauth2',
           description:
-            'Scoped OAuth 2.0 / Bearer access tokens enforcing least-privilege merchant permissions.',
+            'OAuth 2.0 authorization server advertised by /.well-known/oauth-authorization-server with PKCE S256 support.',
           flows: {
             authorizationCode: {
               authorizationUrl: oauthMetadata.authorization_endpoint,
               tokenUrl: oauthMetadata.token_endpoint,
               scopes: {
                 openid: 'OpenID Connect authentication scope',
-                email: 'Read the authenticated merchant email address',
-                profile: 'Read the authenticated merchant profile',
+                email: 'Read the authenticated account email address',
+                profile: 'Read the authenticated account profile',
                 offline_access: 'Request refresh tokens for long-lived access',
-                'catalog:read':
-                  'Read merchant products, categories, and inventory',
-                'catalog:write': 'Create and update merchant catalog items',
-                'orders:read': 'Read merchant orders and fulfillment status',
-                'orders:write': 'Create and update merchant orders',
-                'storefront:read':
-                  'Read public storefront discovery manifests and metadata',
               },
             },
           },
-        },
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          description:
-            'Merchant session or API bearer token sent in the Authorization header.',
         },
       },
       schemas: {
@@ -266,7 +252,7 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           content: JSON_ERROR_RESPONSE,
         },
         Forbidden: {
-          description: 'Caller lacks required scope or merchant permission',
+          description: 'Caller lacks required merchant permission',
           content: JSON_ERROR_RESPONSE,
         },
         TooManyRequests: {

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T15:08:29Z",
-  "source_revision": "ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa",
-  "evidence_digest": "8cc430baa6cacfdd0971aa27ffa893281c51206399aa556de506cd2454f9ced8",
-  "claims_digest": "ede4e5fab4d307691f780799e43e064c481ad8419573b4cee07deb0bfc5f334c",
-  "review_scope": "Source evidence only. Re-reviewed builder account linking, onboarding, store authorization and private preview controls. The owner verification, separate store permission decision when required, private draft boundary and simulated commerce remain in place. No change to tool access or rollout status.",
+  "reviewed_at": "2026-12-13T20:43:48Z",
+  "source_revision": "9e16a671a2aedcf441974aff946803f32fe46f81",
+  "evidence_digest": "dd0d4185faf2fb3d9ec23cc0ebdabdf9228d0d4620341e843d2656f3fa7db06f",
+  "claims_digest": "71c8b674a4b312166b4f167aa9424ef393310f7afb639e0e23a447716233c5b9",
+  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

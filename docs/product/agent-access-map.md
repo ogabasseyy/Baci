@@ -1,6 +1,8 @@
 # Baci capabilities and agent access
 
 Reviewed 13 December 2026 against source revision
+`9e16a671a2aedcf441974aff946803f32fe46f81`. Re-reviewed after syncing `main`
+and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change. Previously reviewed 13 December 2026 against source revision
 `ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa`. Rechecked the builder consent and private preview screens.
 Account linking retains the owner check, restart instructions and the option to decline.
 Store authorization shows the verified business name when available and describes

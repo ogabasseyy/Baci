@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { setMarkdownMirrorRequestHeader } from '@/lib/llms-markdown-mirror';
 import {
   isLocalhost,
   isPlatformHost,
@@ -81,8 +82,10 @@ export async function runPlatformMarkdownRoutingStage(
         });
       }
 
+      const headers = buildProxyRequestHeaders(request);
+      setMarkdownMirrorRequestHeader(headers, pathname);
       const response = NextResponse.next({
-        request: { headers: buildProxyRequestHeaders(request) },
+        request: { headers },
       });
       appendVaryHeader(response, 'Accept');
       return applySecurityHeaders(

@@ -14,7 +14,7 @@ import {
   getRequestScopedMerchant,
   mockResolveOgabasseyHomeHeroShell,
   resetMetadataMocks,
-} from './page-metadata-fixture';
+} from './page-metadata.test-fixture';
 
 describe('storefront homepage social previews and merchant identity', () => {
   beforeEach(resetMetadataMocks);

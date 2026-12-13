@@ -7,7 +7,7 @@ import {
   mockGetStorefrontNavigationCategories,
   mockResolveOgabasseyHomeHeroShell,
   resetMetadataMocks,
-} from './page-metadata-fixture';
+} from './page-metadata.test-fixture';
 
 describe('storefront homepage metadata', () => {
   beforeEach(resetMetadataMocks);

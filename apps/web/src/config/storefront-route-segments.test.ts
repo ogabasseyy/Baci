@@ -46,3 +46,12 @@ describe('storefrontRouteSegments.shouldStripRetiredSlugPrefix', () => {
     ).toBe(false);
   });
 });
+
+it('preserves the exact app page and still redirects retired app prefixes', () => {
+  expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('app', 1)).toBe(
+    false
+  );
+  expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('app', 2)).toBe(
+    true
+  );
+});

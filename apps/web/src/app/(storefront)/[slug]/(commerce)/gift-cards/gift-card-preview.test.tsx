@@ -1,36 +1,65 @@
+import type { ReactNode } from 'react';
 import { Suspense } from 'react';
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GiftCardPreview } from './gift-card-preview';
 import type { GiftCardPageProps } from './gift-card-view';
 
-const { getGiftCardPreviewQuote, getUser, notFound } = vi.hoisted(() => ({
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+const {
+  getGiftCardPreviewQuote,
+  getUser,
+  notFound,
+  getProductArtwork,
+  getGiftCardPilotConfig,
+  getGiftCardPilotReviewConfig,
+} = vi.hoisted(() => ({
   getGiftCardPreviewQuote: vi.fn(),
   getUser: vi.fn(),
   notFound: vi.fn(),
+  getProductArtwork: vi.fn(),
+  getGiftCardPilotConfig: vi.fn(),
+  getGiftCardPilotReviewConfig: vi.fn(),
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ notFound }));
 vi.mock('@/lib/cached-data', () => ({
-  getRequestScopedMerchant: async () => ({ slug: 'ogabassey' }),
+  getRequestScopedMerchant: async () => ({ id: 'store-1', slug: 'ogabassey' }),
+}));
+vi.mock('@/lib/storefront-product-lcp-image', () => ({
+  getCachedStorefrontProductLcpImage: getProductArtwork,
 }));
 vi.mock('@/lib/storefront-path-prefix', () => ({
   getStorefrontPathPrefix: () => '/ogabassey',
 }));
 vi.mock('@/lib/gift-cards/preview-quote', () => ({ getGiftCardPreviewQuote }));
 vi.mock('@/lib/gift-cards/pilot-wallet-config', () => ({
-  getGiftCardPilotConfig: () => ({
-    userId: 'fixture-user',
-    productId: '3633',
-    denomination: 4,
-  }),
+  getGiftCardPilotConfig,
+}));
+vi.mock('@/lib/gift-cards/pilot-wallet-review-config', () => ({
+  getGiftCardPilotReviewConfig,
 }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser } }),
 }));
 vi.mock('./pilot-wallet-form', () => ({
-  PilotWalletForm: ({ productId }: { productId: string }) => (
-    <div>{`Wallet checkout for ${productId}`}</div>
+  PilotWalletForm: ({
+    productId,
+    reviewOnly,
+  }: {
+    productId: string;
+    reviewOnly?: boolean;
+  }) => (
+    <div>
+      {reviewOnly
+        ? `Wallet review for ${productId}`
+        : `Wallet checkout for ${productId}`}
+    </div>
   ),
 }));
 vi.mock('./mock-gift-card-confirmation', () => ({
@@ -40,6 +69,12 @@ vi.mock('./mock-gift-card-confirmation', () => ({
 }));
 
 beforeEach(() => {
+  getProductArtwork.mockResolvedValue(null);
+  getGiftCardPilotReviewConfig.mockReturnValue(null);
+  getGiftCardPilotConfig.mockReturnValue({
+    userId: 'fixture-user',
+    productId: '3633',
+  });
   vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true');
   vi.stubEnv(
     'OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS',
@@ -136,4 +171,39 @@ it('renders wallet checkout only for the configured product and signed-in pilot 
   expect(await renderView({ selection: '3633' })).not.toContain(
     'Wallet checkout'
   );
+});
+
+it('uses the merchant catalog artwork on the US $10 checkout', async () => {
+  const slug = 'playstation-store-us-gift-card-10';
+  getProductArtwork.mockResolvedValue('/catalog/playstation.jpg');
+
+  const html = await renderView({}, slug);
+
+  expect(getProductArtwork).toHaveBeenCalledExactlyOnceWith('store-1', slug);
+  expect(html).toContain('alt="PlayStation Store US $10 Gift Card"');
+  expect(html).toContain('Account region');
+  expect(html).toContain('Get current price');
+  expect(getGiftCardPreviewQuote).not.toHaveBeenCalled();
+});
+
+it('keeps the wallet as the primary checkout for an eligible signed-in buyer', async () => {
+  const html = await renderView({}, 'playstation-store-us-gift-card-4');
+  expect(html).toContain('Wallet checkout for 3633');
+  expect(html).not.toContain('Get current price');
+});
+
+it('offers the US $10 wallet review to the configured account when payment is unavailable', async () => {
+  const slug = 'playstation-store-us-gift-card-10';
+  getGiftCardPilotConfig.mockReturnValue(null);
+  getGiftCardPilotReviewConfig.mockReturnValue({
+    userId: 'fixture-user',
+    productId: '2844',
+  });
+
+  expect(await renderView({}, slug)).toContain('Wallet review for 2844');
+  getUser.mockResolvedValue({
+    data: { user: { id: 'someone-else' } },
+    error: null,
+  });
+  expect(await renderView({}, slug)).not.toContain('Wallet review');
 });

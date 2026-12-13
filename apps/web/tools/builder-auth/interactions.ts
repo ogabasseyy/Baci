@@ -9,7 +9,7 @@ import {
   type PendingInteraction,
 } from './interaction-state.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
-import { getOwnedMerchant } from './owned-merchant.ts';
+import { getOwnedMerchantDetails } from './owned-merchant.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
@@ -234,18 +234,22 @@ export function createInteractionHandler(deps: {
       );
       return true;
     }
-    const ownedMerchantId =
-      (await getOwnedMerchant(
-        deps.supabase,
-        pending.tokens.accessToken,
-        pending.subject,
-        deps.pilot?.merchantId
-      )) ?? null;
+    const merchant = await getOwnedMerchantDetails(
+      deps.supabase,
+      pending.tokens.accessToken,
+      pending.subject,
+      deps.pilot?.merchantId
+    );
+    const ownedMerchantId = merchant?.id ?? null;
     if (deps.pilot && ownedMerchantId !== deps.pilot.merchantId)
       throw new Error('Reconnect Baci to continue.');
     const state = {
       actorUserId: pending.subject,
       ownedMerchantId,
+      merchantName: merchant?.business_name,
+      offlineAccess: String(details.params.scope ?? '')
+        .split(' ')
+        .includes('offline_access'),
       requestedScopes,
       csrf: pending.csrf,
       resource: deps.resource,

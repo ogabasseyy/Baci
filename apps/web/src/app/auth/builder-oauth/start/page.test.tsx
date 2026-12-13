@@ -134,17 +134,19 @@ it('renders the branded consent and binds the validated intent to all three choi
   await renderPage({ intent });
   expect(
     screen.getByRole('heading', {
-      name: 'Create a private Baci store with ChatGPT',
+      name: 'Start your store',
     })
   ).toBeVisible();
   expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+  expect(screen.getByText(/ChatGPT can view and edit/)).toBeVisible();
+  expect(screen.getByText(/renew/i)).toBeVisible();
   expect(screen.queryByText(email)).toBeNull();
   const emailInput = screen.getByRole('textbox', { name: 'Email address' });
   expect(emailInput).toHaveValue('');
   expect(emailInput).toBeRequired();
   fireEvent.change(emailInput, { target: { value: email } });
 
-  submit('Approve and send verification email');
+  submit('Approve & send code');
   submit('Use an existing Baci account');
   submit('Decline');
   expect(Object.fromEntries(mocks.approve.mock.calls[0][0])).toEqual({

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { test } from 'node:test';
 import { writeConsentPage } from './write-consent-page.ts';
@@ -39,9 +40,11 @@ test('preserves POST Origin and permits form redirects only to the registered HT
   assert.equal(status, 200);
   assert.equal(headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal(headers.get('referrer-policy'), 'strict-origin');
+  const css = body?.match(/<style>([\s\S]+?)<\/style>/)?.[1];
+  assert.ok(css);
   assert.equal(
     headers.get('content-security-policy'),
-    "default-src 'none'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'"
+    `default-src 'none'; style-src 'sha256-${createHash('sha256').update(css).digest('base64')}'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'`
   );
   assert.match(
     body ?? '',
@@ -53,7 +56,12 @@ test('keeps the restrictive default CSP when no HTTPS callback is available', ()
   for (const callback of [undefined, 'http://localhost/callback']) {
     const { headers, status } = write(callback);
     assert.equal(status, 200);
-    assert.equal(headers.get('content-security-policy'), basePolicy);
+    assert.equal(
+      headers
+        .get('content-security-policy')
+        ?.replace(/ style-src 'sha256-[^']+';/, ''),
+      basePolicy
+    );
     assert.equal(headers.get('referrer-policy'), 'strict-origin');
   }
 });

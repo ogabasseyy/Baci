@@ -208,7 +208,7 @@ export async function drainFailedOrderCancellationSideEffects({
       const { data: order, error: orderError } = await supabase
         .from('orders')
         .select(
-          `${ORDER_WITH_ITEMS_QUERY}, cancelled_at, cancellation_reason, cancellation_refund_mode`
+          `${ORDER_WITH_ITEMS_QUERY}, cancelled_at, cancelled_by, cancellation_reason, cancellation_refund_mode`
         )
         .eq('id', orderId)
         .single();

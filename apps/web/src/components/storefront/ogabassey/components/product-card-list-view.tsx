@@ -129,11 +129,13 @@ export const ProductCardListView: React.FC<ProductCardListViewProps> = ({
           )}
         </div>
 
-        <p
-          className={`text-sm mb-3 line-clamp-3 ${category ? categoryStyles.muted : 'text-gray-500'}`}
-        >
-          {descriptionPreview}
-        </p>
+        {descriptionPreview ? (
+          <p
+            className={`text-sm mb-3 line-clamp-3 ${category ? categoryStyles.muted : 'text-gray-500'}`}
+          >
+            {descriptionPreview}
+          </p>
+        ) : null}
 
         <div
           className={`mt-auto flex items-center justify-between ${category ? categoryStyles.listFooter : ''}`}

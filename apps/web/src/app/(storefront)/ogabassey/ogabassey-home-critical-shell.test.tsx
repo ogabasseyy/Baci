@@ -4,12 +4,12 @@ import { expect, it } from 'vitest';
 import { ACCESS_HERO_AVIF } from '@/components/storefront/ogabassey/redesign/access-hero-image';
 import { OgabasseyHomeCriticalShell } from './ogabassey-home-critical-shell';
 
-it('provides critical styles without a duplicate banner or unvalidated product content', () => {
+it('provides critical styles without a duplicate hidden H1, banner, or unvalidated product content', () => {
   const { container } = render(<OgabasseyHomeCriticalShell />);
   expect(
     document.querySelectorAll('style[data-href^="ogabassey-home-"]')
   ).toHaveLength(3);
-  expect(container.querySelector('h1')).toHaveClass('sr-only');
+  expect(container.querySelector('h1')).toBeNull();
   expect(
     container.querySelector('img, a, button, .ogabassey-home-lcp-panel')
   ).toBeNull();

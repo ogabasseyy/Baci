@@ -248,7 +248,7 @@ describe('BatchPacker (<64KB split/duplicate/underfilled) and Coordinator room c
       startRequestId: 'req-c',
       appVersion: '2.0.0',
       platform: 'web',
-      nowMs: endsAtMs - 5_000,
+      nowMs: endsAtMs - 10_000,
     });
 
     const roomMap = new Map<string, QuizRoomEngine>([

@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@baci/shared": "workspace:*",
     "jose": "^5.10.0",
     "zod": "4.6.6"
   },

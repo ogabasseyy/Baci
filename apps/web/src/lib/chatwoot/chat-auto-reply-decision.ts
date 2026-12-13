@@ -4,23 +4,9 @@ export type ChatAutoReplyDecision =
   | { action: 'reply' }
   | {
       action: 'handover';
-      reason: 'customer_requested_human' | 'customer_sent_attachment';
+      reason: 'customer_sent_attachment';
     }
   | { action: 'skip'; reason: 'not_pending' | 'empty' };
-
-const HUMAN_REQUEST_PATTERNS = [
-  /\b(talk|speak|chat|connect|transfer|put me)\b.{0,30}\b(human|person|agent|representative|someone|staff|manager|operator)\b/i,
-  /\b(real|live) (person|human|agent)\b/i,
-  /\b(human|agent|representative|operator) (please|pls)\b/i,
-  /\bcustomer (care|service|support)\b/i,
-  /\bnot (a )?(bot|robot)\b/i,
-  /\bnot (talking|speaking|chatting) (to|with) (a )?(bot|robot)\b/i,
-];
-
-/** True when the customer is asking for a person rather than the assistant. */
-export function asksForHuman(text: string): boolean {
-  return HUMAN_REQUEST_PATTERNS.some((pattern) => pattern.test(text));
-}
 
 /**
  * Whether the assistant should answer a customer message. The provider's
@@ -32,8 +18,7 @@ export function decideChatAutoReply(
   event: Pick<
     ChatWebhookMessageCreated,
     'content' | 'conversation' | 'attachments'
-  >,
-  { semanticHandoff = false }: { semanticHandoff?: boolean } = {}
+  >
 ): ChatAutoReplyDecision {
   if (event.conversation.status !== 'pending') {
     return { action: 'skip', reason: 'not_pending' };
@@ -46,9 +31,6 @@ export function decideChatAutoReply(
     return { action: 'handover', reason: 'customer_sent_attachment' };
   }
   if (!text) return { action: 'skip', reason: 'empty' };
-  if (!semanticHandoff && asksForHuman(text)) {
-    return { action: 'handover', reason: 'customer_requested_human' };
-  }
   return { action: 'reply' };
 }
 

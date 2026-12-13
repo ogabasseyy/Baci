@@ -13,6 +13,7 @@ export interface BlogPostHeaderProps {
   published_at?: string | null;
   reading_time_minutes?: number | null;
   title: string;
+  summary?: string | null;
 }
 
 export function BlogPostHeader({
@@ -25,8 +26,12 @@ export function BlogPostHeader({
   published_at,
   reading_time_minutes,
   title,
+  summary,
 }: BlogPostHeaderProps) {
   const resolvedLocale = locale?.trim() || undefined;
+
+  const answer = summary?.trim();
+  const showAnswer = answer && answer.length <= 240 && !/[<>{}]/.test(answer);
 
   return (
     <header className="mb-8">
@@ -41,6 +46,11 @@ export function BlogPostHeader({
       >
         {title}
       </h1>
+      {showAnswer && (
+        <p className="mb-4 text-base leading-relaxed text-foreground">
+          {answer}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
         {author_name && (
@@ -80,11 +90,20 @@ export function BlogPostHeader({
         )}
       </div>
 
-      {author_name && author_bio && (
-        <div className="mt-4 rounded-lg bg-muted p-4">
-          <p className="text-sm text-muted-foreground">{author_bio}</p>
-        </div>
-      )}
+      {author_name &&
+        author_bio &&
+        (showAnswer ? (
+          <details className="mt-3 text-sm text-muted-foreground">
+            <summary className="cursor-pointer py-2 font-medium">
+              About the author
+            </summary>
+            <p>{author_bio}</p>
+          </details>
+        ) : (
+          <div className="mt-4 rounded-lg bg-muted p-4">
+            <p className="text-sm text-muted-foreground">{author_bio}</p>
+          </div>
+        ))}
     </header>
   );
 }

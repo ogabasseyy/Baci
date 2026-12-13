@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import { QuizRouteBackButton } from '@/components/quiz/QuizRouteBackButton';
 import { QuizScreen } from '@/components/quiz/QuizScreen';
@@ -10,9 +10,11 @@ import {
 } from '@/components/quiz/quiz-stage-colors';
 import { useQuizRouteNavigation } from '@/components/quiz/useQuizRouteNavigation';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
+import { SnowEffect } from '@/components/ui/SnowEffect';
 
 export default function QuizRoute() {
   const router = useRouter();
+  const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const colors = QUIZ_STAGE_COLORS;
   const { backHandlerRef, onBack } = useQuizRouteNavigation();
   return (
@@ -21,7 +23,7 @@ export default function QuizRoute() {
       <Stack.Screen
         options={{
           ...QUIZ_STAGE_HEADER_OPTIONS,
-          title: 'SuperQuiz',
+          title: "Santa's SuperQuiz",
           headerBackVisible: false,
           headerLeft: () => (
             <QuizRouteBackButton color={colors.text} onBack={onBack} />
@@ -43,8 +45,10 @@ export default function QuizRoute() {
         }}
       />
       <StorefrontScreenShell style={{ backgroundColor: colors.background }}>
+        <SnowEffect />
         <QuizScreen
           backHandlerRef={backHandlerRef}
+          focusedEventId={eventId}
           onSignIn={() => router.push('/auth/login')}
         />
       </StorefrontScreenShell>

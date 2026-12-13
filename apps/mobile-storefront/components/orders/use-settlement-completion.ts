@@ -1,3 +1,5 @@
+import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
+import { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 import { useEffect } from 'react';
 import { checkReferenceSettled } from '@/components/payment-gateway/verify-order-payment-reference-settlement';
 import type { TrackOrderData } from '@/components/track-order/TrackOrderScreen.types';
@@ -25,6 +27,9 @@ const SETTLEMENT_POLL_METHODS = new Set([
   // Klump returns carry no settlement proof, so every Klump checkout
   // defers completion to the tracked order.
   'klump',
+  'credit_direct',
+  'oxygen',
+  'uba_redvault',
 ]);
 
 const SETTLEMENT_LOOKUP_TIMEOUT_MS = 15_000;
@@ -42,12 +47,18 @@ const JUICYWAY_SETTLEMENT_MAX_ATTEMPTS = 180;
 const SETTLEMENT_SLOW_POLL_INTERVAL_MS = 60_000;
 const SETTLEMENT_SLOW_MAX_ATTEMPTS = 27;
 
+export interface ConfirmedOrderPayment {
+  orderId: string;
+  trackingToken: string;
+}
+
 interface SettlementCompletionParams {
   orderId?: string;
   orderNumber?: string;
   paymentMethod?: string;
   reference?: string;
   trackingToken?: string;
+  onPaymentConfirmed?: (payment: ConfirmedOrderPayment) => void;
   pollIntervalMs?: number;
   maxAttempts?: number;
   slowPollIntervalMs?: number;
@@ -129,6 +140,7 @@ export function useSettlementCompletion({
   slowPollIntervalMs = SETTLEMENT_SLOW_POLL_INTERVAL_MS,
   slowMaxAttempts = SETTLEMENT_SLOW_MAX_ATTEMPTS,
   disabled = false,
+  onPaymentConfirmed,
 }: SettlementCompletionParams): void {
   useEffect(() => {
     if (
@@ -141,6 +153,7 @@ export function useSettlementCompletion({
       return;
     }
     let cancelled = false;
+    let reportedPayment = false;
     const attemptControllers: AbortController[] = [];
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
@@ -166,16 +179,20 @@ export function useSettlementCompletion({
           return;
         }
         if (order && order.id === orderId && order.payment_status === 'paid') {
-          // The paid row alone is not completion proof: the finalizer
-          // flips payment_status before serialized-inventory confirmation
-          // converges, and consuming the durable claim now would block a
-          // later verified path from correcting it. Require the
-          // proof-bound reference verification (a paid verdict implies
-          // inventory_confirmed) before emitting; without a reference
-          // there is nothing proof-bound to check, so keep polling.
-          // A nonterminal verification is not a negative — the webhook or
-          // finalizer may simply not have converged yet.
-          const verifiedPaid = reference
+          const status = getCustomerOrderStatusKey(
+            order.shipping_status ?? order.status
+          );
+          if (status === 'cancelled' || status === 'returned') return;
+
+          // The order lookup confirms payment for notifications even when
+          // there is no provider reference for the stricter analytics proof.
+          if (!reportedPayment) {
+            reportedPayment = true;
+            onPaymentConfirmed?.({ orderId, trackingToken });
+          }
+          // Analytics also needs inventory proof. Bank card offers require
+          // issuer-verified reference proof even when tracked inventory is confirmed.
+          const referenceVerifiedPaid = reference
             ? (
                 await checkReferenceSettled(
                   orderId,
@@ -184,7 +201,10 @@ export function useSettlementCompletion({
                 ).catch(() => null)
               )?.paid === true
             : false;
-          if (verifiedPaid) {
+          const trackedInventoryVerified =
+            order.inventory_confirmed === true &&
+            !(reference && hasBankCardOfferReferencePrefix(reference));
+          if (referenceVerifiedPaid || trackedInventoryVerified) {
             const { total: verifiedTotal, ...attribution } =
               toTrackedCompletionAttribution(
                 order,
@@ -211,8 +231,7 @@ export function useSettlementCompletion({
             // so fall through and reschedule the next poll instead of
             // returning as though completion had been recorded.
           }
-          // Unverified (or reference-less) paid rows fall through the same
-          // way: the next poll retries proof instead of stopping.
+          // Retry until the proof arrives or the attempt budget runs out.
         }
       } catch {
         // Transient lookup failure: retry until the attempt budget runs out.
@@ -252,6 +271,7 @@ export function useSettlementCompletion({
     maxAttempts,
     orderId,
     orderNumber,
+    onPaymentConfirmed,
     paymentMethod,
     pollIntervalMs,
     reference,

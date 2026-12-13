@@ -15,15 +15,31 @@ it('binds the checked-in inventory snapshot to current committed source content'
     expectedPilotCandidateHostnames: ['baci-edge-pilot.usebaci.com'],
   });
 
-  // The receipt-policy links endpoint adds one dynamic origin route.
   // The check above regenerates the full inventory from committed bytes.
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      'd2c8a88c9497097feb16ce7eb9b894cede5040e7f16f269800f88ab097f83b04',
+      '992fc3ae164e971ffe6567639b3a39485f86d099c5ec7e9d030fb7c8783ba6a0',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
-    rowCount: 668,
+    rowCount: 674,
   });
+});
+
+it('keeps query-dependent category pagination on the dynamic origin', async () => {
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
+  const inventory = await readStorefrontEdgeInventory(
+    join(
+      repoRoot,
+      'docs/superpowers/evidence/storefront-edge/task-1a-inventory.json'
+    )
+  );
+  expect(inventory.rows).toContainEqual(
+    expect.objectContaining({
+      routePattern: '/{category}/catalog/pages',
+      decision: 'origin_dynamic',
+      reason: 'request_state_or_origin_action_required',
+    })
+  );
 });
 
 it('keeps every private cart endpoint on the dynamic origin', async () => {

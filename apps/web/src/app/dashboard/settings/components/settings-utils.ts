@@ -9,6 +9,12 @@ export { extractBrandColorsFromImage as extractColorsFromImage } from '@/lib/ext
 import { sanitizeText } from '@/lib/sanitize-core';
 import { onboardingCountrySchema } from '@/schemas/onboarding-country';
 import {
+  registeredAddressFormSchema,
+  siteTaglineFormSchema,
+  siteTitleFormSchema,
+  socialMediaTwitterFormSchema,
+} from '@/schemas/storefront-profile-settings';
+import {
   isStorefrontProfileValueChanged,
   type StorefrontProfileValues,
 } from './storefront-profile-values';
@@ -70,12 +76,16 @@ export function createSettingsSchema(baseline: ContactPhoneBaseline = {}) {
     // settings form can never round-trip 'Nigeria' or other free-text garbage
     // back into `merchants.country`.
     country: onboardingCountrySchema,
+    site_title: siteTitleFormSchema,
+    site_tagline: siteTaglineFormSchema,
     site_description: z
       .string()
       .trim()
       .max(320, 'Store description must be 320 characters or fewer.')
       .transform((value) => sanitizeText(value))
       .default(''),
+    social_media_twitter: socialMediaTwitterFormSchema,
+    registered_address: registeredAddressFormSchema,
     support_email: z
       .string()
       .trim()

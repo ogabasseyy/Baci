@@ -173,3 +173,61 @@ describe('POST /api/storefront/chatwoot/customer-link', () => {
     expect((await call({ storeSlug: 'ogabassey' })).status).toBe(503);
   });
 });
+
+it('honours an operator-verified pilot only for its exact account, merchant, customer and lifetime', async () => {
+  const { createHmac } = await import('node:crypto');
+  const key = 'a'.repeat(48);
+  const subject = 'b'.repeat(64);
+  const expires = Math.floor(Date.now() / 1000) + 300;
+  const proof = createHmac('sha256', key)
+    .update(
+      JSON.stringify([
+        'paired:v1',
+        MERCHANT,
+        'auth-user-1',
+        CUSTOMER,
+        subject,
+        expires,
+      ])
+    )
+    .digest('hex');
+  const configure = (end: number) =>
+    vi.stubEnv(
+      'EKAETTE_CONTINUITY_PILOTS',
+      JSON.stringify({ [MERCHANT]: { subject, expires: end, proof } })
+    );
+  try {
+    vi.stubEnv('EKAETTE_CONTINUITY_KEYS', JSON.stringify({ [MERCHANT]: key }));
+    mocks.auth.mockResolvedValue({
+      user: { id: 'auth-user-1', email_confirmed_at: '2026-01-01' },
+      supabase: sb.client,
+      error: null,
+    });
+    configure(expires);
+    await call({ storeSlug: 'shop' });
+    expect(mocks.issue).toHaveBeenLastCalledWith({
+      merchantId: MERCHANT,
+      customerId: CUSTOMER,
+      continuitySubject: subject,
+    });
+    configure(expires + 1);
+    await call({ storeSlug: 'shop' });
+    expect(mocks.issue).toHaveBeenLastCalledWith({
+      merchantId: MERCHANT,
+      customerId: CUSTOMER,
+    });
+    configure(expires);
+    mocks.auth.mockResolvedValue({
+      user: { id: 'other-user', email_confirmed_at: '2026-01-01' },
+      supabase: sb.client,
+      error: null,
+    });
+    await call({ storeSlug: 'shop' });
+    expect(mocks.issue).toHaveBeenLastCalledWith({
+      merchantId: MERCHANT,
+      customerId: CUSTOMER,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

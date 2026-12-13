@@ -36,6 +36,7 @@ const RELEASE_ENTRYPOINTS = [
 ] as const;
 
 const DYNAMIC_ENTRYPOINTS = [
+  '(catalog)/(listing)/[category]/catalog/pages/page.tsx',
   // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
   // filter searchParams, falling back to the category listing elsewhere.
   'black-friday/page.tsx',
@@ -59,6 +60,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(commerce)/gift-cards/page.tsx',
   // Card pages show request-scoped quotes and can include wallet checkout.
   '(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
+  '(commerce)/gift-cards/orders/[orderId]/page.tsx',
   '(commerce)/order-success/page.tsx',
   '(commerce)/track-order/page.tsx',
   '(commerce)/wallet/page.tsx',

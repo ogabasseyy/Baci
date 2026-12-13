@@ -145,6 +145,29 @@ describe('POST /api/marketplace/jumia/products/update', () => {
     expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
   });
 
+  it('stops before either legacy feed if another save supersedes its status', async () => {
+    vi.mocked(harness.loadCurrency).mockResolvedValue({
+      ok: true,
+      currency: 'NGN',
+    });
+    harness.mocks.statusRpc.mockResolvedValueOnce({
+      error: { code: '40001' },
+      data: null,
+    });
+    harness.mocks.pushPriceUpdates.mockResolvedValue({ submittedSkus: [] });
+    const response = await harness.post(
+      harness.makeRequest({
+        integrationId: INTEGRATION_ID,
+        overrides: { is_active: false, jumia_price: 900 },
+        productId: PRODUCT_ID,
+      })
+    );
+    expect(response.status).toBe(409);
+    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
+    expect(harness.mocks.pushStatusUpdates).not.toHaveBeenCalled();
+    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
+  });
+
   it('persists variant prices after the price feed is accepted', async () => {
     vi.mocked(harness.loadCurrency).mockResolvedValue({
       ok: true,

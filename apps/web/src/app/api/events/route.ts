@@ -5,6 +5,7 @@ import {
   normalizeEventType,
 } from '@/lib/analytics/send-to-ad-platforms';
 import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
+import { createAnalyticsContextClient } from '@/lib/events/analytics-context-client';
 import { buildAnalyticsEventData } from '@/lib/events/build-analytics-event-data';
 import { clientMarketingTargets } from '@/lib/events/client-marketing-targets';
 import { createEventIngressClient } from '@/lib/events/event-ingress-capability';
@@ -22,7 +23,6 @@ import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain-event';
 import { shopperIp } from '@/lib/events/shopper-ip';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import {
   type AnalyticsEventRequest,
@@ -127,7 +127,7 @@ export async function POST(request: NextRequest) {
   let verifiedFanoutMerchantId: string | null = null;
   try {
     if (durableEnqueue) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createAnalyticsContextClient(request);
       const context = await resolveEventIngressContext({
         merchantId: input.merchant_id,
         pageUrl: input.page_url ?? request.headers.get('referer') ?? undefined,
@@ -234,7 +234,7 @@ export async function POST(request: NextRequest) {
         marketing: input.marketing_consent,
       }).length > 0
     ) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createAnalyticsContextClient(request);
       verifiedFanoutMerchantId = await resolveLegacyFanoutContext({
         merchantId: input.merchant_id,
         request,

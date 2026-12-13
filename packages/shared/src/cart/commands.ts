@@ -76,6 +76,15 @@ function validateAttachments(
   ) {
     return issue('Unknown negotiation status.');
   }
+  if (
+    line.isSantaOffer !== undefined &&
+    typeof line.isSantaOffer !== 'boolean'
+  ) {
+    return issue('Santa offer marker must be boolean.');
+  }
+  if (line.isSantaOffer && line.quantity !== 1) {
+    return issue('Exclusive Santa offer lines are limited to quantity 1.');
+  }
   return null;
 }
 

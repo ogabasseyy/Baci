@@ -1,5 +1,9 @@
 'use client';
-import { useId, useState } from 'react';
+import {
+  hasPositiveOxygenSalary,
+  isValidOxygenEmployerName,
+} from '@baci/shared/oxygen';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { OxygenFormDraft } from '@/schemas/oxygen-form-draft';
 import { OxygenChatQuestion, oxygenIncomeTurns } from './OxygenChatQuestion';
 import { OxygenSelect } from './OxygenSelect';
@@ -27,12 +31,42 @@ export function OxygenEmploymentFields({
   defaults: OxygenFormDraft['fields'];
 }) {
   const id = useId();
+  const employerInputRef = useRef<HTMLInputElement>(null);
+  const incomeInputRef = useRef<HTMLInputElement>(null);
+  const [employmentStatus, setEmploymentStatus] = useState(
+    defaults.employment_status ||
+      (conversationTurn === undefined ? 'EMPLOYED' : '')
+  );
+  const [employer, setEmployer] = useState(defaults.name_of_employer ?? '');
   const [income, setIncome] = useState(
     (defaults.salary_amount ?? '').replaceAll(',', '')
   );
   const [payday, setPayday] = useState(defaults.salary_date ?? '');
-  function revealWhenComplete(amount: string, day: string) {
-    if (isOxygenEmploymentReady(amount, day)) onReady?.();
+  const employerRequired = employmentStatus === 'EMPLOYED';
+  useEffect(() => {
+    employerInputRef.current?.setCustomValidity(
+      employerRequired && !isValidOxygenEmployerName(employmentStatus, employer)
+        ? 'Enter the name of your employer.'
+        : ''
+    );
+  }, [employer, employerRequired, employmentStatus]);
+  useEffect(() => {
+    incomeInputRef.current?.setCustomValidity(
+      income &&
+        /^\d+(\.\d{1,2})?$/.test(income) &&
+        !hasPositiveOxygenSalary(income)
+        ? 'Enter a monthly income greater than zero.'
+        : ''
+    );
+  }, [income]);
+  function revealWhenComplete(
+    amount: string,
+    day: string,
+    status = employmentStatus,
+    employerValue = employer
+  ) {
+    if (isOxygenEmploymentReady(amount, day, status, employerValue))
+      onReady?.();
   }
   return (
     <div
@@ -53,10 +87,12 @@ export function OxygenEmploymentFields({
           <OxygenSelect
             id={`${id}-employment`}
             name="employment_status"
-            defaultValue={
-              defaults.employment_status ??
-              (conversationTurn === undefined ? undefined : '')
-            }
+            value={employmentStatus}
+            onChange={(event) => {
+              const nextStatus = event.target.value;
+              setEmploymentStatus(nextStatus);
+              revealWhenComplete(income, payday, nextStatus, employer);
+            }}
             required={conversationTurn !== undefined}
           >
             {conversationTurn !== undefined && (
@@ -74,15 +110,31 @@ export function OxygenEmploymentFields({
       <OxygenChatQuestion
         current={conversationTurn}
         turn={oxygenIncomeTurns.employer}
-        prompt="Who do you work for? You can skip this if it doesn’t apply."
+        prompt={
+          employerRequired
+            ? 'What is the name of your employer?'
+            : 'Who do you work for? You can skip this if it doesn’t apply.'
+        }
       >
         <label className="grid gap-1.5 text-xs font-bold text-gray-700">
           Employer
           <input
+            ref={employerInputRef}
             className={field}
             name="name_of_employer"
-            defaultValue={defaults.name_of_employer}
+            value={employer}
+            required={employerRequired}
             maxLength={100}
+            onChange={(event) => {
+              const nextEmployer = event.target.value;
+              setEmployer(nextEmployer);
+              revealWhenComplete(
+                income,
+                payday,
+                employmentStatus,
+                nextEmployer
+              );
+            }}
           />
         </label>
       </OxygenChatQuestion>
@@ -94,6 +146,7 @@ export function OxygenEmploymentFields({
         <label className="grid gap-1.5 text-xs font-bold text-gray-700">
           Monthly income (₦)
           <input
+            ref={incomeInputRef}
             className={field}
             value={formatIncome(income)}
             type="text"

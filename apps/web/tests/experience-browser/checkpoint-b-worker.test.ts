@@ -143,3 +143,103 @@ it('reports the bounded action phase when a post-ready browser action fails', as
   expect(browser.close).toHaveBeenCalledOnce();
   expect(f.close).toHaveBeenCalledOnce();
 });
+
+it.each([
+  [true, 'https://preview.example.org', 15_000],
+  [false, 'https://preview.example.org', undefined],
+  [true, 'http://127.0.0.1:4100', undefined],
+] as const)('bounds initial navigation for verificationOnly=%s at %s', async (verificationOnly, hostOrigin, timeout) => {
+  f.createServer.mockReturnValue(
+    Object.assign(new EventEmitter(), {
+      listen: (_port: number, _host: string, callback: () => void) =>
+        callback(),
+      closeAllConnections: vi.fn(),
+      close: (callback: () => void) => callback(),
+    })
+  );
+  const waitFor = vi.fn().mockRejectedValue(Error('synthetic heading failure'));
+  const page = {
+    setDefaultTimeout: vi.fn(),
+    on: vi.fn(),
+    goto: vi.fn().mockResolvedValue(undefined),
+    frameLocator: vi.fn(() => ({
+      getByRole: () => ({ first: () => ({ waitFor }) }),
+    })),
+  };
+  const browser = {
+    newContext: async () => ({ route: vi.fn(), newPage: async () => page }),
+    close: vi.fn(async () => {}),
+  };
+  f.launch.mockResolvedValue(browser);
+  await expect(
+    runCheckpointB({
+      ...workerInput(),
+      engine: 'firefox',
+      verificationOnly,
+      hostOrigin,
+    })
+  ).rejects.toThrow('synthetic heading failure');
+  expect(page.setDefaultTimeout).toHaveBeenCalledWith(6000);
+  expect(page.frameLocator).toHaveBeenCalledWith('iframe');
+  expect(page.goto.mock.calls[0]?.[0]).toBe(hostOrigin);
+  expect(page.goto.mock.calls[0]?.[1]?.timeout).toBe(timeout);
+  const remaining = waitFor.mock.calls[0]?.[0]?.timeout;
+  if (timeout) {
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(timeout);
+  } else {
+    expect(remaining).toBeUndefined();
+  }
+  expect(browser.close).toHaveBeenCalledOnce();
+  expect(f.close).toHaveBeenCalledOnce();
+});
+
+it.each([
+  true,
+  false,
+])('checks HTML images without treating accessible SVGs as photos (decodes=%s)', async (decodes) => {
+  f.createServer.mockReturnValue(
+    Object.assign(new EventEmitter(), {
+      listen: (_port: number, _host: string, callback: () => void) =>
+        callback(),
+      closeAllConnections: vi.fn(),
+      close: (callback: () => void) => callback(),
+    })
+  );
+  const decode = vi.fn(async () => {
+    if (!decodes) throw Error('Invalid image');
+  });
+  const image = {
+    evaluate: (fn: (el: unknown) => unknown) =>
+      fn({ decode, naturalWidth: 240 }),
+  };
+  const svg = {
+    evaluate: (fn: (el: unknown) => unknown) => fn({ role: 'img' }),
+  };
+  const frame = {
+    getByRole: (role: string) => ({
+      first: () => ({ waitFor: async () => {} }),
+      all: async () => (role === 'img' ? [svg, image] : []),
+    }),
+    locator: (selector: string) => ({
+      evaluate: async () => {},
+      all: async () => (selector === 'img' ? [image] : []),
+    }),
+  };
+  const page = {
+    setDefaultTimeout: vi.fn(),
+    on: vi.fn(),
+    goto: vi.fn(),
+    frameLocator: () => frame,
+    getByRole: () => ({ getByRole: () => ({ all: async () => [] }) }),
+    screenshot: async () => Buffer.from('image'),
+  };
+  f.launch.mockResolvedValue({
+    newContext: async () => ({ newPage: async () => page }),
+    close: async () => {},
+  });
+  const run = runCheckpointB({ ...workerInput(), verificationOnly: true });
+  if (decodes) await expect(run).resolves.toMatchObject({ status: 'passed' });
+  else await expect(run).rejects.toThrow('Invalid image');
+  expect(decode).toHaveBeenCalledOnce();
+});

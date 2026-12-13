@@ -21,6 +21,32 @@ describe('NegotiationModalStatusContent', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Reviewing your offer…'
     );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Confirming the best desk price for you'
+    );
+    expect(
+      screen.queryByText('Checking with sales manager')
+    ).not.toBeInTheDocument();
+  });
+
+  it('supports custom merchant processing copy', () => {
+    render(
+      <NegotiationModalStatusContent
+        attemptCount={0}
+        counterOffer={null}
+        message=""
+        onAcceptCounter={vi.fn()}
+        onClose={vi.fn()}
+        onNegotiateAgain={vi.fn()}
+        onShowUpload={vi.fn()}
+        processingMessage="Checking our latest bundle pricing"
+        status="processing"
+      />
+    );
+
+    expect(
+      screen.getByText('Checking our latest bundle pricing')
+    ).toBeInTheDocument();
   });
 
   it('offers merchant review after the final counter attempt', () => {

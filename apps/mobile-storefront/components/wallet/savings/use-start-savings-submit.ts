@@ -54,6 +54,7 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     input.santaTargetPercent,
     input.selectedProduct,
     input.sourceMode,
+    Boolean(input.isLumpSumMode),
     input.selectedPaymentMethodId,
     input.targetValue,
     input.contributionValue,
@@ -89,7 +90,6 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     if (submitInFlightRef.current) {
       return;
     }
-
     const validation = validateSavingsInput(input);
     if (!validation.ok) {
       input.setFormError(validation.error);

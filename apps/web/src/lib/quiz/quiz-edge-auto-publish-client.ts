@@ -24,6 +24,7 @@ import { revalidateAndRefreshBeforeActivation } from './quiz-edge-privacy-refres
 import { pushEventPrivacyStateIfChanged } from './quiz-edge-sync-cursor';
 
 const STATUS_CHECK_TIMEOUT_MS = 5_000;
+const MIN_COMMIT_TIMEOUT_MS = 4_000;
 
 export async function getEdgeMaterializationStatus(params: {
   workerUrl: string;
@@ -83,6 +84,7 @@ export async function stageAndCommitShardPage(params: {
   eventId: string;
   eventMeta: Record<string, unknown>;
   records: unknown[];
+  isFirstPage?: boolean;
   isFinalPage: boolean;
   nextOffset: number;
   retentionExpiresAtMs: number;
@@ -108,7 +110,8 @@ export async function stageAndCommitShardPage(params: {
     });
     if (!ok) return 'failed';
   }
-  if (params.records.length > 0 || !params.isFinalPage) {
+  const singlePageCommit = Boolean(params.isFirstPage && params.isFinalPage);
+  if (!singlePageCommit && (params.records.length > 0 || !params.isFinalPage)) {
     const staged = await postEdgeShardBatch({
       workerUrl: params.workerUrl,
       coordinatorSecret: params.coordinatorSecret,
@@ -137,14 +140,15 @@ export async function stageAndCommitShardPage(params: {
     eventId: params.eventId,
     payload: {
       eventMeta: params.eventMeta,
-      records: [],
+      records: singlePageCommit ? params.records : [],
       initializeEmptyShards: true,
+      skipEmptyAttemptShards: singlePageCommit,
       publishMetadata: true,
       nextOffset: params.nextOffset,
       markComplete: true,
     },
     fetchImpl: params.fetchImpl,
-    timeoutMs: commitBudget,
+    timeoutMs: Math.max(MIN_COMMIT_TIMEOUT_MS, commitBudget),
   });
   if (!committed) return 'failed';
   if (params.beforeActivate && !(await params.beforeActivate())) {
@@ -268,6 +272,7 @@ export async function publishEventResultsResumable(params: {
         nowMs,
         retentionExpiresAtMs,
       }),
+      isFirstPage: offset === 0,
       isFinalPage,
       nextOffset,
       retentionExpiresAtMs,

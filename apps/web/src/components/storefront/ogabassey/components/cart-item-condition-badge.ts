@@ -1,5 +1,9 @@
 import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
-import { formatCanonicalProductConditionLabel } from '@baci/shared/lib/product-condition';
+import {
+  formatProductConditionDisplayLabel,
+  normalizeCanonicalProductCondition,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib/product-condition';
 
 export interface CartConditionBadgeItem {
   condition?: string;
@@ -11,7 +15,8 @@ export interface CartConditionBadgeItem {
  * normalized product condition.
  */
 export function getCartItemConditionBadge(
-  item: CartConditionBadgeItem
+  item: CartConditionBadgeItem,
+  conditionPreset: ProductConditionLabelPreset = 'nigerian_electronics'
 ): { label: string; badgeClassName: string } | null {
   const attributes: Record<string, string> = {};
   for (const [key, value] of Object.entries(item.variantAttributes ?? {})) {
@@ -25,13 +30,14 @@ export function getCartItemConditionBadge(
     attributes.condition;
   if (!rawCondition) return null;
 
+  const canonical = normalizeCanonicalProductCondition(rawCondition);
   const label =
-    formatCanonicalProductConditionLabel(rawCondition) || rawCondition;
-  const normalized = label.toLowerCase();
+    formatProductConditionDisplayLabel(rawCondition, conditionPreset) ||
+    rawCondition;
   const badgeClassName =
-    normalized === 'new'
+    canonical === 'new'
       ? 'bg-store-background-text text-store-background'
-      : normalized === 'open box'
+      : canonical === 'open_box'
         ? 'bg-store-primary text-store-primary-text'
         : 'bg-store-background-text/80 text-store-background';
 

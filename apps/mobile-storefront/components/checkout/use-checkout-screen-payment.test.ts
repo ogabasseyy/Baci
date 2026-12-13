@@ -109,6 +109,7 @@ describe('useCheckoutScreenPayment', () => {
       assuranceFee: 1000,
       availablePaymentMethods: ['paystack'],
       displayTotal: 500000,
+      hasNegotiatedItems: false,
       orderTotals: { total: 500000 },
       paymentController: expect.objectContaining({
         selectedPayment: 'paystack',

@@ -32,6 +32,7 @@ import {
   buildBlogPostStructuredData,
   isOrganizationBlogAuthor,
 } from './blog-post-structured-data';
+import { BlogProductClickTracker } from './blog-product-click-tracker';
 import { getResolvedBlogPost } from './get-resolved-blog-post';
 import { TecnoBlogClickTracker } from './tecno-blog-click-tracker';
 import { ViewCounter } from './view-counter';
@@ -74,9 +75,7 @@ async function renderBlogPostContent({
 }) {
   const blogHref = isDomainIdentifier(slug) ? '/blog' : `/${slug}/blog`;
 
-  // Over-long / repeatedly-encoded bot slugs can never match a post; bail
-  // before getResolvedBlogPost (`'use cache'`) or getBlogPostRedirect
-  // (`'use cache: remote'`) runs with an unbounded key.
+  // Reject oversized or repeatedly encoded slugs before constructing cache keys.
   if (!evaluateStorefrontSlugSafety(postSlug).safe) {
     return renderBlogPostNotFound(blogHref);
   }
@@ -200,12 +199,14 @@ async function renderBlogPostContent({
         <JsonLd data={structuredData.videoMetadata.schema} />
       )}
       <ViewCounter postId={post.id} />
+      {!isDraftMode && merchant.slug === 'ogabassey' && (
+        <BlogProductClickTracker />
+      )}
     </>
   );
 
   const body = (
     <>
-      {/* Intentional canonical custom-domain gate so draft previews and usebaci.com subdomain visits do not fire campaign click events. */}
       {!isDraftMode && isTecnoSponsoredBlogUrl(postUrl) && (
         <TecnoBlogClickTracker />
       )}
@@ -219,10 +220,7 @@ async function renderBlogPostContent({
           }}
           content={content}
           locale={locale}
-          // Draft preview must keep draft-to-draft links intact: the dead-link
-          // resolver only treats published posts as live, so it would unwrap
-          // links an editor needs to validate. resolveContentLinks
-          // short-circuits when merchantId is undefined.
+          // Draft previews retain draft-to-draft links by skipping live link resolution.
           merchantId={isDraftMode ? undefined : merchant.id}
           merchantSlug={merchant.slug}
           postUrl={postUrl}
@@ -246,8 +244,7 @@ async function renderBlogPostContent({
   );
 
   if (heroHoisted) {
-    // The page-root static shell already rendered the hero + header + chrome
-    // from the cached post; stream only the body region into that shell.
+    // The static shell owns the header. Only stream the article body here.
     return (
       <>
         {beforeChrome}
@@ -274,6 +271,10 @@ async function renderBlogPostContent({
           reading_time_minutes: post.reading_time_minutes,
           word_count: post.word_count,
         }),
+        summary:
+          merchant.slug === 'ogabassey' && post.category === 'Smartphones'
+            ? post.excerpt
+            : undefined,
         title: post.title,
       }}
       hero={{

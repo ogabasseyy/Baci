@@ -73,6 +73,7 @@ it.each<[string, 'off' | 'coming', boolean]>([
 
   expect(result.current).toEqual({
     phase,
+    seasonYear: new Date(timestamp).getUTCFullYear(),
     showSavingsBanner: false,
     savingsChallengeEnded: ended,
   });
@@ -103,4 +104,14 @@ it('removes the AppState subscription and pending refresh on unmount', () => {
 
   expect(remove).toHaveBeenCalledTimes(1);
   expect(jest.getTimerCount()).toBe(0);
+});
+
+it('refreshes the draft year when returning in the same phase of another season', () => {
+  jest.setSystemTime(new Date('2027-12-03T12:00:00Z'));
+  const { result } = renderHook(useSantaHoliday);
+  expect(result.current).toMatchObject({ phase: 'coming', seasonYear: 2027 });
+  changeAppState('background');
+  jest.setSystemTime(new Date('2028-11-30T23:15:00Z'));
+  changeAppState('active');
+  expect(result.current).toMatchObject({ phase: 'coming', seasonYear: 2028 });
 });

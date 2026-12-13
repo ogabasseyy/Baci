@@ -4,7 +4,10 @@ import {
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
 } from '@baci/shared/insurance';
-import { isProductNegotiable } from '@baci/shared/lib';
+import {
+  isProductNegotiable,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib';
 import {
   Check,
   HandCoins,
@@ -31,6 +34,7 @@ import { CartVariantDetails } from './cart-variant-details';
 export function CartSidebarLineItem({
   item,
   basePath,
+  conditionPreset,
   hasPriceNegotiation,
   cartMerchantContextMatches,
   merchantSlug,
@@ -42,6 +46,7 @@ export function CartSidebarLineItem({
 }: {
   item: CartItem;
   basePath: string | undefined;
+  conditionPreset?: ProductConditionLabelPreset;
   hasPriceNegotiation: boolean;
   cartMerchantContextMatches: boolean;
   merchantSlug?: string;
@@ -72,7 +77,7 @@ export function CartSidebarLineItem({
       !isAccessoryOrGiftItem(assuranceInput) &&
       isAssuranceEligibleItem(assuranceInput));
 
-  const conditionBadge = getCartItemConditionBadge(item);
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
 
   return (
     <div className="ogab-cart-drawer__line">

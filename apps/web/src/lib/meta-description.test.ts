@@ -50,4 +50,44 @@ describe('generateMetaDescription', () => {
     expect(result).toBe(`${'a'.repeat(156)}...`);
     expect(result).not.toContain(String.fromCharCode(0xd83e));
   });
+
+  it('prefers ending on a complete sentence inside 120-160 chars instead of adding ellipsis', () => {
+    const description =
+      'Shop the Redmi Note 14 Pro with a 200MP camera, bright AMOLED display, and all-day battery life at Ogabassey with nationwide delivery. Compare storage tiers, warranty coverage, and flexible checkout options.';
+
+    const result = generateMetaDescription(description, 160);
+
+    expect(result).toBe(
+      'Shop the Redmi Note 14 Pro with a 200MP camera, bright AMOLED display, and all-day battery life at Ogabassey with nationwide delivery.'
+    );
+    expect(result.length).toBeGreaterThanOrEqual(120);
+    expect(result.length).toBeLessThanOrEqual(160);
+    expect(result.endsWith('...')).toBe(false);
+  });
+
+  it('trims at a clean clause or word boundary without mid-word cutoffs', () => {
+    const description =
+      'Explore genuine smartphones, laptops, gaming consoles, tablets, wearables, and verified accessories with nationwide delivery across Lagos, Abuja, Port Harcourt, and other Nigerian cities';
+
+    const result = generateMetaDescription(description, 160);
+
+    expect(result.length).toBeGreaterThanOrEqual(120);
+    expect(result.length).toBeLessThanOrEqual(160);
+    expect(result).toBe(
+      'Explore genuine smartphones, laptops, gaming consoles, tablets, wearables, and verified accessories with nationwide delivery across Lagos, Abuja...'
+    );
+  });
+
+  it('backs up to a whole word and drops dangling connectors when no clause boundary fits', () => {
+    const description =
+      'Shop authentic unlocked flagship smartphones and certified laptops with fast nationwide delivery across Nigeria and flexible installment payment options for every budget and team';
+
+    const result = generateMetaDescription(description, 160);
+
+    expect(result.length).toBeLessThanOrEqual(160);
+    expect(result).not.toMatch(/\b(?:and|for|with)\.\.\.$/);
+    expect(result).toBe(
+      'Shop authentic unlocked flagship smartphones and certified laptops with fast nationwide delivery across Nigeria and flexible installment payment options...'
+    );
+  });
 });

@@ -1,6 +1,12 @@
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import {
+  buildMerchantIntro,
+  buildStorefrontAboutMarkdown,
+  resolvePublicSupportEmail,
+  resolvePublicSupportPhone,
+} from '@/lib/llms-markdown-storefront-about';
+import {
   getStorefrontFaqItems,
   type StorefrontFaqSource,
 } from '@/lib/llms-markdown-storefront-faq';
@@ -13,34 +19,10 @@ import {
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
-import type { MerchantAboutPage } from '@/types/about-page';
+
+export { buildStorefrontAboutMarkdown };
 
 const MAX_PRODUCTS_IN_CATEGORY_MARKDOWN = 24;
-
-function buildMerchantIntro(
-  merchant: StorefrontFaqSource,
-  origin: string
-): string[] {
-  const description =
-    merchant.site_description ||
-    merchant.site_tagline ||
-    `Storefront for ${merchant.business_name}.`;
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
-
-  return [
-    `# ${sanitizeMarkdownText(merchant.business_name)}`,
-    '',
-    `> ${sanitizeMarkdownText(description)}`,
-    '',
-    '## Storefront Summary',
-    `- Business type: ${sanitizeMarkdownText(merchant.business_type || 'Not specified')}`,
-    `- Canonical host: ${origin}`,
-    phone ? `- Phone: ${phone}` : '',
-    email ? `- Email: ${email}` : '',
-    '',
-  ].filter(Boolean);
-}
 
 function getProductMarkdownMirrorUrl(productUrl: string): string {
   return `${productUrl.replace(/\/+$/, '')}.md`;
@@ -72,7 +54,9 @@ export function buildStorefrontHomeMarkdown(
     merchant.pages?.about || merchant.about_page
       ? `- ${normalizedOrigin}/about`
       : '',
-    merchant.pages?.contact || merchant.email || merchant.phone
+    merchant.pages?.contact ||
+    resolvePublicSupportEmail(merchant) ||
+    resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
       : '',
     getStorefrontFaqItems(merchant).length > 0
@@ -101,48 +85,13 @@ export function buildStorefrontHomeMarkdown(
     .join('\n');
 }
 
-export function buildStorefrontAboutMarkdown(
-  merchant: CachedMerchant,
-  origin: string
-): string {
-  const normalizedOrigin = normalizeOrigin(origin);
-  const aboutPage: Partial<MerchantAboutPage> = merchant.about_page || {};
-  const values =
-    aboutPage.values && aboutPage.values.length > 0
-      ? aboutPage.values.map((value) => `- ${sanitizeMarkdownText(value)}`)
-      : [];
-
-  return [
-    ...buildMerchantIntro(merchant, normalizedOrigin),
-    '# About',
-    '',
-    sanitizeMarkdownText(
-      aboutPage.story ||
-        merchant.pages?.about ||
-        `About ${merchant.business_name}`
-    ),
-    '',
-    aboutPage.mission
-      ? `## Mission\n${sanitizeMarkdownText(aboutPage.mission)}\n`
-      : '',
-    aboutPage.vision
-      ? `## Vision\n${sanitizeMarkdownText(aboutPage.vision)}\n`
-      : '',
-    values.length > 0 ? '## Values' : '',
-    ...values,
-    '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 export function buildStorefrontContactMarkdown(
   merchant: CachedMerchant,
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
+  const phone = resolvePublicSupportPhone(merchant);
+  const email = resolvePublicSupportEmail(merchant);
   const address = sanitizeMarkdownText(merchant.business_address);
 
   return [

@@ -9,26 +9,20 @@ import { useShallow } from 'zustand/react/shallow';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { getChatWidgetBottomOffset } from '@/constants/layout';
-import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
 import { useUIStore } from '@/stores/ui-store';
 import { ChatConversation } from './ChatConversation';
-import { EDGE_MARGIN, isChatHiddenRoute } from './constants';
+import { EDGE_MARGIN, FAB_SIZE, isChatHiddenRoute } from './constants';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
 import { useDraggableFab } from './use-draggable-fab';
 import { useProactiveNudge } from './use-proactive-nudge';
+import { useSantaLetter } from './use-santa-letter';
 
 export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { phase } = useSantaHoliday();
-  const showSantaAvatar = phase !== 'off';
-  const upcomingHint =
-    phase === 'coming'
-      ? 'Ask a question. Santa starts taking wishes on December 25.'
-      : null;
   const pathname = usePathname();
   const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -76,6 +70,14 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   }, [isHomeRoute, pathname, resetChatDismissal]);
 
   const {
+    festive: showSantaAvatar,
+    sessionKey,
+    hint,
+    letter,
+  } = useSantaLetter();
+  const santaMode = !!letter && chatMode === 'wish';
+
+  const {
     composedGesture,
     translateX,
     translateY,
@@ -86,8 +88,6 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
 
   const { proactiveMsg, nudgeFadeAnim, dismissNudge } =
     useProactiveNudge(isChatOpen);
-
-  const santaMode = phase === 'wishes' && chatMode === 'wish';
 
   // Check if chat should be hidden on current screen or if dismissed by user
   const shouldHide = isChatDismissed || isChatHiddenRoute(pathname);
@@ -118,8 +118,9 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
 
   const fabStyle = [
     styles.fab,
-    {
-      backgroundColor: showSantaAvatar ? BRAND.primary : colors.card,
+    !showSantaAvatar && styles.standardFab,
+    !showSantaAvatar && {
+      backgroundColor: colors.card,
       borderColor: isDragging ? BRAND.primary : colors.border,
       borderWidth: isDragging ? 2 : 1,
     },
@@ -128,7 +129,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const fabContent = (
     <>
       {showSantaAvatar ? (
-        <SantaAvatar size={38} testID="santa-head-fab" />
+        <SantaAvatar size={FAB_SIZE} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}
@@ -207,7 +208,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
               accessibilityHint={
-                upcomingHint ?? 'Double tap to open chat, or drag to reposition'
+                hint ?? 'Double tap to open chat, or drag to reposition'
               }
               accessibilityActions={[
                 { name: 'activate', label: 'Open chat assistant' },
@@ -230,7 +231,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
               onPress={handleOpen}
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
-              accessibilityHint={upcomingHint ?? 'Double tap to open chat'}
+              accessibilityHint={hint ?? 'Double tap to open chat'}
             >
               {fabContent}
             </Pressable>
@@ -279,11 +280,18 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   return (
     <>
       {launcher}
-      {/* Remount on a mode change or wish expiry so one endpoint never receives the other's in-memory turns. */}
+      {/* Keep both conversations until a shopper or season change. */}
       <ChatConversation
-        key={santaMode ? 'wish' : 'assistant'}
+        key={sessionKey}
+        onWriteLetter={
+          showSantaAvatar && chatMode === 'assistant'
+            ? () => openChat(undefined, 'wish')
+            : undefined
+        }
+        letter={letter}
         hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}
+        festive={showSantaAvatar}
         santaMode={santaMode}
         onClose={closeChat}
       />

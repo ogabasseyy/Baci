@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T10:12:08Z",
-  "source_revision": "bf61a1c779ea0de73b8f21ca758faa63b62701c7",
-  "evidence_digest": "fa429d6f597939f1b8e72a0067427c2bcb78b417175dcd6f56ba7bc88e704c63",
-  "claims_digest": "545a9f5b7ad00b91a71140c7e6c21d6da6aaa840ebfafa227fe78cf2594afa2b",
-  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main (b72718e102) and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-13T15:08:29Z",
+  "source_revision": "ba3e1fdc1e484e6032e471dc5ec87a85e412c7aa",
+  "evidence_digest": "8cc430baa6cacfdd0971aa27ffa893281c51206399aa556de506cd2454f9ced8",
+  "claims_digest": "ede4e5fab4d307691f780799e43e064c481ad8419573b4cee07deb0bfc5f334c",
+  "review_scope": "Source evidence only. Re-reviewed builder account linking, onboarding, store authorization and private preview controls. The owner verification, separate store permission decision when required, private draft boundary and simulated commerce remain in place. No change to tool access or rollout status.",
   "capabilities": [
     {
       "id": "payments",
@@ -242,7 +242,7 @@
       "title": "ACP and UCP commerce foundations",
       "status": "code_evidenced",
       "claim": "Baci implements ACP and UCP discovery profiles, structured catalog interfaces, UCP carts, checkout-session operations and order-reading interfaces for authorized agents.",
-      "limitations": "Protocol implementation is not certification, partner approval or universal merchant activation. Discovery is merchant-scoped and capability-gated; checkout requires readiness, signed authorization and enabled payment configuration. Do not claim automatic ChatGPT/Google shopping inclusion, independently executable Google Pay, unconstrained autonomous payments or complete current-spec conformance without separate verification. The future-of-commerce mission is positioning, not measured impact.",
+      "limitations": "Protocol implementation is not certification, partner approval or universal merchant activation. Discovery is merchant-scoped, published-only, capability-gated, and respects storefront_brand_settings.allow_agent_discovery opt-out; checkout requires readiness, signed authorization and enabled payment configuration. Do not claim automatic ChatGPT/Google shopping inclusion, independently executable Google Pay, unconstrained autonomous payments or complete current-spec conformance without separate verification. The future-of-commerce mission is positioning, not measured impact.",
       "source_refs": [
         "apps/web/src/app/.well-known/acp.json/route.ts",
         "apps/web/src/app/.well-known/ucp/route.ts",
@@ -269,14 +269,29 @@
       "id": "custom-storefront-mcp",
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
-      "claim": "Baci source implements custom React/CSS storefront upload, isolated build/prerender, inspection and private preview through MCP builder ports, reusing its commerce engine.",
-      "limitations": "Production composition is explicitly uninstalled/disabled by default. Local synthetic proofs are not deployed ChatGPT availability, merchant activation, permission to publish or CWV qualification. Existing auth/RLS, entitlement, owner approval and performance/private-apply gates still apply. Real runner/HTTPS delivery and scoped verifier provisioning require separate qualification and authorized rollout.",
+      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
+      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
-        "apps/web/builder-mcp-server/registry.ts",
-        "apps/web/src/lib/experience/production-integration.ts",
-        "apps/web/tools/experience-runner/linux-runner.ts",
-        "apps/web/tools/experience-runner/preview-delivery.ts",
-        "docs/connectors/experience-runner-delivery-qualification.md"
+        "apps/web/builder-mcp-server/pilot-builder-tools.ts",
+        "apps/web/builder-mcp-server/pilot-experience-tools.ts",
+        "apps/web/src/lib/builder-gateway/pilot.ts",
+        "apps/web/src/lib/experience/production-private-experience.ts",
+        "apps/web/src/lib/experience/pilot-build-lease.ts",
+        "apps/web/src/app/auth/builder-oauth/authorize-verified-onboarding.ts",
+        "apps/web/src/app/auth/builder-oauth/authorize/read-builder-consent.ts",
+        "apps/web/src/app/auth/builder-oauth/reconnect-intent-cookie.ts",
+        "apps/web/tools/builder-auth/runtime.ts",
+        "apps/web/tools/builder-pilot/listeners.ts",
+        "apps/web/tools/builder-pilot/runtime/runner.ts",
+        "apps/web/tools/builder-pilot/runtime/verifier.ts",
+        "supabase/migrations/20261203131600_verify_builder_pilot_enrollment.sql",
+        "supabase/migrations/20261203144000_builder_pilot_create_only_enrollment.sql",
+        "supabase/migrations/20261203204900_builder_pilot_qualification_grant.sql",
+        "supabase/migrations/20261204090000_builder_pilot_qualification_connection_lifetime.sql",
+        "supabase/migrations/20261204100000_builder_pilot_apex_enrollment_read.sql",
+        "apps/builder-execution-proxy/worker.mjs",
+        "packages/shared/src/experience/private-preview-fetch-context.mts",
+        "supabase/migrations/20261204153000_builder_pilot_yield_busy_build.sql"
       ]
     },
     {

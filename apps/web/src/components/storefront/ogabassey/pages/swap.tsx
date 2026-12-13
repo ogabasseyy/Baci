@@ -10,10 +10,49 @@ import {
   Smartphone,
   Video,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { swapPageStyles } from './swap-page-styles';
-import { TradeInModal } from './swap-trade-in-modal';
+import { SwapTradeInModalBoundary } from './swap-trade-in-modal-boundary';
+
+const loadTradeInModal = async () => {
+  const mod = await import('./swap-trade-in-modal');
+  return mod.TradeInModal;
+};
+
+async function preloadTradeInModal(): Promise<void> {
+  try {
+    await loadTradeInModal();
+  } catch {
+    // Best-effort warm preload on hover/focus; clicking retries via next/dynamic.
+  }
+}
+
+const createDynamicTradeInModal = () =>
+  dynamic(loadTradeInModal, {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          position: 'fixed',
+          insetBlockEnd: '1rem',
+          insetInlineEnd: '1rem',
+          zIndex: 50,
+          padding: '0.75rem 1rem',
+          borderRadius: '0.75rem',
+          background: 'var(--swap-ink, var(--store-background-text))',
+          color: 'var(--swap-paper, var(--store-background))',
+          fontSize: '0.875rem',
+          fontWeight: 600,
+        }}
+      >
+        Loading trade-in estimator…
+      </div>
+    ),
+  });
 
 const supportedDevices = [
   'iPhones (11 and newer)',
@@ -46,7 +85,12 @@ const process = [
 export function OgabasseyV2Swap() {
   const merchantContext = useMerchantSafe();
   const startButtonRef = useRef<HTMLButtonElement>(null);
+  const [hasOpenedModal, setHasOpenedModal] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalAttempt, setModalAttempt] = useState(0);
+  const [TradeInModal, setTradeInModal] = useState(() =>
+    createDynamicTradeInModal()
+  );
   const supportPhone =
     merchantContext?.merchant?.support_phone?.replace(/\D/g, '') ||
     '2348146978921';
@@ -54,13 +98,29 @@ export function OgabasseyV2Swap() {
   return (
     <div className="ogabassey-swap-page">
       <style href="ogabassey-swap" precedence="default">{swapPageStyles}</style>
-      <TradeInModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        supportPhone={supportPhone}
-        merchantSlug={merchantContext?.merchant?.slug}
-        onReturnFocus={() => startButtonRef.current?.focus()}
-      />
+      {hasOpenedModal ? (
+        <SwapTradeInModalBoundary
+          onRetry={() => {
+            setTradeInModal(() => createDynamicTradeInModal());
+            setModalAttempt((attempt) => attempt + 1);
+          }}
+          onClose={() => {
+            setIsModalOpen(false);
+            setHasOpenedModal(false);
+            setTradeInModal(() => createDynamicTradeInModal());
+            startButtonRef.current?.focus();
+          }}
+        >
+          <TradeInModal
+            key={modalAttempt}
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            supportPhone={supportPhone}
+            merchantSlug={merchantContext?.merchant?.slug}
+            onReturnFocus={() => startButtonRef.current?.focus()}
+          />
+        </SwapTradeInModalBoundary>
+      ) : null}
       <header className="swap-page-heading">
         <span className="swap-page-mark">
           <RefreshCw aria-hidden="true" size={24} />
@@ -89,7 +149,16 @@ export function OgabasseyV2Swap() {
             ref={startButtonRef}
             className="swap-button swap-button--primary"
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onPointerEnter={() => {
+              void preloadTradeInModal();
+            }}
+            onFocus={() => {
+              void preloadTradeInModal();
+            }}
+            onClick={() => {
+              setHasOpenedModal(true);
+              setIsModalOpen(true);
+            }}
           >
             Start AI Trade-in <ArrowRight size={19} aria-hidden="true" />
           </button>

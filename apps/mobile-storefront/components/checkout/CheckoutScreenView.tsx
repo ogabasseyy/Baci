@@ -89,15 +89,6 @@ export function CheckoutScreenView({
     watchedCity,
     watchedState,
   } = addressState;
-  const {
-    currentShippingQuoteContextKey,
-    deliveryFee,
-    deliveryMethod,
-    isLoadingQuotes,
-    resolvedShippingQuoteContextKey,
-    requiresShippingQuote,
-    selectedQuote,
-  } = shipping;
   const { handleBack } = useCheckoutNavigation({
     isOrderInFlight,
     isPrizeSimulation: Boolean(prizeSimulation),
@@ -108,6 +99,7 @@ export function CheckoutScreenView({
     assuranceFee,
     availablePaymentMethods,
     displayTotal,
+    hasNegotiatedItems,
     orderTotals,
     paymentController,
     paymentSettings,
@@ -123,14 +115,14 @@ export function CheckoutScreenView({
     appliedDiscountCode: appliedDiscount?.code ?? null,
     customerId: customer?.id,
     customerPhone: customer?.phone,
-    deliveryFee,
-    deliveryMethod,
+    deliveryFee: shipping.deliveryFee,
+    deliveryMethod: shipping.deliveryMethod,
     deliveryState: watchedState,
     isAuthenticated,
     items,
     merchant,
     podScope,
-    selectedQuote,
+    selectedQuote: shipping.selectedQuote,
     step,
     subtotal,
     userId: user?.id,
@@ -143,59 +135,61 @@ export function CheckoutScreenView({
   });
   const compatibleDiscount = getRedvaultCompatibleDiscount(
     selectedPayment,
-    appliedDiscount
+    appliedDiscount,
+    hasNegotiatedItems
   );
-  const { handleContinue, handlePlaceOrder } = useCheckoutStepActions({
-    onRedvaultOrder: redvault.openRedvaultReview,
-    invalidateShippingQuote: shipping.invalidateShippingQuote,
-    accountPassword,
-    appliedDiscountCode: compatibleDiscount?.code ?? null,
-    billingCompanyName: paymentController.billingCompanyName,
-    invoiceDueDays: paymentController.invoiceDueDays,
-    availablePaymentMethods,
-    clearCart,
-    currentShippingQuoteContextKey,
-    customer,
-    deliveryFee,
-    deliveryMethod,
-    getLiveSavingsSelection: savings.getLiveSavingsSelection,
-    getShippingProvider: shipping.getShippingProvider,
-    isAuthenticated,
-    isLoadingQuotes,
-    isOrderInFlight,
-    isProcessing,
-    isPrizeSimulation: Boolean(prizeSimulation),
-    mobileCheckoutIdempotencyRef,
-    merchantPickupLocation,
-    onPrizeSimulationComplete: prizeSimulation?.onComplete,
-    orderTotals,
-    paymentSettings,
-    paymentTab,
-    resolvedShippingQuoteContextKey,
-    requiresShippingQuote,
-    resetPaymentSelection,
-    saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
-    saveDetails,
-    checkoutGroup: podScope.checkoutGroup,
-    scopedGroupBlocked: podScope.scopedGroupBlocked,
-    scopedItemIds: podScope.scopedItemIds,
-    selectedPayment,
-    selectedQuote,
-    selectedSavedAddressId: savedAddressState.selectedSavedAddressId,
-    setIsProcessing,
-    setPendingOrder: crypto.setPendingOrder,
-    setShowCryptoSelection: crypto.setShowCryptoSelection,
-    setStep,
-    user,
-    walletBalance,
-    ...walletFundedTransferSubmitParams(paymentController),
-    walletSelection,
-    handleSubmit: form.handleSubmit,
-    setIsContactCollapsed: savedAddressState.setIsContactCollapsed,
-    setIsDeliveryCollapsed: savedAddressState.setIsDeliveryCollapsed,
-    setValue: form.setValue,
-    step,
-  });
+  const { handleContinue, handlePlaceOrder, oxygenConflict } =
+    useCheckoutStepActions({
+      onRedvaultOrder: redvault.openRedvaultReview,
+      invalidateShippingQuote: shipping.invalidateShippingQuote,
+      accountPassword,
+      appliedDiscountCode: compatibleDiscount?.code ?? null,
+      billingCompanyName: paymentController.billingCompanyName,
+      invoiceDueDays: paymentController.invoiceDueDays,
+      availablePaymentMethods,
+      clearCart,
+      currentShippingQuoteContextKey: shipping.currentShippingQuoteContextKey,
+      customer,
+      deliveryFee: shipping.deliveryFee,
+      deliveryMethod: shipping.deliveryMethod,
+      getLiveSavingsSelection: savings.getLiveSavingsSelection,
+      getShippingProvider: shipping.getShippingProvider,
+      isAuthenticated,
+      isLoadingQuotes: shipping.isLoadingQuotes,
+      isOrderInFlight,
+      isProcessing,
+      isPrizeSimulation: Boolean(prizeSimulation),
+      mobileCheckoutIdempotencyRef,
+      merchantPickupLocation,
+      onPrizeSimulationComplete: prizeSimulation?.onComplete,
+      orderTotals,
+      paymentSettings,
+      paymentTab,
+      resolvedShippingQuoteContextKey: shipping.resolvedShippingQuoteContextKey,
+      requiresShippingQuote: shipping.requiresShippingQuote,
+      resetPaymentSelection,
+      saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
+      saveDetails,
+      checkoutGroup: podScope.checkoutGroup,
+      scopedGroupBlocked: podScope.scopedGroupBlocked,
+      scopedItemIds: podScope.scopedItemIds,
+      selectedPayment,
+      selectedQuote: shipping.selectedQuote,
+      selectedSavedAddressId: savedAddressState.selectedSavedAddressId,
+      setIsProcessing,
+      setPendingOrder: crypto.setPendingOrder,
+      setShowCryptoSelection: crypto.setShowCryptoSelection,
+      setStep,
+      user,
+      walletBalance,
+      ...walletFundedTransferSubmitParams(paymentController),
+      walletSelection,
+      handleSubmit: form.handleSubmit,
+      setIsContactCollapsed: savedAddressState.setIsContactCollapsed,
+      setIsDeliveryCollapsed: savedAddressState.setIsDeliveryCollapsed,
+      setValue: form.setValue,
+      step,
+    });
   return (
     <AddressSuggestionsProvider>
       {process.env.EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED === 'true' &&
@@ -248,7 +242,8 @@ export function CheckoutScreenView({
             visible={
               step === 'payment' &&
               !prizeSimulation &&
-              selectedPayment !== 'uba_redvault'
+              selectedPayment !== 'uba_redvault' &&
+              !hasNegotiatedItems
             }
             subtotal={subtotal}
             productIds={items.map((item) => item.product_id)}
@@ -291,6 +286,7 @@ export function CheckoutScreenView({
         watchedCity={watchedCity}
         watchedState={watchedState}
         crypto={crypto}
+        oxygenConflict={oxygenConflict}
         clearCart={clearCart}
         isProcessing={isProcessing}
         removeClippedSubviews={Platform.OS === 'android'}

@@ -124,6 +124,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ event: launched.event }, { status: 200 });
   }
 
+  if (
+    body !== null &&
+    typeof body === 'object' &&
+    ('timing' in body ||
+      'mode' in body ||
+      'rulesVersion' in body ||
+      'timePerQuestionSeconds' in body ||
+      'timerMode' in body ||
+      'backendMode' in body)
+  ) {
+    return NextResponse.json(
+      {
+        code: 'INVALID_INPUT',
+        error: parsedV2.error.issues[0]?.message ?? 'Invalid input',
+      },
+      { status: 400 }
+    );
+  }
+
   // Legacy v1 quizzes (contract_version = 1) are intentionally exempt from the
   // v2 Cloudflare edge events snapshot (`contract_version = 2` only).
   const parsed = merchantQuizActivationRequestSchema.safeParse(body);

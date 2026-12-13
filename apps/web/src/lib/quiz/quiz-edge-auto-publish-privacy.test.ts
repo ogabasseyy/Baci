@@ -101,8 +101,11 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
         String(url).includes('/materialize-shards') &&
         (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(2);
+    expect(postCalls).toHaveLength(1);
     const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
+    expect(body.publishMetadata).toBe(true);
+    expect(body.markComplete).toBe(true);
+    expect(body.skipEmptyAttemptShards).toBe(true);
     const expectedAliases = [
       computeQuizPublicLeaderboardAlias('evt-3', 'cust-1'),
       computeQuizPublicLeaderboardAlias('evt-3', 'cust-2'),

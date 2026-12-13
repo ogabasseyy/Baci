@@ -25,6 +25,17 @@ describe('resolveMissingCriticalVariantAxes', () => {
     { storage: '1TB', region: 'Japan' },
   ]);
 
+  it('skips SKU normalization when every group already has a selection', () => {
+    const variant = { get attributes(): Record<string,string> { throw new Error('unneeded SKU read'); } };
+    expect(resolveMissingCriticalVariantAxes({
+      explicitSelectedAxes: ['storage'],
+      hiddenRequiredVariantAxes: [],
+      renderableVariantAxes: ['storage'],
+      selectedAttributes: { storage: '1TB' },
+      variants: [variant],
+    })).toEqual({ missingHiddenRequiredVariantAxes: [], missingRenderableVariantAxes: [] });
+  });
+
   it('asks for nothing when the selected version has no value on the group', () => {
     expect(
       resolveMissingCriticalVariantAxes({

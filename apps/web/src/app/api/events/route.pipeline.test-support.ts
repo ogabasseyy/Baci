@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   afterCallbacks: [] as Array<() => Promise<void>>,
   createServiceClient: vi.fn(),
-  createServerClient: vi.fn(),
+  createPublicClient: vi.fn(),
   fanout: vi.fn(),
   insert: vi.fn(),
   isConversionEvent: vi.fn(),
@@ -28,8 +28,8 @@ vi.mock('@/lib/events/event-ingress-capability', () => ({
     rpc: mocks.rpc,
   }),
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: mocks.createServerClient,
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: mocks.createPublicClient,
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
@@ -98,7 +98,7 @@ export function resetPipelineMocks() {
   mocks.isLegacyFanoutDisabled.mockReturnValue(false);
   mocks.isPipelineEnabled.mockReturnValue(true);
   mocks.record.mockResolvedValue({ queue_message_id: 1 });
-  mocks.createServerClient.mockResolvedValue({
+  mocks.createPublicClient.mockReturnValue({
     from: () => ({ insert: mocks.insert }),
     rpc: mocks.rpc,
   });

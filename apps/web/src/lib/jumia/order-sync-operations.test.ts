@@ -1,14 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NotificationSendResult } from '@/lib/expo-push';
-
-const mocks = vi.hoisted(() => ({
-  notifyMerchant: vi.fn(),
-}));
-
-vi.mock('@/lib/expo-push', () => ({
-  notifyMerchant: mocks.notifyMerchant,
-}));
-
+import { describe, expect, it } from 'vitest';
 import {
   createQuery,
   createSupabaseMock,
@@ -21,7 +11,6 @@ import {
   formatJumiaOrderAmount,
   loadExistingCanonicalOrders,
   loadExistingJumiaOrders,
-  notifySyncedJumiaOrder,
   upsertCanonicalOrder,
 } from './order-sync-operations';
 
@@ -34,10 +23,6 @@ const integration = {
 };
 
 describe('Jumia order sync operations', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it('chunks order ids into bounded batches', () => {
     const orderIds = Array.from(
       { length: 201 },
@@ -306,55 +291,5 @@ describe('Jumia order sync operations', () => {
         totalAmount: undefined,
       } as unknown as typeof order)
     ).toBe('₦0.00');
-  });
-
-  it('returns the notification result when delivery has no sent count', async () => {
-    mocks.notifyMerchant.mockResolvedValue(undefined);
-
-    await expect(
-      notifySyncedJumiaOrder('merchant-1', order, 'baci-order-1')
-    ).resolves.toEqual({ sent: 0, failed: 0, errors: [] });
-  });
-
-  it('returns the notification result when delivery sends a push', async () => {
-    const notificationResult: NotificationSendResult = {
-      sent: 1,
-      failed: 0,
-      errors: [],
-    };
-    mocks.notifyMerchant.mockResolvedValue(notificationResult);
-
-    await expect(
-      notifySyncedJumiaOrder('merchant-1', order, 'baci-order-1')
-    ).resolves.toEqual(notificationResult);
-  });
-
-  it('forwards token exclusions for partial-delivery retries', async () => {
-    mocks.notifyMerchant.mockResolvedValue({
-      sent: 1,
-      failed: 0,
-      errors: [],
-    });
-
-    await notifySyncedJumiaOrder('merchant-1', order, 'baci-order-1', {
-      excludeTokens: ['token-a'],
-    });
-
-    expect(mocks.notifyMerchant).toHaveBeenCalledWith(
-      'merchant-1',
-      expect.any(String),
-      expect.any(String),
-      expect.objectContaining({ jumia_order_id: order.id }),
-      'orders',
-      { excludeTokens: ['token-a'] }
-    );
-  });
-
-  it('propagates notification delivery errors', async () => {
-    mocks.notifyMerchant.mockRejectedValue(new Error('Push service down'));
-
-    await expect(
-      notifySyncedJumiaOrder('merchant-1', order, 'baci-order-1')
-    ).rejects.toThrow('Push service down');
   });
 });

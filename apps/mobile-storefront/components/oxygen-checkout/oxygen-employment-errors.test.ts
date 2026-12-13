@@ -57,3 +57,26 @@ it('validates monthly salary format and payday boundaries 1 through 31', () => {
     salary_date: 'Select your monthly payday.',
   });
 });
+
+it('requires a non-blank employer only when employed and rejects zero monthly income', () => {
+  expect(
+    oxygenEmploymentErrors({
+      employment_status: 'EMPLOYED',
+      name_of_employer: '   ',
+      salary_amount: '0.00',
+      salary_date: '25',
+    })
+  ).toEqual({
+    name_of_employer: 'Enter the name of your employer.',
+    salary_amount: 'Enter a monthly income greater than zero.',
+  });
+
+  expect(
+    oxygenEmploymentErrors({
+      employment_status: 'SELF_EMPLOYED',
+      name_of_employer: '',
+      salary_amount: '100',
+      salary_date: '25',
+    })
+  ).toEqual({});
+});

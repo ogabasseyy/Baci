@@ -71,7 +71,10 @@ function setSanta(on: boolean, date: string, addToCart = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.tenant.mockResolvedValue({ merchantId: MERCHANT });
+  mocks.tenant.mockResolvedValue({
+    merchantId: MERCHANT,
+    merchantSlug: 'ogabassey',
+  });
   mocks.currency.mockResolvedValue({ currency: 'NGN' });
   mocks.search.mockResolvedValue({ products: [], total: 0 });
   mocks.generate.mockResolvedValue({
@@ -115,8 +118,16 @@ describe('generateChatAutoReply in Santa mode', () => {
     expect(mocks.generate.mock.calls[0][0].system).toContain('Santa mode');
     expect(result).toMatchObject({
       ok: true,
+      storeSlug: 'ogabassey',
       santaOffers: [offer],
-      cards: [{ name: 'Demo Phone X', slug: 's', currency: 'NGN' }],
+      cards: [
+        {
+          name: 'Demo Phone X',
+          slug: 's',
+          currency: 'NGN',
+          storeSlug: 'ogabassey',
+        },
+      ],
     });
     expect(result.ok && result.reply.reply).toContain('Ho ho ho, deal!');
     expect(result.ok && result.reply.reply).toContain('₦90,000');

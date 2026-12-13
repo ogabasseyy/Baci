@@ -7,6 +7,7 @@ const mockAuthenticateApiRequest = vi.fn();
 const mockGetMerchantForApiRequest = vi.fn();
 const mockHasPermission = vi.fn();
 const mockRpc = vi.fn();
+const setHeader = vi.fn().mockReturnThis();
 const DEFAULT_MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 
 vi.mock('@/lib/csrf', () => ({
@@ -59,7 +60,10 @@ describe('PATCH /api/merchant/settings', () => {
     mockAuthenticateApiRequest.mockResolvedValue({
       error: null,
       user: { id: 'user-1' },
-      supabase: { rpc: mockRpc },
+      supabase: {
+        rpc: (...args: unknown[]) =>
+          Object.assign(mockRpc(...args), { setHeader }),
+      },
     });
     mockGetMerchantForApiRequest.mockResolvedValue({
       merchantId: DEFAULT_MERCHANT_ID,
@@ -87,6 +91,7 @@ describe('PATCH /api/merchant/settings', () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
+    expect(setHeader).toHaveBeenCalledTimes(2);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
       p_clear: false,
       p_merchant_id: DEFAULT_MERCHANT_ID,

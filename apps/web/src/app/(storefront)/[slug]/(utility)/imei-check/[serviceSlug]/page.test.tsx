@@ -47,10 +47,22 @@ describe('IMEI service pages', () => {
   ])('serves %s with a visible price and service markup', async (slug, title, price) => {
     const props = pageProps(slug);
     const url = `https://ogabassey.com/imei-check/${slug}`;
-    expect(await generateMetadata(props)).toMatchObject({
-      title: { absolute: title },
+    const brandedTitle = `${title} | Ogabassey`;
+    const metadata = await generateMetadata(props);
+    expect(metadata).toMatchObject({
+      title: { absolute: brandedTitle },
       alternates: { canonical: url },
+      openGraph: expect.objectContaining({
+        title: brandedTitle,
+        siteName: 'Ogabassey',
+        url,
+      }),
+      twitter: expect.objectContaining({
+        card: 'summary_large_image',
+        title: brandedTitle,
+      }),
     });
+    expect(metadata.twitter).not.toMatchObject({ creator: '@usebaci' });
     const { container } = render(await ImeiServicePage(props));
 
     expect(

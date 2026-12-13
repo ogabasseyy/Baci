@@ -127,9 +127,9 @@ export function OgabasseyV2Repairs({
                 <div className="size-12 bg-store-secondary rounded-xl flex items-center justify-center mb-4 group-hover:bg-store-primary/5 group-hover:text-store-primary transition-colors">
                   <service.icon size={24} />
                 </div>
-                <h4 className="font-bold text-store-background-text mb-1">
+                <h3 className="font-bold text-store-background-text mb-1">
                   {service.title}
-                </h4>
+                </h3>
                 <p className="text-xs text-store-background-text/55 mb-4 h-8">
                   {service.desc}
                 </p>

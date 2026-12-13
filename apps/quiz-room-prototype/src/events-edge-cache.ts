@@ -7,6 +7,8 @@ const DEFAULT_EVENTS_PAGE_LIMIT = 50;
 const MAX_EVENTS_PAGE_LIMIT = 100;
 
 const ALLOWED_PUBLIC_EVENT_KEYS = [
+  'audioTitle',
+  'audioUrl',
   'backendMode',
   'contractVersion',
   'endsAt',
@@ -20,10 +22,16 @@ const ALLOWED_PUBLIC_EVENT_KEYS = [
   'questionCount',
   'resultsPublishedAt',
   'rulesVersion',
+  'sponsorLogoUrl',
+  'sponsorName',
+  'sponsorProductSlug',
+  'sponsorTagline',
   'startsAt',
   'status',
+  'studyNotes',
   'timePerQuestionSeconds',
   'timeZone',
+  'timerMode',
   'title',
 ] as const;
 

@@ -127,6 +127,20 @@ export const oxygenProviderStateFieldsSchema = z
     eligibilityFailureReason: z
       .literal('financial_details_mismatch')
       .optional(),
+    eligibilityFailureExplanation: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .refine(
+        (value) =>
+          Array.from(value).every((ch) => {
+            const code = ch.charCodeAt(0);
+            return code >= 32 && code !== 127;
+          }),
+        'Invalid control character'
+      )
+      .optional(),
     eligibleAmount: amount.optional(),
     minimumAmount: amount.optional(),
     maxTenure: z.number().int().positive().optional(),
@@ -170,10 +184,12 @@ export const oxygenProviderStateFieldsSchema = z
   .strict();
 const consistentEligibilityFailure = (state: {
   eligibilityFailureReason?: string;
+  eligibilityFailureExplanation?: string;
   eligibilityStatus?: string;
   eligible?: boolean;
 }) =>
-  state.eligibilityFailureReason === undefined ||
+  (state.eligibilityFailureReason === undefined &&
+    state.eligibilityFailureExplanation === undefined) ||
   (state.eligibilityStatus === 'failed' && state.eligible === undefined);
 const consistentEligibilityProgress = (state: {
   eligibilityProgress?: string;

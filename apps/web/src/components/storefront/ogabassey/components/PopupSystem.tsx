@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useCartSafe } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { subscribeSchema } from '@/schemas/newsletter';
+import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { useDeferredActivation } from './deferred-shell-feature';
 import { NewsletterPopupStyles } from './newsletter-popup-styles';
 
@@ -20,6 +21,7 @@ function canShowPrompt() {
   const active = document.activeElement;
   if (
     document.hidden ||
+    (window as Window & { $chatwoot?: { isOpen?: boolean } }).$chatwoot?.isOpen ||
     active?.matches('input, textarea, select, [contenteditable="true"]')
   ) {
     return false;
@@ -58,6 +60,8 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
   const [error, setError] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
   const submitting = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
@@ -65,6 +69,17 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
   const emailId = useId();
   const errorId = useId();
   const subscribedKey = `ogabassey-newsletter-subscribed:${merchantId}`;
+
+  useEffect(() => {
+    // The chat lives in a cross-origin iframe. Its focused textarea is
+    // invisible to document.activeElement, and Radix can intercept its taps.
+    const yieldToChat = () => {
+      previousFocus.current = null;
+      setOpen(false);
+    };
+    window.addEventListener('chatwoot:opened', yieldToChat);
+    return () => window.removeEventListener('chatwoot:opened', yieldToChat);
+  }, []);
 
   useEffect(() => {
     if (isCartOpen || hasPrompted.current) return;
@@ -120,6 +135,7 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
       email: email.trim(),
       merchantId,
       source: 'popup',
+      ...(turnstileToken ? { turnstileToken } : {}),
     });
     if (!validation.success) {
       setError(INVALID_EMAIL);
@@ -157,6 +173,7 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
     } finally {
       submitting.current = false;
       setPending(false);
+      setTurnstileResetNonce((prev) => prev + 1);
     }
   }
 
@@ -229,6 +246,12 @@ function NewsletterPopup({ merchantId }: { merchantId: string }) {
                 {error}
               </p>
             )}
+            <TurnstileWidget
+              action="newsletter_subscribe"
+              onTokenChange={setTurnstileToken}
+              resetNonce={turnstileResetNonce}
+              size="flexible"
+            />
             <button
               className="ogabassey-newsletter-submit"
               type="submit"

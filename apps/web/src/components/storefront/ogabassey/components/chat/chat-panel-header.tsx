@@ -5,18 +5,32 @@ import Image from 'next/image';
 import type { RefObject } from 'react';
 
 interface ChatPanelHeaderProps {
+  assistantName?: string;
   closeButtonRef: RefObject<HTMLButtonElement | null>;
   isSanta: boolean;
+  merchantName?: string;
   onClose: () => void;
   panelId: string;
+  storefrontSlug?: string;
 }
 
 export function ChatPanelHeader({
+  assistantName,
   closeButtonRef,
   isSanta,
+  merchantName,
   onClose,
   panelId,
+  storefrontSlug,
 }: ChatPanelHeaderProps) {
+  const normalizedSlug = storefrontSlug?.trim().toLowerCase();
+  const isOgabassey = !normalizedSlug || normalizedSlug === 'ogabassey';
+  const defaultTitle = isOgabassey
+    ? 'Ogabassey AI'
+    : merchantName?.trim()
+      ? `${merchantName.trim()} AI`
+      : 'Shopping Assistant';
+  const titleText = assistantName?.trim() || defaultTitle;
   return (
     <div
       className={`relative flex items-center justify-between p-4 border-b ${
@@ -42,7 +56,7 @@ export function ChatPanelHeader({
             alt="Santa"
             width={36}
             height={36}
-            className="size-9 object-contain rounded-full border-2 border-store-primary/40"
+            className="size-9 scale-[1.47] object-contain"
           />
         ) : (
           <Sparkles size={24} className="text-store-primary" />
@@ -52,18 +66,12 @@ export function ChatPanelHeader({
             id={`${panelId}-title`}
             className="text-base font-semibold flex items-center gap-1"
           >
-            {isSanta ? (
-              <>
-                Santa AI <span className="text-xs ml-1">{'\u{1F384}'}</span>
-              </>
-            ) : (
-              'Ogabassey AI'
-            )}
+            {isSanta ? 'Santa' : titleText}
           </h3>
           <p
             className={`text-xs ${isSanta ? 'text-store-primary-text/90' : 'text-store-background-text/70'}`}
           >
-            Shopping assistant
+            {isSanta ? 'Powered by Ekaette' : 'Shopping assistant'}
           </p>
         </div>
       </div>

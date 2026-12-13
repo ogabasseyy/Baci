@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockGetCachedMerchant = vi.fn();
 const mockGetCachedMerchantByDomain = vi.fn();
 const mockLoadFilteredCategoryPageData = vi.fn();
+const mockNotFound = vi.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+vi.mock('next/navigation', () => ({
+  notFound: () => mockNotFound(),
+}));
 
 vi.mock('@/lib/cached-data', () => ({
   getCachedMerchant: (...args: unknown[]) => mockGetCachedMerchant(...args),
@@ -111,6 +118,11 @@ describe('resolveCategoryPageMetadata', () => {
     expect(metadata.description).toBeTruthy();
     expect(typeof metadata.description).toBe('string');
     expect((metadata.description as string).length).toBeGreaterThanOrEqual(110);
+    expect((metadata.description as string).endsWith('...')).toBe(false);
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      description: metadata.description,
+    });
     expect(metadata.alternates).toEqual({
       canonical: 'https://ogabassey.com/smartphones',
     });
@@ -118,6 +130,74 @@ describe('resolveCategoryPageMetadata', () => {
       index: true,
       follow: true,
     });
+  });
+
+  it('gives page 8 its own canonical and title when the category uses the paginated route', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        productCount: 320,
+        productsArePrePaginated: true,
+      },
+    });
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'accessories',
+      }),
+      searchParams: Promise.resolve({ page: '8' }),
+      paginatedRoute: true,
+    });
+    expect(metadata.alternates?.canonical).toBe(
+      'https://ogabassey.com/accessories?page=8'
+    );
+    expect(metadata.openGraph?.url).toBe(metadata.alternates?.canonical);
+    expect(metadata.description).toContain('Page 8 of 16');
+    expect(metadata.robots).toMatchObject({ index: true });
+  });
+
+  it.each([
+    { page: '1' },
+    { page: 'bad' },
+    { page: ['2', '3'] },
+    { page: '99' },
+  ])('rejects invalid or out-of-range pagination on the paginated route ($page)', async ({
+    page,
+  }) => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'accessories',
+        }),
+        searchParams: Promise.resolve({ page }),
+        paginatedRoute: true,
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('retains noindex on paginated category filters', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        productCount: 320,
+        productsArePrePaginated: true,
+      },
+    });
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'accessories',
+      }),
+      searchParams: Promise.resolve({ page: '2', sort: 'price-asc' }),
+      paginatedRoute: true,
+    });
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
   });
 
   it('awaits searchParams for non-static tenants so filtered queries emit noindex', async () => {
@@ -134,18 +214,88 @@ describe('resolveCategoryPageMetadata', () => {
     });
   });
 
-  it('returns noindex not-found metadata for unsafe category slugs', async () => {
+  it('calls notFound() for unsafe category slugs before merchant lookups', async () => {
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'a'.repeat(300),
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+    expect(mockGetCachedMerchant).not.toHaveBeenCalled();
+    expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+  });
+
+  it('calls notFound() for unknown category slugs with no products', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        category: null,
+        products: [],
+        productSlots: [],
+        productCount: 0,
+      },
+    });
+
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'does-not-exist-category',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+  });
+
+  it('calls notFound() for dynamic tenants with an invalid page parameter before merchant lookups', async () => {
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({ slug: 'zorvexa', category: 'smartphones' }),
+        searchParams: Promise.resolve({ page: 'invalid' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+    expect(mockGetCachedMerchant).not.toHaveBeenCalled();
+    expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+  });
+
+  it('calls notFound() for dynamic tenants when requested page exceeds totalPages', async () => {
+    mockGetCachedMerchant.mockResolvedValue(dynamicMerchant);
+
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({ slug: 'zorvexa', category: 'smartphones' }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+  });
+
+  it('keeps static OgaBassey metadata prerenderable without awaiting invalid or out-of-range page params', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+
     const metadata = await resolveCategoryPageMetadata({
       params: Promise.resolve({
         slug: 'ogabassey.com',
-        category: 'a'.repeat(300),
+        category: 'smartphones',
       }),
-      searchParams: Promise.resolve({}),
+      searchParams: Promise.resolve({ page: '99' }),
     });
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toEqual({ index: false, follow: true });
-    expect(mockGetCachedMerchant).not.toHaveBeenCalled();
-    expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+    expect(mockNotFound).not.toHaveBeenCalled();
+    expect(metadata.alternates).toEqual({
+      canonical: 'https://ogabassey.com/smartphones',
+    });
   });
 });

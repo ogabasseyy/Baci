@@ -75,7 +75,26 @@ describe('Ogabassey header SSR search availability', () => {
     mockPathname.mockReturnValue('/ogabassey');
   });
 
-  it('renders native GET search forms while outer merchant context is still unhydrated', () => {
+  it('streams a usable native product search form without client hydration', async () => {
+    const { renderToReadableStream } = await import('react-dom/server.edge');
+    const stream = await renderToReadableStream(
+      <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
+        <OgabasseyLayoutChrome
+          basePath="/ogabassey"
+          merchant={merchant}
+          section="header"
+        />
+      </StorefrontMerchantProvider>
+    );
+    await stream.allReady;
+    const html = await new Response(stream).text();
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const form = document.querySelector('input[name="q"]')?.closest('form');
+    expect(form?.getAttribute('action')).toBe('/ogabassey/search');
+    expect(form?.getAttribute('method')).toBe('get');
+  });
+
+  it('renders native GET search forms while outer merchant context is still unhydrated', async () => {
     const { rerender } = render(
       <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
         <OgabasseyLayoutChrome
@@ -86,7 +105,7 @@ describe('Ogabassey header SSR search availability', () => {
       </StorefrontMerchantProvider>
     );
 
-    const productSearchInput = screen.getByRole('searchbox', {
+    const productSearchInput = await screen.findByRole('searchbox', {
       name: 'Search products',
     });
     expect(productSearchInput).toHaveAttribute('name', 'q');
@@ -146,7 +165,9 @@ describe('Ogabassey header SSR search availability', () => {
       </StorefrontMerchantProvider>
     );
 
-    await user.click(screen.getByRole('button', { name: /shop by category/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /shop by category/i })
+    );
     expect(await screen.findByRole('link', { name: 'Phones' })).toHaveAttribute(
       'href',
       '/ogabassey/smartphones'

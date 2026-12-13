@@ -1,4 +1,4 @@
-import type { RegisteredAddress } from '@baci/shared';
+import type { RegisteredAddress, StorefrontBrandSettings } from '@baci/shared';
 import type { ReactNode } from 'react';
 import type { CategoryNavItem } from '@/lib/cached-categories';
 import type { HeroSlide } from '@/lib/cached-data';
@@ -10,6 +10,9 @@ export interface MerchantData {
   user_id: string;
   business_name: string;
   business_type: string;
+  site_title?: string | null;
+  site_tagline?: string | null;
+  site_description?: string | null;
   email?: string;
   phone?: string;
   logo_url?: string;
@@ -76,6 +79,7 @@ export interface MerchantData {
   // /api/merchant/settings PATCH route, an identity field for drift purposes.
   state_code?: string | null;
   trust_profile?: MerchantTrustProfileDraft | null;
+  storefront_brand_settings?: StorefrontBrandSettings | null;
   // Store publish status
   is_published?: boolean;
   published_at?: string;
@@ -136,6 +140,7 @@ export interface MerchantData {
   };
   // Structured FAQ items (used by storefront Help/Support template)
   faq_items?: Array<{ question: string; answer: string }>;
+  updated_at?: string | null;
 }
 
 export type StaffRole =

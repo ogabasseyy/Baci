@@ -24,6 +24,7 @@ import {
 } from './checkout/credit-direct-popup-return';
 import { useCreditDirectVerification } from './checkout/hooks/use-credit-direct-verification';
 import { useCreditDirectConfirmationRedirect } from './checkout/hooks/use-credit-direct-confirmation-redirect';
+import { useCreditDirectScriptPreload } from './checkout/hooks/use-credit-direct-script-preload';
 import { CreditDirectVerificationView } from './checkout/components/CreditDirectVerificationView';
 import { captureKlumpCallbackSettlementIfPaid } from './checkout/klump-callback-settlement';
 import { launchCreditDirectCheckout } from './checkout/bnpl-launch-credit-direct';
@@ -525,6 +526,15 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     };
 
     const shouldLoadKlumpScript = gateway === 'klump' && !klumpCallback;
+    useCreditDirectScriptPreload({
+        enabled:
+            isReady &&
+            gateway === 'credit_direct' &&
+            !klumpCallback &&
+            !creditDirectPopupMarker &&
+            !creditDirectCompletionReference,
+        orderId,
+    });
 
     const verificationPhase = creditDirectVerification.phase;
     if (

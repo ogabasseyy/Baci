@@ -39,8 +39,8 @@ describe('buildStorefrontDisplayData', () => {
     }
   });
 
-  it('falls back to the platform name for blank names', () => {
-    expect(buildStorefrontDisplayData('   ')).toContain('"Ogabassey"');
-    expect(buildStorefrontDisplayData(undefined)).toContain('"Ogabassey"');
+  it('falls back to a tenant-neutral storefront name for blank names', () => {
+    expect(buildStorefrontDisplayData('   ')).toContain('"Storefront"');
+    expect(buildStorefrontDisplayData(undefined)).toContain('"Storefront"');
   });
 });

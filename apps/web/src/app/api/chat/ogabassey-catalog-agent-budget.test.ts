@@ -10,6 +10,109 @@ import {
 } from './ogabassey-catalog-agent-budget';
 
 describe('ogabassey-catalog-agent-budget', () => {
+  it.each([
+    'How about camera quality?',
+    'Camera quality?',
+    'What about camera quality?',
+  ])('keeps the selected phone budget after %s', (question) => {
+    const messages = [
+      'Show phones under ₦400,000',
+      question,
+      'How much is it?',
+    ].map((content) => ({ role: 'user' as const, content }));
+    expect(resolveConversationBudgetLimit(messages, 'NGN', 'phone')).toEqual({
+      amount: 400_000,
+      exclusive: true,
+    });
+  });
+
+  it.each([
+    ['How is its camera?', undefined],
+    ['How is its camera?', 'phone'],
+    ['How is the camera?', undefined],
+    ['How is the camera?', 'phone'],
+    ['Which one has the better camera?', 'phone'],
+    ['How are its speakers?', undefined],
+    ['How is its audio?', 'phone'],
+    ['How are the speakers?', undefined],
+    ['How is the audio?', 'phone'],
+  ] as const)('preserves the phone ceiling through %s with context %s', (question, topic) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me an iPhone 15 under ₦500,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN',
+        topic
+      )
+    ).toEqual({ amount: 500_000, exclusive: true });
+  });
+
+  it.each([
+    'How is the Sony camera?',
+    'How is the camera from Sony?',
+    'What is the best camera?',
+    'What are the best speakers?',
+    'How are the speakers from Sony?',
+    'Show me its speakers for sale',
+  ])('ends the phone budget when the shopper asks %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me an iPhone 15 under ₦500,000' },
+          { role: 'user', content: question },
+          { role: 'user', content: 'Does it fit within my budget?' },
+        ],
+        'NGN'
+      )
+    ).toBeUndefined();
+  });
+
+  it('requires a known ceiling for references and stops at a topic change', () => {
+    const first = {
+      role: 'user',
+      content: 'Show me phones under ₦400,000',
+    } as const;
+    const reference = {
+      role: 'user',
+      content: 'Show me a phone within my budget',
+    } as const;
+    expect(hasInvalidLatestBudget([reference], 'NGN')).toBe(true);
+    expect(hasInvalidLatestBudget([first, reference], 'NGN')).toBe(false);
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          first,
+          {
+            role: 'user',
+            content: 'What phones are available within budget?',
+          },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+    expect(
+      hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Where is my order?' }, reference],
+        'NGN'
+      )
+    ).toBe(true);
+    expect(
+      hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Tell me a joke' }, reference],
+        'NGN'
+      )
+    ).toBe(true);
+    expect(
+      hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Show me a laptop within my budget' }],
+        'NGN'
+      )
+    ).toBe(true);
+  });
+
   it('resolves active conversation budgets, handles follow-up overrides safely, and isolates category shifts', () => {
     expect(
       resolveConversationBudgetLimit(

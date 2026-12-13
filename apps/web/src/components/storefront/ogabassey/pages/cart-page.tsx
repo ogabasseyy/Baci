@@ -2,10 +2,11 @@
 // Migrated from temp-source/components/CartPage.tsx
 import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuthSafe } from '@/contexts/auth-context';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { hasStorefrontPriceNegotiation } from '@/lib/storefront-price-negotiation';
 import {
   calculateCartTotal,
@@ -103,10 +104,6 @@ export const CartPage: React.FC<CartPageProps> = ({
     isAuthenticated: Boolean(user),
   });
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
-
   const handleNegotiationSuccess = (finalPrice: number) => {
     if (!negotiationState) return;
     if (negotiationState.type === 'single' && negotiationState.item) {
@@ -179,6 +176,9 @@ export const CartPage: React.FC<CartPageProps> = ({
   ) => (
     <CartPageLineItem
       key={item.cartItemId || `${item.id}-${index}`}
+      conditionPreset={
+        merchant ? resolveStorefrontConditionLabelPreset(merchant) : undefined
+      }
       hasPriceNegotiation={hasPriceNegotiation}
       isFirstItem={isFirstItem}
       item={item}

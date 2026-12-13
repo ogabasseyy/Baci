@@ -42,7 +42,11 @@ vi.mock('@/lib/repairs/repairs-catalog-data', () => ({
   getRepairDevicesForMerchant: vi.fn(),
 }));
 
-const { default: RepairsPage, generateStaticParams } = await import('./page');
+const {
+  default: RepairsPage,
+  generateMetadata,
+  generateStaticParams,
+} = await import('./page');
 
 describe('RepairsPage static params', () => {
   beforeEach(() => {
@@ -148,5 +152,33 @@ describe('RepairsPage static params', () => {
 
     expect(result).toBeNull();
     expect(getRepairDevicesForMerchant).not.toHaveBeenCalled();
+  });
+
+  it('builds Repair Lab price-quote metadata with pipe merchant suffix and twitter card', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValueOnce({
+      id: 'merchant-1',
+      slug: 'ogabassey',
+      business_name: 'Ogabassey',
+      business_type: 'electronics',
+      custom_domain: 'ogabassey.com',
+      logo_url: 'https://cdn.ogabassey.com/logo.png',
+      social_media: { twitter: '@ogabasseyy' },
+      feature_settings: { repairs_catalog_enabled: true },
+    } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(metadata.title).toEqual({
+      absolute: 'Repair Lab & Price Quotes | Ogabassey',
+    });
+    expect(metadata.description).toContain('repair prices');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Repair Lab & Price Quotes | Ogabassey',
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
+    });
   });
 });

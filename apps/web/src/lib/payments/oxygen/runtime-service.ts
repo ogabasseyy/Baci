@@ -62,12 +62,17 @@ export async function oxygenRuntimeRpc(
 }
 export async function readOxygenSnapshot(
   client: OxygenRuntimeRpc,
-  id: string
+  id: string,
+  options?: { forBookingCancellation?: boolean }
 ): Promise<OxygenRuntimeSnapshot> {
   return oxygenRuntimeSnapshotSchema.parse(
     await oxygenRuntimeRpc(client, 'status', id, {
       includeEligibilityFailureReason: true,
+      includeEligibilityFailureExplanation: true,
       includeEligibilityProgress: true,
+      ...(options?.forBookingCancellation
+        ? { forBookingCancellation: true }
+        : {}),
     })
   );
 }
@@ -81,7 +86,9 @@ export async function performOxygenAction(
   file?: OxygenTransientFile
 ): Promise<OxygenRuntimeSnapshot> {
   const request = oxygenRuntimeSubmissionSchema.parse(input);
-  const current = await readOxygenSnapshot(user, request.workflowId);
+  const current = await readOxygenSnapshot(user, request.workflowId, {
+    forBookingCancellation: request.command.action === 'cancel_booking',
+  });
   if (!current.executionEnabled || current.version !== request.version)
     throw new OxygenActionPreflightError();
   if (

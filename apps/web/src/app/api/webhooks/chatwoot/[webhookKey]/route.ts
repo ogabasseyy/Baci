@@ -16,13 +16,15 @@ import { readChatWebhookBody } from '@/lib/chatwoot/chat-webhook-body';
 import { getChatWebhookBinding } from '@/lib/chatwoot/chat-webhook-config';
 import { verifyChatWebhookSignature } from '@/lib/chatwoot/chat-webhook-signature';
 import { getMerchantInboxBinding } from '@/lib/chatwoot/merchant-inbox-config';
+import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import {
   chatWebhookEnvelopeSchema,
   chatWebhookMessageCreatedSchema,
 } from '@/schemas/chat-webhook';
 
 // The assistant's reply runs after the response and may wait on the model.
-export const maxDuration = 60;
+// The acknowledged webhook still needs time to deliver the reply or handoff.
+export const maxDuration = 90;
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
 
@@ -170,13 +172,23 @@ export async function POST(
   ) {
     return respond(200, { received: true, handled: false });
   }
+  const notifyRealtime = () =>
+    scheduleMerchantInboxRealtimeNotify({
+      merchantId: binding.merchantId,
+      conversationId: event.conversation.id,
+      kind: 'message',
+    });
+
   // A staff reply takes the conversation over from the assistant.
   if (isMerchantReply(event)) {
     const inbox = takeoverBindingFor(binding);
     if (inbox) after(() => recordMerchantTakeover(inbox, event));
+    notifyRealtime();
     return respond(200, { received: true, handled: false });
   }
   if (event.message_type !== 'incoming') {
+    // Assistant replies (outgoing agent_bot) should also wake open merchant apps.
+    if (event.message_type === 'outgoing') notifyRealtime();
     return respond(200, { received: true, handled: false });
   }
 
@@ -217,5 +229,8 @@ export async function POST(
       ? null
       : assistantFor(binding);
   if (assistant) after(() => runChatAutoReply(assistant, event));
+  if (!result.duplicate && result.outcome !== 'ignored') {
+    notifyRealtime();
+  }
   return respond(200, { received: true, handled: true });
 }

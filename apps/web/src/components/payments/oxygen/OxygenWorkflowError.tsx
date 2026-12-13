@@ -12,6 +12,7 @@ export function OxygenWorkflowError({
   snapshot,
   action,
   safeSelfieRetry = false,
+  providerRejected = false,
   activeLoan,
   existingBvn = false,
   error,
@@ -24,6 +25,7 @@ export function OxygenWorkflowError({
   snapshot: OxygenRuntimeSnapshot | null;
   action: OxygenRuntimeAction['action'] | null;
   safeSelfieRetry?: boolean;
+  providerRejected?: boolean;
   activeLoan: boolean;
   existingBvn?: boolean;
   error: string;
@@ -76,6 +78,7 @@ export function OxygenWorkflowError({
       retryNin={retryNin}
       retryEligibility={retryEligibility}
       retrySelfie={retrySelfie}
+      providerRejected={providerRejected}
       error={error}
       validated={snapshot?.state.validated}
       stage={snapshot?.stage}

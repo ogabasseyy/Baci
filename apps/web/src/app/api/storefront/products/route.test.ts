@@ -680,4 +680,25 @@ describe('standard listing cellular phone prices', () => {
     expect(body.pagination.totalCount).toBe(1);
     expect(body.pagination.hasMore).toBe(false);
   });
+
+  it('includes RateLimit headers on 500 error responses', async () => {
+    const merchantId = '00000000-0000-4000-8000-000000000001';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(vi.fn());
+    storefrontProductsRouteTestHarness.mockSearchRpc.current.mockRejectedValueOnce(
+      new Error('db exploded')
+    );
+
+    try {
+      const response = await GET(
+        new NextRequest(
+          `http://localhost/api/storefront/products?merchant_id=${merchantId}&q=iphone`
+        )
+      );
+      expect(response.status).toBe(500);
+      expect(response.headers.get('ratelimit-limit')).toBe('100');
+      expect(response.headers.get('ratelimit-policy')).toBe('100;w=60');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

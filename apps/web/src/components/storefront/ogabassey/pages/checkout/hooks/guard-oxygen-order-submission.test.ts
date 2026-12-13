@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   checkAvailability: vi.fn(),
   stagingEnabled: vi.fn(() => false),
+  rpc: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({ toast: mocks.toast }));
@@ -14,6 +15,9 @@ vi.mock('@/config/oxygen-storefront-staging', () => ({
 }));
 vi.mock('../check-oxygen-storefront-availability', () => ({
   checkOxygenStorefrontAvailability: mocks.checkAvailability,
+}));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ rpc: mocks.rpc }),
 }));
 
 function makeContext(overrides?: {
@@ -66,6 +70,7 @@ describe('guardOxygenOrderSubmission', () => {
     vi.clearAllMocks();
     mocks.stagingEnabled.mockReturnValue(false);
     mocks.checkAvailability.mockResolvedValue(true);
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
   });
 
   it('opens the sign-in modal when a guest submits Oxygen checkout', async () => {

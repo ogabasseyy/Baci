@@ -256,9 +256,9 @@ export function OgabasseyV2Blog({
             <Battery size={40} />
           </div>
           <div className="flex-1 text-center md:text-left">
-            <h3 className="mb-3 font-black text-2xl text-gray-900">
+            <h2 className="mb-3 font-black text-2xl text-gray-900">
               Extend Your Tech&apos;s Life
-            </h3>
+            </h2>
             <p className="text-gray-600 text-lg">
               Keeping your phone battery between 20% and 80% can double its
               lifespan. Read more tips in our{' '}

@@ -176,6 +176,7 @@ patchedDependencies:
   '@gorhom/bottom-sheet@5.2.14': 57a6d877f6f6fbd37a76465d2c86d3a57c4a820916a0fe7349de2536434d7264
   '@graphql-tools/utils@10.11.0': 9e427e3381e54d50529efb8d8c121ad24335c5e6c2dcd21ab164e2fd343c5404
   '@graphql-tools/utils@11.1.0': 1b16694a61f1520b36b07dfb4c6a7f21851da439a49419931405de136ccd9018
+  '@posthog/react-native-plugin@2.13.3': b2f2703c26983ec0b9b5a9a4c15b56a0861cbb744aa3c26b3fe5a3b19e92cc1a
   '@react-native-community/datetimepicker@9.2.1': 94bbc8405e0ab95168c15af5e9a551e1e0bd6595f3c613c70efbf393f7dd7b3b
   '@react-native-google-signin/google-signin@16.1.2': 7cff21da1136367e024986a39ba517dbe07d3033fbe53b24d56ba0094505e5d3
   '@supabase/auth-js@2.108.2': 26975a81cfa7b1ae0ba82b053ebc68c6322abe4df8259c527399ba5a3250071d
@@ -293,7 +294,7 @@ importers:
         version: 0.23.2(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
       '@posthog/react-native-plugin':
         specifier: ^2.13.3
-        version: 2.13.3(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
+        version: 2.13.3(patch_hash=b2f2703c26983ec0b9b5a9a4c15b56a0861cbb744aa3c26b3fe5a3b19e92cc1a)(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@react-native-async-storage/async-storage':
         specifier: ^3.1.1
         version: 3.1.1(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
@@ -440,7 +441,7 @@ importers:
         version: 58.0.6(expo@58.0.19)(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))
       posthog-react-native:
         specifier: 4.89.0
-        version: 4.89.0(7d78ccff23bf8d765852e673bedcb8f3)
+        version: 4.89.0(f0b8063124ab11d2875c7fea3b241800)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -600,7 +601,7 @@ importers:
         version: 2.4.0
       '@posthog/react-native-plugin':
         specifier: ^2.13.3
-        version: 2.13.3(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
+        version: 2.13.3(patch_hash=b2f2703c26983ec0b9b5a9a4c15b56a0861cbb744aa3c26b3fe5a3b19e92cc1a)(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@react-native-async-storage/async-storage':
         specifier: ^3.1.1
         version: 3.1.1(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
@@ -753,7 +754,7 @@ importers:
         version: 4.2.5(c16ce92a948a660fb7c09cd5cc51330b)
       posthog-react-native:
         specifier: 4.89.0
-        version: 4.89.0(7d78ccff23bf8d765852e673bedcb8f3)
+        version: 4.89.0(f0b8063124ab11d2875c7fea3b241800)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -911,6 +912,9 @@ importers:
 
   apps/quiz-room-prototype:
     dependencies:
+      '@baci/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       jose:
         specifier: ^5.10.0
         version: 5.10.0
@@ -17549,7 +17553,7 @@ snapshots:
     dependencies:
       cross-spawn: 7.0.6
 
-  '@posthog/react-native-plugin@2.13.3(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
+  '@posthog/react-native-plugin@2.13.3(patch_hash=b2f2703c26983ec0b9b5a9a4c15b56a0861cbb744aa3c26b3fe5a3b19e92cc1a)(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2)
@@ -26139,13 +26143,13 @@ snapshots:
     optionalDependencies:
       rxjs: 7.8.1
 
-  posthog-react-native@4.89.0(7d78ccff23bf8d765852e673bedcb8f3):
+  posthog-react-native@4.89.0(f0b8063124ab11d2875c7fea3b241800):
     dependencies:
       '@babel/runtime': 7.29.7
       '@posthog/core': 1.71.5
       '@posthog/types': 1.428.1
     optionalDependencies:
-      '@posthog/react-native-plugin': 2.13.3(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
+      '@posthog/react-native-plugin': 2.13.3(patch_hash=b2f2703c26983ec0b9b5a9a4c15b56a0861cbb744aa3c26b3fe5a3b19e92cc1a)(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@react-native-async-storage/async-storage': 3.1.1(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       '@react-navigation/native': 7.3.3(react-native@0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       expo-application: 58.1.2(expo@58.0.19)

@@ -25,6 +25,28 @@ function line(overrides: Record<string, unknown> = {}): SharedCartDisplayItem {
 
 const product = { id: 'p', manage_stock: false, stock: 10 } as never;
 
+it.each([
+  undefined,
+  'USD',
+  'NGN',
+])('only plans the Santa add when the delegated cart currency matches (%s)', (currency) => {
+  const santaProduct = { ...line(), slug: 'phone', max_discount_percentage: 2 };
+  const options = {
+    santaOffer: {
+      productId: santaProduct.id,
+      slug: santaProduct.slug,
+      name: santaProduct.name,
+      catalogPrice: 100,
+      grantedPrice: 98,
+      currency: 'NGN',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+  };
+  expect(
+    planDelegatedAddQuantity([], santaProduct, 1, options, true, currency)
+  ).toBe(currency === 'NGN' ? 1 : 0);
+});
+
 it('rejects an ordinary line already at the cap', () => {
   expect(planDelegatedAddQuantity([line({ quantity: 10 })], product, 1)).toBe(
     0

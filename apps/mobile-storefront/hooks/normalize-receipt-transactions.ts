@@ -6,6 +6,7 @@ interface RawReceiptTransaction {
   description: string | null;
   metadata: { payment_method?: string } | null;
   transaction_type?: string | null;
+  status?: string | null;
 }
 
 function normalizeReceiptTransactionType(
@@ -24,10 +25,16 @@ function normalizeReceiptTransactionType(
 export function normalizeReceiptTransactions<T extends RawReceiptTransaction>(
   transactions: readonly T[] | null | undefined
 ) {
-  return transactions?.map((transaction) => ({
-    ...transaction,
-    transaction_type: normalizeReceiptTransactionType(
-      transaction.transaction_type
-    ),
-  }));
+  // Web account receipts admit refunds only at 'completed'. The 'success'
+  // alias used for settled payments does not confirm a refund.
+  return transactions
+    ?.filter(
+      (row) => row.transaction_type !== 'refund' || row.status === 'completed'
+    )
+    .map((transaction) => ({
+      ...transaction,
+      transaction_type: normalizeReceiptTransactionType(
+        transaction.transaction_type
+      ),
+    }));
 }

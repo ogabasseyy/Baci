@@ -545,9 +545,9 @@ export const OgabasseyV2ProductDetails: React.FC<
           {/* Middle: Product Info (4 Cols) */}
           <div className="lg:col-span-4 flex flex-col">
             <div className="flex justify-between items-start mb-2">
-              <h2 className="text-sm font-bold text-red-600 uppercase tracking-wider">
+              <p className="text-sm font-bold text-red-600 uppercase tracking-wider">
                 {productData.brand}
-              </h2>
+              </p>
               <div className="flex gap-3">
                 <button
                   type="button"
@@ -894,9 +894,9 @@ export const OgabasseyV2ProductDetails: React.FC<
                     key={section.category}
                     className="bg-gray-50 rounded-2xl p-6 border border-gray-100"
                   >
-                    <h3 className="text-lg font-bold text-gray-900 mb-4">
+                    <h2 className="text-lg font-bold text-gray-900 mb-4">
                       {section.category}
-                    </h3>
+                    </h2>
                     <ul className="space-y-3">
                       {section.items.map((item) => (
                         <li
@@ -920,9 +920,9 @@ export const OgabasseyV2ProductDetails: React.FC<
             {activeTab === 'reviews' && (
               <div className="space-y-6 animate-in fade-in duration-300">
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-xl font-bold text-gray-900">
+                  <h2 className="text-xl font-bold text-gray-900">
                     Customer Reviews
-                  </h3>
+                  </h2>
                   <button type="button" className="text-sm font-bold text-red-600 hover:text-red-700">
                     Write a Review
                   </button>
@@ -970,7 +970,7 @@ export const OgabasseyV2ProductDetails: React.FC<
                       <div className="size-16 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
                         <Star size={24} className="text-gray-400" />
                       </div>
-                      <h4 className="font-bold text-gray-900 mb-2">No reviews yet</h4>
+                      <h3 className="font-bold text-gray-900 mb-2">No reviews yet</h3>
                       <p className="text-sm text-gray-500">Be the first to review this product after your purchase!</p>
                     </div>
                   ) : (
@@ -985,9 +985,9 @@ export const OgabasseyV2ProductDetails: React.FC<
                               <User size={14} />
                             </div>
                             <div>
-                              <h4 className="font-bold text-gray-900 text-sm">
+                              <h3 className="font-bold text-gray-900 text-sm">
                                 {review.user}
-                              </h4>
+                              </h3>
                               <span className="text-xs text-gray-400">
                                 {review.date}
                               </span>

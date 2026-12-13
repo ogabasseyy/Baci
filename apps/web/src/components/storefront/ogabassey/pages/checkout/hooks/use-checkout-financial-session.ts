@@ -22,6 +22,7 @@ interface UseCheckoutFinancialSessionOptions {
   resumedOrder: ResumedOrder | null;
   clearPendingCheckoutOrder: () => void;
   currencyCode: string;
+  discountCodeAllowed?: boolean;
   discountSubtotal: number;
   hasAuthenticatedUser: boolean;
   isOrderInFlightRef: { current: boolean };
@@ -45,6 +46,7 @@ export function useCheckoutFinancialSession({
   resumedOrder,
   clearPendingCheckoutOrder,
   currencyCode,
+  discountCodeAllowed = true,
   discountSubtotal,
   hasAuthenticatedUser,
   isOrderInFlightRef,
@@ -75,6 +77,7 @@ export function useCheckoutFinancialSession({
     }),
     clearPendingCheckoutOrder,
     currencyCode,
+    discountCodeAllowed,
     discountSubtotal,
     hasAuthenticatedUser,
     hasCheckoutCartItems,

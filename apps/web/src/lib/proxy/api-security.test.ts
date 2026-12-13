@@ -292,4 +292,57 @@ describe('API security stage', () => {
       '/api/storefront/products'
     );
   });
+
+  it('allows server-to-server MCP POST without Origin under /api/mcp bucket and enforces 429 when exhausted', async () => {
+    const { checkRateLimit, createRateLimitResponse } = await import(
+      '@/lib/rate-limit'
+    );
+    vi.mocked(checkRateLimit).mockClear();
+    vi.mocked(checkRateLimit).mockResolvedValueOnce({
+      allowed: true,
+      limit: 60,
+      remaining: 59,
+      resetTime: Date.now() + 60_000,
+    });
+
+    const allowedRequest = new NextRequest('https://ogabassey.com/api/mcp', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+    });
+    const allowedResponse = await runApiSecurityStage(
+      allowedRequest,
+      getApiSecurityContext('/api/mcp', 'ogabassey.com', 'POST')
+    );
+    expect(allowedResponse).toBeNull();
+    expect(checkRateLimit).toHaveBeenCalledWith(allowedRequest, '/api/mcp');
+
+    vi.mocked(checkRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      limit: 60,
+      remaining: 0,
+      resetTime: Date.now() + 60_000,
+    });
+    const blockedRequest = new NextRequest('https://ogabassey.com/api/mcp', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'initialize' }),
+    });
+    const blockedResponse = await runApiSecurityStage(
+      blockedRequest,
+      getApiSecurityContext('/api/mcp', 'ogabassey.com', 'POST')
+    );
+    expect(blockedResponse?.status).toBe(429);
+    expect(createRateLimitResponse).toHaveBeenCalledWith(
+      60,
+      0,
+      expect.any(Number)
+    );
+  });
 });

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toLlmApiPath } from '@/lib/proxy/machine-responses';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 
 /* ------------------------------------------------------------------ */
@@ -22,12 +23,18 @@ const markdownResponse = vi.fn();
 const notFoundMarkdownResponse = vi.fn();
 const unavailableMarkdownResponse = vi.fn();
 
+const getCurrentSlugForAlias = vi.fn();
+
 vi.mock('@/lib/cached-data', () => ({
   getMerchantByIdentifier,
   getCachedBlogListing,
   getCachedBlogPost,
   getCachedCategoryPageData,
   getCachedProductWithDetails,
+}));
+
+vi.mock('@/lib/slug-alias-cache', () => ({
+  getCurrentSlugForAlias,
 }));
 
 vi.mock('@/lib/llms-markdown', () => ({
@@ -47,9 +54,9 @@ vi.mock('@/lib/llms-markdown', () => ({
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
-/** In test env NODE_ENV !== 'production', so protocol resolves to http */
+/** Non-localhost hosts always resolve canonical origins to https: regardless of NODE_ENV */
 const HOST = 'ogabassey.com';
-const ORIGIN = `http://${HOST}`;
+const ORIGIN = `https://${HOST}`;
 
 function makeRequest(path: string): Request {
   return new Request(`https://${HOST}${path}`, {
@@ -65,6 +72,7 @@ const baseMerchant = {
   id: 'm1',
   business_name: 'Ogabassey',
   slug: 'ogabassey',
+  is_published: true,
   payout_currency: 'NGN',
   about_page: null as string | null,
   pages: null as Record<string, string> | null,
@@ -79,6 +87,7 @@ const baseMerchant = {
 describe('GET /api/llm/[...segments]', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    getCurrentSlugForAlias.mockResolvedValue(null);
     markdownResponse.mockImplementation(
       (body: string) =>
         new Response(body, {
@@ -87,10 +96,21 @@ describe('GET /api/llm/[...segments]', () => {
         })
     );
     notFoundMarkdownResponse.mockImplementation(
-      (body: string) =>
+      (body: string, options?: { noStore?: boolean }) =>
         new Response(body, {
           status: 404,
-          headers: { 'content-type': 'text/markdown; charset=utf-8' },
+          headers: {
+            'content-type': 'text/markdown; charset=utf-8',
+            vary: 'Accept',
+            'x-robots-tag': 'noindex, noarchive',
+            ...(options?.noStore
+              ? {
+                  'cache-control': 'no-store, max-age=0, must-revalidate',
+                  'cdn-cache-control': 'no-store',
+                  'vercel-cdn-cache-control': 'no-store',
+                }
+              : {}),
+          },
         })
     );
     unavailableMarkdownResponse.mockImplementation(
@@ -113,19 +133,221 @@ describe('GET /api/llm/[...segments]', () => {
     });
   });
 
-  /* ------ Merchant not found ------ */
-  describe('merchant not found', () => {
-    it('returns 404 when merchant does not exist', async () => {
+  /* ------ Merchant not found & host binding ------ */
+  describe('merchant not found and host binding', () => {
+    it('returns 404 when merchant does not exist on the platform host', async () => {
       getMerchantByIdentifier.mockResolvedValue(null);
 
       const { GET } = await import('./route');
       const response = await GET(
-        makeRequest('/api/llm/unknown-store'),
+        new Request('https://usebaci.com/api/llm/unknown-store', {
+          headers: { host: 'usebaci.com' },
+        }),
         makeParams(['unknown-store'])
       );
 
       expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(notFoundMarkdownResponse).toHaveBeenCalledWith(
+        expect.any(String),
+        { noStore: true }
+      );
       expect(getMerchantByIdentifier).toHaveBeenCalledWith('unknown-store');
+    });
+
+    it('rejects over-long or repeatedly-encoded platform slug segments before cached merchant lookup', async () => {
+      const { GET } = await import('./route');
+      const overLongSlug = 'a'.repeat(4000);
+      const overEncodedSlug = `${'%25252525'.repeat(5)}store`;
+
+      for (const badSlug of [overLongSlug, overEncodedSlug]) {
+        const response = await GET(
+          new Request('https://usebaci.com/api/llm/bad', {
+            headers: { host: 'usebaci.com' },
+          }),
+          makeParams([badSlug])
+        );
+
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toBe(
+          'no-store, max-age=0, must-revalidate'
+        );
+      }
+
+      expect(getMerchantByIdentifier).not.toHaveBeenCalled();
+    });
+
+    it('rejects cross-tenant path slugs on storefront custom-domain and subdomain hosts with no-store 404', async () => {
+      const tenantA = {
+        ...baseMerchant,
+        id: 'm-tenant-a',
+        business_name: 'Tenant A',
+        slug: 'tenant-a',
+        custom_domain: 'tenant-a.example',
+      };
+      const tenantB = {
+        ...baseMerchant,
+        id: 'm-tenant-b',
+        business_name: 'Tenant B',
+        slug: 'tenant-b',
+        custom_domain: 'tenant-b.example',
+      };
+      getMerchantByIdentifier.mockImplementation(async (identifier: string) => {
+        if (identifier === 'tenant-a.example' || identifier === 'tenant-a') {
+          return tenantA;
+        }
+        if (identifier === 'tenant-b.example' || identifier === 'tenant-b') {
+          return tenantB;
+        }
+        return null;
+      });
+      buildStorefrontHomeMarkdown.mockReturnValue('# Tenant A\n');
+
+      const { GET } = await import('./route');
+
+      for (const req of [
+        new Request('https://tenant-a.example/api/llm/tenant-b', {
+          headers: { host: 'tenant-a.example' },
+        }),
+        new Request('https://tenant-a.usebaci.com/api/llm/tenant-b', {
+          headers: { host: 'tenant-a.usebaci.com' },
+        }),
+        new Request('https://unknown-host.example/api/llm/tenant-b', {
+          headers: { host: 'unknown-host.example' },
+        }),
+      ]) {
+        const res = await GET(req, makeParams(['tenant-b']));
+        expect(res.status).toBe(404);
+        expect(res.headers.get('content-type')).toBe(
+          'text/markdown; charset=utf-8'
+        );
+        expect(res.headers.get('cache-control')).toBe(
+          'no-store, max-age=0, must-revalidate'
+        );
+        expect(res.headers.get('cdn-cache-control')).toBe('no-store');
+        expect(res.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+        expect(res.headers.get('vary')).toBe('Accept');
+        expect(res.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+      }
+      expect(getMerchantByIdentifier).not.toHaveBeenCalledWith('tenant-b');
+
+      // Matching host-to-slug and host-to-domain requests succeed and emit
+      // https:// canonical origins even in non-production runtimes.
+      for (const segment of ['tenant-a', 'tenant-a.example']) {
+        const okRes = await GET(
+          new Request(`http://tenant-a.example/api/llm/${segment}`, {
+            headers: { host: 'tenant-a.example' },
+          }),
+          makeParams([segment])
+        );
+        expect(okRes.status).toBe(200);
+        expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+          tenantA,
+          'https://tenant-a.example'
+        );
+      }
+
+      // Platform path-based host continues serving any published tenant slug
+      // and passes a tenant-scoped base URL so emitted Markdown links keep
+      // `/tenant-b` across home, category, and product pages.
+      buildStorefrontHomeMarkdown.mockClear();
+      buildStorefrontHomeMarkdown.mockReturnValue('# Tenant B\n');
+      const platformRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b', {
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(platformRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b'
+      );
+
+      getCachedCategoryPageData.mockResolvedValueOnce({
+        isCollection: false,
+        name: 'Phones',
+        products: [{ id: 'p-1', name: 'Pixel 9', slug: 'pixel-9', price: 100 }],
+      });
+      buildCategoryMarkdown.mockReturnValue('# Phones\n');
+      const platformCategoryRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b/phones', {
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
+        }),
+        makeParams(['tenant-b', 'phones'])
+      );
+      expect(platformCategoryRes.status).toBe(200);
+      expect(buildCategoryMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b',
+        'phones',
+        expect.anything()
+      );
+
+      getCachedProductWithDetails.mockResolvedValueOnce({
+        id: 'p-1',
+        name: 'Pixel 9',
+        slug: 'pixel-9',
+        category_slug: 'phones',
+        price: 100,
+      });
+      buildProductMarkdown.mockReturnValue('# Pixel 9\n');
+      const platformProductRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b/phones/pixel-9', {
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
+        }),
+        makeParams(['tenant-b', 'phones', 'pixel-9'])
+      );
+      expect(platformProductRes.status).toBe(200);
+      expect(buildProductMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b',
+        expect.objectContaining({ slug: 'pixel-9' })
+      );
+
+      // Comma-form and non-canonical Host headers normalize origin from the
+      // same hostname used for tenant binding (preserving valid ports only).
+      buildStorefrontHomeMarkdown.mockClear();
+      const commaHostRes = await GET(
+        new Request('https://tenant-a.example/api/llm/tenant-a', {
+          headers: { host: 'WWW.TENANT-A.EXAMPLE, evil.example' },
+        }),
+        makeParams(['tenant-a'])
+      );
+      expect(commaHostRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantA,
+        'https://tenant-a.example'
+      );
+
+      buildStorefrontHomeMarkdown.mockClear();
+      const portHostRes = await GET(
+        new Request('http://localhost:3000/api/llm/tenant-b', {
+          headers: { host: 'localhost:3000, evil.example' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(portHostRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'http://localhost:3000/tenant-b'
+      );
+
+      buildStorefrontHomeMarkdown.mockClear();
+      getMerchantByIdentifier.mockResolvedValueOnce(tenantB);
+      const localSubdomainRes = await GET(
+        new Request('http://tenant-b.localhost:3000/api/llm/tenant-b', {
+          headers: { host: 'tenant-b.localhost:3000' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(localSubdomainRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'http://tenant-b.localhost:3000'
+      );
     });
   });
 
@@ -208,8 +430,11 @@ describe('GET /api/llm/[...segments]', () => {
 
   /* ------ 2 segments: contact ------ */
   describe('contact page (2 segments)', () => {
-    it('returns contact markdown when email is set', async () => {
-      const merchant = { ...baseMerchant, email: 'hello@ogabassey.com' };
+    it('returns contact markdown when support_email is set', async () => {
+      const merchant = {
+        ...baseMerchant,
+        support_email: 'support@ogabassey.com',
+      };
       getMerchantByIdentifier.mockResolvedValue(merchant);
       buildStorefrontContactMarkdown.mockReturnValue('# Contact\n');
 
@@ -226,8 +451,11 @@ describe('GET /api/llm/[...segments]', () => {
       );
     });
 
-    it('returns contact markdown when phone is set', async () => {
-      const merchant = { ...baseMerchant, phone: '+2348012345678' };
+    it('returns contact markdown when support_phone is set', async () => {
+      const merchant = {
+        ...baseMerchant,
+        support_phone: '+2348012345678',
+      };
       getMerchantByIdentifier.mockResolvedValue(merchant);
       buildStorefrontContactMarkdown.mockReturnValue('# Contact\n');
 
@@ -238,6 +466,72 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(200);
+    });
+
+    it('returns 404 when only personal account email/phone are set without support contacts', async () => {
+      const merchant = {
+        ...baseMerchant,
+        email: 'owner@personal.example',
+        phone: '+2348011111111',
+        support_email: null,
+        support_phone: null,
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+    });
+
+    it('returns 404 when merchant opts out via allow_agent_discovery: false', async () => {
+      getMerchantByIdentifier.mockResolvedValue({
+        ...baseMerchant,
+        support_email: 'support@ogabassey.com',
+        storefront_brand_settings: { allow_agent_discovery: false },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toBe(
+        'text/markdown; charset=utf-8'
+      );
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(await response.text()).toContain('# Agent Discovery Disabled');
+    });
+
+    it('returns 404 when merchant is unpublished with redacted brand settings', async () => {
+      getMerchantByIdentifier.mockResolvedValue({
+        ...baseMerchant,
+        is_published: false,
+        storefront_brand_settings: null,
+        pages: { contact: 'Contact details' },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     });
 
     it('returns contact markdown when pages.contact is set', async () => {
@@ -255,6 +549,9 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(200);
+      expect(markdownResponse).toHaveBeenCalledWith('# Contact\n', {
+        noStore: true,
+      });
     });
 
     it('returns 404 when no contact info exists', async () => {
@@ -594,6 +891,57 @@ describe('GET /api/llm/[...segments]', () => {
       );
     });
 
+    it('returns product markdown under the canonical /products/{slug} fallback route', async () => {
+      const merchant = { ...baseMerchant };
+      const product = {
+        id: 'p1',
+        name: 'iPhone 15',
+        slug: 'iphone-15',
+        category: 'Phones',
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+      getCachedProductWithDetails.mockResolvedValue(product);
+      buildProductMarkdown.mockReturnValue('# iPhone 15\n');
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/products/iphone-15'),
+        makeParams(['ogabassey', 'products', 'iphone-15'])
+      );
+
+      expect(response.status).toBe(200);
+      expect(buildProductMarkdown).toHaveBeenCalledWith(
+        merchant,
+        ORIGIN,
+        product
+      );
+    });
+
+    it('returns no-store 404 when a product is requested under a wrong or arbitrary category segment', async () => {
+      const merchant = { ...baseMerchant };
+      const product = {
+        id: 'p1',
+        name: 'iPhone 15',
+        slug: 'iphone-15',
+        category: 'Phones',
+        categories: { name: 'Phones', slug: 'phones' },
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+      getCachedProductWithDetails.mockResolvedValue(product);
+
+      const { GET } = await import('./route');
+      for (const wrongSection of ['laptops', 'anything']) {
+        const response = await GET(
+          makeRequest(`/api/llm/ogabassey/${wrongSection}/iphone-15`),
+          makeParams(['ogabassey', wrongSection, 'iphone-15'])
+        );
+
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toContain('no-store');
+      }
+      expect(buildProductMarkdown).not.toHaveBeenCalled();
+    });
+
     it('returns 404 when product does not exist', async () => {
       getMerchantByIdentifier.mockResolvedValue({ ...baseMerchant });
       getCachedProductWithDetails.mockResolvedValue(null);
@@ -714,7 +1062,7 @@ describe('GET /api/llm/[...segments]', () => {
 
   /* ------ Error handling ------ */
   describe('error handling', () => {
-    it('returns 404 when handleLlmRequest throws an unhandled error', async () => {
+    it('returns retryable 503 when handleLlmRequest throws an unhandled backend error', async () => {
       getMerchantByIdentifier.mockRejectedValue(new Error('DB error'));
 
       const { GET } = await import('./route');
@@ -723,8 +1071,22 @@ describe('GET /api/llm/[...segments]', () => {
         makeParams(['ogabassey'])
       );
 
-      expect(response.status).toBe(404);
-      expect(notFoundMarkdownResponse).toHaveBeenCalled();
+      expect(response.status).toBe(503);
+      expect(unavailableMarkdownResponse).toHaveBeenCalled();
+    });
+
+    it('returns retryable 503 when a cached-data dependency throws a generic error', async () => {
+      getMerchantByIdentifier.mockResolvedValue({ ...baseMerchant });
+      getCachedBlogListing.mockRejectedValueOnce(new Error('Redis timeout'));
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/blog'),
+        makeParams(['ogabassey', 'blog'])
+      );
+
+      expect(response.status).toBe(503);
+      expect(unavailableMarkdownResponse).toHaveBeenCalled();
     });
   });
 });
@@ -738,21 +1100,6 @@ describe('GET /api/llm/[...segments]', () => {
 /*  while documenting the contract between proxy and the route handler. */
 /* ------------------------------------------------------------------ */
 describe('toLlmApiPath (contract tests)', () => {
-  /**
-   * Reference implementation matching proxy.ts toLlmApiPath.
-   * Kept in sync manually — if proxy changes, these tests catch drift.
-   */
-  function toLlmApiPath(pathname: string, slug: string): string {
-    let clean = pathname;
-    if (clean.endsWith('/index.html.md')) {
-      clean = clean.slice(0, -'/index.html.md'.length);
-    } else if (clean.endsWith('.md')) {
-      clean = clean.slice(0, -'.md'.length);
-    }
-    clean = clean.replace(/^\//, '');
-    return clean ? `/api/llm/${slug}/${clean}` : `/api/llm/${slug}`;
-  }
-
   it('maps /index.html.md to home', () => {
     expect(toLlmApiPath('/index.html.md', 'ogabassey')).toBe(
       '/api/llm/ogabassey'
@@ -802,6 +1149,18 @@ describe('toLlmApiPath (contract tests)', () => {
   it('preserves nested path segments', () => {
     expect(toLlmApiPath('/electronics/laptops/macbook.md', 'store')).toBe(
       '/api/llm/store/electronics/laptops/macbook'
+    );
+  });
+
+  it('lowercases known static first segments while preserving dynamic slug case', () => {
+    expect(toLlmApiPath('/About.MD', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/about'
+    );
+    expect(toLlmApiPath('/Blog/My-Post.MD', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/blog/My-Post'
+    );
+    expect(toLlmApiPath('/Products/iPhone-16.md', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/products/iPhone-16'
     );
   });
 });

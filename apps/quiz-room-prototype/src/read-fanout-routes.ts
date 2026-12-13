@@ -1,6 +1,10 @@
 import { type QuizControlStateSnapshot, QuizRoomError } from './contracts';
 import type { RankProjectionNamespace } from './published-rank-projection';
 import {
+  buildQuizPacingHeaders,
+  resolveQuizPacingProfile,
+} from './quiz-pacing';
+import {
   assertReadSourceFresh,
   edgeReadCache,
   type PlayerBucket,
@@ -144,8 +148,10 @@ export async function handleReadFanoutRoute(
               version,
             }),
         });
+    const pacing = resolveQuizPacingProfile(board.participantCount);
     return jsonResponse(board, 200, {
       'Cache-Control': 'private, no-store',
+      ...buildQuizPacingHeaders(pacing, 'live'),
     });
   }
 

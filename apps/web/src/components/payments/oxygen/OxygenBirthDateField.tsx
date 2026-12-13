@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  getOxygenMaximumBirthDateParts,
+  isValidOxygenBirthDate,
+  OXYGEN_MINIMUM_BIRTH_YEAR,
+} from '@baci/shared/oxygen';
 import { format, isValid, parse } from 'date-fns';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -9,10 +14,12 @@ import styles from './OxygenBirthDateField.module.css';
 import iconStyles from './OxygenFieldIcon.module.css';
 import { oxygenFieldClass } from './oxygen-checkout-styles';
 
-function readDate(value: string): Date | null {
+function readDate(value: string, today: Date): Date | null {
   if (!/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return null;
   const date = parse(value, 'dd/MM/yyyy', new Date());
-  return isValid(date) && date <= new Date() ? date : null;
+  if (!isValid(date)) return null;
+  const iso = format(date, 'yyyy-MM-dd');
+  return isValidOxygenBirthDate(iso, today) ? date : null;
 }
 
 export function OxygenBirthDateField({
@@ -36,18 +43,20 @@ export function OxygenBirthDateField({
   );
   const previousValue = useRef(value);
   const [open, setOpen] = useState(false);
-  const date = readDate(value);
   const today = new Date();
+  const date = readDate(value, today);
+  const cutoff = getOxygenMaximumBirthDateParts(today);
+  const maxBirthDate = new Date(cutoff.year, cutoff.month - 1, cutoff.day);
   const years = Array.from(
-    { length: today.getFullYear() - 1899 },
-    (_, index) => today.getFullYear() - index
+    { length: cutoff.year - (OXYGEN_MINIMUM_BIRTH_YEAR - 1) },
+    (_, index) => cutoff.year - index
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: notify only when the controlled date changes.
   useEffect(() => {
     input.current?.setCustomValidity(
-      value && !readDate(value)
-        ? 'Enter a valid date of birth in DD/MM/YYYY format, not in the future.'
+      value && !readDate(value, new Date())
+        ? 'Enter a valid date of birth in DD/MM/YYYY format (you must be at least 18 years old).'
         : ''
     );
     if (previousValue.current !== value) {
@@ -142,7 +151,7 @@ export function OxygenBirthDateField({
               setOpen(false);
               input.current?.focus();
             }}
-            maxDate={today}
+            maxDate={maxBirthDate}
             openToDate={date ?? new Date(today.getFullYear() - 30, 0, 1)}
             calendarClassName={styles.calendar}
             renderCustomHeader={({

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { ConnectionCard } from '@/components/storefront/experience/ConnectionCard';
 import {
   ExperienceFrame,
   type ExperienceFrameLaunch,
@@ -59,19 +60,42 @@ export function PreviewClient({
       setBusy(false);
     }
   }
+  const notice = 'Demo mode · No real orders or payments';
+  if (!session) {
+    return (
+      <ConnectionCard>
+        <h1>Preview your store</h1>
+        <p>{notice}</p>
+        <button
+          className="primary"
+          type="button"
+          disabled={busy}
+          onClick={launch}
+        >
+          {busy ? 'Opening preview…' : 'Open private preview'}
+        </button>
+        {error ? <p role="alert">{error}</p> : null}
+      </ConnectionCard>
+    );
+  }
   return (
     <main>
-      <h1>Private full-code preview</h1>
-      <p>
-        Commerce is simulated. This preview cannot create orders or payments.
-      </p>
-      <button type="button" disabled={busy} onClick={launch}>
-        {busy ? 'Opening preview…' : 'Open private preview'}
-      </button>
+      <header className="flex flex-wrap items-center justify-between gap-2 bg-[#271e58] px-4 py-2 text-white">
+        <div>
+          <h1 className="text-base font-semibold">Baci · Private preview</h1>
+          <p className="text-xs text-violet-100">{notice}</p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={launch}
+          className="min-h-11 rounded-xl bg-white/10 px-3 text-sm font-semibold hover:bg-white/20"
+        >
+          {busy ? 'Opening preview…' : 'Reopen preview'}
+        </button>
+      </header>
       {error ? <p role="alert">{error}</p> : null}
-      {session ? (
-        <ExperienceFrame launch={session.launch} isActive={session.isActive} />
-      ) : null}
+      <ExperienceFrame launch={session.launch} isActive={session.isActive} />
     </main>
   );
 }

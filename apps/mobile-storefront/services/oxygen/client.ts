@@ -1,22 +1,21 @@
 import {
   type OxygenTransientFile,
   oxygenAccountNameSchema,
-  oxygenActionNotDispatchedCode,
   oxygenApprovalCodeResponseSchema,
   oxygenBankListSchema,
   oxygenBankRequestSchema,
   oxygenDraftResponseSchema,
   oxygenDraftWriteSchema,
+  oxygenEligibilityExplanationHeader,
   oxygenEligibilityProgressHeader,
-  oxygenExistingBvnCode,
   oxygenMobileCapabilitiesSchema,
   oxygenResidentialContextSchema,
   oxygenRuntimeSnapshotSchema,
   oxygenRuntimeSubmissionSchema,
-  oxygenRuntimeUnavailableCode,
   oxygenSelfieBlockHeader,
   oxygenWorkflowRequestSchema,
   oxygenWorkflowSnapshotSchema,
+  syncOxygenServerClockFromResponse,
   validateOxygenFile,
 } from '@baci/shared/oxygen';
 import { z } from 'zod';
@@ -25,6 +24,7 @@ import {
   oxygenCapabilityPinsMatch,
 } from '@/lib/oxygen-staging-profile';
 import { assertOxygenActionFile } from './action-file';
+import { throwOxygenResponseError } from './classify-response-error';
 import { OxygenClientError } from './errors';
 import { prepareOxygenMultipart } from './multipart';
 
@@ -87,6 +87,7 @@ export function createOxygenClient(options: {
     };
     if (path === 'workflows/actions' || path.startsWith('workflows/actions?')) {
       headers['x-oxygen-eligibility-reason'] = '1';
+      headers[oxygenEligibilityExplanationHeader] = '1';
       headers[oxygenEligibilityProgressHeader] = '1';
       headers[oxygenSelfieBlockHeader] = '1';
     }
@@ -108,7 +109,7 @@ export function createOxygenClient(options: {
     let response: Pick<
       Response,
       'redirected' | 'url' | 'ok' | 'status' | 'json'
-    >;
+    > & { headers?: Pick<Headers, 'get'> };
     try {
       const fetch = multipart?.fetch ?? options.fetch;
       response = await fetch(
@@ -131,51 +132,9 @@ export function createOxygenClient(options: {
       (response.url && new URL(response.url).origin !== profile.apiOrigin)
     )
       throw new OxygenClientError('scope');
+    syncOxygenServerClockFromResponse(response);
     if (!response.ok) {
-      const actionRejection =
-        [409, 503].includes(response.status) &&
-        method === 'POST' &&
-        path === 'workflows/actions'
-          ? await Promise.resolve()
-              .then(() => response.json())
-              .catch(() => null)
-          : null;
-      if (
-        response.status === 409 &&
-        z
-          .object({ code: z.literal('OXYGEN_STATEMENT_LINK_SENT') })
-          .safeParse(actionRejection).success
-      )
-        throw new OxygenClientError('statement_link_sent', 409);
-      if (
-        response.status === 409 &&
-        z
-          .object({ code: z.literal(oxygenExistingBvnCode) })
-          .safeParse(actionRejection).success
-      )
-        throw new OxygenClientError('existing_bvn', 409, 'not_dispatched');
-      const definitiveRejection =
-        actionRejection !== null
-          ? z
-              .union([
-                z.object({ code: z.literal(oxygenRuntimeUnavailableCode) }),
-                z.object({
-                  code: z.enum([
-                    'OXYGEN_ACTIVE_LOAN',
-                    oxygenActionNotDispatchedCode,
-                  ]),
-                  dispatchState: z.literal('not_dispatched'),
-                }),
-              ])
-              .safeParse(actionRejection).success
-          : false;
-      throw new OxygenClientError(
-        response.status === 401 ? 'auth' : 'http',
-        response.status,
-        definitiveRejection || [400, 401, 403, 429].includes(response.status)
-          ? 'not_dispatched'
-          : 'unknown'
-      );
+      return throwOxygenResponseError(response, method, path);
     }
     try {
       return schema.parse(await response.json());

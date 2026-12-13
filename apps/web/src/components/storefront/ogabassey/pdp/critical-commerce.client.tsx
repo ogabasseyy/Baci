@@ -1,7 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
-import { resolveVariantSelection } from '@baci/shared/lib';
+import { resolveVariantSelection } from '@baci/shared/lib/product-default-variant';
 import { getVariantConnectivityDisclosure } from '@/lib/storefront-variant-disclosure';
 import type { CriticalCartProductInput } from './critical-cart-product';
 import {
@@ -44,7 +44,11 @@ interface OgabasseyPdpCriticalCommerceClientProps {
   variantCount: number;
 }
 
-export function OgabasseyPdpCriticalCommerceSummary() {
+export function OgabasseyPdpCriticalCommerceSummary({
+  initialPrice,
+}: {
+  initialPrice?: { amount: number; label: string };
+} = {}) {
   const {
     currency,
     handleAttributeSelection,
@@ -52,10 +56,11 @@ export function OgabasseyPdpCriticalCommerceSummary() {
     renderableVariantAxes,
     routeOfferMissingActive,
     selectedAttributes,
+    resolvedVariant,
     variantAxisOptions,
     variants,
   } = useOgabasseyPdpCriticalCommerce();
-  const selectedVariant =
+  const selectedVariant = resolvedVariant ??
     (variants && variants.length > 0
       ? resolveVariantSelection(
           { ...productForCart, variants },
@@ -82,7 +87,9 @@ export function OgabasseyPdpCriticalCommerceSummary() {
       ) : null}
       <div data-ogabassey-pdp-price>
         <span data-ogabassey-pdp-price-live>
-          {formatCriticalPrice(productForCart.price, currency)}
+          {initialPrice && initialPrice.amount === productForCart.price
+            ? initialPrice.label
+            : formatCriticalPrice(productForCart.price, currency)}
         </span>
       </div>
       <ProductFixedOptions variants={variants} selectableAxes={renderableVariantAxes} />

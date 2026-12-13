@@ -77,6 +77,7 @@ export const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
   'checkout',
   'compare',
   'contact',
+  'dashboard',
   'debug-auth',
   'delete-account',
   'demo',

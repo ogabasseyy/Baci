@@ -7,6 +7,7 @@ import {
   isAcceptedFeedStatus,
   isFailedFeedStatus,
 } from '@/lib/jumia/jumia-feed-status-normalization';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import type { JumiaStockMapping } from '@/lib/jumia/load-jumia-stock-mappings';
 import { logger } from '@/lib/logger';
 
@@ -36,7 +37,8 @@ export interface JumiaStockFeedReconciliation {
  * - transient lookup failures and still-processing feeds are left untouched.
  *
  * Reset mappings are patched in place so the caller re-pushes them in the
- * same run. Never throws: reconciliation must not block the stock sync.
+ * same run. Legacy lookup failures do not block the stock sync; a locally
+ * denied retained request stops before any later stock send or cursor write.
  */
 
 /**
@@ -47,6 +49,13 @@ export interface JumiaStockFeedReconciliation {
  * inspects every outstanding feed over time without persisting a cursor.
  */
 function isMissingFeedLookup(error: unknown): boolean {
+  if (error instanceof JumiaRetainedTransportError) {
+    return (
+      error.phase === 'attempted' &&
+      error.reason === 'upstream' &&
+      error.upstreamStatus === 404
+    );
+  }
   if (error instanceof JumiaApiError) return error.status === 404;
   return (
     typeof error === 'object' &&
@@ -103,6 +112,12 @@ export async function reconcileJumiaStockFeeds(
     try {
       feed = await getFeedStatus(client, feedId);
     } catch (error) {
+      if (
+        error instanceof JumiaRetainedTransportError &&
+        error.phase === 'not-sent'
+      ) {
+        throw error;
+      }
       if (isMissingFeedLookup(error)) {
         // Retention expiry: the feed is gone and a rejected absolute stock
         // value would never be resubmitted if the cursor were preserved.

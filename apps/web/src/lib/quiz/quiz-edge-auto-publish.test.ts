@@ -98,22 +98,18 @@ describe('syncFinalizedEdgeQuizShards', () => {
         String(url).includes('/materialize-shards') &&
         (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(2);
+    expect(postCalls).toHaveLength(1);
 
-    const stagedBody = JSON.parse(
+    const commitBody = JSON.parse(
       String((postCalls[0]?.[1] as RequestInit).body)
     );
-    const commitBody = JSON.parse(
-      String((postCalls[1]?.[1] as RequestInit).body)
-    );
-    expect(stagedBody.publishMetadata).toBe(false);
-    expect(stagedBody.markComplete).toBe(false);
-    expect(stagedBody.records[0].hasAward).toBe(true);
-    expect(stagedBody.records[0].userId).toBe('user-1');
-    expect(stagedBody.records[1].hasAward).toBe(false);
     expect(commitBody.publishMetadata).toBe(true);
     expect(commitBody.markComplete).toBe(true);
-    expect(commitBody.records).toEqual([]);
+    expect(commitBody.initializeEmptyShards).toBe(true);
+    expect(commitBody.skipEmptyAttemptShards).toBe(true);
+    expect(commitBody.records[0].hasAward).toBe(true);
+    expect(commitBody.records[0].userId).toBe('user-1');
+    expect(commitBody.records[1].hasAward).toBe(false);
     expect(commitBody.eventMeta.participantCount).toBe(2);
   });
 

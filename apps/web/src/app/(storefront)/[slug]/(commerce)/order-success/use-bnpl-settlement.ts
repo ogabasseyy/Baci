@@ -15,7 +15,7 @@ import { useBnplSettlementCapture } from './use-bnpl-settlement-capture';
 // while the shopper waits. Bounded so a guest waiting on a slow approval
 // is never stuck polling forever. Each lookup is abort-bounded so one
 // hung request cannot stall the lane permanently.
-const PENDING_BNPL_TYPES = ['credpal', 'klump'] as const;
+const PENDING_BNPL_TYPES = ['credpal', 'klump', 'credit_direct'] as const;
 type PendingBnplType = (typeof PENDING_BNPL_TYPES)[number];
 const BNPL_SETTLEMENT_POLL_INTERVAL_MS = 3000;
 const BNPL_SETTLEMENT_FAST_POLL_ATTEMPTS = 20;

@@ -19,6 +19,8 @@ export interface LaunchProductSlide {
   imageUrl: string;
   imageAlt: string;
   ctaLabel: string;
+  /** Availability hint so hero surfaces prioritize in-stock items for slide 0. */
+  inStock?: boolean;
 }
 
 /** A purely promotional slide — CSS-only + theme-driven, no image. */

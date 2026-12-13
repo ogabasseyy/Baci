@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { markStorefrontPageParams } from '@/app/(storefront)/ogabassey/ogabassey-home-settled-state';
-import { OGABASSEY_DESCRIPTION, OGABASSEY_TITLE } from '@/config/ogabassey';
+import { OGABASSEY_DESCRIPTION } from '@/config/ogabassey';
 import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
 
 const mockResolveHeroShell = vi.hoisted(() => vi.fn());
@@ -23,18 +23,18 @@ describe('OgabasseyHomeCommittedLcp', () => {
     mockGetRequestScopedMerchant.mockResolvedValue(null);
   });
 
-  it('provides document semantics without a second visible banner', async () => {
-    render(
+  it('provides critical styles without a duplicate hidden H1 or second visible banner', async () => {
+    const { container } = render(
       await OgabasseyHomeCommittedLcp({
         params: Promise.resolve({ slug: 'ogabassey.com' }),
       })
     );
 
     expect(screen.queryByText(OGABASSEY_DESCRIPTION)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: OGABASSEY_TITLE })
-    ).toHaveClass('sr-only');
+      container.querySelector('[data-ogabassey-home-lcp-shell="true"]')
+    ).toBeInTheDocument();
     for (const role of ['img', 'link', 'button', 'region']) {
       expect(screen.queryByRole(role)).not.toBeInTheDocument();
     }
@@ -56,11 +56,14 @@ describe('OgabasseyHomeCommittedLcp', () => {
     const ui = await OgabasseyHomeCommittedLcp({
       params: Promise.resolve({ slug: 'ogabassey.com' }),
     });
-    render(ui);
+    const { container } = render(ui);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: OGABASSEY_TITLE })
+      container.querySelector('[data-ogabassey-home-lcp-shell="true"]')
     ).toBeInTheDocument();
+    expect(
+      document.querySelectorAll('style[data-href^="ogabassey-home-"]')
+    ).toHaveLength(3);
   });
 
   it('emits hint bytes only, never a renderable image', async () => {

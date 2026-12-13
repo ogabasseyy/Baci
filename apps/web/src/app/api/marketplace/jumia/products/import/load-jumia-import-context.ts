@@ -5,11 +5,13 @@ import {
   loadJumiaMarketplaceCurrency,
   validateJumiaMarketplaceCurrencyForMerchant,
 } from '@/lib/jumia/jumia-marketplace-currency';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { verifyJumiaSingleMarketplaceScope } from '@/lib/jumia/verify-jumia-single-marketplace-scope';
 import { logger } from '@/lib/logger';
 
 type LoadJumiaImportContextArgs = {
   createJumiaClient: () => Promise<JumiaClient>;
+  bindRetainedClient?: (client: JumiaClient) => void;
 };
 
 type LoadJumiaImportContextResult =
@@ -21,11 +23,12 @@ type LoadJumiaImportContextResult =
   | {
       ok: false;
       error: string;
-      status: 403 | 404 | 409 | 500 | 502;
+      status: 403 | 404 | 409 | 500 | 502 | 503;
     };
 
 export async function loadJumiaImportContext({
   createJumiaClient,
+  bindRetainedClient,
 }: LoadJumiaImportContextArgs): Promise<LoadJumiaImportContextResult> {
   let jumia: Awaited<ReturnType<typeof JumiaClient.forIntegration>>;
   try {
@@ -57,6 +60,7 @@ export async function loadJumiaImportContext({
   }
 
   try {
+    bindRetainedClient?.(jumia);
     const marketplaceKey = jumia.marketplaceKey?.trim();
     // OAuth persistence collapses every business client of a shop into one
     // integration row, and the catalog query filters by shop only; importing
@@ -101,6 +105,16 @@ export async function loadJumiaImportContext({
     const jumiaProducts = await getAllProducts(jumia, productQuery);
     return { ok: true, jumia, jumiaProducts };
   } catch (err) {
+    if (
+      err instanceof JumiaRetainedTransportError &&
+      err.phase === 'not-sent'
+    ) {
+      return {
+        ok: false,
+        error: 'Jumia catalog is unavailable. Try again later.',
+        status: err.status === 503 ? 503 : 500,
+      };
+    }
     const message = err instanceof Error ? err.message : 'Unknown error';
     logger.error({
       message: 'Failed to fetch products from Jumia',

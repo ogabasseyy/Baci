@@ -1,7 +1,5 @@
-import {
-  parseSearchRefinements,
-  type SearchRefinements,
-} from '@baci/shared/lib';
+import type { SearchRefinements } from '@baci/shared/lib';
+import { parseSearchRefinementsClient } from './parse-search-refinements-client';
 
 export interface RefinementDraft
   extends Omit<SearchRefinements, 'minPrice' | 'maxPrice'> {
@@ -18,7 +16,7 @@ export const createRefinementDraft = (
 });
 
 export function parseRefinementDraft(draft: RefinementDraft) {
-  return parseSearchRefinements({
+  return parseSearchRefinementsClient({
     brand: draft.brands,
     category: draft.categoryId,
     condition: draft.condition,

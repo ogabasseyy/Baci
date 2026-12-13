@@ -162,6 +162,7 @@ describe('StorefrontRouteChromeBody', () => {
     });
     expect(screen.queryByText('Checkout route')).not.toBeInTheDocument();
 
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     pathnameState.value = '/checkout';
     rerender(
       <StorefrontRouteChromeBody
@@ -175,6 +176,14 @@ describe('StorefrontRouteChromeBody', () => {
       </StorefrontRouteChromeBody>
     );
 
+    try {
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({
+        top: 0,
+        behavior: 'instant',
+      });
+    } finally {
+      scroll.mockRestore();
+    }
     await waitFor(() => {
       expect(screen.getByText('Checkout route')).toBeInTheDocument();
     });

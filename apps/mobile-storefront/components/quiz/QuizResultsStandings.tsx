@@ -10,6 +10,8 @@ import { buildQuizStandingsView } from './quiz-standings-view';
 type QuizStyles = ReturnType<typeof createQuizStyles>;
 
 interface QuizResultsStandingsProps {
+  /** The server may still be processing the attempt. Only confirmed entries count. */
+  awaitingSelfEntry?: boolean;
   leaderboard: QuizLeaderboard | null;
   leaderboardError: boolean;
   /** The server is holding the live board back; say so instead of spinning. */
@@ -19,6 +21,7 @@ interface QuizResultsStandingsProps {
 }
 
 export function QuizResultsStandings({
+  awaitingSelfEntry = false,
   leaderboard,
   leaderboardError,
   liveBoardHidden = false,
@@ -27,7 +30,16 @@ export function QuizResultsStandings({
 }: QuizResultsStandingsProps) {
   const { podium, rows, pointsBehindTopTen } =
     buildQuizStandingsView(leaderboard);
-
+  const hasCurrentPlayerOnBoard = Boolean(
+    leaderboard?.currentPlayer?.isCurrentCustomer ||
+      podium.some((entry) => entry.isCurrentCustomer) ||
+      rows.some((entry) => entry.isCurrentCustomer)
+  );
+  const showSyncStatus =
+    awaitingSelfEntry &&
+    !leaderboardError &&
+    !liveBoardHidden &&
+    !hasCurrentPlayerOnBoard;
   // Entries carry no id and tied players can share a name, so a repeat
   // counter keeps every row's key distinct even on an exact tie.
   const repeats = new Map<string, number>();
@@ -67,7 +79,10 @@ export function QuizResultsStandings({
           Standings open when the quiz ends.
         </Text>
       ) : null}
-      {!leaderboard && !leaderboardError && !liveBoardHidden ? (
+      {!leaderboard &&
+      !leaderboardError &&
+      !liveBoardHidden &&
+      !showSyncStatus ? (
         <ActivityIndicator
           accessibilityLabel="Loading standings"
           color={styles.finalStandingsTitle.color}
@@ -106,6 +121,16 @@ export function QuizResultsStandings({
           </View>
         );
       })}
+      {showSyncStatus ? (
+        <View style={styles.standingsSyncRow}>
+          <ActivityIndicator
+            accessibilityLabel="Checking standings"
+            color={styles.finalStandingsTitle.color}
+            size="small"
+          />
+          <Text style={styles.eventMeta}>Checking standings…</Text>
+        </View>
+      ) : null}
       {pointsBehindTopTen !== null ? (
         <Text style={styles.standingsGap}>
           {pointsBehindTopTen === 0

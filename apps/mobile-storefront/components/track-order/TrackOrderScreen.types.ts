@@ -47,6 +47,9 @@ export interface TrackOrderData {
     // invoice_generated gate. Optional: older responses omit them.
     payment_method?: string | null;
     shipping_status?: string | null;
+    // Server-confirmed inventory proof for paid orders. Optional: older
+    // responses omit it (treated as unconfirmed).
+    inventory_confirmed?: boolean | null;
   };
   customer: {
     name: string;

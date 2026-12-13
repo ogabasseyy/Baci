@@ -11,6 +11,7 @@ const fields = {
   bank_code: '058',
   account_number: '0123456789',
   employment_status: 'EMPLOYED',
+  name_of_employer: 'Test Company',
   salary_amount: '200000',
   salary_date: '29',
 };

@@ -134,7 +134,8 @@ describe('QuizAdminResult', () => {
     );
     expect(onActivate).toHaveBeenCalledWith(
       { questions: [{ correctOptionId: 'a', position: 1 }] },
-      undefined
+      undefined,
+      { backendMode: 'edge_rooms', edgeRoomCount: 1 }
     );
   });
 

@@ -1,6 +1,7 @@
 import { eventPipelineBoundaryManifest as manifest } from '../../src/lib/events/event-pipeline-boundary-manifest';
 import { analyticsDeliveryModuleGraph as moduleGraph } from './analytics-delivery-module-graph';
 import { eventPipelineCredentialImportAnalysis as credentialImports } from './event-pipeline-credential-import-analysis';
+import { eventPipelineJumiaGraphReceipts } from './event-pipeline-jumia-graph-receipts';
 import { eventPipelineProductionSurface } from './event-pipeline-production-surface';
 import { serviceRoleCredentialAuthority } from './event-pipeline-service-role-credential-analysis';
 import { isTestSourcePath } from './event-pipeline-source-path';
@@ -178,7 +179,17 @@ function collectAuthorityEdges(
       if (productionOnly && !independentRoots.has(root)) continue;
       if (factory && allowedFactoryImporter(root, kind as FactoryKind))
         continue;
-      for (const path of paths.get(target) ?? []) {
+      const alternatives =
+        kind === 'credential'
+          ? eventPipelineJumiaGraphReceipts.unreviewedBranches(
+              root,
+              target,
+              sources,
+              manifest.authority.credentialPaths,
+              (path) => graph.moduleDependencies(root, path)
+            )
+          : [];
+      for (const path of [...(paths.get(target) ?? []), ...alternatives]) {
         if (path.length < 2 || (factory && path.length === 2)) continue;
         if (kind === 'service' && allowsServicePath(path)) continue;
         if (
@@ -197,7 +208,12 @@ function collectAuthorityEdges(
         ) {
           continue;
         }
-        if (kind === 'credential' && allowsCredentialPath(path)) continue;
+        if (
+          kind === 'credential' &&
+          (allowsCredentialPath(path) ||
+            eventPipelineJumiaGraphReceipts.permits(path, sources))
+        )
+          continue;
         if (kind === 'admin' && allowsAdminPath(path)) continue;
         const message = pathMessage(root, kind, target, path);
         for (let index = 1; index < path.length; index += 1) {

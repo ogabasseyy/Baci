@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { buildProductEvent } from '@/lib/analytics/build-product-event';
-import { resolveTrackingCurrency } from '@/lib/analytics/resolve-tracking-currency';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
 import { schedulePostLcpActivation } from '@/lib/dom/schedule-post-lcp-activation';
@@ -116,6 +115,7 @@ function sendUnloadSafeProductView({
 }
 
 interface OgabasseyPdpProductViewTrackerProps {
+  currency: string;
   productId: string;
   name: string;
   price: number;
@@ -129,6 +129,7 @@ interface OgabasseyPdpProductViewTrackerProps {
  * speculatively prerendered PDP the shopper never opens is not counted.
  */
 export function OgabasseyPdpProductViewTracker({
+  currency,
   productId,
   name,
   price,
@@ -137,7 +138,6 @@ export function OgabasseyPdpProductViewTracker({
 }: OgabasseyPdpProductViewTrackerProps) {
   const merchant = useMerchantSafe()?.merchant;
   const merchantId = merchant?.id;
-  const currency = resolveTrackingCurrency(merchant);
   const reportedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {

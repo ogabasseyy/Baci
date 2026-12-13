@@ -59,6 +59,9 @@ import { POST } from './route';
 
 function createSupabaseMock() {
   return {
+    rpc: vi.fn().mockResolvedValue({
+      error: { code: 'P0001', message: 'OPERATION_FAILED' },
+    }),
     auth: {
       getUser: vi.fn().mockResolvedValue({
         data: { user: { id: 'user-1' } },

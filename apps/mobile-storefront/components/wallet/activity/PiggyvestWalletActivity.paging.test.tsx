@@ -95,11 +95,13 @@ describe('bugfix: "Show more" re-read page 1 without the cursor', () => {
 
     // Only then the deferred refresh runs. It reloads page 1 alone (page 2
     // is dropped first), so page 2 is never re-read, with or without a cursor.
-    await waitFor(() =>
-      expect(cursors()).toEqual([null, 'cursor-page-2', null])
-    );
-    expect(await screen.findByText('Page one row')).toBeOnTheScreen();
-    expect(screen.queryByText('Page two row')).toBeNull();
+    // The request can start before the list renders the refreshed cache.
+    // Page one is visible during both states, so wait for page two to leave.
+    await waitFor(() => {
+      expect(cursors()).toEqual([null, 'cursor-page-2', null]);
+      expect(screen.getByText('Page one row')).toBeOnTheScreen();
+      expect(screen.queryByText('Page two row')).toBeNull();
+    });
     expect(pageTwoCalls).toBe(1);
   });
 

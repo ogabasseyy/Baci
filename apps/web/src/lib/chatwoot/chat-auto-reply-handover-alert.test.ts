@@ -87,7 +87,7 @@ describe('bugfix: a handover must alert the merchant', () => {
     [
       'the customer asks for a person',
       event({ content: 'agent please' }),
-      null,
+      { needsHuman: true },
     ],
     [
       'the customer sends only an attachment',
@@ -137,6 +137,7 @@ describe('bugfix: a handover must alert the merchant', () => {
     vi.useFakeTimers();
     try {
       mocks.alert.mockReturnValue(new Promise(() => {}));
+      mocks.generate.mockResolvedValue(draft({ needsHuman: true }));
       const run = runChatAutoReply(binding, event({ content: 'agent please' }));
       await vi.advanceTimersByTimeAsync(5_000);
       expect(await run).toBe('handed_over');
@@ -148,6 +149,7 @@ describe('bugfix: a handover must alert the merchant', () => {
   });
 
   it('uses no customer name when the customer has none', async () => {
+    mocks.generate.mockResolvedValue(draft({ needsHuman: true }));
     await runChatAutoReply(
       binding,
       event({ content: 'agent please', sender: { type: 'contact' } })
@@ -164,6 +166,7 @@ describe('bugfix: a handover must alert the merchant', () => {
 
   it('does not alert when the queue move failed, because nobody was handed anything', async () => {
     mocks.status.mockResolvedValue(false);
+    mocks.generate.mockResolvedValue(draft({ needsHuman: true }));
     expect(
       await runChatAutoReply(binding, event({ content: 'agent please' }))
     ).toBe('failed');
@@ -172,6 +175,7 @@ describe('bugfix: a handover must alert the merchant', () => {
 
   it('does not alert when a person already owns the conversation', async () => {
     mocks.snapshot.mockResolvedValue({ status: 'open', labels: [] });
+    mocks.generate.mockResolvedValue(draft({ needsHuman: true }));
     expect(
       await runChatAutoReply(binding, event({ content: 'agent please' }))
     ).toBe('skipped');
@@ -180,6 +184,7 @@ describe('bugfix: a handover must alert the merchant', () => {
 
   it('still tells the customer and labels the chat when the alert throws', async () => {
     mocks.alert.mockRejectedValue(new Error('database down'));
+    mocks.generate.mockResolvedValue(draft({ needsHuman: true }));
     expect(
       await runChatAutoReply(binding, event({ content: 'agent please' }))
     ).toBe('handed_over');

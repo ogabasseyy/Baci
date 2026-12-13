@@ -4,6 +4,7 @@ import {
   listMerchantInboxMessages,
   sendMerchantInboxReply,
 } from '@/lib/chatwoot/merchant-inbox-client';
+import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import {
   merchantInboxError,
   merchantInboxJson,
@@ -35,9 +36,12 @@ export async function GET(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
 
+  const ownershipToken =
+    request.headers.get('x-inbox-ownership-token')?.trim() || undefined;
   const result = await listMerchantInboxMessages(resolved.binding, {
     conversationId: conversationId.data,
     before: query.data.before,
+    ...(ownershipToken ? { ownershipToken } : {}),
   });
   if (!result.ok) {
     return result.code === 'not_found'
@@ -53,6 +57,7 @@ export async function GET(
     messages: result.messages,
     hasOlder: result.hasOlder,
     nextBefore: result.nextBefore,
+    ...(result.ownershipToken ? { ownershipToken: result.ownershipToken } : {}),
   });
 }
 
@@ -104,8 +109,21 @@ export async function POST(
   const result = await sendMerchantInboxReply(resolved.binding, {
     conversationId: conversationId.data,
     content: body.data.content,
+    ...(body.data.clientMessageId
+      ? { clientMessageId: body.data.clientMessageId }
+      : {}),
+    ...(body.data.ownershipToken
+      ? { ownershipToken: body.data.ownershipToken }
+      : {}),
   });
-  if (result.ok) return merchantInboxJson({ message: result.message });
+  if (result.ok) {
+    scheduleMerchantInboxRealtimeNotify({
+      merchantId: resolved.binding.merchantId,
+      conversationId: conversationId.data,
+      kind: 'message',
+    });
+    return merchantInboxJson({ message: result.message });
+  }
   if (result.code === 'not_found') {
     return merchantInboxError(404, 'Conversation not found', 'not_found');
   }

@@ -19,6 +19,7 @@ import {
   type UseCheckoutSubmitParams,
   useCheckoutSubmit,
 } from './use-checkout-submit';
+import { useMobileOpenOxygenConflictDialog } from './use-mobile-open-oxygen-conflict-dialog';
 
 interface UseCheckoutStepActionsParams
   extends Omit<
@@ -59,6 +60,7 @@ export function useCheckoutStepActions({
   const pendingAutoRequoteKeyRef = useRef<string | null>(null);
   const prevResolvedKeyRef = useRef<string | undefined>(undefined);
   const quoteRejectionContextKey = `${submitParams.currentShippingQuoteContextKey}::${submitParams.deliveryMethod}`;
+  const oxygenConflict = useMobileOpenOxygenConflictDialog();
   const resetQuoteRejectionState = () => {
     quoteRejectionStateRef.current = null;
     pendingAutoRequoteKeyRef.current = null;
@@ -132,6 +134,7 @@ export function useCheckoutStepActions({
     },
     selectedPayment,
     setStep,
+    promptOpenOxygenChoice: oxygenConflict.requestChoice,
   });
   const onAddressSubmit = (data: ShippingAddressInput) => {
     if (!isPrizeSimulation) {
@@ -251,5 +254,6 @@ export function useCheckoutStepActions({
     handleContinue,
     handlePlaceOrder,
     onAddressSubmit,
+    oxygenConflict,
   };
 }

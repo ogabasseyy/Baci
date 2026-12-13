@@ -11,6 +11,7 @@ import {
 import { DEFAULT_ASSURANCE_RATE, generateCartItemId } from './cart-storage';
 import type { AddToCartOptions, CartItem } from './cart-types';
 import { findMergingCartLineIndex } from './find-merging-cart-line';
+import { canAddSantaOffer } from './santa-offer-add';
 
 export interface StorefrontCartLineAddAssurance {
   smartCartProEnabled: boolean;
@@ -24,6 +25,7 @@ export interface StorefrontCartLineAddInput {
   product: Product;
   productForCart: Product;
   normalizedOptions?: AddToCartOptions;
+  currency?: string | null;
   quantity: number;
   lineInstanceId?: string;
   caps: SimpleLineAddCaps;
@@ -43,11 +45,25 @@ export function applyStorefrontCartLineAdd({
   product,
   productForCart,
   normalizedOptions,
+  currency,
   quantity,
   lineInstanceId,
   caps,
   assurance,
 }: StorefrontCartLineAddInput): CartItem[] {
+  const santaOffer = normalizedOptions?.santaOffer;
+  if (
+    santaOffer &&
+    !canAddSantaOffer(
+      santaOffer,
+      productForCart,
+      quantity,
+      previousCart.some((line) => line.id === productForCart.id),
+      currency
+    )
+  ) {
+    return previousCart;
+  }
   const cartItemId = generateCartItemId(productForCart.id, normalizedOptions);
   const existingIndex = findMergingCartLineIndex(
     previousCart,
@@ -147,7 +163,18 @@ export function applyStorefrontCartLineAdd({
       offerId: normalizedOptions?.offerId,
       quizAwardId: normalizedOptions?.quizAwardId,
       quizVoucherToken: normalizedOptions?.quizVoucherToken,
-      negotiationStatus: 'none',
+      ...(santaOffer
+        ? {
+            isSantaOffer: true,
+            santaOfferId: santaOffer.santaOfferId,
+            ...(santaOffer.grantedPrice < productForCart.price
+              ? {
+                  negotiatedPrice: santaOffer.grantedPrice,
+                  negotiationStatus: 'accepted' as const,
+                }
+              : { negotiationStatus: 'none' as const }),
+          }
+        : { negotiationStatus: 'none' as const }),
       hasAssurance: freshHasAssurance,
       assuranceRate: DEFAULT_ASSURANCE_RATE,
     },

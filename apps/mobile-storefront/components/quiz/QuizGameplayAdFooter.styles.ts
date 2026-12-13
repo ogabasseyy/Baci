@@ -9,6 +9,7 @@ export const QUIZ_RESULT_CARD_SIDE_PADDING = 20;
 export function createQuizGameplayAdFooterStyles(colors: {
   background: string;
   border: string;
+  card?: string;
   textSecondary: string;
 }) {
   return StyleSheet.create({
@@ -20,18 +21,25 @@ export function createQuizGameplayAdFooterStyles(colors: {
     },
     adFrameInline: {
       alignItems: 'center',
+      borderRadius: 12,
       justifyContent: 'center',
       minHeight: 250,
+      overflow: 'hidden',
       width: '100%',
     },
-    // The inline ad is a fixed 300pt wide. Bleeding through the results
-    // card's 20pt side padding gives it the full screen width, so it fits a
-    // 320pt phone.
+    // Frame the inline ad in a soft festive container while preserving at
+    // least 300pt of usable width on 320pt phones (320 - 2pt border = 318pt).
     inline: {
       alignItems: 'center',
       alignSelf: 'stretch',
+      backgroundColor: colors.card ?? 'rgba(255,248,240,0.10)',
+      borderColor: colors.border,
+      borderRadius: 18,
+      borderWidth: 1,
       marginHorizontal: -QUIZ_RESULT_CARD_SIDE_PADDING,
-      paddingTop: 8,
+      paddingBottom: 10,
+      paddingHorizontal: 0,
+      paddingTop: 10,
     },
     footer: {
       alignItems: 'center',
@@ -45,9 +53,9 @@ export function createQuizGameplayAdFooterStyles(colors: {
       alignSelf: 'center',
       color: colors.textSecondary,
       fontSize: 10,
-      fontWeight: '600',
-      letterSpacing: 0.8,
-      marginBottom: 4,
+      fontWeight: '700',
+      letterSpacing: 1,
+      marginBottom: 6,
       textTransform: 'uppercase',
     },
   });

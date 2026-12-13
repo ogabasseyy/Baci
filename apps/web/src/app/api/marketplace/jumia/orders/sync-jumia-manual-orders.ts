@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { notifyJumiaOrder } from '@/lib/expo-push';
 import type { JumiaClient } from '@/lib/jumia/client';
 import { getJumiaManualOrderCacheKey } from '@/lib/jumia/get-jumia-manual-order-cache-key';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { getJumiaOrderQueryFilters } from '@/lib/jumia/order-query-filters';
 import { formatJumiaOrderTimestamp } from '@/lib/jumia/order-sync-mappers';
 import { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
@@ -131,6 +132,9 @@ export async function syncJumiaManualOrders(args: {
       }));
       itemsFetched = true;
     } catch (itemError) {
+      // A metered fetch that could not complete is not an empty item list.
+      // Keep the sync timestamp untouched so missing items remain retryable.
+      if (itemError instanceof JumiaRetainedTransportError) throw itemError;
       logger.error({
         message: 'Failed to fetch items for Jumia order',
         orderId: order.id,

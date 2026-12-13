@@ -5,6 +5,12 @@ type ConnectionScope =
   | 'storefront.write'
   | 'storefront.publish';
 
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
+import {
+  type BuilderPilotTarget,
+  builderPilotScopes,
+  type ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 export interface ProviderSettings {
   issuer: string;
@@ -22,7 +28,9 @@ function https(value: string) {
 }
 export function createBuilderProvider(
   settings: ProviderSettings,
-  storage: AuthStorage
+  storage: AuthStorage,
+  pilot?: BuilderPilotTarget,
+  readEnrolledTarget?: ReadEnrolledPilotTarget
 ) {
   if (
     https(settings.issuer).pathname !== '/' ||
@@ -34,6 +42,15 @@ export function createBuilderProvider(
     throw new Error('Invalid provider configuration');
   https(settings.resource);
   https(settings.callback);
+  const resourceScopes = pilot
+    ? builderPilotScopes
+    : ['storefront.read', 'storefront.write', 'storefront.publish'];
+  const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
+    Boolean(pilot) &&
+    clientId === settings.clientId &&
+    scopes !== undefined &&
+    scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
+    builderPilotScopes.every((scope) => scopes.has(scope));
   const config: Configuration = {
     adapter: storage.providerAdapter,
     jwks: settings.jwks,
@@ -49,14 +66,18 @@ export function createBuilderProvider(
       },
     ],
     clientAuthMethods: ['none'],
-    scopes: [
-      'openid',
-      'offline_access',
-      'storefront.read',
-      'storefront.write',
-      'storefront.publish',
-    ],
+    scopes: ['openid', 'offline_access', ...resourceScopes],
     pkce: { required: () => true },
+    // ChatGPT may add openid to the two storefront scopes without requesting
+    // offline_access. Both pilot consent screens disclose renewal. Keep the
+    // provider default for every other client and scope combination.
+    expiresWithSession: (ctx, source) =>
+      !source.scopes.has('offline_access') &&
+      !isPilotGrant(ctx.oidc.client?.clientId, source.scopes),
+    issueRefreshToken: (_ctx, client, source) =>
+      client.grantTypeAllowed('refresh_token') &&
+      (source.scopes.has('offline_access') ||
+        isPilotGrant(client.clientId, source.scopes)),
     rotateRefreshToken: true,
     ttl: {
       AccessToken: 300,
@@ -68,7 +89,18 @@ export function createBuilderProvider(
       IdToken: 300,
     },
     extraTokenClaims: async (ctx, token) => {
-      if (ctx.oidc.params?.resource !== settings.resource)
+      // A refresh can omit resource. Only accept the single audience that
+      // oidc-provider resolved from the original grant in that case.
+      const params = ctx.oidc.params;
+      const boundPilotRefresh =
+        params?.grant_type === 'refresh_token' &&
+        params.resource === undefined &&
+        token.resourceServer?.audience === settings.resource &&
+        isPilotGrant(
+          ctx.oidc.client?.clientId,
+          ctx.oidc.entities.RefreshToken?.scopes
+        );
+      if (!boundPilotRefresh && params?.resource !== settings.resource)
         throw new errors.InvalidTarget();
       if (!('grantId' in token) || !token.grantId)
         throw new errors.InvalidGrant('Missing grant');
@@ -78,6 +110,8 @@ export function createBuilderProvider(
         row.revokedAt ||
         Date.parse(row.expiresAt) <= Date.now() ||
         row.actorUserId !== token.accountId ||
+        (pilot &&
+          !(await matchesPilotConnection(row, pilot, readEnrolledTarget))) ||
         [...token.scopes].some(
           (scope) => !row.scopes.includes(scope as ConnectionScope)
         )
@@ -99,7 +133,7 @@ export function createBuilderProvider(
         getResourceServerInfo: (_ctx, value) => {
           if (value !== settings.resource) throw new errors.InvalidTarget();
           return {
-            scope: 'storefront.read storefront.write storefront.publish',
+            scope: resourceScopes.join(' '),
             audience: settings.resource,
             accessTokenFormat: 'jwt',
             jwt: { sign: { alg: 'ES256' } },

@@ -113,6 +113,10 @@ describe('shipping page', () => {
       'https://ogabassey.com/shipping'
     );
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Shipping Policy | Ogabassey',
+    });
   });
 
   it('renders when the shipping summary exists', async () => {

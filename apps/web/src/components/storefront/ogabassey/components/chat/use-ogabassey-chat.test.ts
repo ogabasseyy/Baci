@@ -102,59 +102,6 @@ describe('useOgabasseyChat - initial state', () => {
   });
 });
 
-describe('useOgabasseyChat - welcome message on open', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    window.localStorage.clear();
-    global.fetch = vi.fn();
-  });
-
-  it('adds a welcome message when chat is opened for the first time (standard mode)', async () => {
-    const { result } = renderHook(() => useOgabasseyChat({ isSanta: false }));
-
-    act(() => {
-      result.current.setIsOpen(true);
-    });
-
-    await waitFor(() => {
-      expect(result.current.messages.length).toBeGreaterThan(0);
-    });
-
-    expect(result.current.messages[0].role).toBe('model');
-    expect(result.current.messages[0].text).toBe('Hello! How can I help you today?');
-  });
-
-  it('adds a santa welcome message when chat is opened in santa mode', async () => {
-    const { result } = renderHook(() => useOgabasseyChat({ isSanta: true }));
-
-    act(() => {
-      result.current.setIsOpen(true);
-    });
-
-    await waitFor(() => {
-      expect(result.current.messages.length).toBeGreaterThan(0);
-    });
-
-    expect(result.current.messages[0].text).toBe('Ho ho ho! How can Santa AI help you today?');
-  });
-
-  it('clears the proactive message when chat is opened', async () => {
-    const { result } = renderHook(() => useOgabasseyChat({ isSanta: false }));
-
-    act(() => {
-      result.current.setProactiveMsg('Looking for a new phone?');
-    });
-
-    act(() => {
-      result.current.setIsOpen(true);
-    });
-
-    await waitFor(() => {
-      expect(result.current.proactiveMsg).toBeNull();
-    });
-  });
-});
-
 describe('useOgabasseyChat - handleSend', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -318,7 +265,29 @@ describe('useOgabasseyChat - handleSend', () => {
     const modelMessages = result.current.messages.filter((m) => m.role === 'model');
     expect(modelMessages.length).toBeGreaterThan(0);
     expect(modelMessages[modelMessages.length - 1].text).toContain(
-      "I'm having trouble connecting right now"
+      'quick network hiccup'
+    );
+  });
+
+  it('uses custom errorFallback copy when provided', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('Network error')
+    );
+
+    const { result } = renderHook(() =>
+      useOgabasseyChat({
+        errorFallback: 'Message us on WhatsApp while we reconnect.',
+        isSanta: false,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleSend('Hello');
+    });
+
+    const modelMessages = result.current.messages.filter((m) => m.role === 'model');
+    expect(modelMessages[modelMessages.length - 1]?.text).toBe(
+      'Message us on WhatsApp while we reconnect.'
     );
   });
 
@@ -353,7 +322,7 @@ describe('useOgabasseyChat - handleSend', () => {
 
     const modelMessages = result.current.messages.filter((m) => m.role === 'model');
     expect(modelMessages[modelMessages.length - 1].text).toContain(
-      "I'm having trouble connecting right now"
+      'quick network hiccup'
     );
   });
 

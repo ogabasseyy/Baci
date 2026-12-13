@@ -36,6 +36,8 @@ jest.mock('@/stores/quiz-badge-store', () => ({
     selector({ getBadge: () => null, unlockBadge: mockUnlockBadge }),
 }));
 jest.mock('@/lib/quiz-fullscreen-ownership', () => ({
+  isQuizInterstitialFlowActive: () => false,
+  isQuizRewardedFlowActive: () => false,
   setQuizRewardedFlowActive: (active: boolean) =>
     mockSetQuizRewardedFlowActive(active),
 }));

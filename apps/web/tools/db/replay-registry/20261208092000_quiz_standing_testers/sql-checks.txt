@@ -1,0 +1,1 @@
+supabase/migrations/tests/quiz_standing_testers.sql

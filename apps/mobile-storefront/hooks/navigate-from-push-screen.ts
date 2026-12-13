@@ -1,3 +1,4 @@
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import { type Href, router } from 'expo-router';
 import { logger } from '@/lib/logger';
 import { resolveActiveCustomerId } from '@/lib/resolve-active-customer-id';
@@ -55,6 +56,14 @@ export function navigateFromPushScreen(
         router.push(`/orders/${params.id}`);
       } else {
         router.push('/orders');
+      }
+      break;
+    case 'quiz':
+      if (params?.eventId && isValidUuid(params.eventId)) {
+        router.push({
+          pathname: '/quiz',
+          params: { eventId: params.eventId.toLowerCase() },
+        });
       }
       break;
     case 'orders':

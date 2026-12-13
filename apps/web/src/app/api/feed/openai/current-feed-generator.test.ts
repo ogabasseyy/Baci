@@ -234,4 +234,153 @@ describe('generateCurrentOpenAIProductFeed', () => {
       { type: 'image', url: 'https://cdn.example.com/product-1.jpg' },
     ]);
   });
+
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
+    const [ngnLine] = generateCurrentOpenAIProductFeed(
+      [product({ price: 123_456.89 })],
+      merchant,
+      'https://ogabassey.com'
+    );
+    expect(parseLine(ngnLine).variants[0].price).toEqual({
+      amount: 123_456.89,
+      currency: 'NGN',
+    });
+
+    const jpyMerchant: Merchant = {
+      id: 'merchant-jpy',
+      business_name: 'Tokyo Store',
+      country: 'JP',
+      payout_currency: 'JPY',
+      slug: 'tokyo-store',
+    };
+    const [jpyLine] = generateCurrentOpenAIProductFeed(
+      [product({ price: 1999.6 })],
+      jpyMerchant,
+      'https://tokyo-store.example'
+    );
+    expect(parseLine(jpyLine).variants[0].price).toEqual({
+      amount: 2000,
+      currency: 'JPY',
+    });
+
+    const usdMerchant: Merchant = {
+      id: 'merchant-usd',
+      business_name: 'US Store',
+      country: 'US',
+      payout_currency: 'USD',
+      slug: 'us-store',
+    };
+    const [usdLine] = generateCurrentOpenAIProductFeed(
+      [product({ price: 99.89 })],
+      usdMerchant,
+      'https://us-store.example'
+    );
+    expect(parseLine(usdLine).variants[0].price).toEqual({
+      amount: 99.89,
+      currency: 'USD',
+    });
+  });
+
+  it('prioritizes in-stock products ahead of out-of-stock products stably', () => {
+    const lines = generateCurrentOpenAIProductFeed(
+      [
+        product({
+          id: 'oos-1',
+          name: 'Sold Out One',
+          manage_stock: true,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+        product({
+          id: 'in-1',
+          name: 'In Stock One',
+          manage_stock: true,
+          stock: 3,
+          stock_quantity: 3,
+        }),
+        product({
+          id: 'oos-2',
+          name: 'Sold Out Two',
+          manage_stock: true,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+        product({
+          id: 'in-2',
+          name: 'In Stock Two',
+          manage_stock: false,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(lines.map((line) => parseLine(line).id)).toEqual([
+      'in-1',
+      'in-2',
+      'oos-1',
+      'oos-2',
+    ]);
+  });
+
+  it('emits per-variant normalized conditions and falls back to the product condition when omitted', () => {
+    const [line] = generateCurrentOpenAIProductFeed(
+      [
+        product({
+          condition: 'new',
+          variants: [
+            {
+              id: 'var-new',
+              sku: 'SKU-NEW',
+              attributes: { color: 'Black' },
+              condition: 'new',
+              price_override: 900_000,
+              stock_quantity: 2,
+            },
+            {
+              id: 'var-used',
+              sku: 'SKU-USED',
+              attributes: { color: 'Blue' },
+              condition: 'used',
+              price_override: 620_000,
+              stock_quantity: 1,
+            },
+            {
+              id: 'var-open-box',
+              sku: 'SKU-OB',
+              attributes: { color: 'Silver' },
+              condition: 'open_box',
+              price_override: 780_000,
+              stock_quantity: 1,
+            },
+            {
+              id: 'var-fallback',
+              sku: 'SKU-FALLBACK',
+              attributes: { color: 'Gold' },
+              condition: null,
+              price_override: 850_000,
+              stock_quantity: 1,
+            },
+          ],
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+    const parsed = parseLine(line);
+
+    expect(
+      parsed.variants.map((variant) => ({
+        id: variant.id,
+        condition: variant.condition,
+      }))
+    ).toEqual([
+      { id: 'SKU-NEW', condition: ['new'] },
+      { id: 'SKU-USED', condition: ['used'] },
+      { id: 'SKU-OB', condition: ['refurbished'] },
+      { id: 'SKU-FALLBACK', condition: ['new'] },
+    ]);
+  });
 });

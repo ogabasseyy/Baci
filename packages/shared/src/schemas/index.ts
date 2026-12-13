@@ -8,4 +8,5 @@ export * from './paid-order-staff-top-up';
 export * from './phone';
 export * from './quiz-contract';
 export * from './shipment-tracking-status';
+export * from './storefront-brand-settings';
 export * from './storefront-discount';

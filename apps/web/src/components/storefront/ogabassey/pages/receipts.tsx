@@ -203,7 +203,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
                           {receipt.date}
                         </span>
                       </div>
-                      <h3 className="flex items-center gap-2 min-w-0 font-bold text-gray-900 text-sm md:text-base">
+                      <h2 className="flex items-center gap-2 min-w-0 font-bold text-gray-900 text-sm md:text-base">
                         <span className="truncate">
                           {receipt.firstProductName}
                         </span>
@@ -218,7 +218,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
                             </span>
                           </span>
                         )}
-                      </h3>
+                      </h2>
                       <p className="mt-0.5 text-xs font-medium text-[var(--store-muted-text,#6b7280)] truncate">
                         #{receipt.order_number}
                       </p>

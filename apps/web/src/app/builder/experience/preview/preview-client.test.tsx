@@ -184,3 +184,16 @@ it('launches the exact route requested by the preview link', async () => {
     })
   );
 });
+
+it('keeps the demo limit visible when the launch card becomes the preview toolbar', async () => {
+  apiPost.mockResolvedValue(launch);
+  render(<PreviewClient merchantId="m" buildId="b" />);
+  expect(screen.getByText(/no real orders or payments/i)).toBeVisible();
+  expect(apiPost).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect(
+    await screen.findByRole('button', { name: 'Reopen preview' })
+  ).toBeVisible();
+  expect(screen.getByText(/no real orders or payments/i)).toBeVisible();
+  expect(screen.getByTestId('frame')).toBeVisible();
+});

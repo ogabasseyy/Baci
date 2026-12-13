@@ -29,6 +29,7 @@ it('removes an expired iframe and automatically renews without another dialog', 
       url={url(1)}
       selfieOrigins={['https://selfie.example']}
       workflowId="same"
+      phoneHandoffAvailable
       onClose={vi.fn()}
       onRenew={onRenew}
     />
@@ -49,6 +50,7 @@ it('does not show or refresh a successful selfie again', async () => {
       url={url(1)}
       selfieOrigins={['https://selfie.example']}
       workflowId="same"
+      phoneHandoffAvailable
       onClose={vi.fn()}
       onRenew={onRenew}
       onConfirmed={done}
@@ -64,6 +66,7 @@ it('offers a bounded retry when automatic renewal fails', async () => {
       url={url(1)}
       selfieOrigins={['https://selfie.example']}
       workflowId="same"
+      phoneHandoffAvailable
       onClose={vi.fn()}
       onRenew={onRenew}
     />
@@ -148,6 +151,7 @@ it.each([
       url={url(1)}
       selfieOrigins={['https://selfie.example']}
       workflowId="same"
+      phoneHandoffAvailable
       onClose={vi.fn()}
       onRenew={
         configured
@@ -174,6 +178,7 @@ it('cancels an in-flight renewal when switching to phone handoff', async () => {
       url={url(1)}
       selfieOrigins={['https://selfie.example']}
       workflowId="same"
+      phoneHandoffAvailable
       onClose={vi.fn()}
       onRenew={onRenew}
     />

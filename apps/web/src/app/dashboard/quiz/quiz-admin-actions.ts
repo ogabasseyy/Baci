@@ -1,5 +1,7 @@
+import type { QuizTimerMode } from '@baci/shared/schemas';
 import { apiPost } from '@/lib/api-client';
 import {
+  type CustomQuizQuestionInput,
   type MerchantQuizActivationInput,
   type MerchantQuizActivationResponse,
   type MerchantQuizActivationV2Input,
@@ -14,7 +16,18 @@ const QUIZ_GENERATE_ENDPOINT = '/api/merchant/quiz/generate';
 // not throttled by the expensive Gemma-generation rate-limit bucket.
 const QUIZ_ACTIVATE_ENDPOINT = '/api/merchant/quiz/activate';
 
-export type QuizDraftConfiguration = {
+export type QuizSponsorDraftFields = {
+  audioTitle?: string;
+  audioUrl?: string;
+  sponsorLogoUrl?: string;
+  sponsorName?: string;
+  sponsorProductSlug?: string;
+  sponsorTagline?: string;
+  studyNotes?: string[];
+};
+
+export type QuizDraftConfiguration = QuizSponsorDraftFields & {
+  customQuestions?: CustomQuizQuestionInput[];
   difficulty: 'easy' | 'standard' | 'hard';
   /**
    * Whether the admin manually edited Universal end. When false the end is
@@ -31,6 +44,7 @@ export type QuizDraftConfiguration = {
   scheduledEnd: string;
   scheduledStart: string;
   timePerQuestionSeconds: number;
+  timerMode?: QuizTimerMode;
   timingKind: 'immediate' | 'scheduled';
   title: string;
   topics: string[];
@@ -75,12 +89,14 @@ function formatValidationSummary(
     .join('; ');
 }
 
-export interface GenerateQuizDraftInput {
+export interface GenerateQuizDraftInput extends QuizSponsorDraftFields {
+  customQuestions?: CustomQuizQuestionInput[];
   difficulty: 'easy' | 'standard' | 'hard';
   mode: 'test' | 'live';
   prizeProduct: QuizPrizeProduct;
   questionCountPerTopic: number;
   timeLimitSeconds: number;
+  timerMode?: QuizTimerMode;
   title: string;
   topics: string[];
 }
@@ -105,6 +121,7 @@ export interface QuizLaunchInput {
   regulatoryCompliance?: MerchantQuizActivationV2Input['regulatoryCompliance'];
   rulesVersion: string;
   timePerQuestionSeconds: number;
+  timerMode?: QuizTimerMode;
   timeZone: string;
   timing:
     | { kind: 'immediate'; liveWindowSeconds: number }
@@ -132,8 +149,11 @@ export async function generateQuizDraft(
   const normalizedTopics = input.topics
     .map((topic) => topic.trim())
     .filter(Boolean);
-  if (normalizedTopics.length === 0) {
-    throw new Error('Add at least one quiz topic before generating.');
+  const customQuestions = input.customQuestions ?? [];
+  if (normalizedTopics.length === 0 && customQuestions.length === 0) {
+    throw new Error(
+      'Add at least one quiz topic or custom question before generating.'
+    );
   }
   if (!input.prizeProduct.available) {
     throw new Error('Select an active product prize before generating.');
@@ -141,6 +161,11 @@ export async function generateQuizDraft(
 
   const parsed = merchantQuizGenerationResponseSchema.safeParse(
     await apiPost(QUIZ_GENERATE_ENDPOINT, {
+      ...(input.audioTitle?.trim()
+        ? { audioTitle: input.audioTitle.trim() }
+        : {}),
+      ...(input.audioUrl?.trim() ? { audioUrl: input.audioUrl.trim() } : {}),
+      ...(customQuestions.length > 0 ? { customQuestions } : {}),
       difficulty: input.difficulty,
       mode: input.mode,
       prizeCondition: input.prizeProduct.condition,
@@ -151,7 +176,21 @@ export async function generateQuizDraft(
         ? { prizeVariantId: input.prizeProduct.variantId }
         : {}),
       questionCountPerTopic: input.questionCountPerTopic,
+      ...(input.sponsorLogoUrl?.trim()
+        ? { sponsorLogoUrl: input.sponsorLogoUrl.trim() }
+        : {}),
+      ...(input.sponsorName?.trim()
+        ? { sponsorName: input.sponsorName.trim() }
+        : {}),
+      ...(input.sponsorProductSlug?.trim()
+        ? { sponsorProductSlug: input.sponsorProductSlug.trim() }
+        : {}),
+      ...(input.sponsorTagline?.trim()
+        ? { sponsorTagline: input.sponsorTagline.trim() }
+        : {}),
+      ...(input.studyNotes?.length ? { studyNotes: input.studyNotes } : {}),
       timeLimitSeconds: input.timeLimitSeconds,
+      ...(input.timerMode ? { timerMode: input.timerMode } : {}),
       title: input.title,
       topics: normalizedTopics,
     })

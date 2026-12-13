@@ -58,7 +58,8 @@ function onePerProduct(offers: readonly ChatSantaOffer[]): ChatSantaOffer[] {
  */
 export function santaWishOutcome(
   object: ChatAutoReply,
-  wish: { reply: string; offers: ChatSantaOffer[] }
+  wish: { reply: string; offers: ChatSantaOffer[] },
+  storeSlug: string
 ) {
   const shown = onePerProduct(wish.offers);
   const priced = shown.filter(
@@ -70,7 +71,7 @@ export function santaWishOutcome(
           (offer) =>
             `Santa's price for ${offer.name}: ${money(offer.grantedPrice, offer.currency)} (usual ${money(offer.catalogPrice, offer.currency)}).`
         ),
-        "Tap Options on the card below, then Add to cart. Santa's price lasts 24 hours and covers one per cart, for an item that isn't already in your cart (if it is, remove it first).",
+        "Tap Options on the card below, then Add to cart within 24 hours. Santa's price covers one unit per cart. Make sure the item isn't already in your cart. If it is, remove it first.",
       ].join('\n')
     : '';
   const reply = footer
@@ -80,11 +81,12 @@ export function santaWishOutcome(
     name: offer.name,
     slug: offer.slug,
     currency: offer.currency,
+    storeSlug,
   }));
   return {
     ok: true as const,
     reply: { ...object, reply: reply.slice(0, CHAT_AUTO_REPLY_MAX_LENGTH) },
     santaOffers: wish.offers,
-    ...(cards.length ? { cards } : {}),
+    ...(cards.length ? { cards, storeSlug } : {}),
   };
 }

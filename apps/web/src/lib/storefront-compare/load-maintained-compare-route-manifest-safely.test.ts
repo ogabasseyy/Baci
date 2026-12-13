@@ -22,10 +22,29 @@ describe('loadMaintainedCompareRouteManifestSafely', () => {
     ).resolves.toEqual(new Set(['a-vs-b', 'c-vs-d']));
   });
 
+  it('signals locally cached results while retaining approved comparisons', async () => {
+    const onUnavailable = vi.fn();
+    mockGet.mockImplementationOnce(
+      async (_merchant, _category, _slug, _url, onLocalFallback) => {
+        onLocalFallback?.();
+        return ['a-vs-b'];
+      }
+    );
+    await expect(
+      loadMaintainedCompareRouteManifestSafely({ ...args, onUnavailable })
+    ).resolves.toEqual(new Set(['a-vs-b']));
+    expect(onUnavailable).toHaveBeenCalledOnce();
+  });
+
   it('returns an empty set instead of throwing on failure', async () => {
+    const onUnavailable = vi.fn();
+    mockGet.mockResolvedValueOnce([]);
+    await loadMaintainedCompareRouteManifestSafely({ ...args, onUnavailable });
+    expect(onUnavailable).not.toHaveBeenCalled();
     mockGet.mockRejectedValue(new Error('manifest unavailable'));
     await expect(
-      loadMaintainedCompareRouteManifestSafely(args)
+      loadMaintainedCompareRouteManifestSafely({ ...args, onUnavailable })
     ).resolves.toEqual(new Set());
+    expect(onUnavailable).toHaveBeenCalledOnce();
   });
 });

@@ -54,3 +54,50 @@ it('offers clear monthly paydays while submitting numeric days', () => {
   ).toBe('31');
   expect(day).toHaveClass('appearance-none', 'pr-10');
 });
+
+it('rejects zero monthly income and requires non-whitespace employer only when employed', () => {
+  render(
+    <form aria-label="Income">
+      <OxygenEmploymentFields defaults={{}} />
+    </form>
+  );
+  const status = screen.getByLabelText('Employment status');
+  const employer = screen.getByLabelText('Employer') as HTMLInputElement;
+  const income = screen.getByLabelText(
+    'Monthly income (₦)'
+  ) as HTMLInputElement;
+
+  expect(employer).toBeRequired();
+  fireEvent.change(employer, { target: { value: '   ' } });
+  expect(employer.checkValidity()).toBe(false);
+  fireEvent.change(employer, { target: { value: 'Acme Ltd' } });
+  expect(employer.checkValidity()).toBe(true);
+
+  fireEvent.change(status, { target: { value: 'SELF_EMPLOYED' } });
+  fireEvent.change(employer, { target: { value: '' } });
+  expect(employer).not.toBeRequired();
+  expect(employer.checkValidity()).toBe(true);
+
+  fireEvent.change(income, { target: { value: '0' } });
+  expect(income.checkValidity()).toBe(false);
+  expect(income.validationMessage).toMatch(/greater than zero/i);
+  fireEvent.change(income, { target: { value: '0.00' } });
+  expect(income.checkValidity()).toBe(false);
+  fireEvent.change(income, { target: { value: '100' } });
+  expect(income.checkValidity()).toBe(true);
+});
+
+it('treats an empty saved employment_status as EMPLOYED outside conversation mode', () => {
+  render(
+    <form aria-label="Income">
+      <OxygenEmploymentFields defaults={{ employment_status: '' }} />
+    </form>
+  );
+  const status = screen.getByLabelText(
+    'Employment status'
+  ) as HTMLSelectElement;
+  const employer = screen.getByLabelText('Employer') as HTMLInputElement;
+  expect(status.value).toBe('EMPLOYED');
+  expect(employer).toBeRequired();
+  expect(employer.checkValidity()).toBe(false);
+});

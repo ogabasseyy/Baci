@@ -128,8 +128,9 @@ describe('ImeiCheckPage', () => {
     });
   });
 
-  it('uses an absolute title so the platform suffix cannot leak onto the storefront', async () => {
+  it('uses an absolute merchant-branded title so the platform suffix cannot leak onto the storefront', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
+      business_name: 'Ogabassey',
       slug: 'ogabassey',
       template_id: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
@@ -139,14 +140,16 @@ describe('ImeiCheckPage', () => {
     });
 
     expect(metadata.title).toEqual({
-      absolute: 'Phone IMEI Check & Verification',
+      absolute: 'Phone IMEI Check & Verification | Ogabassey',
     });
   });
 
   it('uses custom domain for canonical when available', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
+      business_name: 'Ogabassey',
       slug: 'ogabassey',
       custom_domain: 'ogabassey.com',
+      social_media: { twitter: '@ogabasseyy' },
       template_id: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
@@ -158,19 +161,22 @@ describe('ImeiCheckPage', () => {
       canonical: 'https://ogabassey.com/imei-check',
     });
     expect(metadata.openGraph).toMatchObject({
-      title: 'Phone IMEI Check & Verification',
+      title: 'Phone IMEI Check & Verification | Ogabassey',
       url: 'https://ogabassey.com/imei-check',
       type: 'website',
       images: [
         {
           url: 'https://ogabassey.com/opengraph-image',
-          alt: 'Phone IMEI Check & Verification',
+          alt: 'Phone IMEI Check & Verification | Ogabassey',
         },
       ],
     });
     expect(metadata.twitter).toMatchObject({
       card: 'summary_large_image',
+      title: 'Phone IMEI Check & Verification | Ogabassey',
       images: ['https://ogabassey.com/opengraph-image'],
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
     });
   });
 

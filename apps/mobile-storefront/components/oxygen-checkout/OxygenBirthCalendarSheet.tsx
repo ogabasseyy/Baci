@@ -13,10 +13,12 @@ import {
 } from './oxygen-birth-calendar';
 
 export function OxygenBirthCalendarSheet({
+  description = 'Choose the date on your identity records.',
   value,
   onSelect,
   onClose,
 }: {
+  description?: string;
   value?: string;
   onSelect: (value: string) => void;
   onClose: () => void;
@@ -125,7 +127,7 @@ export function OxygenBirthCalendarSheet({
           </Pressable>
         </View>
         <Text style={[styles.description, { color: colors.textSecondary }]}>
-          Choose the date on your identity records.
+          {description}
         </Text>
         <OxygenBirthDateEditor
           value={selection}

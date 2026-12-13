@@ -261,4 +261,231 @@ describe('custom-domain routing', () => {
     expect(runCustomDomainAliasRouting).toHaveBeenCalledTimes(1);
     expect(res.status).toBe(301);
   });
+
+  it('negotiates Accept: text/markdown to route-specific /api/llm mirrors with Vary: Accept', async () => {
+    const context = {
+      domain: 'ogabassey.com',
+      domainMerchantSlug: 'ogabassey',
+      normalizedRequestHost: 'ogabassey.com',
+      requestHostHadWww: false,
+      domainPathSegments: ['smartphones', 'iphone-16'],
+    };
+
+    const pdpRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/smartphones/iphone-16', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/smartphones/iphone-16',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      context
+    );
+    expect(pdpRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/smartphones/iphone-16'
+    );
+    expect(pdpRes.headers.get('Vary')).toContain('Accept');
+    expect(pdpRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(pdpRes.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    expect(pdpRes.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
+    expect(pdpRes.headers.get('Cache-Control')).toBeNull();
+
+    const homeRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: [] }
+    );
+    expect(homeRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey'
+    );
+    expect(homeRes.headers.get('Vary')).toContain('Accept');
+
+    const returnsRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/returns', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/returns',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['returns'] }
+    );
+    const returnsRewrite = returnsRes.headers.get('x-middleware-rewrite') ?? '';
+    expect(new URL(returnsRewrite).pathname).toBe('/ogabassey.com/returns');
+    expect(returnsRewrite).not.toContain('/api/llm/');
+
+    const paginatedCategoryRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/smartphones?page=2', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/smartphones',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['smartphones'] }
+    );
+    const paginatedRewrite =
+      paginatedCategoryRes.headers.get('x-middleware-rewrite') ?? '';
+    expect(new URL(paginatedRewrite).pathname).toBe(
+      '/ogabassey.com/smartphones'
+    );
+    expect(paginatedRewrite).not.toContain('/api/llm/');
+
+    const htmlRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about', {
+        headers: { accept: 'text/html' },
+      }),
+      '/about',
+      'ogabassey.com',
+      'Mozilla/5.0',
+      { ...context, domainPathSegments: ['about'] }
+    );
+    expect(htmlRes.headers.get('Vary')).toContain('Accept');
+    expect(htmlRes.headers.get('Vary')).toContain(
+      'x-baci-metadata-cache-bucket'
+    );
+  });
+
+  it('rewrites direct .md and negotiated text/markdown identically when domainMerchantSlug is unresolved', async () => {
+    const unresolvedContext = {
+      domain: 'acme-custom.example',
+      domainMerchantSlug: null,
+      normalizedRequestHost: 'acme-custom.example',
+      requestHostHadWww: false,
+      domainPathSegments: ['about.md'],
+    };
+
+    const directMdRes = await runCustomDomainRouting(
+      new NextRequest('https://acme-custom.example/about.md'),
+      '/about.md',
+      'acme-custom.example',
+      'is-agentic/1.0',
+      unresolvedContext
+    );
+    expect(directMdRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://acme-custom.example/api/llm/acme-custom.example/about'
+    );
+    expect(directMdRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(directMdRes.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
+
+    const negotiatedRes = await runCustomDomainRouting(
+      new NextRequest('https://acme-custom.example/about', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/about',
+      'acme-custom.example',
+      'is-agentic/1.0',
+      { ...unresolvedContext, domainPathSegments: ['about'] }
+    );
+    expect(negotiatedRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://acme-custom.example/api/llm/acme-custom.example/about'
+    );
+    expect(negotiatedRes.headers.get('Vary')).toContain('Accept');
+  });
+
+  it('returns 404 instead of rewriting explicit .md URLs with query strings or HTML-only segments on custom domains', async () => {
+    for (const [url, segments] of [
+      ['https://ogabassey.com/phones.md?page=2', ['phones.md']],
+      ['https://ogabassey.com/cart.md', ['cart.md']],
+      [
+        'https://ogabassey.com/smartphones/brands/apple.md',
+        ['smartphones', 'brands', 'apple.md'],
+      ],
+    ] as const) {
+      const req = new NextRequest(url);
+      const res = await runCustomDomainRouting(
+        req,
+        req.nextUrl.pathname,
+        'ogabassey.com',
+        'is-agentic/1.0',
+        {
+          domain: 'ogabassey.com',
+          domainMerchantSlug: 'ogabassey',
+          normalizedRequestHost: 'ogabassey.com',
+          requestHostHadWww: false,
+          domainPathSegments: [...segments],
+        }
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+      expect(res.headers.get('Content-Type')).toBe(
+        'text/markdown; charset=utf-8'
+      );
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(res.headers.get('Vary')).toContain('Accept');
+    }
+  });
+
+  it('handles uppercase .MD paths and skips non-GET/HEAD explicit .md requests on custom domains', async () => {
+    const context = {
+      domain: 'ogabassey.com',
+      domainMerchantSlug: 'ogabassey',
+      normalizedRequestHost: 'ogabassey.com',
+      requestHostHadWww: false,
+      domainPathSegments: ['about.MD'],
+    };
+
+    const upperAboutRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about.MD'),
+      '/about.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      context
+    );
+    expect(upperAboutRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
+
+    const upperCartRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/cart.MD'),
+      '/cart.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['cart.MD'] }
+    );
+    expect(upperCartRes.status).toBe(404);
+    expect(upperCartRes.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+
+    const postRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about.md', { method: 'POST' }),
+      '/about.md',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['about.md'] }
+    );
+    expect(postRes.headers.get('x-middleware-rewrite')).not.toContain(
+      '/api/llm/'
+    );
+
+    const mixedCaseExplicitRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/About.MD'),
+      '/About.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['About.MD'] }
+    );
+    expect(mixedCaseExplicitRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
+
+    const mixedCaseNegotiatedRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/About', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/About',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['About'] }
+    );
+    expect(mixedCaseNegotiatedRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
+  });
 });

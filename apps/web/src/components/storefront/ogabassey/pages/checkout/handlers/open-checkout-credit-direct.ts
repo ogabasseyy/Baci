@@ -3,6 +3,7 @@ import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import { toCreditDirectItems } from '@/lib/checkout/credit-direct-items';
 import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
 import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
+import { captureCreditDirectInitFailed } from '../capture-credit-direct-init-failed';
 import { captureCreditDirectClientCompletion } from '../credit-direct-client-completion';
 import { writeCreditDirectPopupMarker } from '../credit-direct-popup-return';
 import { persistCreditDirectPopupReference } from '../persist-credit-direct-popup-reference';
@@ -83,6 +84,16 @@ export async function openCheckoutCreditDirect(
           reason: 'credit_direct_error',
           reference: initializedReference,
           total: order.total ?? total,
+        });
+      } else {
+        captureCreditDirectInitFailed({
+          amount,
+          currency,
+          merchantSlug,
+          orderId: order.id,
+          orderNumber,
+          reason: error,
+          source: 'checkout_redirect',
         });
       }
       toast({

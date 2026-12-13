@@ -37,4 +37,20 @@ export const BLOG_POST_LCP_CSS = compactStorefrontLcpCss(`
   object-fit: cover;
   width: 100%;
 }
+@media (max-width: 767px) {
+  .ogabassey-blog-article > main {
+    padding-top: 0.75rem;
+  }
+  .ogabassey-blog-article > main > article {
+    padding-block-start: 1rem;
+  }
+  .ogabassey-blog-article .ogabassey-blog-post-hero-frame {
+    margin-bottom: 1rem;
+  }
+  .ogabassey-blog-article [data-cwv-lcp-copy="blog-post"] {
+    font-size: 1.625rem !important;
+    line-height: 2rem !important;
+    margin-bottom: 0.5rem !important;
+  }
+}
 `);

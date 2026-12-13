@@ -32,7 +32,13 @@ describe('postChatwootBridgeJson', () => {
       '/api/csrf',
       '/api/storefront/chatwoot/context/challenge?merchantSlug=store-a',
     ]);
+    const credential =
+      fetchMock.mock.calls[0]?.[1].headers['x-baci-client-credential'];
+    expect(credential).toMatch(/^[a-f0-9-]{36}$/i);
+    const csrfHeaders = new Headers(fetchMock.mock.calls[1]?.[1].headers);
+    expect(csrfHeaders.get('x-baci-client-credential')).toBe(credential);
     expect(fetchMock.mock.calls[2]?.[1].headers).toEqual({
+      'x-baci-client-credential': credential,
       'Content-Type': 'application/json',
       'x-csrf-token': 'csrf-token',
     });

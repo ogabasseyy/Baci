@@ -24,7 +24,7 @@ export function CheckoutOrderDocuments({
           <FileText className="size-6 text-white" />
         </div>
         <div className="flex-1">
-          <h3 className="font-semibold text-lg mb-1">Your Receipt & Invoice</h3>
+          <h2 className="font-semibold text-lg mb-1">Your Receipt & Invoice</h2>
           <p className="text-gray-300 text-sm mb-4">
             {isInvoice
               ? 'Your proforma invoice is ready to download and share with your company or procurement team.'

@@ -1,3 +1,7 @@
+import {
+  parseQuizPacingHeaders,
+  type QuizPacingHints,
+} from '@baci/shared/lib/quiz-pacing';
 import { fetch as expoFetch } from 'expo/fetch';
 import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
@@ -10,14 +14,24 @@ import {
 import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
 import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
 
+export interface QuizResultPacingUpdate extends QuizPacingHints {
+  edgeEndsAt: string | null;
+}
+
 export interface FetchQuizResultInput extends QuizServiceOptions {
   attemptId: string;
   expectedUserId: string;
   eventId?: string | null;
+  onPacingUpdate?: (update: QuizResultPacingUpdate) => void;
 }
 
 async function fetchQuizResultFromEdge(
-  { attemptId, expectedUserId }: FetchQuizResultInput,
+  {
+    attemptId,
+    expectedUserId,
+    onPacingUpdate,
+    onResponseHeaders,
+  }: FetchQuizResultInput,
   edgeSession: QuizEdgeCheckInSession,
   resultPath: string
 ): Promise<QuizV2Result | null> {
@@ -89,6 +103,11 @@ async function fetchQuizResultFromEdge(
     if (parsed.data.availability !== 'final') {
       return null;
     }
+    onResponseHeaders?.(response.headers);
+    onPacingUpdate?.({
+      ...parseQuizPacingHeaders(response.headers),
+      edgeEndsAt: edgeSession.endsAt ?? null,
+    });
     return parsed.data;
   } catch {
     console.warn('[quiz-edge] result read failed', {
@@ -127,10 +146,27 @@ export async function fetchQuizResult(
     if (edgeResult) return edgeResult;
   }
 
+  const shouldReadHeaders = Boolean(
+    input.onResponseHeaders || input.onPacingUpdate
+  );
   return requestQuizV2(
     resultPath,
     { method: 'GET' },
     quizV2ResultResponseSchema,
-    { baseUrl, expectedUserId }
+    {
+      baseUrl,
+      expectedUserId,
+      ...(shouldReadHeaders
+        ? {
+            onResponseHeaders: (headers: Headers) => {
+              input.onResponseHeaders?.(headers);
+              input.onPacingUpdate?.({
+                ...parseQuizPacingHeaders(headers),
+                edgeEndsAt: ownedSession?.endsAt ?? null,
+              });
+            },
+          }
+        : {}),
+    }
   );
 }

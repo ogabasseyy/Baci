@@ -2,6 +2,7 @@
 import {
   buildCatalogSearchSuggestions,
   buildRefinedSearchHref,
+  type ProductConditionLabelPreset,
   type SearchRefinements,
   type SearchSuggestionProduct,
 } from '@baci/shared/lib';
@@ -12,6 +13,7 @@ export function SearchAssistance({
   products,
   criteria,
   basePath,
+  conditionPreset,
   currency,
 }: {
   query: string;
@@ -19,6 +21,7 @@ export function SearchAssistance({
   products: SearchSuggestionProduct[];
   criteria: SearchRefinements;
   basePath: string;
+  conditionPreset?: ProductConditionLabelPreset;
   currency: string;
 }) {
   const suggestions = buildCatalogSearchSuggestions(
@@ -26,6 +29,7 @@ export function SearchAssistance({
     resultQuery,
     products,
     {
+      conditionPreset,
       currency,
     }
   ).filter((suggestion) => {

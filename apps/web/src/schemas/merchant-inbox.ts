@@ -27,6 +27,7 @@ export const providerInboxMessageSchema = z.object({
   created_at: unixSeconds,
   content_type: z.string().nullish(),
   content_attributes: z.unknown().optional(),
+  echo_id: z.string().max(128).nullish(),
   // Presence only: the inbox never reads attachment URLs or metadata.
   attachments: z.array(z.unknown()).max(50).nullish(),
   sender: z
@@ -45,9 +46,20 @@ export const providerInboxConversationSchema = z.object({
   snoozed_until: z.union([unixSeconds, z.string()]).nullish(),
   last_activity_at: unixSeconds.nullish(),
   created_at: unixSeconds.nullish(),
+  additional_attributes: z
+    .object({
+      referer: z.string().max(8_192).nullish().catch(undefined),
+    })
+    .nullish()
+    .catch(undefined),
   meta: z
     .object({
-      sender: z.object({ name: z.string().nullish() }).nullish(),
+      sender: z
+        .object({
+          id: providerId.nullish(),
+          name: z.string().nullish(),
+        })
+        .nullish(),
     })
     .nullish(),
   last_non_activity_message: providerInboxMessageSchema.nullish(),
@@ -110,7 +122,20 @@ export const merchantInboxReplySchema = z.strictObject({
    * the same one, so it can never reach another store's customer.
    */
   merchantId: z.string().uuid().optional(),
+  /** Client-generated UUID echoed back to reconcile optimistic bubbles. */
+  clientMessageId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/)
+    .optional(),
+  /** Short-lived HMAC proof from thread load to skip the extra GET hop. */
+  ownershipToken: z.string().max(128).optional(),
 });
+
+export const merchantInboxReadSchema = z
+  .strictObject({
+    ownershipToken: z.string().max(128).optional(),
+  })
+  .optional();
 
 export type MerchantInboxSender = 'customer' | 'store' | 'assistant' | 'system';
 
@@ -120,6 +145,7 @@ export type MerchantInboxMessage = {
   kind: 'text' | 'product_card' | 'other';
   text: string;
   createdAt: string;
+  clientMessageId?: string;
   checkoutNameRequested?: true;
   shoppingState?: ShoppingState;
   comparisonCard?: ChatComparisonCard;
@@ -134,6 +160,10 @@ export type MerchantInboxConversation = {
   customerName: string;
   lastActivityAt: string | null;
   lastMessage: MerchantInboxMessage | null;
+  /** Provider contact id (within this inbox) for loading prior conversations. */
+  contactId?: number;
+  /** Sanitized storefront pathname the shopper opened chat from (no query). */
+  refererPath?: string;
   /** Merchant tags (slugs). Optional so older fixtures and clients still type-check. */
   tags?: string[];
   priority?: (typeof INBOX_PRIORITIES)[number] | null;
@@ -151,6 +181,7 @@ export const merchantInboxMessageSchema = z.object({
   kind: z.enum(['text', 'product_card', 'other']),
   text: z.string().max(4_000),
   createdAt: z.string().min(1).max(40),
+  clientMessageId: z.string().max(64).optional(),
   comparisonCard: chatComparisonCardSchema.optional(),
   specHighlights: z.array(chatSpecHighlightSchema).max(3).optional(),
   deliveryQuote: chatDeliveryQuoteSchema.optional(),
@@ -163,6 +194,8 @@ export const merchantInboxConversationSchema = z.object({
   customerName: z.string().min(1).max(80),
   lastActivityAt: z.string().min(1).max(40).nullable(),
   lastMessage: merchantInboxMessageSchema.nullable(),
+  contactId: providerId.optional(),
+  refererPath: z.string().min(1).max(200).optional(),
   tags: z.array(z.string().max(30)).max(10).optional(),
   priority: z.enum(INBOX_PRIORITIES).nullable().optional(),
   followUp: z.boolean().optional(),
@@ -181,6 +214,9 @@ export const merchantInboxConversationsResponseSchema = z.object({
 export const merchantInboxThreadResponseSchema = z.object({
   conversation: merchantInboxConversationSchema,
   messages: z.array(merchantInboxMessageSchema).max(200),
+  hasOlder: z.boolean().optional(),
+  nextBefore: providerId.nullish(),
+  ownershipToken: z.string().max(128).optional(),
 });
 
 export const merchantInboxReplyResponseSchema = z.object({
@@ -189,3 +225,20 @@ export const merchantInboxReplyResponseSchema = z.object({
 
 /** The code of an error response from Baci's inbox API. */
 export const merchantInboxErrorPayloadSchema = z.object({ code: z.string() });
+
+export const merchantInboxRealtimeTokenResponseSchema = z.discriminatedUnion(
+  'enabled',
+  [
+    z.object({ enabled: z.literal(false) }),
+    z.object({
+      enabled: z.literal(true),
+      wsUrl: z.string().min(1),
+      token: z.string().min(1),
+      expiresAt: z.string().min(1),
+    }),
+  ]
+);
+
+export type MerchantInboxRealtimeTicket = z.infer<
+  typeof merchantInboxRealtimeTokenResponseSchema
+>;

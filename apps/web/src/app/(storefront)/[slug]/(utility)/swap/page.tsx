@@ -8,11 +8,11 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
+import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -50,12 +50,21 @@ export async function generateMetadata({
 
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/swap`;
-  const title = 'Swap Your Device';
+  const { metadataTitle, title } = buildStorefrontMetadataTitle({
+    title: 'Swap Your Device',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
+    suffix: merchant.business_name,
+    fallback: 'Swap Your Device',
+  });
   const description =
     'Trade in an eligible phone, laptop, console or tablet, review valuation requirements, and use your device value toward an upgrade.';
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
-    title,
+    title: metadataTitle,
     description,
     alternates: { canonical: canonicalUrl },
     openGraph: {
@@ -66,12 +75,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 

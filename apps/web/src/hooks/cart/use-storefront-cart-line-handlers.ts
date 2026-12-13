@@ -7,6 +7,7 @@ import type { Product } from '@/lib/products';
 import { applyStorefrontCartLineAdd } from './cart-line-add';
 import {
   applyStorefrontCartQuantityEdit,
+  matchesLocalCartLine,
   probeQuantityEditApplied,
 } from './cart-quantity-edit';
 import { resolveSimpleLineAddCaps } from './cart-stock-caps';
@@ -17,6 +18,7 @@ import type {
 } from './cart-types';
 import { countAddedUnits } from './count-added-units';
 import { gateAddToCart } from './gate-add-to-cart';
+import { resolveSantaMerchantCurrency } from './santa-offer-add';
 import { trackCartAdd } from './track-cart-add';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
 
@@ -87,7 +89,6 @@ export function useStorefrontCartLineHandlers({
     if (!gated) return 'rejected';
     const productForCart = gated.product;
     const normalizedOptions = gated.options;
-
     if (delegated) {
       const sentQuantity = delegatedActions.addToCart(
         productForCart,
@@ -103,7 +104,6 @@ export function useStorefrontCartLineHandlers({
       }
       return sentQuantity > 0 ? 'applied' : 'rejected';
     }
-
     const isQuizPrizeVoucherLine = Boolean(
       normalizedOptions?.quizAwardId || normalizedOptions?.quizVoucherToken
     );
@@ -116,7 +116,6 @@ export function useStorefrontCartLineHandlers({
       offerId: normalizedOptions?.offerId,
       stock: productForCart.stock,
     });
-
     // The add-time assurance default must match the toggle the line
     // items render (see the shared setting resolver): a definite slug
     // mismatch forces the default off rather than charging a fee with
@@ -135,6 +134,10 @@ export function useStorefrontCartLineHandlers({
       product,
       productForCart,
       normalizedOptions,
+      currency: resolveSantaMerchantCurrency(
+        contextMerchant,
+        merchantSlugRef.current
+      ),
       quantity,
       caps: addCaps,
       assurance: {
@@ -179,9 +182,10 @@ export function useStorefrontCartLineHandlers({
       // Adding/merging a line changes the cart composition, so an active
       // cart-wide deal no longer represents the agreed total — reset it.
       if (wasGroupActive) {
-        return result.map((item) =>
-          item.negotiatedPrice === undefined &&
-          item.negotiationStatus === undefined
+        return result.map((item, index) =>
+          (normalizedOptions?.santaOffer && index === result.length - 1) ||
+          (item.negotiatedPrice === undefined &&
+            item.negotiationStatus === undefined)
             ? item
             : {
                 ...item,
@@ -224,19 +228,9 @@ export function useStorefrontCartLineHandlers({
     }
     const wasGroupActive = cartWideNegotiationActiveRef.current;
     setCart((previousCart) => {
-      const filtered = previousCart.filter((item) => {
-        if (variantId) {
-          return !(
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-
-        if (item.cartItemId && item.cartItemId === cartItemIdOrProductId) {
-          return false;
-        }
-
-        return !(item.id === cartItemIdOrProductId && !item.variantId);
-      });
+      const filtered = previousCart.filter(
+        (item) => !matchesLocalCartLine(item, cartItemIdOrProductId, variantId)
+      );
 
       // A cart-wide (group) negotiation distributes one negotiated total across
       // all lines; removing a line breaks that total, so reset the group deal

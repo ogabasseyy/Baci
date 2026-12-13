@@ -1,6 +1,7 @@
 import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-agent-ui';
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
+import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import {
   appendStorefrontChatCardContext,
   formatEkaetteReplyText,
@@ -19,7 +20,7 @@ import {
   STOREFRONT_MERCHANT_SLUG_HEADER,
 } from './constants';
 import { getChatDisplayProducts } from './get-chat-display-products';
-import { readChatResponseText } from './read-chat-response';
+import { readSantaWishResponse } from './read-chat-response';
 import { readShoppingChatReply } from './read-shopping-chat-reply';
 import { fulfilSantaCartActions } from './santa-cart';
 import type { ChatMessage } from './types';
@@ -29,7 +30,18 @@ const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
 const MAX_SHOPPING_STATE_LENGTH = 3500;
 class SantaWishesUnavailable extends Error {}
 
+function boundedShoppingState(state: string | null) {
+  if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
+    log.warn('Shopping reply state exceeded the mobile limit', {
+      length: state.length,
+    });
+    return undefined;
+  }
+  return state || undefined;
+}
+
 type RequestChatReplyArgs = {
+  allowSantaLetter?: boolean;
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
   messageText: string;
@@ -41,6 +53,7 @@ type RequestChatReplyArgs = {
 };
 
 export async function requestChatReply({
+  allowSantaLetter,
   createMessageId,
   history,
   messageText,
@@ -51,6 +64,9 @@ export async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
+    const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
+    const letterEnabled =
+      allowSantaLetter && !santaMode && expectedMerchantSlug === 'ogabassey';
     const endpoint = santaMode
       ? `${API_BASE_URL}/api/chat/santa`
       : `${API_BASE_URL}/api/chat`;
@@ -109,16 +125,20 @@ export async function requestChatReply({
           headers: {
             'Content-Type': 'application/json',
             Accept: santaMode
-              ? 'text/plain'
+              ? SANTA_WISH_OFFER_MEDIA_TYPE
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
-            ...(!santaMode && previous
-              ? { [SHOPPING_STATE_HEADER]: previous }
+            ...(letterEnabled
+              ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
               : {}),
+            ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
             ...(santaMode
               ? {}
-              : { [storefrontAgentUiContract.viewOnlyCartHeader]: '1' }),
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
+              : {
+                  [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
+                  [storefrontAgentUiContract.productSelectionHeader]: '1',
+                }),
+            [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
           },
           signal: controller.signal,
           body: JSON.stringify(requestBody),
@@ -133,27 +153,41 @@ export async function requestChatReply({
           throw new Error(`Chat service unavailable (${response.status})`);
         }
 
-        // Both routes attest the resolved storefront using Santa's legacy response header.
+        if (santaMode) {
+          const wish = await readSantaWishResponse(
+            response,
+            expectedMerchantSlug
+          );
+          // Keep local fallback copy out of model history and skip success haptics.
+          if (wish.rejected) {
+            throw new SantaWishesUnavailable(wish.text);
+          }
+          return {
+            ...wish,
+            catalogUnavailable: false,
+            events: [],
+            shoppingState: boundedShoppingState(
+              response.headers.get(SHOPPING_STATE_HEADER)
+            ),
+            verifiedSources: undefined,
+            santaHelp: false,
+          };
+        }
+
+        // Shopping replies attest the resolved storefront using the legacy header.
         const merchantSlug = response.headers
           .get(SANTA_MERCHANT_SLUG_HEADER)
           ?.trim();
         // Shopping text can contain merchant-specific prices even without cards.
-        if (merchantSlug !== CONFIG.MERCHANT_SLUG.trim()) {
+        if (merchantSlug !== expectedMerchantSlug) {
           throw new Error(
             merchantSlug
               ? 'Chat storefront mismatch'
               : 'Chat storefront header missing'
           );
         }
-        const { text, events, verifiedSources } = santaMode
-          ? {
-              text: await readChatResponseText(response),
-              events: [],
-              verifiedSources: undefined,
-            }
-          : await readShoppingChatReply(response);
-        if (text === null)
-          throw new Error('Chat reply exceeded the body size limit');
+        const { text, events, verifiedSources, santaHelp } =
+          await readShoppingChatReply(response);
         let rejectedRoutes = 0;
         getChatDisplayProducts(events, () => rejectedRoutes++);
         if (rejectedRoutes > 0) {
@@ -167,26 +201,17 @@ export async function requestChatReply({
           length: text.length,
         });
 
-        const state = santaMode
-          ? null
-          : response.headers.get(SHOPPING_STATE_HEADER);
-        if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
-          log.warn('Shopping reply state exceeded the mobile limit', {
-            length: state.length,
-          });
-        }
-        const shoppingState =
-          state && state.length <= MAX_SHOPPING_STATE_LENGTH
-            ? state
-            : undefined;
         return {
           catalogUnavailable:
-            !santaMode &&
-            (response.headers.get('x-baci-chat-catalog') === 'unavailable' ||
-              response.headers.get('x-baci-chat-fallback') ===
-                'catalog_unavailable'),
+            response.headers.get('x-baci-chat-catalog') === 'unavailable' ||
+            response.headers.get('x-baci-chat-fallback') ===
+              'catalog_unavailable',
           merchantSlug,
-          shoppingState,
+          santaHelp: letterEnabled && santaHelp,
+          offers: [],
+          shoppingState: boundedShoppingState(
+            response.headers.get(SHOPPING_STATE_HEADER)
+          ),
           text,
           events,
           verifiedSources,
@@ -206,16 +231,13 @@ export async function requestChatReply({
       }
       const aiResponseText = chatReply.text;
 
-      // In Santa mode, fulfil any ADD_TO_CART wish before the directive is
-      // stripped from the displayed text. Fire-and-forget so the reply renders
-      // immediately; fulfilSantaCartActions surfaces its own success/error
-      // toast and ignores replies resolved for another storefront.
-      if (santaMode) {
+      // The reply carries verified Santa offers independently of its text.
+      if (santaMode && chatReply.offers.length) {
         void fulfilSantaCartActions({
-          expectedMerchantSlug: CONFIG.MERCHANT_SLUG.trim(),
+          expectedMerchantSlug,
           resolvedMerchantSlug: chatReply.merchantSlug,
           signal: controller.signal,
-          text: aiResponseText,
+          offers: chatReply.offers,
         });
       }
 
@@ -230,7 +252,12 @@ export async function requestChatReply({
       const aiMessage: ChatMessage = {
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
-        text: formatEkaetteReplyText(displayText),
+        text: santaMode ? displayText : formatEkaetteReplyText(displayText),
+        ...(chatReply.santaHelp &&
+        !chatReply.catalogUnavailable &&
+        displayText.trim()
+          ? { santaHelp: true }
+          : {}),
         ...(chatReply.shoppingState
           ? { shoppingState: chatReply.shoppingState }
           : {}),

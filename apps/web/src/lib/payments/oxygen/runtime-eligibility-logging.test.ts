@@ -22,7 +22,7 @@ const baseResponse = {
   offers: [],
 };
 
-it('logs workflowId and redacted reason for an unknown failure without storing provider text', async () => {
+it('logs workflowId and redacted reason for an unknown failure while redacting private values from explanation', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const state: OxygenProviderState = { applicationReference: 'application' };
@@ -41,7 +41,9 @@ it('logs workflowId and redacted reason for an unknown failure without storing p
     );
     expect(state.eligibilityStatus).toBe('failed');
     expect(state.eligibilityFailureReason).toBeUndefined();
-    expect(JSON.stringify(state)).not.toContain('Unexpected provider error');
+    expect(state.eligibilityFailureExplanation).toBe(
+      'Unexpected provider error for [redacted]'
+    );
     expect(JSON.stringify(state)).not.toContain('private@example.test');
   } finally {
     warn.mockRestore();

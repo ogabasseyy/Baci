@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 const mockStepActionInputs: Array<{ appliedDiscountCode: string | null }> = [];
+const mockDiscountVisibilities: boolean[] = [];
+const mockScopedCartItems = jest.fn<() => unknown[]>(() => []);
 
 jest.mock('@/components/checkout/CheckoutBottomAction', () => ({
   CheckoutBottomAction: ({ displayTotal }: { displayTotal: number }) => {
@@ -65,15 +67,23 @@ jest.mock('./CheckoutPaymentOverlays', () => ({
 jest.mock('./CheckoutStepContent', () => ({
   CheckoutStepContent: ({
     paymentController,
+    setStep,
   }: {
     paymentController: {
       setSelectedPayment: (method: 'paystack' | 'uba_redvault') => void;
     };
+    setStep: (step: 'address' | 'delivery' | 'payment') => void;
   }) => {
     const { Pressable, Text } =
       jest.requireActual<typeof import('react-native')>('react-native');
     return (
       <>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setStep('payment')}
+        >
+          <Text>Go to payment</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={() => paymentController.setSelectedPayment('uba_redvault')}
@@ -101,10 +111,13 @@ jest.mock('./merchant-pickup-location', () => ({
 
 jest.mock('./redvault/CheckoutDiscount', () => ({
   CheckoutDiscount: ({
+    visible,
     onChange,
   }: {
+    visible: boolean;
     onChange: (discount: { code: string; discountAmount: number }) => void;
   }) => {
+    mockDiscountVisibilities.push(visible);
     const { Pressable, Text } =
       jest.requireActual<typeof import('react-native')>('react-native');
     return (
@@ -169,7 +182,7 @@ jest.mock('./use-checkout-scoped-cart', () => ({
   useCheckoutScopedCart: () => ({
     cartReview: { retry: jest.fn(), review: null, status: 'idle' },
     clearCart: jest.fn(),
-    items: [],
+    items: mockScopedCartItems(),
     podScope: {
       checkoutGroupBanner: null,
       podEligible: false,
@@ -226,6 +239,8 @@ import { CheckoutScreenView } from './CheckoutScreenView';
 describe('bugfix: REDVAULT checkout discount wiring', () => {
   beforeEach(() => {
     mockStepActionInputs.length = 0;
+    mockDiscountVisibilities.length = 0;
+    mockScopedCartItems.mockReturnValue([]);
   });
 
   it('removes a previously applied ordinary discount from both REDVAULT totals and the submit payload, then restores it after switching back', () => {
@@ -248,5 +263,30 @@ describe('bugfix: REDVAULT checkout discount wiring', () => {
     expect(mockStepActionInputs.at(-1)).toEqual({
       appliedDiscountCode: 'WELCOME10',
     });
+  });
+
+  it('hides CheckoutDiscount on the payment step and suppresses ordinary discounts when an accepted negotiated/Santa item is in the cart', () => {
+    mockScopedCartItems.mockReturnValue([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        name: 'Santa Phone',
+        price: 5_000,
+        negotiatedPrice: 5_000,
+        negotiationStatus: 'accepted',
+        quantity: 1,
+      },
+    ]);
+    render(<CheckoutScreenView />);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Go to payment' }));
+    expect(mockDiscountVisibilities.at(-1)).toBe(false);
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Apply ordinary discount' })
+    );
+    expect(mockDiscountVisibilities.at(-1)).toBe(false);
+    expect(screen.getByText('Displayed total: 5000')).toBeTruthy();
+    expect(mockStepActionInputs.at(-1)).toEqual({ appliedDiscountCode: null });
   });
 });

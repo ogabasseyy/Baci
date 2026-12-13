@@ -128,4 +128,35 @@ describe('StartSavingsForm for a PiggyVest wallet', () => {
       screen.getByLabelText('Step 2, Make it a habit, current step')
     ).toBeOnTheScreen();
   });
+
+  it('collapses Step 1 variant chips once a device and variant are selected', () => {
+    const controller = createStartSavingsController({
+      variantOptionGroups: [
+        {
+          key: 'storage',
+          label: 'Storage',
+          values: [
+            { available: true, label: '256GB', selected: true, value: '256GB' },
+            {
+              available: true,
+              label: '512GB',
+              selected: false,
+              value: '512GB',
+            },
+          ],
+        },
+      ],
+    });
+    render(<StartSavingsForm colors={Colors.light} controller={controller} />);
+
+    expect(
+      screen.queryByRole('button', { name: 'Select Storage 512GB' })
+    ).toBeNull();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Edit device options' })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Select Storage 512GB' })
+    ).toBeOnTheScreen();
+  });
 });

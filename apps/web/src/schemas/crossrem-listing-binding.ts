@@ -10,7 +10,7 @@ const crossRemCondition = z.enum([
 
 const crossRemListingBindingSchema = z
   .strictObject({
-    listingId: z.string().trim().min(1),
+    listingId: z.string().trim().min(1).max(128),
     productId: z.uuid(),
     variantId: z.uuid().optional(),
     offerId: z.uuid().optional(),

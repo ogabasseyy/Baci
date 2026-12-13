@@ -8,7 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   build: vi.fn(),
-  createServerClient: vi.fn(),
+  createPublicClient: vi.fn(),
   createServiceClient: vi.fn(),
   fanout: vi.fn(),
   insert: vi.fn(),
@@ -25,8 +25,8 @@ vi.mock('@/lib/events/event-ingress-capability', () => ({
     from: () => ({ insert: mocks.insert, upsert: mocks.insert }),
   }),
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: mocks.createServerClient,
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: mocks.createPublicClient,
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
@@ -70,7 +70,7 @@ describe('POST /api/events fanout authority', () => {
     mocks.insert.mockResolvedValue({ error: null });
     mocks.after.mockImplementation((callback) => callback());
     mocks.legacyFanoutDisabled.mockReturnValue(false);
-    mocks.createServerClient.mockResolvedValue(
+    mocks.createPublicClient.mockReturnValue(
       lookupClient({ id: EVENT_ROUTE_MERCHANT_ID })
     );
     mocks.createServiceClient.mockReturnValue({ authority: 'service' });
@@ -110,7 +110,7 @@ describe('POST /api/events fanout authority', () => {
   });
 
   it('preserves persistence and response while skipping mismatched authority', async () => {
-    mocks.createServerClient.mockResolvedValue(
+    mocks.createPublicClient.mockReturnValue(
       lookupClient({ id: 'different-merchant' })
     );
     const response = await POST(
@@ -130,7 +130,7 @@ describe('POST /api/events fanout authority', () => {
   it('does not resolve tenant context for non-conversion page_view', async () => {
     const response = await POST(eventRouteRequest());
     expect(response.status).toBe(200);
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -248,9 +248,52 @@ describe('POST /api/events fanout authority', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
     expect(mocks.insert).toHaveBeenCalled();
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
     expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(mocks.fanout).not.toHaveBeenCalled();
+  });
+
+  it('uses cookie-aware context client when a Supabase auth cookie is present', async () => {
+    const session = {
+      access_token: 'preview-owner-jwt',
+      expires_at: Math.floor(Date.now() / 1_000) + 3_600,
+      expires_in: 3_600,
+      refresh_token: 'preview-refresh',
+      token_type: 'bearer',
+      user: { id: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a001' },
+    };
+    const previewCookie = `sb-mock-auth-token=base64-${Buffer.from(
+      JSON.stringify(session),
+      'utf8'
+    ).toString('base64url')}`;
+    const fetchSpy = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ id: EVENT_ROUTE_MERCHANT_ID }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const response = await POST(
+        eventRouteRequest(
+          {
+            event_type: 'begin_checkout',
+            analytics_consent: true,
+            marketing_consent: true,
+            total: 100,
+          },
+          { cookie: previewCookie }
+        )
+      );
+
+      expect(response.status).toBe(200);
+      expect(mocks.createPublicClient).not.toHaveBeenCalled();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const firstHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+      expect(firstHeaders.get('authorization')).toBe(
+        'Bearer preview-owner-jwt'
+      );
+      expect(mocks.fanout).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -117,6 +117,7 @@ export function OxygenCheckoutWorkflow({
           orderId,
           orderNumber: context.orderNumber,
           paymentMethod: 'oxygen',
+          paymentConfirmed: 'true',
         },
       });
     }
@@ -162,6 +163,12 @@ export function OxygenCheckoutWorkflow({
             capabilityUnavailable={capabilityUnavailable}
             statementLinkSent={statementLinkSent}
             existingBvn={existingBvn}
+            providerMessage={
+              workflow.error instanceof OxygenClientError &&
+              workflow.error.code === 'provider_rejected'
+                ? workflow.error.providerMessage
+                : undefined
+            }
             rateLimited={
               workflow.error instanceof OxygenClientError &&
               workflow.error.status === 429

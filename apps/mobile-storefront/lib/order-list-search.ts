@@ -7,6 +7,8 @@ export interface OrderListSearchItemLike {
 export interface OrderListSearchOrderLike {
   items?: OrderListSearchItemLike[] | null;
   order_number?: string | null;
+  payment_method?: string | null;
+  payment_status?: string | null;
   shipping_status?: string | null;
 }
 
@@ -25,7 +27,14 @@ export function matchesOrderListSearchQuery(
   }
 
   const orderNumberMatch = order.order_number?.toLowerCase().includes(query);
-  const statusMeta = getCustomerOrderStatusMeta(order.shipping_status);
+  const statusMeta = getCustomerOrderStatusMeta(
+    order.shipping_status,
+    undefined,
+    {
+      paymentMethod: order.payment_method,
+      paymentStatus: order.payment_status,
+    }
+  );
   const statusMatch =
     statusMeta.label.toLowerCase().includes(query) ||
     statusMeta.shortLabel.toLowerCase().includes(query);

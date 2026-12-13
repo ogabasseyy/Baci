@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import type { CreditDirectCheckoutOptions } from '@/lib/credit-direct-client';
 import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
+import { captureCreditDirectInitFailed } from '../capture-credit-direct-init-failed';
 import { captureCreditDirectClientCompletion } from '../credit-direct-client-completion';
 import { writeCreditDirectPopupMarker } from '../credit-direct-popup-return';
 import { persistCreditDirectPopupReference } from '../persist-credit-direct-popup-reference';
@@ -10,6 +11,9 @@ import { openCheckoutCreditDirect } from './open-checkout-credit-direct';
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 vi.mock('../capture-checkout-payment-failed', () => ({
   captureCheckoutPaymentFailed: vi.fn(),
+}));
+vi.mock('../capture-credit-direct-init-failed', () => ({
+  captureCreditDirectInitFailed: vi.fn(),
 }));
 vi.mock('../credit-direct-client-completion', () => ({
   captureCreditDirectClientCompletion: vi.fn(() => ({
@@ -73,6 +77,15 @@ describe('openCheckoutCreditDirect', () => {
     callbacks.onError('SDK unavailable');
     expect(options.onIdle).toHaveBeenCalledTimes(2);
     expect(captureCheckoutPaymentFailed).not.toHaveBeenCalled();
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith({
+      amount: 4200,
+      currency: 'NGN',
+      merchantSlug: 'merchant',
+      orderId: 'order-1',
+      orderNumber: 'ORDER-1',
+      reason: 'SDK unavailable',
+      source: 'checkout_redirect',
+    });
   });
 
   it('persists popup identity and attributes later failures to its reference and canonical total', async () => {
@@ -100,6 +113,7 @@ describe('openCheckoutCreditDirect', () => {
       reference: 'popup-ref',
       total: 5000,
     });
+    expect(captureCreditDirectInitFailed).not.toHaveBeenCalled();
     expect(options.onIdle).toHaveBeenCalledOnce();
   });
 

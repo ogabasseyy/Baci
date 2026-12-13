@@ -14,14 +14,17 @@ import {
 } from '@/app/(storefront)/ogabassey/ogabassey-home-settled-state';
 import { OGABASSEY_URL } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
-import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
+import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
-import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
-import { buildFactualStorefrontDescription } from '@/lib/storefront-seo/build-factual-storefront-description';
+import {
+  resolveExplicitStorefrontSeoTitleSeparator,
+  resolveStorefrontSeoTitleSeparator,
+} from '@/lib/storefront-brand-settings';
 import { buildHomeSeoDecision } from '@/lib/storefront-seo/build-home-seo-decision';
 import { toNextRobotsMetadata } from '@/lib/storefront-seo/to-next-robots-metadata';
 import { isValidMerchantIdentifier } from '@/lib/validation';
+import { buildGenericStorefrontHomeMetadata } from './generic-home-metadata';
 import {
   getOgabasseyHomePathPrefix,
   isOgabasseyCanonicalDomainSlug,
@@ -33,22 +36,10 @@ import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
 // renderOgabasseyStaticHomePage returns a synchronous RSC element during
 // RenderStage.Static; GenericStorefrontHomePage remains dynamically imported.
 import { OgabasseyStaticHomePage } from './ogabassey-static-home-page';
-import { buildOgabasseyStaticHomeMetadata } from './page-metadata';
-
-function buildStorefrontLanguageAlternates(
-  baseUrl: string,
-  country: string | null | undefined
-): Record<string, string> {
-  const languages: Record<string, string> = {
-    'x-default': baseUrl,
-  };
-
-  if (country?.trim().toUpperCase() === 'NG') {
-    languages['en-NG'] = baseUrl;
-  }
-
-  return languages;
-}
+import {
+  buildOgabasseyStaticHomeMetadata,
+  needsStorefrontHomeCategoryFallback,
+} from './page-metadata';
 
 function warmOgabasseyHomeHeroShell(): void {
   void resolveOgabasseyHomeHeroShell().catch(() => undefined);
@@ -122,7 +113,7 @@ export async function generateMetadata({
       })
     );
 
-    return buildOgabasseyStaticHomeMetadata(robots);
+    return buildOgabasseyStaticHomeMetadata(robots, merchant);
   }
 
   // Skip database query for invalid identifiers (like static asset requests)
@@ -143,76 +134,40 @@ export async function generateMetadata({
     };
   }
 
-  const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title:
-      merchant.site_title?.trim() ||
-      (merchant.business_name
-        ? `${merchant.business_name} - Official Online Store`
-        : 'Official Online Store'),
-    fallback: 'Official Online Store',
-  });
-  const baseUrl = buildStoreUrl(merchant);
-  const description = buildFactualStorefrontDescription({
+  const explicitSeparator =
+    resolveExplicitStorefrontSeoTitleSeparator(merchant);
+  const categories =
+    merchant.id &&
+    needsStorefrontHomeCategoryFallback({
+      businessName: merchant.business_name,
+      separator: explicitSeparator,
+      siteTagline: merchant.site_tagline,
+      siteTitle: merchant.site_title,
+    })
+      ? await getStorefrontNavigationCategories(merchant.id)
+      : [];
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
+
+  return buildGenericStorefrontHomeMetadata({
+    baseUrl: buildStoreUrl(merchant),
     businessName: merchant.business_name,
+    categories,
+    country: merchant.country,
+    explicitSeparator,
+    faviconAppleTouchUrl: merchant.favicon_apple_touch_url,
+    faviconPng32Url: merchant.favicon_png_32_url,
+    faviconSvgUrl: merchant.favicon_svg_url,
+    isPublished: merchant.is_published,
+    logoUrl: merchant.logo_url,
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     siteDescription: merchant.site_description,
     siteTagline: merchant.site_tagline,
-    categoryName: null,
-    country: merchant.country,
+    siteTitle: merchant.site_title,
+    socialMedia,
   });
-  const robots = toNextRobotsMetadata(
-    buildHomeSeoDecision({
-      isPublished: merchant.is_published === true,
-      canonicalUrl: baseUrl,
-      merchantName: merchant.business_name ?? null,
-    })
-  );
-
-  const socialMedia = merchant.social_media as Record<string, string> | null;
-  const twitterHandle = getBrandMatchedTwitterHandle(
-    merchant.business_name,
-    socialMedia?.twitter
-  );
-
-  return {
-    metadataBase: new URL(baseUrl),
-    title: metadataTitle,
-    description: description,
-    alternates: {
-      canonical: baseUrl,
-      languages: buildStorefrontLanguageAlternates(baseUrl, merchant.country),
-    },
-    robots,
-    openGraph: {
-      title: title,
-      description: description,
-      url: baseUrl,
-      type: 'website',
-      siteName: merchant.business_name,
-      ...(merchant.logo_url && {
-        images: [
-          { url: merchant.logo_url, alt: `${merchant.business_name} logo` },
-        ],
-      }),
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: title,
-      description: description,
-      ...(merchant.logo_url && { images: [merchant.logo_url] }),
-      ...(twitterHandle && {
-        site: twitterHandle,
-      }),
-    },
-    // Dynamic Favicon Support
-    icons: {
-      icon:
-        merchant.favicon_svg_url ||
-        merchant.favicon_png_32_url ||
-        '/favicon.ico',
-      shortcut: merchant.favicon_png_32_url || '/favicon.ico',
-      apple: merchant.favicon_apple_touch_url || '/favicon.ico',
-    },
-  };
 }
 
 function renderOgabasseyHomeRouteWithOptionalCommittedShell(

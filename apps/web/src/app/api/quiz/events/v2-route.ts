@@ -17,6 +17,12 @@ import {
 import { logger } from '@/lib/logger';
 import { quizEventsQuerySchema } from '@/schemas/quiz';
 import { listCurrentQuizEventsV2 } from './list-current-quiz-events-v2';
+import {
+  omitDefaultQuizEventFields,
+  parseQuizClientFeatures,
+  QUIZ_CLIENT_FEATURES_HEADER,
+  type QuizClientFeatureFlags,
+} from './omit-default-quiz-event-fields';
 
 function merchantIdFromRow(value: unknown): string | null {
   if (!value || typeof value !== 'object') return null;
@@ -32,9 +38,18 @@ function normalizeEventsProjection(value: unknown): unknown {
   };
 }
 
-function publicQuizEvents(events: QuizV2Event[], includeAdmission: boolean) {
-  if (includeAdmission) return events;
-  return events.map(({ edgeAdmissionEnabled: _admission, ...event }) => event);
+function publicQuizEvents(
+  events: QuizV2Event[],
+  includeAdmission: boolean,
+  clientFeatures: QuizClientFeatureFlags
+) {
+  const wireEvents = events.map((event) =>
+    omitDefaultQuizEventFields(event, clientFeatures)
+  );
+  if (includeAdmission) return wireEvents;
+  return wireEvents.map(
+    ({ edgeAdmissionEnabled: _admission, ...event }) => event
+  );
 }
 
 export async function getQuizEventsV2(request: NextRequest) {
@@ -55,6 +70,9 @@ export async function getQuizEventsV2(request: NextRequest) {
 
   const includeAdmission =
     request.headers.get('X-Baci-Quiz-Pass-Version') === 'bqp1';
+  const clientFeatures = parseQuizClientFeatures(
+    request.headers.get(QUIZ_CLIENT_FEATURES_HEADER)
+  );
   const { current, limit, merchantId, merchantSlug, offset } = parsedQuery.data;
   let merchantQuery = auth.supabase.from('merchants').select('id');
   if (merchantId) merchantQuery = merchantQuery.eq('id', merchantId);
@@ -87,7 +105,7 @@ export async function getQuizEventsV2(request: NextRequest) {
     return NextResponse.json({
       contractVersion: 2,
       entryMode: QUIZ_FREE_ENTRY_MODE,
-      events: publicQuizEvents(result.events, includeAdmission),
+      events: publicQuizEvents(result.events, includeAdmission, clientFeatures),
       serverNow: result.serverNow,
     });
   }
@@ -117,6 +135,10 @@ export async function getQuizEventsV2(request: NextRequest) {
 
   return NextResponse.json({
     ...parsed.data,
-    events: publicQuizEvents(parsed.data.events, includeAdmission),
+    events: publicQuizEvents(
+      parsed.data.events,
+      includeAdmission,
+      clientFeatures
+    ),
   });
 }

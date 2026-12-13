@@ -18,6 +18,10 @@ import {
 } from '@/lib/gift-cards/preview-catalog';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
+import {
+  resolveStorefrontConditionLabelPreset,
+  resolveStorefrontZeroResultCopy,
+} from '@/lib/storefront-brand-settings';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { SearchComparisonTray } from './search-comparison';
@@ -175,6 +179,9 @@ export async function SearchPageContent({
               <SearchPageForm
                 key={`form:${query}`}
                 action={searchBasePath}
+                conditionPreset={resolveStorefrontConditionLabelPreset(
+                  merchant
+                )}
                 defaultQuery={query}
                 pathPrefix={pathPrefix}
                 currency={merchantCurrency}
@@ -248,6 +255,7 @@ export async function SearchPageContent({
                     ) : giftCards.length === 0 ? (
                       <SearchPageNoResultsPanel
                         merchantSlug={merchant.slug}
+                        {...resolveStorefrontZeroResultCopy(merchant)}
                         allProductsHref={allProductsHref}
                         contactHref={contactHref}
                         searchQuery={searchQuery}

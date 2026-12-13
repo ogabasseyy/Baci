@@ -309,4 +309,40 @@ it('maps 409 OXYGEN_EXISTING_BVN to existing_bvn with not_dispatched dispatchSta
 
   const [, init] = fetcher.mock.calls[0] as [string, RequestInit];
   expect(new Headers(init.headers).get('x-oxygen-selfie-block')).toBe('1');
+  expect(
+    new Headers(init.headers).get('x-oxygen-eligibility-explanation')
+  ).toBe('1');
+});
+
+it('maps 409 OXYGEN_PROVIDER_REJECTION to provider_rejected with safe providerMessage', async () => {
+  const fetcher = jest.fn().mockResolvedValue(
+    Response.json(
+      {
+        code: 'OXYGEN_PROVIDER_REJECTION',
+        error: 'Date of birth does not match NIN record',
+        providerMessage: 'Date of birth does not match NIN record',
+      },
+      { status: 409 }
+    )
+  );
+  const client = createOxygenClient({
+    profile,
+    getSession: session,
+    fetch: fetcher,
+  });
+
+  await expect(
+    client.action({
+      workflowId: id,
+      version: 1,
+      idempotencyKey: id,
+      command: { action: 'validate_nin' },
+    })
+  ).rejects.toMatchObject({
+    code: 'provider_rejected',
+    status: 409,
+    dispatchState: 'unknown',
+    providerMessage: 'Date of birth does not match NIN record',
+    message: 'Date of birth does not match NIN record',
+  });
 });

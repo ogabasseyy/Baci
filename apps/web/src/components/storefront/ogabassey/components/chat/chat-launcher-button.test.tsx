@@ -15,12 +15,14 @@ describe('ChatLauncherButton', () => {
     );
 
     const launcher = screen.getByRole('button', { name: 'Ask a question' });
+    expect(launcher).toHaveClass('ogabassey-chat-button--santa');
     fireEvent.click(launcher);
 
-    expect(launcher.querySelector('img')).toHaveAttribute(
-      'src',
-      '/african-santa-head.svg'
-    );
+    const svg = launcher.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg?.querySelector('image')).toBeNull();
+    expect(launcher.querySelector('img')).toBeNull();
     expect(openChat).toHaveBeenCalledOnce();
   });
 

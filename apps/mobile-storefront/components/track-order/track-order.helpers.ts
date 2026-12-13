@@ -1,5 +1,6 @@
 import { BRAND } from '@/constants/Colors';
 import {
+  type CustomerOrderPaymentContext,
   type CustomerOrderStatusKey,
   getCustomerOrderStatusKey,
 } from '@/lib/customer-order-status';
@@ -25,6 +26,8 @@ const CUSTOMER_STATUS_BADGES: Record<
   CustomerOrderStatusKey,
   { color: string; bg: string }
 > = {
+  awaiting_payment: { color: '#B45309', bg: 'rgba(217, 119, 6, 0.12)' },
+  payment_failed: { color: '#991B1B', bg: 'rgba(220, 38, 38, 0.12)' },
   placed: { color: BRAND.primary, bg: 'rgba(220, 38, 38, 0.10)' },
   confirmed: { color: '#1E40AF', bg: 'rgba(37, 99, 235, 0.10)' },
   shipped: { color: '#1E40AF', bg: 'rgba(37, 99, 235, 0.10)' },
@@ -33,8 +36,13 @@ const CUSTOMER_STATUS_BADGES: Record<
   returned: { color: '#4B5563', bg: 'rgba(107, 114, 128, 0.12)' },
 };
 
-export function getTrackOrderBadge(status: string) {
-  return CUSTOMER_STATUS_BADGES[getCustomerOrderStatusKey(status)];
+export function getTrackOrderBadge(
+  status: string,
+  paymentContext?: CustomerOrderPaymentContext
+) {
+  return CUSTOMER_STATUS_BADGES[
+    getCustomerOrderStatusKey(status, paymentContext)
+  ];
 }
 
 export function isValidTrackingUrl(value: string | null | undefined): boolean {

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { ShoppingBag, Truck } from 'lucide-react';
 import Link from 'next/link';
 import type { RefObject } from 'react';
@@ -12,6 +13,7 @@ interface CartSidebarBodyProps {
   cartHref: string;
   cartMerchantContextMatches: boolean;
   closeRef: RefObject<HTMLButtonElement | null>;
+  conditionPreset?: ProductConditionLabelPreset;
   displayCart: CartItem[];
   hasPriceNegotiation: boolean;
   merchantSlug: string | undefined;
@@ -30,6 +32,7 @@ export function CartSidebarBody({
   cartHref,
   cartMerchantContextMatches,
   closeRef,
+  conditionPreset,
   displayCart,
   hasPriceNegotiation,
   merchantSlug,
@@ -92,6 +95,7 @@ export function CartSidebarBody({
                 <CartSidebarLineItem
                   item={item}
                   basePath={basePath}
+                  conditionPreset={conditionPreset}
                   hasPriceNegotiation={hasPriceNegotiation}
                   cartMerchantContextMatches={cartMerchantContextMatches}
                   merchantSlug={merchantSlug}

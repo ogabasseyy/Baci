@@ -50,6 +50,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     useState(false);
   const [initialContributionAmount, setInitialContributionAmount] =
     useState('');
+  const [isLumpSumMode, setIsLumpSumMode] = useState(false);
   const operation = useInitialContributionOperation();
   const [formError, setFormError] = useState<string | null>(null);
   const [acceptsNonWithdrawableTerms, setAcceptsNonWithdrawableTerms] =
@@ -120,7 +121,9 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     effectiveInitialContribution,
     requiredTopUpAmount,
   } = deriveStartSavingsAmounts({
-    contributionAmount,
+    contributionAmount: isLumpSumMode
+      ? initialContributionAmount
+      : contributionAmount,
     frequency,
     initialContributionAmount,
     initialContributionEnabled,
@@ -169,6 +172,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     effectiveInitialContribution,
     frequency,
     fundingAccount,
+    isLumpSumMode,
     setCreatedGoalId,
     ...operation,
     maturityDate,
@@ -191,15 +195,12 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     targetValue,
     variantId: selectedProduct?.variantId ?? null,
   });
-  const {
-    confirmPlanTransfer,
-    handleContinue,
-    handleFundingContinue,
-    handleSourceModeChange,
-  } = useStartSavingsFormFlow({
+  const formFlow = useStartSavingsFormFlow({
     acceptsNonWithdrawableTerms,
     interestChoice: primarySetup.formInterestChoice,
+    contributionAmount,
     contributionValue,
+    initialContributionAmount,
     initialContributionEnabled,
     initialContributionValue,
     primaryWallet: primarySetup.askInterest,
@@ -212,6 +213,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     setFormError,
     setInitialContributionAmount,
     setInitialContributionEnabled,
+    setIsLumpSumMode,
     setPaymentMethodsError,
     ...sheets,
     setSourceMode,
@@ -223,8 +225,8 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     ...primarySetup,
     allowAutoDebit,
     ...sheets,
+    ...formFlow,
     acceptsNonWithdrawableTerms,
-    confirmPlanTransfer,
     contributionAmount,
     contributionValue,
     createdGoalId,
@@ -237,14 +239,12 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     fundingAccount,
     goToWallet,
     handleAuthorizeSavingsCard,
-    handleContinue,
     handleCopyFundingAccount,
-    handleFundingContinue,
-    handleSourceModeChange,
     initialContributionAmount,
     initialContributionEnabled,
     isAuthorizingCard,
     isLoadingPaymentMethods,
+    isLumpSumMode,
     isProductsLoading,
     isRefetching,
     isSubmitting,

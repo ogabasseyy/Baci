@@ -75,9 +75,19 @@ describe('ProductsCatalogGrid', () => {
       posInSet: 13,
       setSize: 48,
     });
-    expect(mockCardSpy.mock.calls[3]?.[0]).toMatchObject({
+    expect(mockCardSpy.mock.calls[1]?.[0]).toMatchObject({
       imagePriority: false,
       imageLoading: 'eager',
+      posInSet: 14,
+    });
+    expect(mockCardSpy.mock.calls[2]?.[0]).toMatchObject({
+      imagePriority: false,
+      imageLoading: undefined,
+      posInSet: 15,
+    });
+    expect(mockCardSpy.mock.calls[3]?.[0]).toMatchObject({
+      imagePriority: false,
+      imageLoading: undefined,
       posInSet: 16,
     });
     expect(mockCardSpy.mock.calls[4]?.[0]).toMatchObject({

@@ -22,6 +22,7 @@ interface AccessHomeHeroProps {
   slides: LaunchProductSlide[];
   basePath?: string;
   omitDocumentHeading?: boolean;
+  omitHeroIllustrationPreload?: boolean;
   omitMobileCarousel?: boolean;
   prioritizeMobileHeroImage?: boolean;
   reserve?: boolean;
@@ -34,13 +35,19 @@ export function Hero({
   slides,
   basePath = '',
   omitDocumentHeading = false,
+  omitHeroIllustrationPreload = false,
   omitMobileCarousel = false,
   prioritizeMobileHeroImage = true,
   reserve = false,
   searchPlacement = 'below-description',
 }: AccessHomeHeroProps) {
-  const slide = reserve ? undefined : slides[0];
+  const slide = reserve
+    ? undefined
+    : (slides.find((candidate) => candidate.inStock !== false) ?? slides[0]);
   const Heading = omitDocumentHeading ? 'h2' : 'h1';
+  const SubHeading = omitDocumentHeading ? 'h3' : 'h2';
+  const shouldPreloadIllustration =
+    !reserve && !omitHeroIllustrationPreload && !omitDocumentHeading;
   const href = (path: string) => asRoute(`${basePath}${path}`);
   const action = (path: string, className: string, children: ReactNode) =>
     reserve ? (
@@ -58,7 +65,7 @@ export function Hero({
       data-ogabassey-access-hero="true"
       data-search-placement={searchPlacement}
     >
-      {!reserve && !omitDocumentHeading && <AccessHeroIllustrationPreload />}
+      {shouldPreloadIllustration && <AccessHeroIllustrationPreload />}
       <div className="oa-wrap">
         <section className="oa-hero" aria-label="Technology within reach">
           <div className="oa-intro">
@@ -174,7 +181,9 @@ export function Hero({
               </div>
               <div className="oa-product-bottom">
                 <div>
-                  <h3>{slide?.name ?? 'Find your next possibility'}</h3>
+                  <SubHeading>
+                    {slide?.name ?? 'Find your next possibility'}
+                  </SubHeading>
                   <p>{slide?.priceLabel ?? 'Smartphones, laptops & more'}</p>
                 </div>
                 {slide ? (
@@ -213,7 +222,7 @@ export function Hero({
             </div>
           </div>
         </section>
-        <AccessBenefits />
+        <AccessBenefits headingLevel={omitDocumentHeading ? 'h3' : 'h2'} />
         <nav className="oa-categories" aria-label="Shop device categories">
           {[
             { label: 'Smartphones', path: '/smartphones', Icon: Smartphone },

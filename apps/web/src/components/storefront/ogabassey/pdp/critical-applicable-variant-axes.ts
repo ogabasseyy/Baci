@@ -42,6 +42,9 @@ export function getInapplicableCriticalVariantAxes(
   axes: string[],
   resolvedVariant?: CriticalAxisVariant | null
 ): string[] {
+  // A complete selection cannot have any missing axes. Avoid normalizing
+  // every SKU on each cart or query update for this common case.
+  if (axes.every((axis) => selectedAttributes[axis])) return [];
   const variantValues = (variants ?? []).map(readVariantAxisValues);
   const resolvedValues = resolvedVariant
     ? readVariantAxisValues(resolvedVariant)

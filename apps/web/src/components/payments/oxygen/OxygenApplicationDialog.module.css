@@ -151,10 +151,13 @@
 
 @media (max-width: 639px) {
   .dialog {
+    /* Keep the close control and form origin stable across async steps.
+       The embedded variant owns its position inside the host panel. */
+    margin-block: min(1rem, 3svh) auto;
     width: calc(100% - 1.5rem);
     max-width: none;
     height: fit-content;
-    max-height: calc(100dvh - 1.5rem);
+    max-height: calc(100dvh - 2rem);
     border-radius: 1.25rem;
   }
 }
@@ -210,6 +213,7 @@
 .dialog.inlineDialog,
 .dialog.inlineDialog:has([data-oxygen-approval-step]) {
   position: absolute;
+  margin: 0;
   width: 100%;
   max-width: none;
   height: 100%;

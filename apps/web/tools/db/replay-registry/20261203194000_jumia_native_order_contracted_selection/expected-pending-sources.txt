@@ -1,0 +1,1 @@
+72aae3bb35c59c18fcb2243fc89ae46da580ccbc49323beb66daaf9a5184f23a 20261203194000_jumia_native_order_contracted_selection.sql

@@ -104,6 +104,30 @@ describe('savings submission reminder funding boundary', () => {
     expect(input.setShowSuccessModal).not.toHaveBeenCalled();
   });
 
+  it.each([
+    false,
+    true,
+  ])('persists a one-time mode without scheduling a reminder (deferred: %s)', async (deferInitialContribution) => {
+    const input = createInput({
+      deferInitialContribution,
+      contributionValue: 640000,
+      effectiveInitialContribution: 640000,
+      isLumpSumMode: true,
+      santaTargetPercent: 80,
+    });
+
+    await runSavingsGoalSubmission(input, validation);
+
+    expect(mockCreateSavingsGoal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialContributionAmount: deferInitialContribution ? 0 : 640000,
+        metadata: { oneTimeDeposit: true, santaSavingsTargetPercent: 80 },
+        sourceMode: 'manual',
+      })
+    );
+    expect(mockScheduleReminder).not.toHaveBeenCalled();
+  });
+
   it('cancels the reminder after successful nondeferred full initial funding', async () => {
     const input = createInput({ deferInitialContribution: false });
 

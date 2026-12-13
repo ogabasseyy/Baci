@@ -7,11 +7,13 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
   jumiaErrorResponse,
 } from '@/lib/jumia/client';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { createClient } from '@/lib/supabase/server';
 import { getCachedJumiaOrders } from './get-cached-jumia-orders';
@@ -102,6 +104,7 @@ export async function POST(request: NextRequest) {
       throw clientError;
     }
 
+    bindRetainedJumiaWebClient(jumiaClient, 'manual-orders', request.signal);
     const { synced, newOrders } = await syncJumiaManualOrders({
       supabase,
       merchantId,
@@ -116,6 +119,12 @@ export async function POST(request: NextRequest) {
       message: `Synced ${synced} orders (${newOrders} new)`,
     });
   } catch (error) {
+    if (error instanceof JumiaRetainedTransportError) {
+      return NextResponse.json(
+        { error: 'Order sync failed' },
+        { status: error.status }
+      );
+    }
     console.error('[Jumia Orders] Sync error:', error);
     return NextResponse.json({ error: 'Order sync failed' }, { status: 500 });
   }

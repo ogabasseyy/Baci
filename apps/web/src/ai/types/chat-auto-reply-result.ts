@@ -16,11 +16,14 @@ export type ChatAutoReplyResult =
       reply: ChatAutoReply;
       santaOffers?: ChatSantaOffer[];
       cards?: ChatAutoReplyProduct[];
+      /** Store identity from the verified tenant used to build the cards. */
+      storeSlug?: string;
       comparisonCard?: ChatComparisonCard;
       shoppingState?: ShoppingState;
       specHighlights?: ChatSpecHighlight[];
       deliveryQuote?: ChatDeliveryQuote;
       suggestions?: ChatSuggestion[];
+      checkoutNameRequested?: true;
       checkoutName?: ReturnType<typeof checkoutNameSchema.parse>;
       cartAction?: {
         slug: string;

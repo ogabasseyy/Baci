@@ -1,0 +1,23 @@
+/** The pilot's broker and preview runtime load their own dedicated config. */
+export function assertPrivateBuilderPilotServerEnvironment(
+  serverEnv: Readonly<Record<string, string | undefined>>,
+  environment: Readonly<Record<string, string | undefined>> = process.env
+) {
+  const disallowed = Object.entries({
+    ...serverEnv,
+    BACI_WORKER_PROFILE: environment.BACI_WORKER_PROFILE,
+    MYCOVER_SECRET_KEY: environment.MYCOVER_SECRET_KEY,
+    PIGGYVEST_API_BASE_URL: environment.PIGGYVEST_API_BASE_URL,
+    PVB_SECRET_KEY: environment.PVB_SECRET_KEY,
+  }).flatMap(([key, value]) =>
+    key !== 'NODE_ENV' && value !== undefined
+      ? [`${key} is prohibited in the private builder pilot`]
+      : []
+  );
+
+  if (disallowed.length > 0) {
+    throw new Error(
+      `❌ Invalid environment variables: ${disallowed.join(', ')}`
+    );
+  }
+}

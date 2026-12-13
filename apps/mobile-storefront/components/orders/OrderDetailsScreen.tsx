@@ -14,6 +14,7 @@ import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClo
 import { OrderDetailsHeaderCard } from '@/components/orders/OrderDetailsHeaderCard';
 import { OrderDetailsInsuranceCard } from '@/components/orders/OrderDetailsInsuranceCard';
 import { OrderDetailsItemsCard } from '@/components/orders/OrderDetailsItemsCard';
+import { OrderDetailsPaymentResumeCard } from '@/components/orders/OrderDetailsPaymentResumeCard';
 import { OrderDetailsScreenHeader } from '@/components/orders/OrderDetailsScreenHeader';
 import {
   OrderDetailsErrorState,
@@ -107,12 +108,23 @@ export function OrderDetailsScreen() {
     );
   }
 
+  const paymentContext = {
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+  };
   const statusMeta = getCustomerOrderStatusMeta(
     order.shipping_status,
-    merchantInfo?.business_name
+    merchantInfo?.business_name,
+    paymentContext
   );
-  const statusPalette = getCustomerOrderStatusPalette(order.shipping_status);
-  const isClosedOrder = isCustomerOrderClosed(order.shipping_status);
+  const statusPalette = getCustomerOrderStatusPalette(
+    order.shipping_status,
+    paymentContext
+  );
+  const isClosedOrder = isCustomerOrderClosed(
+    order.shipping_status,
+    paymentContext
+  );
   const summaryBreakdown: OrderDetailsSummaryBreakdown =
     getOrderSummaryBreakdown({
       subtotal: order.subtotal,
@@ -169,6 +181,12 @@ export function OrderDetailsScreen() {
           {!isClosedOrder && (
             <OrderDetailsTimelineCard
               shippingStatus={order.shipping_status}
+              paymentStatus={order.payment_status}
+              paymentMethod={order.payment_method}
+              deliveryMethod={order.delivery_method}
+              shippingProvider={order.shipping_provider}
+              shippingCity={order.shipping_address?.city}
+              shippingState={order.shipping_address?.state}
               statusMeta={statusMeta}
               statusPalette={statusPalette}
               colors={colors}
@@ -184,6 +202,13 @@ export function OrderDetailsScreen() {
               textSecondaryColor={colors.textSecondary}
             />
           )}
+
+          <OrderDetailsPaymentResumeCard
+            key={order.id}
+            order={order}
+            statusPalette={statusPalette}
+            onOrderRefresh={refetch}
+          />
 
           <OxygenOrderResume order={order} />
 

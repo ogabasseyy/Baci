@@ -55,3 +55,17 @@ The VPS finalizer continues checking database deadlines every tick. Its detached
 When both database presence scans are empty, the VPS makes no Web or Edge requests. Far-future schedule maintenance and empty presence checks run every 60 seconds. Events due to start within two minutes, active events within that start range, and incomplete publication work use five seconds. Retained results and terminal Edge receipts use 15 seconds to keep privacy refresh timely. These are healthy polling intervals after a response, plus the wait for the next normal tick. They cap steady HTTP traffic at approximately 1,440, 17,280, and 5,760 requests per day respectively, before request time and early mutation wakeups. A database change wakes polling early with a two-second floor between requests, a hard upper bound of 43,200 POSTs per day even under continuous change. The publisher respects bounded Web retry delays for transient failures and pauses for one minute on HTTP 401. The Web POST runs the existing bounded Edge publication and privacy sweeps. The request retains the running sweep if the response budget expires, so checkpoint writes can finish while the VPS receives a pending result. The once-per-minute VPS fallback processes database deadlines, waits for the bounded Web POST, and reports pending publication separately. The installed minute schedule retries unfinished work. Manual Web GET recovery also runs the full finalizer and publishes Edge updates directly.
 
 A warm Web publisher can reuse a successfully acknowledged merchant snapshot for up to 30 seconds while its projected content stays identical. Changed content and detected database changes trigger fresh publication on the next eligible sweep. Failed or superseded snapshots remain eligible for retry. The Web publisher refreshes an unchanged snapshot on the first eligible sweep after 30 seconds. Far-future schedules normally refresh every 60 seconds. Both cadences leave headroom within the Worker's five-minute freshness cutoff. Existing pagination, outage recovery, KV propagation, and fail-closed freshness checks still apply.
+
+## Deploying the timely-answer ranking change
+
+Pause new manifest launches during the cutover. Before switching Worker versions, run this read-only check in each target database.
+
+```sql
+SELECT count(*) AS unsettled_manifests
+FROM public.quiz_events
+WHERE backend_mode = 'edge_rooms'
+  AND admission_settlement_version = 'v2_edge_manifest'
+  AND results_published_at IS NULL;
+```
+
+Proceed only at zero and with no active quiz. If any manifest remains unpublished, hold the deployment and reconcile it under the existing version. A partially processed archive can retain candidates from earlier pages in SQLite. Resuming at its saved cursor would skip the new answer eligibility check for those pages. Preserve published ranks and audit transcripts. Keep invited tests on Cloudflare rooms with `v1_pg_admissions`.

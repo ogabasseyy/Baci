@@ -1,3 +1,7 @@
+import {
+  formatProductConditionDisplayLabel,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import { prioritizeSmartphoneProducts } from '@baci/shared/storefront/prioritize-smartphone-products';
 import { Fragment } from 'react';
@@ -14,6 +18,9 @@ import { ProductRatingRow } from './ProductRatingRow';
 
 interface HomeProductGridStaticFallbackProps {
   basePath?: string;
+  ctaLabel?: string;
+  conditionPreset?: ProductConditionLabelPreset;
+  emptyMessage?: string;
   products?: Product[];
   totalProductCount?: number;
   title?: string;
@@ -45,8 +52,14 @@ interface HomeProductGridStaticFallbackProps {
  * Geometry-affecting classes intentionally match HomeProductGridCard (see
  * storefront-home-critical.css) so the swap does not shift layout.
  */
+const DEFAULT_STATIC_FALLBACK_EMPTY_MESSAGE =
+  'Fresh stock is on the way. Browse all products or check back shortly.';
+
 export function HomeProductGridStaticFallback({
   basePath = '',
+  ctaLabel = 'Check Price',
+  conditionPreset = 'nigerian_electronics',
+  emptyMessage,
   products = [],
   totalProductCount,
   title = 'Featured Products',
@@ -95,7 +108,7 @@ export function HomeProductGridStaticFallback({
       {visibleProducts.length === 0 ? (
         <div className="ogabassey-home-products__empty">
           <p className="ogabassey-home-products__empty-text">
-            No products found.
+            {emptyMessage?.trim() || DEFAULT_STATIC_FALLBACK_EMPTY_MESSAGE}
           </p>
         </div>
       ) : (
@@ -133,7 +146,10 @@ export function HomeProductGridStaticFallback({
                       <div
                         className={`ogabassey-home-product-card__condition ${getProductConditionClass(product.condition)}`}
                       >
-                        {product.condition}
+                        {formatProductConditionDisplayLabel(
+                          product.condition,
+                          conditionPreset
+                        ) ?? product.condition}
                       </div>
                     )}
 
@@ -164,7 +180,7 @@ export function HomeProductGridStaticFallback({
                         {product.price}
                       </span>
                       <span className="ogabassey-home-product-card__details">
-                        Details
+                        {ctaLabel}
                       </span>
                     </div>
                   </div>

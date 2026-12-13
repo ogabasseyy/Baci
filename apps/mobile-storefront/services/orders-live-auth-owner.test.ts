@@ -153,6 +153,38 @@ describe('resolveCheckoutOrderAuth', () => {
     expect(outcome.failureReason).toBe('refresh_rejected');
   });
 
+  it('recovers a concurrently rotated active session when refresh_token was already rotated', async () => {
+    const stale = makeSession('access-1', 'refresh-1');
+    const rotated = makeSession('access-2', 'refresh-2');
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: rotated },
+        error: null,
+      })),
+      refreshSession: jest.fn(async () => ({
+        data: { session: null },
+        error: new AuthApiError(
+          'Invalid Refresh Token: Already Used',
+          400,
+          'invalid_grant'
+        ),
+      })),
+    };
+
+    const { outcome } = await resolveCheckoutOrderAuth({
+      auth,
+      expectedOwner: accountA,
+      initialStoredSession: stale,
+      readCurrentStoredSession: async () => stale,
+    });
+
+    expect(outcome.failureReason).toBeUndefined();
+    expect(outcome.result.session).toEqual(rotated);
+    expect(outcome.result.authorizationHeaders).toEqual({
+      Authorization: 'Bearer access-2',
+    });
+  });
+
   it('classifies retryable fetch errors as refresh_transient', async () => {
     const stored = makeSession('access-1', 'refresh-1');
     const auth = {

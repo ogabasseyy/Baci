@@ -123,6 +123,15 @@ describe('QuizEventsList', () => {
       <QuizEventsList
         events={[
           {
+            id: 'another-quiz',
+            title: 'Another Quiz',
+            prizeName: 'Phone',
+            startsAt: null,
+            endsAt: null,
+            status: 'active',
+            questionCount: 10,
+          },
+          {
             id: 'event-1',
             title: 'Open Quiz',
             prizeName: 'Smartphone',
@@ -139,6 +148,7 @@ describe('QuizEventsList', () => {
         isStarting={false}
         onStart={onStart}
         styles={createQuizLobbyStyles(themeColors)}
+        focusedEventId="event-1"
         resumeEventId="event-1"
       />
     );
@@ -149,6 +159,11 @@ describe('QuizEventsList', () => {
     expect(screen.getByText(/within reach of more Nigerians/i)).toBeTruthy();
     expect(screen.getByText(/close the digital divide/i)).toBeTruthy();
 
+    expect(
+      screen.getByLabelText('Available quiz events').props.data[0].id
+    ).toBe('event-1');
+    expect(screen.queryByText('Another Quiz')).toBeNull();
+    expect(onStart).not.toHaveBeenCalled();
     fireEvent.press(screen.getByLabelText(/Play for free Open Quiz/i));
     expect(screen.queryByLabelText(/Resume quiz Open Quiz/i)).toBeNull();
     expect(screen.getByRole('header', { name: 'How to play' })).toBeTruthy();

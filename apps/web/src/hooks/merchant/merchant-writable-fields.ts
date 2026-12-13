@@ -24,9 +24,10 @@ import { logger } from '@/lib/logger';
 import type { MerchantData } from './types';
 
 /**
- * Identity / contact / legal fields that must NEVER be written through the
- * generic `updateMerchant` hook. Writing these requires the dedicated,
- * server-allowlisted PATCH route (e.g. via `updateSocial()`).
+ * Identity / contact / legal / security-sensitive settings fields that must
+ * NEVER be written through the generic `updateMerchant` hook. Writing these
+ * requires a dedicated, permission-scoped server route or guarded OCC RPC
+ * (e.g. `updateStorefrontProfile()` or `updateSocial()`).
  */
 export const IDENTITY_FIELDS = [
   'business_address',
@@ -40,6 +41,7 @@ export const IDENTITY_FIELDS = [
   'cac_rc_number',
   'tax_identification_number',
   'state_code',
+  'storefront_brand_settings',
 ] as const satisfies readonly (keyof MerchantData)[];
 
 export type IdentityField = (typeof IDENTITY_FIELDS)[number];

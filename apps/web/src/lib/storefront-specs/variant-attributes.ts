@@ -4,7 +4,9 @@ import {
   normalizeCommerceVariantOption,
 } from '@baci/shared/lib/commerce-variant-axis';
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
-import { isRenderableVariantAxis } from './non-renderable-variant-axes';
+import { getRenderableAxesFromOptions } from './renderable-axes-from-options';
+
+export { getRenderableAxesFromOptions };
 
 interface VariantAttributeDefinition {
   options?: unknown;
@@ -23,6 +25,7 @@ export type VariantAttributeSource =
   | undefined;
 
 export function canonicalizeVariantAxis(axis: string) {
+  if (/^[a-z0-9_]+$/.test(axis)) return axis;
   return axis
     .trim()
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -273,27 +276,7 @@ export function getRenderableVariantAxes(
   source: VariantAttributeSource,
   fallbackCondition?: string | null
 ) {
-  const priorityOrder = [
-    'condition',
-    'storage',
-    'ram',
-    'sim_type',
-    'connectivity',
-    'size',
-    'platform',
-  ];
-
-  return Object.entries(
+  return getRenderableAxesFromOptions(
     mergeVariantAxisOptions(variants, source, fallbackCondition)
-  )
-    .filter(([axis, options]) => isRenderableVariantAxis(axis, options.length))
-    .sort(([leftAxis], [rightAxis]) => {
-      const leftPriority = priorityOrder.indexOf(leftAxis);
-      const rightPriority = priorityOrder.indexOf(rightAxis);
-      const priorityDifference =
-        (leftPriority === -1 ? priorityOrder.length : leftPriority) -
-        (rightPriority === -1 ? priorityOrder.length : rightPriority);
-      return priorityDifference || leftAxis.localeCompare(rightAxis);
-    })
-    .map(([axis]) => axis);
+  );
 }

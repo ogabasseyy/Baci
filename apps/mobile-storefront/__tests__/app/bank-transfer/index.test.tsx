@@ -279,6 +279,7 @@ describe('BankTransferScreen', () => {
         params: {
           orderId: 'order-123',
           orderNumber: 'ORD-123',
+          paymentConfirmed: 'true',
           paymentMethod: 'bank_transfer',
           reference: 'WALLET-DVA-ORDER-order-123',
           trackingToken: 'track-token-123',

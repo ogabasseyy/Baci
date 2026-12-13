@@ -1,4 +1,7 @@
-import { experienceBuildInput } from '@/schemas/experience-job';
+import {
+  experienceBuildInput,
+  experienceFinalizedBuildRow,
+} from '@/schemas/experience-job';
 import {
   type OwnerRequestContext,
   ownerRpcArgs,
@@ -37,5 +40,19 @@ export async function readExperienceOperation(
     .eq('id', jobId)
     .maybeSingle();
   if (r.error || !r.data) throw Error('NOT_FOUND');
-  return r.data as { id: string; status: string; expires_at: string };
+  const job = r.data as { id: string; status: string; expires_at: string };
+  if (job.status !== 'finalized') return job;
+  const build = await ctx.supabase
+    .from('experience_builds')
+    .select('id,build_digest,host_origin')
+    .eq('merchant_id', ctx.merchantId)
+    .eq('job_id', jobId)
+    .maybeSingle();
+  const parsed = experienceFinalizedBuildRow.safeParse(build.data);
+  if (build.error || !parsed.success) throw Error('NOT_FOUND');
+  return {
+    ...job,
+    buildId: parsed.data.id,
+    buildDigest: parsed.data.build_digest,
+  };
 }

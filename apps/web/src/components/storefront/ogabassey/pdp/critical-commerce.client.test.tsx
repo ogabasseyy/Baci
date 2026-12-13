@@ -1,3 +1,4 @@
+import { resolveVariantSelection } from '@baci/shared/lib/product-default-variant';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,8 @@ import {
   OgabasseyPdpCriticalCommerceProvider,
   OgabasseyPdpCriticalCommerceSummary,
 } from './critical-commerce.client';
+
+vi.mock('@baci/shared/lib/product-default-variant', { spy: true });
 
 const cartMocks = vi.hoisted(() => ({
   addToCart: vi.fn(),
@@ -93,6 +96,25 @@ const variantCartProduct: CartProduct = {
 };
 
 describe('OgabasseyPdpCriticalCommerceClient', () => {
+  it('shares the exact purchase selection with the connectivity notice', () => {
+    vi.mocked(resolveVariantSelection).mockClear();
+    const variants = (variantCartProduct.variants ?? []).map((variant) => ({
+      ...variant,
+      attributes: { ...variant.attributes, connectivity: 'Wi-Fi Only' },
+    }));
+    render(
+      <OgabasseyPdpCriticalCommerceProvider
+        cartProduct={{ ...variantCartProduct, variants }}
+        initialVariantSelection={{ variantId: 'variant-256-8' }}
+        variantCount={2}
+      >
+        <OgabasseyPdpCriticalCommerceSummary />
+      </OgabasseyPdpCriticalCommerceProvider>
+    );
+    expect(screen.getByText(/Listed as Wi-Fi only/)).toBeInTheDocument();
+    expect(resolveVariantSelection).toHaveBeenCalledTimes(1);
+  });
+
   it('renders only Add to cart initially and transforms into the In Cart stepper with View cart beside it once in cart', () => {
     const { rerender } = render(
       <OgabasseyPdpCriticalCommerceClient

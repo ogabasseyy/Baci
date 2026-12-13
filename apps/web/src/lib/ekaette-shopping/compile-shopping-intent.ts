@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from '@/app/api/chat/has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
@@ -37,7 +38,8 @@ export function compileShoppingIntent(
   currency: string,
   prior?: ShoppingState,
   latest = '',
-  inheritedRequests: readonly string[] = []
+  inheritedRequests: readonly string[] = [],
+  transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
   if (
     plan.intent === 'other' ||
@@ -77,6 +79,23 @@ export function compileShoppingIntent(
           : undefined;
     const budget = item.budget === undefined ? previous?.budget : item.budget;
     const clause = clauses[index];
+    const comparison = budget
+      ? analyzeFastCatalogBudget(clause, currency).priorBudgetComparison
+      : undefined;
+    // A comparison can have two ceilings, even equal amounts with different
+    // comparators. Only legacy states need a matching transcript fallback.
+    const originalBudgetExclusive =
+      item.budget !== undefined
+        ? item.budget?.exclusive
+        : (previous?.originalBudgetExclusive ??
+          (comparison === 'strict' ? budget?.exclusive : undefined));
+    const restoredExclusive =
+      comparison === 'original' && item.budget === undefined
+        ? (originalBudgetExclusive ??
+          (transcriptBudget?.amount === budget?.amount
+            ? transcriptBudget?.exclusive
+            : undefined))
+        : undefined;
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
     const unverifiedRequirements =
@@ -103,7 +122,17 @@ export function compileShoppingIntent(
       ...(unverifiedRequirements
         ? { unverifiedRequirements: true as const }
         : {}),
-      ...(budget?.currency === currency ? { budget } : {}),
+      ...(budget?.currency === currency
+        ? {
+            originalBudgetExclusive,
+            budget: {
+              ...budget,
+              exclusive:
+                restoredExclusive ??
+                (budget.exclusive || comparison === 'strict'),
+            },
+          }
+        : {}),
     };
   });
   const targets = selected.filter((item) => item !== null);

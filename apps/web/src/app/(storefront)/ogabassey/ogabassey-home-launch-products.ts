@@ -1,3 +1,4 @@
+import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
 import {
   effectiveLaunchPins,
   LAUNCH_CAROUSEL_LIMIT,
@@ -32,9 +33,9 @@ export function sortByNewestCreated<T>(rows: readonly T[]): T[] {
 }
 
 /**
- * Selects, orders, and formats the OgaBassey homepage launch carousel products,
- * applying configured launch pins, fresh-arrival promotion, and first-party CDN
- * lead preference for Slide 0.
+ * Selects, orders, and formats the Ogabassey homepage launch carousel products,
+ * applying configured launch pins, fresh-arrival promotion, in-stock priority,
+ * and first-party CDN lead preference for Slide 0.
  */
 export function selectOgabasseyLaunchProducts({
   launchCandidateRows,
@@ -57,24 +58,59 @@ export function selectOgabasseyLaunchProducts({
     OGABASSEY_PINNED_LAUNCH_SLUGS,
     OGABASSEY_LAUNCH_PINS_SINCE
   );
-  const launchSubset = preferFirstPartyCdnLeadItem(
-    selectLaunchProducts(
-      [...pinnedProducts, ...carouselProducts].filter(
-        (product) => Boolean(product.slug) && Boolean(product.image)
-      ),
-      { pinned: launchPins, limit: LAUNCH_CAROUSEL_LIMIT }
+  const dedupedLaunchCandidates = selectLaunchProducts(
+    [...pinnedProducts, ...carouselProducts].filter(
+      (product) => Boolean(product.slug) && Boolean(product.image)
     ),
-    (product) => product.image
+    { pinned: launchPins }
   );
+  const inStockCandidates = dedupedLaunchCandidates.filter(
+    (product) => getProductStockBucket(product) !== 'out_of_stock'
+  );
+  const outOfStockCandidates = dedupedLaunchCandidates.filter(
+    (product) => getProductStockBucket(product) === 'out_of_stock'
+  );
+  const prioritizedCandidates = [
+    ...inStockCandidates,
+    ...outOfStockCandidates,
+  ].slice(0, LAUNCH_CAROUSEL_LIMIT);
+  const prioritizedInStock = prioritizedCandidates.filter(
+    (product) => getProductStockBucket(product) !== 'out_of_stock'
+  );
+  const prioritizedOutOfStock = prioritizedCandidates.filter(
+    (product) => getProductStockBucket(product) === 'out_of_stock'
+  );
+  const launchSubset =
+    prioritizedInStock.length > 0
+      ? [
+          ...preferFirstPartyCdnLeadItem(
+            prioritizedInStock,
+            (product) => product.image
+          ),
+          ...prioritizedOutOfStock,
+        ]
+      : preferFirstPartyCdnLeadItem(
+          prioritizedCandidates,
+          (product) => product.image
+        );
 
   // Launch items feed the server-built hero slides and home JSON-LD only —
   // they never cross the client boundary, and the schema builder needs the
   // untruncated description. Currency is threaded through so non-NGN merchants
   // format launch prices correctly, while descriptionMode stays 'full' to keep
   // the CollectionPage JSON-LD byte-identical.
-  return mapStorefrontProductsToOgabasseyProducts(launchSubset, currency, {
-    descriptionMode: 'full',
-  });
+  const mappedProducts = mapStorefrontProductsToOgabasseyProducts(
+    launchSubset,
+    currency,
+    {
+      descriptionMode: 'full',
+    }
+  );
+  return mappedProducts.map((mapped, index) => ({
+    ...mapped,
+    manage_stock: launchSubset[index]?.manage_stock,
+    stock: launchSubset[index]?.stock,
+  }));
 }
 
 /**

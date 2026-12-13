@@ -206,10 +206,10 @@ export function OgabasseyV2Wallet({
 
             {/* Quick Actions / Info */}
             <div className="wallet-panel oga-ticket-card bg-white rounded-2xl p-6 border border-gray-100">
-              <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <CreditCard size={18} className="text-gray-400" />
                 Saved Cards
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={handleAddCard}
@@ -232,26 +232,29 @@ export function OgabasseyV2Wallet({
           <div className="lg:col-span-7 min-w-0">
             <div className="wallet-panel oga-ticket-card bg-white rounded-2xl border border-gray-100 flex flex-col min-h-64 overflow-hidden">
               <div className="p-6 border-b border-gray-100 oga-ticket-divider flex items-center justify-between">
-                <h3 className="font-bold text-gray-900 flex items-center gap-2">
+                <h2 className="font-bold text-gray-900 flex items-center gap-2">
                   <History size={18} className="text-gray-400" />
                   Recent Transactions
-                </h3>
+                </h2>
                 {/* Disabled verified view-all for now */}
               </div>
 
               <div className="flex-1 flex flex-col">
                 {transactions.length > 0 ? (
                   <div className="p-2 space-y-1">
-                    {transactions.map((tx) => (
+                    {transactions.map((tx) => {
+                      const addsToBalance =
+                        tx.type === 'credit' || tx.type === 'refund';
+                      return (
                       <div
                         key={tx.id}
                         className="wallet-transaction flex items-center justify-between gap-3 p-4 rounded-lg"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <div
-                            className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${tx.type === 'credit' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
+                            className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${addsToBalance ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
                           >
-                            {tx.type === 'credit' ? (
+                            {addsToBalance ? (
                               <Plus size={18} />
                             ) : (
                               <History size={18} />
@@ -267,13 +270,14 @@ export function OgabasseyV2Wallet({
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 font-bold text-sm tabular-nums ${tx.type === 'credit' ? 'text-green-600' : 'text-gray-900'}`}
+                          className={`shrink-0 font-bold text-sm tabular-nums ${addsToBalance ? 'text-green-600' : 'text-gray-900'}`}
                         >
-                          {tx.type === 'credit' ? '+' : '-'}{' '}
+                          {addsToBalance ? '+' : '-'}{' '}
                           {NGN_CURRENCY_FORMATTER.format(tx.amount)}
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="flex-1 flex items-center justify-center">

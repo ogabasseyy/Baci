@@ -204,3 +204,7 @@ describe('POST /api/ai-jobs/[id]/apply request guards', () => {
     expect(supabase.rpc).not.toHaveBeenCalled();
   });
 });
+
+vi.mock('@/lib/website-builder/draft-storage', () => ({
+  isPrivateDraftStorage: async () => false,
+}));

@@ -28,7 +28,7 @@ it('accepts a truthful explanation that the model has no inventory access', asyn
     JSON.stringify({
       id: 'resp_mock',
       created_at: 1_700_000_000,
-      model: 'gpt-6-luna',
+      model: 'gpt-6-sol',
       status: 'completed',
       output: [
         {
@@ -61,7 +61,7 @@ it('does not let a model recommend an unverified camera', async () => {
       JSON.stringify({
         id: 'resp_mock',
         created_at: 1_700_000_000,
-        model: 'gpt-6-luna',
+        model: 'gpt-6-sol',
         status: 'completed',
         output: [
           {
@@ -106,7 +106,7 @@ it('does not let a model recommend an unverified camera', async () => {
 
 it('rejects a model assertion that a specific product can be bought from the store', async () => {
   const mockCompletion = (text: string, model: string) =>
-    model === 'gpt-6-luna'
+    model === 'gpt-6-sol'
       ? new Response(
           JSON.stringify({
             id: 'resp_mock',
@@ -146,7 +146,7 @@ it('rejects a model assertion that a specific product can be bought from the sto
     .mockResolvedValueOnce(
       mockCompletion(
         'You can buy a Nintendo Switch from us right now.',
-        'gpt-6-luna'
+        'gpt-6-sol'
       )
     )
     .mockResolvedValueOnce(

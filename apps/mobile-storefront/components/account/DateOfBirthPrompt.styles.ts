@@ -5,17 +5,24 @@ export const styles = StyleSheet.create({
   container: {
     gap: SPACING.sm,
   },
+  fieldGroup: {
+    gap: 6,
+  },
   label: {
     fontSize: 13,
     fontWeight: '500',
   },
   field: {
+    alignItems: 'center',
     borderWidth: 1,
     borderRadius: RADIUS.xl,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     paddingHorizontal: SPACING.md,
     paddingVertical: 14,
   },
   fieldText: {
+    flex: 1,
     fontSize: 15,
   },
   helperText: {

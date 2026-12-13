@@ -1,6 +1,7 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import { CustomTabBarChrome } from './CustomTabBarChrome';
+import { shouldHideTabBarForRoute } from './tab-bar-visibility';
 
 type CustomTabBarProps = BottomTabBarProps & {
   preloadProtectedTabs?: boolean;
@@ -13,11 +14,7 @@ export function CustomTabBar({
   const activeRouteName = props.state.routes[props.state.index]?.name ?? '';
   const { isKeyboardVisible } = useKeyboard();
 
-  if (
-    isKeyboardVisible ||
-    activeRouteName === 'cart' ||
-    activeRouteName === 'cart-tab'
-  ) {
+  if (isKeyboardVisible || shouldHideTabBarForRoute(activeRouteName)) {
     return null;
   }
 

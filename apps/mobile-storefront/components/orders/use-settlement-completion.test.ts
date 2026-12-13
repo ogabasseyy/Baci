@@ -684,4 +684,182 @@ describe('useSettlementCompletion', () => {
       jest.useRealTimers();
     }
   });
+
+  it('completes legacy DVA bank_transfer when dedicated_nuban webhook paid the order under a different reference and inventory_confirmed is true', async () => {
+    jest.useFakeTimers();
+    try {
+      // Initialized BAC-... placeholder row stays pending in transactions, so
+      // checkReferenceSettled returns paid:false even after Paystack DVA paid.
+      mockCheckReferenceSettled.mockResolvedValue({ paid: false });
+      mockFetchSequence([
+        trackedResponse({
+          id: 'order-dva-1',
+          order_number: 'ORD-DVA-1',
+          payment_status: 'paid',
+          shipping_status: 'processing',
+          inventory_confirmed: true,
+          subtotal: 223750,
+          shipping_cost: 0,
+          discount_amount: 0,
+          total: 223750,
+          currency: 'NGN',
+        }),
+      ]);
+
+      renderHook(() =>
+        useSettlementCompletion({
+          orderId: 'order-dva-1',
+          orderNumber: 'ORD-DVA-1',
+          paymentMethod: 'bank_transfer',
+          reference: 'BAC-DVA-PLACEHOLDER',
+          trackingToken: 'track-dva-1',
+          pollIntervalMs: 1000,
+          maxAttempts: 2,
+        })
+      );
+      await jest.advanceTimersByTimeAsync(0);
+
+      await waitFor(() =>
+        expect(mockTrackCompleted).toHaveBeenCalledWith(
+          expect.objectContaining({
+            orderId: 'order-dva-1',
+            orderNumber: 'ORD-DVA-1',
+            paymentMethod: 'bank_transfer',
+            reference: 'BAC-DVA-PLACEHOLDER',
+            value: 223750,
+          })
+        )
+      );
+      expect(mockTrackCompleted).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('completes delayed credit_direct confirmation when tracked order reaches paid with inventory_confirmed', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetchSequence([
+        trackedResponse({
+          id: 'order-cd-1',
+          order_number: 'ORD-CD-1',
+          payment_status: 'bnpl_approved',
+          shipping_status: 'pending',
+          inventory_confirmed: true,
+          subtotal: 300000,
+          shipping_cost: 25000,
+          discount_amount: 0,
+          total: 325000,
+          currency: 'NGN',
+        }),
+        trackedResponse({
+          id: 'order-cd-1',
+          order_number: 'ORD-CD-1',
+          payment_status: 'paid',
+          shipping_status: 'processing',
+          inventory_confirmed: true,
+          subtotal: 300000,
+          shipping_cost: 25000,
+          discount_amount: 0,
+          total: 325000,
+          currency: 'NGN',
+        }),
+      ]);
+
+      renderHook(() =>
+        useSettlementCompletion({
+          orderId: 'order-cd-1',
+          orderNumber: 'ORD-CD-1',
+          paymentMethod: 'credit_direct',
+          trackingToken: 'track-cd-1',
+          pollIntervalMs: 1000,
+          maxAttempts: 3,
+        })
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockTrackCompleted).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1000);
+      await waitFor(() =>
+        expect(mockTrackCompleted).toHaveBeenCalledWith(
+          expect.objectContaining({
+            orderId: 'order-cd-1',
+            orderNumber: 'ORD-CD-1',
+            paymentMethod: 'credit_direct',
+            value: 325000,
+          })
+        )
+      );
+      expect(mockTrackCompleted).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not complete a shipping-cancelled paid row or an unconfirmed bank-card-offer row via tracked fallback', async () => {
+    jest.useFakeTimers();
+    try {
+      mockCheckReferenceSettled.mockResolvedValue({ paid: false });
+      mockFetchSequence([
+        trackedResponse({
+          id: 'order-cancelled-1',
+          order_number: 'ORD-CANC-1',
+          payment_status: 'paid',
+          shipping_status: 'cancelled',
+          inventory_confirmed: true,
+          subtotal: 50000,
+          shipping_cost: 0,
+          discount_amount: 0,
+          total: 50000,
+        }),
+      ]);
+
+      renderHook(() =>
+        useSettlementCompletion({
+          orderId: 'order-cancelled-1',
+          orderNumber: 'ORD-CANC-1',
+          paymentMethod: 'bank_transfer',
+          reference: 'BAC-CANCELLED-1',
+          trackingToken: 'track-canc-1',
+          pollIntervalMs: 1000,
+          maxAttempts: 2,
+          slowMaxAttempts: 0,
+        })
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(mockTrackCompleted).not.toHaveBeenCalled();
+
+      mockFetchSequence([
+        trackedResponse({
+          id: 'order-bco-1',
+          order_number: 'ORD-BCO-1',
+          payment_status: 'paid',
+          shipping_status: 'processing',
+          inventory_confirmed: true,
+          subtotal: 50000,
+          shipping_cost: 0,
+          discount_amount: 0,
+          total: 50000,
+        }),
+      ]);
+      renderHook(() =>
+        useSettlementCompletion({
+          orderId: 'order-bco-1',
+          orderNumber: 'ORD-BCO-1',
+          paymentMethod: 'paystack',
+          reference: 'BCO-00000000-0000-4000-8000-000000000001-123456',
+          trackingToken: 'track-bco-1',
+          pollIntervalMs: 1000,
+          maxAttempts: 2,
+          slowMaxAttempts: 0,
+        })
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(mockTrackCompleted).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

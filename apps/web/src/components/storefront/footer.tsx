@@ -137,6 +137,7 @@ export function StorefrontFooter() {
         paddingBottom: 'var(--theme-footer-py, 3rem)',
       }}
     >
+      <h2 className="sr-only">{merchant.business_name} footer</h2>
       <div
         className="container mx-auto"
         style={{

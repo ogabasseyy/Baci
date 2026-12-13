@@ -86,7 +86,33 @@ describe('HomeProductGridStaticFallback', () => {
   it('renders the empty state when there are no products', () => {
     render(<HomeProductGridStaticFallback products={[]} />);
 
-    expect(screen.getByText('No products found.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Fresh stock is on the way. Browse all products or check back shortly.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('matches Check Price CTA and condition label preset parity with HomeProductGridCard', () => {
+    const { rerender } = render(
+      <HomeProductGridStaticFallback
+        products={[{ ...baseProduct, condition: 'used' }]}
+      />
+    );
+
+    expect(screen.getByText('Check Price')).toBeInTheDocument();
+    expect(screen.getByText('Tested UK Used')).toBeInTheDocument();
+
+    rerender(
+      <HomeProductGridStaticFallback
+        conditionPreset="standard"
+        ctaLabel="View Item"
+        products={[{ ...baseProduct, condition: 'new' }]}
+      />
+    );
+
+    expect(screen.getByText('View Item')).toBeInTheDocument();
+    expect(screen.getByText('New')).toBeInTheDocument();
   });
 
   it('reserves an inert load-more row when the catalog exceeds the initial count', () => {

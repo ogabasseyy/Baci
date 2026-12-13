@@ -2,10 +2,12 @@
 
 import { applyStoredConsent, initializeConsentMode } from '@/lib/consent-mode';
 import { deriveGptPageContext } from './derive-gpt-page-context';
+import { getGoogleAdManagerPath, registerTargetingRefresh } from './gpt-page-path';
+
+export { setGoogleAdManagerPath } from './gpt-page-path';
 
 let servicesConfigured = false;
 let consentListenerRegistered = false;
-let targetedPath = '/';
 
 export function ensureAdConsentModeSynced() {
   initializeConsentMode();
@@ -55,7 +57,7 @@ function setPagePathTargeting(
   googletag: typeof window.googletag,
   pubAdsService: googletag.PubAdsService
 ) {
-  const { iabContentIds, targeting } = deriveGptPageContext(targetedPath);
+  const { iabContentIds, targeting } = deriveGptPageContext(getGoogleAdManagerPath());
 
   if (typeof googletag.setConfig === 'function') {
     googletag.setConfig({
@@ -90,6 +92,7 @@ export function configureGoogleTagServices(resolve: () => void) {
       configurePageAdSettings(googletag, pubAdsService);
       googletag.enableServices();
       servicesConfigured = true;
+      registerTargetingRefresh(refreshPageTargeting);
     }
 
     setPagePathTargeting(googletag, pubAdsService);
@@ -97,13 +100,7 @@ export function configureGoogleTagServices(resolve: () => void) {
   });
 }
 
-export function setGoogleAdManagerPath(pathname?: string | null) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  targetedPath = pathname || '/';
-
+function refreshPageTargeting() {
   const googletag = ensureGoogleTag();
 
   if (!isGoogleTagServicesConfigured(googletag)) {

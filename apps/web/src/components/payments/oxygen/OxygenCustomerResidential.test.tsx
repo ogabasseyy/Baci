@@ -99,6 +99,7 @@ it('focuses and highlights the missing payday instead of the error banner', asyn
         fields: {
           bank_code: '058',
           account_number: '0000000000',
+          name_of_employer: 'Test Employer',
           salary_amount: '500000',
           salary_date: '',
         },

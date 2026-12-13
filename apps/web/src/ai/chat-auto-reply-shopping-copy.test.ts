@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resolveShoppingReply } from './chat-auto-reply-shopping-copy';
+import {
+  resolveShoppingReply,
+  type ShoppingFallbackKind,
+} from './chat-auto-reply-shopping-copy';
 
 describe('resolveShoppingReply', () => {
   it('preserves a warm, polite AI reply instead of swallowing it', () => {
@@ -24,7 +27,7 @@ describe('resolveShoppingReply', () => {
         isFirstTurn: true,
         productName: 'iPhone 11',
       })
-    ).toContain('Hello! Welcome — here is the iPhone 11.');
+    ).toContain('Hello! Welcome. Here is the iPhone 11.');
   });
 
   it('replaces a false cart-added claim when no cartAction was issued', () => {
@@ -36,7 +39,7 @@ describe('resolveShoppingReply', () => {
         productName: 'iPhone 11',
       })
     ).toBe(
-      'here is the iPhone 11. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.'
+      'Here is the iPhone 11. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.'
     );
   });
 
@@ -49,7 +52,7 @@ describe('resolveShoppingReply', () => {
         productName: 'iPhone 11',
       })
     ).toBe(
-      'I’ve pulled up the iPhone 11 for you — feel free to adjust any option below or head to checkout when you’re ready.'
+      'I’ve pulled up the iPhone 11 for you. Feel free to adjust any option below or head to checkout when you’re ready.'
     );
   });
 
@@ -57,13 +60,13 @@ describe('resolveShoppingReply', () => {
     expect(
       resolveShoppingReply({
         aiReply:
-          'Hello! Welcome — here is the iPhone 11. Tap Options below to pick your preferred condition.',
+          'Hello! Welcome. Here is the iPhone 11. Tap Options below to pick your preferred condition.',
         kind: 'storefront_only',
         isFirstTurn: true,
         productName: 'iPhone 11',
       })
     ).toBe(
-      'Hello! Welcome — here is the iPhone 11. Open the product below to pick your preferred option.'
+      'Hello! Welcome. Here is the iPhone 11. Open the product below to pick your preferred option.'
     );
 
     expect(
@@ -75,7 +78,7 @@ describe('resolveShoppingReply', () => {
         productName: 'iPhone 11',
       })
     ).toBe(
-      'here is the iPhone 11. Open the product below to pick your preferred option.'
+      'Here is the iPhone 11. Open the product below to pick your preferred option.'
     );
   });
 
@@ -83,13 +86,13 @@ describe('resolveShoppingReply', () => {
     expect(
       resolveShoppingReply({
         aiReply:
-          'Hello! Welcome — here is the iPhone 11. Open the product below to compare available storage options.',
+          'Hello! Welcome. Here is the iPhone 11. Open the product below to compare available storage options.',
         kind: 'storefront_only',
         isFirstTurn: true,
         productName: 'iPhone 11',
       })
     ).toBe(
-      'Hello! Welcome — here is the iPhone 11. Open the product below to compare available storage options.'
+      'Hello! Welcome. Here is the iPhone 11. Open the product below to compare available storage options.'
     );
   });
 
@@ -103,7 +106,31 @@ describe('resolveShoppingReply', () => {
         forceFallback: true,
       })
     ).toBe(
-      'Hello! Welcome — here is the iPhone 15. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.'
+      'Hello! Welcome. Here is the iPhone 15. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.'
     );
+  });
+
+  it('avoids em dashes across every customer-facing fallback string', () => {
+    const kinds: ShoppingFallbackKind[] = [
+      'checkout_help',
+      'order_help',
+      'cart_action',
+      'storefront_only',
+      'choose_options',
+      'missing_model',
+    ];
+
+    for (const kind of kinds) {
+      for (const isFirstTurn of [true, false]) {
+        const reply = resolveShoppingReply({
+          aiReply: '',
+          kind,
+          isFirstTurn,
+          productName: 'iPhone 16',
+          forceFallback: true,
+        });
+        expect(reply).not.toContain('—');
+      }
+    }
   });
 });

@@ -131,6 +131,7 @@ export function createBNPLNavigationHandlers({
       scheduleOrderSuccess({
         gateway,
         orderId,
+        paymentConfirmed: !effect.isPending,
         reference: effect.reference,
         trackingToken,
       });

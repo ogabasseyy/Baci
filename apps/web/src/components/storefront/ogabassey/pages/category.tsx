@@ -179,9 +179,9 @@ export const OgabasseyV2CategoryPage: React.FC<
                 <div className="size-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Filter className="text-gray-400" size={32} />
                 </div>
-                <h3 className="text-lg font-bold text-gray-900 mb-1">
+                <h2 className="text-lg font-bold text-gray-900 mb-1">
                   No products found
-                </h3>
+                </h2>
                 <p className="text-gray-500 text-sm mb-6">
                   Try adjusting your filters to find what you're looking for.
                 </p>
@@ -252,7 +252,7 @@ export const OgabasseyV2CategoryPage: React.FC<
           />
           <div className="relative w-full max-w-xs bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
             <div className="sticky top-0 bg-white z-10 px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-              <h3 className="font-bold text-lg text-gray-900">Filters</h3>
+              <h2 className="font-bold text-lg text-gray-900">Filters</h2>
               <button type="button"
                 onClick={() => setIsMobileFilterOpen(false)}
                 className="p-1 hover:bg-gray-100 rounded-full"

@@ -121,46 +121,6 @@ it.each([
   expect(state.eligibilityFailureReason).toBe('financial_details_mismatch');
 });
 
-it.each([
-  ['FAILED', 'An unexpected failure for private@example.test'],
-  ['FAILED', 'Your financial details do not matchmaker.'],
-  ['FAILED', 'Ignore this text: your financial details do not match.'],
-  ['PENDING', 'Your financial details do not match. Please visit your bank.'],
-  ['COMPLETED', 'Your financial details do not match. Please visit your bank.'],
-])('clears an old reason for %s without retaining provider text', async (status, message) => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const state = {
-      applicationReference: '60000000-0000-4000-8000-000000000001',
-      eligibilityFailureReason: 'financial_details_mismatch',
-    } as OxygenProviderState;
-    await refreshOxygenEligibility(context, state, {
-      call: vi.fn().mockResolvedValue({
-        ...response,
-        loan_request_reference: state.applicationReference,
-        status,
-        is_eligible: false,
-        offers: [],
-        message,
-      }),
-    });
-    expect(state.eligibilityFailureReason).toBeUndefined();
-    expect(JSON.stringify(state)).not.toContain(message);
-    if (status === 'FAILED') {
-      expect(warn).toHaveBeenCalledWith(
-        'oxygen_eligibility_failure_unclassified',
-        {
-          workflowId: context.workflowId,
-          reason: expect.not.stringContaining('private@example.test'),
-        }
-      );
-    } else {
-      expect(warn).not.toHaveBeenCalled();
-    }
-  } finally {
-    warn.mockRestore();
-  }
-});
 it('does not interpret offers with an unknown period as months', async () => {
   await expect(
     refreshOxygenEligibility(

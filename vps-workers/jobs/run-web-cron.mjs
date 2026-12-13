@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 import { isEntrypoint } from '../lib/is-entrypoint.mjs';
+import { logOxygenCronOutcome } from '../lib/oxygen-web-cron-summary.mjs';
 
 // These paths expose CRON_SECRET-gated wrappers that delegate to the underlying
 // scheduled work. The VPS worker must not call OAuth callbacks.
@@ -249,6 +250,17 @@ export async function runWebCron({
   // run-cache-invalidation-cron.mjs atomically updates state/cache-invalidations.json
   // (nextAllowedAt) on every 2-minute sweep, preserving scheduler liveness
   // observability without writing 21,600 idle stdout lines/month.
+  if (
+    logOxygenCronOutcome({
+      pathname,
+      path,
+      status: response.status,
+      bodyPayload,
+      logger,
+    })
+  ) {
+    return { status: response.status, body };
+  }
   if (
     !isIdleCacheInvalidationResponse({
       pathname,

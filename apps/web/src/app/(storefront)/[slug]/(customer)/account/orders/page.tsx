@@ -142,7 +142,7 @@ export default function CustomerOrdersPage() {
           <Card className="border-destructive/50">
             <CardContent className="p-12 text-center">
               <AlertCircle className="mx-auto mb-4 size-16 text-destructive/50" />
-              <h3 className="mb-2 text-lg font-semibold">Store unavailable</h3>
+              <h1 className="mb-2 text-lg font-semibold">Store unavailable</h1>
               <p className="mb-6 text-muted-foreground">
                 We could not load this storefront right now.
               </p>
@@ -194,9 +194,9 @@ export default function CustomerOrdersPage() {
           <Card className="border-destructive/50">
             <CardContent className="p-12 text-center">
               <AlertCircle className="size-16 mx-auto mb-4 text-destructive/50" />
-              <h3 className="text-lg font-semibold mb-2">
+              <h2 className="text-lg font-semibold mb-2">
                 Unable to load orders
-              </h3>
+              </h2>
               <p className="text-muted-foreground mb-6">{ordersError}</p>
               <Button onClick={() => fetchOrders()} variant="outline">
                 <RefreshCw className="size-4 mr-2" />

@@ -1,0 +1,4 @@
+export const OXYGEN_MINIMUM_APPLICANT_AGE = 18;
+export const OXYGEN_MINIMUM_BIRTH_YEAR = 1900;
+export const OXYGEN_MAX_EMPLOYER_NAME_LENGTH = 150;
+export const OXYGEN_SALARY_PATTERN = /^\d+(\.\d{1,2})?$/;

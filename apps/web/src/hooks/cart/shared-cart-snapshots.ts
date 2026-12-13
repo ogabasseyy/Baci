@@ -6,6 +6,7 @@ import type { Product } from '@/lib/products';
 
 import { shouldSkipEmptyGuestCartFetch } from './cart-hydration-gate';
 import { writeCartSessionHint } from './cart-session-hint';
+import { reconcilePersistedWebSantaRecoveries } from './reconcile-persisted-santa-recovery';
 import {
   fetchSharedCartProducts,
   fetchSharedCartSnapshot,
@@ -122,19 +123,29 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         lastFetchRef.current = previousFetch;
       return;
     }
+    const snapshot =
+      stateRef.current.queue.length === 0
+        ? await reconcilePersistedWebSantaRecoveries(
+            optionsRef.current.merchantSlug,
+            result.snapshot,
+            () => generationRef.current === generation,
+            context.cookieEpochRef?.current?.value
+          )
+        : result.snapshot;
+    if (generationRef.current !== generation) return;
     lastFetchRef.current = Date.now();
-    if (!isTerminalCart(result.snapshot)) {
+    if (!isTerminalCart(snapshot)) {
       writeCartSessionHint(
         optionsRef.current.merchantId,
-        result.snapshot.lines.length > 0 ? '1' : '0'
+        snapshot.lines.length > 0 ? '1' : '0'
       );
     }
     dispatch({
       generation,
-      snapshot: result.snapshot,
+      snapshot,
       type: 'snapshot/polled',
     });
-    void hydrateMissing(result.snapshot);
+    void hydrateMissing(snapshot);
   }
   return { hydrateMissing, refreshNow };
 }

@@ -11,7 +11,7 @@ import { DEFAULT_PLATFORM_CURRENCY_CONFIG } from '@/lib/resolve-merchant-currenc
 export const CUSTOMER_CHAT_TIMEOUT_MS = 60_000;
 
 export const CUSTOMER_CHAT_FALLBACK_TEXT =
-  "I'm sorry, our AI assistant is temporarily busy. Please use the store search, checkout, or WhatsApp support and we'll help you from there.";
+  'We hit a quick snag reaching our assistant just now. Please try again in a moment, or browse the store search, checkout, or WhatsApp support and our team will gladly take care of you.';
 
 export function generateChatSessionId(ip: string): string {
   return createHash('sha256')
@@ -137,8 +137,11 @@ export async function bufferTextResponse(
   });
 }
 
-export function createStaticChatFallbackResponse(): Response {
-  return new Response(CUSTOMER_CHAT_FALLBACK_TEXT, {
+export function createStaticChatFallbackResponse(
+  fallbackText?: string
+): Response {
+  const text = fallbackText?.trim() || CUSTOMER_CHAT_FALLBACK_TEXT;
+  return new Response(text, {
     status: 200,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',

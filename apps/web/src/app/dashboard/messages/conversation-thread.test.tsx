@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MerchantInboxMessage } from '@/schemas/merchant-inbox';
 import { ConversationThread } from './conversation-thread';
 
@@ -222,5 +222,23 @@ describe('ConversationThread rich Ekaette attachments', () => {
     expect(screen.getByText('Delivery to Lagos')).toBeInTheDocument();
     expect(screen.getByText(/GIGL Express/)).toBeInTheDocument();
     expect(screen.getByText(/4,500/)).toBeInTheDocument();
+  });
+
+  it('keeps Load earlier messages available when the newest visible page is empty', async () => {
+    const onLoadEarlier = vi.fn();
+    render(
+      <ConversationThread
+        state="ready"
+        messages={[]}
+        hasOlder
+        onLoadEarlier={onLoadEarlier}
+      />
+    );
+    const btn = screen.getByRole('button', { name: 'Load earlier messages' });
+    await userEvent.click(btn);
+    expect(onLoadEarlier).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('No visible messages on this page.')
+    ).toBeInTheDocument();
   });
 });

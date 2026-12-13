@@ -15,6 +15,25 @@ jest.mock('./use-order-details-controller', () => ({
 jest.mock('@/lib/oxygen-order-plan', () => ({
   readOxygenOrderPlan: jest.fn(),
 }));
+jest.mock('@/hooks/useMerchantPaymentSettings', () => ({
+  useMerchantPaymentSettings: () => ({ data: undefined }),
+}));
+jest.mock('./use-order-resume-wallet-policy', () => ({
+  useOrderResumeWalletPolicy: () => () => ({ held: true }),
+}));
+jest.mock('@/components/checkout/CheckoutPaymentOverlays', () => ({
+  CheckoutPaymentOverlays: () => null,
+}));
+jest.mock('@/components/checkout/use-checkout-crypto-payment', () => ({
+  useCheckoutCryptoPayment: () => ({
+    cryptoPayment: null,
+    handleCryptoConfirm: jest.fn(),
+    setCryptoPayment: jest.fn(),
+    setPendingOrder: jest.fn(),
+    setShowCryptoSelection: jest.fn(),
+    showCryptoSelection: false,
+  }),
+}));
 
 const readPlan = jest.mocked(readOxygenOrderPlan);
 const getController = jest.mocked(useOrderDetailsController);
@@ -39,9 +58,13 @@ const metrics = {
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
 };
 
-function showOrder(paymentMethod: string, userId: string | undefined) {
+function showOrder(
+  paymentMethod: string,
+  userId: string | undefined,
+  overrides: Partial<OrderDetails> = {}
+) {
   getController.mockReturnValue({
-    order: { ...order, payment_method: paymentMethod },
+    order: { ...order, payment_method: paymentMethod, ...overrides },
     userId,
     canCancel: false,
     error: null,
@@ -58,7 +81,6 @@ function showOrder(paymentMethod: string, userId: string | undefined) {
     isCancelling: false,
     isLoading: false,
     merchantInfo: undefined,
-    refetch: jest.fn(),
     userEmail: null,
     receiptPreview: {
       isLoading: false,
@@ -70,6 +92,7 @@ function showOrder(paymentMethod: string, userId: string | undefined) {
       openPreviewByOrderId: jest.fn(),
       closePreview: jest.fn(),
     },
+    refetch: jest.fn(),
   });
   render(
     <SafeAreaProvider initialMetrics={metrics}>
@@ -107,4 +130,49 @@ it.each([
   expect(screen.getByText('Order Summary')).toBeVisible();
   expect(screen.queryByText('Oxygen payment plan')).toBeNull();
   expect(readPlan).not.toHaveBeenCalled();
+});
+
+it('shows Awaiting payment instead of Order placed for unpaid non-POD orders', () => {
+  showOrder('bank_transfer', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'unpaid',
+  });
+  expect(screen.getByText('Awaiting payment')).toBeVisible();
+  expect(screen.queryByText('Order placed')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'View Transfer Details & Pay' })
+  ).toBeVisible();
+});
+
+it('shows Awaiting payment, resume CTA, and delivery ETA for bnpl_pending Credit Direct orders', () => {
+  showOrder('credit_direct', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'bnpl_pending',
+    delivery_method: 'pickup_station',
+    shipping_provider: 'GIGL',
+    shipping_address: {
+      name: 'Prince Davis',
+      phone: '+2347054591055',
+      address: 'Presbyterian Drive',
+      city: 'Calabar',
+      state: 'Cross River',
+    },
+  });
+  expect(screen.getByText('Awaiting payment')).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Continue Credit Direct Payment' })
+  ).toBeVisible();
+  expect(
+    screen.getByText(/GIG Logistics station pickup in Calabar/i)
+  ).toBeVisible();
+});
+
+it('renders the closed state and hides payment resume when payment_status is cancelled', () => {
+  showOrder('credit_direct', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'cancelled',
+  });
+  expect(screen.getByLabelText('cancelled status icon')).toBeVisible();
+  expect(screen.queryByText('Order Status')).toBeNull();
+  expect(screen.queryByText('Complete your payment')).toBeNull();
 });

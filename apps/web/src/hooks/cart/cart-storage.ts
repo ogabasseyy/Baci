@@ -1,3 +1,4 @@
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import { logger } from '@/lib/logger';
 
 import type {
@@ -22,10 +23,30 @@ export const getStorefrontCartStorageKey = (slug?: string | null) => {
     : `${CART_STORAGE_KEY}-${GUEST_CART_SUFFIX}`;
 };
 
+// Santa issues one simple unit per product. This stable local lane never
+// carries the private grant or overlaps the ordinary product's bare ID.
+function localSantaCartItemId(productId: string) {
+  return `${productId}::santa`;
+}
+
+export function normalizeLocalSantaCartItemId<
+  T extends {
+    id: string;
+    cartItemId?: string;
+    isSantaOffer?: boolean;
+    serverLineId?: string | null;
+  },
+>(line: T): T {
+  if (line.isSantaOffer !== true || line.serverLineId) return line;
+  const cartItemId = localSantaCartItemId(line.id);
+  return line.cartItemId === cartItemId ? line : { ...line, cartItemId };
+}
+
 export const generateCartItemId = (
   productId: string,
   options?: AddToCartOptions
 ): string => {
+  if (options?.santaOffer) return localSantaCartItemId(productId);
   const parts = [productId];
   if (options?.variantId) parts.push(`variant=${options.variantId}`);
   if (options?.color) parts.push(`color=${options.color}`);
@@ -43,6 +64,7 @@ export const generateCartItemId = (
       'secondaryColor',
       'secondaryColorValue',
       'condition',
+      'santaOfferId',
     ]);
 
     for (const key of Object.keys(options).sort()) {
@@ -83,7 +105,7 @@ export const getCartFromStorage = (
           hydrationFailed: _hydrationFailed,
           ...rest
         } = entry;
-        return {
+        return normalizeLocalSantaCartItemId({
           ...rest,
           price:
             typeof entry.price === 'number' && !Number.isNaN(entry.price)
@@ -97,7 +119,14 @@ export const getCartFromStorage = (
             typeof entry.serverLineId === 'string'
               ? entry.serverLineId
               : undefined,
-        } as SharedCartDisplayItem;
+          isSantaOffer: entry.isSantaOffer === true ? true : undefined,
+          santaOfferId:
+            entry.isSantaOffer === true &&
+            typeof entry.santaOfferId === 'string' &&
+            isValidUuid(entry.santaOfferId)
+              ? entry.santaOfferId
+              : undefined,
+        } as SharedCartDisplayItem);
       });
   } catch (error) {
     logger.error({

@@ -51,6 +51,8 @@ const READ_ONLY_TOOL_ANNOTATIONS = {
   readOnlyHint: true,
 } as const;
 
+// Advertises only tool names actually registered by `apps/web/mcp-server/`
+// so discovery metadata never drifts from the live MCP runtime.
 export const PUBLIC_MCP_TOOLS = [
   {
     name: 'render_ogabassey_catalog',

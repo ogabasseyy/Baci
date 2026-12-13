@@ -163,7 +163,9 @@ export default function SantaClientPage() {
                               { addSuffix: true }
                             )}
                           </td>
-                          <td className="px-4 py-3">Guest</td>
+                          <td className="px-4 py-3">
+                            {interaction.customer_email || 'Guest'}
+                          </td>
                           <td className="px-4 py-3">
                             <Badge
                               variant={

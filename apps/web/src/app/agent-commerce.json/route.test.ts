@@ -36,6 +36,7 @@ beforeEach(() => {
 
   mockGetMerchantByIdentifier.mockResolvedValue({
     id: 'merchant-1',
+    is_published: true,
     paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
     slug: 'ogabassey',
     business_name: 'Ogabassey',
@@ -117,6 +118,7 @@ describe('GET /agent-commerce.json', () => {
       if (identifier === 'ogabassey.com') {
         return Promise.resolve({
           id: 'merchant-1',
+          is_published: true,
           paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
           slug: 'ogabassey',
           business_name: 'Ogabassey',
@@ -159,6 +161,7 @@ describe('GET /agent-commerce.json', () => {
       if (identifier === 'www.ogabassey.com') {
         return Promise.resolve({
           id: 'merchant-1',
+          is_published: true,
           paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
           slug: 'ogabassey',
           business_name: 'Ogabassey',
@@ -294,6 +297,12 @@ describe('GET /agent-commerce.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
     expect(body.error).toBe(
       'Agent commerce manifest is only available on storefront hosts'
     );
@@ -309,11 +318,16 @@ describe('GET /agent-commerce.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body.error).toBe('Invalid storefront host');
     expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });
 
-  it('returns 500 when merchant lookup fails', async () => {
+  it('returns retryable 503 when merchant lookup fails', async () => {
     const errorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -328,10 +342,65 @@ describe('GET /agent-commerce.json', () => {
       );
       const body = await response.json();
 
-      expect(response.status).toBe(500);
-      expect(body.error).toBe('Failed to build agent commerce manifest');
+      expect(response.status).toBe(503);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('retry-after')).toBe('60');
+      expect(response.headers.get('vary')).toBe('Accept');
+      expect(response.headers.get('x-robots-tag')).toBe('noarchive');
+      expect(body.error).toBe(
+        'Storefront discovery is temporarily unavailable.'
+      );
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('returns 404 when the storefront disables allow_agent_discovery', async () => {
+    mockGetMerchantByIdentifier.mockResolvedValue({
+      id: 'merchant-1',
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+      is_published: true,
+      storefront_brand_settings: { allow_agent_discovery: false },
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/agent-commerce.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
+  });
+
+  it('returns no-store 404 on *.vercel.app preview hosts without merchant lookup', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://preview-branch.vercel.app/agent-commerce.json', {
+        headers: { host: 'preview-branch.vercel.app' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+    expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });
 });

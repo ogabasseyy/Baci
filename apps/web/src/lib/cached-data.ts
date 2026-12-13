@@ -1,4 +1,4 @@
-import type { RegisteredAddress } from '@baci/shared';
+import type { RegisteredAddress, StorefrontBrandSettings } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cache } from 'react';
@@ -26,10 +26,8 @@ import { hydrateRelatedBlogProductAvailability } from '@/lib/hydrate-related-blo
 import { isPostgrestNoRowsError } from '@/lib/is-postgrest-no-rows-error';
 import { merchantFeatureSettingsDefaults } from '@/lib/merchant-feature-settings-defaults';
 import { getMerchantSlugCacheTag } from '@/lib/merchant-slug-cache-tag';
-import {
-  normalizeCachedMerchantEntity,
-  redactUnpublishedMerchantContactFields,
-} from '@/lib/normalize-cached-merchant';
+import { normalizeCachedMerchantEntity } from '@/lib/normalize-cached-merchant';
+import { normalizeResolvedStorefrontCachedMerchantRow } from '@/lib/normalize-storefront-cached-merchant-row';
 import { normalizeStorefrontCategoryValue } from '@/lib/normalize-storefront-category-value';
 import { getOrderedBlogPostProductLinks } from '@/lib/ordered-blog-post-product-links';
 import { extractPlatformSubdomainSlug } from '@/lib/platform-subdomain';
@@ -82,10 +80,7 @@ import {
   isValidMerchantIdentifier,
 } from '@/lib/validation';
 import type { MerchantAboutPage } from '@/types/about-page';
-import type {
-  StorefrontDatabase,
-  StorefrontMerchantSnapshotRow,
-} from '@/types/storefront-database';
+import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { MerchantTrustProfileDraft } from '../../../../packages/shared/src/contracts/merchant-trust-profile';
 import { sanitizePublicProduct } from './public-fulfillment-sanitizer';
 
@@ -376,6 +371,7 @@ export interface CachedMerchant {
   registered_address?: RegisteredAddress | null;
   tax_identification_number?: string | null;
   trust_profile?: MerchantTrustProfileDraft | null;
+  storefront_brand_settings?: StorefrontBrandSettings | null;
   payout_currency: string;
   paystack_subaccount_code?: string | null;
   /**
@@ -430,41 +426,6 @@ export interface CachedMerchant {
   faq_items?: Array<{ question: string; answer: string }>;
   // Last update timestamp
   updated_at?: string;
-}
-
-function normalizeResolvedStorefrontCachedMerchantRow(
-  row: StorefrontMerchantSnapshotRow
-): CachedMerchant | null {
-  if (
-    !row.merchant_data ||
-    typeof row.merchant_data !== 'object' ||
-    Array.isArray(row.merchant_data)
-  ) {
-    return null;
-  }
-
-  const merchant = row.merchant_data as unknown as CachedMerchant;
-  if (typeof merchant.id !== 'string' || typeof merchant.slug !== 'string') {
-    return null;
-  }
-  redactUnpublishedMerchantContactFields(merchant);
-
-  const featureSettings =
-    row.feature_settings &&
-    typeof row.feature_settings === 'object' &&
-    !Array.isArray(row.feature_settings)
-      ? (row.feature_settings as MerchantFeatureSettings)
-      : (merchantFeatureSettingsDefaults.buildPublicDefault(
-          merchant.id
-        ) as MerchantFeatureSettings);
-
-  return {
-    ...normalizeCachedMerchantEntity({
-      ...merchant,
-      custom_domain: row.custom_domain ?? undefined,
-    }),
-    feature_settings: featureSettings,
-  };
 }
 
 async function getCachedStorefrontMerchantSnapshot(

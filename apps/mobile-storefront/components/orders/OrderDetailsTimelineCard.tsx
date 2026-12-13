@@ -1,11 +1,13 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
 import {
   CUSTOMER_ORDER_PROGRESS_STEPS,
   type CustomerOrderStatusMeta,
   getCustomerOrderProgressState,
 } from '@/lib/customer-order-status';
+import { orderDetailsTimelineCardStyles as styles } from './OrderDetailsTimelineCard.styles';
+import { getOrderDeliveryGuidance } from './order-delivery-guidance';
 
 interface OrderDetailsTimelineCardColors {
   border: string;
@@ -23,6 +25,12 @@ interface OrderDetailsTimelineCardStatusPalette {
 
 interface OrderDetailsTimelineCardProps {
   shippingStatus: string;
+  paymentStatus?: string | null;
+  paymentMethod?: string | null;
+  deliveryMethod?: string | null;
+  shippingProvider?: string | null;
+  shippingCity?: string | null;
+  shippingState?: string | null;
   statusMeta: CustomerOrderStatusMeta;
   statusPalette: OrderDetailsTimelineCardStatusPalette;
   colors: OrderDetailsTimelineCardColors;
@@ -32,12 +40,26 @@ interface OrderDetailsTimelineCardProps {
 
 export function OrderDetailsTimelineCard({
   shippingStatus,
+  paymentStatus,
+  paymentMethod,
+  deliveryMethod,
+  shippingProvider,
+  shippingCity,
+  shippingState,
   statusMeta,
   statusPalette,
   colors,
   trackingNumber,
   onTrackOrder,
 }: OrderDetailsTimelineCardProps) {
+  const deliveryGuidance = getOrderDeliveryGuidance({
+    statusKey: statusMeta.key,
+    deliveryMethod,
+    shippingProvider,
+    shippingCity,
+    shippingState,
+    trackingNumber,
+  });
   return (
     <View style={[styles.card, { backgroundColor: colors.card }]}>
       <Text style={[styles.sectionTitle, { color: colors.text }]}>
@@ -50,7 +72,8 @@ export function OrderDetailsTimelineCard({
         {CUSTOMER_ORDER_PROGRESS_STEPS.map((step) => {
           const progressState = getCustomerOrderProgressState(
             shippingStatus,
-            step.key
+            step.key,
+            { paymentStatus, paymentMethod }
           );
           const isCompleted = progressState === 'completed';
           const isCurrent = progressState === 'current';
@@ -138,6 +161,48 @@ export function OrderDetailsTimelineCard({
         </View>
       </View>
 
+      {deliveryGuidance && (
+        <View
+          style={[
+            styles.guidanceBox,
+            {
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          {deliveryGuidance.processingText ? (
+            <View style={styles.guidanceRow}>
+              <Ionicons
+                name="time-outline"
+                size={16}
+                color={colors.textSecondary}
+                style={styles.guidanceIcon}
+              />
+              <Text
+                style={[styles.guidanceText, { color: colors.textSecondary }]}
+              >
+                {deliveryGuidance.processingText}
+              </Text>
+            </View>
+          ) : null}
+          {deliveryGuidance.deliveryText ? (
+            <View style={styles.guidanceRow}>
+              <Ionicons
+                name="cube-outline"
+                size={16}
+                color={colors.textSecondary}
+                style={styles.guidanceIcon}
+              />
+              <Text
+                style={[styles.guidanceText, { color: colors.textSecondary }]}
+              >
+                {deliveryGuidance.deliveryText}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
       {Boolean(trackingNumber) && (
         <TouchableOpacity
           style={[styles.trackButton, { borderColor: BRAND.primary }]}
@@ -154,84 +219,3 @@ export function OrderDetailsTimelineCard({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 12,
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 16,
-  },
-  timeline: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  timelineTrack: {
-    height: 2,
-    marginTop: 15,
-    marginHorizontal: 34,
-    marginBottom: -17,
-  },
-  timelineStep: {
-    flex: 1,
-    alignItems: 'center',
-    minWidth: 0,
-  },
-  timelineIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  timelineLabel: {
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 10,
-    lineHeight: 16,
-    width: '100%',
-    paddingHorizontal: 4,
-  },
-  timelineLabelActive: {
-    fontWeight: '700',
-  },
-  timelineSummary: {
-    marginTop: 18,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  timelineSummaryCopy: {
-    flex: 1,
-  },
-  timelineSummaryTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  timelineSummaryDescription: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 4,
-  },
-  trackButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginTop: 16,
-  },
-  trackButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});

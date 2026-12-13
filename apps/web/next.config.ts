@@ -11,6 +11,7 @@ import { OGABASSEY_DOCUMENT_LINK_HEADER_VALUE } from './src/config/early-hints-l
 import { getHostedDraftStandaloneOutput } from './src/config/hosted-draft-standalone-output';
 import { applyNextDeploymentIdEnv } from './src/config/next-deployment-id';
 import { IMMUTABLE_NEXT_STATIC_ASSET_HEADERS } from './src/config/next-static-asset-headers';
+import { categoryPaginationRewrite } from './src/config/ogabassey-category-pagination';
 import { applyPilotPublicGate } from './src/config/pilot-next-gate';
 import { getReleaseAssetRewriteRules } from './src/config/release-asset-rewrites';
 import { STATIC_GENERATION_LIMITS } from './src/config/static-generation';
@@ -620,29 +621,7 @@ const nextConfig: NextConfig = {
     const beforeFiles = [
       ...getPostHogRewriteRules(),
       ...getReleaseAssetRewriteRules(),
-      {
-        source: '/',
-        has: [
-          {
-            type: 'header',
-            key: 'accept',
-            value: '(?<accept>.*text/markdown.*)',
-          },
-        ],
-        destination: '/llms-full.txt',
-      },
-      {
-        source:
-          '/:storefrontIdentifier((?!(?:auth\\.md|openapi\\.json|agent-commerce\\.json|agent-trust\\.json|llms\\.txt|llms-full\\.txt|robots\\.txt|api|_next|\\.well-known)(?:$|/)).+)',
-        has: [
-          {
-            type: 'header',
-            key: 'accept',
-            value: '(?<accept>.*text/markdown.*)',
-          },
-        ],
-        destination: '/llms-full.txt',
-      },
+      categoryPaginationRewrite,
       {
         source: '/robots.txt',
         destination: '/api/robots',

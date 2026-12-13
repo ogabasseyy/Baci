@@ -1,5 +1,6 @@
 import {
   hasAccessorySignal,
+  hasNegatedBudget,
   hasUnsupportedStockRequest,
   LAPTOP_SIGNAL,
   nonCatalogRequest,
@@ -23,6 +24,7 @@ export function shouldDeferPhoneIntent(latest: string, hasModel: boolean) {
       (UNRECOGNIZED_MODEL.test(latest) ||
         isUnrelatedPhoneDetailQuestion(latest))) ||
     nonCatalogRequest.test(latest) ||
+    hasNegatedBudget(latest) ||
     hasAccessorySignal(latest) ||
     LAPTOP_SIGNAL.test(latest) ||
     TABLET_SIGNAL.test(latest) ||

@@ -35,7 +35,10 @@ export function SearchResultsGrid({
               product={product}
               imagePriority={merchantSlug === 'ogabassey' && index === 0}
               imageLoading={
-                merchantSlug === 'ogabassey' && index < 4 ? 'eager' : 'lazy'
+                merchantSlug === 'ogabassey' && index < 2 ? 'eager' : 'lazy'
+              }
+              imageFetchPriority={
+                merchantSlug === 'ogabassey' && index < 2 ? 'high' : 'auto'
               }
               imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
               modern

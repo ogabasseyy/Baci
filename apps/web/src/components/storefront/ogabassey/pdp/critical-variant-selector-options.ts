@@ -38,6 +38,37 @@ export function formatVariantOptionLabel(axis: string, value: string) {
   return value;
 }
 
+// The picker, condition badge and fixed facts share one immutable React
+// variant list. Index it once, keeping merchant fallback options per call.
+type AxisIndex = Map<string, Set<string>>;
+const optionsByVariants = new WeakMap<CriticalCartVariantInput[], AxisIndex>();
+
+function indexVariantOptions(variants: CriticalCartVariantInput[]) {
+  const cached = optionsByVariants.get(variants);
+  if (cached) return cached;
+
+  const index: AxisIndex = new Map();
+  for (const variant of variants) {
+    // Preserve last valid alias per SKU (e.g. both colour and color).
+    const values = new Map<string, string>();
+    const condition = normalizeCanonicalProductCondition(variant.condition);
+    if (condition) values.set('condition', condition);
+    for (const [key, raw] of Object.entries(variant.attributes || {})) {
+      const axis = canonicalizeCommerceVariantAxis(key);
+      if (!axis || axis === 'condition') continue;
+      const option = normalizeCommerceVariantOption(axis, raw);
+      if (option) values.set(axis, option);
+    }
+    for (const [axis, value] of values) {
+      const options = index.get(axis);
+      if (options) options.add(value);
+      else index.set(axis, new Set([value]));
+    }
+  }
+  optionsByVariants.set(variants, index);
+  return index;
+}
+
 export function getVariantAxisOptions(
   variants: CriticalCartVariantInput[] | undefined,
   axis: string,
@@ -48,36 +79,12 @@ export function getVariantAxisOptions(
     return [];
   }
 
+  if (variants?.length) {
+    const indexed = indexVariantOptions(variants).get(normalizedAxis);
+    if (indexed) return Array.from(indexed);
+  }
+
   const options = new Set<string>();
-
-  for (const variant of variants || []) {
-    const normalizedAttributes: Record<string, string> = {};
-
-    for (const [key, value] of Object.entries(variant.attributes || {})) {
-      const attributeAxis = canonicalizeCommerceVariantAxis(key);
-      const trimmedValue = attributeAxis
-        ? normalizeCommerceVariantOption(attributeAxis, value)
-        : '';
-
-      if (attributeAxis && trimmedValue) {
-        normalizedAttributes[attributeAxis] = trimmedValue;
-      }
-    }
-
-    const value =
-      normalizedAxis === 'condition'
-        ? normalizeCanonicalProductCondition(variant.condition)
-        : normalizedAttributes[normalizedAxis];
-
-    if (value) {
-      options.add(value);
-    }
-  }
-
-  if (options.size > 0) {
-    return Array.from(options);
-  }
-
   for (const [fallbackAxis, values] of Object.entries(fallbackAxisOptions)) {
     if (canonicalizeCommerceVariantAxis(fallbackAxis) !== normalizedAxis) {
       continue;

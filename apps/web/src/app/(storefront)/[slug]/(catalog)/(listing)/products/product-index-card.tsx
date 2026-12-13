@@ -33,6 +33,8 @@ interface ProductIndexCardProps {
   imagePriority?: boolean;
   /** Override image loading strategy without elevating `fetchPriority` (e.g. above-the-fold non-LCP cards). */
   imageLoading?: 'eager' | 'lazy';
+  /** Override fetchPriority independently of preload (e.g. Row-1 grid siblings). */
+  imageFetchPriority?: 'high' | 'low' | 'auto';
   /** Override responsive `sizes` when the enclosing grid uses non-default column breakpoints. */
   imageSizes?: string;
   headingLevel?: 'h2' | 'h3';
@@ -110,6 +112,7 @@ export function ProductIndexCard({
   footer,
   imagePriority = false,
   imageLoading,
+  imageFetchPriority,
   imageSizes = PRODUCT_INDEX_CARD_IMAGE_SIZES,
   headingLevel = 'h3',
   posInSet,
@@ -190,7 +193,10 @@ export function ProductIndexCard({
               width={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
-              fetchPriority={imagePriority ? 'high' : 'auto'}
+              fetchPriority={
+                imageFetchPriority ?? (imagePriority ? 'high' : 'auto')
+              }
+              preload={imagePriority}
               sizes={imageSizes}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}

@@ -60,7 +60,7 @@ describe('getCachedOpenAIFeedData', () => {
     );
     expect(mockProductSelect).toHaveBeenCalledWith(
       expect.stringContaining(
-        'variants:product_variants!product_variants_product_id_fkey('
+        'variants:product_variants!product_variants_product_id_fkey(id, attributes, condition,'
       )
     );
     expect(mockReviewSelect).not.toHaveBeenCalled();

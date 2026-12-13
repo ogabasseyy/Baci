@@ -12,6 +12,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_DOMAIN, OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import {
+  mockOgabasseyPdpCriticalCommerce,
+  mockOgabasseyPdpCriticalCommerceProvider,
+  mockOgabasseyPdpCriticalCommerceSummary,
+} from './page-commerce.test-support';
 
 const PRERENDER_PLACEHOLDER_STORE_SLUG = '__prerender_placeholder_store__';
 const PRERENDER_PLACEHOLDER_PRODUCT_SLUG = '__prerender_placeholder__';
@@ -121,9 +126,6 @@ const {
   mockOgabasseyPdpSemanticSections,
   mockOgabasseyPdpStaticResourceHints,
   mockPreloadOgabasseyPdpStaticResources,
-  mockOgabasseyPdpCriticalCommerce,
-  mockOgabasseyPdpCriticalCommerceProvider,
-  mockOgabasseyPdpCriticalCommerceSummary,
   mockOgabasseyPdpDeferredDetailIsland,
   mockOgabasseyProductDetailsPage,
   mockConnection,
@@ -142,9 +144,6 @@ const {
   mockOgabasseyPdpSemanticSections: vi.fn<(props: unknown) => void>(),
   mockOgabasseyPdpStaticResourceHints: vi.fn<() => void>(),
   mockPreloadOgabasseyPdpStaticResources: vi.fn<() => void>(),
-  mockOgabasseyPdpCriticalCommerce: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceProvider: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceSummary: vi.fn<() => void>(),
   mockOgabasseyPdpDeferredDetailIsland: vi.fn<(props: unknown) => void>(),
   mockOgabasseyProductDetailsPage: vi.fn<(props: unknown) => void>(),
   mockConnection: vi.fn<() => Promise<void>>(() => Promise.resolve()),
@@ -415,88 +414,6 @@ vi.mock('./ogabassey-pdp-request-scoped-semantic-sections', () => ({
     return <section data-testid="ogabassey-pdp-semantic-sections" />;
   },
 }));
-
-vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
-  OgabasseyPdpCriticalCommerce: (props: unknown) => {
-    mockOgabasseyPdpCriticalCommerce(props);
-    return (
-      <aside aria-label="Purchase options">
-        <button type="button">Mock Add to Cart</button>
-      </aside>
-    );
-  },
-}));
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-product-image',
-  async () => {
-    const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
-    );
-    return {
-      OgabasseyPdpCriticalProductImage:
-        fixtures.OgabasseyPdpCriticalProductImage,
-    };
-  }
-);
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
-  async () => {
-    const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
-    );
-    return {
-      OgabasseyPdpCriticalConditionBadge:
-        fixtures.OgabasseyPdpCriticalConditionBadge,
-    };
-  }
-);
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
-  () => ({
-    OgabasseyPdpCriticalProductImage: ({
-      alt,
-      fallbackImage,
-    }: {
-      alt: string;
-      fallbackImage: string;
-    }) => (
-      // biome-ignore lint/performance/noImgElement: next/image-backed critical image test double
-      <img
-        alt={alt}
-        data-fetch-priority="high"
-        data-loader-prop="false"
-        data-loading="eager"
-        data-preload="false"
-        src={`https://cdn.ogabassey.com/image/width=640,quality=35,format=auto/${fallbackImage.replace(
-          /^https:\/\/cdn\.ogabassey\.com\//,
-          ''
-        )}`}
-      />
-    ),
-    OgabasseyPdpCriticalCommerceProvider: ({
-      children,
-      ...props
-    }: {
-      children: ReactNode;
-    }) => {
-      mockOgabasseyPdpCriticalCommerceProvider(props);
-      return <div data-testid="critical-commerce-provider">{children}</div>;
-    },
-    OgabasseyPdpCriticalConditionBadge: ({
-      fallbackCondition,
-    }: {
-      fallbackCondition?: string | null;
-    }) => <span data-ogabassey-pdp-condition>{fallbackCondition}</span>,
-    OgabasseyPdpCriticalCommerceSummary: () => {
-      mockOgabasseyPdpCriticalCommerceSummary();
-      return <div data-testid="critical-commerce-summary" />;
-    },
-    OgabasseyPdpCriticalQuerySync: () => null,
-  })
-);
 
 vi.mock('@/components/storefront/ogabassey/pdp/client-islands', () => ({
   OgabasseyPdpBelowFoldIsland: (props: {
@@ -1074,7 +991,7 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata for over-encoded bot slugs without product lookups', async () => {
+  it('calls notFound() in generateMetadata for over-encoded bot slugs without product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -1084,17 +1001,18 @@ describe('[category]/[productSlug] page metadata', () => {
     }
 
     try {
-      const metadata = await generateMetadata({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'smartphones',
-          productSlug: overEncodedSlug,
-        }),
-        searchParams: Promise.resolve({}),
-      });
+      await expect(
+        generateMetadata({
+          params: Promise.resolve({
+            slug: 'teststore',
+            category: 'smartphones',
+            productSlug: overEncodedSlug,
+          }),
+          searchParams: Promise.resolve({}),
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(metadata.title).toBe('Product not found');
-      expect(metadata.robots).toEqual({ index: false, follow: true });
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -1150,18 +1068,19 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata for extremely long slugs without product lookups', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'teststore',
-        category: 'smartphones',
-        productSlug: 'a'.repeat(4000),
-      }),
-      searchParams: Promise.resolve({}),
-    });
+  it('calls notFound() in generateMetadata for extremely long slugs without product lookups', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'teststore',
+          category: 'smartphones',
+          productSlug: 'a'.repeat(4000),
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Product not found');
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
     expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -1718,42 +1637,27 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata when the product is missing and no legacy redirect exists', async () => {
+  it('calls notFound() in generateMetadata when the product is missing and no legacy redirect exists', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
 
-    let metadata: Awaited<ReturnType<typeof generateMetadata>>;
-
     try {
-      metadata = await generateMetadata({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'smartphones',
-          productSlug: 'missing-product',
-        }),
-        searchParams: Promise.resolve({}),
-      });
+      await expect(
+        generateMetadata({
+          params: Promise.resolve({
+            slug: 'teststore',
+            category: 'smartphones',
+            productSlug: 'missing-product',
+          }),
+          searchParams: Promise.resolve({}),
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
     } finally {
       consoleWarnSpy.mockRestore();
     }
 
-    expect(metadata?.title).toBe('Product not found');
-    expect(metadata?.description).toBe(
-      'This product is unavailable or has moved.'
-    );
-    expect(metadata?.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata?.alternates).toBeNull();
-    expect(metadata?.openGraph).toMatchObject({
-      title: 'Product not found',
-      description: 'This product is unavailable or has moved.',
-    });
-    expect(metadata?.twitter).toMatchObject({
-      card: 'summary',
-      title: 'Product not found',
-      description: 'This product is unavailable or has moved.',
-    });
-    expect(mockNotFound).not.toHaveBeenCalled();
+    expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
   });
 
@@ -2676,7 +2580,7 @@ describe('[category]/[productSlug] page render', () => {
     );
   });
 
-  it('renders stable noindex soft-not-found content when the product is missing', async () => {
+  it('calls notFound() when the product is missing to return true HTTP 404', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -2684,24 +2588,18 @@ describe('[category]/[productSlug] page render', () => {
     mockGetCachedLegacyProductRedirectTarget.mockResolvedValueOnce(null);
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             slug: 'teststore',
             category: 'laptops',
             productSlug: 'missing-product',
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'Continue shopping' })
-      ).toHaveAttribute('href', '/teststore');
-      expect(mockNotFound).not.toHaveBeenCalled();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedLegacyProductRedirectTarget).toHaveBeenCalledWith(
         baseMerchant.id,
         'missing-product'
@@ -2738,7 +2636,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('renders soft-not-found for over-encoded bot slugs without any product lookups', async () => {
+  it('calls notFound() for over-encoded bot slugs without any product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -2748,8 +2646,8 @@ describe('[category]/[productSlug] page render', () => {
     }
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             // OgaBassey domain also exercises the LCP-hint prewarm gate.
             slug: OGABASSEY_DOMAIN,
@@ -2757,12 +2655,10 @@ describe('[category]/[productSlug] page render', () => {
             productSlug: overEncodedSlug,
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -2771,26 +2667,24 @@ describe('[category]/[productSlug] page render', () => {
     }
   });
 
-  it('renders soft-not-found for extremely long slugs without any product lookups', async () => {
+  it('calls notFound() for extremely long slugs without any product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             slug: 'teststore',
             category: 'smartphones',
             productSlug: 'a'.repeat(4000),
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();

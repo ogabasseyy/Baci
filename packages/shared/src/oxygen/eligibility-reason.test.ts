@@ -31,3 +31,44 @@ it('accepts only a known financial-details reason for a failed undecided check',
     ).toBe(false);
   }
 });
+
+it('accepts bounded non-control failure explanations and optional phone handoff flag', () => {
+  expect(
+    oxygenRuntimeSnapshotSchema.safeParse({
+      ...snapshot,
+      phoneHandoffAvailable: false,
+      state: {
+        eligibilityStatus: 'failed',
+        eligibilityFailureExplanation:
+          'Insufficient bank statement period (minimum 3 months required).',
+      },
+    }).success
+  ).toBe(true);
+
+  for (const invalidExplanation of [
+    '',
+    'a'.repeat(301),
+    'Line\nbreak',
+    'Bad\x00char',
+  ]) {
+    expect(
+      oxygenRuntimeSnapshotSchema.safeParse({
+        ...snapshot,
+        state: {
+          eligibilityStatus: 'failed',
+          eligibilityFailureExplanation: invalidExplanation,
+        },
+      }).success
+    ).toBe(false);
+  }
+
+  expect(
+    oxygenRuntimeSnapshotSchema.safeParse({
+      ...snapshot,
+      state: {
+        eligibilityStatus: 'pending',
+        eligibilityFailureExplanation: 'Insufficient statement period',
+      },
+    }).success
+  ).toBe(false);
+});

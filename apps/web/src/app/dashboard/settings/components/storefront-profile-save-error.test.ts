@@ -35,4 +35,20 @@ describe('toStorefrontProfileSaveError', () => {
     );
     expect(toStorefrontProfileSaveError('offline').message).toBe('offline');
   });
+
+  it('translates invalid_storefront_brand_settings and CHECK errors into friendly copy', () => {
+    expect(
+      toStorefrontProfileSaveError({
+        code: '22023',
+        message: 'invalid_storefront_brand_settings',
+      }).message
+    ).toBe('One or more brand voice or AI discovery settings are invalid.');
+    expect(
+      toStorefrontProfileSaveError(
+        new Error(
+          'new row for relation "merchants" violates check constraint "merchants_storefront_brand_settings_object"'
+        )
+      ).message
+    ).toBe('One or more brand voice or AI discovery settings are invalid.');
+  });
 });

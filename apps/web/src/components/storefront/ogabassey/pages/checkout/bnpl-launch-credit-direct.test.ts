@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureCreditDirectInitFailed } from './capture-credit-direct-init-failed';
 import type { BnplLaunchOrderContext } from './bnpl-launch-context';
 import { launchCreditDirectCheckout } from './bnpl-launch-credit-direct';
 
@@ -19,6 +20,10 @@ vi.mock('./credit-direct-client-completion', () => ({
   })),
 }));
 
+vi.mock('./capture-credit-direct-init-failed', () => ({
+  captureCreditDirectInitFailed: vi.fn(),
+}));
+
 vi.mock('./native-bnpl-bridge', () => ({
   bridgeOpenedAttemptError: vi.fn(() => false),
   notifyNativeBnplClose: vi.fn(() => false),
@@ -27,6 +32,8 @@ vi.mock('./native-bnpl-bridge', () => ({
 
 type OpenArgs = {
   onSuccess: (data: { checkoutTransactionId?: string; sessionId: string }) => void;
+  onPopup?: (data: { checkoutTransactionId?: string; sessionId: string }) => Promise<void> | void;
+  onError: (error: string) => void;
   onClose: () => void;
 };
 
@@ -154,5 +161,41 @@ describe('launchCreditDirectCheckout', () => {
     expect(mockOpenCreditDirectCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 35_000 })
     );
+  });
+
+  it('captures pre-popup init failure telemetry without triggering native opened bridge', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    args.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith({
+      amount: 5000,
+      currency: undefined,
+      merchantSlug: 'test-store',
+      orderId: 'order-1',
+      orderNumber: undefined,
+      reason: 'Failed to load Credit Direct script',
+      source: 'bnpl_launcher',
+    });
+    expect(ctx.setStatus).toHaveBeenCalledWith('error');
+    expect(ctx.setErrorMessage).toHaveBeenCalledWith(
+      'Failed to load Credit Direct script'
+    );
+  });
+
+  it('does not emit pre-popup init failure when an error arrives after onPopup opened', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    await args.onPopup?.({
+      checkoutTransactionId: 'txn-1',
+      sessionId: 'sess-1',
+    });
+    args.onError('SDK failed after popup');
+
+    expect(captureCreditDirectInitFailed).not.toHaveBeenCalled();
   });
 });

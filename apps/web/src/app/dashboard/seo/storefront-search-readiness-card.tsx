@@ -1,5 +1,13 @@
 import Link from 'next/link';
-import type { StorefrontSearchReadinessAssessment } from './build-storefront-search-readiness-assessment';
+import type {
+  SearchReadinessFindingCode,
+  StorefrontSearchReadinessAssessment,
+} from './build-storefront-search-readiness-assessment';
+
+const FINDING_LABELS: Partial<Record<SearchReadinessFindingCode, string>> = {
+  missing_custom_site_title:
+    'Set a custom storefront SEO title (avoid blank or generic "Official Online Store" titles)',
+};
 
 export function StorefrontSearchReadinessCard({
   assessment,
@@ -22,7 +30,8 @@ export function StorefrontSearchReadinessCard({
           {findings.map((finding) => (
             <li key={finding.code}>
               <Link href={finding.href}>
-                {finding.code.replaceAll('_', ' ')}
+                {FINDING_LABELS[finding.code] ??
+                  finding.code.replaceAll('_', ' ')}
               </Link>
             </li>
           ))}

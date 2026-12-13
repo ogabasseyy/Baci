@@ -14,6 +14,7 @@ export interface ArchiveAttempt {
   blocked: boolean;
   deleted: boolean;
   totalQuestions: number;
+  hasTimelyAnswer?: boolean;
 }
 
 export type RankedAttempt = ArchiveAttempt & {
@@ -44,6 +45,7 @@ export class ArchiveRanking {
       for (const attempt of attempts) {
         if (
           !['submitted', 'scored'].includes(attempt.status) ||
+          attempt.hasTimelyAnswer === false ||
           attempt.blocked ||
           attempt.deleted ||
           attempt.submittedAtMs === null

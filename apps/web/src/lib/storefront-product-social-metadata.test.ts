@@ -59,7 +59,7 @@ describe('getStorefrontProductSocialMetadata', () => {
     ]);
     expect(metadata.other).toMatchObject({
       'product:availability': 'out of stock',
-      'product:condition': 'used',
+      'product:condition': 'refurbished',
       'twitter:data2': 'Out of stock',
     });
     expect(metadata.other).not.toHaveProperty('product:price:amount');
@@ -132,6 +132,58 @@ describe('getStorefrontProductSocialMetadata', () => {
       'product:price:amount': '0',
       'product:price:currency': 'NGN',
       'twitter:data1': 'NGN 0',
+    });
+  });
+
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
+    const ngnMetadata = getStorefrontProductSocialMetadata(
+      'https://ogabassey.com',
+      {
+        name: 'Redmi Note 14 Pro',
+        price: 443181.82,
+        condition: 'uk_used',
+      },
+      'NGN'
+    );
+
+    expect(ngnMetadata.other).toMatchObject({
+      'product:price:amount': '443181.82',
+      'product:price:currency': 'NGN',
+      'product:condition': 'used',
+      'twitter:data1': 'NGN 443181.82',
+    });
+
+    const jpyMetadata = getStorefrontProductSocialMetadata(
+      'https://jp-store.example.com',
+      {
+        name: 'Camera Strap',
+        price: 1999.6,
+        condition: 'new',
+      },
+      'JPY'
+    );
+
+    expect(jpyMetadata.other).toMatchObject({
+      'product:price:amount': '2000',
+      'product:price:currency': 'JPY',
+      'twitter:data1': 'JPY 2000',
+    });
+
+    const usdMetadata = getStorefrontProductSocialMetadata(
+      'https://us-store.example.com',
+      {
+        name: 'Wireless Charger',
+        price: 49.99,
+        condition: 'Open Box',
+      },
+      'USD'
+    );
+
+    expect(usdMetadata.other).toMatchObject({
+      'product:price:amount': '49.99',
+      'product:price:currency': 'USD',
+      'product:condition': 'refurbished',
+      'twitter:data1': 'USD 49.99',
     });
   });
 });

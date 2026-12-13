@@ -60,3 +60,41 @@ test('revoked/expired connections never resolve tokens or run work', async () =>
   });
   assert.equal((await runner.runOnce()).executed, 0);
 });
+
+test('each bounded edit request renews its own linked bearer before dispatch', async () => {
+  const validity: number[] = [];
+  const tokens: string[] = [];
+  const runner = createLinkedEditRunner({
+    listConnections: async () => [id],
+    readConnection: async () => ({
+      connectionId: id,
+      actorUserId: id,
+      grantVersion: 1,
+      status: 'active',
+      expiresAt: new Date(Date.now() + 600000).toISOString(),
+      allowedMerchantIds: [id],
+      scopes: ['storefront.read', 'storefront.write'],
+      revokedAt: null,
+    }),
+    resolveLinkedAccessToken: async (_, minimumValidityMs) => {
+      validity.push(minimumValidityMs ?? 0);
+      return `token-${validity.length}`;
+    },
+    resolveUser: async () => ({
+      actorUserId: id,
+      client: { rpc: async () => ({ data: [id, id], error: null }) },
+    }),
+    fetchImpl: async (_, options) => {
+      tokens.push(
+        String(
+          options?.headers &&
+            (options.headers as Record<string, string>).Authorization
+        )
+      );
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.equal((await runner.runOnce()).executed, 2);
+  assert.deepEqual(validity, [65000, 65000, 65000]);
+  assert.deepEqual(tokens, ['Bearer token-2', 'Bearer token-3']);
+});

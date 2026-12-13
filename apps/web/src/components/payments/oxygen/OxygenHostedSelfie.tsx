@@ -33,6 +33,7 @@ export function OxygenHostedSelfie({
   selfieOrigins = [],
   onClose,
   workflowId,
+  phoneHandoffAvailable = false,
   onRenew,
   onConfirmed = () => {
     /* Optional outside checkout. */
@@ -42,6 +43,7 @@ export function OxygenHostedSelfie({
   selfieOrigins?: readonly string[];
   onClose(): void;
   workflowId?: string;
+  phoneHandoffAvailable?: boolean;
   onConfirmed?(): void;
   onRenew?(
     automatic: boolean,
@@ -139,7 +141,7 @@ export function OxygenHostedSelfie({
         </button>
         <h2 className="font-semibold">Verify it’s you</h2>
       </header>
-      {phone && workflowId ? (
+      {phone && workflowId && phoneHandoffAvailable ? (
         <OxygenPhoneHandoff
           workflowId={workflowId}
           onPrepared={status.retry}
@@ -179,7 +181,7 @@ export function OxygenHostedSelfie({
           This verification link cannot be opened here.
         </p>
       )}
-      {!phone && (workflowId || canOpenExternal) && (
+      {!phone && ((workflowId && phoneHandoffAvailable) || canOpenExternal) && (
         <footer className="shrink-0 border-t border-gray-100 bg-white p-3">
           {canOpenExternal && (
             <a
@@ -203,7 +205,7 @@ export function OxygenHostedSelfie({
               Open camera in a new tab
             </a>
           )}
-          {workflowId && (
+          {workflowId && phoneHandoffAvailable && (
             <>
               <button
                 type="button"

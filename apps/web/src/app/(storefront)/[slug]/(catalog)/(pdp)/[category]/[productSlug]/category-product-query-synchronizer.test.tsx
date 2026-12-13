@@ -22,7 +22,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
+  '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client',
   () => ({
     OgabasseyPdpCriticalQuerySync: (props: unknown) => {
       mockCriticalQuerySync(props);
@@ -88,6 +88,28 @@ const canonicalSelection = {
 describe('CategoryProductQuerySynchronizer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('does not rescan the catalog for a query-free product URL', async () => {
+    const commerceProduct = {
+      ...sampleProduct,
+      get variants(): Product['variants'] {
+        throw new Error('duplicate variant read');
+      },
+    };
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct,
+        searchParams: Promise.resolve({}),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith({
+      canonicalReset: true,
+      initialVariantSelection: canonicalSelection,
+    });
   });
 
   it('emits canonicalReset when no explicit variant or offer query is present', async () => {

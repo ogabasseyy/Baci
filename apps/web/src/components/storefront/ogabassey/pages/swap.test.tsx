@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('next/dynamic', async () =>
+  (await import('./swap-next-dynamic.test-support')).createNextDynamicMock()
+);
+
 const mocks = vi.hoisted(() => ({
   fetchWithCsrf: vi.fn(),
   useMerchantSafe: vi.fn(),
@@ -32,20 +36,14 @@ describe('OgabasseyV2Swap', () => {
     mocks.useMerchantSafe.mockReturnValue({ merchant: null });
   });
 
-  it('provides a named modal and closes it with Escape', async () => {
+  it('clears an earlier valid video when the replacement exceeds the upload limit', async () => {
     render(<OgabasseyV2Swap />);
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    const dialog = screen.getByRole('dialog', { name: /trade-in estimate/i });
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const input = await screen.findByLabelText(
+      /upload a video/i,
+      {},
+      { timeout: 5000 }
     );
-  });
-
-  it('clears an earlier valid video when the replacement exceeds the upload limit', () => {
-    render(<OgabasseyV2Swap />);
-    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    const input = screen.getByLabelText(/upload a video/i);
     fireEvent.change(input, {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
@@ -64,7 +62,7 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
     const start = screen.getByRole('button', { name: /start ai trade-in/i });
     fireEvent.click(start);
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
       },
@@ -86,7 +84,7 @@ describe('OgabasseyV2Swap', () => {
     );
     render(<OgabasseyV2Swap />);
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
       },
@@ -114,10 +112,10 @@ describe('OgabasseyV2Swap', () => {
     expect(screen.queryByText('Old device')).not.toBeInTheDocument();
   });
 
-  it('rejects unsupported video formats before sending an assessment request', () => {
+  it('rejects unsupported video formats before sending an assessment request', async () => {
     render(<OgabasseyV2Swap />);
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.avi', { type: 'video/x-msvideo' })],
       },
@@ -129,10 +127,10 @@ describe('OgabasseyV2Swap', () => {
     expect(mocks.fetchWithCsrf).not.toHaveBeenCalled();
   });
 
-  it('rejects an empty video before analysis', () => {
+  it('rejects an empty video before analysis', async () => {
     render(<OgabasseyV2Swap />);
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: { files: [new File([], 'empty.mp4', { type: 'video/mp4' })] },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(/empty/i);
@@ -161,7 +159,7 @@ describe('OgabasseyV2Swap', () => {
     });
     render(<OgabasseyV2Swap />);
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
       },
@@ -201,7 +199,7 @@ describe('OgabasseyV2Swap', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
     const video = new File(['video'], 'device.mp4', { type: 'video/mp4' });
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: { files: [video] },
     });
     fireEvent.click(screen.getByRole('button', { name: /analyze device/i }));
@@ -227,7 +225,7 @@ describe('OgabasseyV2Swap', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
     const video = new File(['video'], 'device.mp4', { type: 'video/mp4' });
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: { files: [video] },
     });
     fireEvent.click(screen.getByRole('button', { name: /analyze device/i }));
@@ -263,7 +261,7 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
       },
@@ -289,7 +287,7 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+    fireEvent.change(await screen.findByLabelText(/upload a video/i), {
       target: {
         files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
       },

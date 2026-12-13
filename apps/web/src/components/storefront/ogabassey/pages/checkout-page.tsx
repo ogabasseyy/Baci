@@ -3,12 +3,14 @@ import type React from 'react';
 import { useCart } from '@/hooks/cart';
 import { useCurrency } from '@/hooks/use-currency';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { hasNegotiatedCheckoutItem } from '@/lib/checkout/cart-entitlement-sanitizer';
 import type { BrowserBankCardOffer } from '@/lib/checkout/get-browser-bank-card-offers';
 import { hasStorefrontPriceNegotiation } from '@/lib/storefront-price-negotiation';
 import { checkoutDeliveryFormFields } from './checkout/checkout-delivery-form-fields';
 import { BankCardOfferOptionsContext } from './checkout/components/bank-card-offer-options-context';
 import { CheckoutCartScreen } from './checkout/components/CheckoutCartScreen';
 import { getCheckoutPageResumeFallback } from './checkout/components/get-checkout-page-resume-fallback';
+import { OpenOxygenConflictModal } from './checkout/components/OpenOxygenConflictModal';
 import { getScopedCheckoutGroupGateFallback } from './checkout/components/ScopedCheckoutGroupGate';
 import { deriveCheckoutScreenModel } from './checkout/derive-checkout-screen-model';
 import { useBrowserBankCardOffer } from './checkout/hooks/use-browser-bank-card-offer';
@@ -23,7 +25,6 @@ import {
   useCheckoutPodCartSession,
   useCheckoutPodLifecycle,
 } from './checkout/hooks/use-checkout-pod-lifecycle';
-import { useCheckoutScrollTop } from './checkout/hooks/use-checkout-scroll-top';
 import { useCheckoutUser } from './checkout/hooks/use-checkout-user';
 import type { OxygenCheckoutSlots } from './checkout/oxygen-checkout-slots';
 import { checkoutPaymentRails } from './checkout/payment-rail-availability';
@@ -66,8 +67,8 @@ export const CheckoutPage: React.FC<
   const paymentRails = checkoutPaymentRails(merchant, currencyCode);
   const user = useCheckoutUser();
   const checkoutFormSession = useCheckoutFormSession({ isHydrated, user });
-  const { form: checkoutFormState, flow: checkoutFlow } = checkoutFormSession;
-  const checkoutForm = checkoutFormState.values;
+  const { form, flow: checkoutFlow } = checkoutFormSession;
+  const checkoutForm = form.values;
   const checkoutAttempt = useCheckoutAttemptSession({
     searchParams,
     merchantId: merchant?.id,
@@ -75,8 +76,8 @@ export const CheckoutPage: React.FC<
     merchantChargeCurrency: currencyCode,
     isHydrated,
     form: {
-      setCheckoutFields: checkoutFormState.setFields,
-      clearCheckoutSession: checkoutFormState.clear,
+      setCheckoutFields: form.setFields,
+      clearCheckoutSession: form.clear,
     },
     navigation: {
       setCurrentStep: checkoutFlow.setCurrentStep,
@@ -98,7 +99,7 @@ export const CheckoutPage: React.FC<
   const delivery = useCheckoutDeliverySession({
     ...checkoutDeliveryFormFields(checkoutForm),
     completedSteps: checkoutFlow.completedSteps,
-    inferredLocation: checkoutFormState.inferredLocation,
+    inferredLocation: form.inferredLocation,
     isHydrated,
     merchantId: merchant?.id,
     merchantCountry,
@@ -108,8 +109,8 @@ export const CheckoutPage: React.FC<
     quoteItemsFingerprint,
     currentStep: checkoutFlow.currentStep,
     setCurrentStep: checkoutFlow.setCurrentStep,
-    setCheckoutField: checkoutFormState.setField,
-    setCheckoutFields: checkoutFormState.setFields,
+    setCheckoutField: form.setField,
+    setCheckoutFields: form.setFields,
   });
   const { orderTotals, paymentSession, summaryAmounts } =
     useCheckoutFinancialSession({
@@ -125,6 +126,7 @@ export const CheckoutPage: React.FC<
       resumedOrder: checkoutDisplay.summaryOrder,
       clearPendingCheckoutOrder,
       currencyCode,
+      discountCodeAllowed: !hasNegotiatedCheckoutItem(checkoutCart),
       discountSubtotal: checkoutDisplay.effectiveCheckoutCartTotal,
       hasAuthenticatedUser: Boolean(user),
       isOrderInFlightRef: checkoutAttempt.isOrderInFlightRef,
@@ -157,16 +159,11 @@ export const CheckoutPage: React.FC<
         !checkoutCart.some((item) => item.negotiatedPrice !== undefined)
     ),
   });
-  useCheckoutScrollTop();
   const podLifecycle = useCheckoutPodLifecycle({
     checkoutCart,
     clearCart: cartState.clearCart,
     currencyCode,
-    destination: resolvePodCheckoutDestination(
-      delivery,
-      checkoutFormState,
-      merchantCountry
-    ),
+    destination: resolvePodCheckoutDestination(delivery, form, merchantCountry),
     discountAmount: paymentSession.checkoutValues.discountAmount,
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug,
@@ -183,7 +180,7 @@ export const CheckoutPage: React.FC<
       currencyCode,
     },
     form: {
-      session: checkoutFormState,
+      session: form,
       account: checkoutFormSession.account,
       user,
       openAuthModal: checkoutFormSession.auth.open,
@@ -289,6 +286,10 @@ export const CheckoutPage: React.FC<
         requestedId={searchParams.get('orderId')}
         verifiedOxygenOrderId={oxygenSlots.verifiedOxygenOrderId}
         requestedOxygenId={searchParams.get('oxygenOrderId')}
+      />
+      <OpenOxygenConflictModal
+        openOrder={execution.oxygenConflict.openOrder}
+        onChoose={execution.oxygenConflict.handleChoose}
       />
     </BankCardOfferOptionsContext.Provider>
   );

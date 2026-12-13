@@ -243,6 +243,11 @@ describe('event pipeline credential-path authority', () => {
         'apps/web/src/lib/agentic/request-integrity.ts',
         'apps/web/src/env.ts',
       ],
+      [
+        'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+        'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+        'apps/web/src/env.ts',
+      ],
       ...eventPipelineDvaCredentialPaths,
       [
         'apps/web/src/app/api/chat/route.ts',

@@ -27,6 +27,7 @@ import {
 } from './collection-page-schema';
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
+import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
@@ -38,17 +39,13 @@ import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
-import type {
-  Product,
-  ProductSchemaMarkup,
-  ProductVariant,
-  Review,
-} from './products';
+import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
 import { sanitizeSchemaMarkup } from './sanitize-json-ld';
 import { normalizeSocialUrl } from './social';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
 import {
   applyOfferSellerEntity,
   buildOfferSellerEntity,
@@ -532,7 +529,7 @@ export function generateProductSchema(
       product.offers && product.offers.length > 0
         ? product.offers.map((offer) => ({
             '@type': 'Offer',
-            price: offer.price,
+            price: normalizeSeoCurrencyPrice(offer.price, currency),
             priceCurrency: currency,
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
@@ -549,7 +546,7 @@ export function generateProductSchema(
           }))
         : {
             '@type': 'Offer',
-            price: product.price,
+            price: normalizeSeoCurrencyPrice(product.price, currency),
             priceCurrency: currency,
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
@@ -657,7 +654,7 @@ export function generateProductSchema(
   ) {
     schema.offers.priceSpecification = {
       '@type': 'PriceSpecification',
-      price: product.price,
+      price: normalizeSeoCurrencyPrice(product.price, currency),
       priceCurrency: currency,
       valueAddedTaxIncluded: product.taxable !== false,
     };
@@ -867,7 +864,7 @@ export function generateProductSchema(
         ...(identifiers.mpn && { mpn: identifiers.mpn }),
         offers: {
           '@type': 'Offer',
-          price: variantPrice,
+          price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
           availability: getSchemaAvailability({
@@ -954,155 +951,10 @@ export function generateFAQSchema(faqs: FAQItem[]): JsonLdStructuredData {
   };
 }
 
-/**
- * Generates LocalBusiness schema for merchant storefronts
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export interface LocalBusinessData {
-  name: string;
-  description?: string;
-  url: string;
-  logo?: string;
-  telephone?: string;
-  email?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  };
-  geo?: {
-    latitude: number;
-    longitude: number;
-    // ...
-  };
-  openingHours?: string[]; // e.g., ["Mo-Fr 09:00-17:00", "Sa 10:00-14:00"]
-  priceRange?: string; // e.g., "$$" or "₦₦"
-  socialMedia?: Record<string, string>;
-  rating?: {
-    ratingValue: number;
-    reviewCount: number;
-  };
-  reviews?: Review[];
-}
-
-/**
- * Generates LocalBusiness schema for merchant storefronts.
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export function generateLocalBusinessSchema(
-  business: LocalBusinessData
-): JsonLdStructuredData {
-  const schema: JsonLdStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'Store',
-    name: escapeHtml(business.name),
-    url: escapeHtml(business.url),
-  };
-
-  if (business.description) {
-    schema.description = escapeHtml(business.description);
-  }
-
-  if (business.logo) {
-    const safeLogo = escapeHtml(business.logo);
-    schema.logo = safeLogo;
-    schema.image = safeLogo;
-  }
-
-  if (business.telephone) {
-    schema.telephone = escapeHtml(business.telephone);
-  }
-
-  if (business.email) {
-    schema.email = escapeHtml(business.email);
-  }
-
-  if (business.address) {
-    schema.address = {
-      '@type': 'PostalAddress',
-      streetAddress: business.address.street
-        ? escapeHtml(business.address.street)
-        : undefined,
-      addressLocality: business.address.city
-        ? escapeHtml(business.address.city)
-        : undefined,
-      addressRegion: business.address.state
-        ? escapeHtml(business.address.state)
-        : undefined,
-      postalCode: business.address.postalCode
-        ? escapeHtml(business.address.postalCode)
-        : undefined,
-      addressCountry: escapeHtml(business.address.country || 'NG'),
-    };
-  }
-
-  if (business.geo) {
-    schema.geo = {
-      '@type': 'GeoCoordinates',
-      latitude: business.geo.latitude,
-      longitude: business.geo.longitude,
-    };
-  }
-
-  if (business.openingHours) {
-    schema.openingHours = business.openingHours.map((h) => escapeHtml(h));
-  }
-
-  if (business.priceRange) {
-    schema.priceRange = escapeHtml(business.priceRange);
-  }
-
-  if (business.socialMedia) {
-    const sameAs = filterBrandMatchedSocialProfiles(
-      business.name,
-      Object.values(business.socialMedia).filter(Boolean)
-    ).map((url) => escapeHtml(url));
-    if (sameAs.length > 0) {
-      schema.sameAs = sameAs;
-    }
-  }
-
-  // Add AggregateRating if provided
-  if (business.rating) {
-    schema.aggregateRating = {
-      '@type': 'AggregateRating',
-      ratingValue: business.rating.ratingValue,
-      reviewCount: business.rating.reviewCount,
-      bestRating: '5',
-      worstRating: '1',
-    };
-  }
-
-  // Add Reviews if provided
-  if (business.reviews && business.reviews.length > 0) {
-    // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-    const sortedReviews = [...business.reviews].sort(
-      (a, b) => b.reviewRating - a.reviewRating
-    );
-
-    schema.review = sortedReviews.map((review) => ({
-      '@type': 'Review',
-      author: {
-        '@type': 'Person',
-        name: escapeHtml(review.author),
-      },
-      datePublished: escapeHtml(review.datePublished),
-      reviewBody: escapeHtml(review.reviewBody),
-      reviewRating: {
-        '@type': 'Rating',
-        ratingValue: review.reviewRating,
-        bestRating: '5',
-        worstRating: '1',
-      },
-    }));
-  }
-
-  return schema;
-}
+export {
+  generateLocalBusinessSchema,
+  type LocalBusinessData,
+} from './local-business-schema';
 
 /**
  * Ellipsis string and length for meta description truncation
@@ -1232,6 +1084,7 @@ export function generateMetaTitle(
   options?: {
     maxLength?: number;
     suffix?: string;
+    separator?: string;
     fallback?: string;
     dropSuffixWhenTooLong?: boolean;
   }
@@ -1242,6 +1095,7 @@ export function generateMetaTitle(
   const fallback = normalizePlainText(options?.fallback || '');
   let normalizedTitle = normalizePlainText(title) || fallback;
   const suffix = normalizePlainText(options?.suffix || '');
+  const separator = options?.separator?.trim() || '|';
 
   if (!normalizedTitle) {
     normalizedTitle = suffix;
@@ -1259,7 +1113,9 @@ export function generateMetaTitle(
       (trailingSegment
         ? stringsMatchCaseInsensitive(trailingSegment.suffix, suffix)
         : false);
-    normalizedTitle = hasSuffix ? baseTitle : `${baseTitle} | ${suffix}`;
+    normalizedTitle = hasSuffix
+      ? baseTitle
+      : `${baseTitle} ${separator} ${suffix}`;
   }
 
   if (normalizedTitle.length <= maxLength) {
@@ -1268,7 +1124,7 @@ export function generateMetaTitle(
 
   if (suffix) {
     const normalizedSuffix = normalizePlainText(suffix);
-    const suffixFragment = ` | ${normalizedSuffix}`;
+    const suffixFragment = ` ${separator} ${normalizedSuffix}`;
     if (normalizedTitle.endsWith(suffixFragment)) {
       const baseTitle = normalizedTitle
         .slice(0, normalizedTitle.length - suffixFragment.length)
@@ -1292,6 +1148,7 @@ export function generateMetaTitle(
 
       return truncateMetaTitle(effectiveTitle, suffix, maxLength, {
         dropSuffixWhenTooLong: options?.dropSuffixWhenTooLong,
+        separator,
       });
     }
   }
@@ -1347,6 +1204,10 @@ export interface OrganizationData {
     youtube?: string;
   };
   foundingDate?: string;
+  rating?: {
+    ratingValue: number;
+    reviewCount: number;
+  };
   trustProfile?: MerchantTrustProfile;
 }
 
@@ -1376,15 +1237,22 @@ export function generateOrganizationSchema(
   }
 
   if (data.description) {
-    schema.description = escapeHtml(data.description);
+    // Keep JSON-LD description values as plain text (stripped of HTML tags).
+    // safeJsonLdStringify handles script-context escaping without emitting &amp;.
+    const cleanDescription = stripHtmlTags(data.description).trim();
+    if (cleanDescription) {
+      schema.description = cleanDescription;
+    }
   }
 
-  if (data.email) {
-    schema.email = escapeHtml(data.email);
+  const email = data.trustProfile?.supportEmail || data.email;
+  if (email) {
+    schema.email = escapeHtml(email);
   }
 
-  if (data.telephone) {
-    schema.telephone = escapeHtml(data.telephone);
+  const telephone = data.trustProfile?.supportPhone || data.telephone;
+  if (telephone) {
+    schema.telephone = escapeHtml(telephone);
   }
 
   const foundingDate =
@@ -1401,6 +1269,14 @@ export function generateOrganizationSchema(
   const contactPoint = buildContactPoint(data, data.trustProfile);
   if (contactPoint) {
     schema.contactPoint = contactPoint;
+  }
+
+  const aggregateRating = buildVerifiedMerchantAggregateRating(
+    data.rating,
+    data.trustProfile
+  );
+  if (aggregateRating) {
+    schema.aggregateRating = aggregateRating;
   }
 
   const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(

@@ -101,6 +101,7 @@ export interface QuizEventConfig {
   rulesVersion: string;
   questionCount: number;
   timePerQuestionSeconds: number;
+  timerMode?: 'per_question' | 'total_time_only';
   maxAttempts: number;
   startsAtMs: number;
   endsAtMs: number;

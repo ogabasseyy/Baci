@@ -146,4 +146,44 @@ describe('buildQuizStandingsView', () => {
     const ranks = Array.from({ length: 12 }, (_, index) => index + 1);
     expect(buildQuizStandingsView(board(ranks, me)).pointsBehindTopTen).toBe(0);
   });
+
+  it('caps tied rows below the podium to 3 while keeping the current player visible', () => {
+    const tiedAtFour = Array.from({ length: 20 }, (_, index) =>
+      entry(4, {
+        displayName: `tied-${index + 1}`,
+        isCurrentCustomer: index === 12,
+        score: 0,
+      })
+    );
+    const me = tiedAtFour[12] ?? null;
+    expect(me).not.toBeNull();
+    const view = buildQuizStandingsView({
+      currentPlayer: me,
+      entries: [entry(1), entry(2), entry(3), ...tiedAtFour],
+      participantCount: 23,
+      status: 'live',
+    });
+    expect(view.podium).toHaveLength(3);
+    expect(view.rows).toHaveLength(3);
+    expect(view.rows.some((row) => row.isCurrentCustomer)).toBe(true);
+  });
+
+  it('caps tied neighbours outside the top 5 to 3 rows including the current player', () => {
+    const tiedAbove = Array.from({ length: 15 }, (_, index) =>
+      entry(36, { displayName: `above-${index + 1}`, score: 2 })
+    );
+    const me = entry(37, {
+      displayName: 'me',
+      isCurrentCustomer: true,
+      score: 1,
+    });
+    const view = buildQuizStandingsView({
+      currentPlayer: me,
+      entries: [entry(1), entry(2), entry(3), ...tiedAbove, me],
+      participantCount: 50,
+      status: 'live',
+    });
+    expect(view.rows).toHaveLength(3);
+    expect(view.rows.some((row) => row.isCurrentCustomer)).toBe(true);
+  });
 });

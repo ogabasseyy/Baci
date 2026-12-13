@@ -60,6 +60,11 @@ export function getQuizAppCheckConfigEnv(): {
   };
 }
 
+export function getQuizExpoAccessToken(): string | undefined {
+  assertServerRuntime('EXPO_ACCESS_TOKEN');
+  return trimmedRuntimeValue(process.env.EXPO_ACCESS_TOKEN);
+}
+
 export function getQuizRpcServerSecret(): string | undefined {
   assertServerRuntime('QUIZ_RPC_SERVER_SECRET');
   return trimmedRuntimeValue(process.env.QUIZ_RPC_SERVER_SECRET);

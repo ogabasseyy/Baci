@@ -44,6 +44,35 @@ describe('in-memory rate-limit fallback', () => {
     });
   });
 
+  it('shares one bounded checkout slot per network without sharing counts or expiry', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const config = { maxRequests: 1, windowMs: 60_000 };
+    const take = (path: string) =>
+      checkMemoryRateLimit('network', path, config).allowed;
+    for (let i = 0; i < 9_998; i++) {
+      checkMemoryRateLimit(String(i), 'default', config);
+    }
+    expect(take('/api/events')).toBe(true);
+    vi.advanceTimersByTime(10_000);
+    expect(take('/api/shipping/quotes')).toBe(true);
+    expect(take('/api/shipping/locations')).toBe(true);
+    expect(take('/api/events')).toBe(false);
+    expect(checkMemoryRateLimit('another', 'default', config).allowed).toBe(
+      true
+    );
+    expect(checkMemoryRateLimit('overflow', 'default', config).allowed).toBe(
+      false
+    );
+    vi.advanceTimersByTime(50_001);
+    cleanupRateLimitStore();
+    expect(take('/api/events')).toBe(true);
+    expect(take('/api/shipping/quotes')).toBe(false);
+    vi.advanceTimersByTime(10_000);
+    expect(take('/api/shipping/quotes')).toBe(true);
+    expect(take('/api/events')).toBe(false);
+  });
+
   it('cleans up expired entries without touching live ones', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);

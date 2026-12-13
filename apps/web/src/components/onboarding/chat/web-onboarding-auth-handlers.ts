@@ -67,6 +67,7 @@ export async function runWebAuthQuickReply(
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
+        queryParams: { prompt: 'select_account' },
         redirectTo: buildOnboardingAuthCallbackUrl(
           window.location.origin,
           ctx.entryQuery

@@ -54,4 +54,31 @@ describe('resolveProductCardBadge', () => {
     });
     expect(resolveProductCardBadge({} as Product)).toBeNull();
   });
+
+  it('formats condition badges with conditionPreset while preserving canonical styling', () => {
+    expect(
+      resolveProductCardBadge(
+        { condition: 'new' } as Product,
+        'nigerian_electronics'
+      )
+    ).toEqual({
+      colorClass: 'ogabassey-product-card-badge--new',
+      label: 'Brand New',
+    });
+    expect(
+      resolveProductCardBadge(
+        { condition: 'used' } as Product,
+        'nigerian_electronics'
+      )
+    ).toEqual({
+      colorClass: 'ogabassey-product-card-badge--condition',
+      label: 'Tested UK Used',
+    });
+    expect(
+      resolveProductCardBadge({ condition: 'open_box' } as Product, 'standard')
+    ).toEqual({
+      colorClass: 'ogabassey-product-card-badge--condition',
+      label: 'Open Box',
+    });
+  });
 });

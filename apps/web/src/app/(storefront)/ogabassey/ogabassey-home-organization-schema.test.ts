@@ -47,7 +47,7 @@ describe('buildOrganizationGraphSchema', () => {
     expect(orgNode?.description).toBe(OGABASSEY_DESCRIPTION);
   });
 
-  it('sets telephone on local business data using trust profile support phone or merchant phone', () => {
+  it('publishes only dedicated support contacts and omits personal account email/phone when support contacts are absent', () => {
     const schemaWithSupportPhone = buildOrganizationGraphSchema(
       merchantWith({
         business_address: '12 Allen Avenue, Ikeja',
@@ -66,22 +66,78 @@ describe('buildOrganizationGraphSchema', () => {
 
     expect(localBusiness?.telephone).toBe('+2348099999999');
 
-    const schemaWithMerchantPhone = buildOrganizationGraphSchema(
+    const schemaWithPersonalContactsOnly = buildOrganizationGraphSchema(
       merchantWith({
         business_address: '12 Allen Avenue, Ikeja',
+        email: 'owner.personal@gmail.com',
         phone: '+2348011111111',
+        support_email: null,
         support_phone: null,
       })
     );
 
-    const localBusiness2 = schemaWithMerchantPhone['@graph'].find(
-      (node): node is typeof node & { telephone?: string } =>
+    const orgWithoutSupport = schemaWithPersonalContactsOnly['@graph'].find(
+      (node): node is Record<string, unknown> =>
+        typeof node === 'object' &&
+        node !== null &&
+        '@type' in node &&
+        node['@type'] === 'OnlineStore'
+    );
+    const localBusinessWithoutSupport = schemaWithPersonalContactsOnly[
+      '@graph'
+    ].find(
+      (node): node is Record<string, unknown> =>
         typeof node === 'object' &&
         node !== null &&
         '@type' in node &&
         node['@type'] === 'Store'
     );
 
-    expect(localBusiness2?.telephone).toBe('+2348011111111');
+    expect(orgWithoutSupport?.email).toBeUndefined();
+    expect(orgWithoutSupport?.telephone).toBeUndefined();
+    expect(localBusinessWithoutSupport?.email).toBeUndefined();
+    expect(localBusinessWithoutSupport?.telephone).toBeUndefined();
+  });
+
+  it('prefers support_email over personal account email on OnlineStore and emits structured PostalAddress on Store', () => {
+    const schema = buildOrganizationGraphSchema(
+      merchantWith({
+        email: 'owner@yahoo.co.uk',
+        support_email: 'support@ogabassey.com',
+        registered_address: {
+          street: '2 Olaide Tomori St',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100271',
+          country: 'Nigeria',
+        },
+        business_address: 'Old Address',
+      })
+    );
+
+    const orgNode = schema['@graph'].find(
+      (node): node is Record<string, unknown> =>
+        typeof node === 'object' &&
+        node !== null &&
+        '@type' in node &&
+        node['@type'] === 'OnlineStore'
+    );
+    const storeNode = schema['@graph'].find(
+      (node): node is Record<string, unknown> =>
+        typeof node === 'object' &&
+        node !== null &&
+        '@type' in node &&
+        node['@type'] === 'Store'
+    );
+
+    expect(orgNode?.email).toBe('support@ogabassey.com');
+    expect(storeNode?.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
   });
 });

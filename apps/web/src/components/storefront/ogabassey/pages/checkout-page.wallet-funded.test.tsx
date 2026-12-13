@@ -113,6 +113,7 @@ vi.mock('@/lib/supabase/client', () => ({
       eq: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
     })),
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
   })),
   calculateCommerce: vi.fn().mockResolvedValue({ total: 5000, taxAmount: 0 }),
 }));

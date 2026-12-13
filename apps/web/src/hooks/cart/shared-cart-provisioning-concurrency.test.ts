@@ -31,11 +31,88 @@ describe('useSharedCart provisioning concurrency', () => {
     resetCartSessionHintForTests();
   });
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     window.localStorage.clear();
     resetCartSessionHintForTests();
     writeCartSessionHint(MERCHANT_ID, '1');
     vi.mocked(fetchSharedCartProducts).mockResolvedValue(new Map());
+  });
+
+  it('reuses an empty session after refresh without a rejected create', async () => {
+    writeCartSessionHint(MERCHANT_ID, '0');
+    vi.mocked(bootstrapSharedCart).mockResolvedValue({
+      ok: true,
+      preserved: true,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+      ok: true,
+      snapshot: snapshot({ lines: [] }),
+      warnings: [],
+    });
+    vi.mocked(createSharedCart).mockRejectedValue(
+      new Error('unexpected create')
+    );
+    const { result } = renderHook(() =>
+      useSharedCart({
+        merchantId: MERCHANT_ID,
+        merchantSlug: SLUG,
+        sessionGeneration: 1,
+      })
+    );
+    await waitFor(() => expect(result.current.importStatus).toBe('skipped'));
+    expect(fetchSharedCartSnapshot).not.toHaveBeenCalled();
+    await act(async () => {
+      const requests = [
+        result.current.ensureCartSession(),
+        result.current.ensureCartSession(),
+      ];
+      expect(await Promise.all(requests)).toEqual([{ ok: true }, { ok: true }]);
+    });
+    expect(bootstrapSharedCart).toHaveBeenCalledTimes(1);
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(1);
+    expect(createSharedCart).not.toHaveBeenCalled();
+    expect(result.current.cartId).toBe(snapshot().cartId);
+  });
+
+  it('retries a failed preserved read before allowing changes', async () => {
+    writeCartSessionHint(MERCHANT_ID, '0');
+    vi.mocked(bootstrapSharedCart).mockResolvedValue({
+      ok: true,
+      preserved: true,
+    });
+    vi.mocked(fetchSharedCartSnapshot)
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'temporarily_unavailable',
+        retryable: true,
+        snapshot: null,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        snapshot: snapshot({ state: 'checkout' }),
+        warnings: [],
+      });
+    vi.mocked(createSharedCart).mockRejectedValue(
+      new Error('unexpected create')
+    );
+    const { result } = renderHook(() =>
+      useSharedCart({
+        merchantId: MERCHANT_ID,
+        merchantSlug: SLUG,
+        sessionGeneration: 1,
+      })
+    );
+    await waitFor(() => expect(result.current.importStatus).toBe('skipped'));
+    await act(async () => {
+      expect(await result.current.ensureCartSession()).toMatchObject({
+        ok: false,
+        retryable: true,
+      });
+      expect(await result.current.ensureCartSession()).toEqual({ ok: true });
+    });
+    expect(fetchSharedCartSnapshot).toHaveBeenCalledTimes(2);
+    expect(createSharedCart).not.toHaveBeenCalled();
+    expect(result.current.cartId).toBe(snapshot().cartId);
   });
 
   it('coalesces parallel host requests into one empty-cart provisioning flight', async () => {

@@ -157,6 +157,7 @@ export function OxygenWorkflowBody({
           status={s.eligibilityStatus}
           eligible={s.eligible}
           failureReason={s.eligibilityFailureReason}
+          failureExplanation={s.eligibilityFailureExplanation}
           progress={s.eligibilityProgress}
           identityComplete={Boolean(
             s.kyc?.phone_status === 'DONE' &&

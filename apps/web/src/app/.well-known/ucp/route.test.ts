@@ -38,6 +38,7 @@ function stubMerchant(overrides: Record<string, unknown> = {}) {
     business_name: 'Ogabassey',
     custom_domain: 'ogabassey.com',
     id: 'merchant-1',
+    is_published: true,
     paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
     slug: 'ogabassey',
     ...overrides,
@@ -263,6 +264,30 @@ describe('GET /.well-known/ucp', () => {
     expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });
 
+  it('returns the Baci platform profile on *.vercel.app preview hosts without tenant lookup', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://baci-preview.vercel.app/.well-known/ucp', {
+        headers: {
+          host: 'baci-preview.vercel.app',
+          'x-forwarded-host': 'ogabassey.com',
+        },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(body.platform).toMatchObject({
+      name: 'Baci',
+      type: 'merchant_platform',
+    });
+    expect(body.store).toBeUndefined();
+    expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when the resolved storefront identifier is invalid', async () => {
     const { GET } = await import('./route');
     const response = await GET(
@@ -273,11 +298,39 @@ describe('GET /.well-known/ucp', () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body.error).toBe('Invalid storefront host');
     expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });
 
-  it('returns 500 when merchant lookup fails', async () => {
+  it('returns 404 with no-store and noindex when the storefront host has no merchant record', async () => {
+    mockGetMerchantByIdentifier.mockResolvedValue(null);
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://missing.example.com/.well-known/ucp', {
+        headers: { host: 'missing.example.com' },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+    expect(body.error).toBe(
+      'UCP profile is only available on storefront hosts'
+    );
+  });
+
+  it('returns retryable 503 when merchant lookup fails', async () => {
     const errorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -292,10 +345,49 @@ describe('GET /.well-known/ucp', () => {
       );
       const body = await response.json();
 
-      expect(response.status).toBe(500);
-      expect(body.error).toBe('Failed to build UCP profile');
+      expect(response.status).toBe(503);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('retry-after')).toBe('60');
+      expect(response.headers.get('vary')).toBe('Accept');
+      expect(response.headers.get('x-robots-tag')).toBe('noarchive');
+      expect(body.error).toBe(
+        'Storefront discovery is temporarily unavailable.'
+      );
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('returns 404 when the storefront disables allow_agent_discovery', async () => {
+    mockGetMerchantByIdentifier.mockResolvedValue({
+      id: 'merchant-1',
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+      is_published: true,
+      storefront_brand_settings: { allow_agent_discovery: false },
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/.well-known/ucp', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
   });
 });

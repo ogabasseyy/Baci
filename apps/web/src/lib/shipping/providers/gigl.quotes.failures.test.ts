@@ -41,8 +41,9 @@ describe('GIGL domestic quote failures', () => {
         .fn()
         .mockResolvedValueOnce(jsonResponse(loginResponse))
         .mockResolvedValueOnce(jsonResponse(stationsResponse))
-        .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
-        .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+        .mockImplementation(
+          async () => new Response('unavailable', { status: 503 })
+        )
     );
     const log = vi.fn();
     const safeFetch = (url: string, options?: RequestInit) =>

@@ -11,6 +11,8 @@ export const STOREFRONT_AGENT_ROUTES = {
   apiCatalog: '/.well-known/api-catalog',
   authDoc: '/auth.md',
   manifest: '/agent-commerce.json',
+  mcpEndpoint: '/.well-known/mcp',
+  mcpManifest: '/.well-known/mcp.json',
   mcpServerCard: '/.well-known/mcp/server-card.json',
   openApi: '/openapi.json',
   trust: '/agent-trust.json',

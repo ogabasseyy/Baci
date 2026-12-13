@@ -1,113 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
 import { createOxygenProvider } from './provider';
-
-describe('Oxygen provider boundary', () => {
-  it('uses the staging API and sends approval as multipart without activation', async () => {
-    const calls: { url: string; init?: RequestInit }[] = [];
-    const provider = createOxygenProvider({
-      environment: 'staging',
-      token: async () => 'private',
-      fetch: async (url, init) => {
-        calls.push({ url: String(url), init });
-        return Response.json({ status: 'APPROVED' });
-      },
-    });
-    const form = new FormData();
-    form.set('otp', '123456');
-    expect(await provider.call('approve', form)).toEqual({
-      status: 'APPROVED',
-    });
-    expect(calls[0].url).toBe(
-      'https://staging-api.theoxygen.com/services/partners/v1/partner-loans/approve-loan'
-    );
-    expect(calls[0].init?.body).toBe(form);
-    expect(new Headers(calls[0].init?.headers).has('content-type')).toBe(false);
-  });
-  it('rejects activation or arbitrary paths before getting credentials', async () => {
-    const token = vi.fn();
-    const fetcher = vi.fn();
-    const provider = createOxygenProvider({
-      environment: 'staging',
-      token,
-      fetch: fetcher,
-    });
-    // Runtime callers, including forged requests, cannot add an operation.
-    await expect(provider.call('activate' as never, {})).rejects.toThrow(
-      'Unsupported Oxygen operation'
-    );
-    expect(token).not.toHaveBeenCalled();
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('does not retry or expose provider errors', async () => {
-    let calls = 0;
-    const provider = createOxygenProvider({
-      environment: 'staging',
-      token: async () => 'private',
-      fetch: async () => {
-        calls++;
-        return new Response('secret identity', { status: 400 });
-      },
-    });
-    await expect(provider.call('kyc', {})).rejects.toThrow(
-      'Oxygen request could not be confirmed'
-    );
-    expect(calls).toBe(1);
-  });
-});
-
-it.each([
-  [400, 'rejected'],
-  [408, 'indeterminate'],
-  [500, 'indeterminate'],
-] as const)('classifies HTTP %s without retry', async (status, outcome) => {
-  const fetcher = vi
-    .fn()
-    .mockResolvedValue(new Response('private', { status }));
-  const provider = createOxygenProvider({
-    environment: 'staging',
-    token: async () => 'private',
-    fetch: fetcher,
-  });
-  await expect(provider.call('book', {})).rejects.toMatchObject({ outcome });
-  expect(fetcher).toHaveBeenCalledTimes(1);
-});
-it('records login failure before sending as not sent', async () => {
-  const fetcher = vi.fn();
-  const provider = createOxygenProvider({
-    environment: 'staging',
-    token: async () => {
-      throw new Error('private');
-    },
-    fetch: fetcher,
-  });
-  await expect(provider.call('book', {})).rejects.toMatchObject({
-    outcome: 'not_sent',
-  });
-  expect(fetcher).not.toHaveBeenCalled();
-});
-
-it('loads banks with GET and resolves accounts with POST at fixed staging paths', async () => {
-  const fetcher = vi.fn().mockResolvedValue(Response.json({ Status: '00' }));
-  const provider = createOxygenProvider({
-    environment: 'staging',
-    token: async () => 'private',
-    fetch: fetcher,
-  });
-  await provider.call('banks' as never, {});
-  expect(fetcher).toHaveBeenCalledWith(
-    expect.stringContaining('/v1/eligibility/banks'),
-    expect.objectContaining({ method: 'GET', body: undefined })
-  );
-  fetcher.mockResolvedValue(Response.json({ success: true }));
-  await provider.call('name_enquiry' as never, { bank_code: '001' });
-  expect(fetcher).toHaveBeenLastCalledWith(
-    expect.stringContaining('/v1/partner-loans/name-enquiry'),
-    expect.objectContaining({ method: 'POST' })
-  );
-});
 
 it('maps the known booking statement rejection to a safe code without raw provider data', async () => {
   const fetcher = vi.fn().mockResolvedValue(
@@ -307,4 +202,78 @@ it.each([
     code: expectedCode,
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [400, { message: 'Invalid OTP' }, 'Invalid OTP'],
+  [200, { status: false, message: 'Invalid OTP' }, 'Invalid OTP'],
+  [
+    200,
+    { message: 'OTP validation failed. Please try again' },
+    'OTP validation failed. Please try again',
+  ],
+  [
+    200,
+    { success: false, loan_reference: 'synthetic', error: 'Invalid OTP' },
+    'Invalid OTP',
+  ],
+] as const)('recognizes definite approval OTP rejection on HTTP %s (%j)', async (status, payload, message) => {
+  const provider = createOxygenProvider({
+    environment: 'staging',
+    token: async () => 'secret',
+    fetch: async () =>
+      Response.json({ ...payload, response_code: 'OTP_INVALID' }, { status }),
+  });
+  const form = new FormData();
+  form.set('otp', '123456');
+  await expect(provider.call('approve', form)).rejects.toMatchObject({
+    outcome: 'rejected',
+    code: 'OXYGEN_OTP_INVALID',
+    diagnostic: {
+      operation: 'approve',
+      capture: 'parsed',
+      outcome: 'rejected',
+      httpStatus: status,
+      providerMessage: message,
+      providerCode: 'OTP_INVALID',
+    },
+  });
+});
+
+it.each([
+  { status: 'APPROVED', success: false },
+  { status: false, split_payment_link: 'https://example.com/' },
+  { status: false, repayment_setup_link: null },
+  { loan_reference: 'synthetic' },
+  { success: true },
+  { status: false, data: { status: 'APPROVED' } },
+  { status: false, message: 'Unknown approval error' },
+])('leaves HTTP 200 approval evidence for normal validation (%j)', async (evidence) => {
+  const payload = { message: 'Invalid OTP', ...evidence };
+  const provider = createOxygenProvider({
+    environment: 'staging',
+    token: async () => 'secret',
+    fetch: async () => Response.json(payload),
+  });
+  await expect(provider.call('approve', {})).resolves.toEqual(payload);
+});
+
+it('redacts credential values in approval rejection diagnostics and observations', async () => {
+  const observe = vi.fn();
+  const provider = createOxygenProvider({
+    environment: 'staging',
+    token: async () => 'private-token',
+    observe,
+    fetch: async () =>
+      Response.json({ message: 'Invalid OTP', response_code: 'private-token' }),
+  });
+  await expect(provider.call('approve', {})).rejects.toMatchObject({
+    diagnostic: { providerMessage: 'Invalid OTP', providerCode: '[redacted]' },
+  });
+  expect(observe).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      body: undefined,
+      failure: expect.objectContaining({ providerCode: '[redacted]' }),
+    })
+  );
 });

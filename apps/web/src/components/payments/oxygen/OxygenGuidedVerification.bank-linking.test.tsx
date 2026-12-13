@@ -117,7 +117,7 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
   }
 });
 
-it('preserves specific eligibilityProgress labels even when bank_status is NOT_DONE', () => {
+it('preserves specific eligibilityProgress labels and shows unconfirmed statement guidance when bank_status is NOT_DONE', () => {
   render(
     <OxygenGuidedVerification
       snapshot={{
@@ -139,4 +139,8 @@ it('preserves specific eligibilityProgress labels even when bank_status is NOT_D
       name: 'Oxygen is checking your bank statement',
     })
   ).toBeVisible();
+  expect(
+    screen.getByText(/bank statement is not confirmed yet/i)
+  ).toBeVisible();
+  expect(screen.getByText(/spam or junk/i)).toBeVisible();
 });

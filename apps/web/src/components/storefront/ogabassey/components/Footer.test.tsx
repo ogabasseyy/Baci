@@ -292,4 +292,21 @@ describe('Ogabassey Footer', () => {
     expect(screen.getByRole('link', { name: merchantFixture.email })).toHaveClass('min-h-6', 'min-w-6', 'leading-6');
     expect(screen.getByRole('link', { name: merchantFixture.phone })).toHaveClass('min-h-6', 'min-w-6', 'leading-6');
   });
+
+  it('falls back to canonical Ogabassey branding and support@ogabassey.com when merchant contact fields are absent', () => {
+    mockBuildMerchantTrustProfile.mockReturnValue({
+      socialLinks: {},
+      derivedLinks: {},
+    });
+
+    render(<Footer />);
+
+    expect(
+      screen.getByText(/Ogabassey\. All rights reserved\./)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/OgaBassey/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'support@ogabassey.com' })
+    ).toHaveAttribute('href', 'mailto:support@ogabassey.com');
+  });
 });

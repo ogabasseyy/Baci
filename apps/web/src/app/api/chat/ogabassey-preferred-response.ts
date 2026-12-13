@@ -1,8 +1,8 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { withChatTenantHeader } from './chat-tenant';
+import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { tryFastCatalogResponse } from './fast-catalog-response';
-import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
@@ -33,6 +33,8 @@ export async function tryOgabasseyPreferredResponse(
   provider: AiChatProvider,
   remainingRouteMs: () => number
 ): Promise<Response | null> {
+  let support = false;
+  let decided = false;
   let commerceContext: ReturnType<
     typeof resolveOgabasseyCommerceContext
   > | null = null;
@@ -43,7 +45,32 @@ export async function tryOgabasseyPreferredResponse(
         tenant.merchantSlug
       );
     }
-    const action = buildOgabasseyOrderAction(messages);
+    commerceContext = resolveOgabasseyCommerceContext(messages);
+    const previous = messages.at(-2);
+    if (
+      commerceContext.explicitPersonal ||
+      (previous && classifyOgabasseyChatTurn(previous).collectsContact)
+    ) {
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          request,
+          personalDetailsClarification()
+        ),
+        tenant.merchantSlug
+      );
+    }
+    const response = await tryOgabasseyPhoneResponse(
+      request,
+      messages,
+      tenant,
+      remainingRouteMs(),
+      (intent) => {
+        decided = true;
+        support = intent === 'support' || intent === 'other';
+      }
+    );
+    if (response) return response;
+    const action = !decided && buildOgabasseyOrderAction(messages);
     if (action) {
       const supportsOrderActions =
         request.headers.get('x-baci-chat-order-actions') === '1';
@@ -67,36 +94,10 @@ export async function tryOgabasseyPreferredResponse(
         tenant.merchantSlug
       );
     }
-    commerceContext = resolveOgabasseyCommerceContext(messages);
-    if (commerceContext.explicitPersonal) {
-      return withChatTenantHeader(
-        await negotiateChatAgentUiResponse(
-          request,
-          personalDetailsClarification()
-        ),
-        tenant.merchantSlug
-      );
-    }
-    const phoneHistory = commerceContext.isolateHistory
-      ? getOgabasseyShoppingHistory(messages)
-      : messages;
-    if (!resolveOgabasseyCommerceContext(phoneHistory).guarded) {
-      const phone = await tryOgabasseyPhoneResponse(
-        request,
-        phoneHistory,
-        tenant,
-        remainingRouteMs()
-      );
-      if (phone) return phone;
-    }
   }
-
-  const catalog = await tryFastCatalogResponse(
-    request,
-    messages,
-    tenant,
-    provider
-  );
+  const catalog = support
+    ? null
+    : await tryFastCatalogResponse(request, messages, tenant, provider);
   if (catalog) return catalog;
   if (tenant.merchantSlug !== 'ogabassey' || provider !== 'auto') return null;
   if (request.signal.aborted) {
@@ -106,58 +107,15 @@ export async function tryOgabasseyPreferredResponse(
     );
   }
 
-  const last = messages.at(-1);
-  if (
-    last?.role === 'user' &&
-    /\b(?:checkout|how\s+(?:do|can|to)\s+(?:i\s+)?pay|payment\s+methods?|bank\s+transfer)\b/i.test(
-      last.content
-    )
-  ) {
-    return withChatTenantHeader(
-      await negotiateChatAgentUiResponse(
-        request,
-        new Response(
-          'For a new purchase, add the item to your cart and use checkout. For an existing order, check your account orders or contact the store. Please do not send payment details in chat.',
-          {
-            headers: {
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          }
-        )
-      ),
-      tenant.merchantSlug
-    );
-  }
-
-  if (
-    last?.role === 'user' &&
-    /\b(?:delivery|shipping)\b/i.test(last.content)
-  ) {
-    return withChatTenantHeader(
-      await negotiateChatAgentUiResponse(
-        request,
-        new Response(
-          'For current delivery options and fees, check checkout with your delivery address or contact the store.',
-          {
-            headers: {
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          }
-        )
-      ),
-      tenant.merchantSlug
-    );
-  }
-
-  const catalogAgent = await runOgabasseyCatalogAgent({
-    abortSignal: request.signal,
-    chatProvider: provider,
-    tenant,
-    messages,
-    timeoutMs: remainingRouteMs(),
-  });
+  const catalogAgent = support
+    ? null
+    : await runOgabasseyCatalogAgent({
+        abortSignal: request.signal,
+        chatProvider: provider,
+        tenant,
+        messages,
+        timeoutMs: remainingRouteMs(),
+      });
   if (catalogAgent) {
     if (request.signal.aborted) {
       return withChatTenantHeader(
@@ -180,14 +138,17 @@ export async function tryOgabasseyPreferredResponse(
     );
   }
 
-  const conversation = await runOgabasseyConversation({
-    abortSignal: request.signal,
-    chatProvider: provider,
-    merchantName: tenant.businessName,
-    merchantSlug: tenant.merchantSlug,
-    messages,
-    timeoutMs: remainingRouteMs(),
-  });
+  const conversation =
+    !decided && commerceContext?.guarded && !commerceContext.needsClarification
+      ? null
+      : await runOgabasseyConversation({
+          abortSignal: request.signal,
+          chatProvider: provider,
+          merchantName: tenant.businessName,
+          merchantSlug: tenant.merchantSlug,
+          messages,
+          timeoutMs: remainingRouteMs(),
+        });
   commerceContext ??= resolveOgabasseyCommerceContext(messages);
   const response =
     conversation ??
@@ -195,7 +156,7 @@ export async function tryOgabasseyPreferredResponse(
       ? personalDetailsClarification()
       : commerceContext.guarded
         ? new Response(
-            'For a new purchase, use your cart and checkout. For an existing order or delivery help, open your account orders or contact the store. Please do not share personal or payment details in chat.',
+            'For a new purchase, review your cart and delivery options at checkout. For an existing order or delivery help, open your account orders or contact the store. Please do not share personal or payment details in chat.',
             {
               headers: {
                 'Content-Type': 'text/plain; charset=utf-8',

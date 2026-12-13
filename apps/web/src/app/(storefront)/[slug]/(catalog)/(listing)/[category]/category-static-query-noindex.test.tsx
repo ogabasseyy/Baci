@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   renderStaticCategoryQueryHeadTags,
   shouldEmitStaticCategoryQueryNoindex,
+  shouldUseStaticCategoryPaginationSoftNotFound,
+  usesSearchParamsFreeCategoryMetadata,
   withStaticCategoryNoindexMeta,
 } from './category-static-query-noindex';
 
@@ -101,5 +103,46 @@ describe('category-static-query-noindex', () => {
     );
     expect(dynamicHtml).not.toContain('noindex');
     expect(dynamicHtml).toBe('<p>Missing page</p>');
+  });
+
+  it('enables pagination soft-not-found only for searchParams-free static PPR listing routes', () => {
+    expect(usesSearchParamsFreeCategoryMetadata('ogabassey.com')).toBe(true);
+    expect(usesSearchParamsFreeCategoryMetadata('zorvexa')).toBe(false);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('ogabassey.com', {
+        enabled: true,
+        hasSearchParamsFreeMetadata: true,
+        trustedGraphics: false,
+      })
+    ).toBe(true);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('ogabassey.com', {
+        enabled: true,
+        hasSearchParamsFreeMetadata: false,
+        trustedGraphics: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('ogabassey', {
+        enabled: true,
+      })
+    ).toBe(true);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('ogabassey.com', {
+        enabled: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('ogabassey.com', {
+        enabled: true,
+        trustedGraphics: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldUseStaticCategoryPaginationSoftNotFound('zorvexa', {
+        enabled: true,
+        trustedGraphics: false,
+      })
+    ).toBe(false);
   });
 });

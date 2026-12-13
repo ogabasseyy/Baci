@@ -20,6 +20,7 @@ type Props = {
   retryNin?: boolean;
   retryEligibility?: boolean;
   retrySelfie?: boolean;
+  providerRejected?: boolean;
   error: string;
   validated?: boolean;
   stage?: string;
@@ -38,6 +39,7 @@ export function OxygenApplicationError({
   retryNin = false,
   retryEligibility = false,
   retrySelfie = false,
+  providerRejected = false,
   error,
   validated,
   stage,
@@ -87,6 +89,7 @@ export function OxygenApplicationError({
           : activeLoan
             ? oxygenActiveLoanMessage
             : paymentOriginBlocked ||
+                providerRejected ||
                 error === oxygenRateLimitMessage ||
                 error === oxygenStatementRequiredMessage ||
                 statementLinkSent

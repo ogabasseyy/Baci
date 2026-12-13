@@ -209,9 +209,10 @@ export class ResultShardEngine {
   }
 
   getAttemptResult(
-    params: Parameters<ResultShardAttemptReader['getAttemptResult']>[0]
+    params: Parameters<ResultShardAttemptReader['getAttemptResult']>[0],
+    includeAward = true
   ): Promise<QuizAttemptResultResponse> {
-    return this.attemptReader.getAttemptResult(params);
+    return this.attemptReader.getAttemptResult(params, includeAward);
   }
 
   getPublishedLeaderboard(

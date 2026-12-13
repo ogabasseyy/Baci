@@ -205,4 +205,32 @@ describe('StorefrontFooter', () => {
       screen.getByRole('link', { name: 'Follow us on YouTube' })
     ).toHaveAttribute('href', 'https://www.youtube.com/channel/UC123');
   });
+
+  it('includes an sr-only h2 landmark before h3 columns so single-h1 pages never skip heading levels', () => {
+    mockUseMerchant.mockReturnValue({
+      basePath: '/ada',
+      merchant: {
+        business_name: 'Ada Store',
+        pages: { about: 'About' },
+        support_email: 'help@ada.example',
+      },
+    });
+    mockBuildMerchantTrustProfile.mockReturnValue({
+      socialLinks: {},
+      derivedLinks: {},
+    });
+
+    const { container } = render(<StorefrontFooter />);
+    const levels = Array.from(
+      container.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    ).map((el) => Number(el.tagName.slice(1)));
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Ada Store footer' })
+    ).toHaveClass('sr-only');
+    expect(levels[0]).toBe(2);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+  });
 });

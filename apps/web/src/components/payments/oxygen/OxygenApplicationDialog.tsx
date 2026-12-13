@@ -79,6 +79,7 @@ export function OxygenApplicationDialog({
   const [selfieUrl, setSelfieUrl] = useState<string | null>(null);
   const [selfieWorkflowId, setSelfieWorkflowId] = useState<string>();
   const [selfieConfirmed, setSelfieConfirmed] = useState<string | null>(null);
+  const [phoneHandoffAvailable, setPhoneHandoffAvailable] = useState(false);
   const selfieRenew = useRef<OxygenSelfieRenewHandler | null>(null);
   const hostedOpen = Boolean(paymentUrl || selfieUrl);
   const { openSelfie, registerSelfieRenewal, openPayment } =
@@ -224,6 +225,9 @@ export function OxygenApplicationDialog({
                                 onCanChooseAnotherPaymentMethodChange={
                                   setSnapshotExitAllowed
                                 }
+                                onPhoneHandoffAvailableChange={
+                                  setPhoneHandoffAvailable
+                                }
                                 onProgress={(value) => {
                                   stage.current = value;
                                   if (embedded) setChatStage(value);
@@ -245,6 +249,7 @@ export function OxygenApplicationDialog({
             url={selfieUrl}
             selfieOrigins={selfieOrigins}
             workflowId={selfieWorkflowId}
+            phoneHandoffAvailable={phoneHandoffAvailable}
             onConfirmed={() => {
               if (selfieWorkflowId) {
                 setSelfieConfirmed(selfieWorkflowId);

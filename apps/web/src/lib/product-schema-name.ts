@@ -1,6 +1,7 @@
 import type { ProductVariant } from './products';
 
 const PRIORITY_ATTRIBUTE_KEYS = ['color', 'colour', 'size', 'storage', 'ram'];
+const CSS_HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 
 export function buildVariantSchemaName(
   productName: string,
@@ -23,7 +24,13 @@ export function buildVariantSchemaName(
   for (const [, value] of orderedEntries) {
     if (typeof value !== 'string') continue;
     const trimmed = value.trim();
-    if (!trimmed || seenValues.has(trimmed)) continue;
+    if (
+      !trimmed ||
+      CSS_HEX_COLOR_PATTERN.test(trimmed) ||
+      seenValues.has(trimmed)
+    ) {
+      continue;
+    }
     seenValues.add(trimmed);
     orderedValues.push(trimmed);
   }

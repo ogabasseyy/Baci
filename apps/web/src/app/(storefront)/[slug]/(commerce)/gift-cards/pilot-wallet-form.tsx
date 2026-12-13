@@ -1,41 +1,70 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { asRoute } from '@/lib/routes';
 import { runPilotWalletAction } from './pilot-wallet-action';
 
 export function PilotWalletForm({
   productId,
-  denomination,
+  reviewOnly = false,
 }: {
   productId: string;
-  denomination: number;
+  reviewOnly?: boolean;
 }) {
   const [state, action, pending] = useActionState(runPilotWalletAction, {
     status: 'idle',
   });
+  const basePath = useMerchantSafe()?.basePath || '';
 
-  if (state.status === 'confirmed') {
+  if (state.status === 'confirmed' || state.status === 'refunded') {
     return (
       <p role="status">
-        Wallet payment recorded. Order reference: {state.orderId}
+        {state.status === 'refunded'
+          ? 'This order was refunded to your wallet.'
+          : 'Wallet payment recorded.'}{' '}
+        Order reference: {state.orderId}.{' '}
+        <Link href={asRoute(`${basePath}/gift-cards/orders/${state.orderId}`)}>
+          View gift card order
+        </Link>
       </p>
     );
   }
 
   return (
-    <form action={action} className="space-y-3 rounded-md border p-4">
+    <form
+      action={action}
+      className="space-y-4 rounded-xl border border-current/15 p-5"
+    >
       <h2 className="font-semibold">
-        PlayStation US {`$${denomination}`} wallet pilot
+        {reviewOnly
+          ? 'Review your Ogabassey wallet payment'
+          : 'Pay with your Ogabassey wallet'}
       </h2>
       <input type="hidden" name="productId" value={productId} />
+      {(state.status === 'quote' || state.status === 'review') && (
+        <p role="status" className="text-2xl font-bold tabular-nums">
+          {new Intl.NumberFormat('en-NG', {
+            style: 'currency',
+            currency: 'NGN',
+          }).format(state.totalKobo / 100)}
+        </p>
+      )}
+      {state.status === 'review' && (
+        <>
+          <p>Wallet payment is awaiting approval. No payment is due.</p>
+          <button
+            type="button"
+            disabled
+            className="min-h-11 rounded-lg border px-5"
+          >
+            Confirm wallet payment
+          </button>
+        </>
+      )}
       {state.status === 'quote' && (
         <>
-          <p role="status">
-            {new Intl.NumberFormat('en-NG', {
-              style: 'currency',
-              currency: 'NGN',
-            }).format(state.totalKobo / 100)}
-          </p>
           <p>
             Confirm within 60 seconds. We’ll recheck the price before charging.
           </p>
@@ -51,13 +80,17 @@ export function PilotWalletForm({
       <button
         type="submit"
         name="intent"
-        value={state.status === 'quote' ? 'confirm' : 'quote'}
+        value={
+          reviewOnly ? 'review' : state.status === 'quote' ? 'confirm' : 'quote'
+        }
         disabled={pending}
-        className="min-h-11 rounded-md border px-4 py-2 font-semibold"
+        className="min-h-11 w-full rounded-lg bg-store-primary px-5 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary disabled:opacity-60"
       >
         {state.status === 'quote'
           ? 'Confirm wallet payment'
-          : 'Get pilot price'}
+          : state.status === 'review'
+            ? 'Refresh wallet price'
+            : 'Get wallet price'}
       </button>
     </form>
   );

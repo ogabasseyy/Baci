@@ -16,6 +16,7 @@ const SavingsGoalDataSchema = z.object({
   current_amount: z.union([z.number(), z.string()]),
   id: z.string(),
   maturity_date: z.string(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   principal_amount: z.union([z.number(), z.string()]).optional(),
   product_id: z.string().nullable().optional(),
   product_snapshot: z.record(z.string(), z.unknown()).nullable().optional(),
@@ -272,6 +273,9 @@ export function toActiveSavingsGoal({
     current_amount: currentAmount,
     id: goal.id,
     maturity_date: goal.maturity_date,
+    ...(goal.source_mode === 'manual' && goal.metadata?.oneTimeDeposit === true
+      ? { one_time_deposit: true }
+      : {}),
     ...(principalAmount === null ? {} : { principal_amount: principalAmount }),
     product_condition: productCondition,
     product_image:

@@ -208,4 +208,74 @@ describe('useQuizResultPolling', () => {
     act(() => jest.advanceTimersByTime(30_000));
     expect(fetchQuizResult).toHaveBeenCalledTimes(1);
   });
+
+  it('wakes right after edgeEndsAt using server closeJitterMs and postClose pollAfterMs instead of sleeping 30 s', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    const now = Date.now();
+    const edgeEndsAt = new Date(now + 4_000).toISOString();
+    const onResult = jest.fn();
+
+    jest
+      .mocked(fetchQuizResult)
+      .mockImplementationOnce(async (input) => {
+        input.onPacingUpdate?.({
+          closeJitterMs: 300,
+          edgeEndsAt,
+          pollAfterMs: 1_500,
+          tier: 'instant',
+        });
+        return {
+          attemptId: 'attempt-edge-fast',
+          availability: 'unavailable',
+          reason: 'not_found',
+        };
+      })
+      .mockImplementationOnce(async (input) => {
+        input.onPacingUpdate?.({
+          closeJitterMs: 300,
+          edgeEndsAt,
+          pollAfterMs: 1_500,
+          tier: 'instant',
+        });
+        return {
+          attemptId: 'attempt-edge-fast',
+          availability: 'unavailable',
+          reason: 'not_found',
+        };
+      })
+      .mockResolvedValueOnce({
+        attemptId: 'attempt-edge-fast',
+        availability: 'final',
+        availableAt: edgeEndsAt,
+        rank: 1,
+        score: 5,
+        totalQuestions: 5,
+      });
+
+    renderHook(() =>
+      useQuizResultPolling({
+        attemptId: 'attempt-edge-fast',
+        backendMode: 'edge_rooms',
+        enabled: true,
+        eventId: 'evt-fast',
+        expectedUserId: 'user-1',
+        onResult,
+      })
+    );
+
+    await waitFor(() => expect(fetchQuizResult).toHaveBeenCalledTimes(1));
+    // Wakes at edgeEndsAt (4,000 ms) + 0.5 * 300 ms = 4,150 ms
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(4_150);
+    });
+    expect(fetchQuizResult).toHaveBeenCalledTimes(2);
+    // Still materializing at ends_at + 150 ms -> retries after 1,500 ms (not 30,000 ms!)
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1_500);
+    });
+    expect(fetchQuizResult).toHaveBeenCalledTimes(3);
+    expect(onResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({ availability: 'final', rank: 1 })
+    );
+  });
 });

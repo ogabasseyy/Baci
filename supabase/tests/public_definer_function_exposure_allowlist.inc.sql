@@ -24,6 +24,10 @@ SELECT * FROM (VALUES
    'partner server route attests tenant and partner order ID; returns scoped receipt without buyer data'),
   ('public.read_partner_order_tracking(uuid,uuid,text,jsonb)',
    'partner server route attests order and connection; returns only scoped fulfillment projection'),
+  ('public.request_partner_piggyvest_installment(uuid,uuid,text,bigint,text,jsonb)',
+   'partner route uses the anon client with signed merchant, credit order, connection, amount and idempotency hash'),
+  ('public.fail_partner_piggyvest_installment(uuid,uuid,text,text,jsonb)',
+   'partner route uses the anon client to close only the pending request bound to a signed merchant, credit order, connection and reference'),
   ('public.reconcile_verified_partner_order(uuid,uuid,text,jsonb,jsonb)',
    'internal verifier route attests independently verified evidence; anonymous clients cannot mint the receipt proof'),
   ('public.read_brilstash_page(text,integer,integer,numeric)',
@@ -273,6 +277,10 @@ SELECT * FROM (VALUES
   ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',
    'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
   ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
-   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body')
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
+  ('public.guest_order_has_pending_oxygen_release(uuid,text)',
+   'guest tracking-token boolean probe; token and order_id verified in the body before checking pending post-cancel Oxygen release'),
+  ('public.guest_oxygen_booked_workflow_id(uuid,text)',
+   'guest tracking-token uuid probe; token and order_id verified in the body before checking booked Oxygen workflow payment state')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

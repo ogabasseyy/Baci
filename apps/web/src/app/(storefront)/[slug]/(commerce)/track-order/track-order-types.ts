@@ -12,7 +12,8 @@ export interface TimelineEvent {
     | 'processing'
     | 'shipped'
     | 'delivered'
-    | 'cancelled';
+    | 'cancelled'
+    | 'returned';
 }
 
 export interface OrderData {
@@ -29,6 +30,7 @@ export interface OrderData {
     discount_amount: number;
     total: number;
     currency: string;
+    can_cancel?: boolean;
   };
   customer: {
     name: string;

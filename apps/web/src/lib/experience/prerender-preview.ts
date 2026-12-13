@@ -4,7 +4,10 @@ import type {
 } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import {
+  type QualificationExecutor,
+  runLocalQualification,
+} from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import {
   type ExperienceContext,
@@ -29,7 +32,7 @@ export interface PrerenderPreviewOptions {
     manifest: ExperienceManifest,
     routeId: string
   ): Promise<PublicBootstrap>;
-  execute?: typeof runLocalQualification;
+  execute?: QualificationExecutor;
 }
 export async function consumePrerenderPreview(
   ctx: ExperienceContext,

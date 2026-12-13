@@ -54,6 +54,8 @@ const legacyQuizEventSchema = z
     endsAt: quizEventDateTimeSchema,
     status: z.enum(['open', 'scheduled', 'closed']),
     questionCount: z.number().int().positive(),
+    sponsorLogoUrl: z.string().trim().min(1).nullable().optional(),
+    sponsorName: z.string().trim().min(1).nullable().optional(),
   })
   .superRefine((value, context) => {
     if (
@@ -94,6 +96,12 @@ const legacyQuizEventSchema = z
     questionCount: value.questionCount,
     resultsPublishedAt: null,
     rulesVersion: null,
+    ...(value.sponsorLogoUrl !== undefined
+      ? { sponsorLogoUrl: value.sponsorLogoUrl }
+      : {}),
+    ...(value.sponsorName !== undefined
+      ? { sponsorName: value.sponsorName }
+      : {}),
     startsAt: value.startsAt,
     status: value.status,
     timePerQuestionSeconds: QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS,

@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import { StorefrontShellAnalyticsProvider } from '@/components/analytics/storefront-shell-analytics-context';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';
 import { OgabasseyLayoutProviders } from '@/components/storefront/ogabassey/storefront-layout-providers';
@@ -13,6 +13,7 @@ import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant
 import { merchantHasFeature } from '@/lib/merchant-has-feature';
 import { StorefrontRouteChromeBody } from './storefront-route-chrome-body';
 import {
+  type PublishBridgeState,
   StorefrontShellBridgeContext,
   type StorefrontShellBridgeState,
 } from './storefront-shell-bridge-context';
@@ -37,6 +38,27 @@ export function StorefrontClientShell({
   const [bridgeState, setBridgeState] =
     useState<StorefrontShellBridgeState | null>(null);
 
+  // On first binding there is no previous tenant to retire. Let React
+  // hydrate streamed boundaries without synchronously retrying the entire
+  // tree. Later tenant switches, Experience gates and revocations stay urgent.
+  const [publish] = useState((): PublishBridgeState => {
+    let first = true;
+    return (next) => {
+      const initial = first;
+      first = false;
+      if (
+        initial &&
+        next?.kind === 'ready' &&
+        next.appearance.variant === 'ogabassey' &&
+        next.experienceState.status === 'none'
+      ) {
+        startTransition(() => setBridgeState(next));
+      } else {
+        setBridgeState(next);
+      }
+    };
+  });
+
   const readyState = bridgeState?.kind === 'ready' ? bridgeState : null;
   const shellSnapshot = readyState?.shellSnapshot ?? null;
   const merchant = shellSnapshot?.merchant ?? null;
@@ -50,7 +72,7 @@ export function StorefrontClientShell({
       : activeAppearance.variant === 'ogabassey';
 
   return (
-    <StorefrontShellBridgeContext.Provider value={setBridgeState}>
+    <StorefrontShellBridgeContext.Provider value={publish}>
       <StorefrontThemeProvider
         appearance={activeAppearance}
         scopeDocument={bridgeState !== null}

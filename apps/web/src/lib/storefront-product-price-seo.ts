@@ -2,6 +2,10 @@ import { filterDefaultAdvertisedVariants } from './default-advertised-variants';
 import { isPublicVariantPurchasable } from './is-public-variant-purchasable';
 import { getEffectiveStock } from './product-stock';
 import {
+  normalizeSeoCurrencyPrice,
+  shouldRoundCurrencyToWholeUnits,
+} from './storefront-currency-price';
+import {
   appendCountryContext,
   getCountryShoppingContext,
   getStorefrontLocale,
@@ -81,9 +85,7 @@ function hasAdvertisableStock(
   product: ProductPriceSeoProduct,
   stockQuantity: number | null | undefined
 ) {
-  // Unlimited semantics are reserved for an explicit `false` policy. Legacy
-  // null is managed inventory (PDP parity: a depleted null-policy product is
-  // unavailable, so its price must not be advertised).
+  // Unlimited semantics require explicit `false`; legacy null is managed stock.
   if (product.manage_stock === false) {
     return true;
   }
@@ -213,11 +215,14 @@ function formatProductPrice(
   currency: string,
   locale = getStorefrontLocale()
 ): string {
-  return getProductPriceFormatter(
-    locale,
-    currency,
-    Number.isInteger(price)
-  ).format(price);
+  const normalizedPrice = normalizeSeoCurrencyPrice(price, currency);
+  const useWholeUnits =
+    shouldRoundCurrencyToWholeUnits(currency) ||
+    Number.isInteger(normalizedPrice);
+
+  return getProductPriceFormatter(locale, currency, useWholeUnits).format(
+    normalizedPrice
+  );
 }
 
 export function formatProductPriceRange(
@@ -235,7 +240,8 @@ export function formatProductPriceRange(
     return min;
   }
 
-  return `${min} - ${formatProductPrice(range.max, currency, locale)}`;
+  const max = formatProductPrice(range.max, currency, locale);
+  return min === max ? min : `${min} - ${max}`;
 }
 
 export function buildProductPriceSeoCopy({
@@ -271,13 +277,15 @@ export function buildProductPriceSeoCopy({
     const minPrice = formatProductPrice(range.min, currency, locale);
     const maxPrice = formatProductPrice(range.max, currency, locale);
 
-    return {
-      title,
-      description: `${pricePhrase} starts from ${minPrice} on ${merchantDisplayName}. Compare variants, condition, warranty, delivery, and payment options before you buy.`,
-      answer: `The ${pricePhrase} on ${merchantDisplayName} starts from ${minPrice} and goes up to ${maxPrice}, depending on storage, color, condition, and availability.`,
-      priceText,
-      range,
-    };
+    if (minPrice !== maxPrice) {
+      return {
+        title,
+        description: `${pricePhrase} starts from ${minPrice} on ${merchantDisplayName}. Compare variants, condition, warranty, delivery, and payment options before you buy.`,
+        answer: `The ${pricePhrase} on ${merchantDisplayName} starts from ${minPrice} and goes up to ${maxPrice}, depending on storage, color, condition, and availability.`,
+        priceText,
+        range,
+      };
+    }
   }
 
   return {

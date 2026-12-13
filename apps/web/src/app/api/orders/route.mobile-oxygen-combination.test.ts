@@ -170,3 +170,16 @@ it('requires a voucher-like discount string to resolve to a valid merchant disco
     expect.anything()
   );
 });
+
+it('surfaces the database duplicate open Oxygen order rejection as 409 DUPLICATE_OPEN_OXYGEN_ORDER', async () => {
+  getLatestRpc().mockResolvedValueOnce({
+    data: null,
+    error: { code: 'P0001', message: 'duplicate_open_oxygen_order' },
+  });
+
+  const response = await POST(createOrderRequest({ payment_method: 'oxygen' }));
+  expect(response.status).toBe(409);
+  await expect(response.json()).resolves.toMatchObject({
+    code: 'DUPLICATE_OPEN_OXYGEN_ORDER',
+  });
+});

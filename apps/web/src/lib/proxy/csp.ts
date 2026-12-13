@@ -32,6 +32,10 @@ export function generateCSP(
   const executionOrigin = getExperienceExecutionOrigin();
   const posthogRelayOrigin = getConfiguredPostHogRelayOrigin();
   const autocompleteOrigin = getAutocompleteOrigin() ?? null;
+  const inboxRealtimeSocketOrigin =
+    routeType === 'admin'
+      ? getConfiguredInboxRealtimeSocketOrigin(isLocal)
+      : null;
   const builderExperiencePreview = isExperienceBuilderPreviewPath(
     pathname ?? ''
   );
@@ -53,9 +57,9 @@ export function generateCSP(
   // Exact browser SDK/collector origins; account configuration and consent still
   // control whether any provider is loaded. Keep these out of admin/auth CSP.
   const socialScripts =
-    'https://connect.facebook.net https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com https://static.ads-twitter.com';
+    'https://connect.facebook.net https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us https://sc-static.net https://tr.snapchat.com https://static.ads-twitter.com';
   const socialCollectors =
-    'https://www.facebook.com https://analytics.tiktok.com https://tr.snapchat.com https://tr6.snapchat.com https://analytics.twitter.com https://analytics.x.com https://t.co';
+    'https://www.facebook.com https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us https://tr.snapchat.com https://tr6.snapchat.com https://analytics.twitter.com https://analytics.x.com https://t.co';
 
   const directives =
     routeType === 'admin' || routeType === 'auth'
@@ -77,13 +81,13 @@ export function generateCSP(
             // blob: the swap device check reads still frames from the clip the
             // shopper just picked. An https: source does not cover blob:.
             'media-src': "'self' blob: https:",
-            'script-src': `'self' 'unsafe-inline'${storefrontUnsafeEval} ${socialScripts} https://bzrcdn.openai.com https://vercel.live https://va.vercel-scripts.com https://static.cloudflareinsights.com https://*.myhuaweicloud.com https://js.useklump.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://securepubads.g.doubleclick.net https://www.googletagservices.com https://pagead2.googlesyndication.com https://www.google.com https://www.gstatic.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://ad.doubleclick.net https://pubads.g.doubleclick.net https://tpc.googlesyndication.com https://cdn.ampproject.org https://*.adtrafficquality.google https://cm.g.doubleclick.net${chatwootOrigin ? ` ${chatwootOrigin}` : ''}`,
+            'script-src': `'self' 'unsafe-inline'${storefrontUnsafeEval} ${socialScripts} https://challenges.cloudflare.com https://bzrcdn.openai.com https://vercel.live https://va.vercel-scripts.com https://static.cloudflareinsights.com https://*.myhuaweicloud.com https://js.useklump.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://securepubads.g.doubleclick.net https://www.googletagservices.com https://pagead2.googlesyndication.com https://www.google.com https://www.gstatic.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://ad.doubleclick.net https://pubads.g.doubleclick.net https://tpc.googlesyndication.com https://cdn.ampproject.org https://*.adtrafficquality.google https://cm.g.doubleclick.net${chatwootOrigin ? ` ${chatwootOrigin}` : ''}`,
             'style-src': "'self' 'unsafe-inline' https://fonts.googleapis.com",
             // wss://*.supabase.co: the shared cart's private Realtime channel.
             // An https: source does not cover wss:, so without it browsers
             // block the socket and shoppers never get cart-change notices.
             'connect-src': `'self' ${socialCollectors} https://*.supabase.co wss://*.supabase.co https://vitals.vercel-insights.com https://cloudflareinsights.com https://bzr.openai.com https://bzrcdn.openai.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://v2.api.mycover.ai https://securepubads.g.doubleclick.net https://pagead2.googlesyndication.com https://*.adtrafficquality.google https://www.google.com https://googleads.g.doubleclick.net https://pubads.g.doubleclick.net https://cdn.ampproject.org https://cm.g.doubleclick.net`,
-            'frame-src': `'self'${hostedOrigins.map((origin) => ` ${origin}`).join('')} https://tr.snapchat.com https://payment.hydrogenpay.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://td.doubleclick.net https://www.google.com https://cdn.ampproject.org https://*.adtrafficquality.google https://ep2.adtrafficquality.google https://cm.g.doubleclick.net https://securepubads.g.doubleclick.net`,
+            'frame-src': `'self'${hostedOrigins.map((origin) => ` ${origin}`).join('')} https://challenges.cloudflare.com https://tr.snapchat.com https://payment.hydrogenpay.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://td.doubleclick.net https://www.google.com https://cdn.ampproject.org https://*.adtrafficquality.google https://ep2.adtrafficquality.google https://cm.g.doubleclick.net https://securepubads.g.doubleclick.net`,
           }
         : {
             'default-src': "'self'",
@@ -118,7 +122,13 @@ export function generateCSP(
         key === 'connect-src'
           ? `${withPostHogRelay} ${autocompleteOrigin}`
           : withPostHogRelay;
-      return (withAutocomplete ? `${key} ${withAutocomplete}` : key).trim();
+      const withInboxRealtime =
+        inboxRealtimeSocketOrigin &&
+        routeType === 'admin' &&
+        key === 'connect-src'
+          ? `${withAutocomplete} ${inboxRealtimeSocketOrigin}`
+          : withAutocomplete;
+      return (withInboxRealtime ? `${key} ${withInboxRealtime}` : key).trim();
     })
     .join('; ');
 }
@@ -170,6 +180,36 @@ function getEnabledChatwootPlatformOrigin(
 
 function toChatwootSocketOrigin(origin: string): string {
   return origin.replace(/^https:/, 'wss:');
+}
+
+/** Exact WebSocket origin for the configured merchant inbox realtime Worker. */
+function getConfiguredInboxRealtimeSocketOrigin(
+  isLocal: boolean
+): string | null {
+  const value = process.env.MERCHANT_INBOX_REALTIME_URL?.trim();
+  if (!value) return null;
+  const httpsOrigin = normalizeHttpsOrigin(value);
+  if (httpsOrigin) {
+    return httpsOrigin.replace(/^https:/, 'wss:');
+  }
+  if (!isLocal) return null;
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+      !parsed.username &&
+      !parsed.password &&
+      (parsed.pathname === '/' || parsed.pathname === '') &&
+      !parsed.search &&
+      !parsed.hash
+    ) {
+      return parsed.origin.replace(/^http:/, 'ws:');
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function generateCspNonce(): string {

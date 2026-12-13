@@ -156,7 +156,7 @@ describe('runOgabasseyCatalogAgent', () => {
     expect(metaFallbackResult?.events[0]?.products[0]?.id).toBe('mac-1');
     expect(
       mocks.generateText.mock.calls.slice(-2).map(([c]) => c.model.modelId)
-    ).toEqual(['gpt-6-luna', 'muse-ember-1.0']);
+    ).toEqual(['gpt-6-sol', 'muse-ember-1.0']);
 
     vi.unstubAllEnvs();
     vi.stubEnv('DEEPSEEK_API_KEY', 'test-deepseek-key');
@@ -196,7 +196,7 @@ describe('runOgabasseyCatalogAgent', () => {
     );
     expect(
       mocks.generateText.mock.calls.slice(-3).map(([c]) => c.model.modelId)
-    ).toEqual(['gpt-6-luna', 'muse-ember-1.0', 'deepseek-flash']);
+    ).toEqual(['gpt-6-sol', 'muse-ember-1.0', 'deepseek-flash']);
   });
 
   it('ignores late tool callbacks from failed provider attempts and requires searchProducts for empty replies', async () => {

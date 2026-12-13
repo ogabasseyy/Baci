@@ -4,7 +4,7 @@ import { syncFinalizedEdgeQuizShards } from './quiz-edge-auto-publish';
 import { syncActiveEdgeQuizEventSnapshots } from './quiz-edge-events-snapshot';
 import type { QuizSnapshotCache } from './quiz-edge-snapshot-refresh';
 
-const DEFAULT_EDGE_SYNC_BUDGET_MS = 2_500;
+const DEFAULT_EDGE_SYNC_BUDGET_MS = 6_000;
 
 let activeEdgeSyncPromise: Promise<{ pending: boolean }> | null = null;
 let snapshotCache: QuizSnapshotCache = new Map();

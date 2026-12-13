@@ -15,6 +15,7 @@ export const inboxMessageSchema = z.object({
   kind: z.enum(['text', 'product_card', 'other']),
   text: z.string(),
   createdAt: z.string(),
+  clientMessageId: z.string().optional(),
 });
 
 export const inboxConversationSchema = z.object({
@@ -24,6 +25,8 @@ export const inboxConversationSchema = z.object({
   customerName: z.string(),
   lastActivityAt: z.string().nullable(),
   lastMessage: inboxMessageSchema.nullable(),
+  contactId: z.number().int().positive().optional(),
+  refererPath: z.string().optional(),
   // Added by the business tools; older servers omit them.
   tags: z.array(z.string()).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).nullable().optional(),
@@ -44,7 +47,30 @@ export const inboxThreadResponseSchema = z.object({
   messages: z.array(inboxMessageSchema),
   hasOlder: z.boolean().optional(),
   nextBefore: z.number().int().positive().nullish(),
+  ownershipToken: z.string().optional(),
 });
+
+export const inboxPriorConversationsResponseSchema = z.object({
+  conversations: z.array(inboxConversationSchema),
+});
+
+export const inboxWaitingCountResponseSchema = z.object({
+  count: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+});
+
+export const inboxRealtimeTokenResponseSchema = z.discriminatedUnion(
+  'enabled',
+  [
+    z.object({ enabled: z.literal(false) }),
+    z.object({
+      enabled: z.literal(true),
+      wsUrl: z.string().min(1),
+      token: z.string().min(1),
+      expiresAt: z.string().min(1),
+    }),
+  ]
+);
 
 export const inboxReplyResponseSchema = z.object({
   message: inboxMessageSchema,
@@ -74,7 +100,11 @@ export const inboxCustomerResponseSchema = z.object({
 
 export const INBOX_REPLY_MAX_LENGTH = CHAT_REPLY_MAX_LENGTH;
 
-export type InboxMessage = z.infer<typeof inboxMessageSchema>;
+export type InboxMessageDeliveryStatus = 'sending' | 'failed' | 'unconfirmed';
+
+export type InboxMessage = z.infer<typeof inboxMessageSchema> & {
+  deliveryStatus?: InboxMessageDeliveryStatus;
+};
 export type InboxConversation = z.infer<typeof inboxConversationSchema>;
 export type InboxConversationsPage = z.infer<
   typeof inboxConversationsResponseSchema
@@ -82,6 +112,10 @@ export type InboxConversationsPage = z.infer<
 export type InboxThreadPage = z.infer<typeof inboxThreadResponseSchema>;
 export type InboxSearchResponse = z.infer<typeof inboxSearchResponseSchema>;
 export type InboxCustomerProfile = z.infer<typeof inboxCustomerProfileSchema>;
+export type InboxWaitingCount = z.infer<typeof inboxWaitingCountResponseSchema>;
+export type InboxRealtimeTicket = z.infer<
+  typeof inboxRealtimeTokenResponseSchema
+>;
 export type InboxPriority = NonNullable<InboxConversation['priority']>;
 
 /** The smart views, in the order the chips show them. */

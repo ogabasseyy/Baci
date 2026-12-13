@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createDurablePrerenderArtifacts } from '../../../tools/experience-runner/durable-prerender-artifacts';
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import {
+  type QualificationExecutor,
+  runLocalQualification,
+} from '../../../tools/experience-runner/local-oci-executor';
 import { localPreviewHost } from '../../../tools/experience-runner/preview-origin';
 import { startPublishedGateway } from '../../../tools/experience-runner/published-gateway';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
@@ -16,7 +19,7 @@ export async function startLocalPrerenderStorefront(settings: {
   canonicalBase: (slug: string) => string;
   port?: number;
   catalogImages?: ReadonlyMap<string, { assetId: string; alt: string }>;
-  execute?: typeof runLocalQualification;
+  execute?: QualificationExecutor;
 }) {
   if (process.env.NODE_ENV === 'production') throw Error('PROFILE_DISABLED');
   const hostOrigin = localPreviewHost(settings.hostOrigin);

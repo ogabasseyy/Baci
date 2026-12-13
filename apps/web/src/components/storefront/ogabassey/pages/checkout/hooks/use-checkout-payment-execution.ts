@@ -9,6 +9,7 @@ import { useCheckoutDvaSession } from './use-checkout-dva-session';
 import type { useCheckoutFormSession } from './use-checkout-form-session';
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 import { useCheckoutRedvaultAvailability } from './use-checkout-redvault-availability';
+import { useOpenOxygenConflictDialog } from './use-open-oxygen-conflict-dialog';
 import { useOxygenStorefrontAvailability } from './use-oxygen-storefront-availability';
 import { useStorefrontCustomerSession } from './use-storefront-customer-session';
 import { useWalletFundedBankTransfer } from './use-wallet-funded-bank-transfer';
@@ -173,6 +174,7 @@ export function useCheckoutPaymentExecution({
         payment.session.method === 'uba_redvault' &&
         ready
     );
+  const oxygenConflict = useOpenOxygenConflictDialog();
   const { handlePlaceOrder } = useCheckoutOrderSubmission({
     account: {
       createAccount: form.account.createAccount,
@@ -221,6 +223,7 @@ export function useCheckoutPaymentExecution({
     payment: {
       ...payment,
       redvaultAvailable,
+      openOxygenConflictResolver: oxygenConflict.resolveConflict,
     },
     resumed: {
       order: attempt.resumedOrder,
@@ -242,6 +245,7 @@ export function useCheckoutPaymentExecution({
     dva,
     handlePlaceOrder,
     oxygenAllowed,
+    oxygenConflict,
     redvaultAvailable,
     walletFundedTransfer,
   };

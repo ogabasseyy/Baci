@@ -47,7 +47,6 @@ export function CriticalProductImageController({
   initialImage: string;
 }) {
   const commerce = useOptionalOgabasseyPdpCriticalCommerce();
-  const [hydrated, setHydrated] = useState(false);
   const [VariantImageComponent, setVariantImageComponent] =
     useState<VariantImage | null>(null);
   const [recoveryChunkFailed, setRecoveryChunkFailed] = useState(false);
@@ -55,8 +54,6 @@ export function CriticalProductImageController({
     () => new Set()
   );
   const [failedAvifImage, setFailedAvifImage] = useState<string | null>(null);
-
-  useEffect(() => setHydrated(true), []);
 
   function markBroken(src: string) {
     setBrokenImages((previous) =>
@@ -72,11 +69,10 @@ export function CriticalProductImageController({
     }
   }
 
-  const preferred = hydrated
-    ? commerce
-      ? commerce.productForCart.image || fallbackImage
-      : initialImage || fallbackImage
-    : initialImage;
+  // The server picture remains mounted until the variant module loads in an effect.
+  const preferred = commerce
+    ? commerce.productForCart.image || fallbackImage
+    : initialImage || fallbackImage;
   const src = brokenImages.has(preferred)
     ? brokenImages.has(fallbackImage)
       ? ''

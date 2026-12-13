@@ -7,5 +7,6 @@ export * from './merchant-countries';
 export * from './negotiation-counter-amount';
 export * from './order-status';
 export * from './quiz';
+export * from './quiz-guide';
 export * from './shipping-providers';
 export * from './wallet-top-up';

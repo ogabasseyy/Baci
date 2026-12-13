@@ -303,6 +303,7 @@ describe('useBNPLCheckoutController', () => {
       pathname: '/order-success',
       params: {
         orderId: 'order-123',
+        paymentConfirmed: 'true',
         paymentMethod: 'credit_direct',
         reference: 'BAC-123',
         trackingToken: 'track-token-123',
@@ -483,6 +484,7 @@ describe('useBNPLCheckoutController', () => {
       pathname: '/order-success',
       params: {
         orderId: 'order-123',
+        paymentConfirmed: 'true',
         paymentMethod: 'credit_direct',
         reference: 'BAC-456',
         trackingToken: 'track-token-123',

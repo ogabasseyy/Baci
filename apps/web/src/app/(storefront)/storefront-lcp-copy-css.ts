@@ -226,10 +226,17 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
     display: none;
   }
 
+  .storefront-route-body:not(:has(> :not(template, script, style, link))) { min-height: 100dvh; }
+  :where(.storefront-ppr-static-shell.storefront-variant-ogabassey, .storefront-ppr-static-shell:has(.storefront-variant-ogabassey, .ogabassey-storefront-shell, [data-ogabassey-index]))
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)) { min-height: 121px; }
+  @media (min-width: 768px) {
+    :where(.storefront-ppr-static-shell.storefront-variant-ogabassey, .storefront-ppr-static-shell:has(.storefront-variant-ogabassey, .ogabassey-storefront-shell, [data-ogabassey-index]))
+      .storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)) { min-height: 128px; }
+  }
+
   .storefront-ppr-static-shell:has(
       [data-ogabassey-home-lcp-shell],
       [data-ogabassey-home-hero-reserve-fallback],
-      [data-ogabassey-pdp-critical-shell],
       [data-blog-lcp-hero]
     )
     .storefront-header-slot:not([data-hide-navigation="true"]):not(
@@ -243,7 +250,6 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
     .storefront-ppr-static-shell:has(
         [data-ogabassey-home-lcp-shell],
         [data-ogabassey-home-hero-reserve-fallback],
-        [data-ogabassey-pdp-critical-shell],
         [data-blog-lcp-hero]
       )
       .storefront-header-slot:not([data-hide-navigation="true"]):not(
@@ -251,6 +257,17 @@ body:has([data-compare-hub-intro-resolved]) [data-compare-hub-intro-pending] {
       ) {
       min-height: 128px;
     }
+  }
+
+  /* Both product navbar layouts total 7.5rem plus their bottom border. */
+  .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell])
+    .storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)) {
+    background: var(--storefront-shell-background, #0f0f0f);
+  }
+
+  .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell])
+    :is(.storefront-header-slot:not([data-hide-navigation="true"]):not(:has(header, nav)), .ogabassey-header-chrome-loading) {
+    min-height: calc(7.5rem + 1px);
   }
 
   /* Dissolve the slot box once the header streams so sticky navbars travel the full shell height. */

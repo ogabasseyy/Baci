@@ -62,13 +62,15 @@ from capability_gate_contract_ci_checks import (
 from capability_gate_contract_workflow_checks import declared_checker_pin, sha256_of, workflow_failures
 
 BASE_PINS = {
+    "vps-workers/baci-editorial-context/test_capability_squash_fetch.py": "ed7536cfb0fafd42e0eafd4ef55fbee337f6a6976a472e213d35d16cde128ea7",
+    "vps-workers/baci-editorial-context/capability_squash_fetch.py": "bab6fce69e38d889f5e9a71dccb18c6b583f1db8984eaa52d1f3f2ec45c81626",
     "vps-workers/baci-editorial-context/test_capability_gate_contract_private_fetch.py": "6a65b7af808c202c6a5f63abeb4c92d078765f0c2bd5977b6ff413c2a5757205",
     "vps-workers/baci-editorial-context/test_capability_gate_contract_companion_origin.py": "0c1279adab6caffb5cd6db6f6f216e5f0134909093227f0d191408a7df9eb702",
     "vps-workers/baci-editorial-context/test_capability_gate_contract_archive_companion.py": "23db2eaa4e4636151784c68eb5b615abc6096f6832eea50c3a8831e9351a1864",
     "vps-workers/baci-editorial-context/capability_gate_contract_private_fetch.py": "fb027c19a8e17efcb1606d72fe336ee0f6abb7087b15b52a8b93b3fd870e9cc7",
     "vps-workers/baci-editorial-context/test_capability_gate_continuity.py": "7ec8612c69ebda2f71cca449576e22ac420bac6d7474a2d87995c04b22920d1f",
     "vps-workers/baci-editorial-context/capability_gate_continuity.py": "0b481eabb3dc6528b0c4bd318092d38b2c9f0116fc251e4562a32969e1ece590",
-    ".github/actions/capability-gate/action.yml": "257823346da306434103d77e3a4facbcee0e536ee8b342678e14a73aa9d0b8b9",
+    ".github/actions/capability-gate/action.yml": "ff088cfc23f4baae4d597d2a18a07a07c097794b6b295f54c194692f41578994",
     # No self-pin: a self-hash is a fixed point. The checker's own baseline
     # lives in the workflow env (PINNED_CHECKER_SHA256, passed as argv[1]).
     ".github/scripts/capability_gate_contract_ci_checks.py": "f8a3fc7989435f4e84b0278ffbb3f6f1d1a9213b9ac22acdfe2fc781fcd86f64",

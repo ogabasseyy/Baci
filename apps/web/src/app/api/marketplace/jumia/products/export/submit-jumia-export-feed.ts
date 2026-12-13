@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { JumiaClient } from '@/lib/jumia/client';
 import { createProduct } from '@/lib/jumia/feeds';
 import { JumiaApiError } from '@/lib/jumia/helpers';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { logger } from '@/lib/logger';
 import {
   finalizeJumiaExportReservation,
@@ -78,19 +79,56 @@ export async function submitJumiaExportFeed(args: {
       },
     ]);
   } catch (feedError) {
+    const reservationScope = {
+      merchantId,
+      productId,
+      shopId,
+      marketplaceKey,
+      exportVariations,
+    };
+    const retainedFailure = feedError instanceof JumiaRetainedTransportError;
+    if (retainedFailure && feedError.phase === 'not-sent') {
+      const released = await releaseJumiaExportReservation(
+        supabase,
+        reservationScope
+      ).catch(() => false);
+      if (!released) {
+        logger.error({
+          message:
+            'Failed to release Jumia export reservation after unsent submission',
+          merchant_id: merchantId,
+          product_id: productId,
+        });
+        return {
+          ok: false,
+          status: 500,
+          body: {
+            error:
+              'Jumia product submission was not sent, but its reservation cleanup could not be confirmed. Contact support before retrying.',
+            code: 'jumia_export_not_sent_reservation_unconfirmed',
+          },
+        };
+      }
+      return {
+        ok: false,
+        status: feedError.status,
+        body: {
+          error: 'Jumia product submission was not sent. Try again later.',
+          code: 'jumia_export_not_sent',
+        },
+      };
+    }
     if (feedError instanceof JumiaApiError) {
       const definitiveRejection =
+        !retainedFailure &&
         feedError.status >= 400 &&
         feedError.status < 500 &&
         feedError.status !== 408;
       if (definitiveRejection) {
-        const released = await releaseJumiaExportReservation(supabase, {
-          merchantId,
-          productId,
-          shopId,
-          marketplaceKey,
-          exportVariations,
-        });
+        const released = await releaseJumiaExportReservation(
+          supabase,
+          reservationScope
+        );
         if (!released) {
           logger.error({
             message:
@@ -100,13 +138,10 @@ export async function submitJumiaExportFeed(args: {
           });
         }
       } else {
-        const marked = await markAmbiguousJumiaExport(supabase, {
-          merchantId,
-          productId,
-          shopId,
-          marketplaceKey,
-          exportVariations,
-        });
+        const marked = await markAmbiguousJumiaExport(
+          supabase,
+          reservationScope
+        );
         if (!marked) {
           logger.error({
             message: 'Failed to record ambiguous Jumia export for recovery',
@@ -129,13 +164,7 @@ export async function submitJumiaExportFeed(args: {
         },
       };
     }
-    const marked = await markAmbiguousJumiaExport(supabase, {
-      merchantId,
-      productId,
-      shopId,
-      marketplaceKey,
-      exportVariations,
-    });
+    const marked = await markAmbiguousJumiaExport(supabase, reservationScope);
     if (!marked) {
       logger.error({
         message: 'Failed to record ambiguous Jumia transport failure',

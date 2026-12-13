@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError } from '@/lib/api-errors';
@@ -23,56 +23,80 @@ const sent: InboxMessage = {
   createdAt: '2026-11-22T10:00:00Z',
 };
 
-function setup(refreshThread = vi.fn(async (): Promise<InboxMessage[]> => [])) {
+function setup(
+  refreshThread = vi.fn(async (): Promise<InboxMessage[]> => []),
+  ownershipToken?: string
+) {
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const hook = renderHook(
-    () => useInboxReply({ conversationId: 5, merchantId: 'm1', refreshThread }),
+    () =>
+      useInboxReply({
+        conversationId: 5,
+        merchantId: 'm1',
+        ownershipToken,
+        refreshThread,
+      }),
     { wrapper }
   );
   return { ...hook, client, refreshThread };
 }
 
-describe('useInboxReply', () => {
+describe('useInboxReply (optimistic send queue)', () => {
   beforeEach(() => sendInboxReply.mockReset());
 
-  it('clears the draft and invalidates conversations after a successful send', async () => {
+  it('clears the draft immediately, sends with clientMessageId + ownershipToken, and invalidates lists', async () => {
     apiClient.mockResolvedValue({ message: sent });
-    const { client, result } = setup();
+    const { client, result } = setup(undefined, 'proof-123');
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     act(() => result.current.setDraft('  Hello '));
     await act(() => result.current.send(3));
-    expect(sendInboxReply).toHaveBeenCalledWith(
-      '/api/merchant/inbox/conversations/5/messages',
-      { method: 'POST', body: JSON.stringify({ content: 'Hello' }) }
-    );
+
+    expect(sendInboxReply).toHaveBeenCalledTimes(1);
+    const [url, init] = sendInboxReply.mock.calls[0];
+    expect(url).toBe('/api/merchant/inbox/conversations/5/messages');
+    expect(init.method).toBe('POST');
+    const parsed = JSON.parse(init.body);
+    expect(parsed).toMatchObject({
+      content: 'Hello',
+      ownershipToken: 'proof-123',
+    });
+    expect(typeof parsed.clientMessageId).toBe('string');
+
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: inboxConversationsKey('m1'),
     });
-    // bugfix: a chat opened from search kept its old last message and badge
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['inbox-search', 'm1'],
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['inbox-waiting-count', 'm1'],
+    });
     expect(result.current.status).toBe('idle');
     expect(result.current.draft).toBe('');
+    expect(result.current.optimisticMessages).toHaveLength(0);
   });
 
-  it('keeps the draft and allows a retry after the server refuses it', async () => {
+  it('keeps an optimistic failed bubble and retries inline after a 4xx refusal', async () => {
     sendInboxReply.mockRejectedValueOnce(
       new NetworkError('no', { statusCode: 403 })
     );
     const { result } = setup();
     act(() => result.current.setDraft('Hello'));
     await act(() => result.current.send(3));
+
+    expect(result.current.draft).toBe('');
     expect(result.current.status).toBe('failed');
-    expect(result.current.draft).toBe('Hello');
+    expect(result.current.optimisticMessages).toHaveLength(1);
+    const clientId = result.current.optimisticMessages[0].clientMessageId;
 
     apiClient.mockResolvedValueOnce({ message: sent });
-    await act(() => result.current.send(3));
+    await act(() => result.current.retryMessage(clientId));
     expect(sendInboxReply).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe('idle');
+    expect(result.current.optimisticMessages).toHaveLength(0);
   });
 
   it('does not send twice after a timeout when the first send arrived', async () => {
@@ -86,16 +110,16 @@ describe('useInboxReply', () => {
     act(() => result.current.setDraft('Hello'));
     await act(() => result.current.send(3));
     expect(result.current.status).toBe('unconfirmed');
+    const clientId = result.current.optimisticMessages[0].clientMessageId;
 
-    await act(() => result.current.send(3));
-    // A delivery confirmed from the thread refreshes search results too.
+    await act(() => result.current.retryMessage(clientId));
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['inbox-search', 'm1'],
     });
     expect(refreshThread).toHaveBeenCalledTimes(1);
     expect(sendInboxReply).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe('idle');
-    expect(result.current.draft).toBe('');
+    expect(result.current.optimisticMessages).toHaveLength(0);
   });
 
   it('resends after a timeout only when the thread shows it never arrived', async () => {
@@ -105,54 +129,77 @@ describe('useInboxReply', () => {
     const { result } = setup(vi.fn(async () => []));
     act(() => result.current.setDraft('Hello'));
     await act(() => result.current.send(3));
+    const clientId = result.current.optimisticMessages[0].clientMessageId;
 
     apiClient.mockResolvedValueOnce({ message: sent });
-    await act(() => result.current.send(3));
+    await act(() => result.current.retryMessage(clientId));
     expect(sendInboxReply).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe('idle');
   });
 
-  it('resets unconfirmed status when the merchant edits the draft', async () => {
-    sendInboxReply.mockRejectedValueOnce(
-      new NetworkError('slow', { isTimeout: true })
-    );
-    const { result, refreshThread } = setup(
-      vi.fn(async () => [{ ...sent, id: 11, text: 'Hello!' }])
-    );
-    act(() => result.current.setDraft('Hello'));
-    await act(() => result.current.send(3));
-    expect(result.current.status).toBe('unconfirmed');
+  it('allows rapid back-to-back messages in order without blocking the composer', async () => {
+    const order: string[] = [];
+    let releaseFirst: () => void = () => {};
+    sendInboxReply
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            order.push('start:first');
+            releaseFirst = () => {
+              order.push('end:first');
+              resolve({ message: { ...sent, id: 20, text: 'First' } });
+            };
+          })
+      )
+      .mockImplementationOnce(async () => {
+        order.push('start:second');
+        order.push('end:second');
+        return { message: { ...sent, id: 21, text: 'Second' } };
+      });
 
-    act(() => result.current.setDraft('Hello!'));
-    expect(result.current.status).toBe('idle');
-
-    apiClient.mockResolvedValueOnce({
-      message: { ...sent, id: 12, text: 'Hello!' },
+    const { result } = setup();
+    act(() => result.current.setDraft('First'));
+    let firstSend: Promise<void> = Promise.resolve();
+    act(() => {
+      firstSend = result.current.send(3);
     });
-    await act(() => result.current.send(3));
-    expect(refreshThread).not.toHaveBeenCalled();
-    expect(sendInboxReply).toHaveBeenCalledTimes(2);
-    expect(result.current.status).toBe('idle');
+    expect(result.current.draft).toBe('');
+    expect(result.current.optimisticMessages).toHaveLength(1);
+
+    // Composer stays usable immediately while first send is in flight!
+    act(() => result.current.setDraft('Second'));
+    expect(result.current.canSend).toBe(true);
+    let secondSend: Promise<void> = Promise.resolve();
+    act(() => {
+      secondSend = result.current.send(3);
+    });
+    expect(result.current.optimisticMessages).toHaveLength(2);
+    await waitFor(() => expect(order).toEqual(['start:first']));
+
+    await act(async () => {
+      releaseFirst();
+      await Promise.all([firstSend, secondSend]);
+    });
+    expect(order).toEqual([
+      'start:first',
+      'end:first',
+      'start:second',
+      'end:second',
+    ]);
+    expect(result.current.optimisticMessages).toHaveLength(0);
   });
 
-  it('ignores a second tap while a send is in flight', async () => {
-    let resolve: (m: InboxMessage) => void = () => {};
-    sendInboxReply.mockReturnValue(
-      new Promise<InboxMessage>((r) => (resolve = r))
+  it('dismisses an unsent failed bubble when removed', async () => {
+    sendInboxReply.mockRejectedValueOnce(
+      new NetworkError('no', { statusCode: 400 })
     );
     const { result } = setup();
-    act(() => result.current.setDraft('Hello'));
-    let first: Promise<void> = Promise.resolve();
-    act(() => {
-      first = result.current.send(3);
-    });
-    expect(result.current.status).toBe('sending');
-    expect(result.current.canSend).toBe(false);
+    act(() => result.current.setDraft('Oops'));
     await act(() => result.current.send(3));
-    expect(sendInboxReply).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      resolve(sent);
-      await first;
-    });
+    const clientId = result.current.optimisticMessages[0].clientMessageId;
+
+    act(() => result.current.dismissMessage(clientId));
+    expect(result.current.optimisticMessages).toHaveLength(0);
+    expect(result.current.status).toBe('idle');
   });
 });

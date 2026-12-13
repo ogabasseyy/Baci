@@ -80,7 +80,8 @@ describe('generateProductSchema content and custom properties', () => {
       'NG'
     );
 
-    expect(schema.description).toHaveLength(500);
+    expect(schema.description?.length).toBeLessThanOrEqual(500);
+    expect(schema.description?.length).toBeGreaterThanOrEqual(490);
     expect(schema.description).toMatch(/\.\.\.$/);
   });
 

@@ -15,6 +15,8 @@ import {
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl, buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { isLegalPagePublishable } from '../../is-legal-page-publishable';
 import { TermsPageClient } from '../pages/terms/terms-page-client';
 
@@ -36,20 +38,38 @@ export async function generateMetadata({
 
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/terms`;
+  const socialTitle = `Terms of Service | ${merchant.business_name}`;
   const description = generateMetaDescription(
-    `Terms of Service for ${merchant.business_name}. Read our terms and conditions.`
+    `Review the Terms of Service for ${merchant.business_name}, covering orders, pricing, payments, deliveries, returns, and storefront usage policies.`
   );
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: 'Terms of Service',
     description,
     openGraph: {
-      title: `Terms of Service | ${merchant.business_name}`,
+      title: socialTitle,
       description,
       type: 'website',
       url: canonicalUrl,
-      ...(merchant.logo_url && { images: [{ url: merchant.logo_url }] }),
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        socialTitle,
+        merchant.logo_url
+      ),
     },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description,
+      images: [merchant.logo_url],
+      socialMedia,
+      title: socialTitle,
+    }),
     alternates: {
       canonical: canonicalUrl,
     },

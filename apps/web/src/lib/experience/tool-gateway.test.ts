@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import { createExperienceGateway } from './tool-gateway';
 
@@ -19,7 +20,11 @@ function fixture(scopes = ['storefront.read']) {
   return {
     authenticate,
     execute,
-    gateway: createExperienceGateway({ authenticate, execute }),
+    gateway: createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
+      authenticate,
+      execute,
+    }),
   };
 }
 function request(
@@ -43,7 +48,8 @@ it('admits authenticated, scoped, validated calls and returns non-cacheable outp
   expect(f.execute).toHaveBeenCalledWith(
     expect.objectContaining({ actorUserId: id }),
     'get_experience_capabilities',
-    { storefrontId: id }
+    { storefrontId: id },
+    expect.any(AbortSignal)
   );
 });
 it.each([
@@ -133,6 +139,36 @@ it('returns a safe execution error', async () => {
   const r = await f.gateway(request(), 'get_experience_capabilities');
   expect(r.status).toBe(500);
   expect(await r.text()).not.toContain('private');
+});
+it('returns an explicit retryable result when the runner is busy', async () => {
+  const f = fixture(['storefront.read', 'storefront.write']);
+  f.execute.mockRejectedValue(Error('BUILD_BUSY'));
+  const r = await f.gateway(
+    request(
+      JSON.stringify({
+        storefrontId: id,
+        jobId: id,
+        idempotencyKey: id,
+      })
+    ),
+    'finalize_experience_build'
+  );
+  expect(r.status).toBe(429);
+  expect(await r.json()).toMatchObject({ code: 'RATE_LIMITED' });
+  f.execute.mockRejectedValue(Error('RUNNER_BUSY'));
+  const capture = await f.gateway(
+    request(
+      JSON.stringify({
+        storefrontId: id,
+        buildId: id,
+        routeId: 'home',
+        idempotencyKey: id,
+      })
+    ),
+    'preview_experience'
+  );
+  expect(capture.status).toBe(429);
+  expect(await capture.json()).toMatchObject({ code: 'RATE_LIMITED' });
 });
 it('admits >100 KiB begin_experience_upload manifests within the 8 MiB source wire budget', async () => {
   const f = fixture(['storefront.read', 'storefront.write']);

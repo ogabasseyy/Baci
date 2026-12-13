@@ -93,3 +93,54 @@ it('keeps an unmarked local-currency ceiling in shopping history', () => {
   expect(classified.currentPersonal).toBe(false);
   expect(classified.isolatesShoppingHistory).toBe(false);
 });
+
+it('does not discard the selected phone when inspection advice discusses a device', () => {
+  const content =
+    'Have the seller remove the previous owner’s account. Check battery health on the actual phone.';
+  expect(
+    classifyOgabasseyChatTurn({ role: 'assistant', content })
+      .isolatesShoppingHistory
+  ).toBe(false);
+});
+it.each([
+  'Please provide your phone.',
+  'Share the recipient phone number.',
+  'Please confirm the delivery phone.',
+])('retains a privacy boundary for %s', (content) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'assistant', content })
+      .isolatesShoppingHistory
+  ).toBe(true);
+});
+
+it.each([
+  'Do you have the phone handy to check the screen?',
+  'Do you have a case for your phone?',
+  'Would you like the details of the cheaper option?',
+  'What colour is your phone?',
+  'Does the phone have enough storage?',
+  'I can give you the details of both phones.',
+])('does not infer contact collection from product advice: %s', (content) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'assistant', content })
+      .isolatesShoppingHistory
+  ).toBe(false);
+});
+it('treats an explicit checkout action as a private step regardless of wording', () => {
+  expect(
+    classifyOgabasseyChatTurn({
+      role: 'assistant',
+      content: 'Let’s get started',
+      checkoutNameRequested: true,
+    }).isolatesShoppingHistory
+  ).toBe(true);
+});
+it.each([
+  'What is your phone model?',
+  'Please confirm your phone storage.',
+  'What is the name of the phone?',
+])('allows device questions: %s', (content) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'assistant', content }).collectsContact
+  ).toBe(false);
+});

@@ -23,6 +23,8 @@ export const STOREFRONT_EDGE_MACHINE_SOURCE_PATHS = {
   '/.well-known/llms-full.txt':
     'apps/web/src/app/.well-known/llms-full.txt/route.ts',
   '/.well-known/llms.txt': 'apps/web/src/app/.well-known/llms.txt/route.ts',
+  '/.well-known/mcp': 'apps/web/src/app/.well-known/mcp/route.ts',
+  '/.well-known/mcp.json': 'apps/web/src/app/.well-known/mcp.json/route.ts',
   '/.well-known/mcp/server-card.json':
     'apps/web/src/app/.well-known/mcp/server-card.json/route.ts',
   '/.well-known/oauth-authorization-server':

@@ -151,14 +151,14 @@ describe('SearchPageContent', () => {
       'data-image-loading',
       isOgabassey ? 'eager' : 'lazy'
     );
-    for (const article of articles.slice(1, 4)) {
+    expect(articles[1]).toHaveAttribute('data-image-priority', 'false');
+    expect(articles[1]).toHaveAttribute(
+      'data-image-loading',
+      isOgabassey ? 'eager' : 'lazy'
+    );
+    for (const article of articles.slice(2)) {
       expect(article).toHaveAttribute('data-image-priority', 'false');
-      expect(article).toHaveAttribute(
-        'data-image-loading',
-        isOgabassey ? 'eager' : 'lazy'
-      );
+      expect(article).toHaveAttribute('data-image-loading', 'lazy');
     }
-    expect(articles[4]).toHaveAttribute('data-image-priority', 'false');
-    expect(articles[4]).toHaveAttribute('data-image-loading', 'lazy');
   });
 });

@@ -81,13 +81,31 @@ describe('shipping', () => {
     expect(buildOfferShippingDetails('NG', '', profile)).toBeUndefined();
     expect(buildOfferShippingDetails('NG', 'NAIRA', profile)).toBeUndefined();
   });
-  it('omits unquoted calculated rates and restricted regional coverage', () => {
+  it('omits OfferShippingDetails for calculated and flat_rate shipping when no concrete shippingRate exists', () => {
+    for (const shippingFeeType of ['calculated', 'flat_rate'] as const) {
+      const details = buildOfferShippingDetails('NG', 'NGN', {
+        ...profile,
+        shippingPolicy: {
+          ...profile.shippingPolicy,
+          shippingFeeType,
+          handlingDaysMin: 0,
+          handlingDaysMax: 1,
+          transitDaysMin: 1,
+          transitDaysMax: 5,
+        },
+      });
+
+      expect(details).toBeUndefined();
+    }
+  });
+
+  it('omits unconfigured shipping fee types and restricted regional coverage', () => {
     expect(
       buildOfferShippingDetails('NG', 'NGN', {
         ...profile,
         shippingPolicy: {
           ...profile.shippingPolicy,
-          shippingFeeType: 'calculated',
+          shippingFeeType: undefined,
         },
       })
     ).toBeUndefined();

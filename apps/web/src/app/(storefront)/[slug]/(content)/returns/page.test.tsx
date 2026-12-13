@@ -136,6 +136,10 @@ describe('returns page', () => {
       'https://ogabassey.com/returns'
     );
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Returns Policy | Ogabassey',
+    });
   });
 
   it('renders when the return summary exists', async () => {

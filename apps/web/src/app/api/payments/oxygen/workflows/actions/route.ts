@@ -1,5 +1,7 @@
 import {
+  oxygenEligibilityExplanationHeader,
   oxygenEligibilityProgressHeader,
+  oxygenPhoneHandoffHeader,
   oxygenRuntimeUnavailableCode,
   oxygenSelfieBlockHeader,
 } from '@baci/shared/oxygen';
@@ -15,6 +17,7 @@ import {
 import { readOxygenNinRetryStatus } from '@/lib/payments/oxygen/nin-retry-status';
 import { confirmOxygenPaymentForActivation } from '@/lib/payments/oxygen/payment-activation-confirmation';
 import { performOxygenPaymentRecovery } from '@/lib/payments/oxygen/payment-recovery';
+import { isOxygenPhoneHandoffAvailable } from '@/lib/payments/oxygen/phone-handoff-availability';
 import { assertWebBookingHomeAddress } from '@/lib/payments/oxygen/require-web-pickup-home';
 import { restoreOxygenEligibilityRecovery } from '@/lib/payments/oxygen/restore-eligibility-recovery';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -73,10 +76,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         ...oxygenSnapshotForClient(
-          snapshot,
+          {
+            ...snapshot,
+            phoneHandoffAvailable: isOxygenPhoneHandoffAvailable(connection),
+          },
           request.headers.get(oxygenEligibilityReasonHeader) === '1',
           request.headers.get(oxygenEligibilityProgressHeader) === '1',
-          request.headers.get(oxygenSelfieBlockHeader) === '1'
+          request.headers.get(oxygenSelfieBlockHeader) === '1',
+          request.headers.get(oxygenEligibilityExplanationHeader) === '1',
+          request.headers.get(oxygenPhoneHandoffHeader) === '1'
         ),
         pending,
         ninAttemptStatus: await readOxygenNinRetryStatus(
@@ -194,10 +202,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         ...oxygenSnapshotForClient(
-          snapshot,
+          {
+            ...snapshot,
+            phoneHandoffAvailable: isOxygenPhoneHandoffAvailable(connection),
+          },
           request.headers.get(oxygenEligibilityReasonHeader) === '1',
           request.headers.get(oxygenEligibilityProgressHeader) === '1',
-          request.headers.get(oxygenSelfieBlockHeader) === '1'
+          request.headers.get(oxygenSelfieBlockHeader) === '1',
+          request.headers.get(oxygenEligibilityExplanationHeader) === '1',
+          request.headers.get(oxygenPhoneHandoffHeader) === '1'
         ),
         ninAttemptStatus: await readOxygenNinRetryStatus(userClient, snapshot),
       },

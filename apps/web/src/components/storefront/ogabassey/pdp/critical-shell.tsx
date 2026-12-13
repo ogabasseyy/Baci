@@ -1,3 +1,4 @@
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { type ReactNode, Suspense } from 'react';
@@ -17,6 +18,7 @@ interface OgabasseyPdpCriticalShellProps {
   basePath?: string;
   basePathPromise?: Promise<string>;
   children?: ReactNode;
+  conditionPreset?: ProductConditionLabelPreset;
   currency?: CurrencyConfig;
   fallbackImage?: string | null;
   initialImage?: string | null;
@@ -101,6 +103,7 @@ export function OgabasseyPdpCriticalShell({
   basePath = '',
   basePathPromise,
   children,
+  conditionPreset,
   currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
   fallbackImage,
   initialImage,
@@ -158,6 +161,7 @@ export function OgabasseyPdpCriticalShell({
               initialImage={initialImage || product.image}
             />
             <OgabasseyPdpCriticalConditionBadge
+              conditionPreset={conditionPreset}
               fallbackCondition={product.condition}
             />
             <div data-ogabassey-pdp-gallery-note>

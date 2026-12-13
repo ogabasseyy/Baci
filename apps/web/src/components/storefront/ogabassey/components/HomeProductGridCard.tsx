@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  formatProductConditionDisplayLabel,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -22,6 +26,8 @@ import { ProductRatingRow } from './ProductRatingRow';
 interface HomeProductGridCardProps {
   product: Product;
   basePath?: string;
+  ctaLabel?: string;
+  conditionPreset?: ProductConditionLabelPreset;
   deferImageLoading?: boolean;
   /**
    * Render the fallback's JPEG tier instead of the AVIF tier: set for
@@ -34,6 +40,8 @@ interface HomeProductGridCardProps {
 export function HomeProductGridCard({
   product,
   basePath = '',
+  ctaLabel = 'Check Price',
+  conditionPreset = 'nigerian_electronics',
   deferImageLoading = false,
   disableAvifTier = false,
 }: HomeProductGridCardProps) {
@@ -59,6 +67,11 @@ export function HomeProductGridCard({
         renderedImageUrl: productImage.src,
       });
 
+  const conditionLabel = product.condition
+    ? (formatProductConditionDisplayLabel(product.condition, conditionPreset) ??
+      product.condition)
+    : undefined;
+
   // Keep geometry-affecting classes in sync with storefront-home-critical.css;
   // the homepage critical CSS provides a semantic card shell to prevent mobile CLS.
   return (
@@ -78,11 +91,11 @@ export function HomeProductGridCard({
         ref={imageViewportRef}
         className="ogabassey-home-product-card__media"
       >
-        {product.condition && (
+        {product.condition && conditionLabel && (
           <div
             className={`ogabassey-home-product-card__condition ${getProductConditionClass(product.condition)}`}
           >
-            {product.condition}
+            {conditionLabel}
           </div>
         )}
 
@@ -122,7 +135,7 @@ export function HomeProductGridCard({
             {product.price}
           </span>
           <span className="ogabassey-home-product-card__details">
-            Details
+            {ctaLabel}
           </span>
         </div>
       </div>

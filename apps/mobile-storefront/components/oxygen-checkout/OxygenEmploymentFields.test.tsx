@@ -48,6 +48,7 @@ it('shows fields with errors even when restored employment details are complete'
     <OxygenEmploymentFields
       fields={{
         employment_status: 'EMPLOYED',
+        name_of_employer: 'Test company',
         salary_amount: '200000',
         salary_date: '29',
       }}
@@ -57,4 +58,23 @@ it('shows fields with errors even when restored employment details are complete'
   );
   expect(screen.getByLabelText('Monthly income (₦)')).toBeTruthy();
   expect(screen.getByText('Check income')).toBeTruthy();
+});
+it('keeps fields expanded when employed with missing employer or zero income, and hints optional otherwise', () => {
+  render(
+    <Form
+      initial={{
+        employment_status: 'EMPLOYED',
+        salary_amount: '0',
+      }}
+    />
+  );
+  fireEvent.press(screen.getByRole('combobox', { name: 'When are you paid?' }));
+  fireEvent.press(screen.getByRole('radio', { name: '15th of every month' }));
+  expect(screen.getByLabelText('Monthly income (₦)')).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Edit employment details' })
+  ).toBeNull();
+  fireEvent.press(screen.getByRole('combobox', { name: 'Employment status' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Self-employed' }));
+  expect(screen.getByText('Optional unless employed')).toBeTruthy();
 });

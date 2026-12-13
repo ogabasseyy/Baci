@@ -6,6 +6,7 @@ import { type FC, useEffect, useId, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { asRoute } from '@/lib/routes';
+import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import { ChatInput } from './chat-input';
@@ -42,6 +43,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   const campaignHref = holidayPhase === 'off' ? undefined : holidayCampaignHref;
   const isSanta = !holidayCampaignHref && theme === 'santa';
   const showSantaLauncher = isSanta || Boolean(campaignHref);
+  const chatBrand = resolveStorefrontChatBrandSettings(merchant?.merchant);
   const {
     isOpen,
     setIsOpen,
@@ -58,6 +60,10 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   } = useOgabasseyChat({
     isSanta,
     storefrontSlug: merchant?.merchant?.slug,
+    merchantName: chatBrand.merchantName,
+    assistantName: chatBrand.assistantName,
+    greeting: chatBrand.greeting,
+    errorFallback: chatBrand.errorFallback,
   });
   const panelId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -108,7 +114,6 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   const buttonClasses = [
     'ogabassey-chat-button',
     isOpen && 'ogabassey-chat-button--open',
-    showSantaLauncher && 'ogabassey-chat-button--santa',
   ]
     .filter(Boolean)
     .join(' ');
@@ -138,10 +143,13 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
           className={`ogabassey-chat-panel shadow-2xl ${isSanta ? 'border-store-primary/20' : 'border-store-border'} animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
         >
           <ChatPanelHeader
+            assistantName={chatBrand.assistantName}
             closeButtonRef={closeButtonRef}
-            isSanta={isSanta}
+            isSanta={showSantaLauncher}
+            merchantName={chatBrand.merchantName}
             onClose={closeChat}
             panelId={panelId}
+            storefrontSlug={merchant?.merchant?.slug}
           />
 
           <div
@@ -164,6 +172,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
                     key={idx}
                     message={msg}
                     index={idx}
+                    festive={showSantaLauncher}
                     isSanta={isSanta}
                     onAddToCart={handleAddSantaWishToCart}
                   />

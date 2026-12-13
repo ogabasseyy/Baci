@@ -1,28 +1,56 @@
 import { NextResponse } from 'next/server';
-import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-complete-request-schema';
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+import {
+  API_VERSION_PARAMETER_REF,
+  buildErrorResponseDefinition,
+  buildOpenApiComponents,
+  buildOpenApiInfo,
+  buildOpenApiUnavailableResponse,
+  isServedByAgenticHandlers,
+  RESOURCE_ERROR_RESPONSES,
+  STANDARD_ERROR_RESPONSES,
+} from '@/app/openapi.json/openapi-components';
+import {
+  buildOpenApiResponseHeaders,
+  OPENAPI_EXTERNAL_DOCS,
+} from '@/app/openapi.json/openapi-policy';
+import { buildPlatformOpenApiDocument } from '@/app/openapi.json/platform-openapi';
+import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
 import { isAgenticPaystackDvaPaused } from '@/lib/agentic/agentic-paystack-dva-paused';
+import { withDiscoveryRateLimitHeaders } from '@/lib/agentic/agentic-response-headers';
 import { checkoutCompletePaymentInfo } from '@/lib/agentic/mpp-checkout-payment-info';
+import {
+  resolveStorefrontAgentDisplayName,
+  resolveStorefrontAgentMerchant,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
-function buildOpenApiDocument(baseUrl: string) {
+function jsonSuccessResponse(description: string) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: { type: 'object', additionalProperties: true },
+      },
+    },
+  };
+}
+
+function buildOpenApiDocument(baseUrl: string, storeName: string) {
   const paystackDvaPaused = isAgenticPaystackDvaPaused();
 
   return {
     openapi: '3.1.0',
-    info: {
-      title: 'Ogabassey Agentic Commerce API',
-      version: '2026-04-30',
-      description:
-        'Machine-readable description of Ogabassey catalog, checkout, and order routes for approved agents.',
-    },
+    info: buildOpenApiInfo(storeName),
+    externalDocs: OPENAPI_EXTERNAL_DOCS,
     servers: [{ url: baseUrl }],
     paths: {
       '/api/agentic/catalog/search': {
         post: {
           operationId: 'searchCatalog',
-          summary: 'Search the Ogabassey catalog',
+          summary: `Search the ${storeName} catalog`,
           security: [{ agenticBearerHmac: [] }],
+          parameters: [API_VERSION_PARAMETER_REF],
           requestBody: {
             required: true,
             content: {
@@ -32,14 +60,8 @@ function buildOpenApiDocument(baseUrl: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Catalog search results',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Catalog search results'),
+            ...STANDARD_ERROR_RESPONSES,
           },
         },
       },
@@ -48,6 +70,7 @@ function buildOpenApiDocument(baseUrl: string) {
           operationId: 'lookupCatalog',
           summary: 'Fetch multiple catalog products by ID',
           security: [{ agenticBearerHmac: [] }],
+          parameters: [API_VERSION_PARAMETER_REF],
           requestBody: {
             required: true,
             content: {
@@ -57,14 +80,8 @@ function buildOpenApiDocument(baseUrl: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Catalog products',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Catalog products'),
+            ...STANDARD_ERROR_RESPONSES,
           },
         },
       },
@@ -73,6 +90,7 @@ function buildOpenApiDocument(baseUrl: string) {
           operationId: 'getCatalogProduct',
           summary: 'Fetch a product and its selected variants',
           security: [{ agenticBearerHmac: [] }],
+          parameters: [API_VERSION_PARAMETER_REF],
           requestBody: {
             required: true,
             content: {
@@ -82,14 +100,8 @@ function buildOpenApiDocument(baseUrl: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Product details',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Product details'),
+            ...RESOURCE_ERROR_RESPONSES,
           },
         },
       },
@@ -98,6 +110,7 @@ function buildOpenApiDocument(baseUrl: string) {
           operationId: 'createCheckoutSession',
           summary: 'Create a signed checkout session',
           security: [{ agenticBearerHmac: [] }],
+          parameters: [API_VERSION_PARAMETER_REF],
           requestBody: {
             required: true,
             content: {
@@ -107,14 +120,9 @@ function buildOpenApiDocument(baseUrl: string) {
             },
           },
           responses: {
-            '200': {
-              description: 'Checkout session',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Checkout session'),
+            ...STANDARD_ERROR_RESPONSES,
+            '409': { $ref: '#/components/responses/Conflict' },
           },
         },
       },
@@ -123,35 +131,37 @@ function buildOpenApiDocument(baseUrl: string) {
           operationId: 'getCheckoutSession',
           summary: 'Read a signed checkout session',
           security: [{ agenticBearerHmac: [] }],
-          parameters: [{ $ref: '#/components/parameters/SessionId' }],
+          parameters: [
+            { $ref: '#/components/parameters/SessionId' },
+            API_VERSION_PARAMETER_REF,
+          ],
           responses: {
-            '200': {
-              description: 'Checkout session',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Checkout session'),
+            ...RESOURCE_ERROR_RESPONSES,
           },
         },
-        patch: {
+        put: {
           operationId: 'updateCheckoutSession',
           summary: 'Update a signed checkout session',
           security: [{ agenticBearerHmac: [] }],
-          parameters: [{ $ref: '#/components/parameters/SessionId' }],
+          parameters: [
+            { $ref: '#/components/parameters/SessionId' },
+            API_VERSION_PARAMETER_REF,
+          ],
           requestBody: {
             required: true,
             content: {
               'application/json': {
-                schema: { $ref: '#/components/schemas/CheckoutSessionRequest' },
+                schema: {
+                  $ref: '#/components/schemas/CheckoutSessionUpdateRequest',
+                },
               },
             },
           },
           responses: {
-            '200': {
-              description: 'Updated checkout session',
-            },
+            '200': jsonSuccessResponse('Updated checkout session'),
+            ...RESOURCE_ERROR_RESPONSES,
+            '409': { $ref: '#/components/responses/Conflict' },
           },
         },
       },
@@ -161,7 +171,10 @@ function buildOpenApiDocument(baseUrl: string) {
           summary:
             'Complete a signed checkout session and receive payment instructions',
           security: [{ agenticBearerHmac: [] }],
-          parameters: [{ $ref: '#/components/parameters/SessionId' }],
+          parameters: [
+            { $ref: '#/components/parameters/SessionId' },
+            API_VERSION_PARAMETER_REF,
+          ],
           ...(paystackDvaPaused
             ? {}
             : { 'x-payment-info': checkoutCompletePaymentInfo }),
@@ -176,26 +189,15 @@ function buildOpenApiDocument(baseUrl: string) {
             },
           },
           responses: {
-            '200': {
-              description: paystackDvaPaused
+            '200': jsonSuccessResponse(
+              paystackDvaPaused
                 ? 'Order and machine-readable payment instructions'
-                : 'Order and machine-readable Paystack bank transfer instructions',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
-            '402': {
-              description: 'Payment Required',
-            },
-            '409': {
-              description:
-                'Recoverable checkout conflict that requires user resolution or retry',
-            },
-            '428': {
-              description: 'Missing or invalid user confirmation',
-            },
+                : 'Order and machine-readable Paystack bank transfer instructions'
+            ),
+            ...RESOURCE_ERROR_RESPONSES,
+            '402': buildErrorResponseDefinition('Payment Required'),
+            '409': { $ref: '#/components/responses/Conflict' },
+            '428': { $ref: '#/components/responses/PreconditionRequired' },
           },
         },
       },
@@ -204,104 +206,59 @@ function buildOpenApiDocument(baseUrl: string) {
           operationId: 'getOrder',
           summary: 'Read an order by ID',
           security: [{ agenticBearerHmac: [] }],
-          parameters: [{ $ref: '#/components/parameters/OrderId' }],
+          parameters: [
+            { $ref: '#/components/parameters/OrderId' },
+            API_VERSION_PARAMETER_REF,
+          ],
           responses: {
-            '200': {
-              description: 'Order details',
-              content: {
-                'application/json': {
-                  schema: { type: 'object', additionalProperties: true },
-                },
-              },
-            },
+            '200': jsonSuccessResponse('Order details'),
+            ...RESOURCE_ERROR_RESPONSES,
           },
         },
       },
     },
-    components: {
-      securitySchemes: {
-        agenticBearerHmac: {
-          type: 'http',
-          scheme: 'bearer',
-          description:
-            'Bearer token plus HMAC request-signing headers described in /agent-commerce.json.',
-        },
-      },
-      parameters: {
-        SessionId: {
-          name: 'id',
-          in: 'path',
-          required: true,
-          schema: { type: 'string' },
-        },
-        OrderId: {
-          name: 'id',
-          in: 'path',
-          required: true,
-          schema: { type: 'string' },
-        },
-      },
-      schemas: {
-        CatalogSearchRequest: {
-          type: 'object',
-          properties: {
-            query: { type: 'string' },
-            pagination: { type: 'object', additionalProperties: true },
-          },
-        },
-        CatalogLookupRequest: {
-          type: 'object',
-          properties: {
-            ids: {
-              type: 'array',
-              minItems: 1,
-              maxItems: 50,
-              items: { type: 'string' },
-            },
-            filters: { type: 'object', additionalProperties: true },
-          },
-          required: ['ids'],
-        },
-        CatalogProductRequest: {
-          type: 'object',
-          properties: {
-            product_id: { type: 'string' },
-            selected: {
-              type: 'array',
-              items: { type: 'object', additionalProperties: true },
-            },
-          },
-        },
-        CheckoutSessionRequest: {
-          type: 'object',
-          properties: {
-            items: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  product_id: { type: 'string' },
-                  quantity: { type: 'integer', minimum: 1 },
-                },
-                required: ['product_id', 'quantity'],
-              },
-            },
-            shipping_address: {
-              type: 'object',
-              additionalProperties: true,
-            },
-          },
-          required: ['items'],
-        },
-        CheckoutCompleteRequest:
-          buildCheckoutCompleteRequestSchema(paystackDvaPaused),
-      },
-    },
+    components: buildOpenApiComponents(paystackDvaPaused, baseUrl),
   };
 }
 
-export function GET(request: Request): NextResponse {
-  return NextResponse.json(buildOpenApiDocument(buildRequestBaseUrl(request)), {
-    headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+export async function GET(request: Request): Promise<NextResponse> {
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const { merchant, hostname, isOgabasseyHost, isStorefrontHost } = resolved;
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'application/json',
+  });
+  if (blocked) {
+    return withDiscoveryRateLimitHeaders(blocked, '/openapi.json');
+  }
+
+  const baseUrl = buildRequestBaseUrl(request);
+  if (!isStorefrontHost) {
+    return NextResponse.json(buildPlatformOpenApiDocument(baseUrl), {
+      headers: buildOpenApiResponseHeaders(),
+    });
+  }
+
+  // `/api/agentic/*` currently resolves the configured merchant; withhold on other hosts.
+  if (
+    !isServedByAgenticHandlers({
+      configuredSlug: getConfiguredAgenticMerchantSlug(),
+      isOgabasseyHost,
+      merchantSlug: merchant?.slug,
+    })
+  ) {
+    const unavailable = buildOpenApiUnavailableResponse(
+      buildOpenApiResponseHeaders()
+    );
+    return NextResponse.json(unavailable.body, unavailable.init);
+  }
+
+  const storeName = resolveStorefrontAgentDisplayName({
+    merchant,
+    hostname,
+    fallback: 'Storefront',
+  });
+
+  return NextResponse.json(buildOpenApiDocument(baseUrl, storeName), {
+    headers: buildOpenApiResponseHeaders(),
   });
 }

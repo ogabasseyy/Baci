@@ -233,7 +233,9 @@ describe('Storefront homepage structured data', () => {
       url: 'https://ogabassey.com',
       address: {
         '@type': 'PostalAddress',
-        streetAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        streetAddress: '2 Olaide Tomori St',
+        addressLocality: 'Ikeja',
+        addressRegion: 'Lagos',
         addressCountry: 'NG',
       },
     });

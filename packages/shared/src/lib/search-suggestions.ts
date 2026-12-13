@@ -1,5 +1,9 @@
 import { formatMoney } from '../money';
-import { normalizeCanonicalProductCondition } from './product-condition';
+import {
+  formatProductConditionDisplayLabel,
+  normalizeCanonicalProductCondition,
+  type ProductConditionLabelPreset,
+} from './product-condition';
 import { buildProductSearchQuery } from './product-search';
 import type { SearchAssistanceProposal } from './shopping-assistance';
 
@@ -16,6 +20,8 @@ export interface CatalogSearchSuggestionOptions {
   currency?: string | null;
   /** When supplied, suggest only filters that narrow the current selection. */
   activeFilters?: SearchAssistanceProposal['filters'];
+  /** Display preset for condition labels (`'standard'` by default). */
+  conditionPreset?: ProductConditionLabelPreset;
 }
 
 function roundBudgetToMagnitude(value: number): number {
@@ -65,11 +71,16 @@ export function buildCatalogSearchSuggestions(
       continue;
     }
     const prefix =
-      condition === 'open_box'
-        ? 'Open-box'
-        : condition === 'used'
-          ? 'Used'
-          : 'New';
+      options?.conditionPreset === 'nigerian_electronics'
+        ? (formatProductConditionDisplayLabel(
+            condition,
+            'nigerian_electronics'
+          ) ?? 'New')
+        : condition === 'open_box'
+          ? 'Open-box'
+          : condition === 'used'
+            ? 'Used'
+            : 'New';
     suggestions.push({
       label: `${prefix} ${term}`,
       proposal: {

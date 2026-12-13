@@ -1,9 +1,12 @@
 import 'server-only';
 
-import { createCipheriv, randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 import type { GiftCardWorkerDependencies } from './petrock-worker';
+
+import { sealGiftCardReplay } from './voucher-evidence';
+
+export type GiftCardEmailState = 'pending' | 'sent' | 'needs_review';
 
 export function createGiftCardWorkerStore({
   databaseUrl,
@@ -13,9 +16,7 @@ export function createGiftCardWorkerStore({
   databaseUrl: string;
   evidenceKey: string;
   databaseCa?: string;
-}): Pick<GiftCardWorkerDependencies, 'read' | 'recordResult' | 'seal'> & {
-  sql: ReturnType<typeof postgres>;
-} {
+}) {
   const sql = postgres(databaseUrl, {
     ssl: databaseCa
       ? { ca: databaseCa, rejectUnauthorized: true }
@@ -43,8 +44,10 @@ export function createGiftCardWorkerStore({
     });
     return value;
   }
-  return {
-    sql,
+  const evidenceStore: Pick<
+    GiftCardWorkerDependencies,
+    'read' | 'recordResult' | 'seal'
+  > = {
     async read(id) {
       const [row] = await withWorkerRole(
         (connection) => connection<
@@ -80,22 +83,58 @@ export function createGiftCardWorkerStore({
       if (!row?.ok) throw new Error('Fulfillment evidence was not persisted');
     },
     seal(replay, orderId) {
-      const iv = randomBytes(12);
-      const cipher = createCipheriv(
-        'aes-256-gcm',
-        Buffer.from(evidenceKey, 'hex'),
-        iv
+      return sealGiftCardReplay(replay, orderId, evidenceKey);
+    },
+  };
+  return {
+    ...evidenceStore,
+    sql,
+    async claimRefundEmail(id: string) {
+      const [row] = await withWorkerRole(
+        (connection) => connection<
+          { recipient: string; amount_kobo: string }[]
+        >`
+          select recipient, amount_kobo
+          from public.claim_gift_card_refund_email(${id}::uuid)
+        `
       );
-      cipher.setAAD(Buffer.from(orderId, 'utf8'));
-      const ciphertext = Buffer.concat([
-        cipher.update(replay, 'utf8'),
-        cipher.final(),
-      ]);
-      return ['v1', iv, cipher.getAuthTag(), ciphertext]
-        .map((value) =>
-          typeof value === 'string' ? value : value.toString('base64url')
-        )
-        .join('.');
+      return row;
+    },
+    async finishRefundEmail(id: string, state: GiftCardEmailState) {
+      await withWorkerRole(
+        (connection) => connection`
+          select public.finish_gift_card_refund_email(${id}::uuid, ${state})
+        `
+      );
+    },
+    async claimVoucherEmail(id: string) {
+      const [row] = await withWorkerRole(
+        (connection) => connection<
+          { recipient: string; sealed_replay: string }[]
+        >`
+          select recipient, sealed_replay
+          from public.claim_gift_card_voucher_email(${id}::uuid)
+        `
+      );
+      return row;
+    },
+    async finishVoucherEmail(id: string, state: GiftCardEmailState) {
+      await withWorkerRole(
+        (connection) => connection`
+          select public.finish_gift_card_voucher_email(${id}::uuid, ${state})
+        `
+      );
+    },
+    async claimProcessingEmail(id: string) {
+      const [row] = await withWorkerRole(
+        (connection) => connection<
+          { recipient: string; reminder_at: Date; needs_attention: boolean }[]
+        >`
+          select recipient, reminder_at, needs_attention
+          from public.claim_gift_card_processing_email(${id}::uuid)
+        `
+      );
+      return row;
     },
   };
 }

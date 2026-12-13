@@ -18,6 +18,7 @@ paths:
       parameters:
         - in: header
           name: If-None-Match
+          description: Send only the ETag saved with your last complete catalog. Omit this header for the first download or if the saved catalog is missing. A wildcard (*) cannot validate your copy.
           schema: {type: string}
       responses:
         '200':
@@ -38,7 +39,7 @@ paths:
                     type: array
                     items: {$ref: '#/components/schemas/CatalogListing'}
         '304':
-          description: The saved catalog is current. There is no response body.
+          description: No response body. Reuse the saved catalog only when you sent its specific ETag.
           headers:
             ETag:
               schema: {type: string}
@@ -89,7 +90,7 @@ paths:
               schema: {$ref: '#/components/schemas/DeliveryQuote'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
+        '403': {$ref: '#/components/responses/PostForbidden'}
         '409':
           description: A listing is missing, retired, unavailable, or has insufficient quantity.
           content:
@@ -100,6 +101,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -140,7 +142,7 @@ paths:
                       status: {enum: [pending_verification, payment_verified, settlement_verified, review_required]}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
+        '403': {$ref: '#/components/responses/PostForbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
           description: >-
@@ -155,6 +157,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '413': {$ref: '#/components/responses/PayloadTooLarge'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/InvalidOrderResponse'}
@@ -187,7 +190,7 @@ paths:
         - in: path
           name: orderId
           required: true
-          schema: {type: string, format: uuid}
+          schema: {$ref: '#/components/schemas/RequestUuid'}
         - in: header
           name: Idempotency-Key
           required: true
@@ -209,6 +212,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [status, amount_minor, request_id]
                 oneOf:
                   - properties: {status: {const: active}}
@@ -226,6 +230,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [status, amount_minor, request_id]
                 properties:
                   status: {enum: [pending, received]}
@@ -233,13 +238,14 @@ paths:
                   request_id: {type: string, format: uuid}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
+        '403': {$ref: '#/components/responses/PostForbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
           description: The invoice or requested installment is ineligible, in progress, or expired.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '413':
           description: The request body exceeds 1024 bytes.
           content:
@@ -264,7 +270,7 @@ paths:
         - in: path
           name: orderId
           required: true
-          schema: {type: string, format: uuid}
+          schema: {$ref: '#/components/schemas/RequestUuid'}
       responses:
         '200':
           description: Status of an order accepted through this merchant–partner connection.
@@ -272,6 +278,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [order_id, partner_order_id, payment_status, shipping_status, tracking, request_id]
                 properties:
                   order_id: {type: string, format: uuid}
@@ -287,6 +294,7 @@ paths:
                     oneOf:
                       - {type: 'null'}
                       - type: object
+                        additionalProperties: false
                         required: [provider, tracking_number]
                         properties:
                           provider: {type: string, pattern: '^[A-Za-z0-9_-]{1,32}$'}
@@ -320,6 +328,28 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
+    UnsupportedMediaType:
+      description: Send the request body as application/json.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error: {const: Unsupported Content-Type}
+    PostForbidden:
+      description: The proxy rejected the origin or the credential lacks access to this operation.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/Error'}
+              - type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error: {enum: [Invalid Origin header, Cross-origin request blocked]}
     Forbidden:
       description: Credential lacks permission for this operation.
       content:
@@ -360,8 +390,14 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    RequestUuid:
+      type: string
+      description: Bare UUID without a URN prefix.
+      format: uuid
+      pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
     ProxyRateLimit:
       type: object
+      additionalProperties: false
       required: [error, message, retryAfter]
       properties:
         error: {const: Too many requests}
@@ -369,6 +405,7 @@ components:
         retryAfter: {type: integer, minimum: 0}
     ProxyPayloadTooLarge:
       type: object
+      additionalProperties: false
       required: [error, maxSize]
       properties:
         error: {const: Payload too large}
@@ -386,7 +423,7 @@ components:
       required: [listing_id, product_id, title, image_url, product_url, product_type, brand, condition,
         condition_label, availability, base_price_minor, price_minor, protection_included]
       properties:
-        listing_id: {type: string}
+        listing_id: {type: string, pattern: '^\S(?:[\s\S]{0,126}\S)?$'}
         product_id: {type: string, format: uuid}
         variant_id: {type: [string, 'null'], format: uuid}
         offer_id: {type: [string, 'null'], format: uuid}
@@ -446,6 +483,7 @@ components:
                 longitude: {type: number, minimum: -180, maximum: 180}
     DeliveryQuote:
       type: object
+      additionalProperties: false
       required: [quote_id, currency, items, subtotal_minor, tax_minor, delivery_minor, total_minor,
         service, estimated_days, expires_at, stock_reserved, request_id]
       properties:
@@ -455,6 +493,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [listing_id, quantity, condition, unit_price_minor]
             properties:
               listing_id: {type: string}
@@ -479,7 +518,7 @@ components:
       additionalProperties: false
       required: [quote_id, partner_order_id, recipient, payment]
       properties:
-        quote_id: {type: string, format: uuid}
+        quote_id: {$ref: '#/components/schemas/RequestUuid'}
         partner_order_id:
           type: string
           pattern: '^\s*\S(?:[\s\S]{0,126}\S)?\s*$'
@@ -499,7 +538,7 @@ components:
       additionalProperties: false
       required: [quote_id, partner_order_id, recipient, settlement_method, square_payment_reference]
       properties:
-        quote_id: {type: string, format: uuid}
+        quote_id: {$ref: '#/components/schemas/RequestUuid'}
         partner_order_id:
           type: string
           pattern: '^\s*[A-Za-z0-9_.:/-]{1,128}\s*$'
@@ -517,10 +556,16 @@ components:
       properties:
         name: {type: string, pattern: '^\s*\S(?:[\s\S]{0,158}\S)?\s*$'}
         phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
-        email: {type: string, format: email, maxLength: 254}
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          pattern: >-
+            ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
     PartnerInvoicePayment:
       type: object
-      description: Installment balances and the active payment account for an accepted credit order.
+      additionalProperties: false
+      description: For Ogabassey PiggyVest orders, submission and tracking return account as null. Request bank details from POST /orders/{orderId}/installments and use only the account returned with active status.
       required: [total_minor, amount_paid_minor, balance_minor, balance_due_on_delivery, account]
       properties:
         total_minor: {type: integer, minimum: 0}
@@ -534,6 +579,7 @@ components:
             - {$ref: '#/components/schemas/PartnerInvoiceAccount'}
     PartnerInvoiceAccount:
       type: object
+      additionalProperties: false
       required: [account_number, account_name, bank_name, expires_at]
       properties:
         account_number: {type: string, pattern: '^[0-9]{6,20}$'}
@@ -542,6 +588,7 @@ components:
         expires_at: {type: string, format: date-time}
     OrderReceipt:
       type: object
+      additionalProperties: false
       required: [submission_id, partner_order_id, received_at, status, request_id]
       properties:
         submission_id: {type: string, format: uuid}
@@ -571,10 +618,12 @@ components:
               required: [review_reason]
     Error:
       type: object
+      additionalProperties: false
       required: [error, request_id]
       properties:
         error:
           type: object
+          additionalProperties: false
           required: [code]
           properties:
             code:

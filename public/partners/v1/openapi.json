@@ -24,6 +24,7 @@
           {
             "in": "header",
             "name": "If-None-Match",
+            "description": "Send only the ETag saved with your last complete catalog. Omit this header for the first download or if the saved catalog is missing. A wildcard (*) cannot validate your copy.",
             "schema": {
               "type": "string"
             }
@@ -68,7 +69,7 @@
             }
           },
           "304": {
-            "description": "The saved catalog is current. There is no response body.",
+            "description": "No response body. Reuse the saved catalog only when you sent its specific ETag.",
             "headers": {
               "ETag": {
                 "schema": {
@@ -179,7 +180,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "409": {
             "description": "A listing is missing, retired, unavailable, or has insufficient quantity.",
@@ -193,6 +194,9 @@
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
             "description": "No eligible door-delivery service for the address.",
@@ -299,7 +303,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -316,6 +320,9 @@
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -392,8 +399,7 @@
             "name": "orderId",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/RequestUuid"
             }
           },
           {
@@ -434,6 +440,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "status",
                     "amount_minor",
@@ -492,6 +499,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "status",
                     "amount_minor",
@@ -524,7 +532,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/PostForbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -555,6 +563,9 @@
                 }
               }
             }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -590,8 +601,7 @@
             "name": "orderId",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/RequestUuid"
             }
           }
         ],
@@ -602,6 +612,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "order_id",
                     "partner_order_id",
@@ -658,6 +669,7 @@
                         },
                         {
                           "type": "object",
+                          "additionalProperties": false,
                           "required": [
                             "provider",
                             "tracking_number"
@@ -756,6 +768,54 @@
           }
         }
       },
+      "UnsupportedMediaType": {
+        "description": "Send the request body as application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "const": "Unsupported Content-Type"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PostForbidden": {
+        "description": "The proxy rejected the origin or the credential lacks access to this operation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "Invalid Origin header",
+                        "Cross-origin request blocked"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
       "Forbidden": {
         "description": "Credential lacks permission for this operation.",
         "content": {
@@ -840,8 +900,15 @@
       }
     },
     "schemas": {
+      "RequestUuid": {
+        "type": "string",
+        "description": "Bare UUID without a URN prefix.",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
       "ProxyRateLimit": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "error",
           "message",
@@ -862,6 +929,7 @@
       },
       "ProxyPayloadTooLarge": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "error",
           "maxSize"
@@ -912,7 +980,8 @@
         ],
         "properties": {
           "listing_id": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\S(?:[\\s\\S]{0,126}\\S)?$"
           },
           "product_id": {
             "type": "string",
@@ -1090,6 +1159,7 @@
       },
       "DeliveryQuote": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "quote_id",
           "currency",
@@ -1116,6 +1186,7 @@
             "type": "array",
             "items": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "listing_id",
                 "quantity",
@@ -1192,8 +1263,7 @@
         ],
         "properties": {
           "quote_id": {
-            "type": "string",
-            "format": "uuid"
+            "$ref": "#/components/schemas/RequestUuid"
           },
           "partner_order_id": {
             "type": "string",
@@ -1245,8 +1315,7 @@
         ],
         "properties": {
           "quote_id": {
-            "type": "string",
-            "format": "uuid"
+            "$ref": "#/components/schemas/RequestUuid"
           },
           "partner_order_id": {
             "type": "string",
@@ -1286,13 +1355,15 @@
           "email": {
             "type": "string",
             "format": "email",
-            "maxLength": 254
+            "maxLength": 254,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           }
         }
       },
       "PartnerInvoicePayment": {
         "type": "object",
-        "description": "Installment balances and the active payment account for an accepted credit order.",
+        "additionalProperties": false,
+        "description": "For Ogabassey PiggyVest orders, submission and tracking return account as null. Request bank details from POST /orders/{orderId}/installments and use only the account returned with active status.",
         "required": [
           "total_minor",
           "amount_paid_minor",
@@ -1333,6 +1404,7 @@
       },
       "PartnerInvoiceAccount": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "account_number",
           "account_name",
@@ -1358,6 +1430,7 @@
       },
       "OrderReceipt": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "submission_id",
           "partner_order_id",
@@ -1451,6 +1524,7 @@
       },
       "Error": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "error",
           "request_id"
@@ -1458,6 +1532,7 @@
         "properties": {
           "error": {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "code"
             ],

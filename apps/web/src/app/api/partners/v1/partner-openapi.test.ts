@@ -20,6 +20,12 @@ describe('published partner response contract', () => {
         retryAfter: 0,
       });
       if (operation.startsWith('POST')) {
+        expectPartnerResponse(operation, 415, {
+          error: 'Unsupported Content-Type',
+        });
+        expectPartnerResponse(operation, 403, {
+          error: 'Invalid Origin header',
+        });
         expectPartnerResponse(operation, 413, {
           error: 'Payload too large',
           maxSize: '2MB',
@@ -44,6 +50,9 @@ describe('published partner response contract', () => {
     expect(() => expectPartnerResponse(installments, 200, active)).toThrow();
     const paid = { ...active, status: 'paid' };
     expectPartnerResponse(installments, 200, paid);
+    expect(() =>
+      expectPartnerResponse(installments, 200, { ...paid, internal: true })
+    ).toThrow();
     expect(() =>
       expectPartnerResponse(installments, 200, { ...paid, account })
     ).toThrow();

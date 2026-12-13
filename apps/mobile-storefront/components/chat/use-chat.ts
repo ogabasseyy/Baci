@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '@/stores/ui-store';
 import { requestChatReply } from './request-chat-reply';
+import { type LetterPhase, santaLetterHelp } from './santa-letter-help';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
 
@@ -30,7 +31,11 @@ function notifyReply() {
   }
 }
 
-export function useChat(santaMode: boolean, active = true) {
+export function useChat(
+  santaMode: boolean,
+  active = true,
+  letterPhase?: LetterPhase
+) {
   const { isChatOpen, chatInitialMessage } = useUIStore(
     useShallow((state) => ({
       isChatOpen: active && state.isChatOpen,
@@ -77,8 +82,33 @@ export function useChat(santaMode: boolean, active = true) {
       timestamp: new Date(),
     };
 
+    const help =
+      !santaMode &&
+      letterPhase &&
+      santaLetterHelp(text, letterPhase, messages.at(-1)?.santaHelp);
+    if (help) {
+      const answer: ChatMessage = {
+        id: `help-${++_msgCounter.current}`,
+        role: 'model',
+        text: help,
+        timestamp: new Date(),
+        santaHelp: true,
+      };
+      setMessages((prev) => [
+        ...prev,
+        { ...userMessage, santaHelp: true },
+        answer,
+      ]);
+      setInput('');
+      scrollToBottom();
+      return;
+    }
+
     // An edited first letter replaces any failed attempt in Santa's context.
-    const history = santaMode && newLetter ? [] : messages;
+    const history =
+      santaMode && newLetter
+        ? []
+        : messages.filter((message) => !message.santaHelp);
     setMessages((prev) =>
       santaMode && newLetter ? [userMessage] : [...prev, userMessage]
     );

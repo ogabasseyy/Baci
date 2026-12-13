@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { Alert, Keyboard, Linking, Pressable, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { isVerifiedChatSource } from '@/lib/is-verified-chat-source';
 import { ChatProductCards } from './ChatProductCards';
 import { SantaAvatar } from './SantaAvatar';
@@ -16,6 +17,7 @@ interface ChatMessageTheme {
 
 interface ChatMessageRowProps {
   item: ChatMessage;
+  onWriteLetter?: () => void;
   festive?: boolean;
   santaMode: boolean;
   colors: ChatMessageTheme;
@@ -90,6 +92,7 @@ function assistantMessageText(
 
 export function ChatMessageRow({
   item,
+  onWriteLetter,
   santaMode,
   festive = santaMode,
   colors,
@@ -147,6 +150,30 @@ export function ChatMessageRow({
             ? item.text
             : assistantMessageText(item.text, item.verifiedSources)}
         </Text>
+        {!isUser && festive && !santaMode && item.santaHelp && onWriteLetter ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Write my letter"
+            accessibilityHint="Opens the letter writer and guide"
+            style={{
+              marginTop: 12,
+              minHeight: 44,
+              paddingHorizontal: 14,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: SANTA_SAVINGS_PALETTE.highlight,
+            }}
+            onPress={() => {
+              Keyboard.dismiss();
+              onWriteLetter();
+            }}
+          >
+            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 15 }}>
+              Write my letter
+            </Text>
+          </Pressable>
+        ) : null}
         {!isUser && !santaMode && item.events?.length ? (
           <ChatProductCards events={item.events} colors={colors} />
         ) : null}

@@ -30,6 +30,7 @@ import type { ChatMessage } from './types';
 interface ChatModalProps {
   children?: ReactNode;
   onWriteLetter?: () => void;
+  onReplyWriteLetter?: () => void;
   onBackToChat?: () => void;
   visible: boolean;
   santaMode: boolean;
@@ -77,6 +78,7 @@ export function ChatModal({
 function ChatModalContent({
   children,
   onWriteLetter,
+  onReplyWriteLetter,
   onBackToChat,
   santaMode,
   festive = false,
@@ -109,6 +111,7 @@ function ChatModalContent({
   const renderMessage = ({ item }: { item: ChatMessage }) => (
     <ChatMessageRow
       item={item}
+      onWriteLetter={onReplyWriteLetter}
       festive={showSanta}
       santaMode={santaMode}
       colors={colors}
@@ -148,6 +151,7 @@ function ChatModalContent({
               <FlashList
                 ref={flatListRef}
                 data={messages}
+                extraData={!!onReplyWriteLetter}
                 renderItem={renderMessage}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={[

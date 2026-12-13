@@ -25,10 +25,17 @@ export function ChatConversation({
 }) {
   // Retain both sessions across the banner and Back to chat. Only the active
   // session can consume a new enquiry, and each sends its own history.
-  const shopping = useChat(false, !santaMode);
-  const santa = useChat(true, santaMode);
+  const phase =
+    festive && onWriteLetter && campaign
+      ? campaign.canSend
+        ? 'open'
+        : 'draft'
+      : undefined;
+  const shopping = useChat(false, !santaMode, phase);
+  const santa = useChat(true, santaMode, undefined);
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
+  const [newLetter, setNewLetter] = useState(false);
   const [staged, setStaged] = useState<string>();
   const draftKey = campaign?.draftKey;
   const hasReply =
@@ -44,7 +51,7 @@ export function ChatConversation({
   const last = chat.messages.at(-1);
   const failed =
     !hasReply && last?.id.startsWith('error-') ? last.text : undefined;
-  const writing = letter && !hasReply && !chat.isLoading;
+  const writing = letter && (newLetter || !hasReply) && !chat.isLoading;
   const retryText = failed
     ? chat.messages.findLast((m) => m.role === 'user')?.text
     : undefined;
@@ -53,6 +60,14 @@ export function ChatConversation({
     <ChatModal
       festive={festive}
       onWriteLetter={onWriteLetter}
+      onReplyWriteLetter={
+        phase && onWriteLetter
+          ? () => {
+              setNewLetter(true);
+              onWriteLetter();
+            }
+          : undefined
+      }
       onBackToChat={letter?.onQuestion}
       visible={visible}
       santaMode={santaMode}
@@ -93,6 +108,7 @@ export function ChatConversation({
           retryText={staged ?? retryText}
           onDraftChange={setStaged}
           onSend={(text) => {
+            setNewLetter(false);
             setStaged(undefined);
             chat.handleSend(text, true);
           }}

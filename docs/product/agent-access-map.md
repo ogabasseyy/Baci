@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
-Reviewed 12 December 2026 against source revision
-`edfdd8bf6e88a59c42024dc2cacb2f796cb3cb7b`. The category pagination rewrite applies
+Reviewed 13 December 2026 against source revision
+`c4496147a2a3c505a606c35ec063d9bc167df59b`. The category pagination rewrite applies
 to later listing pages on Ogabassey. The internal listing route only serves HTML.
 The existing Vary policy, API and MCP routes, and discovery rules are unchanged.
 This review makes no production rollout claim.

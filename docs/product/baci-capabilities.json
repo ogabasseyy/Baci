@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T20:47:49+00:00",
-  "source_revision": "edfdd8bf6e88a59c42024dc2cacb2f796cb3cb7b",
-  "evidence_digest": "0e1d9e22108d31e780495b0d79d3b83bd4e4c35be4f14dd0858e9916bc0391b8",
-  "claims_digest": "4cbe845a27bad40d7fac1e2cddca8ecc615a5787e8dd13acc3d5654f51274ac7",
+  "reviewed_at": "2026-12-13T02:52:26+00:00",
+  "source_revision": "c4496147a2a3c505a606c35ec063d9bc167df59b",
+  "evidence_digest": "1cef7688cc6bf66d461ba37e0d79244d70d6f6e4e5dea05eb3c20d0676a00a7d",
+  "claims_digest": "a52216d35a824f97602047abf2db4f5cd3386cbc481db16da4e6a0a7423118db",
   "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite and HTML route classification alongside the merged pilot changes. API permissions, agent discovery rules and MCP configuration are unchanged. No production status changed.",
   "capabilities": [
     {

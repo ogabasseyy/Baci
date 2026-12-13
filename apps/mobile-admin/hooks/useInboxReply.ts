@@ -1,5 +1,6 @@
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { reconcileUncertainReply } from '@/hooks/inbox-reply-reconcile';
 import {
   inboxConversationsKey,
   inboxSearchPrefix,
@@ -131,23 +132,26 @@ export function useInboxReply({
           updateOptimisticStatus(entry.clientMessageId, 'unconfirmed');
           return;
         }
-        const matched = messages.find((m) => {
-          if (m.sender !== 'store') return false;
-          if (m.clientMessageId) {
-            return m.clientMessageId === entry.clientMessageId;
-          }
-          // Legacy fallback when the server does not echo clientMessageId:
-          // only match an unclaimed store message newer than entry.lastKnownId.
-          return (
-            m.id > entry.lastKnownId &&
-            m.text.trim() === entry.text &&
-            !deliveredServerIdsRef.current.has(`${conversationId}:${m.id}`)
-          );
+        const outcome = await reconcileUncertainReply({
+          conversationId,
+          target: entry,
+          refreshedMessages: messages,
+          cachedThread: queryClient.getQueryData<
+            InfiniteData<InboxThreadPage, number | undefined>
+          >(inboxThreadKey(merchantId, conversationId)),
+          deliveredServerIds: deliveredServerIdsRef.current,
+          ownershipToken: ownershipRef.current,
         });
-        if (matched) {
-          deliveredServerIdsRef.current.add(`${conversationId}:${matched.id}`);
+        if (outcome.status === 'delivered') {
+          deliveredServerIdsRef.current.add(
+            `${conversationId}:${outcome.matchedId}`
+          );
           removeOptimistic(entry.clientMessageId);
           refreshLists();
+          return;
+        }
+        if (outcome.status === 'incomplete') {
+          updateOptimisticStatus(entry.clientMessageId, 'unconfirmed');
           return;
         }
       }

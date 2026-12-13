@@ -9,7 +9,9 @@ import { PlatformContactForm } from './contact-form';
 export const metadata: Metadata = {
   title: 'Contact Us - Baci',
   description: 'Get in touch with the Baci team.',
-  alternates: { canonical: `${PLATFORM_CONFIG.url}/contact` },
+  alternates: {
+    canonical: new URL('/contact', PLATFORM_CONFIG.url).toString(),
+  },
 };
 
 export default function ContactPage() {

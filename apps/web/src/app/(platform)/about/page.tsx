@@ -9,7 +9,7 @@ import { PLATFORM_CONFIG } from '@/config/platform';
 export const metadata: Metadata = {
   title: 'About Us - Baci',
   description: 'Learn about the mission and team behind Baci.',
-  alternates: { canonical: `${PLATFORM_CONFIG.url}/about` },
+  alternates: { canonical: new URL('/about', PLATFORM_CONFIG.url).toString() },
 };
 
 export default function AboutPage() {

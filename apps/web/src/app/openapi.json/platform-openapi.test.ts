@@ -34,6 +34,11 @@ describe('buildPlatformOpenApiDocument', () => {
       'limit',
       'page',
     ]);
+    expect(productsGet.parameters[1]?.schema).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 10000,
+    });
 
     expect(ordersGet.security).toEqual([{ merchantSessionCookie: [] }]);
     expect(ordersGet.parameters.map((param) => param.name)).toEqual([

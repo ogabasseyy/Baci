@@ -1,23 +1,38 @@
-import { describe, expect, it } from 'vitest';
-import { PLATFORM_CONFIG } from '@/config/platform';
-import { metadata as aboutMetadata } from './about/page';
-import { metadata as contactMetadata } from './contact/page';
-import { metadata as privacyMetadata } from './privacy/page';
-import { metadata as termsMetadata } from './terms/page';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 describe('platform public pages canonical metadata', () => {
-  it('declares explicit self-referencing canonical URLs', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('declares explicit self-referencing canonical URLs without double slashes when NEXT_PUBLIC_SITE_URL has a trailing slash', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://usebaci.com/');
+    vi.resetModules();
+
+    const [
+      { metadata: aboutMetadata },
+      { metadata: contactMetadata },
+      { metadata: privacyMetadata },
+      { metadata: termsMetadata },
+    ] = await Promise.all([
+      import('./about/page'),
+      import('./contact/page'),
+      import('./privacy/page'),
+      import('./terms/page'),
+    ]);
+
     expect(aboutMetadata.alternates?.canonical).toBe(
-      `${PLATFORM_CONFIG.url}/about`
+      'https://usebaci.com/about'
     );
     expect(contactMetadata.alternates?.canonical).toBe(
-      `${PLATFORM_CONFIG.url}/contact`
+      'https://usebaci.com/contact'
     );
     expect(privacyMetadata.alternates?.canonical).toBe(
-      `${PLATFORM_CONFIG.url}/privacy`
+      'https://usebaci.com/privacy'
     );
     expect(termsMetadata.alternates?.canonical).toBe(
-      `${PLATFORM_CONFIG.url}/terms`
+      'https://usebaci.com/terms'
     );
   });
 });

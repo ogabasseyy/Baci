@@ -7,7 +7,7 @@ import { PLATFORM_CONFIG } from '@/config/platform';
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description: 'Baci Terms of Service',
-  alternates: { canonical: `${PLATFORM_CONFIG.url}/terms` },
+  alternates: { canonical: new URL('/terms', PLATFORM_CONFIG.url).toString() },
 };
 
 export default function TermsPage() {

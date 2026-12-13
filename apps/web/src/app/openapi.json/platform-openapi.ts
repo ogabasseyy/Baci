@@ -25,7 +25,7 @@ const PRODUCT_LIST_PARAMETERS = [
     name: 'page',
     in: 'query',
     required: false,
-    schema: { type: 'integer', minimum: 1 },
+    schema: { type: 'integer', minimum: 1, maximum: 10000 },
     description: '1-based page number.',
   },
 ] as const;

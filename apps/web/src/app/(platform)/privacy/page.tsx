@@ -7,7 +7,9 @@ import { PLATFORM_CONFIG } from '@/config/platform';
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description: 'Baci Privacy Policy',
-  alternates: { canonical: `${PLATFORM_CONFIG.url}/privacy` },
+  alternates: {
+    canonical: new URL('/privacy', PLATFORM_CONFIG.url).toString(),
+  },
 };
 
 export default function PrivacyPage() {

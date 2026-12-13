@@ -65,7 +65,7 @@ function registerAnalyticsSuperProperties(): void {
 
 let synchronizingIdentity = false;
 export async function initAnalytics(
-  synchronize?: (release: () => void) => Promise<boolean>
+  synchronize?: (setDelivery: (allowed: boolean) => void) => Promise<boolean>
 ): Promise<void> {
   if (!POSTHOG_API_KEY) {
     analyticsUnavailable = true;
@@ -114,20 +114,22 @@ export async function initAnalytics(
     const client = posthogClient;
     // Keep cold links and events arriving during SDK hydration in the same
     // bounded queue until the restored account has replaced any stale ID.
-    const release = () => {
+    const setDelivery = (allowed: boolean) => {
       if (client !== posthogClient) return;
-      synchronizingIdentity = false;
-      flushPendingAnalyticsEvents(client, runPostHogSafely);
+      synchronizingIdentity = !allowed;
+      analyticsUnavailable = !allowed;
+      if (allowed) flushPendingAnalyticsEvents(client, runPostHogSafely);
+      else clearPendingAnalyticsEvents();
     };
     if (synchronize) {
-      const synced = await synchronize(release).catch(() => false);
+      const synced = await synchronize(setDelivery).catch(() => false);
       if (client !== posthogClient) return;
       if (!synced || synchronizingIdentity) {
         analyticsUnavailable = true;
         clearPendingAnalyticsEvents();
         return;
       }
-    } else release();
+    } else setDelivery(true);
     log.info('PostHog initialized');
   } catch (error) {
     analyticsUnavailable = true;

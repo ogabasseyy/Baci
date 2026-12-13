@@ -15,9 +15,16 @@ jest.mock('./analytics-core', () => ({
 }));
 beforeEach(() => jest.clearAllMocks());
 it('keeps one active listener through hydration, clearing a stale identity before the session event', async () => {
+  let distinct = 'old';
+  jest.mocked(resetUser).mockImplementation(() => {
+    distinct = 'anon';
+  });
+  jest.mocked(identifyUser).mockImplementation((id) => {
+    distinct = id;
+  });
   const client = {
     ready: async () => undefined,
-    getDistinctId: jest.fn().mockReturnValueOnce('old').mockReturnValue('new'),
+    getDistinctId: () => distinct,
     getAnonymousId: () => 'anon',
   };
   jest

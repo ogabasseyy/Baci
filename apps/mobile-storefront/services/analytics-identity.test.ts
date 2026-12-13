@@ -4,6 +4,7 @@ import { santaEvents } from './santa-events';
 import { storefrontMeasurement } from './storefront-measurement';
 
 let mockDistinct = 'old';
+let mockFailure = '';
 const mockCapture = jest.fn();
 const mockScreen = jest.fn();
 const mockReady = jest.fn();
@@ -18,9 +19,11 @@ jest.mock('posthog-react-native', () =>
     ready: mockReady,
     flush: jest.fn(),
     reset: () => {
+      if (mockFailure === 'reset') throw new Error('failed reset');
       mockDistinct = 'anon';
     },
     identify: (id: string) => {
+      if (mockFailure === 'identify') throw new Error('failed identify');
       mockDistinct = id;
     },
     getDistinctId: () => mockDistinct,
@@ -115,4 +118,31 @@ it('discards the previous account’s pending completions if auth changes during
     'storefront_session_started',
     'santa_letter_submitted',
   ]);
+});
+
+it.each([
+  'reset',
+  'identify',
+])('blocks events on failed %s and retries on the next auth notification', async (failure) => {
+  let change!: (state: unknown) => void;
+  const auth = (id: string) => ({ user: { id }, session: { user: { id } } });
+  const store = {
+    getState: () => auth('a'),
+    subscribe: (listener: (state: unknown) => void) => {
+      change = listener;
+      return jest.fn();
+    },
+  } as unknown as Parameters<typeof storefrontMeasurement.start>[0];
+  mockReady.mockResolvedValue(undefined);
+  await initAnalytics((release) => storefrontMeasurement.start(store, release));
+  mockCapture.mockClear();
+  mockFailure = failure;
+  change(auth('b'));
+  captureSantaLink(params);
+  mockFailure = '';
+  expect(mockCapture).not.toHaveBeenCalled();
+  change(auth('b'));
+  expect(mockDistinct).toBe('b');
+  captureSantaLink(params);
+  expect(mockCapture).toHaveBeenCalledTimes(1);
 });

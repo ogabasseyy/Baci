@@ -7,10 +7,22 @@ import {
 } from './analytics-core';
 import { clearPendingAnalyticsEvents } from './pending-analytics-events';
 
-function syncAccount(previous: string | null, current: string | null) {
-  if (previous === current) return;
-  if (previous) resetUser();
-  if (current) identifyUser(current);
+function syncAccount(
+  client: NonNullable<ReturnType<typeof getPostHog>>,
+  current: string | null
+) {
+  try {
+    const persisted = client.getDistinctId();
+    if (persisted !== current && persisted !== client.getAnonymousId()) {
+      resetUser();
+      // A failed reset must never link two signed-in users.
+      if (client.getDistinctId() !== client.getAnonymousId()) return false;
+    }
+    if (current && client.getDistinctId() !== current) identifyUser(current);
+    return client.getDistinctId() === (current ?? client.getAnonymousId());
+  } catch {
+    return false;
+  }
 }
 
 // Use only the authenticated UUID. Never identify from a deep link, email,
@@ -31,7 +43,10 @@ type AccountStore = {
 let account: { id: string | null } = { id: null };
 let generation = 0;
 let unsubscribe: (() => void) | undefined;
-function startAccountMeasurement(store: AccountStore, release?: () => void) {
+function startAccountMeasurement(
+  store: AccountStore,
+  setDelivery?: (allowed: boolean) => void
+) {
   const attempt = ++generation;
   unsubscribe?.();
   unsubscribe = undefined;
@@ -40,15 +55,20 @@ function startAccountMeasurement(store: AccountStore, release?: () => void) {
   const client = getPostHog();
   if (!client) return Promise.resolve(false);
   let hydrated = false;
+  let bound = false;
   unsubscribe = store.subscribe((state) => {
     if (attempt !== generation || getPostHog() !== client) return;
     try {
       const next = authenticatedAccount(state);
-      if (next === account.id) return;
-      const previous = account.id;
-      account = { id: next };
-      if (hydrated) syncAccount(previous, next);
-      else clearPendingAnalyticsEvents();
+      if (next !== account.id) {
+        account = { id: next };
+        bound = false;
+        if (!hydrated) clearPendingAnalyticsEvents();
+      }
+      if (hydrated && !bound) {
+        bound = syncAccount(client, next);
+        setDelivery?.(bound);
+      }
     } catch {
       // Telemetry must never interrupt authentication.
     }
@@ -57,17 +77,12 @@ function startAccountMeasurement(store: AccountStore, release?: () => void) {
     .ready()
     .then(() => {
       if (attempt !== generation || getPostHog() !== client) return false;
-      const persisted = client.getDistinctId();
-      syncAccount(
-        persisted === client.getAnonymousId() ? null : persisted,
-        account.id
-      );
-      if (client.getDistinctId() !== (account.id ?? client.getAnonymousId()))
-        return false;
       hydrated = true;
+      bound = syncAccount(client, account.id);
+      if (!bound) return false;
       trackEvent('storefront_session_started');
       // Drain in the same turn as identification, before any queued sign-out.
-      release?.();
+      setDelivery?.(true);
       return true;
     })
     .catch(() => false);

@@ -3,7 +3,8 @@ export const CREDIT_DIRECT_SCRIPT_URL =
 
 const MAX_SCRIPT_LOAD_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [300, 600] as const;
-const SCRIPT_LOAD_ATTEMPT_TIMEOUT_MS = 10_000;
+const SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS = [10_000, 15_000, 20_000] as const;
+const CREDIT_DIRECT_SCRIPT_SELECTOR = `script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`;
 
 let inFlightScriptLoadPromise: Promise<void> | null = null;
 
@@ -20,13 +21,16 @@ export function isCreditDirectLoaded(): boolean {
 
 function getExistingScript(): HTMLScriptElement | null {
   return document.querySelector<HTMLScriptElement>(
-    `script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`
+    CREDIT_DIRECT_SCRIPT_SELECTOR
   );
 }
 
-function createScriptElement(): HTMLScriptElement {
+function createScriptElement(attempt: number): HTMLScriptElement {
   const script = document.createElement('script');
-  script.src = CREDIT_DIRECT_SCRIPT_URL;
+  script.src =
+    attempt > 0
+      ? `${CREDIT_DIRECT_SCRIPT_URL}?retry=${attempt}`
+      : CREDIT_DIRECT_SCRIPT_URL;
   script.type = 'text/javascript';
   script.async = true;
   return script;
@@ -39,45 +43,51 @@ function removeFailedScript(script: HTMLScriptElement): void {
 
 function removeStaleScripts(): void {
   document
-    .querySelectorAll<HTMLScriptElement>(
-      `script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`
-    )
+    .querySelectorAll<HTMLScriptElement>(CREDIT_DIRECT_SCRIPT_SELECTOR)
     .forEach((script) => {
       removeFailedScript(script);
     });
 }
 
-function resolveScriptForAttempt(attachToExisting: boolean): {
+function resolveScriptForAttempt(
+  attachToExisting: boolean,
+  attempt: number
+): {
   attachedExisting: boolean;
   script: HTMLScriptElement;
 } {
   if (!attachToExisting) {
     removeStaleScripts();
-    return { attachedExisting: false, script: createScriptElement() };
+    return { attachedExisting: false, script: createScriptElement(attempt) };
   }
 
   const existing = getExistingScript();
   if (!existing) {
-    return { attachedExisting: false, script: createScriptElement() };
+    return { attachedExisting: false, script: createScriptElement(attempt) };
   }
 
   if (existing.dataset.creditDirectFailed === 'true') {
     existing.remove();
-    return { attachedExisting: false, script: createScriptElement() };
+    return { attachedExisting: false, script: createScriptElement(attempt) };
   }
 
   return { attachedExisting: true, script: existing };
 }
 
-function loadSingleScriptAttempt(attachToExisting: boolean): Promise<void> {
+function loadSingleScriptAttempt(
+  attachToExisting: boolean,
+  attempt: number
+): Promise<void> {
   return new Promise((resolve, reject) => {
     if (isCreditDirectLoaded()) {
       resolve();
       return;
     }
 
-    const { attachedExisting, script } =
-      resolveScriptForAttempt(attachToExisting);
+    const { attachedExisting, script } = resolveScriptForAttempt(
+      attachToExisting,
+      attempt
+    );
     let settled = false;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
@@ -97,13 +107,13 @@ function loadSingleScriptAttempt(attachToExisting: boolean): Promise<void> {
       settled = true;
       cleanup();
       removeFailedScript(script);
-      reject(
-        new Error(
-          reason === 'missing_global'
-            ? 'Credit Direct SDK failed to load'
-            : 'Failed to load Credit Direct script'
-        )
-      );
+      const message =
+        reason === 'missing_global'
+          ? 'Credit Direct SDK failed to load'
+          : reason === 'timeout'
+            ? 'Timed out loading Credit Direct script'
+            : 'Failed to load Credit Direct script';
+      reject(new Error(message));
     };
 
     const handleLoad = () => {
@@ -123,11 +133,17 @@ function loadSingleScriptAttempt(attachToExisting: boolean): Promise<void> {
       failAttempt('error');
     };
 
+    const attemptTimeoutMs =
+      SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS[attempt] ??
+      SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS[
+        SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS.length - 1
+      ];
+
     script.addEventListener('load', handleLoad);
     script.addEventListener('error', handleError);
     timeoutId = setTimeout(() => {
       failAttempt('timeout');
-    }, SCRIPT_LOAD_ATTEMPT_TIMEOUT_MS);
+    }, attemptTimeoutMs);
 
     if (!attachedExisting) {
       document.head.appendChild(script);
@@ -150,7 +166,7 @@ async function loadScriptWithRetries(): Promise<void> {
     }
 
     try {
-      await loadSingleScriptAttempt(attempt === 0);
+      await loadSingleScriptAttempt(attempt === 0, attempt);
       return;
     } catch (error) {
       lastError = error;

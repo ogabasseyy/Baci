@@ -4,7 +4,6 @@ import {
   OPENAPI_EXTERNAL_DOCS,
   OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
 } from '@/app/openapi.json/openapi-policy';
-import { env } from '@/env';
 import { AGENTIC_API_VERSION } from '@/lib/agentic/api-versions';
 import { buildOAuthAuthorizationServerMetadata } from '@/lib/agentic/oauth-authorization-server-metadata';
 
@@ -95,13 +94,14 @@ function getSupabaseAuthCookieName(supabaseUrl: string): string {
 }
 
 export function buildPlatformOpenApiDocument(baseUrl: string) {
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    'https://placeholder.supabase.co';
   const oauthMetadata = buildOAuthAuthorizationServerMetadata({
     baseUrl,
-    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+    supabaseUrl,
   });
-  const authCookieName = getSupabaseAuthCookieName(
-    env.NEXT_PUBLIC_SUPABASE_URL
-  );
+  const authCookieName = getSupabaseAuthCookieName(supabaseUrl);
 
   return {
     openapi: '3.1.0',

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { setMarkdownMirrorRequestHeader } from '@/lib/llms-markdown-mirror';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
   appendVaryHeader,
@@ -197,6 +198,9 @@ export function buildLlmMarkdownRewriteResponse({
 }): NextResponse {
   const url = request.nextUrl.clone();
   url.pathname = targetPathname;
+  // Only explicit `.md` URLs are mirrors that must be noindexed; negotiated
+  // markdown on the canonical URL must not be. Also strips spoofed values.
+  setMarkdownMirrorRequestHeader(headers, pathname);
 
   const response = NextResponse.rewrite(url, {
     request: { headers },

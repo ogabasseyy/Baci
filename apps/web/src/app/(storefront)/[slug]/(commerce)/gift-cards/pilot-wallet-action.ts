@@ -10,11 +10,15 @@ import {
   issueGiftCardPilotQuote,
 } from '@/lib/gift-cards/pilot-wallet';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
+import { getGiftCardPilotReviewConfig } from '@/lib/gift-cards/pilot-wallet-review-config';
+import { getGiftCardQuote } from '@/lib/gift-cards/quote';
 import { createClient } from '@/lib/supabase/server';
+import { giftCardWalletReviewSchema } from '@/schemas/gift-card-wallet-review';
 
 type PilotWalletState =
   | { status: 'idle' }
   | { status: 'error'; message: string }
+  | { status: 'review'; totalKobo: number }
   | { status: 'quote'; totalKobo: number; expiresAt: number; token: string }
   | { status: 'confirmed' | 'refunded'; orderId: string };
 
@@ -36,8 +40,43 @@ export async function runPilotWalletAction(
   _previous: PilotWalletState,
   form: FormData
 ): Promise<PilotWalletState> {
-  const config = getGiftCardPilotConfig();
   const unavailable = 'The gift card pilot is currently unavailable.';
+  const intent = form.get('intent');
+  if (intent === 'review') {
+    const input = giftCardWalletReviewSchema.safeParse({
+      productId: form.get('productId'),
+    });
+    const review = getGiftCardPilotReviewConfig();
+    if (!input.success || !review || input.data.productId !== review.productId)
+      return { status: 'error', message: unavailable };
+
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase.auth.getUser();
+      if (error || data.user?.id !== review.userId)
+        return { status: 'error', message: unavailable };
+      if (!(await readPilotPetrockOffer(review.productId))) {
+        return {
+          status: 'error',
+          message: 'Petrock price or availability could not be verified.',
+        };
+      }
+      return {
+        status: 'review',
+        totalKobo: await getGiftCardQuote(
+          review.usdCents,
+          review.markup,
+          review.rateKey
+        ),
+      };
+    } catch {
+      return {
+        status: 'error',
+        message: 'Gift card pricing is temporarily unavailable',
+      };
+    }
+  }
+  const config = getGiftCardPilotConfig();
   if (!config || form.get('productId') !== config.productId)
     return { status: 'error', message: unavailable };
 
@@ -51,7 +90,6 @@ export async function runPilotWalletAction(
     issue: issueAuthenticatedGiftCardQuote,
     confirm: confirmAuthenticatedGiftCardQuote,
   };
-  const intent = form.get('intent');
   try {
     if (intent === 'quote') {
       return {

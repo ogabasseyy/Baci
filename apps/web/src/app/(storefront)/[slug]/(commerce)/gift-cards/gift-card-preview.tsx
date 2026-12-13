@@ -4,16 +4,20 @@ import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
 import { getGiftCardReplacement } from '@/lib/gift-cards/get-gift-card-replacement';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
+import { getGiftCardPilotReviewConfig } from '@/lib/gift-cards/pilot-wallet-review-config';
 import {
   getGiftCardPreviewCatalog,
   isGiftCardPreviewEnabled,
 } from '@/lib/gift-cards/preview-catalog';
 import { getGiftCardPreviewQuote } from '@/lib/gift-cards/preview-quote';
 import { getGiftCardQuote } from '@/lib/gift-cards/quote';
+import { getPrimaryProductImage } from '@/lib/product-image';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { getCachedStorefrontProductLcpImage } from '@/lib/storefront-product-lcp-image';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { createClient } from '@/lib/supabase/server';
+import { GiftCardProductLayout } from './gift-card-product-layout';
 import type { GiftCardPageProps } from './gift-card-view';
 import { MockGiftCardConfirmation } from './mock-gift-card-confirmation';
 import { PilotWalletForm } from './pilot-wallet-form';
@@ -40,6 +44,12 @@ export async function GiftCardPreview({
     ? getGiftCardReplacement(replacementSlug)
     : undefined;
   if (replacementSlug && !replacement) notFound();
+  const imagePromise =
+    replacementSlug && replacement
+      ? getCachedStorefrontProductLcpImage(merchant.id, replacementSlug).catch(
+          () => null
+        )
+      : Promise.resolve(null);
   const catalog = replacement ? [replacement] : getGiftCardPreviewCatalog();
   const selected =
     replacement ?? catalog.find((item) => item.id === (card ?? selection));
@@ -83,7 +93,9 @@ export async function GiftCardPreview({
           expiresAt: Date.now() + 60_000,
         }
       : null;
-  const configuredPilot = mockCheckout ? null : getGiftCardPilotConfig();
+  const paymentPilot = mockCheckout ? null : getGiftCardPilotConfig();
+  const configuredPilot =
+    paymentPilot ?? (mockCheckout ? null : getGiftCardPilotReviewConfig());
   const pilot =
     configuredPilot?.productId === selected?.id ? configuredPilot : null;
   const pilotBuyer = pilot
@@ -93,77 +105,69 @@ export async function GiftCardPreview({
         .catch(() => false)
     : false;
 
-  return (
+  const showPreview = !replacement || !pilotBuyer;
+  const checkout = (
     <>
-      {replacement ? (
-        <>
-          <h1 className="text-3xl font-bold">
-            {replacement.brand} · United States ·{' '}
-            {`$${replacement.denomination}`}
-          </h1>
-          <p>Digital gift card for a United States account.</p>
-        </>
-      ) : (
-        <p>Preview US gift cards and check the current naira price.</p>
-      )}
       {catalog.length > 0 ? (
-        <form
-          action={asRoute(
-            replacement
-              ? `${prefix}${getGiftCardProductPath(replacement.id)}`
-              : `${prefix}/gift-cards`
-          )}
-          method="get"
-          className="space-y-3"
-        >
-          {replacement ? (
-            <input type="hidden" name="card" value={replacement.id} />
-          ) : (
-            <>
-              <label className="block font-medium" htmlFor="gift-card">
-                Gift card and denomination
-              </label>
-              <select
-                key={selected?.id ?? 'unselected'}
-                id="gift-card"
-                name="card"
-                defaultValue={selected?.id ?? ''}
-                required
-                className="block w-full rounded-md border bg-store-background p-3 text-store-background-text"
-              >
-                <option value="" disabled>
-                  Select a gift card
-                </option>
-                {catalog.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.brand} · United States · {`$${item.denomination}`}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          {selection !== undefined && card === undefined && selected && (
-            <p className="text-sm">
-              Select Get current price to see the naira price.
-            </p>
-          )}
-          <button
-            type="submit"
-            className="min-h-11 rounded-md bg-store-primary px-4 py-2 text-white"
+        showPreview && (
+          <form
+            action={asRoute(
+              replacement
+                ? `${prefix}${getGiftCardProductPath(replacement.id)}`
+                : `${prefix}/gift-cards`
+            )}
+            method="get"
+            className="space-y-3"
           >
-            Get current price
-          </button>
-        </form>
+            {replacement ? (
+              <input type="hidden" name="card" value={replacement.id} />
+            ) : (
+              <>
+                <label className="block font-medium" htmlFor="gift-card">
+                  Gift card and denomination
+                </label>
+                <select
+                  key={selected?.id ?? 'unselected'}
+                  id="gift-card"
+                  name="card"
+                  defaultValue={selected?.id ?? ''}
+                  required
+                  className="block w-full rounded-md border bg-store-background p-3 text-store-background-text"
+                >
+                  <option value="" disabled>
+                    Select a gift card
+                  </option>
+                  {catalog.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.brand} · United States · {`$${item.denomination}`}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {selection !== undefined && card === undefined && selected && (
+              <p className="text-sm">
+                Select Get current price to see the naira price.
+              </p>
+            )}
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg bg-store-primary px-5 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
+            >
+              Get current price
+            </button>
+          </form>
+        )
       ) : (
         <p role="status">Gift cards are temporarily unavailable.</p>
       )}
       {pilotBuyer && pilot && (
         <PilotWalletForm
           productId={pilot.productId}
-          denomination={pilot.denomination}
+          reviewOnly={!paymentPilot}
         />
       )}
-      {card !== undefined && (
+      {showPreview && card !== undefined && (
         <div role="status" className="rounded-md border p-4">
           {total === null || !selected ? (
             <p>
@@ -172,8 +176,12 @@ export async function GiftCardPreview({
             </p>
           ) : (
             <>
-              <p className="text-lg font-semibold">
-                {selected.brand} · {`$${selected.denomination}`} ·{' '}
+              <p className="text-xl font-semibold tabular-nums">
+                {!replacement && (
+                  <>
+                    {selected.brand} · {`$${selected.denomination}`} ·{' '}
+                  </>
+                )}
                 {new Intl.NumberFormat('en-NG', {
                   style: 'currency',
                   currency: 'NGN',
@@ -195,5 +203,26 @@ export async function GiftCardPreview({
         </div>
       )}
     </>
+  );
+
+  if (!replacement) {
+    return (
+      <>
+        <p>Preview US gift cards and check the current naira price.</p>
+        {checkout}
+      </>
+    );
+  }
+
+  const imageUrl = await imagePromise;
+  return (
+    <GiftCardProductLayout
+      brand={replacement.brand}
+      denomination={replacement.denomination}
+      image={imageUrl ? getPrimaryProductImage([imageUrl]) : null}
+      catalogHref={`${prefix}/gift-cards`}
+    >
+      {checkout}
+    </GiftCardProductLayout>
   );
 }

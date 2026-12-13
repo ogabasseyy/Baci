@@ -1,5 +1,5 @@
 diff --git a/ios/PosthogReactNativePlugin.swift b/ios/PosthogReactNativePlugin.swift
-index ae37702002..a26d94ab56 100644
+index ae37702002..f89c0c5a73 100644
 --- a/ios/PosthogReactNativePlugin.swift
 +++ b/ios/PosthogReactNativePlugin.swift
 @@ -246,7 +246,7 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
@@ -29,7 +29,17 @@ index ae37702002..a26d94ab56 100644
      ) {
          if sessionId.isEmpty {
              hedgeLog("Invalid empty sessionId provided.")
-@@ -511,19 +511,32 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+@@ -352,9 +352,6 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+         let anonymousId = sdkOptions["anonymousId"] as? String ?? ""
+         let jsOptedOut = sdkOptions["optOut"] as? Bool ?? false
+         let setupWindow = SetupWindow(distinctId: distinctId)
+-        // Every exit below is past the point where native storage carries the ids, or past a
+-        // failure that left the SDK disabled, so no path can leave the window armed.
+-        defer { setupWindow.settled() }
+ 
+         // React Native rethrows fatal JS errors natively (RCTFatalException / ExceptionsManager).
+         // Drop that report only when the JS layer saw the crash. Fatals that bypass the JS handler,
+@@ -511,19 +508,36 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
              }
          }
  
@@ -41,37 +51,41 @@ index ae37702002..a26d94ab56 100644
 +        // (Sentry BACI-MOBILE-STOREFRONT-5Y). Confining self.config reads/writes to the
 +        // main queue also keeps setup/identify/reset strictly FIFO-ordered.
 +        DispatchQueue.main.async { [weak self] in
++            // Every exit below is past the point where native storage carries the ids, or past a
++            // failure that left the SDK disabled, so no path can leave the window armed.
++            defer { setupWindow.settled() }
+ 
+-        self.config = config
 +            guard let self else {
 +                resolve(nil)
 +                return
 +            }
- 
--        self.config = config
-+            PostHogSDK.shared.setup(config)
  
 -        guard let storageManager = self.config?.storageManager else {
 -            hedgeLog("Storage manager is not available in the config.")
 -            resolve(nil)
 -            return
 -        }
++            PostHogSDK.shared.setup(config)
+ 
+-        setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
 +            self.config = config
-+
+ 
+-        resolve(nil)
 +            guard let storageManager = self.config?.storageManager else {
 +                hedgeLog("Storage manager is not available in the config.")
 +                resolve(nil)
 +                return
 +            }
- 
--        setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
++
 +            self.setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
- 
--        resolve(nil)
++
 +            resolve(nil)
 +        }
      }
  
      @objc(startSession:withResolver:withRejecter:)
-@@ -568,34 +581,46 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+@@ -568,34 +582,46 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
  
      @objc(identify:withAnonymousId:withResolver:withRejecter:)
      func identify(

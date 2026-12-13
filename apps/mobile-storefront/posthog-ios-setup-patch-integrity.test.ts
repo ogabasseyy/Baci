@@ -54,7 +54,7 @@ describe('bugfix: @posthog/react-native-plugin iOS setup main-queue deadlock (BA
 
     expect(source).toContain('BACI-MOBILE-STOREFRONT-5Y');
     expect(source).toMatch(
-      /DispatchQueue\.main\.async\s*\{\s*\[weak self\]\s*in[\s\S]*?PostHogSDK\.shared\.setup\(config\)/
+      /DispatchQueue\.main\.async\s*\{\s*\[weak self\]\s*in[\s\S]*?defer\s*\{\s*setupWindow\.settled\(\)\s*\}[\s\S]*?PostHogSDK\.shared\.setup\(config\)/
     );
     expect(source).toMatch(
       /func identify\([\s\S]*?resolve:\s*@escaping\s+RCTPromiseResolveBlock[\s\S]*?DispatchQueue\.main\.async/

@@ -11,6 +11,25 @@ interface MarkdownResponseOptions {
    * the canonical URL, or the indexed HTML page itself could be dropped.
    */
   mirrorCanonicalUrl?: string;
+  /**
+   * Additional request header names to include in `Vary` alongside `Accept`
+   * (for example, to partition shared caches between explicit mirrors and
+   * negotiated canonical-URL responses).
+   */
+  varyHeaders?: readonly string[];
+}
+
+function buildVaryHeaderValue(extraHeaders?: readonly string[]): string {
+  const seen = new Set<string>(['accept']);
+  const values = ['Accept'];
+  for (const header of extraHeaders ?? []) {
+    const trimmed = header.trim();
+    const key = trimmed.toLowerCase();
+    if (!trimmed || seen.has(key)) continue;
+    seen.add(key);
+    values.push(trimmed);
+  }
+  return values.join(', ');
 }
 
 function createMarkdownResponse(
@@ -35,7 +54,7 @@ function createMarkdownResponse(
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       ...cacheHeaders,
-      Vary: 'Accept',
+      Vary: buildVaryHeaderValue(options?.varyHeaders),
       ...indexingHeaders,
     },
   });

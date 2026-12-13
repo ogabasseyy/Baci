@@ -18,7 +18,7 @@ describe('toProductIndexingFacts', () => {
     });
   });
 
-  it('does not infer active status when the resolved product status is absent', () => {
+  it('does not infer active status when the resolved product status is absent or draft', () => {
     expect(
       toProductIndexingFacts({
         isStorePublished: true,
@@ -27,5 +27,24 @@ describe('toProductIndexingFacts', () => {
         canonicalUrl: 'https://zorvexa.usebaci.com/fashion/linen-shirt',
       }).isActive
     ).toBe(false);
+    expect(
+      toProductIndexingFacts({
+        isStorePublished: true,
+        status: 'draft',
+        name: 'Linen Shirt',
+        canonicalUrl: 'https://zorvexa.usebaci.com/fashion/linen-shirt',
+      }).isActive
+    ).toBe(false);
+  });
+
+  it('keeps standalone archived unavailable PDPs indexable so ranked discontinued URLs retain OutOfStock equity', () => {
+    expect(
+      toProductIndexingFacts({
+        isStorePublished: true,
+        status: 'archived',
+        name: 'Tecno Spark Slim',
+        canonicalUrl: 'https://ogabassey.com/smartphones/tecno-spark-slim',
+      }).isActive
+    ).toBe(true);
   });
 });

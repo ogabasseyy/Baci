@@ -670,6 +670,13 @@ async function getCachedComparePageModel(
       );
     }
 
+    if (
+      leftDetails.status === 'archived' ||
+      rightDetails.status === 'archived'
+    ) {
+      return null;
+    }
+
     // Both detail payloads (comparison table + structured-data offers /
     // availability) are embedded in this model. Per-product invalidation —
     // e.g. checkout stock updates call revalidateProductSlugs(), which purges
@@ -789,7 +796,7 @@ async function getCachedComparePageModel(
         },
         {
           question: `Which has better value for the price${countrySuffix}?`,
-          answer: `${leftDetails.name} is the better fit if its advantages in ${differenceLabels.split(' and ')[0] || 'key specifications'} matter more than the savings on ${rightDetails.name}; otherwise compare current prices and availability before buying.`,
+          answer: `${leftDetails.name} is the better fit if its advantages in ${differenceLabels.split(' and ')[0] || 'key specifications'} matter more than the savings on ${rightDetails.name}; otherwise compare current variant prices and specifications before ordering.`,
         },
       ],
       breadcrumbItems,

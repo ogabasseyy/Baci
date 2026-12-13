@@ -1,7 +1,10 @@
 import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
 import {
   getEffectiveProductStock,
-  getProductStockBucket,
+  type ProductInventoryLike,
+  resolveCatalogProductAvailability,
+  resolveCatalogVariantAvailability,
+  type VariantInventoryLike,
 } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
@@ -73,15 +76,17 @@ function getSchemaItemCondition(condition?: string | null) {
   return toSchemaItemConditionUri(condition);
 }
 
-function getSchemaAvailability(product: {
-  manage_stock?: boolean | null;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  low_stock_threshold?: number | string | null;
-}) {
-  return getProductStockBucket(product) === 'out_of_stock'
-    ? 'https://schema.org/OutOfStock'
-    : 'https://schema.org/InStock';
+function getSchemaAvailability(product: ProductInventoryLike) {
+  return resolveCatalogProductAvailability(product).schemaAvailability;
+}
+
+function getVariantSchemaAvailability(
+  product: ProductInventoryLike,
+  variant: VariantInventoryLike
+) {
+  return resolveCatalogVariantAvailability(product, variant, {
+    missingVariantStockPolicy: 'zero',
+  }).schemaAvailability;
 }
 
 /**
@@ -534,8 +539,7 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability({
-              manage_stock: product.manage_stock,
+            availability: getVariantSchemaAvailability(product, {
               stock_quantity: offer.stock_quantity,
             }),
             itemCondition: getSchemaItemCondition(offer.condition),
@@ -867,10 +871,7 @@ export function generateProductSchema(
           price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
-          availability: getSchemaAvailability({
-            manage_stock: product.manage_stock,
-            stock_quantity: variant.stock_quantity,
-          }),
+          availability: getVariantSchemaAvailability(product, variant),
           itemCondition: variantCondition,
           seller: variantOfferSeller(variantIndex),
           ...variantOfferPolicies(variantIndex),

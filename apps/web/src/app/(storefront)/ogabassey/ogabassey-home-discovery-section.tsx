@@ -20,6 +20,7 @@ import { buildStoreUrl } from '@/lib/store-url';
 import { OGABASSEY_ENTITY } from '@/lib/storefront/ogabassey-entity';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontHomeSemanticGraph } from '@/lib/storefront-home-semantic-graph';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import type { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
 import {
   buildOrganizationGraphSchema,
@@ -129,7 +130,9 @@ export async function OgabasseyHomeDiscoverySection({
           url: baseUrl,
           products: schemaProducts,
           merchantName: merchant.business_name,
+          country: merchant.country || 'NG',
           currency: merchantCurrency.code,
+          trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
         })
       : null;
   const categoryDiscoveryLinks = Array.from(

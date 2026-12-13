@@ -1,3 +1,4 @@
+import { resolveCatalogProductAvailability } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
@@ -126,9 +127,7 @@ export async function buildMcpProductDetail({
     price: displayPrice,
     base_price: product.price,
     base_condition: product.condition || 'new',
-    base_in_stock: product.manage_stock === true
-      ? Number(product.stock_quantity ?? 0) > 0
-      : null,
+    base_in_stock: resolveCatalogProductAvailability(product).isPurchasable,
     // Unmasked parent comparison price: the generic compare_at_price is
     // nulled when the display price comes from an option, but option
     // branches need the authoritative parent value for PDP parity.
@@ -219,7 +218,7 @@ export async function buildMcpProductDetail({
   }
 
   // Stock & Link
-  text += `\n**Availability:** ${formatted.in_stock === true ? 'In Stock' : formatted.in_stock === false ? 'Out of Stock' : 'Confirm at checkout'}`;
+  text += `\n**Availability:** ${formatted.in_stock === true ? 'In Stock' : formatted.in_stock === false ? 'Out of Stock' : 'Temporarily unverified'}`;
   const productPageUrl = `https://ogabassey.com/products/${encodeURIComponent(product.slug || product.id)}`;
   text += `\n\n🔗 [View Product](${productPageUrl})`;
 

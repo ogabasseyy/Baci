@@ -18,6 +18,10 @@ const VOLATILE_INLINE_FORMATTED_LISTED_PRICE_SENTENCE_REGEX = new RegExp(
   `${LISTED_PRICE_SENTENCE_PREFIX_REGEX_PART}(?:the\\s+)?current\\s+listed\\s+price\\s+is\\s+${INLINE_FORMATTING_OPEN_TAGS_REGEX_PART}${LISTED_PRICE_AMOUNT_REGEX_PART}${INLINE_FORMATTING_CLOSE_TAGS_REGEX_PART}\\s*\\.?(?=\\s|<|$)`,
   'gi'
 );
+const VOLATILE_LIVE_AVAILABILITY_BOILERPLATE_REGEX = new RegExp(
+  `${LISTED_PRICE_SENTENCE_PREFIX_REGEX_PART}confirm\\s+(?:selected\\s+variant\\s+price,\\s*colou?r,\\s*storage,\\s*device\\s+condition,\\s*and\\s+)?live\\s+availability\\s+before\\s+(?:checkout|buying|purchase|ordering)\\s*\\.?(?=\\s|<|$)`,
+  'gi'
+);
 const MULTIPLE_HORIZONTAL_WHITESPACE_REGEX = /[^\S\r\n]{2,}/g;
 const HORIZONTAL_SPACE_BEFORE_SENTENCE_PUNCTUATION_REGEX = /[^\S\r\n]+([.!?])/g;
 
@@ -41,7 +45,12 @@ export function stripVolatileProductPriceSentences(
       preserveSentenceBoundary
     )
     .replace(VOLATILE_LISTED_PRICE_SENTENCE_REGEX, preserveSentenceBoundary)
+    .replace(
+      VOLATILE_LIVE_AVAILABILITY_BOILERPLATE_REGEX,
+      preserveSentenceBoundary
+    )
     .replace(MULTIPLE_HORIZONTAL_WHITESPACE_REGEX, ' ')
     .replace(HORIZONTAL_SPACE_BEFORE_SENTENCE_PUNCTUATION_REGEX, '$1')
+    .replace(/[^\S\r\n]+(?=<\/)/g, '')
     .trim();
 }

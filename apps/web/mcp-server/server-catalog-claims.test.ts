@@ -131,9 +131,9 @@ describe('MCP catalog claims', () => {
         })
       );
       expect(result.structuredContent).toMatchObject({
-        variants: [{ availability: 'unconfirmed', stock_quantity: null }],
+        variants: [{ availability: 'in_stock', stock_quantity: null }],
       });
-      expect(JSON.stringify(result)).toContain('Confirm availability');
+      expect(JSON.stringify(result)).toContain('In Stock');
       expect(JSON.stringify(result)).not.toContain('Out of Stock');
     } finally {
       await server.close();
@@ -155,7 +155,7 @@ describe('MCP catalog claims', () => {
     }
   });
 
-  it('keeps untracked condition offers available for confirmation', async () => {
+  it('marks untracked condition offers in stock while masking raw quantities', async () => {
     const server = await startMcpServerWithPostgrest({});
     try {
       for (const name of ['get_product', 'get_product_variants']) {
@@ -165,9 +165,9 @@ describe('MCP catalog claims', () => {
           params: { name, arguments: { product_id: 'untracked-offer-product' } },
         }));
         expect(result.structuredContent).toMatchObject({
-          condition_offers: [{ availability: 'unconfirmed', stock_quantity: null }],
+          condition_offers: [{ availability: 'in_stock', stock_quantity: null }],
         });
-        expect(JSON.stringify(result)).toContain('Confirm availability');
+        expect(JSON.stringify(result)).toContain('In Stock');
         expect(JSON.stringify(result)).not.toContain('Out of Stock');
       }
     } finally {
@@ -184,7 +184,7 @@ describe('MCP catalog claims', () => {
         params: { name: 'get_product', arguments: { product_id: 'untracked-variant-product' } },
       }));
       expect(result.structuredContent).toMatchObject({
-        variants: [expect.objectContaining({ stock: null, availability: 'unconfirmed' })],
+        variants: [expect.objectContaining({ stock: null, availability: 'in_stock' })],
       });
     } finally {
       await server.close();
@@ -210,7 +210,7 @@ describe('MCP catalog claims', () => {
     }
   });
 
-  it('treats an untracked product as available for browsing without claiming confirmed stock', async () => {
+  it('treats an untracked product as sellable and in stock', async () => {
     const server = await startMcpServerWithPostgrest({});
     try {
       const result = getResultRecord(
@@ -221,9 +221,9 @@ describe('MCP catalog claims', () => {
         })
       );
       expect(result.structuredContent).toMatchObject({
-        products: [{ in_stock: null, stock_confidence: 'unconfirmed', stock_level: 'Confirm availability' }],
+        products: [{ in_stock: true, stock_confidence: 'high', stock_level: 'In Stock' }],
       });
-      expect(JSON.stringify(result)).toContain('Confirm at checkout');
+      expect(JSON.stringify(result)).toContain('**Availability:** In Stock');
       expect(JSON.stringify(result)).toContain('https://ogabassey.com/products/test-phone');
       expect(JSON.stringify(result)).not.toContain('Out of Stock');
     } finally {

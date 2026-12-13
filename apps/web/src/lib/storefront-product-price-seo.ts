@@ -27,6 +27,7 @@ interface ProductPriceSeoOffer {
 
 export interface ProductPriceSeoProduct {
   name: string;
+  status?: string | null;
   category?: string | null;
   category_slug?: string | null;
   slug?: string | null;
@@ -37,6 +38,8 @@ export interface ProductPriceSeoProduct {
   min_variant_price?: number | null;
   max_variant_price?: number | null;
   manage_stock?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
   stock?: number | null;
   stock_quantity?: number | null;
   variants?: Array<ProductPriceSeoVariant | null | undefined> | null;
@@ -81,12 +84,24 @@ function isActiveOffer(offer: ProductPriceSeoOffer | null | undefined) {
   );
 }
 
+function hasUnlimitedTrackingPolicy(product: ProductPriceSeoProduct): boolean {
+  const policy = (
+    product.effective_policy ??
+    product.inventory_tracking_policy ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  return policy === 'continue' || policy === 'serialized_then_unlimited';
+}
+
 function hasAdvertisableStock(
   product: ProductPriceSeoProduct,
   stockQuantity: number | null | undefined
 ) {
-  // Unlimited semantics require explicit `false`; legacy null is managed stock.
-  if (product.manage_stock === false) {
+  // Unlimited semantics require explicit `false` or an unlimited tracking policy;
+  // legacy null is managed stock.
+  if (product.manage_stock === false || hasUnlimitedTrackingPolicy(product)) {
     return true;
   }
 
@@ -99,11 +114,11 @@ function hasAdvertisableChildStock(
   product: ProductPriceSeoProduct,
   stockQuantity: number | null | undefined
 ) {
-  // An explicitly unmanaged parent has unlimited stock: its child quantities
-  // are informational and must not hide a purchasable variant or offer from
-  // the advertised price range. Legacy null is managed inventory (PDP
-  // parity), so a depleted child under a null parent is excluded below.
-  if (product.manage_stock === false) {
+  // An explicitly unmanaged or tracked-unlimited parent has unlimited stock: its
+  // child quantities are informational and must not hide a purchasable variant
+  // or offer from the advertised price range. Legacy null is managed inventory
+  // (PDP parity), so a depleted child under a null parent is excluded below.
+  if (product.manage_stock === false || hasUnlimitedTrackingPolicy(product)) {
     return true;
   }
 
@@ -124,6 +139,14 @@ function hasAdvertisableChildStock(
 export function getProductPriceRange(
   product: ProductPriceSeoProduct
 ): ProductPriceRange | null {
+  if (
+    typeof product.status === 'string' &&
+    product.status.trim().length > 0 &&
+    product.status.trim().toLowerCase() !== 'active'
+  ) {
+    return null;
+  }
+
   const candidates: number[] = [];
 
   const variants = (product.variants ?? []).filter(

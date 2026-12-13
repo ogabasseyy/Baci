@@ -99,12 +99,14 @@ export async function OgabasseyPdpSemanticSections({
 
   const { inventory, guidePosts, priorityGuidePostSlugs } = seoLinkData;
   const currentProduct = {
+    id: String(product.id || ''),
     slug: product.slug || String(product.id),
     name: product.name,
     brand: product.brand,
     condition: product.condition,
     price: product.price,
     stock: resolveSemanticCandidateStock(product),
+    category_id: product.category_id ?? null,
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
     manage_stock: product.manage_stock,
@@ -115,15 +117,18 @@ export async function OgabasseyPdpSemanticSections({
   )
     ? inventory
     : [currentProduct, ...inventory];
-  const productCompareLinks = buildCompareLinkGraph({
-    storeUrl,
-    categorySlug,
-    categoryName,
-    products: compareInventory,
-    productsAreKnownActive: true,
-    anchorProductSlug: currentProduct.slug,
-    maxLinks: MAX_PRODUCT_COMPARE_LINKS,
-  });
+  const productCompareLinks =
+    product.status === 'archived'
+      ? []
+      : buildCompareLinkGraph({
+          storeUrl,
+          categorySlug,
+          categoryName,
+          products: compareInventory,
+          productsAreKnownActive: true,
+          anchorProductSlug: currentProduct.slug,
+          maxLinks: MAX_PRODUCT_COMPARE_LINKS,
+        });
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant).code;
   const semanticModel = buildProductSemanticModel({
     storeUrl,

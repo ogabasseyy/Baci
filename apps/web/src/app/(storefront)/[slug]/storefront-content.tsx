@@ -25,6 +25,7 @@ import {
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { renderStorefrontFallbackHome } from './storefront-fallback-home';
 import { renderStorefrontGenericTemplateHome } from './storefront-generic-template-home';
 
@@ -311,7 +312,9 @@ export async function StorefrontContent({
           url: baseUrl,
           products: schemaProducts,
           merchantName: merchant.business_name,
+          country: merchant.country || 'NG',
           currency: merchantCurrency.code,
+          trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
         })
       : null;
   // Key each discovery link by its canonicalized slug (lowercase + trim only)

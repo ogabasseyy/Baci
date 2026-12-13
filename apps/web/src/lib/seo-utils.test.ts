@@ -3565,7 +3565,7 @@ describe('generateCollectionPageSchema', () => {
     ]);
   });
 
-  it('includes brand and identifiers on collection-page product offers and omits per-item shipping and return policy', () => {
+  it('includes brand, identifiers, and @id-deduplicated shipping and return policies on collection-page product offers', () => {
     const schema = generateCollectionPageSchema({
       name: 'Smartphones',
       description: 'Shop smartphones',
@@ -3599,17 +3599,22 @@ describe('generateCollectionPageSchema', () => {
           gtin: '0123456789012',
           image: '/images/galaxy-s25-edge.jpg',
         }),
+        makeProduct({
+          id: 'p2',
+          name: 'iPhone 16',
+          brand: 'Apple',
+          image: '/images/iphone-16.jpg',
+        }),
       ],
     });
 
-    const listItem = (
-      (schema.mainEntity as Record<string, unknown>).itemListElement as Record<
-        string,
-        unknown
-      >[]
-    )[0];
+    const items = (schema.mainEntity as Record<string, unknown>)
+      .itemListElement as Record<string, unknown>[];
+    const listItem = items[0];
     const product = listItem.item as Record<string, unknown>;
     const offer = product.offers as Record<string, unknown>;
+    const secondOffer = (items[1].item as Record<string, unknown>)
+      .offers as Record<string, unknown>;
     const brand = product.brand as Record<string, unknown>;
 
     expect(brand).toEqual({
@@ -3617,8 +3622,21 @@ describe('generateCollectionPageSchema', () => {
       name: 'Samsung',
     });
     expect(product.gtin).toBe('0123456789012');
-    expect(offer.shippingDetails).toBeUndefined();
-    expect(offer.hasMerchantReturnPolicy).toBeUndefined();
+    expect(offer.shippingDetails).toMatchObject({
+      '@type': 'OfferShippingDetails',
+      '@id': 'https://ogabassey.com/smartphones#shipping-policy',
+    });
+    expect(offer.hasMerchantReturnPolicy).toMatchObject({
+      '@type': 'MerchantReturnPolicy',
+      '@id': 'https://ogabassey.com/smartphones#return-policy',
+      merchantReturnDays: 10,
+    });
+    expect(secondOffer.shippingDetails).toEqual({
+      '@id': 'https://ogabassey.com/smartphones#shipping-policy',
+    });
+    expect(secondOffer.hasMerchantReturnPolicy).toEqual({
+      '@id': 'https://ogabassey.com/smartphones#return-policy',
+    });
   });
 
   it('keeps unmanaged products InStock in collection offers', () => {

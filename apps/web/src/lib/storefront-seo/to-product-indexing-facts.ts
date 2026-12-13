@@ -11,7 +11,7 @@ export function toProductIndexingFacts({
 }) {
   return {
     isStorePublished: isStorePublished === true,
-    isActive: status === 'active',
+    isActive: status === 'active' || status === 'archived',
     name: name?.trim() || null,
     canonicalUrl: canonicalUrl?.trim() || null,
   };

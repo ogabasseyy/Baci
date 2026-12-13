@@ -9,6 +9,7 @@ let mockHeaders = new Map<string, string>();
 let mockBlogPosts: Array<{
   slug: string;
   title: string | null;
+  category?: string | null;
   published_at: string | null;
   updated_at: string | null;
 }> = [];
@@ -32,7 +33,8 @@ const mockLimit = vi.fn(() => ({
 const mockOrder = vi.fn(() => ({ limit: mockLimit }));
 const mockGte = vi.fn(() => ({ order: mockOrder }));
 const mockNot = vi.fn(() => ({ gte: mockGte }));
-const mockEq = vi.fn(() => ({ eq: mockEq, not: mockNot }));
+const mockIlike = vi.fn(() => ({ not: mockNot }));
+const mockEq = vi.fn(() => ({ eq: mockEq, ilike: mockIlike, not: mockNot }));
 const mockSelect = vi.fn(() => ({ eq: mockEq }));
 const mockFrom = vi.fn(() => ({ select: mockSelect }));
 
@@ -75,17 +77,26 @@ describe('GET /blog/news-sitemap.xml', () => {
     });
   });
 
-  it('returns a Google News sitemap for recent public blog posts', async () => {
+  it('returns a Google News sitemap strictly for recent News category posts', async () => {
     mockBlogPosts = [
       {
         slug: 'infinix-hot-70-nigeria-release',
         title: 'Infinix Hot 70 Nigeria Release: What Buyers Should Know',
+        category: 'News',
+        published_at: '2026-06-11T06:00:00.000Z',
+        updated_at: '2026-06-11T07:00:00.000Z',
+      },
+      {
+        slug: 'best-phones-under-300k-in-nigeria',
+        title: 'Best Phones Under 300k in Nigeria (2026 Buyer Guide)',
+        category: 'Smartphones',
         published_at: '2026-06-11T06:00:00.000Z',
         updated_at: '2026-06-11T07:00:00.000Z',
       },
       {
         slug: 'test-post-agent-integration-working',
         title: 'Test Post: Agent Integration Working',
+        category: 'News',
         published_at: '2026-06-11T06:00:00.000Z',
         updated_at: '2026-06-11T07:00:00.000Z',
       },
@@ -116,7 +127,9 @@ describe('GET /blog/news-sitemap.xml', () => {
     expect(xml).toContain(
       '<news:publication_date>2026-06-11T06:00:00.000Z</news:publication_date>'
     );
+    expect(xml).not.toContain('best-phones-under-300k-in-nigeria');
     expect(xml).not.toContain('test-post-agent-integration-working');
+    expect(mockIlike).toHaveBeenCalledWith('category', 'news');
     expect(mockGte).toHaveBeenCalledWith(
       'published_at',
       '2026-06-09T10:05:00.000Z'
@@ -185,6 +198,7 @@ describe('GET /blog/news-sitemap.xml', () => {
       {
         slug: 'buyers-guide',
         title: 'Phones < Tablets & "Deals"',
+        category: 'News',
         published_at: '2026-06-11T06:00:00.000Z',
         updated_at: null,
       },
@@ -280,6 +294,7 @@ describe('GET /blog/news-sitemap.xml', () => {
       {
         slug: 'path-mode-news',
         title: 'Path Mode News',
+        category: 'news',
         published_at: '2026-06-11T06:00:00.000Z',
         updated_at: null,
       },

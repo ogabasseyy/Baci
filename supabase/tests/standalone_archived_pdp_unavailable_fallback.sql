@@ -1,0 +1,264 @@
+-- Regression suite for standalone archived PDP unavailable fallback
+-- (`20261213223000_standalone_archived_pdp_unavailable_fallback.sql`).
+
+BEGIN;
+
+SET LOCAL ROLE service_role;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+
+DO $fixtures$
+DECLARE
+  v_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000901';
+  v_category_id constant uuid := '4d19ab10-0000-4000-8000-000000000902';
+  v_active_parent_id constant uuid := '4d19ab10-0000-4000-8000-000000000903';
+  v_blank_parent_id constant uuid := '4d19ab10-0000-4000-8000-000000000904';
+  v_standalone_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000905';
+  v_child_redirect_id constant uuid := '4d19ab10-0000-4000-8000-000000000906';
+  v_child_blank_parent_id constant uuid := '4d19ab10-0000-4000-8000-000000000907';
+  v_draft_product_id constant uuid := '4d19ab10-0000-4000-8000-000000000908';
+BEGIN
+  INSERT INTO public.merchants (
+    id,
+    email,
+    business_name,
+    slug,
+    is_published
+  ) VALUES (
+    v_merchant_id,
+    'standalone-archived-pdp@example.test',
+    'Standalone Archived PDP Fixture',
+    'standalone-archived-pdp-fixture',
+    true
+  );
+
+  INSERT INTO public.categories (id, merchant_id, name, slug, is_active)
+  VALUES (
+    v_category_id,
+    v_merchant_id,
+    'Smartphones',
+    'smartphones',
+    true
+  );
+
+  INSERT INTO public.products (
+    id,
+    merchant_id,
+    category_id,
+    parent_product_id,
+    name,
+    slug,
+    price,
+    status,
+    has_variants,
+    manage_stock,
+    stock,
+    stock_quantity,
+    inventory_tracking_policy
+  ) VALUES
+    (
+      v_active_parent_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Active Parent Phone',
+      'active-parent-phone',
+      350000,
+      'active',
+      false,
+      false,
+      0,
+      0,
+      'off'
+    ),
+    (
+      v_blank_parent_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Blank Slug Parent Phone',
+      '   ',
+      350000,
+      'active',
+      false,
+      false,
+      0,
+      0,
+      'off'
+    ),
+    (
+      v_standalone_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Tecno Spark Slim',
+      'tecno-spark-slim',
+      215000,
+      'archived',
+      true,
+      false,
+      8,
+      8,
+      'serialized_then_unlimited'
+    ),
+    (
+      v_child_redirect_id,
+      v_merchant_id,
+      v_category_id,
+      v_active_parent_id,
+      'Archived Consolidated Child',
+      'archived-consolidated-child',
+      320000,
+      'archived',
+      false,
+      false,
+      0,
+      0,
+      'off'
+    ),
+    (
+      v_child_blank_parent_id,
+      v_merchant_id,
+      v_category_id,
+      v_blank_parent_id,
+      'Archived Child With Blank Parent',
+      'archived-child-blank-parent',
+      320000,
+      'archived',
+      false,
+      false,
+      0,
+      0,
+      'off'
+    ),
+    (
+      v_draft_product_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Draft Phone',
+      'draft-phone',
+      210000,
+      'draft',
+      false,
+      false,
+      0,
+      0,
+      'off'
+    );
+
+  INSERT INTO public.product_variants (
+    id,
+    merchant_id,
+    product_id,
+    sku,
+    attributes,
+    stock_quantity,
+    is_inventory_anchor,
+    inventory_tracking_policy
+  ) VALUES (
+    '4d19ab10-0000-4000-8000-000000000909'::uuid,
+    v_merchant_id,
+    v_standalone_archived_id,
+    'SPARK-SLIM-256',
+    '{"storage":"256GB"}'::jsonb,
+    5,
+    false,
+    'serialized_then_unlimited'
+  );
+END;
+$fixtures$;
+
+SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'anon', true);
+
+DO $assertions$
+DECLARE
+  v_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000901';
+  v_slugs text[];
+  v_preflight record;
+  v_resolution record;
+  v_core record;
+BEGIN
+  -- 1. Slug set admits active, standalone archived, and valid archived alias,
+  --    while excluding broken blank-parent child and draft.
+  v_slugs := public.get_merchant_product_slug_set(v_merchant_id);
+  IF NOT ('tecno-spark-slim' = ANY(v_slugs))
+    OR NOT ('active-parent-phone' = ANY(v_slugs))
+    OR NOT ('archived-consolidated-child' = ANY(v_slugs))
+    OR ('archived-child-blank-parent' = ANY(v_slugs))
+    OR ('draft-phone' = ANY(v_slugs))
+  THEN
+    RAISE EXCEPTION 'unexpected slug set contents: %', v_slugs;
+  END IF;
+
+  -- 2. Preflight resolves standalone archived product as present + active route match.
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    'tecno-spark-slim'
+  );
+  IF v_preflight.storefront_status IS DISTINCT FROM 'published'
+    OR v_preflight.present IS DISTINCT FROM true
+    OR v_preflight.match_kind IS DISTINCT FROM 'active'
+    OR v_preflight.product_slug IS DISTINCT FROM 'tecno-spark-slim'
+    OR v_preflight.category_slug IS DISTINCT FROM 'smartphones'
+  THEN
+    RAISE EXCEPTION 'standalone archived preflight mismatch: %', v_preflight;
+  END IF;
+
+  -- 3. Slug resolution marks standalone archived present with no redirect target.
+  SELECT * INTO v_resolution
+  FROM public.get_merchant_product_slug_resolution(
+    v_merchant_id,
+    'tecno-spark-slim'
+  );
+  IF v_resolution.present IS DISTINCT FROM true
+    OR v_resolution.redirect_product_id IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'standalone archived slug resolution mismatch: %', v_resolution;
+  END IF;
+
+  -- 4. Core PDP snapshot returns standalone archived product forced out-of-stock.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'tecno-spark-slim'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR v_core.product_data->>'status' IS DISTINCT FROM 'archived'
+    OR (v_core.product_data->>'manage_stock')::boolean IS DISTINCT FROM true
+    OR (v_core.product_data->>'stock')::integer IS DISTINCT FROM 0
+    OR (v_core.product_data->>'stock_quantity')::integer IS DISTINCT FROM 0
+    OR v_core.product_data->>'effective_policy' IS DISTINCT FROM 'off'
+    OR (v_core.product_data->'product_variants'->0->>'stock_quantity')::integer IS DISTINCT FROM 0
+  THEN
+    RAISE EXCEPTION 'standalone archived PDP core snapshot mismatch: %', v_core;
+  END IF;
+
+  -- 5. Consolidated archived child still redirects to active parent.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'archived-consolidated-child'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'redirect'
+    OR v_core.product_data->>'slug' IS DISTINCT FROM 'active-parent-phone'
+  THEN
+    RAISE EXCEPTION 'archived child redirect broken: %', v_core;
+  END IF;
+
+  -- 6. Archived child with blank-slug parent still returns not_found.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'archived-child-blank-parent'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'broken archived child unexpectedly resolved: %', v_core;
+  END IF;
+END;
+$assertions$;
+
+ROLLBACK;

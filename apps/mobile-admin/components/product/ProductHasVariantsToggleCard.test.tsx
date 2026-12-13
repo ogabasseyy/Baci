@@ -89,7 +89,7 @@ describe('ProductHasVariantsToggleCard', () => {
     const next = updater(formData);
 
     expect(next.has_variants).toBe(true);
-    expect(next.manage_stock).toBe(true);
+    expect(next.manage_stock).toBe(false);
     expect(next.variants).toHaveLength(1);
     expect(next.variants[0]).toEqual(
       expect.objectContaining({
@@ -136,7 +136,7 @@ describe('ProductHasVariantsToggleCard', () => {
 
     expect(next.has_variants).toBe(true);
     expect(next.variants).toBe(existingVariants);
-    expect(next.manage_stock).toBe(true);
+    expect(next.manage_stock).toBe(false);
   });
 
   it('preserves variants and manage_stock when the toggle is disabled', () => {

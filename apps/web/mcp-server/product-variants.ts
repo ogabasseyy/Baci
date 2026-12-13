@@ -223,11 +223,7 @@ export async function loadMcpProductVariants({
       const price = v.price_override != null
         ? formatPrice(v.price_override)
         : 'Base price';
-      const stock = !product.manage_stock
-        ? 'Confirm availability with Ogabassey'
-        : v.stock_quantity > 0
-          ? 'In Stock'
-          : 'Out of Stock';
+      const stock = getMcpOfferAvailability(product.manage_stock, v.stock_quantity).label;
       text += `• ${attrs} - ${price} (${stock})\n`;
     }
   }
@@ -250,11 +246,7 @@ export async function loadMcpProductVariants({
       variants: (variants || []).map((variant) => ({
         ...variant,
         stock_quantity: product.manage_stock ? variant.stock_quantity : null,
-        availability: !product.manage_stock
-          ? 'unconfirmed'
-          : variant.stock_quantity > 0
-            ? 'in_stock'
-            : 'out_of_stock',
+        availability: getMcpOfferAvailability(product.manage_stock, variant.stock_quantity).availability,
       })),
       condition_offers: (offers || []).map((offer) => ({
         ...offer,

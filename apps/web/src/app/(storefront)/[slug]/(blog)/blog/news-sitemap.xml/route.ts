@@ -23,6 +23,7 @@ const NEWS_SITEMAP_LIMIT = 1000;
 interface NewsSitemapPostRow {
   slug: string;
   title: string | null;
+  category?: string | null;
   published_at: string | null;
   updated_at: string | null;
 }
@@ -85,6 +86,13 @@ export function buildNewsSitemapXml(entries: NewsSitemapEntry[]): string {
   );
 }
 
+function isNewsSitemapCategory(category: string | null | undefined): boolean {
+  if (typeof category !== 'string') {
+    return false;
+  }
+  return category.trim().toLowerCase() === 'news';
+}
+
 export function buildNewsSitemapEntries({
   posts,
   publicationName,
@@ -95,6 +103,9 @@ export function buildNewsSitemapEntries({
   storeUrl: string;
 }): NewsSitemapEntry[] {
   return filterPublicBlogPosts(posts).flatMap((post) => {
+    if (!isNewsSitemapCategory(post.category)) {
+      return [];
+    }
     const publicationDate = getValidIsoDate(post.published_at);
     const title = post.title?.trim();
 
@@ -162,9 +173,10 @@ export async function GET(
   ).toISOString();
   const { data: posts, error } = (await supabase
     .from('blog_posts')
-    .select('slug, title, published_at, updated_at')
+    .select('slug, title, category, published_at, updated_at')
     .eq('merchant_id', merchant.id)
     .eq('status', 'published')
+    .ilike('category', 'news')
     .not('published_at', 'is', null)
     .gte('published_at', cutoffIso)
     .order('published_at', { ascending: false })

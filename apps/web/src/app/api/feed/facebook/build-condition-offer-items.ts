@@ -10,7 +10,6 @@ import {
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
 } from '@/lib/gmc-feed-images';
-import { getEffectiveStock } from '@/lib/product-stock';
 import { resolveOfferFeedImages } from '@/lib/resolve-offer-feed-images';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
@@ -35,16 +34,8 @@ function truncate(value: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength - 3).trimEnd()}...`;
 }
 
-function isUnmanagedStock(manageStock: boolean | null | undefined): boolean {
-  return manageStock === false || manageStock == null;
-}
-
 function getProductStockCount(product: FeedProduct): number {
-  if (isUnmanagedStock(product.manage_stock)) {
-    return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
-  }
-
-  return getEffectiveStock(product);
+  return getFeedStockCount(product);
 }
 
 function toFacebookCondition(condition?: string | null) {

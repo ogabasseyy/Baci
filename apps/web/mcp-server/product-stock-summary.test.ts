@@ -2,16 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { getMcpProductStockSummary } from './product-stock-summary';
 
 describe('getMcpProductStockSummary', () => {
-  it('keeps untracked items browsable without claiming confirmed stock', () => {
+  it('marks untracked and partner-backed items as in stock', () => {
     expect(
       getMcpProductStockSummary({
         manage_stock: false,
         stock_quantity: 0,
       })
     ).toEqual({
-      confidence: 'unconfirmed',
-      inStock: null,
-      level: 'Confirm availability',
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
+
+    expect(
+      getMcpProductStockSummary({
+        manage_stock: true,
+        inventory_tracking_policy: 'continue',
+        stock_quantity: 0,
+      })
+    ).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
     });
   });
 
@@ -93,7 +105,7 @@ describe('getMcpProductStockSummary', () => {
 
     expect(getMcpProductStockSummary(
       { has_variants: true, manage_stock: true, stock_quantity: 0 }
-    )).toEqual({ confidence: 'unconfirmed', inStock: null, level: 'Confirm availability' });
+    )).toEqual({ confidence: 'unconfirmed', inStock: null, level: 'Temporarily unverified' });
   });
 
   it('counts available condition offers and distinguishes empty results from failed lookups', () => {
@@ -110,7 +122,7 @@ describe('getMcpProductStockSummary', () => {
       confidence: 'none', inStock: false, level: 'Out of Stock',
     });
     expect(getMcpProductStockSummary(product)).toEqual({
-      confidence: 'unconfirmed', inStock: null, level: 'Confirm availability',
+      confidence: 'unconfirmed', inStock: null, level: 'Temporarily unverified',
     });
     expect(getMcpProductStockSummary(
       { has_condition_offers: true, manage_stock: true, stock_quantity: 10 },
@@ -126,9 +138,9 @@ describe('getMcpProductStockSummary', () => {
         stock_quantity: null,
       })
     ).toEqual({
-      confidence: 'unconfirmed',
-      inStock: null,
-      level: 'Confirm availability',
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
     });
 
     expect(

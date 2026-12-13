@@ -1,35 +1,35 @@
-import { isExplicitlyTrackedVariantStock } from './is-explicitly-tracked-variant-stock';
-import { getEffectiveStock } from './product-stock';
-import { resolveSerializedVariantStock } from './serialized-variant-stock';
+import {
+  type ProductInventoryLike,
+  resolveCatalogVariantAvailability,
+  type VariantInventoryLike,
+} from '@baci/shared/lib/product-inventory';
 
 /** Shared inventory decision for public availability and cart enforcement. */
 export function resolveVariantInventory(
-  parent: {
-    manage_stock?: boolean | null;
-    stock?: number | null;
-    stock_quantity?: number | null;
-  },
-  variant: {
-    effective_policy?: string | null;
-    inventory_tracking_policy?: string | null;
-    available_units?: number | null;
-    stock_quantity?: number | null;
-  }
+  parent: Pick<
+    ProductInventoryLike,
+    | 'status'
+    | 'manage_stock'
+    | 'stock'
+    | 'stock_quantity'
+    | 'inventory_tracking_policy'
+    | 'effective_policy'
+  >,
+  variant: Pick<
+    VariantInventoryLike,
+    | 'effective_policy'
+    | 'inventory_tracking_policy'
+    | 'available_units'
+    | 'stock_quantity'
+  >
 ) {
-  const tracked = isExplicitlyTrackedVariantStock(variant);
-  const manageStock = tracked
-    ? true
-    : parent.manage_stock === null
-      ? true
-      : parent.manage_stock === true;
-  const stock =
-    resolveSerializedVariantStock(variant) ??
-    variant.stock_quantity ??
-    getEffectiveStock(parent);
+  const resolved = resolveCatalogVariantAvailability(parent, variant, {
+    nullManageStockPolicy: 'managed',
+  });
   return {
-    manageStock,
-    stock: manageStock === false ? getEffectiveStock(parent) : stock,
-    stockQuantity: manageStock === false ? Number.POSITIVE_INFINITY : stock,
-    purchasable: manageStock !== true || stock > 0,
+    manageStock: resolved.manageStock,
+    stock: resolved.stock,
+    stockQuantity: resolved.stockQuantity,
+    purchasable: resolved.isPurchasable,
   };
 }

@@ -325,4 +325,50 @@ describe('buildProductGuideLinks', () => {
 
     expect(links).toEqual([]);
   });
+
+  it('excludes cross-brand Pixel 6 guides from Apple iPhone 13 PDPs in both legacy fallback and brandless category_guide paths', () => {
+    const pixelLegacyGuide = {
+      slug: 'pixel-6-camera-value-in-2026-buyer-guide',
+      title: 'Pixel 6 Camera Value in 2026: Smartphone Buyer Guide',
+      excerpt: 'Is Google Pixel 6 still worth buying in Nigeria?',
+      category: 'Smartphones',
+      tags: ['pixel 6', 'smartphones'],
+      keywords: ['buyer guide'],
+      featured_image_url: null,
+      published_at: '2026-05-01T00:00:00.000Z',
+      reading_time_minutes: 5,
+    };
+    const pixelMisclassifiedCategoryGuide = {
+      ...pixelLegacyGuide,
+      slug: 'google-pixel-6-camera-value-2026',
+      guide_scope: 'category_guide',
+      guide_kind: 'buyer-guide',
+      cluster_category_slug: 'smartphones',
+      applicable_brands: [],
+      metadata_status: 'verified',
+      metadata_contract_version: 2,
+      metadata_source_revision: 'rev-1',
+    };
+
+    const links = buildProductGuideLinks(
+      makeInput({
+        categorySlug: 'smartphones',
+        categoryName: 'Smartphones',
+        currentProduct: {
+          id: 'iphone-13-id',
+          slug: 'iphone-13',
+          name: 'iPhone 13',
+          price: 620_000,
+          brand: 'Apple',
+          condition: 'new',
+          stock: 5,
+          category_slug: 'smartphones',
+          product_key_specs: {},
+        },
+        guidePosts: [pixelLegacyGuide, pixelMisclassifiedCategoryGuide],
+      })
+    );
+
+    expect(links).toEqual([]);
+  });
 });

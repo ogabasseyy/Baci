@@ -1,6 +1,11 @@
+import { resolveCatalogProductAvailability } from '@baci/shared/lib';
+
 interface ProductStockSource {
+  status?: string | null;
   has_condition_offers?: boolean | null;
   has_variants?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
   manage_stock?: boolean | null;
   stock_quantity?: number | null;
 }
@@ -14,13 +19,21 @@ export function getMcpProductStockSummary(
   variants?: readonly VariantStockSource[],
   offers?: readonly VariantStockSource[]
 ): { confidence: 'high' | 'low' | 'none' | 'unconfirmed'; inStock: boolean | null; level: string } {
-  const managesStock = source.manage_stock === true;
+  const baseAvailability = resolveCatalogProductAvailability(source);
 
-  if (!managesStock) {
+  if (baseAvailability.mode === 'inactive') {
     return {
-      confidence: 'unconfirmed',
-      inStock: null,
-      level: 'Confirm availability',
+      confidence: 'none',
+      inStock: false,
+      level: 'Out of Stock',
+    };
+  }
+
+  if (baseAvailability.sellWhenOutOfStock) {
+    return {
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
     };
   }
 
@@ -37,7 +50,7 @@ export function getMcpProductStockSummary(
     return {
       confidence: 'unconfirmed',
       inStock: null,
-      level: 'Confirm availability',
+      level: 'Temporarily unverified',
     };
   }
 

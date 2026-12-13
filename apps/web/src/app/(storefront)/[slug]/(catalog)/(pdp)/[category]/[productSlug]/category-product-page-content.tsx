@@ -230,6 +230,24 @@ export async function CategoryProductPageContent({
       <StorefrontPdpSemanticStyle />
       <JsonLd data={productSchema} />
       <JsonLd data={breadcrumbSchema} />
+      {renderableProduct.status === 'archived' ? (
+        <section
+          aria-label="Product availability notice"
+          className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"
+          role="status"
+        >
+          <div className="rounded-xl border border-[var(--store-border,rgba(0,0,0,0.12))] bg-[var(--store-background,#fff)] p-4 text-sm text-[var(--store-background-text,#111)] shadow-xs">
+            <p className="font-semibold">
+              Currently Unavailable — View Available Alternatives Below
+            </p>
+            <p className="mt-1 opacity-80">
+              {renderableProduct.name} is currently out of stock. Explore
+              in-stock alternatives in{' '}
+              {renderableProduct.category || 'this category'} below.
+            </p>
+          </div>
+        </section>
+      ) : null}
       {genericRouteSummary}
 
       {productPage}

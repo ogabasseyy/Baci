@@ -212,7 +212,7 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
                         className="flex items-center justify-center rounded-lg bg-[var(--store-primary)] px-2 py-2 text-center text-xs font-semibold text-[var(--store-primary-foreground)]"
                         href={href}
                       >
-                        {optionsRequired ? 'Choose options' : 'Check availability'}
+                        {optionsRequired ? 'Choose options' : 'Order on page'}
                       </Link>
                     ) : (
                       <button

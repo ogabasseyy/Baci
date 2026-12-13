@@ -157,10 +157,11 @@ export function mapCachedProductLcpHintToRouteProduct(
     : rawFallbackCategory;
   const primaryCategory = canonicalCategory ?? fallbackCategory;
   const legacyPrices = getLcpRouteLegacyPrices(cachedProduct);
-  const manageStock = cachedProduct.manage_stock ?? true;
-  const effectiveStock = getEffectiveStock(cachedProduct);
-  const canUseDenormalizedVariantPrices = manageStock === false;
-  const variants = normalizeStorefrontProductVariants(
+  const isArchived = cachedProduct.status === 'archived';
+  const manageStock = isArchived ? true : (cachedProduct.manage_stock ?? true);
+  const effectiveStock = isArchived ? 0 : getEffectiveStock(cachedProduct);
+  const canUseDenormalizedVariantPrices = !isArchived && manageStock === false;
+  const rawVariants = normalizeStorefrontProductVariants(
     cachedProduct.product_variants,
     {
       merchantId: cachedProduct.merchant_id || OGABASSEY_MERCHANT_ID,
@@ -168,18 +169,29 @@ export function mapCachedProductLcpHintToRouteProduct(
       parentStock: effectiveStock,
     }
   );
+  const variants = isArchived
+    ? rawVariants.map((variant) => ({
+        ...variant,
+        stock_quantity: 0,
+        inventory_tracking_policy: 'off',
+      }))
+    : rawVariants;
   const primaryImage =
     getCachedProductRoutePrimaryImage(cachedProduct, variants) || '';
   const baseImage = getCachedProductLcpHintPrimaryImage(cachedProduct) || '';
   const {
     condition: productCondition,
     hasVariantMatrix,
-    offers,
+    offers: rawOffers,
   } = buildLcpRouteProductProjection({
     condition: cachedProduct.condition,
     product_offers: cachedProduct.product_offers,
     product_variants: cachedProduct.product_variants,
   });
+  const offers =
+    isArchived && rawOffers
+      ? rawOffers.map((offer) => ({ ...offer, stock_quantity: 0 }))
+      : rawOffers;
 
   return {
     base_price: legacyPrices.basePrice,
@@ -202,7 +214,9 @@ export function mapCachedProductLcpHintToRouteProduct(
     image: primaryImage,
     imageHint: cachedProduct.name,
     imageLarge: primaryImage,
-    inventory_tracking_policy: cachedProduct.inventory_tracking_policy ?? null,
+    inventory_tracking_policy: isArchived
+      ? 'off'
+      : (cachedProduct.inventory_tracking_policy ?? null),
     manage_stock: manageStock,
     max_variant_price: canUseDenormalizedVariantPrices
       ? (parseRouteProductNumber(cachedProduct.max_variant_price) ?? undefined)

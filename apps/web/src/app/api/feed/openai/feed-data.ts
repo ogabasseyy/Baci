@@ -12,11 +12,11 @@ const OPENAI_FEED_PRODUCTS_PAGE_SIZE = 1000;
 // catalogs above 10k products across both machine-readable surfaces.
 const MAX_OPENAI_FEED_PRODUCTS = 10_000;
 const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, slug, canonical_url, price, compare_at_price, images,
-       brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, condition, has_condition_offers, google_product_category, category,
+       brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, inventory_tracking_policy, condition, has_condition_offers, google_product_category, category,
        weight_value, weight_unit, created_at, updated_at,
        categories:category_id(name, slug),
        product_categories(categories(name, slug)),
-       variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image)`;
+       variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image, inventory_tracking_policy)`;
 
 export interface OpenAIFeedVariant {
   id: string;
@@ -26,12 +26,16 @@ export interface OpenAIFeedVariant {
   stock_quantity?: number;
   sku?: string;
   primary_image?: string;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
 }
 
 export interface OpenAIFeedProduct {
   id: string;
   name: string;
   description: string;
+  status?: string | null;
   slug?: string;
   canonical_url?: string | null;
   price: number;
@@ -44,6 +48,9 @@ export interface OpenAIFeedProduct {
   stock: number;
   stock_quantity?: number;
   manage_stock?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
   condition?: 'new' | 'used' | 'refurbished';
   has_condition_offers?: boolean | null;
   offers?: Array<{ images?: unknown }>;

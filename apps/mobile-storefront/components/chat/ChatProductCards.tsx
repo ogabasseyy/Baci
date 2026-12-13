@@ -46,7 +46,7 @@ export function ChatProductCards({ events, colors }: Props) {
     const detail = needsSelection
       ? 'View options'
       : product.manageStock && product.stock === null
-        ? 'Check availability'
+        ? 'View details'
         : product.manageStock && product.stock === 0
           ? 'Out of stock'
           : (priceFormatter?.format(product.price) ?? 'View price');

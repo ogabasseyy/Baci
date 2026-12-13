@@ -164,7 +164,18 @@ export function buildProductGuideLinks(
     const post = posts[i];
     if (hasV2Metadata(post)) {
       const evalResult = evaluateV2GuideCandidate(post, v2Context);
-      if (evalResult.eligible) {
+      const hasBrandlessCategoryGuideBrandMismatch =
+        evalResult.eligible &&
+        evalResult.reason === 'category_guide' &&
+        hasSupportedLegacyCluster &&
+        (!post.applicable_brands || post.applicable_brands.length === 0) &&
+        hasConfiguredPostBrandMismatch(
+          post,
+          categorySlug,
+          input.currentProduct.brand,
+          input.currentProduct.name
+        );
+      if (evalResult.eligible && !hasBrandlessCategoryGuideBrandMismatch) {
         const link = convertV2PostToLink(post, input.storeUrl);
         if (link) {
           let matchPriority = 3;
@@ -197,7 +208,14 @@ export function buildProductGuideLinks(
         )
     );
     const legacyFallbackPosts = legacyPosts.filter(
-      (p) => !priorityGuidePostSlugs.has(p.slug)
+      (p) =>
+        !priorityGuidePostSlugs.has(p.slug) &&
+        !hasConfiguredPostBrandMismatch(
+          p,
+          categorySlug,
+          input.currentProduct.brand,
+          input.currentProduct.name
+        )
     );
 
     const context = {

@@ -10,6 +10,7 @@ import { stripHtmlTags } from '@/lib/sanitize-core';
 import {
   coerceStorefrontManageStock,
   getStorefrontAgentAvailability,
+  getStorefrontVariantAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 import { normalizeSeoCurrencyPrice } from '@/lib/storefront-currency-price';
@@ -154,10 +155,18 @@ function buildCurrentFeedVariants(
         ? normalizeFeedPrice(product.compare_at_price, currency)
         : undefined;
 
-    const availability = getStorefrontAgentAvailability({
-      manage_stock: coerceStorefrontManageStock(product.manage_stock),
-      stock_quantity: variant.stock_quantity,
-    });
+    const availability = getStorefrontVariantAgentAvailability(
+      {
+        status: product.status,
+        manage_stock: coerceStorefrontManageStock(product.manage_stock),
+        stock: product.stock,
+        stock_quantity: product.stock_quantity,
+        inventory_tracking_policy: product.inventory_tracking_policy,
+        effective_policy: product.effective_policy,
+        available_units: product.available_units,
+      },
+      variant
+    );
 
     return [
       {
@@ -220,9 +229,13 @@ export function generateCurrentOpenAIProductFeed(
 
     const url = buildAgentProductUrl({ baseUrl, product });
     const availability = getStorefrontAgentAvailability({
+      status: product.status,
       manage_stock: coerceStorefrontManageStock(product.manage_stock),
       stock: product.stock,
       stock_quantity: product.stock_quantity,
+      inventory_tracking_policy: product.inventory_tracking_policy,
+      effective_policy: product.effective_policy,
+      available_units: product.available_units,
     });
     const imageUrls = getOpenAIFeedImageUrls(product, imageManifest);
     const variants = buildCurrentFeedVariants(

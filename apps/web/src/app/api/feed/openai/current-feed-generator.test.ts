@@ -383,4 +383,56 @@ describe('generateCurrentOpenAIProductFeed', () => {
       { id: 'SKU-FALLBACK', condition: ['new'] },
     ]);
   });
+
+  it('honors variant serialized_then_unlimited vs serialized_strict tracking policies via @baci/shared', () => {
+    const [line] = generateCurrentOpenAIProductFeed(
+      [
+        product({
+          manage_stock: true,
+          stock: 0,
+          stock_quantity: 0,
+          variants: [
+            {
+              id: 'var-unlimited',
+              sku: 'SKU-UNLIMITED',
+              attributes: { color: 'Black' },
+              price_override: 500_000,
+              stock_quantity: 0,
+              inventory_tracking_policy: 'serialized_then_unlimited',
+            },
+            {
+              id: 'var-strict',
+              sku: 'SKU-STRICT',
+              attributes: { color: 'White' },
+              price_override: 500_000,
+              stock_quantity: 0,
+              inventory_tracking_policy: 'serialized_strict',
+            },
+          ],
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+    const parsed = parseLine(line);
+
+    expect(parsed.variants).toEqual([
+      expect.objectContaining({
+        id: 'SKU-UNLIMITED',
+        availability: {
+          available: true,
+          status: 'in_stock',
+          quantity: null,
+        },
+      }),
+      expect.objectContaining({
+        id: 'SKU-STRICT',
+        availability: {
+          available: false,
+          status: 'out_of_stock',
+          quantity: 0,
+        },
+      }),
+    ]);
+  });
 });

@@ -91,12 +91,12 @@ export async function orchestrateShoppingTurn(input: {
       ? undefined
       : legacy;
   if (signal.aborted) return null;
-  const santaLetters =
-    input.santaLetters &&
-    tenant.merchantSlug === 'ogabassey' &&
-    getSantaHolidayState().phase !== 'off';
+  const santaPhase =
+    input.santaLetters && tenant.merchantSlug === 'ogabassey'
+      ? getSantaHolidayState().phase
+      : 'off';
   const { admitted, plan } = await requestShoppingDecision({
-    santaLetters,
+    santaPhase: santaPhase === 'off' ? undefined : santaPhase,
     tenant,
     signal,
     deadlineMs,
@@ -110,10 +110,14 @@ export async function orchestrateShoppingTurn(input: {
   if (signal.aborted) return null;
   if (plan) {
     input.onDecision?.(plan.intent);
-    if (santaLetters && plan.intent === 'offer' && 'santaLetter' in plan) {
+    if (
+      santaPhase !== 'off' &&
+      plan.intent === 'offer' &&
+      'santaLetter' in plan
+    ) {
       const decision = santaLetterPlan.safeParse(plan.santaLetter);
       const { phase } = getSantaHolidayState();
-      if (decision.success && phase !== 'off') {
+      if (decision.success && phase === santaPhase) {
         const { text, showWriter } = santaLetterReply(decision.data, phase);
         return {
           showWriter,

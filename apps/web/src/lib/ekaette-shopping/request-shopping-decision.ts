@@ -5,7 +5,7 @@ import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { planShoppingTurn } from './plan-shopping-turn';
 
 export async function requestShoppingDecision(input: {
-  santaLetters?: boolean;
+  santaPhase?: 'coming' | 'wishes';
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
   prior?: ShoppingState;
@@ -21,7 +21,7 @@ export async function requestShoppingDecision(input: {
     admitted && !signal.aborted
       ? await planShoppingTurn({
           currency: tenant.currencyCode,
-          santaLetters: input.santaLetters,
+          santaPhase: input.santaPhase,
           messages,
           prior,
           signal,

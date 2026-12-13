@@ -12,7 +12,6 @@ export const santaLetterPlan = z.strictObject({
     'draft',
     'privacy',
   ]),
-  followUp: z.boolean().optional(),
-  exampleFor: z.enum(['school', 'work', 'family']).optional(),
+  reply: z.string().trim().min(1).max(500),
 });
 export type SantaLetterPlan = z.infer<typeof santaLetterPlan>;

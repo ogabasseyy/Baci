@@ -34,11 +34,10 @@ const shoppingSystem =
 const seasonalSystem =
   SYSTEM +
   JSON.stringify(seasonalShoppingPlanSchema.toJSONSchema({ io: 'input' })) +
-  '\n' +
-  santaLetterBrief;
+  '\n';
 
 export async function planShoppingTurn(input: {
-  santaLetters?: boolean;
+  santaPhase?: 'coming' | 'wishes';
   currency: string;
   messages: OgabasseyChatTurn[];
   prior?: ShoppingState;
@@ -85,16 +84,18 @@ export async function planShoppingTurn(input: {
   const amountsMentioned = [
     ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
   ];
-  const instructions = input.santaLetters ? seasonalSystem : shoppingSystem;
+  const instructions = input.santaPhase
+    ? seasonalSystem + santaLetterBrief(input.santaPhase)
+    : shoppingSystem;
   const generate = (system: string, timeoutMs: number) =>
     generateObjectWithChain({
       chain: providers,
-      schema: input.santaLetters
+      schema: input.santaPhase
         ? seasonalShoppingPlanSchema
         : shoppingPlanSchema,
       system: amountsMentioned.length
         ? system +
-          (input.santaLetters
+          (input.santaPhase
             ? '\nOnly for ordinary shopping, apply this guidance. A Christmas wish can mention an amount without requesting a lookup.'
             : '') +
           '\nThe shopper mentioned a monetary amount. Determine its role from context. If the shopper sets a spending limit, use lookup with the numeric budget and preserve the selected product. A price quote is not necessarily a spending limit. Recheck cannot carry an amount. Ask for clarification if unsure.'
@@ -106,7 +107,12 @@ export async function planShoppingTurn(input: {
         ...(amountsMentioned.length ? { amountsMentioned } : {}),
       }),
       overallTimeoutMs: timeoutMs,
-      perProviderTimeoutMs: Math.min(timeoutMs, 2500),
+      // A single provider can spend the remaining planner budget composing
+      // an answer. Keep room for failover when another provider is present.
+      perProviderTimeoutMs:
+        input.santaPhase && providers.length === 1
+          ? timeoutMs
+          : Math.min(timeoutMs, 2500),
       abortSignal: input.signal,
       providerOptions: OGABASSEY_MODEL_PROVIDER_OPTIONS,
       maxOutputTokens: 500,

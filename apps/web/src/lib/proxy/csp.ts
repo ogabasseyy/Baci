@@ -32,6 +32,10 @@ export function generateCSP(
   const executionOrigin = getExperienceExecutionOrigin();
   const posthogRelayOrigin = getConfiguredPostHogRelayOrigin();
   const autocompleteOrigin = getAutocompleteOrigin() ?? null;
+  const inboxRealtimeSocketOrigin =
+    routeType === 'admin'
+      ? getConfiguredInboxRealtimeSocketOrigin(isLocal)
+      : null;
   const builderExperiencePreview = isExperienceBuilderPreviewPath(
     pathname ?? ''
   );
@@ -118,7 +122,13 @@ export function generateCSP(
         key === 'connect-src'
           ? `${withPostHogRelay} ${autocompleteOrigin}`
           : withPostHogRelay;
-      return (withAutocomplete ? `${key} ${withAutocomplete}` : key).trim();
+      const withInboxRealtime =
+        inboxRealtimeSocketOrigin &&
+        routeType === 'admin' &&
+        key === 'connect-src'
+          ? `${withAutocomplete} ${inboxRealtimeSocketOrigin}`
+          : withAutocomplete;
+      return (withInboxRealtime ? `${key} ${withInboxRealtime}` : key).trim();
     })
     .join('; ');
 }
@@ -170,6 +180,36 @@ function getEnabledChatwootPlatformOrigin(
 
 function toChatwootSocketOrigin(origin: string): string {
   return origin.replace(/^https:/, 'wss:');
+}
+
+/** Exact WebSocket origin for the configured merchant inbox realtime Worker. */
+function getConfiguredInboxRealtimeSocketOrigin(
+  isLocal: boolean
+): string | null {
+  const value = process.env.MERCHANT_INBOX_REALTIME_URL?.trim();
+  if (!value) return null;
+  const httpsOrigin = normalizeHttpsOrigin(value);
+  if (httpsOrigin) {
+    return httpsOrigin.replace(/^https:/, 'wss:');
+  }
+  if (!isLocal) return null;
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+      !parsed.username &&
+      !parsed.password &&
+      (parsed.pathname === '/' || parsed.pathname === '') &&
+      !parsed.search &&
+      !parsed.hash
+    ) {
+      return parsed.origin.replace(/^http:/, 'ws:');
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function generateCspNonce(): string {

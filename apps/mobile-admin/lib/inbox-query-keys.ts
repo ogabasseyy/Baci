@@ -21,3 +21,11 @@ export const inboxCustomerKey = (
   merchantId: string | undefined,
   conversationId: number
 ) => ['inbox-customer', merchantId, conversationId] as const;
+
+export const inboxPriorChatsKey = (
+  merchantId: string | undefined,
+  conversationId: number
+) => ['inbox-prior-chats', merchantId, conversationId] as const;
+
+export const inboxWaitingCountKey = (merchantId: string | undefined) =>
+  ['inbox-waiting-count', merchantId] as const;

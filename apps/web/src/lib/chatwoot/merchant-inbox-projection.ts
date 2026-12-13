@@ -17,11 +17,29 @@ import { hasFollowUpLabel, tagsFromLabels } from './merchant-inbox-labels';
 
 const MAX_TEXT_LENGTH = 4_000;
 const MAX_NAME_LENGTH = 80;
+const MAX_REFERER_PATH_LENGTH = 200;
 const INCOMING = 0;
 const OUTGOING = 1;
 const TEMPLATE = 3;
+const ASSISTANT_HANDOVER_PREFIX = 'Assistant handed this over:';
 const STATUSES = new Set(['open', 'resolved', 'pending', 'snoozed']);
 const PRIORITIES = new Set<string>(INBOX_PRIORITIES);
+
+function sanitizeRefererPath(
+  referer: string | null | undefined
+): string | null {
+  if (!referer?.trim()) return null;
+  try {
+    const url = new URL(referer.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+    return pathname === '/'
+      ? null
+      : truncateByCodePoint(pathname, MAX_REFERER_PATH_LENGTH);
+  } catch {
+    return null;
+  }
+}
 
 function toIso(seconds: number | null | undefined): string | null {
   if (typeof seconds !== 'number') return null;
@@ -122,10 +140,17 @@ export function projectMerchantInboxMessage(
   const parsed = providerInboxMessageSchema.safeParse(raw);
   if (!parsed.success) return null;
   const message = parsed.data;
-  if (message.private === true) return null;
+  const trimmedContent = (message.content ?? '').trim();
+  const isAssistantHandoverNote =
+    message.private === true &&
+    message.message_type === OUTGOING &&
+    message.sender?.type === 'agent_bot' &&
+    trimmedContent.startsWith(ASSISTANT_HANDOVER_PREFIX);
+  if (message.private === true && !isAssistantHandoverNote) return null;
 
   let sender: MerchantInboxSender;
-  if (message.message_type === INCOMING) sender = 'customer';
+  if (isAssistantHandoverNote) sender = 'system';
+  else if (message.message_type === INCOMING) sender = 'customer';
   else if (message.message_type === OUTGOING) {
     sender = message.sender?.type === 'agent_bot' ? 'assistant' : 'store';
   } else if (message.message_type === TEMPLATE) sender = 'system';
@@ -134,7 +159,7 @@ export function projectMerchantInboxMessage(
   const createdAt = toIso(message.created_at);
   if (!createdAt) return null;
 
-  const content = (message.content ?? '').trim();
+  const content = trimmedContent;
   const isCard = message.content_type === 'cards';
   const titles = isCard ? cardTitles(message.content_attributes) : [];
   const text = [content, ...titles].filter(Boolean).join('\n');
@@ -156,12 +181,18 @@ export function projectMerchantInboxMessage(
     sender === 'assistant'
       ? extractRichEkaetteAttachments(message.content_attributes)
       : {};
+  const clientMessageId =
+    typeof message.echo_id === 'string' &&
+    /^[A-Za-z0-9_-]{8,64}$/.test(message.echo_id)
+      ? message.echo_id
+      : undefined;
   return {
     id: message.id,
     sender,
     kind,
     text: truncateByCodePoint(text, MAX_TEXT_LENGTH),
     createdAt,
+    ...(clientMessageId ? { clientMessageId } : {}),
     ...(sender === 'assistant' && attributes?.ekaette_checkout_step === 'name'
       ? { checkoutNameRequested: true as const }
       : {}),
@@ -184,6 +215,10 @@ export function projectMerchantInboxConversation(
   if (!STATUSES.has(conversation.status)) return null;
 
   const name = conversation.meta?.sender?.name?.trim();
+  const contactId = conversation.meta?.sender?.id ?? undefined;
+  const refererPath = sanitizeRefererPath(
+    conversation.additional_attributes?.referer
+  );
   return {
     id: conversation.id,
     status: conversation.status as MerchantInboxConversation['status'],
@@ -195,6 +230,8 @@ export function projectMerchantInboxConversation(
     lastMessage: conversation.last_non_activity_message
       ? projectMerchantInboxMessage(conversation.last_non_activity_message)
       : null,
+    ...(contactId ? { contactId } : {}),
+    ...(refererPath ? { refererPath } : {}),
     tags: tagsFromLabels(conversation.labels ?? []),
     priority:
       conversation.priority && PRIORITIES.has(conversation.priority)

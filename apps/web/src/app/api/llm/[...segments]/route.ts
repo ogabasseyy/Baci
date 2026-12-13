@@ -9,14 +9,12 @@ import {
   type CachedMerchant,
   getCachedBlogListing,
   getCachedBlogPost,
-  getCachedCategoryPageData,
   getCachedProductWithDetails,
   getMerchantByIdentifier,
 } from '@/lib/cached-data';
 import {
   buildBlogIndexMarkdown,
   buildBlogPostMarkdown,
-  buildCategoryMarkdown,
   buildProductMarkdown,
   buildStorefrontAboutMarkdown,
   buildStorefrontContactMarkdown,
@@ -34,10 +32,8 @@ import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settin
 import { buildProductCanonicalUrl } from '@/lib/storefront-product-canonical-url';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
-import {
-  createStorefrontMarkdownResponder,
-  type StorefrontMarkdownResponder,
-} from './storefront-markdown-responder';
+import { serveCategoryMarkdown } from './serve-category-markdown';
+import { createStorefrontMarkdownResponder } from './storefront-markdown-responder';
 
 function notFound() {
   return notFoundMarkdownResponse(
@@ -285,21 +281,4 @@ async function handleLlmRequest(
   }
 
   return notFound();
-}
-
-async function serveCategoryMarkdown(
-  merchant: NonNullable<Awaited<ReturnType<typeof getMerchantByIdentifier>>>,
-  slug: string,
-  origin: string,
-  category: string,
-  storefrontMarkdown: StorefrontMarkdownResponder
-) {
-  const data = await getCachedCategoryPageData(merchant.id, category, slug);
-  if (!data || !Array.isArray(data.products) || data.products.length === 0) {
-    return notFound();
-  }
-  return storefrontMarkdown(
-    buildCategoryMarkdown(merchant, origin, category, data),
-    `${origin}/${category}`
-  );
 }

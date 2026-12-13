@@ -48,9 +48,10 @@ export const providerInboxConversationSchema = z.object({
   created_at: unixSeconds.nullish(),
   additional_attributes: z
     .object({
-      referer: z.string().max(2_048).nullish(),
+      referer: z.string().max(8_192).nullish().catch(undefined),
     })
-    .nullish(),
+    .nullish()
+    .catch(undefined),
   meta: z
     .object({
       sender: z
@@ -224,3 +225,20 @@ export const merchantInboxReplyResponseSchema = z.object({
 
 /** The code of an error response from Baci's inbox API. */
 export const merchantInboxErrorPayloadSchema = z.object({ code: z.string() });
+
+export const merchantInboxRealtimeTokenResponseSchema = z.discriminatedUnion(
+  'enabled',
+  [
+    z.object({ enabled: z.literal(false) }),
+    z.object({
+      enabled: z.literal(true),
+      wsUrl: z.string().min(1),
+      token: z.string().min(1),
+      expiresAt: z.string().min(1),
+    }),
+  ]
+);
+
+export type MerchantInboxRealtimeTicket = z.infer<
+  typeof merchantInboxRealtimeTokenResponseSchema
+>;

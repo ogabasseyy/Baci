@@ -1,19 +1,10 @@
-import { z } from 'zod';
 import { buildCsrfHeaders } from '@/lib/csrf';
+import {
+  type MerchantInboxRealtimeTicket,
+  merchantInboxRealtimeTokenResponseSchema,
+} from '@/schemas/merchant-inbox';
 
-const realtimeTokenResponseSchema = z.discriminatedUnion('enabled', [
-  z.object({ enabled: z.literal(false) }),
-  z.object({
-    enabled: z.literal(true),
-    wsUrl: z.string().min(1),
-    token: z.string().min(1),
-    expiresAt: z.string().min(1),
-  }),
-]);
-
-export type MerchantInboxRealtimeTicket = z.infer<
-  typeof realtimeTokenResponseSchema
->;
+export type { MerchantInboxRealtimeTicket };
 
 export async function fetchMerchantInboxRealtimeToken(): Promise<MerchantInboxRealtimeTicket | null> {
   try {
@@ -23,7 +14,9 @@ export async function fetchMerchantInboxRealtimeToken(): Promise<MerchantInboxRe
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;
-    const parsed = realtimeTokenResponseSchema.safeParse(await response.json());
+    const parsed = merchantInboxRealtimeTokenResponseSchema.safeParse(
+      await response.json()
+    );
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

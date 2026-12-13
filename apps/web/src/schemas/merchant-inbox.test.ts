@@ -7,7 +7,9 @@ import {
   merchantInboxListQuerySchema,
   merchantInboxMessagesQuerySchema,
   merchantInboxReadSchema,
+  merchantInboxRealtimeTokenResponseSchema,
   providerInboxConversationListSchema,
+  providerInboxConversationSchema,
 } from './merchant-inbox';
 
 describe('merchantInboxListQuerySchema', () => {
@@ -109,5 +111,56 @@ describe('merchantInboxReadSchema', () => {
       merchantInboxReadSchema.safeParse({ ownershipToken: 'a'.repeat(129) })
         .success
     ).toBe(false);
+  });
+});
+
+describe('merchantInboxRealtimeTokenResponseSchema', () => {
+  it('accepts disabled and enabled ticket payloads and rejects incomplete enabled tickets', () => {
+    expect(
+      merchantInboxRealtimeTokenResponseSchema.parse({ enabled: false })
+    ).toEqual({ enabled: false });
+    expect(
+      merchantInboxRealtimeTokenResponseSchema.parse({
+        enabled: true,
+        wsUrl: 'wss://rt.example.test/ws',
+        token: 'tok',
+        expiresAt: '2026-12-13T18:00:00Z',
+      })
+    ).toEqual({
+      enabled: true,
+      wsUrl: 'wss://rt.example.test/ws',
+      token: 'tok',
+      expiresAt: '2026-12-13T18:00:00Z',
+    });
+    expect(
+      merchantInboxRealtimeTokenResponseSchema.safeParse({
+        enabled: true,
+        wsUrl: '',
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe('providerInboxConversationSchema referrer fallback', () => {
+  it('discards oversized or malformed additional_attributes without rejecting the conversation', () => {
+    const oversized = providerInboxConversationSchema.parse({
+      id: 7,
+      inbox_id: 20,
+      status: 'open',
+      additional_attributes: {
+        referer: `https://shop.example.com/p?q=${'x'.repeat(10_000)}`,
+      },
+    });
+    expect(oversized.id).toBe(7);
+    expect(oversized.additional_attributes?.referer).toBeUndefined();
+
+    const malformed = providerInboxConversationSchema.parse({
+      id: 8,
+      inbox_id: 20,
+      status: 'open',
+      additional_attributes: 'not-an-object',
+    });
+    expect(malformed.id).toBe(8);
+    expect(malformed.additional_attributes).toBeUndefined();
   });
 });

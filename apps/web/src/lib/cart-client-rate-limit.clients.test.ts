@@ -42,6 +42,9 @@ vi.mock('@/lib/redis', () => ({ getRedis: mockGetRedis }));
 
 import { fetchDestinationCart } from '@/components/storefront/cart/cart-handoff-destination';
 import { postHandoffRedeem } from '@/components/storefront/cart/cart-handoff-redeem';
+import { postChatwootBridgeJson } from '@/components/storefront/ogabassey/components/chat/chatwoot-bridge-request';
+import { loadCartReceiveAccess } from '@/hooks/cart/cart-realtime-client';
+import { getCartClientCredential } from '@/hooks/cart/client-credential';
 import { bootstrapSharedCart } from '@/hooks/cart/shared-cart-bootstrap-client';
 import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-checkout-client';
 import {
@@ -79,6 +82,56 @@ describe('shipped cart clients send CGNAT credentials across all eligible paths'
     browserCookieHeader = '';
     distributedBuckets.clear();
     __resetRateLimitStoreForTesting();
+  });
+
+  it('keeps concurrent chat and realtime traffic separate behind one carrier address', async () => {
+    // Replay a busy minute including refresh, quantity changes and checkout.
+    // Each group captures its own browser storage before awaiting the network.
+    browserCookieHeader = 'csrf-token=chat';
+    const denied: string[] = [];
+    const seen = new Set<string | null>();
+    const shoppers = new Set<string | null>();
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      seen.add(headers.get('x-baci-client-credential'));
+      headers.set('x-real-ip', '102.89.34.99');
+      const req = new NextRequest(new URL(input, 'https://ogabassey.com'), {
+        headers,
+        method: init.method,
+      });
+      if (!(await checkRateLimit(req)).allowed) {
+        denied.push(req.nextUrl.pathname);
+        return new Response(null, { status: 429 });
+      }
+      return Response.json({ topic: 't', token: 't', expiresAt: 't' });
+    });
+
+    const jobs = Array.from({ length: 100 }, () => {
+      window.localStorage.clear();
+      const store = 'ogabassey';
+      shoppers.add(getCartClientCredential(store));
+      const post = (path: string) =>
+        postChatwootBridgeJson(`/api/storefront/chatwoot/${path}`, {}, store);
+      return Promise.allSettled([
+        ...Array.from({ length: 17 }, () => post('context/authorize')),
+        ...Array.from({ length: 6 }, () => loadCartReceiveAccess(store)),
+        post('context/challenge'),
+        post('context/verify'),
+        post('cart/add'),
+        post('cart/quantity'),
+        post('products'),
+        post('delivery-confirmation'),
+        post('checkout-turn'),
+      ]);
+    });
+    const results = (await Promise.all(jobs)).flat();
+    expect(denied).toHaveLength(0);
+    expect(
+      results.every((r) => r.status === 'fulfilled' && r.value !== null)
+    ).toBe(true);
+    expect(seen.has(null)).toBe(false);
+    expect(seen.size).toBe(100);
+    expect(seen).toEqual(shoppers);
   });
 
   it('routes 150 cold cookieless shoppers behind one carrier IP through real /api/csrf initialization, handoff bootstrap + redeem, snapshot, create, command, and checkout without hitting 429 or 403', async () => {

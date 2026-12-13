@@ -21,6 +21,53 @@ describe('checkCartClientRateLimit degraded memory fallback safety', () => {
     __resetRateLimitStoreForTesting();
   });
 
+  it('bounds chat callers even without Redis and keeps unrelated traffic on the ordinary budget', async () => {
+    const take = (path: string, index: number, method = 'POST') =>
+      checkRateLimit(
+        new NextRequest(`https://ogabassey.com/api/storefront/${path}`, {
+          method,
+          headers: {
+            'x-real-ip': '102.89.34.99',
+            'x-baci-client-credential': `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+          },
+        })
+      );
+    const authorize = 'chatwoot/context/authorize';
+    for (let i = 0; i < 2500; i++) {
+      if (!(await take(authorize, i)).allowed)
+        throw new Error(`Unexpected shared denial at ${i}`);
+    }
+    expect(await take(authorize, 2500)).toMatchObject({
+      allowed: false,
+      limit: 2500,
+    });
+    expect((await take('cart/realtime', 1, 'GET')).allowed).toBe(true);
+    expect((await take('cart/continuity', 1, 'GET')).limit).toBe(2500);
+    // No blanket exception for bank calls, new routes or unsupported methods.
+    for (let i = 0; i < 100; i++) await take('chatwoot/bank-verification', i);
+    expect((await take('chatwoot/bank-verification', 101)).allowed).toBe(false);
+    for (const credential of [undefined, 'invalid']) {
+      const req = new NextRequest(
+        'https://ogabassey.com/api/storefront/chatwoot/context/verify',
+        {
+          method: 'POST',
+          headers: {
+            'x-real-ip': '102.89.34.99',
+            ...(credential ? { 'x-baci-client-credential': credential } : {}),
+          },
+        }
+      );
+      expect(await checkRateLimit(req)).toMatchObject({
+        allowed: false,
+        limit: 100,
+      });
+    }
+    expect((await take('chatwoot/context/other', 101)).allowed).toBe(false);
+    expect((await take(authorize, 101, 'GET')).allowed).toBe(false);
+    expect((await take('cart/realtime', 101, 'POST')).allowed).toBe(false);
+    expect((await take('chatwoot/context/delivery-options', 1)).limit).toBe(30);
+  });
+
   it('skips per-credential and per-token memory entries when Redis is unavailable so 12,000 rotated headers cannot saturate the 10,000-entry fallback store', async () => {
     const paths = [
       '/api/storefront/cart',

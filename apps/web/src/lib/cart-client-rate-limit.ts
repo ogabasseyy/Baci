@@ -4,6 +4,7 @@ import {
   isValidCartClientCredential,
 } from '@baci/shared/cart';
 import type { NextRequest } from 'next/server';
+import { isShoppingSessionRequest } from './cart-session-rate-limit-paths';
 import type { RateLimitConfig, RateLimitResult } from './rate-limit';
 
 type ApplyRateLimit = (
@@ -33,8 +34,14 @@ const CART_CGNAT_CLIENT_CREDENTIAL_PATHS: ReadonlySet<string> = new Set([
   '/api/storefront/cart/checkout',
 ]);
 
-export function isCartClientRateLimitPath(pathname: string): boolean {
-  return CART_CGNAT_CLIENT_CREDENTIAL_PATHS.has(pathname);
+export function isCartClientRateLimitPath(
+  pathname: string,
+  method: string
+): boolean {
+  return (
+    CART_CGNAT_CLIENT_CREDENTIAL_PATHS.has(pathname) ||
+    isShoppingSessionRequest(pathname, method)
+  );
 }
 
 /**
@@ -53,7 +60,7 @@ export async function checkCartClientRateLimit(
   trustedClientIdentifier: string,
   applyRateLimit: ApplyRateLimit
 ): Promise<RateLimitResult | null> {
-  if (!isCartClientRateLimitPath(pathname)) {
+  if (!isCartClientRateLimitPath(pathname, request.method)) {
     return null;
   }
 

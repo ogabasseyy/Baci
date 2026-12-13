@@ -37,6 +37,9 @@ export function SearchResultsGrid({
               imageLoading={
                 merchantSlug === 'ogabassey' && index < 2 ? 'eager' : 'lazy'
               }
+              imageFetchPriority={
+                merchantSlug === 'ogabassey' && index < 2 ? 'high' : 'auto'
+              }
               imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
               modern
               footer={

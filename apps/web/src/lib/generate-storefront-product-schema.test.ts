@@ -267,3 +267,21 @@ it('only describes complete display formats and unambiguous memory totals', () =
     ])
   ).toEqual(['New.', 'New.', 'New, 16GB RAM.', 'New.']);
 });
+
+it('only expands repeated Ogabassey descriptions using the corresponding variant options', () => {
+  const options: Record<string, string>[] = [
+    { size: '32', resolution: 'HD', features: 'HDR, AirPlay' },
+    { size: '32', resolution: 'HD' },
+    { size: '43', resolution: '4K', series: 'Premium' },
+  ];
+  expect(descriptionsFor(options)).toEqual([
+    'New, size 32, HD, HDR, AirPlay.',
+    'New, size 32, HD.',
+    'New, size 43.',
+  ]);
+  expect(descriptionsFor(options, 'https://example.com')).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

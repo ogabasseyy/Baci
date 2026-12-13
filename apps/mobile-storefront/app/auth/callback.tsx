@@ -4,6 +4,13 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import { BRAND } from '@/constants/Colors';
 import { useTheme } from '@/hooks/useTheme';
+import { exchangeOAuthCodeSingleFlight } from '@/lib/auth/oauth-code-exchange';
+import {
+  extractSafeOAuthErrorCode,
+  trackOAuthAttempt,
+  trackOAuthFailed,
+  trackOAuthSucceeded,
+} from '@/lib/auth/oauth-telemetry';
 import { createLogger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
 
@@ -14,6 +21,12 @@ const callbackDestinations = new Map<string, Href>([
   ['/wallet', '/(tabs)/wallet'],
   ['/(tabs)/wallet', '/(tabs)/wallet'],
 ]);
+
+function getSingleParam(value: string | string[] | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 function getCallbackDestination(value: string | string[] | undefined): Href {
   if (typeof value !== 'string') return '/';
@@ -27,39 +40,125 @@ function getCallbackDestination(value: string | string[] | undefined): Href {
 }
 
 /**
- * OAuth Callback Handler (2026 Best Practice — Implicit Flow)
+ * OAuth PKCE Callback Route (`ogabassey://auth/callback`)
  *
- * With implicit flow, the tokens are returned directly in the URL fragment
- * and handled by signInWithGoogle in the auth store. This route serves as
- * a fallback landing page in case the deep link triggers navigation here.
- *
- * It checks if a session was already established and redirects accordingly.
+ * Coordinates with `signInWithGoogle` via `exchangeOAuthCodeSingleFlight` so:
+ * - Warm redirects share the in-flight code exchange instead of racing a timer
+ *   or double-exchanging a single-use PKCE authorization code.
+ * - Cold-start redirects (after Android/HiOS kills the backgrounded app during
+ *   browser login) exchange the `?code=...` directly using the persisted PKCE
+ *   verifier in SecureStore and hydrate the auth store before routing.
  */
 export default function AuthCallback() {
-  const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
+  const { code, error, error_code, error_description, errorCode, returnTo } =
+    useLocalSearchParams<{
+      code?: string | string[];
+      error?: string | string[];
+      error_code?: string | string[];
+      error_description?: string | string[];
+      errorCode?: string | string[];
+      returnTo?: string | string[];
+    }>();
   const { colors } = useTheme();
 
   useEffect(() => {
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    async function checkSessionAndRedirect() {
-      // Give the auth store a moment to process the session from the URL tokens
+    async function completeCallbackAndRedirect() {
+      const providerError =
+        getSingleParam(errorCode) ??
+        getSingleParam(error) ??
+        getSingleParam(error_code) ??
+        getSingleParam(error_description);
+
+      if (providerError) {
+        trackOAuthFailed({
+          coldStart: true,
+          errorCode: providerError,
+          failureStage: 'provider_error',
+          provider: 'google',
+        });
+        router.replace('/auth/login');
+        return;
+      }
+
+      const authCode = getSingleParam(code);
+      if (authCode) {
+        trackOAuthAttempt({ entryPoint: 'callback', provider: 'google' });
+        try {
+          const {
+            data,
+            error: exchangeError,
+            joinedExisting,
+          } = await exchangeOAuthCodeSingleFlight(authCode);
+
+          if (cancelled) return;
+
+          const authenticatedUser = data.session?.user ?? data.user ?? null;
+          if (!exchangeError && authenticatedUser) {
+            if (!joinedExisting) {
+              const [{ useAuthStore }, { syncAuthenticatedState }] =
+                await Promise.all([
+                  import('@/stores/auth-store'),
+                  import('@/stores/auth-store-sync'),
+                ]);
+              if (cancelled) return;
+              await syncAuthenticatedState({
+                merchantId: useAuthStore.getState().merchantId,
+                session: data.session,
+                set: useAuthStore.setState,
+                user: authenticatedUser,
+              });
+              trackOAuthSucceeded({ coldStart: true, provider: 'google' });
+            }
+            if (!cancelled) {
+              router.replace(getCallbackDestination(returnTo));
+            }
+            return;
+          }
+
+          if (!joinedExisting) {
+            trackOAuthFailed({
+              coldStart: true,
+              errorCode: exchangeError?.code,
+              failureStage: exchangeError ? 'code_exchange' : 'missing_user',
+              provider: 'google',
+            });
+          }
+          log.warn('OAuth callback code exchange failed, returning to login');
+          router.replace('/auth/login');
+          return;
+        } catch (err) {
+          if (cancelled) return;
+          trackOAuthFailed({
+            coldStart: true,
+            errorCode: extractSafeOAuthErrorCode(err),
+            failureStage: 'unexpected',
+            provider: 'google',
+          });
+          log.warn(
+            'OAuth callback threw unexpectedly, returning to login',
+            err
+          );
+          router.replace('/auth/login');
+          return;
+        }
+      }
+
+      // Fallback when navigated here without a code param: give any active
+      // auth flow a brief window to commit the session before checking.
       await new Promise<void>((resolve) => {
         timeoutId = setTimeout(resolve, 500);
       });
 
-      if (cancelled) {
-        return;
-      }
+      if (cancelled) return;
 
       const {
         data: { session },
       } = await supabase.auth.getSession();
 
-      if (cancelled) {
-        return;
-      }
+      if (cancelled) return;
 
       if (session) {
         router.replace(getCallbackDestination(returnTo));
@@ -69,7 +168,7 @@ export default function AuthCallback() {
       }
     }
 
-    checkSessionAndRedirect();
+    void completeCallbackAndRedirect();
 
     return () => {
       cancelled = true;
@@ -77,7 +176,7 @@ export default function AuthCallback() {
         clearTimeout(timeoutId);
       }
     };
-  }, [returnTo]);
+  }, [code, error, error_code, error_description, errorCode, returnTo]);
 
   return (
     <StorefrontScreenShell

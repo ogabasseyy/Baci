@@ -26,6 +26,15 @@ const SAFE_DETAIL_KEYS = new Set([
   'errorType',
   'fallbackErrorType',
   'updatesEnabled',
+  'provider',
+  'entry_point',
+  'launch_mode',
+  'browser_package',
+  'result_type',
+  'failure_stage',
+  'error_code',
+  'cold_start',
+  'candidate_count',
 ]);
 
 export const MAX_BREADCRUMBS = 30;

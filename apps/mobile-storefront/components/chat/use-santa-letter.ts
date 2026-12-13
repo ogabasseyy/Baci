@@ -4,14 +4,13 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
 
 export function useSantaLetter() {
-  const { phase, showSavingsBanner } = useSantaHoliday();
+  const { phase, seasonYear, showSavingsBanner } = useSantaHoliday();
   const userId = useAuthStore((state) => state.user?.id);
   const festive = phase !== 'off';
   const hint = festive
     ? 'Ask a question or choose Write a letter to Santa in chat.'
     : null;
-  // The December season always ends before the UTC year changes.
-  const draftKey = `santa.${new Date().getUTCFullYear()}.${userId ?? 'guest'}`;
+  const draftKey = `santa.${seasonYear}.${userId ?? 'guest'}`;
   const letter = festive
     ? {
         draftKey,

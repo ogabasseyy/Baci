@@ -11,8 +11,6 @@ describe('isShoppingSessionRequest', () => {
     ['POST', '/api/storefront/chatwoot/products'],
     ['POST', '/api/storefront/chatwoot/cart/add'],
     ['POST', '/api/storefront/chatwoot/cart/quantity'],
-    ['POST', '/api/storefront/chatwoot/checkout-turn'],
-    ['POST', '/api/storefront/chatwoot/delivery-confirmation'],
   ])('allows only %s on the exact path %s', (method, path) => {
     expect(isShoppingSessionRequest(path, method)).toBe(true);
     for (const other of [
@@ -35,6 +33,8 @@ describe('isShoppingSessionRequest', () => {
 
   it.each([
     '/api/storefront/chatwoot/bank-verification',
+    '/api/storefront/chatwoot/checkout-turn',
+    '/api/storefront/chatwoot/delivery-confirmation',
     '/api/storefront/chatwoot/customer-link',
     '/api/storefront/chatwoot/context/delivery-options',
     '/api/storefront/chatwoot/context/other',

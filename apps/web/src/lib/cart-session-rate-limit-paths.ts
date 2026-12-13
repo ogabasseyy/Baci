@@ -1,6 +1,7 @@
 // Only the same-origin shopping bridge uses the cart's anonymous quota key.
-// Bank verification, customer linking and delivery estimates retain their
-// separate protections. Avoid making new routes eligible by prefix.
+// Paid AI turns and address search must keep their original network limit,
+// even across multiple browser identifiers. Also exclude bank verification,
+// customer linking and delivery estimates. Never match by prefix.
 const CHATWOOT_CART_POSTS = new Set([
   '/api/storefront/chatwoot/context/challenge',
   '/api/storefront/chatwoot/context/verify',
@@ -8,8 +9,6 @@ const CHATWOOT_CART_POSTS = new Set([
   '/api/storefront/chatwoot/products',
   '/api/storefront/chatwoot/cart/add',
   '/api/storefront/chatwoot/cart/quantity',
-  '/api/storefront/chatwoot/checkout-turn',
-  '/api/storefront/chatwoot/delivery-confirmation',
 ]);
 
 export function isShoppingSessionRequest(

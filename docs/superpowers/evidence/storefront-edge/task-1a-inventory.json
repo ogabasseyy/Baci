@@ -14,11 +14,11 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "7661251d5e00358443a6734d3a2ab6caa1655248",
+  "originMainSha": "d7e47b666c170218bd8e488581e99ede5961318d",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": ["baci-edge-pilot.usebaci.com"],
-  "routeTreeSha256": "77cf0e7c198822c5cb5be1e018ba2c132a85114ea1e51cf2739881a616dd380c",
-  "routingProxyInputSha256": "c8c8a661081a14a3b4821fb7e2c4600cd2cd3759f49ae2689829361cb0c94d68",
+  "routeTreeSha256": "a52377ac2cd4fdb3b517ecf9e2e096446861a9dc1148372f650f2cb96cfcb629",
+  "routingProxyInputSha256": "271250b7082e493bf3da1702a6f99f12e586ce1f4d16996f9fddc29a55a7db1e",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -4655,6 +4655,24 @@
     },
     {
       "decision": "edge_release",
+      "id": "public-asset:social/ogabassey-home-v1.jpg",
+      "methods": ["GET", "HEAD"],
+      "reason": "storefront_referenced_public_asset",
+      "routePattern": "/social/ogabassey-home-v1.jpg",
+      "sourceKind": "public_asset",
+      "sourcePath": "apps/web/public/social/ogabassey-home-v1.jpg"
+    },
+    {
+      "decision": "edge_release",
+      "id": "public-asset:social/santa-savings-2026-v1.jpg",
+      "methods": ["GET", "HEAD"],
+      "reason": "storefront_referenced_public_asset",
+      "routePattern": "/social/santa-savings-2026-v1.jpg",
+      "sourceKind": "public_asset",
+      "sourcePath": "apps/web/public/social/santa-savings-2026-v1.jpg"
+    },
+    {
+      "decision": "edge_release",
       "id": "public-asset:template-previews/ogabassey-v2.png",
       "methods": ["GET", "HEAD"],
       "reason": "storefront_referenced_public_asset",
@@ -7615,5 +7633,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "7935a7fe3ea96ddfcbd341bef30f6e2474ed4328383d21f29380874b431796c6"
+  "inventorySha256": "db83a2fd24f428f978e8864fb05acbd8176892ce10acfb6440f39faad5e90c50"
 }

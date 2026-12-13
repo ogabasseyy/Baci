@@ -136,14 +136,27 @@ describe('GET /openapi.json', () => {
         '429': { $ref: '#/components/responses/TooManyRequests' },
       },
     });
-    expect(body.components.securitySchemes.agenticOAuth2).toMatchObject({
+    expect(body.components.securitySchemes.agenticBearerHmac).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+      'x-scopes': {
+        'agent:catalog:read': expect.any(String),
+        'agent:checkout:write': expect.any(String),
+      },
+    });
+    expect(body.components.securitySchemes.storefrontOAuth2).toMatchObject({
       type: 'oauth2',
       flows: {
-        clientCredentials: {
-          tokenUrl: 'https://ogabassey.com/.well-known/agent-auth/claim',
+        authorizationCode: {
+          authorizationUrl: expect.stringMatching(
+            /\/auth\/v1\/oauth\/authorize$/
+          ),
+          tokenUrl: expect.stringMatching(/\/auth\/v1\/oauth\/token$/),
           scopes: {
-            'agent:catalog:read': expect.any(String),
-            'agent:checkout:write': expect.any(String),
+            openid: expect.any(String),
+            email: expect.any(String),
+            profile: expect.any(String),
+            offline_access: expect.any(String),
           },
         },
       },

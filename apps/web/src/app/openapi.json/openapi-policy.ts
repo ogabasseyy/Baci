@@ -7,7 +7,7 @@ import {
   AGENTIC_API_VERSION,
   SUPPORTED_AGENTIC_API_VERSIONS,
 } from '@/lib/agentic/api-versions';
-import { normalizeBaseUrl } from '@/lib/agentic/normalize-base-url';
+import { buildOAuthAuthorizationServerMetadata } from '@/lib/agentic/oauth-authorization-server-metadata';
 
 export const OPENAPI_EXTERNAL_DOCS = {
   description:
@@ -69,27 +69,40 @@ export function buildOpenApiResponseHeaders(): Record<string, string> {
 }
 
 export function buildStorefrontOpenApiSecuritySchemes(baseUrl: string) {
-  const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    'https://placeholder.supabase.co';
+  const oauthMetadata = buildOAuthAuthorizationServerMetadata({
+    baseUrl,
+    supabaseUrl,
+  });
 
   return {
     agenticBearerHmac: {
       type: 'http',
       scheme: 'bearer',
       description:
-        'Bearer token plus HMAC request-signing headers described in /agent-commerce.json.',
+        'Bearer token plus HMAC request-signing headers described in /agent-commerce.json. Agent-auth credentials are provisioned via manual approval at /.well-known/agent-auth with scopes declared in /.well-known/oauth-protected-resource.',
+      'x-scopes': {
+        'agent:catalog:read':
+          'Search and inspect storefront catalog products and variants',
+        'agent:checkout:write':
+          'Create, update, and complete signed agentic checkout sessions and read resulting orders',
+      },
     },
-    agenticOAuth2: {
+    storefrontOAuth2: {
       type: 'oauth2',
       description:
-        'Scoped agent-auth permission declarations matching /.well-known/oauth-protected-resource. Credentials are provisioned via manual approval at /.well-known/agent-auth and sent with agenticBearerHmac HMAC request signing as documented in /auth.md.',
+        'OAuth 2.0 authorization server advertised by /.well-known/oauth-authorization-server with PKCE S256 support.',
       flows: {
-        clientCredentials: {
-          tokenUrl: `${normalizedBaseUrl}/.well-known/agent-auth/claim`,
+        authorizationCode: {
+          authorizationUrl: oauthMetadata.authorization_endpoint,
+          tokenUrl: oauthMetadata.token_endpoint,
           scopes: {
-            'agent:catalog:read':
-              'Search and inspect storefront catalog products and variants',
-            'agent:checkout:write':
-              'Create, update, and complete signed agentic checkout sessions and read resulting orders',
+            openid: 'OpenID Connect authentication scope',
+            email: 'Read the authenticated account email address',
+            profile: 'Read the authenticated account profile',
+            offline_access: 'Request refresh tokens for long-lived access',
           },
         },
       },

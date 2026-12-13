@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T02:52:26+00:00",
-  "source_revision": "c4496147a2a3c505a606c35ec063d9bc167df59b",
-  "evidence_digest": "1cef7688cc6bf66d461ba37e0d79244d70d6f6e4e5dea05eb3c20d0676a00a7d",
-  "claims_digest": "a52216d35a824f97602047abf2db4f5cd3386cbc481db16da4e6a0a7423118db",
-  "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite and HTML route classification alongside the merged pilot changes. API permissions, agent discovery rules and MCP configuration are unchanged. No production status changed.",
+  "reviewed_at": "2026-12-13T07:31:10Z",
+  "source_revision": "feb7e6ff49ff9d458526546c4021cd8efb67bf7a",
+  "evidence_digest": "2007d6e5dbe28bf15376dc2383f83357b0e7832b2286ace7323c814d75b5cdba",
+  "claims_digest": "3ca08d65ff08170a894a10e38c6466b22ca6c69883b6e2b8d3c7e66f5a9349ff",
+  "review_scope": "Source evidence only. Re-reviewed the storefront markdown mirror endpoint (apps/web/src/app/api/llm/[...segments]/route.ts) and markdown rewrite helper (apps/web/src/lib/proxy/machine-responses.ts) after explicit .md mirror URLs began sending X-Robots-Tag: noindex, noarchive plus an HTTP rel=canonical Link to the HTML page. Negotiated Accept: text/markdown responses stay indexable. Existing Ogabassey category pagination, ACP/UCP discovery, public read-only MCP, allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

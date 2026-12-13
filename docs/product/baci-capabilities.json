@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T21:12:20Z",
-  "source_revision": "558511c522d3d7a6cb4738bcdf60c9e74cfef16e",
-  "evidence_digest": "c758c36e105cbe1c2c4b4827b5cd6a2f856090d8ec52951f149cd259e836bfef",
-  "claims_digest": "b352ff04333385427868983c439f6ce9aaf1fa40b6bae91e7f52729636119d43",
+  "reviewed_at": "2026-12-13T21:31:02Z",
+  "source_revision": "837455f27c64771963f5fe22a9da9d86016ccf22",
+  "evidence_digest": "67444bd5f958802e90fac5f969a6fcffa2a964f5be3cf823dda54c2fe983408c",
+  "claims_digest": "f706be6360846aeee7be7f0f83ad5241ab5fbf7cdb5b7271d03573270b21ab91",
   "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
   "capabilities": [
     {

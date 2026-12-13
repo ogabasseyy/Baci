@@ -48,7 +48,7 @@ describe('categorized PDP search copy uses current price data', () => {
       })
     );
     expect(metadata.title).toEqual({
-      absolute: 'iPhone 13 Price in Nigeria | Ogabassey',
+      absolute: 'iPhone 13 Price in Nigeria (From ₦390,500) | Ogabassey',
     });
     expect(metadata.description).toContain('₦390,500');
     expect(metadata.description).not.toMatch(/350|nbsp/);
@@ -87,7 +87,7 @@ describe('categorized PDP search copy uses current price data', () => {
     );
 
     expect(metadata.title).toEqual({
-      absolute: 'iPhone 14 Pro Max Price in Nigeria | Ogabassey',
+      absolute: 'iPhone 14 Pro Max Price in Nigeria (From ₦820,000)',
     });
     expect(metadata.description).toContain('₦820,000');
     expect(metadata.description).not.toMatch(
@@ -96,14 +96,15 @@ describe('categorized PDP search copy uses current price data', () => {
     expect(metadata.openGraph?.description).toBe(metadata.description);
   });
 
-  it('preserves useful merchant-authored descriptions without fixed price claims', () => {
+  it('prepends live starting price while preserving useful merchant-authored descriptions on Ogabassey', () => {
     const description =
       'Compare iPhone 13 storage and condition options, A15 Bionic performance and its 6.1-inch OLED display before choosing your device.';
     const metadata = buildCategoryProductMetadata(
       input({ meta_description: description })
     );
 
-    expect(metadata.description).toBe(description);
+    expect(metadata.description).toContain('From ₦390,500 on Ogabassey.');
+    expect(metadata.description).toContain('Compare iPhone 13 storage');
   });
 
   it('does not advertise an old price when all managed variants are unavailable', () => {
@@ -149,8 +150,9 @@ describe('categorized PDP search copy uses current price data', () => {
     );
 
     expect(metadata.title).toEqual({
-      absolute: 'PSN Gift Card £50 GBP Price in Nigeria | Ogabassey',
+      absolute: 'PSN Gift Card £50 GBP Price in Nigeria (From ₦390,500)',
     });
+    expect(metadata.description).toContain('From ₦390,500 on Ogabassey.');
     expect(metadata.description).toContain('UK PlayStation account');
   });
 });

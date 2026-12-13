@@ -1,6 +1,7 @@
 import { buildOgabasseyProductSpecData } from '@/components/storefront/ogabassey/product-spec-data';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { generateStorefrontProductSchema } from '@/lib/generate-storefront-product-schema';
+import type { ProductSchemaShippingDetails } from '@/lib/product-schema-shipping';
 import type { Product } from '@/lib/products';
 import {
   generateBreadcrumbSchema,
@@ -19,6 +20,7 @@ interface CategoryProductStructuredDataInput {
   currency: string;
   trustProfile: MerchantTrustProfile;
   acceptedPaymentMethods: readonly string[];
+  shippingDetails?: ProductSchemaShippingDetails;
 }
 
 // Assemble server-rendered product and breadcrumb facts together so they use
@@ -30,6 +32,7 @@ export function buildCategoryProductStructuredData({
   currency,
   trustProfile,
   acceptedPaymentMethods,
+  shippingDetails,
 }: CategoryProductStructuredDataInput) {
   const derivedSpecData = buildOgabasseyProductSpecData(product);
   const schemaProduct =
@@ -44,7 +47,12 @@ export function buildCategoryProductStructuredData({
     merchant.country || 'NG',
     merchant.logo_url,
     trustProfile,
-    { acceptedPaymentMethods, merchantBaseUrl: baseUrl, productUrl }
+    {
+      acceptedPaymentMethods,
+      merchantBaseUrl: baseUrl,
+      productUrl,
+      ...(shippingDetails ? { shippingDetails } : {}),
+    }
   );
   const categorySlug =
     product.categories?.slug ||

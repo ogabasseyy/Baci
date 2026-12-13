@@ -20,10 +20,14 @@ export function ProductSemanticSections({
   productName,
 }: ProductSemanticSectionsProps) {
   const contextParagraphs = model.contextParagraphs ?? [];
+  const priceRows = model.priceRows ?? [];
+  const faqs = model.faqs ?? [];
   const hasCards = Boolean(
     model.alternatives || model.sameBrand || model.samePrice,
   );
   const hasContext = contextParagraphs.length > 0;
+  const hasPriceRows = priceRows.length >= 2;
+  const hasFaqs = faqs.length > 0;
   const hasGuideLinks = model.guideLinks.length > 0;
   const productCompareProductName = productName || '';
   const hasProductCompareLinks =
@@ -32,6 +36,8 @@ export function ProductSemanticSections({
   if (
     !model.supportLinks.length &&
     !hasContext &&
+    !hasPriceRows &&
+    !hasFaqs &&
     !hasGuideLinks &&
     !hasCards &&
     !hasProductCompareLinks
@@ -41,6 +47,51 @@ export function ProductSemanticSections({
 
   return (
     <section className="ogabassey-pdp-semantic-sections">
+      {hasPriceRows ? (
+        <section
+          aria-labelledby="product-variant-prices"
+          className="ogabassey-pdp-semantic-card"
+        >
+          <h2
+            id="product-variant-prices"
+            className="ogabassey-pdp-semantic-card__title"
+          >
+            {productName
+              ? `${productName} prices by storage & condition`
+              : 'Prices by variant and condition'}
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-black/10">
+                  <th className="py-2 pr-4 font-semibold" scope="col">
+                    Configuration
+                  </th>
+                  <th className="py-2 pr-4 font-semibold" scope="col">
+                    Condition
+                  </th>
+                  <th className="py-2 font-semibold" scope="col">
+                    Current Price
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {priceRows.map((row) => (
+                  <tr
+                    key={`${row.label}-${row.condition ?? 'default'}`}
+                    className="border-b border-black/5 last:border-b-0"
+                  >
+                    <td className="py-2 pr-4">{row.label}</td>
+                    <td className="py-2 pr-4">{row.condition ?? 'Standard'}</td>
+                    <td className="py-2 font-semibold">{row.priceText}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
       {hasContext ? (
         <section
           aria-labelledby="product-details-buying-checklist"
@@ -60,6 +111,30 @@ export function ProductSemanticSections({
               {paragraph}
             </p>
           ))}
+        </section>
+      ) : null}
+
+      {hasFaqs ? (
+        <section
+          aria-labelledby="product-buying-faqs"
+          className="ogabassey-pdp-semantic-card"
+        >
+          <h2
+            id="product-buying-faqs"
+            className="ogabassey-pdp-semantic-card__title"
+          >
+            Frequently asked questions
+          </h2>
+          <dl className="space-y-3">
+            {faqs.map((faq) => (
+              <div key={faq.question}>
+                <dt className="font-semibold text-sm">{faq.question}</dt>
+                <dd className="ogabassey-pdp-semantic-card__description mt-1">
+                  {faq.answer}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </section>
       ) : null}
 

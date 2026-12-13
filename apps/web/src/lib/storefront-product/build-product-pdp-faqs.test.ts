@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import type { Product } from '@/lib/products';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { buildProductPdpFaqContent } from './build-product-pdp-faqs';
+
+const sampleProduct: Product = {
+  id: 'iphone-13',
+  name: 'iPhone 13',
+  slug: 'iphone-13',
+  description: 'A15 Bionic smartphone',
+  status: 'active',
+  price: 437500,
+  manage_stock: true,
+  stock: 10,
+  image: '',
+  imageLarge: '',
+  imageHint: '',
+  brand: 'Apple',
+  gtin: '',
+  mpn: '',
+  category: 'Smartphones',
+  category_slug: 'smartphones',
+  has_variants: true,
+  variants: [
+    {
+      id: 'v-128-used',
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: 'used',
+      price_override: 397727.28,
+      stock_quantity: 4,
+      attributes: { storage: '128GB', color: 'Midnight' },
+    },
+    {
+      id: 'v-256-used',
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: 'used',
+      price_override: 437500,
+      stock_quantity: 3,
+      attributes: { storage: '256GB', color: 'Starlight' },
+    },
+    {
+      id: 'v-256-open',
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: 'open_box',
+      price_override: 500000,
+      stock_quantity: 2,
+      attributes: { storage: '256GB', color: 'Blue' },
+    },
+    {
+      id: 'v-oos',
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: 'new',
+      price_override: 650000,
+      stock_quantity: 0,
+      attributes: { storage: '512GB' },
+    },
+  ],
+};
+
+describe('buildProductPdpFaqContent', () => {
+  it('builds deduplicated sorted in-stock price rows and factual FAQs', () => {
+    const trustProfile = buildMerchantTrustProfile(
+      { slug: 'ogabassey' },
+      'https://ogabassey.com'
+    );
+    const result = buildProductPdpFaqContent({
+      product: sampleProduct,
+      merchantDisplayName: 'Ogabassey',
+      categoryName: 'Smartphones',
+      currency: 'NGN',
+      country: 'NG',
+      trustProfile,
+    });
+
+    expect(result.priceRows).toEqual([
+      {
+        label: '128GB',
+        condition: 'UK Used',
+        priceText: '₦397,727',
+        inStock: true,
+      },
+      {
+        label: '256GB',
+        condition: 'UK Used',
+        priceText: '₦437,500',
+        inStock: true,
+      },
+      {
+        label: '256GB',
+        condition: 'Open Box',
+        priceText: '₦500,000',
+        inStock: true,
+      },
+    ]);
+
+    expect(result.faqs).toHaveLength(3);
+    expect(result.faqs[0]?.question).toBe('How much is iPhone 13 in Nigeria?');
+    expect(result.faqs[0]?.answer).toContain('₦397,727');
+    expect(result.faqs[0]?.answer).toContain('₦500,000');
+    expect(result.faqs[1]?.answer).toContain('128GB (UK Used)');
+    expect(result.faqs[2]?.answer).toContain('GIG Logistics');
+    expect(result.faqs[2]?.answer).toContain('14-day return window');
+  });
+
+  it('omits price table when fewer than 2 purchasable configurations exist', () => {
+    const result = buildProductPdpFaqContent({
+      product: { ...sampleProduct, has_variants: false, variants: [] },
+      merchantDisplayName: 'Ogabassey',
+      categoryName: 'Smartphones',
+      currency: 'NGN',
+      country: 'NG',
+    });
+
+    expect(result.priceRows).toEqual([]);
+    expect(result.faqs).toHaveLength(1);
+    expect(result.faqs[0]?.answer).toContain('₦437,500');
+  });
+});

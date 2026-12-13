@@ -25,6 +25,25 @@ export interface CategoryProductQuerySynchronizerProps {
   slug: string;
 }
 
+function hasExplicitSelectionParamValue(
+  value: string | string[] | undefined
+): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => item.trim().length > 0);
+  }
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function hasExplicitVariantOrOfferQueryParam(
+  searchParams: CategoryProductRouteSearchParams
+): boolean {
+  return (
+    hasExplicitSelectionParamValue(searchParams.variantId) ||
+    hasExplicitSelectionParamValue(searchParams.variant_id) ||
+    hasExplicitSelectionParamValue(searchParams.offer_id)
+  );
+}
+
 /**
  * Resolves request-scoped variant/offer query params inside a streaming
  * Suspense boundary so canonical static shells stay free of unawaited params.
@@ -78,16 +97,20 @@ export async function CategoryProductQuerySynchronizer({
   }
 
   // Static OgaBassey tenants keep generateMetadata searchParams-free so
-  // <meta name="description"> prerenders into <head>. Preserve the noindex
-  // signal for stale variant_id/offer_id 200 renders here inside Suspense;
-  // React 19 hoists <meta> into <head> during SSR/streaming.
-  const shouldEmitMissingSelectionNoindex =
+  // <meta name="description"> prerenders into <head>. Emit `noindex, follow`
+  // inside Suspense for ANY explicit variant/offer query URL (`?variantId=`,
+  // `?variant_id=`, `?offer_id=`) as well as stale selections so Google Search
+  // consolidates all organic indexing onto the clean canonical PDP URL instead
+  // of indexing duplicate UUID variant URLs (Google Shopping / Storebot-Google
+  // still crawls noindex URLs). React 19 hoists <meta> into <head> during SSR.
+  const shouldEmitSelectionNoindex =
     isOgabasseyStaticTenant(slug) &&
-    resolveServerPdpRouteSelectionStatus({
-      product: commerceProduct,
-      offers: commerceProduct.offers,
-      searchParams: resolvedSearchParams,
-    }).hasMissingRouteSelection;
+    (hasExplicitVariantOrOfferQueryParam(resolvedSearchParams) ||
+      resolveServerPdpRouteSelectionStatus({
+        product: commerceProduct,
+        offers: commerceProduct.offers,
+        searchParams: resolvedSearchParams,
+      }).hasMissingRouteSelection);
 
   const syncElement = !hasExplicitVariantOrOfferQuery(
     queryRouteOffer,
@@ -106,7 +129,7 @@ export async function CategoryProductQuerySynchronizer({
     />
   );
 
-  if (!shouldEmitMissingSelectionNoindex) {
+  if (!shouldEmitSelectionNoindex) {
     return syncElement;
   }
 

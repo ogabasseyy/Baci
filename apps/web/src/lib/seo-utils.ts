@@ -34,7 +34,10 @@ import { buildVariantSchemaName } from './product-schema-name';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
-import { buildOfferShippingDetails } from './product-schema-shipping';
+import {
+  buildOfferShippingDetails,
+  type ProductSchemaShippingDetails,
+} from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
@@ -231,6 +234,7 @@ export interface ProductSchemaOptions {
   description?: string;
   merchantBaseUrl?: string;
   productUrl?: string;
+  shippingDetails?: ProductSchemaShippingDetails;
 }
 
 interface StorefrontPaymentGatewayConfig {
@@ -478,11 +482,9 @@ export function generateProductSchema(
   const acceptedPaymentMethod = normalizeAcceptedPaymentMethods(
     options.acceptedPaymentMethods
   );
-  const shippingDetails = buildOfferShippingDetails(
-    country,
-    currency,
-    trustProfile
-  );
+  const shippingDetails =
+    options.shippingDetails ??
+    buildOfferShippingDetails(country, currency, trustProfile);
   const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(
     country,
     trustProfile

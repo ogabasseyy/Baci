@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { OGABASSEY_URL } from '@/config/ogabassey';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
 import type { CachedMerchant } from '@/lib/cached-data';
+import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { getDurableProductSeoText } from '@/lib/get-durable-product-seo-text';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
@@ -26,6 +27,44 @@ import {
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import type { LcpRouteProduct } from './category-product-lcp-projection';
 import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selection';
+
+const OGABASSEY_SERP_TITLE_MAX_LENGTH = 60;
+
+function hasExplicitSelectionParamValue(
+  value: string | string[] | undefined
+): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => item.trim().length > 0);
+  }
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function hasExplicitVariantOrOfferQueryParam(
+  searchParams?: Record<string, string | string[] | undefined>
+): boolean {
+  if (!searchParams) {
+    return false;
+  }
+  return (
+    hasExplicitSelectionParamValue(searchParams.variantId) ||
+    hasExplicitSelectionParamValue(searchParams.variant_id) ||
+    hasExplicitSelectionParamValue(searchParams.offer_id)
+  );
+}
+
+function formatOgabasseySerpStartingPrice(
+  minPrice: number,
+  hasRange: boolean,
+  currency: string
+): string {
+  const normalizedCurrency = currency.trim().toUpperCase();
+  const isNgn = normalizedCurrency === 'NGN';
+  const amount = isNgn ? Math.round(minPrice) : minPrice;
+  const formatted = formatDisplayCurrency(amount, normalizedCurrency, {
+    ...(isNgn ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  });
+  return hasRange ? `From ${formatted}` : formatted;
+}
 
 function buyingGuidance(category?: string | null) {
   switch (category) {
@@ -87,10 +126,19 @@ export function buildCategoryProductMetadata({
     text: product.meta_description,
     product,
   });
-  const guidance =
-    baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey'
-      ? buyingGuidance(product.categories?.slug || product.category_slug)
-      : undefined;
+  const isOgabasseyStorefront =
+    baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey';
+  const guidance = isOgabasseyStorefront
+    ? buyingGuidance(product.categories?.slug || product.category_slug)
+    : undefined;
+  const ogabasseyStartingPrice =
+    isOgabasseyStorefront && priceSeoCopy.range && priceSeoCopy.priceText
+      ? formatOgabasseySerpStartingPrice(
+          priceSeoCopy.range.min,
+          priceSeoCopy.range.hasRange,
+          currency
+        )
+      : null;
   const generatedSeoDescription =
     guidance && priceSeoCopy.priceText
       ? `${getSeoProductName(product)} price in Nigeria on ${merchantDisplayName} (${priceSeoCopy.priceText}). ${guidance}`
@@ -98,8 +146,12 @@ export function buildCategoryProductMetadata({
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;
+  const enrichedOgabasseyMetaDescription =
+    productMetaDescription && ogabasseyStartingPrice
+      ? `${ogabasseyStartingPrice} on ${merchantDisplayName}. ${productMetaDescription}`
+      : productMetaDescription;
   const seoDescriptionSource =
-    productMetaDescription ||
+    enrichedOgabasseyMetaDescription ||
     (priceSeoCopy.priceText
       ? generatedSeoDescription
       : productDescriptionFallback);
@@ -120,8 +172,18 @@ export function buildCategoryProductMetadata({
     priceSeoCopy.title,
     product
   );
-  const metadataTitleSource =
+  const baseTitleSource =
     normalizedProductMetaTitle || normalizedGeneratedTitle;
+  const titleWithPrice =
+    ogabasseyStartingPrice &&
+    baseTitleSource &&
+    !baseTitleSource.includes(ogabasseyStartingPrice)
+      ? `${baseTitleSource} (${ogabasseyStartingPrice})`
+      : null;
+  const metadataTitleSource =
+    titleWithPrice && titleWithPrice.length <= OGABASSEY_SERP_TITLE_MAX_LENGTH
+      ? titleWithPrice
+      : baseTitleSource;
   const { metadataTitle, title: metadataTitleText } =
     buildStorefrontMetadataTitle({
       dropSuffixWhenTooLong: true,
@@ -153,7 +215,10 @@ export function buildCategoryProductMetadata({
         searchParams,
       })
     : { hasMissingRouteSelection: false };
-  const shouldIndex = robots.index && !selectionStatus.hasMissingRouteSelection;
+  const shouldIndex =
+    robots.index &&
+    !selectionStatus.hasMissingRouteSelection &&
+    !hasExplicitVariantOrOfferQueryParam(searchParams);
   const baseRobots = getIndexableRobotsMetadata();
   const baseGoogleBot =
     typeof baseRobots === 'object' &&

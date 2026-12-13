@@ -11,6 +11,7 @@ import {
   MAX_PRODUCT_COMPARE_LINKS,
 } from '@/lib/storefront-link-modules/compare-link-graph';
 import { buildProductContextParagraphs } from '@/lib/storefront-product/build-product-context-paragraphs';
+import { buildProductPdpFaqContent } from '@/lib/storefront-product/build-product-pdp-faqs';
 import { buildProductSemanticModel } from '@/lib/storefront-product/build-product-semantic-model';
 import {
   getCachedProductSeoLinkData,
@@ -22,6 +23,7 @@ import {
 } from '@/lib/storefront-product/load-pdp-brand-hub-eligibility-inventory-safely';
 import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 interface OgabasseyPdpSemanticMerchant {
   business_name?: string | null;
@@ -40,6 +42,7 @@ export interface OgabasseyPdpSemanticSectionsProps {
   productComparePathPrefix: string;
   storeSlug: string;
   storeUrl: string;
+  trustProfile?: MerchantTrustProfile;
 }
 
 export async function OgabasseyPdpSemanticSections({
@@ -50,6 +53,7 @@ export async function OgabasseyPdpSemanticSections({
   productComparePathPrefix,
   storeSlug,
   storeUrl,
+  trustProfile,
 }: OgabasseyPdpSemanticSectionsProps) {
   // Strict, cache-isolated fetch: throws on a transient inventory failure so a
   // link-poor result is never cached (stale-while-revalidate serves last-good).
@@ -146,11 +150,21 @@ export async function OgabasseyPdpSemanticSections({
     currency: merchantCurrency,
     country: merchant.country,
   });
+  const faqContent = buildProductPdpFaqContent({
+    product,
+    merchantDisplayName: merchant.business_name || 'Baci Store',
+    categoryName,
+    currency: merchantCurrency,
+    country: merchant.country,
+    trustProfile,
+  });
 
   return (
     <ProductSemanticSections
       model={{
         ...semanticModel,
+        priceRows: faqContent.priceRows,
+        faqs: faqContent.faqs,
         contextParagraphs: buildProductContextParagraphs({
           categoryName,
           categorySlug,

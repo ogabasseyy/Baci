@@ -1,10 +1,15 @@
 import type { MerchantReturnPolicy, OfferShippingDetails } from 'schema-dts';
 import { getProductScopedPrefix } from './product-schema-scoped-id-prefix';
+import type { ProductSchemaShippingDetails } from './product-schema-shipping';
 
 type NodeReference = { '@id': string };
 
 export interface SharedOfferPolicies {
-  shippingDetails?: OfferShippingDetails | NodeReference;
+  shippingDetails?:
+    | OfferShippingDetails
+    | OfferShippingDetails[]
+    | NodeReference
+    | NodeReference[];
   hasMerchantReturnPolicy?: MerchantReturnPolicy | NodeReference;
 }
 
@@ -21,10 +26,13 @@ export interface SharedOfferPolicies {
 export function buildSharedOfferPolicies(
   productUrl: URL | undefined,
   productGroupId: string,
-  shippingDetails?: OfferShippingDetails,
+  shippingDetails?: ProductSchemaShippingDetails,
   returnPolicy?: MerchantReturnPolicy
 ): (variantIndex: number) => SharedOfferPolicies {
-  if (!shippingDetails && !returnPolicy) {
+  const hasShipping = Array.isArray(shippingDetails)
+    ? shippingDetails.length > 0
+    : Boolean(shippingDetails);
+  if (!hasShipping && !returnPolicy) {
     return () => ({});
   }
 
@@ -32,17 +40,42 @@ export function buildSharedOfferPolicies(
   const shippingId = `${prefix}shipping-policy`;
   const returnPolicyId = `${prefix}return-policy`;
 
+  const shippingDefinitions = !hasShipping
+    ? undefined
+    : Array.isArray(shippingDetails)
+      ? shippingDetails.map((detail, index) => ({
+          ...detail,
+          '@id':
+            shippingDetails.length === 1
+              ? shippingId
+              : `${shippingId}-${index + 1}`,
+        }))
+      : shippingDetails
+        ? { ...shippingDetails, '@id': shippingId }
+        : undefined;
+
+  const shippingReferences = !hasShipping
+    ? undefined
+    : Array.isArray(shippingDetails)
+      ? shippingDetails.map((_, index) => ({
+          '@id':
+            shippingDetails.length === 1
+              ? shippingId
+              : `${shippingId}-${index + 1}`,
+        }))
+      : { '@id': shippingId };
+
   const definitions: SharedOfferPolicies = {
-    ...(shippingDetails && {
-      shippingDetails: { ...shippingDetails, '@id': shippingId },
+    ...(shippingDefinitions && {
+      shippingDetails: shippingDefinitions,
     }),
     ...(returnPolicy && {
       hasMerchantReturnPolicy: { ...returnPolicy, '@id': returnPolicyId },
     }),
   };
   const references: SharedOfferPolicies = {
-    ...(shippingDetails && {
-      shippingDetails: { '@id': shippingId },
+    ...(shippingReferences && {
+      shippingDetails: shippingReferences,
     }),
     ...(returnPolicy && {
       hasMerchantReturnPolicy: { '@id': returnPolicyId },

@@ -16,9 +16,12 @@ import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   buildStorefrontAcceptedPaymentMethods,
+  generateFAQSchema,
   generateSlug,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { buildProductPdpFaqContent } from '@/lib/storefront-product/build-product-pdp-faqs';
+import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
@@ -192,10 +195,31 @@ export async function CategoryProductPageContent({
           product={renderableProduct}
           storeSlug={slug}
           storeUrl={baseUrl}
+          trustProfile={trustProfile}
         />
       </Suspense>
     </SemanticSectionsErrorBoundary>
   );
+  const productWeightKg =
+    renderableProduct.weight_value && renderableProduct.weight_value > 0
+      ? renderableProduct.weight_unit === 'g'
+        ? renderableProduct.weight_value / 1000
+        : renderableProduct.weight_unit === 'lb'
+          ? renderableProduct.weight_value * 0.453592
+          : renderableProduct.weight_unit === 'oz'
+            ? renderableProduct.weight_value * 0.0283495
+            : renderableProduct.weight_value
+      : undefined;
+  const resolvedSchemaShipping = await getCachedProductSchemaShipping({
+    merchantId: merchant.id,
+    country: merchant.country || 'NG',
+    currency,
+    merchantCity: merchant.registered_address?.city,
+    merchantState: merchant.registered_address?.state,
+    productPrice: renderableProduct.price,
+    weightKg: productWeightKg,
+    trustProfile,
+  });
   const { derivedSpecData, productSchema, breadcrumbSchema } =
     buildCategoryProductStructuredData({
       product: renderableProduct,
@@ -208,6 +232,7 @@ export async function CategoryProductPageContent({
         paystackConfigured: isPaystackConfigured(),
         currency,
       }),
+      shippingDetails: resolvedSchemaShipping,
     });
   const productPage = await renderTemplateProductPage({
     derivedSpecData,
@@ -225,11 +250,27 @@ export async function CategoryProductPageContent({
     templateId: merchant?.template_id,
   });
 
+  const pdpFaqSchema =
+    merchant.template_id === OGABASSEY_TEMPLATE_ID
+      ? (() => {
+          const { faqs } = buildProductPdpFaqContent({
+            product: renderableProduct,
+            merchantDisplayName: merchant.business_name || 'Baci Store',
+            categoryName: renderableProduct.category || 'All Products',
+            currency,
+            country: merchant.country,
+            trustProfile,
+          });
+          return faqs.length > 0 ? generateFAQSchema(faqs) : null;
+        })()
+      : null;
+
   return (
     <>
       <StorefrontPdpSemanticStyle />
       <JsonLd data={productSchema} />
       <JsonLd data={breadcrumbSchema} />
+      {pdpFaqSchema ? <JsonLd data={pdpFaqSchema} /> : null}
       {genericRouteSummary}
 
       {productPage}

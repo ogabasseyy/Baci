@@ -40,6 +40,10 @@ export {
   normalizeCategoryGraphicsValue,
 } from './category-page-graphics-query';
 
+function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
+  return categoryName.replace(/[,().*%_\\]/g, '').trim();
+}
+
 function buildCategoryPageProductIdsQuery(
   supabase: ReturnType<typeof getPublicSupabaseClient>,
   merchantId: string,
@@ -70,7 +74,9 @@ function buildCategoryPageProductIdsQuery(
   }
 
   if (scope.kind === 'legacy') {
-    const sanitizedCategoryName = scope.categoryName.replace(/[,().]/g, '');
+    const sanitizedCategoryName = sanitizeLegacyCategorySearchTerm(
+      scope.categoryName
+    );
     const query = applyCategoryGraphicsPredicate(
       supabase
         .from('products')
@@ -185,6 +191,10 @@ async function getCachedLegacyCategoryPageProductIds({
     `categories-${merchantId}`
   );
 
+  if (!sanitizeLegacyCategorySearchTerm(scope.categoryName)) {
+    return [];
+  }
+
   const { data, error } = await buildCategoryPageProductIdsQuery(
     getPublicSupabaseClient(),
     merchantId,
@@ -247,6 +257,10 @@ async function getCachedLegacyCategoryPageProductTotalCount({
     `categories-${merchantId}`
   );
 
+  if (!sanitizeLegacyCategorySearchTerm(scope.categoryName)) {
+    return 0;
+  }
+
   const { count, error } = await buildCategoryPageProductIdsQuery(
     getPublicSupabaseClient(),
     merchantId,
@@ -271,7 +285,13 @@ async function fetchCategoryPageProductIdWindow({
   scope: CachedCategoryPageProductScope;
   to: number;
 }): Promise<string[]> {
-  if (scope.kind === 'none') return [];
+  if (
+    scope.kind === 'none' ||
+    (scope.kind === 'legacy' &&
+      !sanitizeLegacyCategorySearchTerm(scope.categoryName))
+  ) {
+    return [];
+  }
 
   const { data, error } = await buildCategoryPageProductIdsQuery(
     getPublicSupabaseClient(),

@@ -217,18 +217,33 @@ describe('CategoryProductQuerySynchronizer', () => {
     );
   });
 
-  it('does not emit noindex robots meta for valid selections or non-static tenants', async () => {
-    const validElement = await CategoryProductQuerySynchronizer({
+  it('emits noindex robots meta for valid explicit variant/offer query params on static OgaBassey tenants to prevent duplicate UUID indexing', async () => {
+    const validVariantElement = await CategoryProductQuerySynchronizer({
       basePreloadImage: 'https://cdn.example.com/base.jpg',
       canonicalSelection,
       commerceProduct: sampleProduct,
-      searchParams: Promise.resolve({ variant_id: 'var-512' }),
+      searchParams: Promise.resolve({ variantId: 'var-512' }),
       slug: 'ogabassey.com',
     });
 
-    const { unmount } = render(validElement);
-    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+    const { unmount } = render(validVariantElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, follow'
+    );
     unmount();
+
+    const cleanCanonicalElement = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({}),
+      slug: 'ogabassey.com',
+    });
+
+    const { unmount: unmountClean } = render(cleanCanonicalElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+    unmountClean();
 
     const nonStaticElement = await CategoryProductQuerySynchronizer({
       basePreloadImage: 'https://cdn.example.com/base.jpg',

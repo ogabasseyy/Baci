@@ -29,7 +29,7 @@ describe('useMerchantInboxThread', () => {
   it('retries marking the conversation read on a later refresh after a transient failure', async () => {
     vi.useFakeTimers();
     const convs: MerchantInboxConversation[] = [
-      { ...conversation(7), unreadCount: 2 },
+      { ...conversation(7), status: 'open', unreadCount: 2 },
     ];
     const conversationsRef = { current: convs };
     const setConversations = vi.fn();
@@ -75,7 +75,11 @@ describe('useMerchantInboxThread', () => {
 
   it('excludes locally sent replies from window continuity so a burst gap resets cursor', async () => {
     vi.useFakeTimers();
-    const conversationsRef = { current: [conversation(7)] };
+    const conversationsRef = {
+      current: [
+        { ...conversation(7), status: 'open' },
+      ] satisfies MerchantInboxConversation[],
+    };
     const setConversations = vi.fn();
     const reloadThreadRef = { current: null as (() => void) | null };
 

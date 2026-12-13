@@ -98,9 +98,29 @@ it.each([
   expect(
     screen.getByRole('link', { name: 'Santa campaign enquiries' })
   ).toHaveAttribute('href', enquiriesLink);
+  const title = 'Santa Savings Challenge | Ogabassey';
+  const image = {
+    url: 'https://ogabassey.com/social/santa-savings-2026-v1.jpg',
+    alt: 'Santa Savings Challenge, 7–25 December 2026, in the Ogabassey app',
+  };
+  const description = expect.stringContaining('7–25 December 2026');
   expect(await generateMetadata(props)).toMatchObject({
-    title: 'Santa Savings Challenge | Ogabassey',
+    title: { absolute: title },
+    description,
     alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      siteName: 'Ogabassey',
+      images: [{ ...image, width: 1200, height: 630, type: 'image/jpeg' }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [image],
+    },
   });
   expect(mocks.category).not.toHaveBeenCalled();
   expect(mocks.categoryMetadata).not.toHaveBeenCalled();

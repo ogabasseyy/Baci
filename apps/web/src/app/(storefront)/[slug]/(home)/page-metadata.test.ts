@@ -100,17 +100,24 @@ describe('storefront homepage metadata', () => {
         siteName: 'Ogabassey',
         images: [
           {
-            alt: 'Ogabassey storefront preview',
-            height: 900,
+            alt: 'Ogabassey with a laptop, phone and headphones',
+            type: 'image/jpeg',
+            height: 630,
             url: OGABASSEY_SOCIAL_IMAGE_URL,
-            width: 1440,
+            width: 1200,
           },
         ],
       })
     );
     expect(metadata.twitter).toEqual(
       expect.objectContaining({
-        images: [OGABASSEY_SOCIAL_IMAGE_URL],
+        card: 'summary_large_image',
+        images: [
+          {
+            url: 'https://ogabassey.com/social/ogabassey-home-v1.jpg',
+            alt: 'Ogabassey with a laptop, phone and headphones',
+          },
+        ],
         site: OGABASSEY_TWITTER_HANDLE,
         creator: OGABASSEY_TWITTER_HANDLE,
       })

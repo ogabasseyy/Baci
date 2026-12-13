@@ -2,7 +2,13 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import { OgabasseySantaSavingsDetails } from '@/app/(storefront)/ogabassey/ogabassey-santa-savings-details';
-import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import {
+  OGABASSEY_BRAND_NAME,
+  OGABASSEY_MERCHANT_ID,
+  OGABASSEY_SANTA_SOCIAL_IMAGE_URL,
+  OGABASSEY_SOCIAL_IMAGE_FORMAT,
+  OGABASSEY_TWITTER_HANDLE,
+} from '@/config/ogabassey';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import { resolveMerchantContextIdentifier } from '@/lib/storefront-route-identifier';
@@ -33,12 +39,33 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     return generateCategoryMetadata(asCategoryProps(props));
   }
 
+  const canonical = `${buildRequestScopedStoreUrl(merchant, await headers())}/santa-savings`;
+  const title = 'Santa Savings Challenge | Ogabassey';
+  const description =
+    'Pick a device, set your savings target and write to Santa in the Ogabassey app. Join the challenge from 7–25 December 2026.';
+  const image = {
+    url: OGABASSEY_SANTA_SOCIAL_IMAGE_URL,
+    alt: 'Santa Savings Challenge, 7–25 December 2026, in the Ogabassey app',
+  };
   return {
-    title: 'Santa Savings Challenge | Ogabassey',
-    description:
-      'Save for your next device in the Ogabassey app this December.',
-    alternates: {
-      canonical: `${buildRequestScopedStoreUrl(merchant, await headers())}/santa-savings`,
+    title: { absolute: title },
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: 'website',
+      siteName: OGABASSEY_BRAND_NAME,
+      url: canonical,
+      title,
+      description,
+      images: [{ ...image, ...OGABASSEY_SOCIAL_IMAGE_FORMAT }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      site: OGABASSEY_TWITTER_HANDLE,
+      creator: OGABASSEY_TWITTER_HANDLE,
+      images: [image],
     },
   };
 }

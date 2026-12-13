@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import AppBody from '@/components/app-body';
 import { PlatformFooter } from '@/components/platform/footer';
 import { PlatformHeader } from '@/components/platform/header';
+import { PLATFORM_CONFIG } from '@/config/platform';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description: 'Baci Terms of Service',
+  alternates: { canonical: `${PLATFORM_CONFIG.url}/terms` },
 };
 
 export default function TermsPage() {

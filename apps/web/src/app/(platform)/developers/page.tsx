@@ -56,6 +56,9 @@ export default function DevelopersPage() {
               </p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Button asChild>
+                  <a href="/openapi.json">View Platform OpenAPI</a>
+                </Button>
+                <Button asChild variant="outline">
                   <a href="/llms.txt">Read Platform llms.txt</a>
                 </Button>
                 <Button asChild variant="outline">

@@ -3,11 +3,13 @@ import type { Metadata } from 'next';
 import AppBody from '@/components/app-body';
 import { PlatformFooter } from '@/components/platform/footer';
 import { PlatformHeader } from '@/components/platform/header';
+import { PLATFORM_CONFIG } from '@/config/platform';
 import { PlatformContactForm } from './contact-form';
 
 export const metadata: Metadata = {
   title: 'Contact Us - Baci',
   description: 'Get in touch with the Baci team.',
+  alternates: { canonical: `${PLATFORM_CONFIG.url}/contact` },
 };
 
 export default function ContactPage() {

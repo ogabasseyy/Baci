@@ -11,12 +11,35 @@ const windowSnapshotsByClient = new WeakMap<
   QueryClient,
   Map<string, InboxWindowSnapshot>
 >();
+const serverSnapshotByPage = new WeakMap<
+  InboxThreadPage,
+  InboxWindowSnapshot
+>();
 
-export function getCachedInboxWindowSnapshot(
+/** Tags a raw server page-0 result without advancing the cache baseline yet. */
+export function tagServerPageSnapshot(
+  page: InboxThreadPage,
+  snapshot: InboxWindowSnapshot
+): void {
+  serverSnapshotByPage.set(page, snapshot);
+}
+
+export function getServerPageSnapshot(
+  page: InboxThreadPage | undefined
+): InboxWindowSnapshot | undefined {
+  return page ? serverSnapshotByPage.get(page) : undefined;
+}
+
+export function getCommittedInboxWindowSnapshot(
   queryClient: QueryClient,
-  key: string
+  key: string,
+  committedPage: InboxThreadPage | undefined
 ): InboxWindowSnapshot {
+  const fromPage = committedPage
+    ? serverSnapshotByPage.get(committedPage)
+    : undefined;
   return (
+    fromPage ??
     windowSnapshotsByClient.get(queryClient)?.get(key) ??
     createEmptyInboxWindowSnapshot()
   );

@@ -6,9 +6,11 @@ import {
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import {
-  getCachedInboxWindowSnapshot,
+  getCommittedInboxWindowSnapshot,
+  getServerPageSnapshot,
   mergeRefreshedFirstPage,
   setCachedInboxWindowSnapshot,
+  tagServerPageSnapshot,
 } from '@/hooks/inbox-thread-window';
 import { useInboxRealtime } from '@/hooks/useInboxRealtime';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -42,7 +44,10 @@ export function useInboxThread(conversationId: number) {
   const merchantId = merchant?.id;
   const queryClient = useQueryClient();
   const ownershipTokenRef = useRef<string | undefined>(undefined);
-  const markedReadForRef = useRef<number | null>(null);
+  const acknowledgedReadRef = useRef({ conversationId, watermark: -1 });
+  if (acknowledgedReadRef.current.conversationId !== conversationId) {
+    acknowledgedReadRef.current = { conversationId, watermark: -1 };
+  }
   const markReadInFlightRef = useRef(false);
   const activeRefreshRef = useRef<Promise<InboxMessage[]> | null>(null);
   const activeNextPageRef = useRef<Promise<unknown> | null>(null);
@@ -64,11 +69,7 @@ export function useInboxThread(conversationId: number) {
         ownershipTokenRef.current
       );
       if (pageParam === undefined) {
-        setCachedInboxWindowSnapshot(
-          queryClient,
-          snapshotKey,
-          snapshotInboxWindow(result)
-        );
+        tagServerPageSnapshot(result, snapshotInboxWindow(result));
       }
       return result;
     },
@@ -81,6 +82,14 @@ export function useInboxThread(conversationId: number) {
   if (latestPage?.ownershipToken) {
     ownershipTokenRef.current = latestPage.ownershipToken;
   }
+
+  // Persist the server-fetched baseline only after the full query commits.
+  useEffect(() => {
+    const committed = getServerPageSnapshot(latestPage);
+    if (committed) {
+      setCachedInboxWindowSnapshot(queryClient, snapshotKey, committed);
+    }
+  }, [latestPage, queryClient, snapshotKey]);
 
   /** Serializes older-page fetches behind any active page-0 refresh. */
   const fetchNextPage = async (
@@ -125,14 +134,15 @@ export function useInboxThread(conversationId: number) {
       if (fresh.ownershipToken) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
-      const previousSnapshot = getCachedInboxWindowSnapshot(
-        queryClient,
-        snapshotKey
-      );
       const cachedData =
         queryClient.getQueryData<
           InfiniteData<InboxThreadPage, number | undefined>
         >(queryKey);
+      const previousSnapshot = getCommittedInboxWindowSnapshot(
+        queryClient,
+        snapshotKey,
+        cachedData?.pages[0]
+      );
       const continuous = previousSnapshot.initialized
         ? isInboxWindowContinuous(previousSnapshot, fresh)
         : !cachedData?.pages.length;
@@ -162,7 +172,7 @@ export function useInboxThread(conversationId: number) {
         snapshotInboxWindow(fresh)
       );
       if (fresh.conversation.unreadCount > 0) {
-        markReadIfNeeded(fresh.conversation);
+        markReadIfNeeded(fresh.conversation, fresh.messages);
       }
       return returnedMessages;
     })();
@@ -204,16 +214,25 @@ export function useInboxThread(conversationId: number) {
     return () => clearInterval(timer);
   }, [merchantId, realtimeConnected]);
 
-  // Clear the conversation's unread count when opened with unread items and
-  // retry on subsequent refreshes if the initial server request fails.
-  const markReadIfNeeded = (target: InboxThreadPage['conversation'] | null) => {
+  // Clear unread items on open and whenever new unread messages arrive while
+  // the thread stays open, retrying on subsequent refreshes after failures.
+  const markReadIfNeeded = (
+    target: InboxThreadPage['conversation'] | null,
+    pageMessages: InboxMessage[]
+  ) => {
     if (
       !merchantId ||
       !target ||
       target.unreadCount <= 0 ||
-      markedReadForRef.current === conversationId ||
       markReadInFlightRef.current
     ) {
+      return;
+    }
+    const watermark = pageMessages.reduce(
+      (max, m) => Math.max(max, m.id),
+      target.lastMessage?.id ?? 0
+    );
+    if (watermark <= acknowledgedReadRef.current.watermark) {
       return;
     }
     markReadInFlightRef.current = true;
@@ -234,14 +253,17 @@ export function useInboxThread(conversationId: number) {
     );
     void markInboxConversationRead(conversationId, ownershipTokenRef.current)
       .then(() => {
-        markedReadForRef.current = conversationId;
+        if (acknowledgedReadRef.current.conversationId === conversationId) {
+          acknowledgedReadRef.current.watermark = Math.max(
+            acknowledgedReadRef.current.watermark,
+            watermark
+          );
+        }
         void queryClient.invalidateQueries({
           queryKey: inboxWaitingCountKey(merchantId),
         });
       })
-      .catch(() => {
-        markedReadForRef.current = null;
-      })
+      .catch(() => undefined)
       .finally(() => {
         markReadInFlightRef.current = false;
       });
@@ -254,8 +276,8 @@ export function useInboxThread(conversationId: number) {
     if (!merchantId || !conversation || conversation.id !== conversationId) {
       return;
     }
-    markReadIfNeededRef.current(conversation);
-  }, [conversation, conversationId, merchantId]);
+    markReadIfNeededRef.current(conversation, latestPage?.messages ?? []);
+  }, [conversation, conversationId, latestPage?.messages, merchantId]);
 
   const seen = new Set<number>();
   const messages = sortInboxMessages(

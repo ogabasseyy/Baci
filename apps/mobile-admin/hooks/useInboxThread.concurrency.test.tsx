@@ -200,4 +200,74 @@ describe('useInboxThread concurrency & pagination coordination', () => {
       expect(retryMessages.map((m) => m.id)).toEqual([1, 2, 3, 4]);
     });
   });
+
+  it('does not advance the continuity baseline when a multi-page refetch fails on an older page', async () => {
+    mocks.fetchThread
+      .mockResolvedValueOnce(page([81, 82], { hasOlder: true, nextBefore: 81 }))
+      .mockResolvedValueOnce(
+        page([76, 77], { hasOlder: false, nextBefore: null })
+      )
+      // Multi-page refetch: page 0 returns burst [121, 122], page 1 fails!
+      .mockResolvedValueOnce(
+        page([121, 122], { hasOlder: true, nextBefore: 121 })
+      )
+      .mockRejectedValueOnce(new Error('page 1 failed'))
+      // Subsequent refreshLatestPage returns [121, 122] -> must reset, not merge into [81, 82]!
+      .mockResolvedValueOnce(
+        page([121, 122], { hasOlder: true, nextBefore: 121 })
+      );
+
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await act(() => result.current.fetchNextPage());
+    await waitFor(() => expect(result.current.messages).toHaveLength(4));
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+    // Cache still holds old pages because refetch failed on page 1.
+    expect(result.current.messages.map((m) => m.id)).toEqual([76, 77, 81, 82]);
+
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual([121, 122])
+    );
+    const cached = client.getQueryData<{ pages: InboxThreadPage[] }>([
+      'inbox-thread',
+      'm1',
+      7,
+    ]);
+    expect(cached?.pages).toHaveLength(1);
+    expect(cached?.pages[0]?.nextBefore).toBe(121);
+  });
+
+  it('marks newly received unread messages read while the thread remains open', async () => {
+    mocks.fetchThread.mockResolvedValueOnce(page([10])).mockResolvedValueOnce(
+      page([10, 11], {
+        conversation: {
+          id: 7,
+          status: 'open',
+          unreadCount: 1,
+          customerName: 'Dry Cherry',
+          lastActivityAt: '2026-12-13T12:01:00Z',
+          lastMessage: msg(11),
+        },
+        ownershipToken: 'proof-new',
+      })
+    );
+
+    const { result } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+    expect(mocks.markRead).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+    await waitFor(() =>
+      expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-new')
+    );
+    expect(mocks.markRead).toHaveBeenCalledTimes(1);
+  });
 });

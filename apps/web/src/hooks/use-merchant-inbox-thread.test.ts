@@ -143,4 +143,54 @@ describe('useMerchantInboxThread', () => {
     });
     expect(result.current.messages.map((m) => m.id)).toEqual([101, 121, 140]);
   });
+
+  it('marks newly arrived unread messages read while an initially read thread stays open', async () => {
+    vi.useFakeTimers();
+    const conversationsRef = {
+      current: [
+        { ...conversation(7), status: 'open', unreadCount: 0 },
+      ] satisfies MerchantInboxConversation[],
+    };
+    const setConversations = vi.fn();
+    const reloadThreadRef = { current: null as (() => void) | null };
+
+    api.fetchMerchantInboxThread
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: { ...conversation(7), status: 'open', unreadCount: 0 },
+        messages: [message(10)],
+        ownershipToken: 'proof-7',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        conversation: { ...conversation(7), status: 'open', unreadCount: 1 },
+        messages: [message(10), message(11)],
+        ownershipToken: 'proof-7',
+      });
+    realtimeApi.markMerchantInboxRead.mockResolvedValue(true);
+
+    renderHook(() =>
+      useMerchantInboxThread({
+        selectedId: 7,
+        realtimeConnected: false,
+        conversationsRef,
+        setConversations,
+        reloadThreadRef,
+      })
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(realtimeApi.markMerchantInboxRead).not.toHaveBeenCalled();
+
+    // New customer message arrives while thread stays open -> must clear & POST /read!
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INBOX_THREAD_POLL_MS);
+    });
+    expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledTimes(1);
+    expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledWith(
+      7,
+      'proof-7'
+    );
+  });
 });

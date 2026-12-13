@@ -1,5 +1,8 @@
 import { compareMerchantInboxMessages } from '@/lib/chatwoot/merchant-inbox-projection';
-import type { MerchantInboxMessage } from '@/schemas/merchant-inbox';
+import type {
+  MerchantInboxConversation,
+  MerchantInboxMessage,
+} from '@/schemas/merchant-inbox';
 
 export const PENDING_REPLY_TTL_MS = 60_000;
 
@@ -35,6 +38,42 @@ export function mergeMessage(
   return messages.some((existing) => existing.id === message.id)
     ? messages
     : [...messages, message].sort(compareMerchantInboxMessages);
+}
+
+export function computeThreadReadPlan(input: {
+  conversations: MerchantInboxConversation[];
+  conversationId: number;
+  serverConversation: MerchantInboxConversation | undefined;
+  messages: MerchantInboxMessage[];
+  lastAcknowledgedId: number;
+}): {
+  shouldClearLocal: boolean;
+  shouldMarkServer: boolean;
+  watermark: number;
+} {
+  const listUnread =
+    input.conversations.find((c) => c.id === input.conversationId)
+      ?.unreadCount ?? 0;
+  const serverUnread = input.serverConversation?.unreadCount;
+  const watermark = input.messages.reduce(
+    (max, m) => Math.max(max, m.id),
+    input.serverConversation?.lastMessage?.id ?? 0
+  );
+  return {
+    shouldClearLocal: listUnread > 0 || (serverUnread ?? 0) > 0,
+    shouldMarkServer:
+      (serverUnread ?? listUnread) > 0 && watermark > input.lastAcknowledgedId,
+    watermark,
+  };
+}
+
+export function clearConversationUnread(
+  conversations: MerchantInboxConversation[],
+  conversationId: number
+): MerchantInboxConversation[] {
+  return conversations.map((c) =>
+    c.id === conversationId ? { ...c, unreadCount: 0 } : c
+  );
 }
 
 export function mergeUniqueMessages(

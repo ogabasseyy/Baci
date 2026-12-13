@@ -24,6 +24,8 @@ import type {
   MerchantInboxMessage,
 } from '@/schemas/merchant-inbox';
 import {
+  clearConversationUnread,
+  computeThreadReadPlan,
   mergeMessage,
   mergeUniqueMessages,
   type PendingReply,
@@ -95,7 +97,7 @@ export function useMerchantInboxThread({
     }
 
     let active = true;
-    let markedRead = false;
+    let lastAcknowledgedId = -1;
     let markReadInFlight = false;
     let initializedCursor = false;
     let inFlight = false;
@@ -144,29 +146,30 @@ export function useMerchantInboxThread({
         nextBeforeRef.current = result.nextBefore ?? null;
       }
 
-      if (!markedRead && !markReadInFlight) {
-        const listUnread =
-          conversationsRef.current.find((c) => c.id === conversationId)
-            ?.unreadCount ?? 0;
-        const serverUnread = result.conversation?.unreadCount;
-        if (listUnread > 0 || (serverUnread ?? 0) > 0) {
+      if (!markReadInFlight) {
+        const plan = computeThreadReadPlan({
+          conversations: conversationsRef.current,
+          conversationId,
+          serverConversation: result.conversation,
+          messages: result.messages,
+          lastAcknowledgedId,
+        });
+        if (plan.shouldClearLocal) {
           setConversations((prev) =>
-            prev.map((c) =>
-              c.id === conversationId ? { ...c, unreadCount: 0 } : c
-            )
+            clearConversationUnread(prev, conversationId)
           );
         }
-        if ((serverUnread ?? listUnread) > 0) {
+        if (plan.shouldMarkServer) {
           markReadInFlight = true;
           void markMerchantInboxRead(
             conversationId,
             result.ownershipToken
           ).then((ok) => {
             markReadInFlight = false;
-            if (active && ok) markedRead = true;
+            if (active && ok) {
+              lastAcknowledgedId = Math.max(lastAcknowledgedId, plan.watermark);
+            }
           });
-        } else if (serverUnread === 0) {
-          markedRead = true;
         }
       }
 

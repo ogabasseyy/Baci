@@ -12,6 +12,7 @@ export async function serveCategoryMarkdown(
   merchant: CachedMerchant,
   slug: string,
   origin: string,
+  canonicalBaseUrl: string,
   category: string,
   storefrontMarkdown: StorefrontMarkdownResponder
 ) {
@@ -24,6 +25,6 @@ export async function serveCategoryMarkdown(
   }
   return storefrontMarkdown(
     buildCategoryMarkdown(merchant, origin, category, data),
-    `${origin}/${category}`
+    `${canonicalBaseUrl}/${category}`
   );
 }

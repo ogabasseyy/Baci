@@ -37,6 +37,7 @@ describe('serveCategoryMarkdown', () => {
       merchant,
       'ogabassey',
       'https://ogabassey.com',
+      'https://ogabassey.com',
       'phones',
       responder
     );
@@ -61,6 +62,7 @@ describe('serveCategoryMarkdown', () => {
       merchant,
       'ogabassey',
       'https://ogabassey.com',
+      'https://ogabassey.com',
       'phones',
       responder
     );
@@ -69,7 +71,7 @@ describe('serveCategoryMarkdown', () => {
     expect(responder).not.toHaveBeenCalled();
   });
 
-  it('renders category markdown and passes the category canonical URL to the responder', async () => {
+  it('renders markdown with request origin and emits canonical header against merchant canonicalBaseUrl', async () => {
     const categoryData = {
       isCollection: false,
       name: 'Phones',
@@ -84,6 +86,7 @@ describe('serveCategoryMarkdown', () => {
     const response = await serveCategoryMarkdown(
       merchant,
       'ogabassey',
+      'https://usebaci.com/ogabassey',
       'https://ogabassey.com',
       'phones',
       responder
@@ -97,7 +100,7 @@ describe('serveCategoryMarkdown', () => {
     );
     expect(buildCategoryMarkdown).toHaveBeenCalledWith(
       merchant,
-      'https://ogabassey.com',
+      'https://usebaci.com/ogabassey',
       'phones',
       categoryData
     );

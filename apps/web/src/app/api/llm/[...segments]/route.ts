@@ -27,6 +27,7 @@ import {
   filterPublicBlogCategories,
   filterPublicBlogPosts,
 } from '@/lib/public-blog-content-quality';
+import { buildStoreUrl } from '@/lib/store-url';
 import { matchesStorefrontProductCategorySection } from '@/lib/storefront-agent-urls';
 import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { buildProductCanonicalUrl } from '@/lib/storefront-product-canonical-url';
@@ -170,13 +171,17 @@ async function handleLlmRequest(
 
   const merchantSlug = merchant.slug || slug;
   const baseUrl = isPlatformHost ? `${origin}/${merchantSlug}` : origin;
+  const canonicalBaseUrl = buildStoreUrl({
+    slug: merchantSlug,
+    custom_domain: merchant.custom_domain ?? undefined,
+  });
   const storefrontMarkdown = createStorefrontMarkdownResponder(request);
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
     return storefrontMarkdown(
       buildStorefrontHomeMarkdown(merchant, baseUrl),
-      baseUrl
+      canonicalBaseUrl
     );
   }
 
@@ -188,7 +193,7 @@ async function handleLlmRequest(
       case 'about':
         return storefrontMarkdown(
           buildStorefrontAboutMarkdown(merchant, baseUrl),
-          `${baseUrl}/about`
+          `${canonicalBaseUrl}/about`
         );
 
       case 'contact':
@@ -200,13 +205,13 @@ async function handleLlmRequest(
           return notFound();
         return storefrontMarkdown(
           buildStorefrontContactMarkdown(merchant, baseUrl),
-          `${baseUrl}/contact`
+          `${canonicalBaseUrl}/contact`
         );
 
       case 'faq': {
         return storefrontMarkdown(
           buildStorefrontFaqMarkdown(merchant, baseUrl),
-          `${baseUrl}/faq`
+          `${canonicalBaseUrl}/faq`
         );
       }
 
@@ -221,7 +226,7 @@ async function handleLlmRequest(
             publicPosts,
             filterPublicBlogCategories(data.categories)
           ),
-          `${baseUrl}/blog`
+          `${canonicalBaseUrl}/blog`
         );
       }
 
@@ -238,6 +243,7 @@ async function handleLlmRequest(
           merchant,
           merchantSlug,
           baseUrl,
+          canonicalBaseUrl,
           page,
           storefrontMarkdown
         );
@@ -264,7 +270,7 @@ async function handleLlmRequest(
       if (!data) return notFound();
       return storefrontMarkdown(
         buildBlogPostMarkdown(data.merchant, baseUrl, data.post),
-        `${baseUrl}/blog/${item}`
+        `${canonicalBaseUrl}/blog/${item}`
       );
     }
 
@@ -276,7 +282,7 @@ async function handleLlmRequest(
     }
     return storefrontMarkdown(
       buildProductMarkdown(merchant, baseUrl, product),
-      buildProductCanonicalUrl(baseUrl, product)
+      buildProductCanonicalUrl(canonicalBaseUrl, product, merchantSlug)
     );
   }
 

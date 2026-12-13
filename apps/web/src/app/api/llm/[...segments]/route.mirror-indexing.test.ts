@@ -50,14 +50,19 @@ const baseMerchant = {
   id: 'm1',
   business_name: 'Ogabassey',
   slug: 'ogabassey',
+  custom_domain: HOST,
   is_published: true,
   payout_currency: 'NGN',
 };
 
-function makeRequest(path: string, mirrorMarker?: string): Request {
-  return new Request(`${ORIGIN}${path}`, {
+function makeRequest(
+  path: string,
+  mirrorMarker?: string,
+  host = HOST
+): Request {
+  return new Request(`https://${host}${path}`, {
     headers: {
-      host: HOST,
+      host,
       ...(mirrorMarker ? { 'x-baci-markdown-mirror': mirrorMarker } : {}),
     },
   });
@@ -109,10 +114,71 @@ describe('GET /api/llm/[...segments] mirror indexing', () => {
       makeParams(['ogabassey', 'products', 'iphone-15'])
     );
 
-    expect(buildProductCanonicalUrl).toHaveBeenCalledWith(ORIGIN, product);
+    expect(buildProductCanonicalUrl).toHaveBeenCalledWith(
+      ORIGIN,
+      product,
+      'ogabassey'
+    );
     expect(markdownResponse).toHaveBeenCalledWith('# iPhone 15\n', {
       noStore: true,
       mirrorCanonicalUrl: `${ORIGIN}/phones/iphone-15`,
+    });
+  });
+
+  it('resolves platform-host explicit mirrors against the merchant custom domain canonical host', async () => {
+    const product = { id: 'p1', name: 'iPhone 15', slug: 'iphone-15' };
+    getCachedProductWithDetails.mockResolvedValue(product);
+    buildProductMarkdown.mockReturnValue('# iPhone 15\n');
+    buildProductCanonicalUrl.mockReturnValue(`${ORIGIN}/phones/iphone-15`);
+
+    const { GET } = await import('./route');
+    await GET(
+      makeRequest(
+        '/api/llm/ogabassey/products/iphone-15',
+        'explicit',
+        'usebaci.com'
+      ),
+      makeParams(['ogabassey', 'products', 'iphone-15'])
+    );
+
+    expect(buildProductMarkdown).toHaveBeenCalledWith(
+      baseMerchant,
+      'https://usebaci.com/ogabassey',
+      product
+    );
+    expect(buildProductCanonicalUrl).toHaveBeenCalledWith(
+      ORIGIN,
+      product,
+      'ogabassey'
+    );
+    expect(markdownResponse).toHaveBeenCalledWith('# iPhone 15\n', {
+      noStore: true,
+      mirrorCanonicalUrl: `${ORIGIN}/phones/iphone-15`,
+    });
+  });
+
+  it('resolves platform-host explicit mirrors against the merchant subdomain when no custom domain is configured', async () => {
+    const subdomainMerchant = {
+      ...baseMerchant,
+      slug: 'gadgets-ng',
+      custom_domain: null,
+    };
+    getMerchantByIdentifier.mockResolvedValue(subdomainMerchant);
+    buildStorefrontHomeMarkdown.mockReturnValue('# Gadgets NG\n');
+
+    const { GET } = await import('./route');
+    await GET(
+      makeRequest('/api/llm/gadgets-ng', 'explicit', 'usebaci.com'),
+      makeParams(['gadgets-ng'])
+    );
+
+    expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+      subdomainMerchant,
+      'https://usebaci.com/gadgets-ng'
+    );
+    expect(markdownResponse).toHaveBeenCalledWith('# Gadgets NG\n', {
+      noStore: true,
+      mirrorCanonicalUrl: 'https://gadgets-ng.usebaci.com',
     });
   });
 

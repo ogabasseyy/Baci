@@ -1,49 +1,56 @@
 import { normalizeOrigin } from '@/lib/normalize-origin';
 import type { RawDbProduct } from '@/lib/raw-db-product';
-import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
+import { getValidatedProductUrl } from '@/lib/seo-utils';
 
 function resolvePrimaryCategory(
   rawProduct: RawDbProduct
-): { name?: string | null; slug?: string | null } | null {
+): { name?: string; slug?: string } | null {
   const fromJoinTable = rawProduct.product_categories?.find(
     (entry) => entry?.categories
   )?.categories;
-  if (fromJoinTable) {
-    return fromJoinTable;
+  const primary =
+    fromJoinTable ??
+    (Array.isArray(rawProduct.categories)
+      ? (rawProduct.categories[0] ?? null)
+      : (rawProduct.categories ?? null));
+  if (!primary) {
+    return null;
   }
 
-  if (Array.isArray(rawProduct.categories)) {
-    return rawProduct.categories[0] ?? null;
-  }
-
-  return rawProduct.categories ?? null;
+  return {
+    name: primary.name ?? undefined,
+    slug: primary.slug ?? undefined,
+  };
 }
 
 /**
  * Canonical HTML product URL for a raw catalog row, used as the
- * `rel="canonical"` target for explicit `.md` product mirrors. Preserves an
- * absent category so uncategorized products resolve to `/products/{slug}` just
- * like the HTML product route, rather than inventing `general`.
+ * `rel="canonical"` target for explicit `.md` product mirrors. Mirrors the
+ * HTML product route's `getValidatedProductUrl(product, baseUrl, merchantSlug)`
+ * call and preserves an absent category so uncategorized products resolve to
+ * `/products/{slug}` rather than inventing `general`.
  */
 export function buildProductCanonicalUrl(
-  origin: string,
-  rawProduct: RawDbProduct
+  baseUrl: string,
+  rawProduct: RawDbProduct,
+  merchantSlug?: string | null
 ): string {
   const canonicalUrl =
     typeof rawProduct.canonical_url === 'string'
       ? rawProduct.canonical_url
       : null;
 
-  return buildAgentProductUrl({
-    baseUrl: normalizeOrigin(origin),
-    product: {
+  return getValidatedProductUrl(
+    {
       id: rawProduct.id,
       name: rawProduct.name,
-      slug: rawProduct.slug ?? null,
+      slug: rawProduct.slug ?? undefined,
       category: rawProduct.category ?? null,
-      category_slug: rawProduct.category_slug ?? null,
+      category_slug: rawProduct.category_slug ?? undefined,
       canonical_url: canonicalUrl,
       categories: resolvePrimaryCategory(rawProduct),
     },
-  });
+    normalizeOrigin(baseUrl),
+    merchantSlug
+  );
 }

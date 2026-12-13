@@ -81,4 +81,45 @@ describe('POST /api/merchant/inbox/conversations/[conversationId]/read', () => {
       kind: 'update',
     });
   });
+
+  it('accepts an absent body and rejects malformed or oversized bodies before changing state', async () => {
+    const emptyRes = await POST(
+      new NextRequest(
+        'https://app.example.test/api/merchant/inbox/conversations/7/read',
+        { method: 'POST' }
+      ),
+      { params: Promise.resolve({ conversationId: '7' }) }
+    );
+    expect(emptyRes.status).toBe(200);
+    expect(mocks.markRead).toHaveBeenCalledTimes(1);
+
+    mocks.markRead.mockClear();
+    const malformed = await POST(
+      new NextRequest(
+        'https://app.example.test/api/merchant/inbox/conversations/7/read',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{broken',
+        }
+      ),
+      { params: Promise.resolve({ conversationId: '7' }) }
+    );
+    expect(malformed.status).toBe(400);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+
+    const oversized = await POST(
+      new NextRequest(
+        'https://app.example.test/api/merchant/inbox/conversations/7/read',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ownershipToken: 'a'.repeat(20_000) }),
+        }
+      ),
+      { params: Promise.resolve({ conversationId: '7' }) }
+    );
+    expect(oversized.status).toBe(400);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
 });

@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { readMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
+import { readOptionalMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import { markMerchantInboxConversationRead } from '@/lib/chatwoot/merchant-inbox-extra-client';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import {
@@ -31,18 +31,15 @@ export async function POST(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
 
-  let ownershipToken: string | undefined;
-  const contentLength = request.headers.get('content-length');
-  if (contentLength !== '0' && request.body) {
-    const rawBody = await readMerchantInboxJsonBody(request);
-    if (rawBody.ok) {
-      const parsed = merchantInboxReadSchema.safeParse(rawBody.body);
-      if (!parsed.success) {
-        return merchantInboxError(400, 'Invalid request', 'invalid_request');
-      }
-      ownershipToken = parsed.data?.ownershipToken;
-    }
+  const rawBody = await readOptionalMerchantInboxJsonBody(request);
+  if (!rawBody.ok) {
+    return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
+  const parsed = merchantInboxReadSchema.safeParse(rawBody.body);
+  if (!parsed.success) {
+    return merchantInboxError(400, 'Invalid request', 'invalid_request');
+  }
+  const ownershipToken = parsed.data?.ownershipToken;
 
   const result = await markMerchantInboxConversationRead(resolved.binding, {
     conversationId: conversationId.data,

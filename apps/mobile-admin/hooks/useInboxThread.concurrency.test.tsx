@@ -1,0 +1,203 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
+
+const mocks = vi.hoisted(() => ({
+  merchant: vi.fn(),
+  fetchThread: vi.fn(),
+  markRead: vi.fn(),
+  realtime: vi.fn(),
+}));
+
+vi.mock('@/hooks/useMerchant', () => ({ useMerchant: () => mocks.merchant() }));
+vi.mock('@/hooks/useInboxRealtime', () => ({
+  useInboxRealtime: (opts: unknown) => mocks.realtime(opts),
+}));
+vi.mock('@/lib/merchant-inbox-api', () => ({
+  fetchInboxThread: mocks.fetchThread,
+}));
+vi.mock('@/lib/merchant-inbox-extra-api', () => ({
+  markInboxConversationRead: mocks.markRead,
+}));
+
+import { useInboxThread } from './useInboxThread';
+
+function msg(id: number): InboxMessage {
+  return {
+    id,
+    sender: 'customer',
+    kind: 'text',
+    text: `Message ${id}`,
+    createdAt: new Date(1_794_720_000_000 + id * 1_000).toISOString(),
+  };
+}
+
+function page(
+  ids: number[],
+  overrides: Partial<InboxThreadPage> = {}
+): InboxThreadPage {
+  return {
+    conversation: {
+      id: 7,
+      status: 'open',
+      unreadCount: 0,
+      customerName: 'Dry Cherry',
+      lastActivityAt: '2026-12-13T12:00:00Z',
+      lastMessage: null,
+    },
+    messages: ids.map(msg),
+    hasOlder: false,
+    nextBefore: null,
+    ownershipToken: 'proof-1',
+    ...overrides,
+  };
+}
+
+function setup() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const hook = renderHook(() => useInboxThread(7), { wrapper });
+  return { ...hook, client };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.merchant.mockReturnValue({ merchant: { id: 'm1' } });
+  mocks.realtime.mockReturnValue({ connected: false });
+  mocks.markRead.mockResolvedValue(undefined);
+});
+
+describe('useInboxThread concurrency & pagination coordination', () => {
+  it('cancels in-flight pre-burst pagination so stale older pages cannot overwrite a burst reset', async () => {
+    let resolveOlderPage: (p: InboxThreadPage) => void = () => {};
+    mocks.fetchThread
+      .mockResolvedValueOnce(
+        page([81, 82, 83], { hasOlder: true, nextBefore: 81 })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<InboxThreadPage>((resolve) => {
+            resolveOlderPage = resolve;
+          })
+      )
+      .mockResolvedValueOnce(
+        page([121, 122, 123], { hasOlder: true, nextBefore: 121 })
+      );
+
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(3));
+
+    let nextPagePromise: Promise<unknown> = Promise.resolve();
+    act(() => {
+      nextPagePromise = result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(mocks.fetchThread).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      await result.current.refreshLatestPage();
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual([121, 122, 123])
+    );
+
+    await act(async () => {
+      resolveOlderPage(page([76, 77], { hasOlder: false, nextBefore: null }));
+      await nextPagePromise.catch(() => undefined);
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual([121, 122, 123]);
+    const cached = client.getQueryData<{ pages: InboxThreadPage[] }>([
+      'inbox-thread',
+      'm1',
+      7,
+    ]);
+    expect(cached?.pages).toHaveLength(1);
+    expect(cached?.pages[0]?.nextBefore).toBe(121);
+  });
+
+  it('waits for in-flight pagination before merging a continuous refresh', async () => {
+    let resolveOlderPage: (p: InboxThreadPage) => void = () => {};
+    mocks.fetchThread
+      .mockResolvedValueOnce(
+        page([81, 82, 83], { hasOlder: true, nextBefore: 81 })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<InboxThreadPage>((resolve) => {
+            resolveOlderPage = resolve;
+          })
+      )
+      .mockResolvedValueOnce(
+        page([82, 83, 84], { hasOlder: true, nextBefore: 82 })
+      );
+
+    const { result } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(3));
+
+    let nextPagePromise: Promise<unknown> = Promise.resolve();
+    act(() => {
+      nextPagePromise = result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(mocks.fetchThread).toHaveBeenCalledTimes(2));
+
+    let refreshPromise: Promise<InboxMessage[]> = Promise.resolve([]);
+    act(() => {
+      refreshPromise = result.current.refreshLatestPage();
+    });
+
+    await act(async () => {
+      resolveOlderPage(page([76, 77], { hasOlder: false, nextBefore: null }));
+      await Promise.all([nextPagePromise, refreshPromise]);
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        76, 77, 81, 82, 83, 84,
+      ])
+    );
+  });
+
+  it('shares and awaits an active refresh and performs a fresh read when forceFresh is set', async () => {
+    mocks.fetchThread.mockResolvedValueOnce(page([1, 2]));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    let resolveInFlight: (p: InboxThreadPage) => void = () => {};
+    mocks.fetchThread
+      .mockImplementationOnce(
+        () =>
+          new Promise<InboxThreadPage>((resolve) => {
+            resolveInFlight = resolve;
+          })
+      )
+      .mockResolvedValueOnce(page([1, 2, 3, 4]));
+
+    let pollPromise: Promise<InboxMessage[]> = Promise.resolve([]);
+    let retryPromise: Promise<InboxMessage[]> = Promise.resolve([]);
+    act(() => {
+      pollPromise = result.current.refreshLatestPage();
+      retryPromise = result.current.refreshLatestPage({ forceFresh: true });
+    });
+
+    let retrySettled = false;
+    void retryPromise.then(() => {
+      retrySettled = true;
+    });
+    await Promise.resolve();
+    expect(retrySettled).toBe(false);
+
+    await act(async () => {
+      resolveInFlight(page([1, 2, 3]));
+      const [pollMessages, retryMessages] = await Promise.all([
+        pollPromise,
+        retryPromise,
+      ]);
+      expect(pollMessages.map((m) => m.id)).toEqual([1, 2, 3]);
+      expect(retryMessages.map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    });
+  });
+});

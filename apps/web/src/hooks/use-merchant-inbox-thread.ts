@@ -1,6 +1,12 @@
 'use client';
 
 import {
+  createEmptyInboxWindowSnapshot,
+  type InboxWindowSnapshot,
+  isInboxWindowContinuous,
+  snapshotInboxWindow,
+} from '@baci/shared';
+import {
   type Dispatch,
   type SetStateAction,
   useEffect,
@@ -18,13 +24,10 @@ import type {
   MerchantInboxMessage,
 } from '@/schemas/merchant-inbox';
 import {
-  type FetchedWindowSnapshot,
-  hasNonOverlappingMessageGap,
   mergeMessage,
   mergeUniqueMessages,
   type PendingReply,
   reconcilePendingReplies,
-  snapshotWindow,
 } from './merchant-inbox-thread-window';
 
 export const INBOX_THREAD_POLL_MS = 4_000;
@@ -66,10 +69,9 @@ export function useMerchantInboxThread({
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
-  const fetchedWindowRef = useRef<FetchedWindowSnapshot>({
-    ids: new Set(),
-    maxId: 0,
-  });
+  const fetchedWindowRef = useRef<InboxWindowSnapshot>(
+    createEmptyInboxWindowSnapshot()
+  );
   const threadEpochRef = useRef(0);
   const pendingReplies = useRef<PendingReply[]>([]);
   const nextBeforeRef = useRef<number | null>(null);
@@ -82,12 +84,12 @@ export function useMerchantInboxThread({
 
   useEffect(() => {
     threadEpochRef.current += 1;
-    fetchedWindowRef.current = { ids: new Set(), maxId: 0 };
+    fetchedWindowRef.current = createEmptyInboxWindowSnapshot();
+    setMessages([]);
+    setHasOlderMessages(false);
+    setLoadingOlderMessages(false);
+    nextBeforeRef.current = null;
     if (selectedId === null) {
-      setMessages([]);
-      setHasOlderMessages(false);
-      setLoadingOlderMessages(false);
-      nextBeforeRef.current = null;
       setThreadState('idle');
       return;
     }
@@ -99,10 +101,6 @@ export function useMerchantInboxThread({
     let inFlight = false;
     const conversationId = selectedId;
 
-    setMessages([]);
-    setHasOlderMessages(false);
-    setLoadingOlderMessages(false);
-    nextBeforeRef.current = null;
     setThreadState('loading');
     setSendError(null);
 
@@ -128,12 +126,16 @@ export function useMerchantInboxThread({
         ownershipTokensRef.current.set(conversationId, result.ownershipToken);
       }
 
-      const hasGap = hasNonOverlappingMessageGap(
+      const pageInput = {
+        messages: result.messages,
+        hasOlder: Boolean(result.hasOlder),
+        nextBefore: result.nextBefore ?? null,
+      };
+      const hasGap = !isInboxWindowContinuous(
         fetchedWindowRef.current,
-        result.messages,
-        Boolean(result.hasOlder)
+        pageInput
       );
-      fetchedWindowRef.current = snapshotWindow(result.messages);
+      fetchedWindowRef.current = snapshotInboxWindow(pageInput);
 
       if (!initializedCursor || hasGap) {
         initializedCursor = true;

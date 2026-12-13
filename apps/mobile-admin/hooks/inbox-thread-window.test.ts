@@ -1,10 +1,7 @@
+import { snapshotInboxWindow } from '@baci/shared';
 import { describe, expect, it } from 'vitest';
 import type { InboxMessage, InboxThreadPage } from '@/schemas/merchant-inbox';
-import {
-  isWindowContinuous,
-  mergeRefreshedFirstPage,
-  snapshotWindow,
-} from './inbox-thread-window';
+import { mergeRefreshedFirstPage } from './inbox-thread-window';
 
 function msg(id: number): InboxMessage {
   return {
@@ -36,33 +33,11 @@ function page(
   };
 }
 
-describe('inbox-thread-window', () => {
-  it('distinguishes overlapping/contiguous refreshes from non-overlapping bursts', () => {
-    const baseline = snapshotWindow([msg(81), msg(82)]);
-    expect(
-      isWindowContinuous(
-        baseline,
-        page([82, 83], { hasOlder: true, nextBefore: 82 })
-      )
-    ).toBe(true);
-    expect(
-      isWindowContinuous(
-        baseline,
-        page([83, 84], { hasOlder: true, nextBefore: 83 })
-      )
-    ).toBe(true);
-    expect(
-      isWindowContinuous(
-        baseline,
-        page([121, 122], { hasOlder: true, nextBefore: 121 })
-      )
-    ).toBe(false);
-  });
-
+describe('mergeRefreshedFirstPage', () => {
   it('merges overlapping refreshes while preserving older pages and resets on non-overlapping bursts', () => {
     const first = page([81, 82, 83], { hasOlder: true, nextBefore: 81 });
     const older = page([76, 77], { hasOlder: false, nextBefore: null });
-    const baseline = snapshotWindow(first.messages);
+    const baseline = snapshotInboxWindow(first);
 
     const merged = mergeRefreshedFirstPage(
       { pages: [first, older], pageParams: [undefined, 81] },
@@ -80,6 +55,21 @@ describe('inbox-thread-window', () => {
     );
     expect(reset.pages).toHaveLength(1);
     expect(reset.pages[0].messages.map((m) => m.id)).toEqual([121, 122]);
+    expect(reset.pages[0].nextBefore).toBe(121);
+  });
+
+  it('resets cursor when an empty visible refresh has an advanced cursor', () => {
+    const first = page([81, 100], { hasOlder: true, nextBefore: 81 });
+    const baseline = snapshotInboxWindow(first);
+    const emptyAdvanced = page([], { hasOlder: true, nextBefore: 121 });
+
+    const reset = mergeRefreshedFirstPage(
+      { pages: [first], pageParams: [undefined] },
+      emptyAdvanced,
+      baseline
+    );
+    expect(reset.pages).toHaveLength(1);
+    expect(reset.pages[0].messages).toEqual([]);
     expect(reset.pages[0].nextBefore).toBe(121);
   });
 });

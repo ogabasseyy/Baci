@@ -28,23 +28,6 @@ export function reconcilePendingReplies(
   return { remaining, forConversation };
 }
 
-export interface FetchedWindowSnapshot {
-  ids: Set<number>;
-  maxId: number;
-}
-
-export function snapshotWindow(
-  messages: MerchantInboxMessage[]
-): FetchedWindowSnapshot {
-  const ids = new Set<number>();
-  let maxId = 0;
-  for (const item of messages) {
-    ids.add(item.id);
-    if (item.id > maxId) maxId = item.id;
-  }
-  return { ids, maxId };
-}
-
 export function mergeMessage(
   messages: MerchantInboxMessage[],
   message: MerchantInboxMessage
@@ -62,27 +45,4 @@ export function mergeUniqueMessages(
   for (const item of existing) byId.set(item.id, item);
   for (const item of incoming) byId.set(item.id, item);
   return [...byId.values()].sort(compareMerchantInboxMessages);
-}
-
-/**
- * Returns true when a newly fetched latest page has older messages behind it
- * and shares neither ID overlap nor contiguity with the previous server window.
- */
-export function hasNonOverlappingMessageGap(
-  baseline: FetchedWindowSnapshot,
-  fresh: MerchantInboxMessage[],
-  freshHasOlder: boolean
-): boolean {
-  if (baseline.ids.size === 0 || !freshHasOlder || fresh.length === 0) {
-    return false;
-  }
-  const freshIds = new Set(fresh.map((m) => m.id));
-  for (const id of baseline.ids) {
-    if (freshIds.has(id)) return false;
-  }
-  const freshMinId = fresh.reduce(
-    (min, m) => Math.min(min, m.id),
-    Number.POSITIVE_INFINITY
-  );
-  return freshMinId > baseline.maxId + 1;
 }

@@ -1,15 +1,16 @@
 import {
+  createEmptyInboxWindowSnapshot,
+  type InboxWindowSnapshot,
+  isInboxWindowContinuous,
+  snapshotInboxWindow,
+} from '@baci/shared';
+import {
   type InfiniteData,
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import {
-  type FetchedWindowSnapshot,
-  isWindowContinuous,
-  mergeRefreshedFirstPage,
-  snapshotWindow,
-} from '@/hooks/inbox-thread-window';
+import { mergeRefreshedFirstPage } from '@/hooks/inbox-thread-window';
 import { useInboxRealtime } from '@/hooks/useInboxRealtime';
 import { useMerchant } from '@/hooks/useMerchant';
 import {
@@ -47,12 +48,12 @@ export function useInboxThread(conversationId: number) {
   const activeNextPageRef = useRef<Promise<unknown> | null>(null);
   const fetchedWindowRef = useRef<{
     conversationId: number;
-    snapshot: FetchedWindowSnapshot;
-  }>({ conversationId, snapshot: { ids: new Set(), maxId: 0 } });
+    snapshot: InboxWindowSnapshot;
+  }>({ conversationId, snapshot: createEmptyInboxWindowSnapshot() });
   if (fetchedWindowRef.current.conversationId !== conversationId) {
     fetchedWindowRef.current = {
       conversationId,
-      snapshot: { ids: new Set(), maxId: 0 },
+      snapshot: createEmptyInboxWindowSnapshot(),
     };
   }
 
@@ -74,7 +75,7 @@ export function useInboxThread(conversationId: number) {
       if (pageParam === undefined) {
         fetchedWindowRef.current = {
           conversationId,
-          snapshot: snapshotWindow(result.messages),
+          snapshot: snapshotInboxWindow(result),
         };
       }
       return result;
@@ -133,7 +134,7 @@ export function useInboxThread(conversationId: number) {
         ownershipTokenRef.current = fresh.ownershipToken;
       }
       const previousSnapshot = fetchedWindowRef.current.snapshot;
-      const continuous = isWindowContinuous(previousSnapshot, fresh);
+      const continuous = isInboxWindowContinuous(previousSnapshot, fresh);
 
       if (!continuous) {
         // Cancel obsolete pre-burst pagination so it cannot restore old pages.
@@ -156,7 +157,7 @@ export function useInboxThread(conversationId: number) {
       });
       fetchedWindowRef.current = {
         conversationId,
-        snapshot: snapshotWindow(fresh.messages),
+        snapshot: snapshotInboxWindow(fresh),
       };
       return returnedMessages;
     })();

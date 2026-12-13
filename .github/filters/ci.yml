@@ -37,6 +37,7 @@ mobile_storefront:
   - '.github/scripts/check-mobile-gem-floors.test.sh'
   - '.github/scripts/android-ccache.init.gradle'
   - '.github/scripts/android-ccache.init.gradle.test.mjs'
+  - '.github/scripts/android-ccache-init-fixtures.mjs'
   - '.github/scripts/android-gradle-release.sh'
   - '.github/scripts/android-gradle-release.test.sh'
   - '.github/scripts/android-storefront-release.sh'

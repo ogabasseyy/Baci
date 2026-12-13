@@ -2,7 +2,7 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-cdn-image-url';
+import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-raw-asset-url';
 import { CdnFormatImage } from './cdn-format-image';
 
 const preloadSpy = vi.hoisted(() => vi.fn());

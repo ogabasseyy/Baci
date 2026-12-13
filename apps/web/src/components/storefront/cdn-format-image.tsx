@@ -2,14 +2,12 @@
 
 import { type ReactEventHandler, type Ref, useState } from 'react';
 import { preload } from 'react-dom';
-import {
-  rewriteOgabasseyTransformUrlFormat,
-  unwrapOgabasseyRawAssetUrl,
-} from '@/lib/ogabassey-cdn-image-url';
+import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import {
   getOgabasseyImageFormatProps,
   type OgabasseyImageFormatPropsInput,
 } from '@/lib/ogabassey-image-format-sources';
+import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-raw-asset-url';
 
 /**
  * Drop-in replacement for `next/image`'s `<Image>` on surfaces that render

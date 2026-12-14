@@ -159,6 +159,9 @@ BEGIN
   PERFORM set_config('fixture.paged_fresh_evidence', evidence::text, true);
 END $$;
 RESET ROLE;
+\if :brilstash_on_demand
+\ir internal-verification.inc.sql
+\endif
 UPDATE private.brilstash_fresh_installation_evidence
 SET recorded_at = private.brilstash_clock() - interval '5 minutes'
 WHERE id = current_setting('fixture.paged_fresh_evidence')::uuid;
@@ -241,6 +244,11 @@ BEGIN
 END $$;
 RESET ROLE;
 \if :brilstash_on_demand
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('b', 64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification survived activation'; END IF;
+END $$;
 \ir on-demand-withdrawal-hold.inc.sql
 \ir paged-reader-on-demand.inc.sql
 \else

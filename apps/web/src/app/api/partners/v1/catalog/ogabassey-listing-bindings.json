@@ -17724,7 +17724,8 @@
     "listingId": "aa3afc9e-82cd-4012-ac1f-b14ed1ba9b70",
     "productId": "7d87c536-54ce-41ff-b211-3baa963bbbca",
     "variantId": "aa3afc9e-82cd-4012-ac1f-b14ed1ba9b70",
-    "condition": "used"
+    "condition": "used",
+    "retired": true
   },
   {
     "listingId": "aa40a9c2-0ea7-463e-ba5d-ebcf4cea740a",

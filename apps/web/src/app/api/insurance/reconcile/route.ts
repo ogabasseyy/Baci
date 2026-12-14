@@ -1,14 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
+import { reconcilePolicySchema } from '@/schemas/insurance-reconcile';
 import { InsuranceActivationError } from '@/services/insurance-activation-prep';
 import { reconcileCustomerInsurancePolicy } from '@/services/insurance-activation-recovery';
-
-const reconcilePolicySchema = z.object({
-  policyId: z.string().uuid('Invalid policy ID'),
-});
 
 export async function POST(request: NextRequest) {
   try {

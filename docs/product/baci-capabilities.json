@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T10:23:50Z",
-  "source_revision": "e558c1047c9a0ddc0f2de6571e0abadec1d8825b",
-  "evidence_digest": "ca32c25eabfb37dc23b49285fdf0802ba1053afc45d1962a55ea010399e798a0",
-  "claims_digest": "66741a57f9edac17efa1e56974349190c78ae1fed8c83e033d3446aa724ae551",
+  "reviewed_at": "2026-12-14T12:30:15Z",
+  "source_revision": "475debbf933d169ce4bd7b6e1683ebdb8cf45545",
+  "evidence_digest": "b25bc0b1ef2f0e8e3feedbbecd750805cbeb1e165e37e3de14b567c1a60b6401",
+  "claims_digest": "d4da59d215c5f334860027679f3bd08e7df5c7011a478654b9e87261427d2c1f",
   "review_scope": "Source evidence only. Rechecked merchant shipping zone, rate, and shipping-provider toggle cache invalidation and storefront product structured-data shipping details. Existing authentication, permission checks, merchant scoping, agent access and rollout status remain unchanged.",
   "capabilities": [
     {

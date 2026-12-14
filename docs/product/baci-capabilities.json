@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T18:21:50Z",
-  "source_revision": "e1580525c7fe61b11426fe5ba103263193972a7f",
-  "evidence_digest": "43b38686028c9297a37d5abbf0f6dc80c665716e6dc9a99690ae69c84a9261d8",
-  "claims_digest": "58fbca0df3493ca17370166ee46d65db5e3be809c930851b5e3e1c86a9c9a397",
+  "reviewed_at": "2026-12-14T19:28:49Z",
+  "source_revision": "60cc4a8065731f1a1d3f61bf58c4135b44859d57",
+  "evidence_digest": "bc88e3a8175ccd020446807a8bb8194092e408314a92fd361cae982496a2616b",
+  "claims_digest": "57e27a466a18eaf78dfcbf62be332af0712473000e1fc75d97defd560e7b8cb7",
   "review_scope": "Source evidence only. Re-reviewed after extracting reconcilePolicySchema into schemas with colocated tests and syncing main (1e70e602b5); no production capability promotion or agent access change.",
   "capabilities": [
     {

@@ -15,6 +15,13 @@ const fixture = {
 };
 
 describe('BrilStash product contract', () => {
+  it('permits omission but rejects an empty description', () => {
+    const { description: _, ...item } = fixture;
+    expect(brilstashProductSchema.parse(item)).toEqual(item);
+    expect(
+      brilstashProductSchema.safeParse({ ...item, description: '' }).success
+    ).toBe(false);
+  });
   it('accepts numeric naira prices and zero stock', () => {
     expect(brilstashProductSchema.parse(fixture)).toEqual(fixture);
   });

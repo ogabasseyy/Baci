@@ -50,6 +50,20 @@ describe('GET /openapi.json security schemes', () => {
         'agent:checkout:write': expect.any(String),
       },
     });
+    expect(body.components.parameters.IdempotencyKey).toMatchObject({
+      name: 'Idempotency-Key',
+      in: 'header',
+      required: true,
+    });
+    expect(
+      body.paths['/api/agentic/checkout-sessions'].post.parameters
+    ).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
+    expect(
+      body.paths['/api/agentic/checkout-sessions/{id}'].put.parameters
+    ).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
+    expect(
+      body.paths['/api/agentic/checkout-sessions/{id}/complete'].post.parameters
+    ).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
     expect(body.components.securitySchemes.storefrontOAuth2).toMatchObject({
       type: 'oauth2',
       flows: {

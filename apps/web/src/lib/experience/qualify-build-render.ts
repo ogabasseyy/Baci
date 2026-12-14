@@ -24,9 +24,9 @@ export async function qualifyBuildRender(input: {
   if (input.hostOrigins.length < 1 || input.hostOrigins.length > 2)
     throw Error('BUILD_FAILED');
   const proofs = [];
-  let paired = !!input.pairWidths;
   for (const hostOrigin of input.hostOrigins)
-    for (const engine of ['chromium', 'firefox', 'webkit'])
+    for (const engine of ['chromium', 'firefox', 'webkit']) {
+      let paired = !!input.pairWidths;
       for (const initialWidth of [390, 1440]) {
         if (paired && initialWidth === 1440) continue;
         const proof = await input.execute('capture', {
@@ -97,5 +97,6 @@ export async function qualifyBuildRender(input: {
           });
         }
       }
+    }
   return proofs;
 }

@@ -335,3 +335,23 @@ it('verifies the redeemed session with Supabase and rejects bearer status reques
     server.closeAllConnections();
   }
 });
+
+it('denies an old owner’s binding even for the same merchant', async () => {
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: async () => ({
+      data: query.eq.mock.calls.some(
+        ([key, value]) => key === 'actor_user_id' && value !== 'prior-owner'
+      )
+        ? null
+        : { id: 'prior-binding' },
+    }),
+  };
+  merchant.from.mockReturnValue(query);
+  merchant.rpc.mockResolvedValue({ data: true, error: null });
+  const response = await GET(statusRequest());
+  expect(response.status).toBe(403);
+  expect(query.eq).toHaveBeenCalledWith('actor_user_id', 'owner');
+  expect(merchant.rpc).toHaveBeenCalledOnce();
+});

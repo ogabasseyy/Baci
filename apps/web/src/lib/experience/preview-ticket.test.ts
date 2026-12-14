@@ -95,3 +95,24 @@ it('consumes a ticket even on a transient grant check failure and allows a fresh
     f.redeem(issuePreviewTicket(key, grant, selection), selection)
   ).resolves.toMatchObject({ token: 'synthetic' });
 });
+
+it('cannot replay across a restart when the issuing clock is ahead of the pilot', async () => {
+  const first = fixture();
+  const pilotTime = Date.now();
+  vi.setSystemTime(pilotTime + 8000);
+  const ticket = issuePreviewTicket(key, grant, selection);
+  vi.setSystemTime(pilotTime);
+  await expect(first.redeem(ticket, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
+  expect(first.readConnection).not.toHaveBeenCalled();
+  // Even if a slower network makes this ticket acceptable before restart,
+  // its expiry can no longer exceed the new process’s upper bound.
+  vi.setSystemTime(pilotTime + 8001);
+  await first.redeem(ticket, selection);
+  const next = fixture(false);
+  await expect(next.redeem(ticket, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
+  expect(next.readConnection).not.toHaveBeenCalled();
+});

@@ -160,3 +160,36 @@ it('recognizes the old single-frame runner and still executes all twelve capture
   );
   expect(f.readCandidate).toHaveBeenCalledTimes(12);
 });
+
+it('falls back only for the engine and origin returning an old single capture', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  let count = 0;
+  const execute = vi.fn(async () => {
+    if (++count <= 2) return single;
+    return {
+      ...single,
+      output: {
+        captures: [390, 1440].map((width) => ({ ...single.output, width })),
+      },
+    };
+  });
+  const proof = await qualifyBuildRender({ ...f, execute, pairWidths: true });
+  expect(execute).toHaveBeenCalledTimes(7);
+  expect(execute).toHaveBeenNthCalledWith(
+    3,
+    'capture',
+    expect.objectContaining({ engine: 'firefox', pairWidths: true })
+  );
+  expect(execute).toHaveBeenNthCalledWith(
+    5,
+    'capture',
+    expect.objectContaining({
+      engine: 'chromium',
+      hostOrigin: f.hostOrigins[1],
+      pairWidths: true,
+    })
+  );
+  expect(proof).toHaveLength(12);
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+});

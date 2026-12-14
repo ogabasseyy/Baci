@@ -55,8 +55,9 @@ export function createPreviewRedeemer(
     ): Promise<string>;
   }
 ) {
-  // The single listener cannot overlap its predecessor. A ticket it could
-  // have accepted expires no later than one lifetime after this startup.
+  // Only one pilot runs, with non-overlapping lifetimes. Both bounds use
+  // the pilot clock. A previous acceptance required expiresAt <= now +
+  // lifetime, even when the issuer clock was ahead. Reject that whole window.
   const previousWindowEnd = Date.now() + lifetime;
   const used = new Map<string, number>();
   return async (ticket: string, input: Selection) => {

@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createPreviewRedeemer } from '@/lib/experience/preview-ticket';
 import { GET, OPTIONS, POST } from './route';
 
 vi.mock('server-only', () => ({}));
+const connectionId = '44444444-4444-4444-8444-444444444444';
 const actor = '33333333-3333-4333-8333-333333333333';
 beforeEach(() => {
   vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
@@ -32,7 +34,10 @@ vi.mock('@/lib/supabase/server', () => ({
           if (table === 'experience_builds' && id === buildId)
             return {
               data: {
-                experience_jobs: { connection_id: actor, grant_version: 1 },
+                experience_jobs: {
+                  connection_id: connectionId,
+                  grant_version: 1,
+                },
               },
             };
           const bindingOwner =
@@ -239,4 +244,60 @@ it('rejects another actor’s binding and a build from a different merchant', as
   );
   expect(response.status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
+});
+
+it('launches with the enrolled owner’s own linked grant and rejects the original pilot actor’s grant', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const enrolled = '55555555-5555-4555-8555-555555555555';
+  user.mockResolvedValue({
+    data: {
+      user: {
+        id: enrolled,
+        email: 'owner@example.com',
+        email_confirmed_at: '2026-01-01T00:00:00Z',
+      },
+    },
+  });
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  const grant = {
+    connectionId,
+    actorUserId: enrolled,
+    grantVersion: 1,
+    allowedMerchantIds: [merchantId],
+    scopes: ['storefront.read', 'storefront.write'],
+    status: 'active',
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 600000).toISOString(),
+  };
+  const readConnection = vi.fn(async () => grant);
+  const resolveLinkedAccessToken = vi.fn(async () => 'synthetic');
+  const redeem = createPreviewRedeemer('A'.repeat(43), {
+    readConnection,
+    resolveLinkedAccessToken,
+  });
+  vi.setSystemTime(Date.now() + 1);
+  const upstream = vi.fn(async (_url: string, init: RequestInit) => {
+    const ticket =
+      new Headers(init.headers).get('authorization')?.slice(7) ?? '';
+    try {
+      const result = await redeem(ticket, JSON.parse(String(init.body)));
+      return Response.json({
+        active: result.identity.actorUserId === enrolled,
+      });
+    } catch {
+      return new Response(null, { status: 403 });
+    }
+  });
+  vi.stubGlobal('fetch', upstream);
+  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const headers = {
+    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+    'x-preview-csrf': (await probe.json()).csrf,
+  };
+  const launch = () => POST(req('POST', '', headers));
+  expect(await (await launch()).json()).toEqual({ active: true });
+  expect(readConnection).toHaveBeenCalledWith(connectionId);
+  readConnection.mockResolvedValueOnce({ ...grant, actorUserId: actor });
+  expect((await launch()).status).toBe(403);
+  expect(resolveLinkedAccessToken).toHaveBeenCalledOnce();
 });

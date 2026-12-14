@@ -56,6 +56,7 @@ export async function GET(request?: NextRequest) {
       .from('experience_preview_bindings')
       .select('id')
       .eq('merchant_id', ctx.merchantId)
+      .eq('actor_user_id', ctx.actorUserId)
       .eq('id', parsed.data.bindingId)
       .maybeSingle();
     if (owned.error || !owned.data) throw Error('NOT_FOUND');

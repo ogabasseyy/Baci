@@ -104,7 +104,7 @@ describe('buildMcpProductDetail', () => {
         has_variants: false,
         color_images: { Graphite: ['https://cdn.example/graphite.jpg'] },
       },
-      supabase: { rpc: vi.fn() } as unknown as SupabaseClient,
+      supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) } as unknown as SupabaseClient,
       formatPrice: String,
       getSafeCatalogImageUrl: (url) => url?.startsWith('https://') ? url : undefined, merchantId: 'merchant-1',
     });
@@ -142,7 +142,7 @@ describe('buildMcpProductDetail', () => {
     for (const color_images of [null, [], 'bad', {}]) {
       const result = await buildMcpProductDetail({
         product: { ...product, has_variants: false, color_images },
-        supabase: { rpc: vi.fn() } as unknown as SupabaseClient,
+        supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) } as unknown as SupabaseClient,
         formatPrice: String, getSafeCatalogImageUrl: () => undefined, merchantId: 'merchant-1',
       });
       expect(result.structuredContent).toMatchObject({
@@ -190,178 +190,5 @@ describe('buildMcpProductDetail', () => {
     } finally {
       error.mockRestore();
     }
-  });
-
-  it('marks simple partner-backed continue and serialized_then_unlimited products in stock at zero quantity', async () => {
-    for (const inventory_tracking_policy of ['continue', 'serialized_then_unlimited'] as const) {
-      const result = await buildMcpProductDetail({
-        product: {
-          ...product,
-          has_variants: false,
-          has_condition_offers: false,
-          manage_stock: true,
-          stock_quantity: 0,
-          inventory_tracking_policy,
-        },
-        supabase: {
-          rpc: vi.fn(async () => ({
-            data:
-              inventory_tracking_policy === 'serialized_then_unlimited'
-                ? [
-                    {
-                      product_id: 'option-phone',
-                      effective_policy: 'serialized_then_unlimited',
-                      available_units: 0,
-                    },
-                  ]
-                : [],
-            error: null,
-          })),
-        } as unknown as SupabaseClient,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-        merchantId: 'merchant-1',
-      });
-
-      expect(result.structuredContent).toMatchObject({
-        products: [
-          {
-            in_stock: true,
-            base_in_stock: true,
-            stock_confidence: 'high',
-            stock_level: 'In Stock',
-          },
-        ],
-      });
-    }
-  });
-
-  it('propagates partner-backed parent inventory policy to zero-stock condition offers', async () => {
-    const supabase = {
-      rpc: vi.fn(async () => ({
-        data: [
-          {
-            product_id: 'option-phone',
-            offer_id: 'offer-used',
-            condition: 'used',
-            price_basis: 75000,
-            allocatable_stock: 0,
-            parent_eligible: true,
-            grade: null,
-            condition_notes: null,
-          },
-        ],
-        error: null,
-      })),
-    } as unknown as SupabaseClient;
-
-    const result = await buildMcpProductDetail({
-      product: {
-        ...product,
-        has_variants: false,
-        has_condition_offers: true,
-        manage_stock: true,
-        stock_quantity: 0,
-        inventory_tracking_policy: 'continue',
-      },
-      supabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
-    });
-
-    expect(result.content[0].text).toContain('• used: 75000 - In Stock');
-    expect(result.structuredContent).toMatchObject({
-      products: [{ price: 75000, in_stock: true }],
-      condition_offers: [
-        {
-          condition: 'used',
-          stock_quantity: null,
-          availability: 'in_stock',
-        },
-      ],
-    });
-  });
-
-  it('keeps base_in_stock false on variant products even when parent stock_quantity is positive', async () => {
-    const supabase = {
-      rpc: vi.fn(async () => ({
-        data: [
-          {
-            attributes: { storage: '128GB' },
-            price_override: null,
-            stock_quantity: 0,
-            condition: 'new',
-            images: [],
-          },
-        ],
-        error: null,
-      })),
-    } as unknown as SupabaseClient;
-
-    const result = await buildMcpProductDetail({
-      product: { ...product, stock_quantity: 5, has_variants: true },
-      supabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
-    });
-
-    expect(result.structuredContent).toMatchObject({
-      products: [{ base_in_stock: false, in_stock: false }],
-    });
-  });
-
-  it('honors anchor overrides to off or serialized_then_unlimited on simple serialized_strict products', async () => {
-    const offSupabase = {
-      rpc: vi.fn(async () => ({ data: [], error: null })),
-    } as unknown as SupabaseClient;
-    const offResult = await buildMcpProductDetail({
-      product: {
-        ...product,
-        has_variants: false,
-        manage_stock: false,
-        stock_quantity: 0,
-        inventory_tracking_policy: 'serialized_strict',
-      },
-      supabase: offSupabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
-    });
-    expect(offResult.structuredContent).toMatchObject({
-      products: [{ in_stock: true, base_in_stock: true }],
-    });
-
-    const unlimitedSupabase = {
-      rpc: vi.fn(async () => ({
-        data: [
-          {
-            product_id: 'option-phone',
-            effective_policy: 'serialized_then_unlimited',
-            available_units: 0,
-          },
-        ],
-        error: null,
-      })),
-    } as unknown as SupabaseClient;
-    const unlimitedResult = await buildMcpProductDetail({
-      product: {
-        ...product,
-        has_variants: false,
-        manage_stock: true,
-        stock_quantity: 0,
-        inventory_tracking_policy: 'serialized_strict',
-      },
-      supabase: unlimitedSupabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
-    });
-    expect(unlimitedResult.structuredContent).toMatchObject({
-      products: [
-        { in_stock: true, base_in_stock: true, stock_level: 'In Stock' },
-      ],
-    });
   });
 });

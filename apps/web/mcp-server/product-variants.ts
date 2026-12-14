@@ -238,11 +238,7 @@ export async function loadMcpProductVariants({
     text += '\n**Condition Options:**\n';
     for (const o of offers) {
       const grade = o.grade ? ` (Grade ${o.grade})` : '';
-      const stock = getMcpOfferAvailability(
-        product.manage_stock,
-        o.stock_quantity,
-        product.inventory_tracking_policy
-      ).label;
+      const stock = getMcpOfferAvailability(o.stock_quantity).label;
       text += `• ${o.condition}${grade}: ${formatPrice(o.price)} - ${stock}\n`;
       if (o.condition_notes) text += `  Note: ${o.condition_notes}\n`;
     }
@@ -262,9 +258,7 @@ export async function loadMcpProductVariants({
         };
       }),
       condition_offers: (offers || []).map((offer) => {
-        const resolved = getMcpVariantAvailability(product, {
-          stock_quantity: offer.stock_quantity,
-        });
+        const resolved = getMcpOfferAvailability(offer.stock_quantity);
         return {
           ...offer,
           stock_quantity: resolved.publicQuantity,

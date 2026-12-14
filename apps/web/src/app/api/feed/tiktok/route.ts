@@ -8,6 +8,7 @@ import type {
 } from '@/app/api/feed/google-merchant/feed-builder';
 import { getCachedGoogleMerchantFeedData } from '@/app/api/feed/google-merchant/feed-data';
 import { getFeedStockCount } from '@/app/api/feed/google-merchant/feed-stock';
+import { hydrateGoogleMerchantFeedProducts } from '@/app/api/feed/google-merchant/hydrate-google-feed-inventory';
 import { buildMerchantBaseUrl } from '@/app/api/feed/google-merchant/route-utils';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
 import { getEligibleConditionOffers } from '@/lib/eligible-condition-offers';
@@ -249,17 +250,18 @@ export async function GET(request: NextRequest) {
         resolvedMerchant.id,
         resolvedMerchant.slug
       );
-    const merchant = {
-      ...resolvedMerchant,
-      custom_domain,
-    };
+    const hydratedProducts = await hydrateGoogleMerchantFeedProducts(
+      resolvedMerchant.id,
+      products
+    );
+    const merchant = { ...resolvedMerchant, custom_domain };
     const baseUrl = buildMerchantBaseUrl({
       slug: resolvedMerchant.slug,
       custom_domain,
     });
 
     return new NextResponse(
-      generateTikTokFeed(products, merchant, baseUrl, imageManifest),
+      generateTikTokFeed(hydratedProducts, merchant, baseUrl, imageManifest),
       {
         status: 200,
         headers: {

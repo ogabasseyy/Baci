@@ -115,19 +115,27 @@ export async function buildMcpProductDetail({
     });
 
   const baseAvailability = resolveCatalogProductAvailability(effectiveProduct);
-  const stockSummary = getMcpProductStockSummary(
-    effectiveProduct,
-    product.has_variants && !variantLookupFailed ? variants : undefined,
-    product.has_condition_offers && !offerLookupFailed ? conditionOffers : undefined
-  );
-  const basePurchasable = !product.has_variants && baseAvailability.isPurchasable;
+  const hasConfirmedOffer =
+    !offerLookupFailed &&
+    conditionOffers.some((offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable);
+  const stockSummary =
+    anchorLookupFailed && !hasConfirmedOffer
+      ? { confidence: 'unconfirmed' as const, inStock: null, level: 'Temporarily unverified' }
+      : getMcpProductStockSummary(
+          anchorLookupFailed
+            ? { ...effectiveProduct, manage_stock: true, stock_quantity: 0, inventory_tracking_policy: 'off' }
+            : effectiveProduct,
+          product.has_variants && !variantLookupFailed ? variants : undefined,
+          product.has_condition_offers && !offerLookupFailed ? conditionOffers : undefined
+        );
+  const basePurchasable = !product.has_variants && !anchorLookupFailed && baseAvailability.isPurchasable;
   const purchasablePrices = [
     ...variants
       .filter((variant) => getMcpVariantAvailability(effectiveProduct, variant).isPurchasable)
       .map((variant) => ({ price: variant.price_override ?? product.price,
         condition: variant.condition || product.condition || 'new' })),
     ...conditionOffers
-      .filter((offer) => getMcpVariantAvailability(effectiveProduct, { stock_quantity: offer.stock_quantity }).isPurchasable)
+      .filter((offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable)
       .map((offer) => ({ price: offer.price, condition: offer.condition || product.condition || 'new' })),
     ...(basePurchasable ? [{ price: product.price, condition: product.condition || 'new' }] : []),
   ].filter((option) => Number.isFinite(option.price) && option.price >= 0);
@@ -226,13 +234,13 @@ export async function buildMcpProductDetail({
 
   // Condition offers summary
   const availableOffers = conditionOffers.filter(
-    (offer) => getMcpVariantAvailability(effectiveProduct, { stock_quantity: offer.stock_quantity }).isPurchasable
+    (offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable
   );
   if (availableOffers.length > 0) {
     text += '\n\n**Available Conditions:**\n';
     for (const offer of availableOffers) {
       text += `• ${offer.condition}${offer.grade ? ` (Grade ${offer.grade})` : ''}: ${formatPrice(offer.price)}`;
-      text += ` - ${getMcpOfferAvailability(effectiveProduct.manage_stock, offer.stock_quantity, effectiveProduct.inventory_tracking_policy).label}\n`;
+      text += ` - ${getMcpOfferAvailability(offer.stock_quantity).label}\n`;
     }
   }
 
@@ -259,7 +267,7 @@ export async function buildMcpProductDetail({
         };
       }),
       condition_offers: conditionOffers.map((offer) => {
-        const resolved = getMcpVariantAvailability(effectiveProduct, { stock_quantity: offer.stock_quantity });
+        const resolved = getMcpOfferAvailability(offer.stock_quantity);
         return { ...offer, stock_quantity: resolved.publicQuantity, availability: resolved.availability };
       }),
       variant_lookup_failed: variantLookupFailed,
@@ -271,7 +279,7 @@ export async function buildMcpProductDetail({
     (!Number.isFinite(product.stock_quantity) || Number(product.stock_quantity) < 0);
   const trackedStockMissing = !baseAvailability.sellWhenOutOfStock && product.manage_stock === true &&
     [...variants, ...conditionOffers].some((option) => !Number.isFinite(option.stock_quantity));
-  if (anchorLookupFailed || trackedBaseStockInvalid || trackedStockMissing || !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success) {
+  if (trackedBaseStockInvalid || trackedStockMissing || !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success) {
     const message = 'Product details are temporarily unavailable.';
     return {
       content: [{ type: 'text', text: message }],

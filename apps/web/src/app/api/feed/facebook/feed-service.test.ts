@@ -25,6 +25,11 @@ vi.mock('../google-merchant/feed-data', () => ({
     mockGetCachedGoogleMerchantFeedData(...args),
 }));
 
+vi.mock('../google-merchant/hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
+}));
+
 vi.mock('./feed-builder', () => ({
   generateFacebookCatalogFeed: (...args: unknown[]) =>
     mockGenerateFacebookCatalogFeed(...args),

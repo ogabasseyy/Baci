@@ -33,8 +33,8 @@ const mockLimit = vi.fn(() => ({
 const mockOrder = vi.fn(() => ({ limit: mockLimit }));
 const mockGte = vi.fn(() => ({ order: mockOrder }));
 const mockNot = vi.fn(() => ({ gte: mockGte }));
-const mockIlike = vi.fn(() => ({ not: mockNot }));
-const mockEq = vi.fn(() => ({ eq: mockEq, ilike: mockIlike, not: mockNot }));
+const mockFilter = vi.fn(() => ({ not: mockNot }));
+const mockEq = vi.fn(() => ({ eq: mockEq, filter: mockFilter, not: mockNot }));
 const mockSelect = vi.fn(() => ({ eq: mockEq }));
 const mockFrom = vi.fn(() => ({ select: mockSelect }));
 
@@ -122,20 +122,16 @@ describe('GET /blog/news-sitemap.xml', () => {
     expect(response.headers.get('cache-control')).toBe(
       'public, s-maxage=1800, stale-while-revalidate=1800'
     );
-    expect(xml).toContain(
-      'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"'
-    );
-    expect(xml).toContain(
-      '<loc>https://ogabassey.com/blog/infinix-hot-70-nigeria-release</loc>'
-    );
-    expect(xml).toContain(
-      '<loc>https://ogabassey.com/blog/padded-news-release</loc>'
-    );
-    expect(xml).toContain('<news:name>Ogabassey Easybuy Gadgets</news:name>');
-    expect(xml).toContain('<news:language>en</news:language>');
-    expect(xml).toContain(
-      '<news:publication_date>2026-06-11T06:00:00.000Z</news:publication_date>'
-    );
+    for (const expected of [
+      'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"',
+      '<loc>https://ogabassey.com/blog/infinix-hot-70-nigeria-release</loc>',
+      '<loc>https://ogabassey.com/blog/padded-news-release</loc>',
+      '<news:name>Ogabassey Easybuy Gadgets</news:name>',
+      '<news:language>en</news:language>',
+      '<news:publication_date>2026-06-11T06:00:00.000Z</news:publication_date>',
+    ]) {
+      expect(xml).toContain(expected);
+    }
     for (const excluded of [
       'tech-news-roundup',
       'best-phones-under-300k-in-nigeria',
@@ -143,7 +139,11 @@ describe('GET /blog/news-sitemap.xml', () => {
     ]) {
       expect(xml).not.toContain(excluded);
     }
-    expect(mockIlike).toHaveBeenCalledWith('category', '%news%');
+    expect(mockFilter).toHaveBeenCalledWith(
+      'category',
+      'imatch',
+      '^\\s*news\\s*$'
+    );
     expect(mockGte).toHaveBeenCalledWith(
       'published_at',
       '2026-06-09T10:05:00.000Z'
@@ -194,15 +194,7 @@ describe('GET /blog/news-sitemap.xml', () => {
       slug: 'ogabassey',
       feature_settings: { blog_enabled: true },
     });
-    mockBlogPosts = [
-      {
-        slug: 'buyers-guide',
-        title: 'Phones < Tablets & "Deals"',
-        category: 'News',
-        published_at: '2026-06-11T06:00:00.000Z',
-        updated_at: null,
-      },
-    ];
+    mockBlogPosts = [makePost('buyers-guide', 'Phones < Tablets & "Deals"')];
     const { GET } = await import('./route');
     const xml = await (
       await GET(createNewsSitemapRequest(), createNewsSitemapRouteContext())
@@ -281,15 +273,7 @@ describe('GET /blog/news-sitemap.xml', () => {
 
   it('uses the route slug to resolve root-domain path-mode sitemap requests', async () => {
     mockHeaders = new Map([['host', 'usebaci.com']]);
-    mockBlogPosts = [
-      {
-        slug: 'path-mode-news',
-        title: 'Path Mode News',
-        category: 'news',
-        published_at: '2026-06-11T06:00:00.000Z',
-        updated_at: null,
-      },
-    ];
+    mockBlogPosts = [makePost('path-mode-news', 'Path Mode News', 'news')];
     const { GET } = await import('./route');
     const response = await GET(
       new Request('https://usebaci.com/ogabassey/blog/news-sitemap.xml', {

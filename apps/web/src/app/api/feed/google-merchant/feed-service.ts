@@ -7,9 +7,10 @@ import {
 import { logger } from '@/lib/logger';
 import { generateGoogleMerchantFeed } from './feed-builder';
 import { getCachedGoogleMerchantFeedData } from './feed-data';
+import { hydrateGoogleMerchantFeedProducts } from './hydrate-google-feed-inventory';
 import { buildMerchantBaseUrl } from './route-utils';
 
-const GOOGLE_MERCHANT_FEED_XML_CACHE_VERSION = 'google-merchant-xml-v1';
+const GOOGLE_MERCHANT_FEED_XML_CACHE_VERSION = 'google-merchant-xml-v2';
 
 async function getCachedGoogleMerchantFeedXml(
   resolvedMerchant: FeedMerchantRecord,
@@ -25,6 +26,10 @@ async function getCachedGoogleMerchantFeedXml(
       resolvedMerchant.id,
       resolvedMerchant.slug
     );
+  const hydratedProducts = await hydrateGoogleMerchantFeedProducts(
+    resolvedMerchant.id,
+    products
+  );
 
   const merchant = {
     ...resolvedMerchant,
@@ -32,7 +37,12 @@ async function getCachedGoogleMerchantFeedXml(
   };
   const baseUrl = buildMerchantBaseUrl({ slug, custom_domain });
 
-  return generateGoogleMerchantFeed(products, merchant, baseUrl, imageManifest);
+  return generateGoogleMerchantFeed(
+    hydratedProducts,
+    merchant,
+    baseUrl,
+    imageManifest
+  );
 }
 
 type GoogleMerchantFeedServiceSuccess = {

@@ -4,6 +4,7 @@ import {
 } from '@/lib/feed-identifier';
 import { logger } from '@/lib/logger';
 import { getCachedGoogleMerchantFeedData } from '../google-merchant/feed-data';
+import { hydrateGoogleMerchantFeedProducts } from '../google-merchant/hydrate-google-feed-inventory';
 import { buildMerchantBaseUrl } from '../google-merchant/route-utils';
 import { generateFacebookCatalogFeed } from './feed-builder';
 
@@ -37,6 +38,10 @@ export async function generateFacebookCatalogFeedForIdentifier({
         resolvedMerchant.id,
         resolvedMerchant.slug
       );
+    const hydratedProducts = await hydrateGoogleMerchantFeedProducts(
+      resolvedMerchant.id,
+      products
+    );
     const merchant = {
       ...resolvedMerchant,
       custom_domain,
@@ -49,7 +54,7 @@ export async function generateFacebookCatalogFeedForIdentifier({
     return {
       success: true,
       xml: generateFacebookCatalogFeed(
-        products,
+        hydratedProducts,
         merchant,
         baseUrl,
         imageManifest

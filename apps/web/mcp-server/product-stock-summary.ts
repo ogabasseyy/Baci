@@ -45,11 +45,28 @@ export function getMcpProductStockSummary(
       missingVariantStockPolicy: 'zero',
     })
   );
-  const resolvedOffers = (offers ?? []).map((offer) =>
-    resolveCatalogVariantAvailability(source, offer, {
-      missingVariantStockPolicy: 'zero',
-    })
-  );
+  const resolvedOffers = (offers ?? []).map((offer) => {
+    if (offer.stock_quantity === Number.MAX_SAFE_INTEGER) {
+      return {
+        isPurchasable: true,
+        sellWhenOutOfStock: true,
+        publicQuantity: null,
+        onHandQuantity: 0,
+      };
+    }
+    const finiteUnits =
+      typeof offer.stock_quantity === 'number' &&
+      Number.isFinite(offer.stock_quantity) &&
+      offer.stock_quantity > 0
+        ? Math.trunc(offer.stock_quantity)
+        : 0;
+    return {
+      isPurchasable: finiteUnits > 0,
+      sellWhenOutOfStock: false,
+      publicQuantity: finiteUnits,
+      onHandQuantity: finiteUnits,
+    };
+  });
   const optionLookupFailed =
     (source.has_variants === true && variants === undefined) ||
     (source.has_condition_offers === true && offers === undefined);

@@ -97,7 +97,10 @@ async function hydrateSimpleProductAnchorPolicies(
     if (resolved) {
       product.effective_policy = resolved.effectivePolicy;
       product.available_units = resolved.availableUnits;
-    } else if (product.effective_policy === undefined) {
+    } else if (
+      product.effective_policy === undefined &&
+      isSerializedPolicy(product.inventory_tracking_policy)
+    ) {
       product.effective_policy = 'off';
     }
   }

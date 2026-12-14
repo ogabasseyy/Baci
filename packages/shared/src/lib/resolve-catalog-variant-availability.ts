@@ -73,7 +73,15 @@ export function resolveCatalogVariantAvailability(
     ) {
       return buildUnmanagedAvailability(onHand);
     }
-    return buildTrackedStrictAvailability(Math.max(1, onHand), true);
+    const hasExplicitQuantitySignal =
+      serializedUnits !== null ||
+      variantScalar !== null ||
+      parent.stock !== undefined ||
+      parent.stock_quantity !== undefined;
+    const resolvedUnits = hasExplicitQuantitySignal
+      ? onHand
+      : Math.max(1, onHand);
+    return buildTrackedStrictAvailability(resolvedUnits, true);
   }
 
   const policy = resolveEffectiveTrackingPolicy(

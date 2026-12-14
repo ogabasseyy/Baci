@@ -23,9 +23,7 @@ export async function resolveMcpSimpleProductAnchorPolicy<
   if (
     product.has_variants ||
     product.available_units !== undefined ||
-    product.effective_policy !== undefined ||
-    (product.inventory_tracking_policy !== 'serialized_strict' &&
-      product.inventory_tracking_policy !== 'serialized_then_unlimited')
+    product.effective_policy !== undefined
   ) {
     return { product, lookupFailed: false };
   }
@@ -41,8 +39,13 @@ export async function resolveMcpSimpleProductAnchorPolicy<
 
   const projection = anchors.projections.get(product.id.toLowerCase());
   if (!projection) {
+    const hadSerializedParentPolicy =
+      product.inventory_tracking_policy === 'serialized_strict' ||
+      product.inventory_tracking_policy === 'serialized_then_unlimited';
     return {
-      product: { ...product, effective_policy: 'off' },
+      product: hadSerializedParentPolicy
+        ? { ...product, effective_policy: 'off' }
+        : product,
       lookupFailed: false,
     };
   }

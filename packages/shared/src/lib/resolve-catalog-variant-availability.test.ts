@@ -115,4 +115,25 @@ describe('resolveCatalogVariantAvailability', () => {
       publicQuantity: null,
     });
   });
+
+  it('does not fabricate a quantity of 1 when is_purchasable is true alongside explicit zero units', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 0 },
+        {
+          is_purchasable: true,
+          effective_policy: 'serialized_strict',
+          available_units: 0,
+          stock_quantity: 5,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: true,
+      onHandQuantity: 0,
+      publicQuantity: 0,
+      stock: 0,
+      stockQuantity: 0,
+    });
+  });
 });

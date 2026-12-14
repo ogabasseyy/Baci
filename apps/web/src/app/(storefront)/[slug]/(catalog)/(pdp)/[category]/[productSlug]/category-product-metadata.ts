@@ -183,10 +183,15 @@ export function buildCategoryProductMetadata({
   );
   const baseTitleSource =
     normalizedProductMetaTitle || normalizedGeneratedTitle;
-  const titleWithPrice =
-    ogabasseyStartingPrice &&
+  const baseTitleAlreadyMentionsPrice = Boolean(
     baseTitleSource &&
-    !baseTitleSource.includes(ogabasseyStartingPrice)
+      ((ogabasseyStartingPrice &&
+        baseTitleSource.includes(ogabasseyStartingPrice)) ||
+        (ogabasseyPriceInfo &&
+          baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount)))
+  );
+  const titleWithPrice =
+    ogabasseyStartingPrice && baseTitleSource && !baseTitleAlreadyMentionsPrice
       ? `${baseTitleSource} (${ogabasseyStartingPrice})`
       : null;
   const metadataTitleSource =

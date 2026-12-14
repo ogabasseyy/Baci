@@ -32,13 +32,12 @@ export interface ResolveProductSchemaShippingInput {
  * 1. Merchant-configured zone rates (resolved with `matchShippingZone` and
  *    `computeMerchantRates` across the product's purchasable offer subtotal
  *    interval, emitting `addressRegion` only for Google-supported regional
- *    countries US/AU/JP and collapsing nationwide + subdivision overrides into
- *    a conservative country-level upper-bound rate elsewhere), falling through
- *    if no valid delivery-window details build, then
+ *    countries US/AU/JP and emitting country-level rates only when every
+ *    matched destination shares identical `(price, transitWindow)` options),
+ *    falling through if no valid delivery-window details build, then
  * 2. Cached hourly GIGL API benchmark quotes across all six Nigerian
- *    geopolitical zones collapsed into a single conservative country-level `NG`
- *    upper-bound rate when GIGL is enabled in the merchant's carrier allowlist
- *    and checkout shipping origin resolves via `buildMerchantSenderInfo`.
+ *    geopolitical zones, emitting a country-level `NG` rate only when all six
+ *    zones return an identical `(price, transitWindow)` standard door rate.
  */
 export async function getCachedProductSchemaShipping({
   merchantId,

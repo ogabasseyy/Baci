@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import { ensurePermission } from '@/lib/merchant-server';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { revalidateMerchantShippingRates } from '@/lib/revalidate-merchant-shipping-rates';
 import { createClient } from '@/lib/supabase/server';
 import {
   type ZoneFormInput,
@@ -141,6 +142,7 @@ export async function upsertZone(
       throw locationError;
     }
     revalidatePath(SHIPPING_SETTINGS_PATH);
+    revalidateMerchantShippingRates(merchant.id);
     return { success: true, zoneId: created.id };
   }
 
@@ -187,6 +189,7 @@ export async function upsertZone(
   }
 
   revalidatePath(SHIPPING_SETTINGS_PATH);
+  revalidateMerchantShippingRates(merchant.id);
   return { success: true, zoneId: parsed.id };
 }
 
@@ -225,6 +228,7 @@ export async function deleteZone(zoneId: string): Promise<{ success: true }> {
   }
 
   revalidatePath(SHIPPING_SETTINGS_PATH);
+  revalidateMerchantShippingRates(merchant.id);
   return { success: true };
 }
 

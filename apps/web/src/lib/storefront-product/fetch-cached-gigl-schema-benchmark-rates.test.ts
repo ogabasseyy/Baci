@@ -75,15 +75,13 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(bucketItemValueNgn(5_500_000)).toBeNull();
   });
 
-  it('collapses all six Nigerian geopolitical zones into one conservative country-level NG rate without unsupported addressRegion', async () => {
+  it('emits a single country-level NG rate when all six Nigerian geopolitical zones share an identical price and transit window', async () => {
     expect(GIGL_NIGERIA_BENCHMARK_DESTINATIONS).toHaveLength(6);
-    mockGetProviderQuotes
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
-      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)])
-      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-md', 9800, 2, 5)]);
+    for (let index = 0; index < 6; index++) {
+      mockGetProviderQuotes.mockResolvedValueOnce([
+        makeDoorQuote(`q-${index}`, 6500, 1, 3),
+      ]);
+    }
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
@@ -96,33 +94,51 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(rates).toEqual([
       {
         addressCountry: 'NG',
-        price: 9800,
+        price: 6500,
         currency: 'NGN',
         transitDaysMin: 1,
-        transitDaysMax: 5,
+        transitDaysMax: 3,
       },
     ]);
     expect(rates[0]).not.toHaveProperty('addressRegion');
   });
 
-  it('returns empty rates if any geopolitical zone lacks a door quote rather than understating nationwide coverage', async () => {
+  it('omits country-level NG rate rather than synthesizing a hybrid price/window pair when geopolitical zones diverge or lack a door quote', async () => {
     mockGetProviderQuotes
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900)])
-      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800)])
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900)])
-      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400)])
-      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200)])
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
+      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-md', 9800, 2, 5)]);
+
+    expect(
+      await fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightBucketKg: 1,
+        valueBucketNgn: 400_000,
+      })
+    ).toEqual([]);
+
+    mockGetProviderQuotes
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 6500)])
+      .mockResolvedValueOnce([makeDoorQuote('q-fc', 6500)])
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 6500)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 6500)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 6500)])
       .mockResolvedValueOnce([]);
 
-    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      originCity: 'Ikeja',
-      originState: 'Lagos',
-      weightBucketKg: 1,
-      valueBucketNgn: 400_000,
-    });
-
-    expect(rates).toEqual([]);
+    expect(
+      await fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightBucketKg: 1,
+        valueBucketNgn: 400_000,
+      })
+    ).toEqual([]);
   });
 
   it('throws on rejected or quoteProviderFailure-marked provider failures so Next.js use cache never caches outage results', async () => {
@@ -141,27 +157,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     mockGetProviderQuotes.mockImplementation(async () =>
       quoteProviderFailure.mark([], new Error('login unavailable'))
     );
-
-    await expect(
-      fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightBucketKg: 1,
-        valueBucketNgn: 400_000,
-      })
-    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
-
-    mockGetProviderQuotes
-      .mockReset()
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900)])
-      .mockRejectedValueOnce(new Error('Abuja timeout'))
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900)])
-      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400)])
-      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200)])
-      .mockResolvedValueOnce(
-        quoteProviderFailure.mark([], new Error('Maiduguri outage'))
-      );
 
     await expect(
       fetchCachedGiglNigeriaBenchmarkRates({

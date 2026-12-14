@@ -4,6 +4,7 @@ import {
   supportsGoogleRegionalShippingSchema,
 } from '@/lib/product-schema-shipping';
 import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
+import { getMerchantShippingRatesCacheTag } from '@/lib/revalidate-merchant-shipping-rates';
 import { getMerchantShippingRatesOrThrow } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
 import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
 import type { StorefrontShippingRatesPayload } from '@/lib/shipping/merchant-rates/types';
@@ -28,7 +29,10 @@ async function loadCachedMerchantShippingRatesPayload(
 ): Promise<StorefrontShippingRatesPayload> {
   'use cache';
   cacheLife('hours');
-  cacheTag('product-schema-shipping', `merchant-shipping-rates-${merchantId}`);
+  cacheTag(
+    'product-schema-shipping',
+    getMerchantShippingRatesCacheTag(merchantId)
+  );
 
   return await getMerchantShippingRatesOrThrow(
     getPublicSupabaseClient(),
@@ -69,6 +73,16 @@ function toSchemaShippingRate(
         }
       : {}),
   };
+}
+
+function rateSignature(entries: readonly UniformZoneRate[]): string {
+  return entries
+    .map(
+      (entry) =>
+        `${entry.amount}:${entry.selected.rate.deliveryMinDays ?? 'null'}:${entry.selected.rate.deliveryMaxDays ?? 'null'}`
+    )
+    .sort()
+    .join('|');
 }
 
 export async function fetchCachedMerchantZoneSchemaRates({
@@ -174,59 +188,26 @@ export async function fetchCachedMerchantZoneSchemaRates({
     };
   }
 
-  const allDestinations: Array<string | null> = [
-    null,
-    ...[...subdivisionCandidates.values()].map((c) => c.subdivisionCode),
-  ];
-  const cheapestPerDestination: UniformZoneRate[] = [];
-  for (const subdivisionCode of allDestinations) {
-    const uniform = resolveDestination(subdivisionCode);
-    if (uniform.length === 0) {
+  // Country-wide + subdivision overrides: emit a country-level rate ONLY when
+  // every matched destination shares the exact same `(amount, deliveryWindow)`
+  // options. Never combine one destination's price with another's transit window.
+  const baseline = resolveDestination(null);
+  if (baseline.length === 0) {
+    return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+  }
+  const baselineSig = rateSignature(baseline);
+
+  for (const candidate of subdivisionCandidates.values()) {
+    const subUniform = resolveDestination(candidate.subdivisionCode);
+    if (subUniform.length === 0 || rateSignature(subUniform) !== baselineSig) {
       return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
     }
-    cheapestPerDestination.push(
-      uniform.reduce((lowest, cur) =>
-        cur.amount < lowest.amount ? cur : lowest
-      )
-    );
-  }
-
-  const allExplicitDays = cheapestPerDestination.every(
-    (entry) =>
-      entry.selected.rate.deliveryMinDays !== null &&
-      entry.selected.rate.deliveryMaxDays !== null
-  );
-  const noneExplicitDays = cheapestPerDestination.every(
-    (entry) =>
-      entry.selected.rate.deliveryMinDays === null &&
-      entry.selected.rate.deliveryMaxDays === null
-  );
-  if (!allExplicitDays && !noneExplicitDays) {
-    return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
   }
 
   return {
-    rates: [
-      {
-        addressCountry: country,
-        price: Math.max(...cheapestPerDestination.map((entry) => entry.amount)),
-        currency,
-        ...(allExplicitDays
-          ? {
-              transitDaysMin: Math.min(
-                ...cheapestPerDestination.map(
-                  (entry) => entry.selected.rate.deliveryMinDays as number
-                )
-              ),
-              transitDaysMax: Math.max(
-                ...cheapestPerDestination.map(
-                  (entry) => entry.selected.rate.deliveryMaxDays as number
-                )
-              ),
-            }
-          : {}),
-      },
-    ],
+    rates: baseline.map((entry) =>
+      toSchemaShippingRate(country, currency, entry)
+    ),
     enabledProviderCodes: payload.enabledProviderCodes,
   };
 }

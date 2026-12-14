@@ -131,18 +131,12 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
-  it('collapses overlapping NG shipping zones into one conservative country-level upper-bound rate using matchShippingZone precedence', async () => {
+  it('omits country-level NG OfferShippingDetails when overlapping subdivision and nationwide zones differ in price or delivery window', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
         {
           id: 'zone-la-primary',
           name: 'Lagos Primary',
-          isRestOfWorld: false,
-          active: true,
-        },
-        {
-          id: 'zone-la-duplicate',
-          name: 'Lagos Duplicate',
           isRestOfWorld: false,
           active: true,
         },
@@ -160,34 +154,12 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
           subdivisionCode: 'NG-LA',
         },
         {
-          zoneId: 'zone-la-duplicate',
-          countryCode: 'NG',
-          subdivisionCode: 'NG-LA',
-        },
-        {
           zoneId: 'zone-ng-nationwide',
           countryCode: 'NG',
           subdivisionCode: null,
         },
       ],
       rates: [
-        {
-          id: 'rate-duplicate-cheaper',
-          zoneId: 'zone-la-duplicate',
-          name: 'Cheaper Duplicate Zone',
-          kind: 'ship',
-          currency: 'NGN',
-          baseAmount: 3000,
-          conditionType: 'always',
-          minSubtotal: null,
-          maxSubtotal: null,
-          freeOverAmount: null,
-          deliveryMinDays: 1,
-          deliveryMaxDays: 2,
-          pickupAddress: null,
-          sortOrder: 0,
-          active: true,
-        },
         {
           id: 'rate-primary-winner',
           zoneId: 'zone-la-primary',
@@ -233,33 +205,7 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
       trustProfile: calculatedTrustProfile,
     });
 
-    expect(result).toEqual({
-      '@type': 'OfferShippingDetails',
-      shippingRate: {
-        '@type': 'MonetaryAmount',
-        value: 7500,
-        currency: 'NGN',
-      },
-      shippingDestination: {
-        '@type': 'DefinedRegion',
-        addressCountry: 'NG',
-      },
-      deliveryTime: {
-        '@type': 'ShippingDeliveryTime',
-        handlingTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 0,
-          maxValue: 1,
-          unitCode: 'DAY',
-        },
-        transitTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 1,
-          maxValue: 5,
-          unitCode: 'DAY',
-        },
-      },
-    });
+    expect(result).toBeUndefined();
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 });

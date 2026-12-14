@@ -14,8 +14,6 @@ export interface ProductVariantPriceRow {
   inStock: boolean;
 }
 
-const MAX_PRICE_MATRIX_ROWS = 12;
-
 const CONDITION_DISPLAY: Record<string, string> = {
   new: 'Brand New',
   used: 'Used',
@@ -284,7 +282,6 @@ export function buildProductVariantPriceRows(
 
   return resolvedRows
     .sort((a, b) => a.minPrice - b.minPrice)
-    .slice(0, MAX_PRICE_MATRIX_ROWS)
     .map((row) => ({
       label: row.label,
       ...(row.condition ? { condition: row.condition } : {}),

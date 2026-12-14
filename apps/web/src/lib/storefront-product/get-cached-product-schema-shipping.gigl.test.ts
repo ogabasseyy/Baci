@@ -128,13 +128,11 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       ],
       enabledProviderCodes: ['GIGL'],
     });
-    mockGetProviderQuotes
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
-      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)])
-      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-md', 9800, 2, 5)]);
+    for (let index = 0; index < 6; index++) {
+      mockGetProviderQuotes.mockResolvedValueOnce([
+        makeDoorQuote(`q-${index}`, 6500, 1, 3),
+      ]);
+    }
 
     const result = await getCachedProductSchemaShipping({
       merchantId: 'merchant-1',
@@ -160,7 +158,7 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       '@type': 'OfferShippingDetails',
       shippingRate: {
         '@type': 'MonetaryAmount',
-        value: 9800,
+        value: 6500,
         currency: 'NGN',
       },
       shippingDestination: {

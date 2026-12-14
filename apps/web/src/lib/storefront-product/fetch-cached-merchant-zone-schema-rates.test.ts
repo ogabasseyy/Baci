@@ -62,8 +62,8 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
     ).resolves.toEqual({ rates: [], enabledProviderCodes: ['GIGL'] });
   });
 
-  it('collapses overlapping NG country and subdivision zones into a conservative country-level upper-bound rate and suppresses threshold-crossing ranges', async () => {
-    mockGetMerchantShippingRatesOrThrow.mockResolvedValue({
+  it('omits country-level NG rates when overlapping country and subdivision zones have different price/window pairs, and emits when uniform', async () => {
+    mockGetMerchantShippingRatesOrThrow.mockResolvedValueOnce({
       zones: [
         { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
         { id: 'zone-ng', name: 'Nigeria', isRestOfWorld: false, active: true },
@@ -74,58 +74,75 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       ],
       rates: [
         makeShipRate({
-          id: 'rate-la-free-over',
+          id: 'rate-la',
           zoneId: 'zone-la',
-          baseAmount: 4000,
-          freeOverAmount: 500000,
+          baseAmount: 0,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
         }),
         makeShipRate({
-          id: 'rate-ng-tier-low',
-          zoneId: 'zone-ng',
-          baseAmount: 6500,
-          conditionType: 'price_tier',
-          minSubtotal: 0,
-          maxSubtotal: 500000,
-          deliveryMinDays: 2,
-          deliveryMaxDays: 4,
-        }),
-        makeShipRate({
-          id: 'rate-ng-tier-high',
+          id: 'rate-ng',
           zoneId: 'zone-ng',
           baseAmount: 9500,
-          conditionType: 'price_tier',
-          minSubtotal: 500000,
           deliveryMinDays: 2,
           deliveryMaxDays: 5,
         }),
       ],
     });
 
-    const highSubtotal = await fetchCachedMerchantZoneSchemaRates({
+    const divergent = await fetchCachedMerchantZoneSchemaRates({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      subtotal: 600000,
+    });
+    expect(divergent.rates).toEqual([]);
+
+    mockGetMerchantShippingRatesOrThrow.mockResolvedValueOnce({
+      zones: [
+        { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
+        { id: 'zone-ng', name: 'Nigeria', isRestOfWorld: false, active: true },
+      ],
+      locations: [
+        { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
+        { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
+      ],
+      rates: [
+        makeShipRate({
+          id: 'rate-la-free',
+          zoneId: 'zone-la',
+          baseAmount: 4000,
+          freeOverAmount: 500000,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 3,
+        }),
+        makeShipRate({
+          id: 'rate-ng-free',
+          zoneId: 'zone-ng',
+          baseAmount: 7500,
+          freeOverAmount: 500000,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 3,
+        }),
+      ],
+    });
+
+    const uniformFreeOver = await fetchCachedMerchantZoneSchemaRates({
       merchantId: 'merchant-1',
       country: 'NG',
       currency: 'NGN',
       minSubtotal: 600000,
       maxSubtotal: 750000,
     });
-    expect(highSubtotal.rates).toEqual([
+    expect(uniformFreeOver.rates).toEqual([
       {
         addressCountry: 'NG',
-        price: 9500,
+        price: 0,
         currency: 'NGN',
         transitDaysMin: 1,
-        transitDaysMax: 5,
+        transitDaysMax: 3,
       },
     ]);
-
-    const crossingVariants = await fetchCachedMerchantZoneSchemaRates({
-      merchantId: 'merchant-1',
-      country: 'NG',
-      currency: 'NGN',
-      minSubtotal: 300000,
-      maxSubtotal: 600000,
-    });
-    expect(crossingVariants.rates).toEqual([]);
   });
 
   it('picks lowest rate per delivery window regardless of sortOrder and emits distinct windows on country-wide zones', async () => {

@@ -15,11 +15,10 @@ const MAX_SCHEMA_WEIGHT_KG = 30;
  * (South-West, North-Central, North-West, South-South, South-East, North-East).
  * Google Merchant Center supports `DefinedRegion.addressRegion` strictly for
  * US, AU, and JP (`https://support.google.com/merchants/answer/6386198`), so
- * Nigerian carrier quotes cannot emit per-state `addressRegion` entries without
- * creating conflicting country-level NG destinations. Instead, we require a
- * valid standard door quote from all six geopolitical zones and collapse them
- * into a single conservative country-level `NG` upper-bound rate (`max` price,
- * `min..max` transit days) per Google Merchant Center's variable-shipping rule.
+ * we emit a country-level `NG` `OfferShippingDetails` entry ONLY when all six
+ * geopolitical zones return an identical `(price, minDays, maxDays)` standard
+ * door rate — never pairing one destination's price with another's transit
+ * window or misrepresenting variable regional rates as a single nationwide fee.
  */
 export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
   { city: 'Lagos', state: 'Lagos' },
@@ -68,7 +67,7 @@ export function bucketItemValueNgn(
   return Math.ceil(price / VALUE_TIER_STEP_NGN) * VALUE_TIER_STEP_NGN;
 }
 
-function selectConservativeDoorQuote(
+function selectStandardDoorQuote(
   quotes: readonly ShippingQuote[]
 ): ShippingQuote | undefined {
   const doorQuotes = quotes.filter(
@@ -86,8 +85,8 @@ function selectConservativeDoorQuote(
     (quote) => !/gofaster|express/i.test(quote.serviceTier)
   );
   const pool = standardQuotes.length > 0 ? standardQuotes : doorQuotes;
-  return pool.reduce((highest, current) =>
-    current.price > highest.price ? current : highest
+  return pool.reduce((lowest, current) =>
+    current.price < lowest.price ? current : lowest
   );
 }
 
@@ -184,7 +183,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       continue;
     }
 
-    const quote = selectConservativeDoorQuote(settled.value);
+    const quote = selectStandardDoorQuote(settled.value);
     if (quote) {
       selectedQuotes.push(quote);
     }
@@ -198,25 +197,31 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  const minDaysValues = selectedQuotes
-    .map((quote) => quote.minDays)
-    .filter((value): value is number => typeof value === 'number');
-  const maxDaysValues = selectedQuotes
-    .map((quote) => quote.maxDays)
-    .filter((value): value is number => typeof value === 'number');
-  const hasCompleteTransitWindow =
-    minDaysValues.length === selectedQuotes.length &&
-    maxDaysValues.length === selectedQuotes.length;
+  const [reference, ...rest] = selectedQuotes;
+  if (!reference) {
+    return [];
+  }
+
+  const isUniformAcrossAllZones = rest.every(
+    (quote) =>
+      quote.price === reference.price &&
+      quote.minDays === reference.minDays &&
+      quote.maxDays === reference.maxDays
+  );
+  if (!isUniformAcrossAllZones) {
+    return [];
+  }
 
   return [
     {
       addressCountry: 'NG',
-      price: Math.max(...selectedQuotes.map((quote) => quote.price)),
+      price: reference.price,
       currency: 'NGN',
-      ...(hasCompleteTransitWindow
+      ...(typeof reference.minDays === 'number' &&
+      typeof reference.maxDays === 'number'
         ? {
-            transitDaysMin: Math.min(...minDaysValues),
-            transitDaysMax: Math.max(...maxDaysValues),
+            transitDaysMin: reference.minDays,
+            transitDaysMax: reference.maxDays,
           }
         : {}),
     },

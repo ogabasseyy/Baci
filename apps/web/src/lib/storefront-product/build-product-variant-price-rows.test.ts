@@ -171,4 +171,27 @@ describe('buildProductVariantPriceRows', () => {
 
     expect(rows).toEqual([]);
   });
+
+  it('preserves all distinct purchasable configurations above 12 rows without silent truncation', () => {
+    const variants = Array.from({ length: 15 }, (_, index) => ({
+      id: `v-${index + 1}`,
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: index % 2 === 0 ? ('new' as const) : ('used' as const),
+      price_override: 300_000 + index * 25_000,
+      stock_quantity: 2,
+      attributes: { storage: `${64 + index * 64}GB` },
+    }));
+
+    const rows = buildProductVariantPriceRows(
+      { ...baseProduct, variants },
+      'NGN'
+    );
+
+    expect(rows).toHaveLength(15);
+    expect(rows[14]).toMatchObject({
+      label: '960GB',
+      priceText: '₦650,000',
+    });
+  });
 });

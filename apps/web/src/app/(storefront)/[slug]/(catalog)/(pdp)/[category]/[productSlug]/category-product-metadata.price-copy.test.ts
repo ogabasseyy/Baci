@@ -156,22 +156,26 @@ describe('categorized PDP search copy uses current price data', () => {
     expect(metadata.description).toContain('UK PlayStation account');
   });
 
-  it('avoids prepending a duplicate price prefix when durable gift-card identity copy already includes the live NGN price', () => {
+  it('avoids duplicating the live NGN amount in title or description when durable identity copy already includes it', () => {
     const metadata = buildCategoryProductMetadata(
       input({
         name: 'Ogabassey Gift Card ₦50,000',
         slug: 'ogabassey-gift-card-50000',
         price: 50_000,
         min_variant_price: 50_000,
-        max_variant_price: 50_000,
+        max_variant_price: 100_000,
         has_variants: false,
+        meta_title: 'Ogabassey Gift Card ₦50,000 in Nigeria',
         meta_description:
           'Ogabassey Gift Card ₦50,000 redeemable across smartphones, laptops and gaming accessories in Nigeria with instant digital code delivery.',
       })
     );
 
+    expect(metadata.title).toEqual({
+      absolute: 'Ogabassey Gift Card ₦50,000 in Nigeria | Ogabassey',
+    });
     expect(metadata.description).toContain('Ogabassey Gift Card ₦50,000');
-    expect(metadata.description).not.toContain('₦50,000 on Ogabassey.');
+    expect(metadata.description).not.toContain('From ₦50,000 on Ogabassey.');
   });
 });
 

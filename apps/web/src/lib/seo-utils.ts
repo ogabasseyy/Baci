@@ -34,15 +34,13 @@ import { buildVariantSchemaName } from './product-schema-name';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
-import {
-  buildOfferShippingDetails,
-  type ProductSchemaShippingDetails,
-} from './product-schema-shipping';
+import type { ProductSchemaShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
 import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
+import { resolveProductSchemaOfferPolicies } from './resolve-product-schema-offer-policies';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
@@ -482,13 +480,13 @@ export function generateProductSchema(
   const acceptedPaymentMethod = normalizeAcceptedPaymentMethods(
     options.acceptedPaymentMethods
   );
-  const shippingDetails =
-    options.shippingDetails ??
-    buildOfferShippingDetails(country, currency, trustProfile);
-  const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(
-    country,
-    trustProfile
-  );
+  const { shippingDetails, hasMerchantReturnPolicy } =
+    resolveProductSchemaOfferPolicies({
+      country,
+      currency,
+      shippingDetails: options.shippingDetails,
+      trustProfile,
+    });
 
   // Extract images — handle both {url: string} objects and plain string entries defensively
   let safeImages: string[] = [];

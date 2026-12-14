@@ -45,26 +45,38 @@ export async function readDirectOptions(
       throw new Error('Cannot verify product options');
     rows.set(row.id, row);
   }
-  return parsed.data.variants.map((v) => {
+  const options = parsed.data.variants.flatMap((v) => {
     const row = rows.get(v.id);
+    if (!row) throw new Error('Cannot verify variant');
     const policy =
-      row?.effective_policy ??
-      row?.inventory_tracking_policy ??
+      row.effective_policy ??
+      row.inventory_tracking_policy ??
       product.effective_policy ??
       product.inventory_tracking_policy;
     const managed = isProductStockManaged({
       ...product,
       effective_policy: policy,
     });
+    const scalar = numericStock(row.stock_quantity);
     const quantity =
       policy === 'serialized_strict'
-        ? numericStock(row?.available_units)
-        : numericStock(row?.stock_quantity);
+        ? (numericStock(row.available_units) ?? scalar)
+        : scalar;
+    // Parent stock can belong entirely to another colour or capacity.
+    if (
+      managed &&
+      quantity === null &&
+      typeof row.is_purchasable !== 'boolean' &&
+      (policy === 'serialized_strict' || typeof row.in_stock !== 'boolean')
+    )
+      return [];
     // A boolean stock flag confirms one selectable unit, never a larger quantity.
     const stock =
       v.availability === 'in_stock'
         ? Math.max(1, Math.trunc(quantity ?? 1))
         : 0;
-    return { ...v, managed, stock };
+    return [{ ...v, managed, stock }];
   });
+  if (!options.length) throw new Error('Cannot verify product options');
+  return options;
 }

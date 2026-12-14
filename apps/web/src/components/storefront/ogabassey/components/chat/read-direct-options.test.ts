@@ -77,3 +77,34 @@ it('never accepts a product from another tenant', async () => {
   setup({ stock_quantity: 2 }, { merchant_id: 'another-store' });
   await expect(load()).rejects.toThrow();
 });
+
+it('never treats parent inventory as proof for a managed SKU with missing stock', async () => {
+  setup({ stock_quantity: null });
+  await expect(load()).rejects.toThrow();
+});
+it('keeps unmanaged inventory sellable and respects explicit zero stock', async () => {
+  setup({ stock_quantity: null }, { manage_stock: false });
+  expect(await load()).toMatchObject([
+    { managed: false, availability: 'in_stock' },
+  ]);
+  setup({ stock_quantity: 0 });
+  expect(await load()).toMatchObject([
+    { managed: true, availability: 'out_of_stock', stock: 0 },
+  ]);
+});
+it('rejects duplicate variant IDs, mismatched products and multi-unit minimums', async () => {
+  const row = {
+    id: variantId,
+    product_id: productId,
+    attributes: { color: 'Yellow' },
+    stock_quantity: 2,
+  };
+  for (const patch of [
+    { product_variants: [row, row] },
+    { id: variantId },
+    { minimum_order_quantity: 2 },
+  ]) {
+    setup(row, patch);
+    await expect(load()).rejects.toThrow();
+  }
+});

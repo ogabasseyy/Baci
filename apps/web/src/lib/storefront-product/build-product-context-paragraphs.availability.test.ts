@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildProductContextParagraphs } from './build-product-context-paragraphs';
 
 describe('buildProductContextParagraphs availability copy', () => {
-  it('renders checkout confirmation copy instead of out-of-stock copy when stock is null or manage_stock is false', () => {
+  it('keeps unknown stock separate from explicitly unmanaged inventory', () => {
     const nullStockParagraphs = buildProductContextParagraphs({
       merchantBusinessName: 'Ogabassey',
       categorySlug: 'smartphones',
@@ -30,12 +30,15 @@ describe('buildProductContextParagraphs availability copy', () => {
         price: 1_950_000,
         stock: 0,
         manage_stock: false,
+        product_key_specs: { ram_gb: 8, storage_gb: 256 },
       },
     });
 
     expect(unmanagedZeroStockParagraphs[0]).toContain(
-      'Live stock, selected options and delivery timing should still be confirmed at checkout.'
+      'Review your selected options and delivery timing at checkout.'
     );
-    expect(unmanagedZeroStockParagraphs[0]).not.toContain('out of stock');
+    expect(unmanagedZeroStockParagraphs.join(' ')).not.toMatch(
+      /stock|availability/i
+    );
   });
 });

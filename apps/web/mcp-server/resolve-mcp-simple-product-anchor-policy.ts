@@ -1,0 +1,60 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveSerializedAnchorStock } from '../src/lib/serialized-anchor-stock';
+
+export interface SimpleAnchorProductCandidate {
+  id: string;
+  has_variants: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
+}
+
+export async function resolveMcpSimpleProductAnchorPolicy<
+  T extends SimpleAnchorProductCandidate,
+>({
+  product,
+  supabase,
+  merchantId,
+}: {
+  product: T;
+  supabase: Pick<SupabaseClient, 'rpc'>;
+  merchantId: string;
+}): Promise<{ product: T; lookupFailed: boolean }> {
+  if (
+    product.has_variants ||
+    product.available_units !== undefined ||
+    product.effective_policy !== undefined ||
+    (product.inventory_tracking_policy !== 'serialized_strict' &&
+      product.inventory_tracking_policy !== 'serialized_then_unlimited')
+  ) {
+    return { product, lookupFailed: false };
+  }
+
+  const anchors = await resolveSerializedAnchorStock({
+    supabase,
+    merchantId,
+    productIds: [product.id],
+  });
+  if (anchors.failed) {
+    return { product, lookupFailed: true };
+  }
+
+  const projection = anchors.projections.get(product.id.toLowerCase());
+  if (!projection) {
+    return {
+      product: { ...product, effective_policy: 'off' },
+      lookupFailed: false,
+    };
+  }
+
+  return {
+    product: {
+      ...product,
+      effective_policy: projection.manageStock
+        ? 'serialized_strict'
+        : 'serialized_then_unlimited',
+      available_units: projection.stockQuantity,
+    },
+    lookupFailed: false,
+  };
+}

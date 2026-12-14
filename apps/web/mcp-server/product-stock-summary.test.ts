@@ -204,4 +204,38 @@ describe('getMcpProductStockSummary', () => {
       level: 'Out of Stock',
     });
   });
+
+  it('marks variant or offer products out of stock when a successful lookup returns zero options', () => {
+    expect(
+      getMcpProductStockSummary(
+        {
+          has_variants: true,
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+        []
+      )
+    ).toEqual({
+      confidence: 'none',
+      inStock: false,
+      level: 'Out of Stock',
+    });
+
+    expect(
+      getMcpProductStockSummary(
+        {
+          has_condition_offers: true,
+          manage_stock: true,
+          inventory_tracking_policy: 'continue',
+          stock_quantity: 0,
+        },
+        undefined,
+        []
+      )
+    ).toEqual({
+      confidence: 'none',
+      inStock: false,
+      level: 'Out of Stock',
+    });
+  });
 });

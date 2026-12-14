@@ -114,7 +114,26 @@ AS $$
         OR (input.product_id IS NOT NULL AND p.id = input.product_id)
       )
       AND EXISTS (SELECT 1 FROM merchant_ok)
-      AND (p.status = 'active' OR p.status = 'archived')
+      AND (
+        p.status = 'active'
+        OR (
+          p.status = 'archived'
+          AND (
+            (
+              p.parent_product_id IS NULL
+              AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM public.products AS parent
+              WHERE parent.id = p.parent_product_id
+                AND parent.merchant_id = p_merchant_id
+                AND parent.status = 'active'
+                AND NULLIF(pg_catalog.btrim(parent.slug), '') IS NOT NULL
+            )
+          )
+        )
+      )
     ORDER BY
       CASE
         WHEN p.status = 'active' THEN 0
@@ -331,7 +350,26 @@ AS $$
         pg_catalog.lower(p.slug) = input.slug
         OR (input.product_uuid IS NOT NULL AND p.id = input.product_uuid)
       )
-      AND (p.status = 'active' OR p.status = 'archived')
+      AND (
+        p.status = 'active'
+        OR (
+          p.status = 'archived'
+          AND (
+            (
+              p.parent_product_id IS NULL
+              AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM public.products AS parent
+              WHERE parent.id = p.parent_product_id
+                AND parent.merchant_id = p.merchant_id
+                AND parent.status = 'active'
+                AND NULLIF(pg_catalog.btrim(parent.slug), '') IS NOT NULL
+            )
+          )
+        )
+      )
     ORDER BY
       CASE
         WHEN p.status = 'active' THEN 0

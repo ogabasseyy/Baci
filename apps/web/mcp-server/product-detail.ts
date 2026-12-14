@@ -2,9 +2,9 @@ import { resolveCatalogProductAvailability } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
-import { resolveSerializedAnchorStock } from '../src/lib/serialized-anchor-stock';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { resolveMcpDetailOffers } from './resolve-mcp-detail-offers';
+import { resolveMcpSimpleProductAnchorPolicy } from './resolve-mcp-simple-product-anchor-policy';
 import {
   getMcpOfferAvailability,
   getMcpVariantAvailability,
@@ -107,28 +107,12 @@ export async function buildMcpProductDetail({
     getSafeCatalogImageUrl,
   });
 
-  let effectiveProduct = product;
-  let anchorLookupFailed = false;
-  if (
-    !product.has_variants &&
-    product.available_units === undefined &&
-    product.inventory_tracking_policy === 'serialized_strict'
-  ) {
-    const anchors = await resolveSerializedAnchorStock({
+  const { product: effectiveProduct, lookupFailed: anchorLookupFailed } =
+    await resolveMcpSimpleProductAnchorPolicy({
+      product,
       supabase,
       merchantId,
-      productIds: [product.id],
     });
-    anchorLookupFailed = anchors.failed;
-    if (!anchors.failed) {
-      const projection = anchors.projections.get(product.id.toLowerCase());
-      effectiveProduct = {
-        ...product,
-        effective_policy: 'serialized_strict',
-        available_units: projection ? projection.stockQuantity : 0,
-      };
-    }
-  }
 
   const baseAvailability = resolveCatalogProductAvailability(effectiveProduct);
   const stockSummary = getMcpProductStockSummary(
@@ -163,7 +147,7 @@ export async function buildMcpProductDetail({
     price: displayPrice,
     base_price: product.price,
     base_condition: product.condition || 'new',
-    base_in_stock: baseAvailability.isPurchasable,
+    base_in_stock: basePurchasable,
     // Unmasked parent comparison price: the generic compare_at_price is
     // nulled when the display price comes from an option, but option
     // branches need the authoritative parent value for PDP parity.

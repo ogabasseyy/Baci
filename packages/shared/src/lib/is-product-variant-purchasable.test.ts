@@ -21,6 +21,12 @@ describe('isProductVariantPurchasable', () => {
     expect(isProductVariantPurchasable(true, { stock_quantity: 0 })).toBe(
       false
     );
+    expect(isProductVariantPurchasable(null, { stock_quantity: 0 })).toBe(
+      false
+    );
+    expect(isProductVariantPurchasable(undefined, { stock_quantity: 0 })).toBe(
+      false
+    );
     expect(isProductVariantPurchasable(true, { in_stock: false })).toBe(false);
     expect(isProductVariantPurchasable(undefined, {})).toBe(true);
   });

@@ -67,8 +67,8 @@ export function getMcpProductStockSummary(
         };
       }
       if (
-        (source.has_variants === true && resolvedVariants.length > 0) ||
-        (source.has_condition_offers === true && resolvedOffers.length > 0)
+        source.has_variants === true ||
+        source.has_condition_offers === true
       ) {
         return {
           confidence: 'none',

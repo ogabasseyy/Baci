@@ -10,7 +10,7 @@ export function isProductVariantPurchasable(
   variant: ProductVariantPurchasabilityLike
 ): boolean {
   return resolveCatalogVariantAvailability(
-    { manage_stock: manageStock },
+    { manage_stock: manageStock !== false },
     variant
   ).isPurchasable;
 }

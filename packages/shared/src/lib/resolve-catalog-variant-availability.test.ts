@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { resolveCatalogVariantAvailability } from './resolve-catalog-variant-availability';
+
+describe('resolveCatalogVariantAvailability', () => {
+  it('enforces serialized_strict available_units even under an unmanaged parent', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 5 },
+        {
+          effective_policy: 'serialized_strict',
+          available_units: 0,
+          stock_quantity: 5,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: false,
+      publicQuantity: 0,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 0 },
+        {
+          effective_policy: 'serialized_strict',
+          available_units: 2,
+          stock_quantity: 0,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: true,
+      publicQuantity: 2,
+    });
+  });
+
+  it('keeps serialized_then_unlimited variants purchasable at zero units', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 0 },
+        {
+          effective_policy: 'serialized_then_unlimited',
+          available_units: 0,
+          stock_quantity: 0,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_unlimited',
+      isPurchasable: true,
+      sellWhenOutOfStock: true,
+      publicQuantity: null,
+    });
+  });
+
+  it('respects missingVariantStockPolicy when variant scalar quantity is absent', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 4 },
+        {},
+        { missingVariantStockPolicy: 'inherit_parent' }
+      )
+    ).toMatchObject({
+      isPurchasable: true,
+      publicQuantity: 4,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 4 },
+        {},
+        { missingVariantStockPolicy: 'zero' }
+      )
+    ).toMatchObject({
+      isPurchasable: false,
+      publicQuantity: 0,
+    });
+  });
+});

@@ -1,7 +1,10 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import { verifiedCartAddSchema } from '@/schemas/verified-cart-add';
 import { getCartCookieEpoch } from './cart-cross-tab-lock';
-import type { SharedCartIntent } from './shared-cart-state';
+import type {
+  SharedCartIntent,
+  SharedCartPendingEntry,
+} from './shared-cart-state';
 
 // One tab's first, single, verified SKU only. Never turn a display cache,
 // customer credential, gift, negotiation or voucher into a new cart command.
@@ -84,6 +87,21 @@ export function verifiedCartJournal(scope: {
       const item = read();
       if (item?.operationId === operationId && !item.binding)
         save({ ...item, binding: binding(cart) });
+    },
+    cancel(
+      intent: Extract<SharedCartIntent, { kind: 'remove' | 'clear' }>,
+      queue: SharedCartPendingEntry[]
+    ) {
+      const saved = read();
+      if (!saved) return;
+      const entry = queue.find((v) => v.operationId === saved.operationId);
+      if (
+        intent.kind === 'clear' ||
+        (intent.target.kind === 'temp' &&
+          entry?.intent.kind === 'add' &&
+          entry.intent.tempId === intent.target.tempId)
+      )
+        this.clear(saved.operationId);
     },
     clear(operationId: string) {
       try {

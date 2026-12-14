@@ -175,3 +175,37 @@ it.each([
   await waitFor(() => expect(add).toHaveBeenCalledOnce());
   expect(view.result.current.cartCount).toBe(1);
 });
+it.each([
+  'remove',
+  'clear',
+])('does not revive a pending add after %s and reload', async (action) => {
+  const view = open();
+  await waitFor(() => expect(view.result.current.isHydrated).toBe(true));
+  act(() => {
+    view.result.current.addToCart(
+      product({
+        id,
+        slug: 'iphone-11',
+        price: yellow.price,
+        image: yellow.image,
+      }),
+      1,
+      toCartSelection({
+        ...yellow,
+        availability: 'in_stock',
+        condition: 'used',
+      })
+    );
+  });
+  await waitFor(() => expect(add).toHaveBeenCalledOnce());
+  act(() => {
+    if (action === 'remove') view.result.current.removeFromCart(id, yellow.id);
+    else view.result.current.clearCart();
+  });
+  expect(view.result.current.cartCount).toBe(0);
+  view.unmount();
+  const reload = open();
+  await waitFor(() => expect(reload.result.current.isHydrated).toBe(true));
+  expect(load).not.toHaveBeenCalled();
+  expect(add).toHaveBeenCalledOnce();
+});

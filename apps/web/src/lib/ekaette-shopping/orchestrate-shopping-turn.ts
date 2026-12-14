@@ -187,7 +187,16 @@ export async function orchestrateShoppingTurn(input: {
   // Exploring a combination the shop cannot supply is not a new selection.
   // Keep the unsuccessful request in the transcript, outside the active choice.
   if (sameSelection && prior && result.reply.unavailableConfiguration) {
-    result.state = { ...prior, budget: result.state.budget };
+    const next = result.state;
+    result.state = {
+      ...prior,
+      budget: next.budget,
+      targets: prior.targets.map((hardware, index) => ({
+        ...hardware,
+        budget: next.targets[index].budget,
+        originalBudgetExclusive: next.targets[index].originalBudgetExclusive,
+      })),
+    };
   }
   const priority =
     plan?.targets.length === result.state.targets.length && plan.priority

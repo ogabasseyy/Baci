@@ -37,6 +37,8 @@ export function createCartActions(
     const generation = generationRef.current;
     const operationId = recoveryOperationId ?? crypto.randomUUID();
     const current = stateRef.current;
+    if (intent.kind === 'remove' || intent.kind === 'clear')
+      verifiedCartJournal(context).cancel(intent, current.queue);
     if (
       !recoveryOperationId &&
       intent.kind === 'add' &&

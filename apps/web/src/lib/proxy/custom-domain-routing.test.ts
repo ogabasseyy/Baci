@@ -488,4 +488,29 @@ describe('custom-domain routing', () => {
       'https://ogabassey.com/api/llm/ogabassey/about'
     );
   });
+
+  it('passes the insurance sdk-claim bridge straight through on custom domains', async () => {
+    const response = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/insurance/sdk-claim?token=abc'),
+      '/insurance/sdk-claim',
+      'ogabassey.com',
+      'Mozilla',
+      {
+        domain: 'ogabassey.com',
+        domainMerchantSlug: 'ogabassey',
+        normalizedRequestHost: 'ogabassey.com',
+        requestHostHadWww: false,
+        domainPathSegments: ['insurance', 'sdk-claim'],
+      }
+    );
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('x-middleware-request-x-custom-domain')).toBe(
+      'ogabassey.com'
+    );
+    expect(response.headers.get('Permissions-Policy')).toContain(
+      'https://sdk.mycover.ai'
+    );
+  });
 });

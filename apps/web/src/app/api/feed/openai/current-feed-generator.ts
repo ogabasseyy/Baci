@@ -1,5 +1,6 @@
 import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
+import { getStorefrontVariantAgentAvailability } from '@/lib/get-storefront-variant-agent-availability';
 import {
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
@@ -10,7 +11,6 @@ import { stripHtmlTags } from '@/lib/sanitize-core';
 import {
   coerceStorefrontManageStock,
   getStorefrontAgentAvailability,
-  getStorefrontVariantAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 import { normalizeSeoCurrencyPrice } from '@/lib/storefront-currency-price';

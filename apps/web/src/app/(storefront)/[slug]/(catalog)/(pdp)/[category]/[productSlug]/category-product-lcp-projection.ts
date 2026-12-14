@@ -60,6 +60,7 @@ export interface LcpRouteProduct {
     status?: string | null;
     stock_quantity: number;
   }>;
+  parent_product_id?: string | null;
   price?: number | null;
   sale_price?: number | null;
   schema_markup?: Product['schema_markup'];
@@ -75,6 +76,7 @@ export interface LcpRouteProduct {
 type CategorizedPdpLcpHint = CachedProductLcpHint & {
   available_units?: number | null;
   effective_policy?: string | null;
+  parent_product_id?: string | null;
   status?: string | null;
 };
 
@@ -199,6 +201,21 @@ export function mapCachedProductLcpHintToRouteProduct(
     isArchived && rawOffers
       ? rawOffers.map((offer) => ({ ...offer, stock_quantity: 0 }))
       : rawOffers;
+  const rawSchema = cachedProduct.schema_markup;
+  const schemaMarkup =
+    isArchived &&
+    rawSchema !== null &&
+    typeof rawSchema === 'object' &&
+    !Array.isArray(rawSchema) &&
+    'offers' in rawSchema
+      ? (() => {
+          const { offers: _omitted, ...rest } = rawSchema as Record<
+            string,
+            unknown
+          >;
+          return rest as Product['schema_markup'];
+        })()
+      : (rawSchema as Product['schema_markup']);
 
   return {
     available_units: isArchived
@@ -242,9 +259,10 @@ export function mapCachedProductLcpHintToRouteProduct(
     mpn: '',
     name: cachedProduct.name,
     offers,
+    parent_product_id: cachedProduct.parent_product_id ?? null,
     price: legacyPrices.price,
     sale_price: legacyPrices.salePrice,
-    schema_markup: cachedProduct.schema_markup as Product['schema_markup'],
+    schema_markup: schemaMarkup,
     slug: cachedProduct.slug ?? cachedProduct.id,
     status:
       cachedProduct.status === 'archived'

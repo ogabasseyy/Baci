@@ -142,9 +142,7 @@ export function buildCategoryProductMetadata({
     toProductIndexingFacts({
       isStorePublished: merchant.is_published,
       status: product.status,
-      parentProductId:
-        (product as { parent_product_id?: string | null }).parent_product_id ??
-        null,
+      parentProductId: product.parent_product_id ?? null,
       name: product.name,
       canonicalUrl,
     })

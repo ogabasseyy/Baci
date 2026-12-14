@@ -503,6 +503,7 @@ AS $$
       product_row.id,
       product_row.merchant_id,
       product_row.category_id,
+      product_row.parent_product_id,
       product_row.created_at,
       product_row.updated_at,
       product_row.name,
@@ -644,6 +645,7 @@ AS $$
       product_row.id,
       product_row.merchant_id,
       product_row.category_id,
+      product_row.parent_product_id,
       product_row.created_at,
       product_row.updated_at,
       product_row.name,
@@ -1077,6 +1079,7 @@ AS $$
       )
       ||
       jsonb_build_object(
+        'parent_product_id', product_row.parent_product_id,
         'categories',
           CASE
             WHEN canonical_category.id IS NULL THEN NULL::jsonb

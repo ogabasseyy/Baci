@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { CachedProductLcpHint } from '@/lib/cached-data';
+import type { CachedMerchant, CachedProductLcpHint } from '@/lib/cached-data';
 import { getProductPriceRange } from '@/lib/get-product-price-range';
+import { generateProductSchema } from '@/lib/seo-utils';
 import {
   buildCriticalCommerceRouteProduct,
   mapCachedProductLcpHintToRouteProduct,
 } from './category-product-lcp-projection';
+import { buildCategoryProductMetadata } from './category-product-metadata';
 
-describe('mapCachedProductLcpHintToRouteProduct effective_policy preservation', () => {
+describe('mapCachedProductLcpHintToRouteProduct effective_policy & archived parity', () => {
   it('preserves anchor-resolved effective_policy: off on unmanaged serialized_strict simple products so categorized PDP metadata keeps live pricing', () => {
     const lcpHint = {
       id: 'prod-anchor-off',
@@ -37,6 +39,81 @@ describe('mapCachedProductLcpHintToRouteProduct effective_policy preservation', 
       min: 920_000,
       max: 920_000,
       hasRange: false,
+    });
+  });
+
+  it('projects parent_product_id so archived consolidated children stay non-indexable on category PDP metadata and strips saved schema_markup.offers on archived LCP products', () => {
+    const merchant = {
+      id: 'merchant-1',
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      is_published: true,
+      payout_currency: 'NGN',
+      country: 'NG',
+    } as CachedMerchant;
+
+    const archivedChildRouteProduct = mapCachedProductLcpHintToRouteProduct({
+      id: 'child-1',
+      merchant_id: 'merchant-1',
+      parent_product_id: 'parent-iphone-16',
+      name: 'Archived Consolidated Child',
+      slug: 'archived-consolidated-child',
+      status: 'archived',
+      price: 800_000,
+      manage_stock: false,
+      stock: 5,
+      stock_quantity: 5,
+    } as unknown as CachedProductLcpHint & {
+      parent_product_id: string;
+      status: string;
+    });
+
+    const childMetadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      categorySlug: 'smartphones',
+      merchant,
+      product: archivedChildRouteProduct,
+      productSlug: 'archived-consolidated-child',
+    });
+    expect(childMetadata.robots).toMatchObject({ index: false, follow: true });
+
+    const standaloneArchivedRouteProduct = buildCriticalCommerceRouteProduct(
+      mapCachedProductLcpHintToRouteProduct({
+        id: 'standalone-1',
+        merchant_id: 'merchant-1',
+        parent_product_id: null,
+        name: 'Tecno Spark Slim',
+        slug: 'tecno-spark-slim',
+        status: 'archived',
+        price: 215_000,
+        manage_stock: false,
+        stock: 8,
+        stock_quantity: 8,
+        schema_markup: {
+          brand: { name: 'Tecno' },
+          offers: {
+            '@type': 'Offer',
+            availability: 'https://schema.org/InStock',
+            price: 215_000,
+          },
+        },
+      } as unknown as CachedProductLcpHint & {
+        parent_product_id: null;
+        status: string;
+      })
+    );
+
+    expect(standaloneArchivedRouteProduct.schema_markup).toEqual({
+      brand: { name: 'Tecno' },
+    });
+    const generatedSchema = generateProductSchema(
+      standaloneArchivedRouteProduct,
+      'Ogabassey',
+      'NGN',
+      'NG'
+    );
+    expect(generatedSchema.offers).toMatchObject({
+      availability: 'https://schema.org/OutOfStock',
     });
   });
 });

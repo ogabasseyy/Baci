@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getConditionOfferSchemaAvailability } from './condition-offer-schema-availability';
+import { getConditionOfferSchemaAvailability } from './product-schema-condition-offer-availability';
 
 describe('getConditionOfferSchemaAvailability', () => {
   it('binds zero condition-offer allocations even on unlimited or unmanaged parents while honoring unbounded null allocations', () => {

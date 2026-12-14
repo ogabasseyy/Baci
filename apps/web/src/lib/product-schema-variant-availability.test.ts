@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getVariantSchemaAvailability } from './variant-schema-availability';
+import { getVariantSchemaAvailability } from './product-schema-variant-availability';
 
 describe('getVariantSchemaAvailability', () => {
   it('resolves variant schema availability with zero fallback when scalar stock is omitted', () => {

@@ -5,10 +5,8 @@ import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { resolveMcpDetailOffers } from './resolve-mcp-detail-offers';
 import { resolveMcpSimpleProductAnchorPolicy } from './resolve-mcp-simple-product-anchor-policy';
-import {
-  getMcpOfferAvailability,
-  getMcpVariantAvailability,
-} from './product-offer-availability';
+import { getMcpOfferAvailability } from './product-offer-availability';
+import { getMcpVariantAvailability } from './product-variant-availability';
 import { getMcpProductStockSummary } from './product-stock-summary';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';

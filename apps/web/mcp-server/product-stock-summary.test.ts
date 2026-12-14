@@ -253,5 +253,20 @@ describe('getMcpProductStockSummary', () => {
       inStock: true,
       level: 'In Stock',
     });
+
+    expect(
+      getMcpProductStockSummary(
+        {
+          has_variants: true,
+          manage_stock: true,
+          stock_quantity: 0,
+        },
+        [{ is_purchasable: true, stock_quantity: 0 }]
+      )
+    ).toEqual({
+      confidence: 'low',
+      inStock: true,
+      level: 'In Stock',
+    });
   });
 });

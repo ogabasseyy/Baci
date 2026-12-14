@@ -4,10 +4,8 @@ import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { hasInvalidMcpTrackedStock } from './has-invalid-mcp-tracked-stock';
-import {
-  getMcpOfferAvailability,
-  getMcpVariantAvailability,
-} from './product-offer-availability';
+import { getMcpOfferAvailability } from './product-offer-availability';
+import { getMcpVariantAvailability } from './product-variant-availability';
 import { resolveMcpVariantOffers } from './resolve-mcp-variant-offers';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';

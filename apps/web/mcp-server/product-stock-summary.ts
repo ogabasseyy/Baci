@@ -19,6 +19,7 @@ interface VariantStockSource {
   effective_policy?: string | null;
   inventory_tracking_policy?: string | null;
   available_units?: number | null;
+  is_purchasable?: boolean | null;
 }
 
 export function getMcpProductStockSummary(
@@ -142,6 +143,18 @@ export function getMcpProductStockSummary(
       confidence: 'unconfirmed',
       inStock: null,
       level: 'Temporarily unverified',
+    };
+  }
+
+  if (
+    stockQuantity === 0 &&
+    source.has_variants === true &&
+    resolvedVariants.some((resolved) => resolved.isPurchasable)
+  ) {
+    return {
+      confidence: 'low',
+      inStock: true,
+      level: 'In Stock',
     };
   }
 

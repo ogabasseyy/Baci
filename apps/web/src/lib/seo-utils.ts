@@ -22,12 +22,12 @@ import {
   generateCollectionPageSchema,
   toAbsoluteSchemaUrl,
 } from './collection-page-schema';
-import { getConditionOfferSchemaAvailability } from './condition-offer-schema-availability';
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import { getProductSchemaAvailability } from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
+import { getConditionOfferSchemaAvailability } from './product-schema-condition-offer-availability';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
@@ -37,6 +37,7 @@ import { buildOfferShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
+import { getVariantSchemaAvailability } from './product-schema-variant-availability';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
 import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
@@ -56,7 +57,6 @@ import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './st
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 import { productManufacturerIdentifiers } from './variant-product-identifiers';
-import { getVariantSchemaAvailability } from './variant-schema-availability';
 
 const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
   productManufacturerIdentifiers;

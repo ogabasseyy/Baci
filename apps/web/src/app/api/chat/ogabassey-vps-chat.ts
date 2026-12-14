@@ -141,19 +141,20 @@ export async function tryOgabasseyVpsChat(
     )
       return null;
     const prices = new Set(products.map((p) => p.price));
-    if (!acceptsShoppingNarration(reply.text, products, prices)) return null;
     // Stock wording is never sourced from model prose. A complete SKU is
     // needed before Baci can attest to a particular configuration.
     const stockClaim =
       /\b(?:stocks?|stocked|availability|available|unavailable|orderable|sold out|ready to (?:order|buy)|can (?:order|buy)|we have)\b/i.test(
         reply.text
       );
-    const text = stockClaim
-      ? verified.length === 1
+    const offer =
+      verified.length === 1 && (stockClaim || reply.text.includes('₦'))
         ? verified[0]?.verifiedOffer
-        : null
-      : reply.text;
-    if (!text) return null;
+        : undefined;
+    if (stockClaim && !offer) return null;
+    if (!acceptsShoppingNarration(reply.text, products, prices, offer))
+      return null;
+    const text = offer ?? reply.text;
     const events = products.length
       ? [
           {

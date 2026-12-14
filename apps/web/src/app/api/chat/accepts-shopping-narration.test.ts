@@ -17,13 +17,14 @@ const product = {
 it('keeps naira precision and distinguishes product specs from payments', () => {
   const check = (text: string) =>
     accept(text, [product], new Set([product.price]));
-  for (const text of [
-    'The 256GB model is ₦306,818.19.',
-    '₦306818.19',
-    'This has a 4000 mAh battery.',
-  ])
+  for (const text of ['The iPhone 11 starts at ₦306,818.19.', '₦306818.19'])
     expect(check(text)).toBe(true);
   for (const text of [
+    'This has a 4000 mAh battery.',
+    'It costs three hundred thousand naira.',
+    'The iPhone 11 comes in purple.',
+    'A brand new iPhone 11.',
+    'The 256GB model is ₦306,818.19.',
     '₦306,818.18',
     '₦306,818.20',
     '£306,818.19',

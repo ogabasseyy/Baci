@@ -189,7 +189,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
 
               <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
                 {messages.map((msg, idx) => (
-                  <DirectChoiceContext.Provider key={idx} value={(choice) => choose(idx, choice)}>
+                  <DirectChoiceContext.Provider key={idx} value={(choice, started) => choose(idx, choice, started)}>
                     <ChatMessageBubble
                       message={msg}
                       index={idx}

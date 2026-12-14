@@ -7,7 +7,11 @@ export function useDirectChatChoices(
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>
 ) {
   const focus = useRef<{ index: number; choice: Choice } | null>(null);
-  function choose(index: number, choice: Choice) {
+  const lastAction = useRef(-1);
+  function choose(index: number, choice: Choice, started = performance.now()) {
+    // An earlier card can finish loading after the shopper chose a newer one.
+    if (started < lastAction.current) return;
+    lastAction.current = started;
     focus.current = { index, choice };
     setMessages((prev) =>
       prev[index]?.role === 'model'
@@ -16,6 +20,7 @@ export function useDirectChatChoices(
     );
   }
   function takeHistory(messages: ChatMessage[]) {
+    lastAction.current = performance.now();
     const current = focus.current;
     focus.current = null;
     if (!current || messages[current.index]?.role !== 'model') return messages;

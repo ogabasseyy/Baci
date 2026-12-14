@@ -24,7 +24,7 @@ interface UseOgabasseyChat {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   messages: ChatMessage[];
-  choose: (index: number, choice: NonNullable<ChatMessage['directChoice']>) => void;
+  choose: ReturnType<typeof useDirectChatChoices>['choose'];
   input: string;
   setInput: (value: string) => void;
   isLoading: boolean;

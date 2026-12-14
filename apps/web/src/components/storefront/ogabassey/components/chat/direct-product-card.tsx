@@ -34,10 +34,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const { addToCart, setIsCartOpen, isHydrated, merchantSlug, cart } =
     useCart();
   const onChoice = useContext(DirectChoiceContext);
-  function choose(variantId: string) {
+  function choose(variantId: string, started = performance.now()) {
     select(variantId);
     if (product.slug) {
-      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId });
+      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId }, started);
     }
   }
   const [expanded, expand] = useState(false);
@@ -66,6 +66,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
+    const started = performance.now();
     pending.current = true;
     if (!add) setVariants([]);
     setBusy(true);
@@ -98,7 +99,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         setNotice(missing);
         return;
       }
-      select(chosen.id);
+      if (!add) choose(chosen.id, started);
       if (!add || !current || !ready.current.canAdd) return;
       if (chosen.mediaIncomplete) {
         setNotice(
@@ -141,7 +142,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
-      choose(chosen.id);
+      choose(chosen.id, started);
       setIsCartOpen(true);
     } catch {
       if (active.current)

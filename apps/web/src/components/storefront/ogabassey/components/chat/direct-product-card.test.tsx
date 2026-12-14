@@ -78,7 +78,7 @@ beforeEach(() => {
   mocks.load.mockResolvedValue([red, yellow]);
   mocks.addToCart.mockReturnValue('applied');
 });
-async function start(choose = vi.fn()) {
+async function start(choose = vi.fn(), preset = true) {
   const user = userEvent.setup();
   render(
     <DirectChoiceContext.Provider value={choose}>
@@ -88,7 +88,7 @@ async function start(choose = vi.fn()) {
             type: 'present_products',
             intent: 'discover',
             title: 'Phones',
-            products: [{ ...phone, selection: { variant_id: yellow.id } }],
+            products: [preset ? { ...phone, selection: { variant_id: yellow.id } } : phone],
           },
         ]}
       />
@@ -96,7 +96,7 @@ async function start(choose = vi.fn()) {
   );
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
-  expect(await screen.findByRole('button', { name: 'Yellow' })).toHaveAttribute(
+  expect(await screen.findByRole('button', { name: preset ? 'Yellow' : 'Red' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
@@ -284,10 +284,15 @@ it('publishes both button and dropdown selections for the next question', async 
   const user = await start(choose);
   await user.click(screen.getByRole('button', { name: 'Red' }));
   expect(choose).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id, variantId: red.id })
+    expect.objectContaining({ id, variantId: red.id }), expect.any(Number)
   );
   await user.selectOptions(screen.getByRole('combobox'), yellow.id);
   expect(choose).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id, variantId: yellow.id })
+    expect.objectContaining({ id, variantId: yellow.id }), expect.any(Number)
   );
+});
+it('reports the default option for follow-ups before any edits', async () => {
+  const choose = vi.fn();
+  await start(choose, false);
+  expect(choose.mock.calls[0]?.[0]).toMatchObject({ id, variantId: red.id });
 });

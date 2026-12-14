@@ -24,8 +24,9 @@ it('binds scrollback changes to the originating message and focuses the latest c
     ]);
     return { messages, ...useDirectChatChoices(set) };
   });
-  act(() => result.current.choose(2, second));
-  act(() => result.current.choose(0, first));
+  act(() => result.current.choose(2, second, 1));
+  act(() => result.current.choose(0, first, 3));
+  act(() => result.current.choose(2, second, 2));
   const { messages, takeHistory } = result.current;
   expect(messages[0].directChoice).toEqual(first);
   expect(messages[2].directChoice).toEqual(second);

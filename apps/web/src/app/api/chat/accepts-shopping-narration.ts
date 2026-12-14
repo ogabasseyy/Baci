@@ -1,4 +1,5 @@
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
+import { hasGroundedSpecAndPolicyClaims } from './ogabassey-catalog-agent-attributes';
 import {
   hasForeignCurrencyMention,
   validatePriceSpans,
@@ -11,10 +12,13 @@ const forbidden =
 export function acceptsShoppingNarration(
   text: string,
   products: StorefrontAgentUiProduct[],
-  prices: Set<number>
+  prices: Set<number>,
+  replacementOffer?: string
 ) {
   if (
     forbidden.test(text) ||
+    /\b(?:hundred|thousand|million|billion|naira|kobo|NGN)\b/iu.test(text) ||
+    (!replacementOffer && !hasGroundedSpecAndPolicyClaims(text, products)) ||
     OGABASSEY_UNVERIFIED_MUTATION_ACTION.test(text) ||
     hasForeignCurrencyMention(text, 'NGN')
   )

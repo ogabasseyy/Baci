@@ -1,6 +1,10 @@
 # Baci capabilities and agent access
 
-Reviewed 13 December 2026 against source revision
+Reviewed 14 December 2026 against source revision
+`87c8c932b1fd36d8051a90cf28ab105eeeb24135`. Re-reviewed after syncing `main`
+and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.
+
+Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.
 The existing merchant checks, title length limits and agent access remain unchanged.
 This review makes no production rollout claim.

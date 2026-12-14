@@ -1,6 +1,11 @@
 # Baci capabilities and agent access
 
-Reviewed 13 December 2026 against source revision
+Reviewed 14 December 2026 against source revision
+`26ed9a4decb78207f9fd59de4fd665476396f759`. Rechecked merchant shipping zone and rate cache invalidation (`actions.ts`, `rate-actions.ts`) and storefront product structured-data shipping details.
+Existing authentication, `settings:edit` permission checks, merchant scoping, agent access and rollout status remain unchanged.
+This review makes no production rollout claim.
+
+Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.
 The existing merchant checks, title length limits and agent access remain unchanged.
 This review makes no production rollout claim.

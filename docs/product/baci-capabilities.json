@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T22:30:08Z",
-  "source_revision": "8c4df98a7ec0777b439a2922459c1fd1fff1fdf7",
-  "evidence_digest": "725c7933853ff3043caeda6b7e123b8b9e670e909620b32055dd7680463a768f",
-  "claims_digest": "ec044021f0c57eca47a6bbbf82feeb778a4f57b6490559ef08c488d553017719",
-  "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
+  "reviewed_at": "2026-12-14T02:43:15Z",
+  "source_revision": "26ed9a4decb78207f9fd59de4fd665476396f759",
+  "evidence_digest": "6740e54791e73bce0a33414a35e559cc31daeb3506349dd440f239786850b2f4",
+  "claims_digest": "6400d2bbd92712a6605d665e9fef1aab58a952b62a2fd896599a3caa708d6ac2",
+  "review_scope": "Source evidence only. Rechecked merchant shipping zone and rate cache invalidation and storefront product structured-data shipping details. Existing authentication, permission checks, merchant scoping, agent access and rollout status remain unchanged.",
   "capabilities": [
     {
       "id": "payments",

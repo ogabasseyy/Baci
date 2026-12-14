@@ -1,3 +1,4 @@
+import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
 import { isRecord } from './chatwoot/product-card-is-record';
 import { toImage } from './chatwoot/product-card-to-image';
 
@@ -9,18 +10,45 @@ function firstImage(images: unknown): string | undefined {
   }
 }
 
+// Use the same outer-quote normalization as shared product variant media.
+function colorKey(value: unknown) {
+  return typeof value === 'string'
+    ? value
+        .trim()
+        .replace(/^["']+|["']+$/g, '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase()
+    : '';
+}
+
+function matchesColor(attributes: unknown, selected: string) {
+  if (!selected || attributes == null) return true;
+  if (!isRecord(attributes)) return false;
+  return Object.entries(attributes).every(
+    ([axis, value]) =>
+      canonicalizeCommerceVariantAxis(axis) !== 'color' ||
+      colorKey(value) === selected
+  );
+}
+
 /** Match only catalog data for the selected variant or its exact colour. */
 export function catalogSelectionImage(
-  variant: { primary_image?: unknown; images?: unknown } | undefined,
+  variant:
+    | { primary_image?: unknown; images?: unknown; attributes?: unknown }
+    | undefined,
   colorImages: unknown,
   color?: string
 ): string | undefined {
-  const image = toImage(variant?.primary_image) ?? firstImage(variant?.images);
-  if (image) return image;
-  const key = color?.trim().toLowerCase();
+  const key = colorKey(color);
+  if (variant && matchesColor(variant.attributes, key)) {
+    const image = toImage(variant.primary_image) ?? firstImage(variant.images);
+    if (image) return image;
+  }
   if (!key || !isRecord(colorImages)) return;
-  const gallery = Object.entries(colorImages).find(
-    ([name]) => name.trim().toLowerCase() === key
-  );
-  return firstImage(gallery?.[1]);
+  for (const [name, gallery] of Object.entries(colorImages)) {
+    if (colorKey(name) !== key) continue;
+    const image = firstImage(gallery);
+    if (image) return image;
+  }
 }

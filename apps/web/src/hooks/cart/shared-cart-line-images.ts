@@ -5,6 +5,7 @@ import type { Product } from '@/lib/products';
 
 type VariantPhoto = {
   product_id: string;
+  attributes: unknown;
   primary_image: unknown;
   images: unknown;
 };
@@ -19,7 +20,7 @@ export function needsCartProduct(
 ) {
   return (
     !product ||
-    (Boolean(item.variantId || item.options?.color) &&
+    (Boolean(item.variantId || (item.options?.color ?? item.options?.colour)) &&
       !product.cartImageResolved)
   );
 }
@@ -30,8 +31,8 @@ export async function fetchCartVariantPhotos(items: CartItemIdentity[]) {
   const products = new Set<string>();
   for (const item of items) {
     if (!item.variantId) continue;
-    ids.add(item.variantId);
-    products.add(item.productId);
+    ids.add(item.variantId.toLowerCase());
+    products.add(item.productId.toLowerCase());
   }
   const photos = new Map<string, VariantPhoto>();
   if (!ids.size) return photos;
@@ -41,11 +42,11 @@ export async function fetchCartVariantPhotos(items: CartItemIdentity[]) {
       .rpc('get_storefront_product_variants', {
         p_product_ids: [...products],
       })
-      .select('id,product_id,primary_image,images')
+      .select('id,product_id,attributes,primary_image,images')
       .abortSignal(AbortSignal.timeout(4000))
       .in('id', [...ids]);
     if (error || !Array.isArray(data)) return null;
-    for (const row of data) photos.set(row.id, row);
+    for (const row of data) photos.set(row.id.toLowerCase(), row);
     return photos;
   } catch {
     // A catalog image outage must not remove a line or its authoritative price.
@@ -60,11 +61,15 @@ export function cartProductForLine(
   previous?: Product
 ): CartProduct {
   const { color_images, ...shell } = product;
-  const color = item.options?.color;
+  const color = item.options?.color ?? item.options?.colour;
   if (!item.variantId && !color) return shell;
-  const variant = item.variantId ? photos?.get(item.variantId) : undefined;
+  const variant = item.variantId
+    ? photos?.get(item.variantId.toLowerCase())
+    : undefined;
   const selected = catalogSelectionImage(
-    variant?.product_id === item.productId ? variant : undefined,
+    variant?.product_id?.toLowerCase() === item.productId.toLowerCase()
+      ? variant
+      : undefined,
     color_images,
     color
   );

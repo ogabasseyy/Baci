@@ -166,4 +166,36 @@ describe('shared cart selected images', () => {
     );
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('looks up product and variant IDs with the same casing rules as cart identity', async () => {
+    catalog([
+      {
+        id: 'y',
+        product_id: 'prod-1',
+        primary_image: yellow,
+        attributes: { color: 'Yellow' },
+      },
+    ]);
+    const upper = line('Yellow', 'Y');
+    mockAdopted(3, [
+      { ...upper, item: { ...upper.item, productId: 'PROD-1' } },
+    ]);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.cart[0]?.image).toBe(yellow));
+  });
+  it('matches the label rather than a conflicting same-product variant photo', async () => {
+    catalog(
+      [
+        {
+          id: 'y',
+          product_id: 'prod-1',
+          primary_image: black,
+          attributes: { colour: 'Black' },
+        },
+      ],
+      { Yellow: [yellow] }
+    );
+    mockAdopted(3, [line('Yellow', 'y')]);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.cart[0]?.image).toBe(yellow));
+  });
 });

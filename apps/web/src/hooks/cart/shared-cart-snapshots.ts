@@ -51,7 +51,7 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
       linkRunRef.current === linkRun && generationRef.current === generation;
     latestSnapshotRef.current = snapshot;
     for (const line of snapshot.lines) {
-      pendingHydrationRef.current.add(line.item.productId);
+      pendingHydrationRef.current.add(line.item.productId.toLowerCase());
     }
     if (hydratingRef.current) return;
     hydratingRef.current = true;
@@ -62,7 +62,7 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         const known = stateRef.current.products;
         const missing = universe.filter(
           ({ item }) =>
-            pendingHydrationRef.current.has(item.productId) &&
+            pendingHydrationRef.current.has(item.productId.toLowerCase()) &&
             needsCartProduct(item, known[cartLineIdentity(item)])
         );
         pendingHydrationRef.current.clear();
@@ -71,7 +71,7 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         const requested = new Set(items.map((item) => cartLineIdentity(item)));
         const [products, photos] = await Promise.all([
           fetchSharedCartProducts(
-            [...new Set(items.map((item) => item.productId))],
+            [...new Set(items.map((item) => item.productId.toLowerCase()))],
             optionsRef.current.merchantId
           ),
           fetchCartVariantPhotos(items),
@@ -80,7 +80,7 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         const keyed: Record<string, Product> = {};
         for (const { item } of latestSnapshotRef.current?.lines ?? []) {
           const key = cartLineIdentity(item);
-          const product = products.get(item.productId);
+          const product = products.get(item.productId.toLowerCase());
           // A different colour may have arrived while this batch was in flight.
           if (product && requested.has(key)) {
             keyed[key] = cartProductForLine(

@@ -17,13 +17,12 @@ describe('GET /.well-known/api-catalog', () => {
       'application/linkset+json'
     );
     expect(body.linkset).toEqual([
+      {
+        anchor: 'https://ogabassey.com/.well-known/api-catalog',
+        item: [{ href: 'https://ogabassey.com/api/agentic' }],
+      },
       expect.objectContaining({
         anchor: 'https://ogabassey.com/api/agentic',
-        item: [
-          {
-            href: 'https://ogabassey.com/api/agentic',
-          },
-        ],
         'service-desc': [
           {
             href: 'https://ogabassey.com/openapi.json',

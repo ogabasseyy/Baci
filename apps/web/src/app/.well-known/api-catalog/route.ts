@@ -8,15 +8,15 @@ import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export function GET(request: Request): NextResponse {
   const baseUrl = buildRequestBaseUrl(request);
+  const apiAnchor = new URL('/api/agentic', baseUrl).toString();
   const body = {
     linkset: [
       {
-        anchor: new URL('/api/agentic', baseUrl).toString(),
-        item: [
-          {
-            href: new URL('/api/agentic', baseUrl).toString(),
-          },
-        ],
+        anchor: new URL('/.well-known/api-catalog', baseUrl).toString(),
+        item: [{ href: apiAnchor }],
+      },
+      {
+        anchor: apiAnchor,
         'service-desc': [
           {
             href: new URL('/openapi.json', baseUrl).toString(),

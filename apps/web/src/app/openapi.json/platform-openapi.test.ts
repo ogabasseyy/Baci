@@ -46,6 +46,12 @@ describe('buildPlatformOpenApiDocument', () => {
       'shipping_status',
       'search',
     ]);
+    expect(doc.components).not.toHaveProperty('parameters');
+    expect(doc.components.schemas).toHaveProperty('ApiCatalogLinkset');
+    expect(doc.components.schemas).toHaveProperty(
+      'OAuthAuthorizationServerMetadata'
+    );
+    expect(doc.components.schemas).toHaveProperty('AgentSkillsIndex');
   });
 
   it('publishes OAuth 2.0 metadata and structured JSON error responses', () => {

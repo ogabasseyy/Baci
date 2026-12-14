@@ -30,28 +30,23 @@ const PRODUCT_LIST_PARAMETERS = [
   },
 ] as const;
 
+function queryStringParam(name: string, description: string) {
+  return {
+    name,
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+    description,
+  } as const;
+}
+
 const ORDER_LIST_PARAMETERS = [
-  {
-    name: 'payment_status',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-    description: 'Optional payment status filter.',
-  },
-  {
-    name: 'shipping_status',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-    description: 'Optional shipping status filter.',
-  },
-  {
-    name: 'search',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-    description: 'Optional search filter for order number or customer details.',
-  },
+  queryStringParam('payment_status', 'Optional payment status filter.'),
+  queryStringParam('shipping_status', 'Optional shipping status filter.'),
+  queryStringParam(
+    'search',
+    'Optional search filter for order number or customer details.'
+  ),
 ] as const;
 
 const AUTHENTICATED_ERROR_RESPONSES = {
@@ -61,23 +56,35 @@ const AUTHENTICATED_ERROR_RESPONSES = {
   '429': { $ref: '#/components/responses/TooManyRequests' },
 } as const;
 
-function jsonArrayFieldResponse(description: string, fieldName: string) {
+function jsonErrorResponse(description: string) {
+  return { description, content: JSON_ERROR_RESPONSE };
+}
+
+function refResponse(
+  description: string,
+  schemaName: string,
+  mediaType = 'application/json'
+) {
   return {
     description,
     content: {
-      'application/json': {
-        schema: {
-          type: 'object',
-          properties: {
-            [fieldName]: {
-              type: 'array',
-              items: { type: 'object', additionalProperties: true },
-            },
-          },
-          additionalProperties: true,
-        },
+      [mediaType]: {
+        schema: { $ref: `#/components/schemas/${schemaName}` },
       },
     },
+  };
+}
+
+function arrayWrapperSchema(fieldName: string) {
+  return {
+    type: 'object',
+    properties: {
+      [fieldName]: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+      },
+    },
+    additionalProperties: true,
   };
 }
 
@@ -122,23 +129,11 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           description:
             'Returns the RFC 9727 linkset pointing agents to OpenAPI documentation, auth guides, and status endpoints.',
           responses: {
-            '200': {
-              description: 'RFC 9727 API catalog linkset',
-              content: {
-                'application/linkset+json': {
-                  schema: {
-                    type: 'object',
-                    required: ['linkset'],
-                    properties: {
-                      linkset: {
-                        type: 'array',
-                        items: { type: 'object', additionalProperties: true },
-                      },
-                    },
-                  },
-                },
-              },
-            },
+            '200': refResponse(
+              'RFC 9727 API catalog linkset',
+              'ApiCatalogLinkset',
+              'application/linkset+json'
+            ),
           },
         },
       },
@@ -149,27 +144,10 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           description:
             'Returns OAuth 2.0 issuer, authorization/token endpoints, PKCE S256 support, and supported scopes.',
           responses: {
-            '200': {
-              description: 'OAuth 2.0 authorization server metadata',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    required: [
-                      'issuer',
-                      'authorization_endpoint',
-                      'token_endpoint',
-                    ],
-                    properties: {
-                      issuer: { type: 'string', format: 'uri' },
-                      authorization_endpoint: { type: 'string', format: 'uri' },
-                      token_endpoint: { type: 'string', format: 'uri' },
-                    },
-                    additionalProperties: true,
-                  },
-                },
-              },
-            },
+            '200': refResponse(
+              'OAuth 2.0 authorization server metadata',
+              'OAuthAuthorizationServerMetadata'
+            ),
           },
         },
       },
@@ -180,7 +158,7 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           description:
             'Returns the machine-readable list of Baci agent skills with SHA-256 digests and invocation guidance.',
           responses: {
-            '200': jsonArrayFieldResponse('Agent skills index', 'skills'),
+            '200': refResponse('Agent skills index', 'AgentSkillsIndex'),
           },
         },
       },
@@ -193,9 +171,9 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           security: [{ merchantSessionCookie: [] }],
           parameters: [...PRODUCT_LIST_PARAMETERS],
           responses: {
-            '200': jsonArrayFieldResponse(
+            '200': refResponse(
               'Paginated merchant products',
-              'products'
+              'ProductListResponse'
             ),
             ...AUTHENTICATED_ERROR_RESPONSES,
           },
@@ -210,7 +188,7 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
           security: [{ merchantSessionCookie: [] }],
           parameters: [...ORDER_LIST_PARAMETERS],
           responses: {
-            '200': jsonArrayFieldResponse('Merchant orders', 'orders'),
+            '200': refResponse('Merchant orders', 'OrderListResponse'),
             ...AUTHENTICATED_ERROR_RESPONSES,
           },
         },
@@ -244,6 +222,29 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
         },
       },
       schemas: {
+        ApiCatalogLinkset: {
+          type: 'object',
+          required: ['linkset'],
+          properties: {
+            linkset: {
+              type: 'array',
+              items: { type: 'object', additionalProperties: true },
+            },
+          },
+        },
+        OAuthAuthorizationServerMetadata: {
+          type: 'object',
+          required: ['issuer', 'authorization_endpoint', 'token_endpoint'],
+          properties: {
+            issuer: { type: 'string', format: 'uri' },
+            authorization_endpoint: { type: 'string', format: 'uri' },
+            token_endpoint: { type: 'string', format: 'uri' },
+          },
+          additionalProperties: true,
+        },
+        AgentSkillsIndex: arrayWrapperSchema('skills'),
+        ProductListResponse: arrayWrapperSchema('products'),
+        OrderListResponse: arrayWrapperSchema('orders'),
         ErrorResponse: {
           type: 'object',
           required: ['error'],
@@ -257,22 +258,16 @@ export function buildPlatformOpenApiDocument(baseUrl: string) {
         },
       },
       responses: {
-        BadRequest: {
-          description: 'Invalid request parameters or payload',
-          content: JSON_ERROR_RESPONSE,
-        },
-        Unauthorized: {
-          description: 'Authentication credentials are missing or invalid',
-          content: JSON_ERROR_RESPONSE,
-        },
-        Forbidden: {
-          description: 'Caller lacks required merchant permission',
-          content: JSON_ERROR_RESPONSE,
-        },
+        BadRequest: jsonErrorResponse('Invalid request parameters or payload'),
+        Unauthorized: jsonErrorResponse(
+          'Authentication credentials are missing or invalid'
+        ),
+        Forbidden: jsonErrorResponse(
+          'Caller lacks required merchant permission'
+        ),
         TooManyRequests: {
-          description: 'Rate limit exceeded',
+          ...jsonErrorResponse('Rate limit exceeded'),
           headers: OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
-          content: JSON_ERROR_RESPONSE,
         },
       },
     },

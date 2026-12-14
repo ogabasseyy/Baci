@@ -83,7 +83,7 @@ describe('buildGoogleFeedInventoryOverlay', () => {
           id: 'prod-nonserialized-anchor-off',
           status: 'active',
           has_variants: false,
-          inventory_tracking_policy: 'continue',
+          inventory_tracking_policy: 'deny',
         },
         {
           id: 'prod-variants',
@@ -122,7 +122,7 @@ describe('buildGoogleFeedInventoryOverlay', () => {
     const baseProducts: FeedProduct[] = [
       makeFeedProduct('prod-serialized-unlimited', true),
       makeFeedProduct('prod-anchor-off', false),
-      makeFeedProduct('prod-nonserialized-anchor-off', true),
+      makeFeedProduct('prod-nonserialized-anchor-off', false),
       makeFeedProduct('prod-variants', true, [
         { id: 'var-stocked', stock_quantity: 0 },
         { id: 'var-depleted', stock_quantity: 5 },

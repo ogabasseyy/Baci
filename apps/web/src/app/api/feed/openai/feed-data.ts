@@ -10,7 +10,7 @@ import { hydrateOpenAIFeedSerializedInventory } from './hydrate-openai-feed-seri
 
 const OPENAI_FEED_PRODUCTS_PAGE_SIZE = 1000;
 const MAX_OPENAI_FEED_PRODUCTS = 10_000;
-const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, slug, canonical_url, price, compare_at_price, images,
+const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, status, slug, canonical_url, price, compare_at_price, images,
        brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, has_variants, inventory_tracking_policy, condition, has_condition_offers, google_product_category, category,
        weight_value, weight_unit, created_at, updated_at,
        categories:category_id(name, slug),

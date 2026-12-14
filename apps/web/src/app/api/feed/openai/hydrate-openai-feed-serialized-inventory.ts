@@ -93,6 +93,7 @@ async function hydrateSimpleProductAnchorPolicies(
     );
   }
 
+  const candidatesForOffOverride: OpenAIFeedProduct[] = [];
   for (const product of simpleProducts) {
     const resolved = resolvedAnchors.get(product.id.toLowerCase());
     if (resolved) {
@@ -100,8 +101,28 @@ async function hydrateSimpleProductAnchorPolicies(
       product.available_units = resolved.availableUnits;
     } else if (
       product.effective_policy === undefined &&
-      isSerializedPolicy(product.inventory_tracking_policy)
+      isSerializedPolicy(product.inventory_tracking_policy) &&
+      typeof product.status === 'string' &&
+      product.status.trim().toLowerCase() === 'active'
     ) {
+      candidatesForOffOverride.push(product);
+    }
+  }
+
+  if (candidatesForOffOverride.length === 0) {
+    return;
+  }
+
+  // `get_mcp_search_serialized_anchor_policies` scopes output to active simple
+  // products on published/platform-admin merchants; verify that same merchant
+  // visibility invariant before inferring an anchor `'off'` override from
+  // RPC absence.
+  const { data: isMerchantVisible, error: visibilityError } =
+    await supabase.rpc('storefront_search_merchant_is_visible', {
+      p_merchant_id: merchantId,
+    });
+  if (!visibilityError && isMerchantVisible === true) {
+    for (const product of candidatesForOffOverride) {
       product.effective_policy = 'off';
     }
   }

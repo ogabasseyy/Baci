@@ -19,6 +19,7 @@ function createSimpleProduct(
     id: 'prod-anchor-off',
     name: 'iPhone 15',
     description: 'Simple product',
+    status: 'active',
     slug: 'iphone-15',
     price: 900_000,
     stock: 0,
@@ -34,7 +35,11 @@ function createSimpleProduct(
 
 describe('hydrateOpenAIFeedSerializedInventory', () => {
   it('resolves simple unmanaged products whose anchor overrides serialized_strict to off as in_stock', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+    const rpc = vi.fn((name: string) =>
+      name === 'storefront_search_merchant_is_visible'
+        ? Promise.resolve({ data: true, error: null })
+        : Promise.resolve({ data: [], error: null })
+    );
     const supabase = { rpc } as unknown as SupabaseClient;
     const product = createSimpleProduct();
 

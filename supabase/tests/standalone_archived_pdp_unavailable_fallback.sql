@@ -834,4 +834,89 @@ BEGIN
 END;
 $assertions$;
 
+RESET ROLE;
+
+DO $republish_cycle$
+DECLARE
+  v_cycle_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
+  v_archived_while_private_id constant uuid := '4d19ab10-0000-4000-8000-000000000931';
+  v_active_on_republish_id constant uuid := '4d19ab10-0000-4000-8000-000000000932';
+BEGIN
+  INSERT INTO public.products (
+    id, merchant_id, name, slug, price, status, stock, stock_quantity, manage_stock
+  ) VALUES
+    (
+      v_archived_while_private_id,
+      v_cycle_merchant_id,
+      'Archived While Unpublished Phone',
+      'archived-while-unpublished-phone',
+      210000,
+      'active',
+      2,
+      2,
+      true
+    ),
+    (
+      v_active_on_republish_id,
+      v_cycle_merchant_id,
+      'Still Active On Republish Phone',
+      'still-active-on-republish-phone',
+      240000,
+      'active',
+      3,
+      3,
+      true
+    );
+
+  -- Unpublish the store (`true -> false`), archive one SKU while private, then republish.
+  UPDATE public.merchants
+  SET is_published = false
+  WHERE id = v_cycle_merchant_id;
+
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id = v_archived_while_private_id;
+
+  UPDATE public.merchants
+  SET is_published = true
+  WHERE id = v_cycle_merchant_id;
+
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id = v_active_on_republish_id;
+END;
+$republish_cycle$;
+
+SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'anon', true);
+
+DO $republish_assertions$
+DECLARE
+  v_cycle_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
+  v_core record;
+BEGIN
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_cycle_merchant_id,
+    'archived-while-unpublished-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'SKU archived while store was unpublished resurrected on republish: %', v_core;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_cycle_merchant_id,
+    'still-active-on-republish-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
+  THEN
+    RAISE EXCEPTION 'SKU still active at republication lost archived PDP recovery: %', v_core;
+  END IF;
+END;
+$republish_assertions$;
+
 ROLLBACK;

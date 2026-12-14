@@ -157,6 +157,12 @@ BEGIN
               THEN pg_catalog.now()
             ELSE public.product_publication_history.first_published_at
           END;
+  ELSIF TG_OP = 'UPDATE' AND COALESCE(OLD.is_published, false) = true THEN
+    -- Unpublishing a storefront withdraws public exposure; republication later
+    -- re-records strictly the products still `active` at republication time so
+    -- SKUs archived while the storefront was private are never resurrected.
+    DELETE FROM public.product_publication_history
+    WHERE merchant_id = NEW.id;
   END IF;
   RETURN NEW;
 END;
@@ -169,7 +175,6 @@ DROP TRIGGER IF EXISTS trg_merchants_record_publication_history ON public.mercha
 CREATE TRIGGER trg_merchants_record_publication_history
   AFTER INSERT OR UPDATE OF is_published ON public.merchants
   FOR EACH ROW
-  WHEN (COALESCE(NEW.is_published, false) = true)
   EXECUTE FUNCTION private.record_merchant_publication_history();
 
 -- ---------------------------------------------------------------------------

@@ -218,7 +218,8 @@ export async function buildGoogleFeedInventoryOverlay(
       if (
         entry &&
         entry.status?.trim().toLowerCase() === 'active' &&
-        !resolvedSimpleIds.has(key)
+        !resolvedSimpleIds.has(key) &&
+        isSerializedPolicy(entry.inventoryTrackingPolicy)
       ) {
         entry.effectivePolicy = 'off';
       }

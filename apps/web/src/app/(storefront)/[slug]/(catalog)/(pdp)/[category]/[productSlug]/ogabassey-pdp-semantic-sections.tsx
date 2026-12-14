@@ -21,6 +21,7 @@ import {
   PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
 } from '@/lib/storefront-product/load-pdp-brand-hub-eligibility-inventory-safely';
 import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
+import { resolveSemanticInventoryTracking } from '@/lib/storefront-product/resolve-semantic-inventory-tracking';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 
 interface OgabasseyPdpSemanticMerchant {
@@ -109,7 +110,7 @@ export async function OgabasseyPdpSemanticSections({
     category_id: product.category_id ?? null,
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
-    manage_stock: product.manage_stock,
+    manage_stock: resolveSemanticInventoryTracking(product),
     has_condition_offers: product.has_condition_offers,
   };
   const compareInventory = inventory.some(

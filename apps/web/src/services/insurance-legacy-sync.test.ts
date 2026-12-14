@@ -7,8 +7,9 @@ const mockListPolicies = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
 const mockGetMyCoverAuthorizedMerchantId = vi.fn();
 
-vi.mock('@/env', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/env')>();
+vi.mock('@/lib/insurance/config', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/lib/insurance/config')>();
   return {
     ...actual,
     getMyCoverAuthorizedMerchantId: () => mockGetMyCoverAuthorizedMerchantId(),
@@ -123,7 +124,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () =>
                   makeRangeQuery([
                     {
@@ -240,7 +241,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery([]),
               }),
             }),
@@ -337,7 +338,7 @@ describe('insurance-legacy-sync service', () => {
         return {
           select: () => ({
             eq: () => ({
-              is: () => ({ eq: () => makeRangeQuery([]) }),
+              is: () => ({ in: () => makeRangeQuery([]) }),
               not: () => makeRangeQuery([]),
             }),
           }),
@@ -380,7 +381,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery([]),
               }),
             }),
@@ -474,7 +475,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery(existingPolicies),
               }),
             }),
@@ -549,7 +550,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery([]),
               }),
             }),
@@ -664,7 +665,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery(existingRows),
               }),
             }),
@@ -800,7 +801,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () => ({
                   order: () => ({
                     range: async (from: number, to: number) => {
@@ -888,7 +889,7 @@ describe('insurance-legacy-sync service', () => {
               eq: () => ({
                 not: () => makeRangeQuery([]),
                 is: () => ({
-                  eq: () =>
+                  in: () =>
                     makeRangeQuery([
                       {
                         id: 'pending-row-1',
@@ -909,7 +910,7 @@ describe('insurance-legacy-sync service', () => {
             update: (patch: unknown) => ({
               eq: (_col: string, id: string) => ({
                 is: () => ({
-                  eq: async () => {
+                  in: async () => {
                     reconciledUpdates.push({ patch, id });
                     return { error: null };
                   },
@@ -938,6 +939,115 @@ describe('insurance-legacy-sync service', () => {
           mycover_purchase_id: 'mc-pur-1',
           status: 'active',
           activation_failure_reason: null,
+        }),
+      },
+    ]);
+    expect(summary).toMatchObject({
+      fetched: 1,
+      imported: 0,
+      updated: 1,
+    });
+  });
+
+  it('reconciles metadata-incomplete active rows without mycover_policy_id in place instead of importing duplicates', async () => {
+    const insertedRows: unknown[] = [];
+    const reconciledUpdates: Array<{
+      patch: unknown;
+      id: string;
+      statuses: string[];
+    }> = [];
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 1,
+      policies: [
+        {
+          id: 'mc-pol-incomplete-1',
+          policy_number: 'MC-INC-1',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          purchase_id: 'mc-pur-inc-1',
+          reference_id: 'baci-act-order-inc-item-1',
+          request_id: 'req-inc-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          provider_id: 'prov-1',
+          amount: '50000',
+          start_date: '2026-09-01T00:00:00Z',
+          expiration_date: '2028-09-01T00:00:00Z',
+          certificate_url: 'https://mycover.ai/cert-inc.pdf',
+        },
+      ],
+    });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                not: () => makeRangeQuery([]),
+                is: () => ({
+                  in: () =>
+                    makeRangeQuery([
+                      {
+                        id: 'active-incomplete-1',
+                        mycover_reference_id: 'baci-act-order-inc-item-1',
+                        mycover_request_id: 'req-inc-1',
+                        mycover_purchase_id: 'mc-pur-inc-1',
+                        status: 'active',
+                        policy_expiry_date: null,
+                      },
+                    ]),
+                }),
+              }),
+            }),
+            insert: async (payload: unknown) => {
+              insertedRows.push(payload);
+              return { error: null };
+            },
+            update: (patch: unknown) => ({
+              eq: (_col: string, id: string) => ({
+                is: () => ({
+                  in: async (_statusCol: string, statuses: string[]) => {
+                    reconciledUpdates.push({ patch, id, statuses });
+                    return { error: null };
+                  },
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => makeRangeQuery([]),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+
+    expect(insertedRows).toHaveLength(0);
+    expect(reconciledUpdates).toEqual([
+      {
+        id: 'active-incomplete-1',
+        statuses: ['processing', 'active'],
+        patch: expect.objectContaining({
+          mycover_policy_id: 'mc-pol-incomplete-1',
+          mycover_policy_number: 'MC-INC-1',
+          mycover_purchase_id: 'mc-pur-inc-1',
+          status: 'active',
         }),
       },
     ]);
@@ -1003,7 +1113,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                is: () => ({ eq: () => makeRangeQuery([]) }),
+                is: () => ({ in: () => makeRangeQuery([]) }),
                 not: () =>
                   makeRangeQuery([
                     {

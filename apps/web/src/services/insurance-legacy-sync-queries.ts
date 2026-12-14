@@ -73,9 +73,9 @@ export async function fetchAllMerchantPoliciesWithMyCoverId(
 }
 
 /**
- * Fetches processing merchant insurance policies that do not yet carry a
- * `mycover_policy_id`, so legacy sync can reconcile them in place rather than
- * importing duplicate orderless rows.
+ * Fetches processing and metadata-incomplete active merchant insurance policies
+ * that do not yet carry a `mycover_policy_id`, so legacy sync can reconcile
+ * them in place rather than importing duplicate orderless rows.
  */
 export async function fetchPendingMerchantPoliciesForSync(
   supabase: SupabaseClient,
@@ -93,7 +93,7 @@ export async function fetchPendingMerchantPoliciesForSync(
       )
       .eq('merchant_id', merchantId)
       .is('mycover_policy_id', null)
-      .eq('status', 'processing')
+      .in('status', ['processing', 'active'])
       .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
 

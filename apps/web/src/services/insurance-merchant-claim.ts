@@ -1,0 +1,160 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { logger } from '@/lib/logger';
+import type {
+  BaseMerchantPolicyRow,
+  MerchantPurchaseItemResult,
+} from './insurance-purchase-persistence';
+
+export type MerchantClaimSlotResult =
+  | { claimed: true }
+  | { claimed: false; result: MerchantPurchaseItemResult };
+
+/**
+ * Reserves the per-item (and legacy order-level) active/processing insurance
+ * slot before calling MyCover so an already customer-activated or concurrently
+ * claimed item never triggers a duplicate provider purchase.
+ */
+export async function claimMerchantInsuranceSlot(params: {
+  supabase: SupabaseClient;
+  basePolicyRow: BaseMerchantPolicyRow;
+  orderId: string;
+  itemId: string;
+  insuredValue: number;
+}): Promise<MerchantClaimSlotResult> {
+  const { supabase, basePolicyRow, orderId, itemId, insuredValue } = params;
+
+  const { data: legacyPolicies, error: legacyError } = await supabase
+    .from('order_insurance_policies')
+    .select('id, status, mycover_policy_number')
+    .eq('order_id', orderId)
+    .eq('merchant_id', basePolicyRow.merchant_id)
+    .is('order_item_id', null)
+    .in('status', ['active', 'processing'])
+    .limit(1);
+
+  if (legacyError) {
+    logger.error({
+      message: 'Failed to check legacy order-level insurance policies',
+      error: legacyError,
+      orderId,
+      itemId,
+    });
+    return {
+      claimed: false,
+      result: {
+        success: false,
+        error: 'Could not verify existing insurance coverage for this order.',
+        itemId,
+      },
+    };
+  }
+
+  const legacyRow = Array.isArray(legacyPolicies) ? legacyPolicies[0] : null;
+  if (legacyRow) {
+    return {
+      claimed: false,
+      result: {
+        success: false,
+        error: 'Insurance is already active or processing for this order.',
+        policyNumber: legacyRow.mycover_policy_number ?? undefined,
+        itemId,
+      },
+    };
+  }
+
+  const { error: claimError } = await supabase
+    .from('order_insurance_policies')
+    .insert({
+      ...basePolicyRow,
+      mycover_policy_id: null,
+      premium_amount: Math.round(insuredValue * 0.05 * 100) / 100,
+      status: 'processing',
+      inspection_status: 'pending',
+      activation_failure_reason: null,
+    });
+
+  if (!claimError) {
+    return { claimed: true };
+  }
+
+  if (claimError.code === '23505') {
+    const { data: existingRows } = await supabase
+      .from('order_insurance_policies')
+      .select('status, mycover_policy_number, mycover_request_id')
+      .eq('order_id', orderId)
+      .eq('order_item_id', itemId)
+      .eq('merchant_id', basePolicyRow.merchant_id)
+      .in('status', ['active', 'processing'])
+      .limit(1);
+
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+    if (existing?.status === 'active') {
+      return {
+        claimed: false,
+        result: {
+          success: false,
+          error: 'Insurance is already active for this item.',
+          policyNumber: existing.mycover_policy_number ?? undefined,
+          itemId,
+        },
+      };
+    }
+
+    return {
+      claimed: false,
+      result: {
+        success: false,
+        status: 'processing',
+        requestId: existing?.mycover_request_id ?? null,
+        error:
+          'Insurance activation or purchase is already in progress for this item.',
+        itemId,
+      },
+    };
+  }
+
+  logger.error({
+    message: 'Failed to reserve insurance slot before merchant purchase',
+    error: claimError,
+    orderId,
+    itemId,
+  });
+  return {
+    claimed: false,
+    result: {
+      success: false,
+      error: 'Could not reserve insurance slot before purchase.',
+      itemId,
+    },
+  };
+}
+
+/** Releases a reserved merchant processing claim row after a hard provider error. */
+export async function markMerchantClaimFailed(params: {
+  supabase: SupabaseClient;
+  referenceId: string;
+  orderId: string;
+  merchantId: string;
+  errorMessage: string;
+}): Promise<void> {
+  const { error } = await params.supabase
+    .from('order_insurance_policies')
+    .update({
+      status: 'failed',
+      activation_failure_reason: params.errorMessage,
+    })
+    .eq('mycover_reference_id', params.referenceId)
+    .eq('order_id', params.orderId)
+    .eq('merchant_id', params.merchantId)
+    .eq('source', 'merchant_confirm')
+    .eq('status', 'processing');
+
+  if (error) {
+    logger.warn({
+      message: 'Failed to mark aborted merchant insurance claim as failed',
+      error,
+      orderId: params.orderId,
+      referenceId: params.referenceId,
+    });
+  }
+}

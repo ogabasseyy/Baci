@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/env', () => ({
+vi.mock('@/lib/insurance/config', () => ({
   getMyCoverGadgetProductId: () => 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
   getMyCoverLaptopProductId: () => '5776bfc5-a387-4980-8ca4-708c0f083314',
 }));

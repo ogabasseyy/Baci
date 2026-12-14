@@ -65,10 +65,19 @@ const activePolicy: MyCoverPolicy = {
 
 function makeInsertSupabase(result: { error: { message: string } | null }) {
   const insert = vi.fn().mockResolvedValue(result);
+  const eqStatus = vi.fn().mockResolvedValue({ error: null });
+  const updateChain: Record<string, unknown> = {
+    eq: vi.fn((col: string) =>
+      col === 'status' ? eqStatus(col) : updateChain
+    ),
+  };
+  const update = vi.fn(() => updateChain);
   return {
     insert,
+    update,
+    eqStatus,
     supabase: {
-      from: vi.fn(() => ({ insert })),
+      from: vi.fn(() => ({ insert, update })),
     } as unknown as SupabaseClient,
   };
 }
@@ -183,8 +192,10 @@ describe('insurance-purchase-persistence', () => {
     });
   });
 
-  it('returns formatted error without DB write for non-pending errors', async () => {
-    const { supabase, insert } = makeInsertSupabase({ error: null });
+  it('marks the processing claim as failed and returns formatted error for non-pending errors', async () => {
+    const { supabase, insert, update, eqStatus } = makeInsertSupabase({
+      error: null,
+    });
 
     const res = await handleMerchantPurchaseError({
       supabase,
@@ -197,6 +208,11 @@ describe('insurance-purchase-persistence', () => {
     });
 
     expect(insert).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith({
+      status: 'failed',
+      activation_failure_reason: 'Invalid serial number',
+    });
+    expect(eqStatus).toHaveBeenCalledWith('status');
     expect(res).toEqual({
       success: false,
       error: 'Invalid serial number',

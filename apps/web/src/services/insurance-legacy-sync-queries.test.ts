@@ -15,6 +15,7 @@ function makePaginatedSupabase(
   pages: { data: unknown[] | null; error: { message: string } | null }[]
 ) {
   const ranges: [number, number][] = [];
+  const inCalls: [string, unknown[]][] = [];
   let pageIndex = 0;
 
   const builder = {
@@ -22,6 +23,10 @@ function makePaginatedSupabase(
     eq: () => builder,
     not: () => builder,
     is: () => builder,
+    in: (col: string, values: unknown[]) => {
+      inCalls.push([col, values]);
+      return builder;
+    },
     order: () => builder,
     range: (from: number, to: number) => {
       ranges.push([from, to]);
@@ -33,6 +38,7 @@ function makePaginatedSupabase(
 
   return {
     ranges,
+    inCalls,
     supabase: {
       from: vi.fn(() => builder),
     } as unknown as SupabaseClient,
@@ -174,8 +180,8 @@ describe('insurance-legacy-sync-queries', () => {
   });
 
   describe('fetchPendingMerchantPoliciesForSync & index helpers', () => {
-    it('fetches processing rows without mycover_policy_id and matches/removes them cleanly', async () => {
-      const { supabase } = makePaginatedSupabase([
+    it('fetches processing and metadata-incomplete active rows without mycover_policy_id and matches/removes them cleanly', async () => {
+      const { supabase, inCalls } = makePaginatedSupabase([
         {
           data: [
             {
@@ -184,6 +190,14 @@ describe('insurance-legacy-sync-queries', () => {
               mycover_request_id: 'req-1',
               mycover_purchase_id: null,
               status: 'processing',
+              policy_expiry_date: null,
+            },
+            {
+              id: 'active-incomplete-1',
+              mycover_reference_id: 'baci-act-2',
+              mycover_request_id: 'req-2',
+              mycover_purchase_id: 'purch-2',
+              status: 'active',
               policy_expiry_date: null,
             },
           ],
@@ -197,8 +211,9 @@ describe('insurance-legacy-sync-queries', () => {
         10,
         2
       );
+      expect(inCalls).toEqual([['status', ['processing', 'active']]]);
       expect(pending.truncated).toBe(false);
-      expect(pending.rows).toHaveLength(1);
+      expect(pending.rows).toHaveLength(2);
 
       const indexes = indexPendingPoliciesForSync(pending.rows);
       expect(
@@ -207,6 +222,9 @@ describe('insurance-legacy-sync-queries', () => {
       expect(
         takeMatchingPendingPolicy(indexes, { requestId: 'req-1' })
       ).toBeNull();
+      expect(
+        takeMatchingPendingPolicy(indexes, { purchaseId: 'purch-2' })?.id
+      ).toBe('active-incomplete-1');
     });
   });
 });

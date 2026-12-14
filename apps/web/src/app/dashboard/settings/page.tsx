@@ -23,10 +23,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { isMyCoverTestMode } from '@/env';
 import { fetchDashboardMerchantContext } from '@/hooks/merchant/fetch-dashboard-merchant-context';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isBaciPaystackSettlementCountry } from '@/lib/checkout/payment-gateway-availability';
+import { isMyCoverTestMode } from '@/lib/insurance/config';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
 import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-reminders';

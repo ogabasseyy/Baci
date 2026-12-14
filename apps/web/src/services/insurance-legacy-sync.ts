@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getMyCoverAuthorizedMerchantId } from '@/env';
+import { getMyCoverAuthorizedMerchantId } from '@/lib/insurance/config';
 import { logger } from '@/lib/logger';
 import { createMyCoverClient } from '@/lib/mycover';
 import {
@@ -238,7 +238,7 @@ export async function syncLegacyMyCoverPolicies(
         .update(reconcilePatch)
         .eq('id', pendingMatch.id)
         .is('mycover_policy_id', null)
-        .eq('status', 'processing');
+        .in('status', ['processing', 'active']);
       if (recErr) {
         logger.warn({
           message: 'Failed to reconcile pending purchase during legacy sync',

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { MyCoverError, type MyCoverPolicy } from '@/lib/mycover';
+import { markMerchantClaimFailed } from './insurance-merchant-claim';
 
 export interface DeviceInsuranceDetails {
   imei: string;
@@ -284,6 +285,13 @@ export async function handleMerchantPurchaseError(params: {
   }
 
   const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+  await markMerchantClaimFailed({
+    supabase,
+    referenceId,
+    orderId,
+    merchantId: basePolicyRow.merchant_id,
+    errorMessage,
+  });
   logger.error({ message: 'MyCover Purchase Failed', error, itemId });
   return { success: false, error: errorMessage, itemId };
 }

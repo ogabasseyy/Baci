@@ -4,7 +4,10 @@ import {
 } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
-import { getMyCoverGadgetProductId, getMyCoverLaptopProductId } from '@/env';
+import {
+  getMyCoverGadgetProductId,
+  getMyCoverLaptopProductId,
+} from '@/lib/insurance/config';
 import { resolveMyCoverDeviceImage } from '@/lib/insurance/upload-device-photo';
 import {
   createMyCoverClient,
@@ -13,6 +16,7 @@ import {
 } from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
 import { createClient } from '@/lib/supabase/server';
+import { claimMerchantInsuranceSlot } from './insurance-merchant-claim';
 import {
   buildBaseMerchantPolicyRow,
   type DatabaseOrder,
@@ -185,6 +189,18 @@ export async function purchaseOrderInsurance(
       deviceModel: deviceDetails.deviceModel,
       normalizedColor,
     });
+
+    const claim = await claimMerchantInsuranceSlot({
+      supabase,
+      basePolicyRow,
+      orderId: typedOrder.id,
+      itemId: item.id,
+      insuredValue,
+    });
+    if (!claim.claimed) {
+      results.push(claim.result);
+      continue;
+    }
 
     try {
       const resolvedImageId = await resolveMyCoverDeviceImage({

@@ -1,5 +1,5 @@
-import { getMyCoverPublicKey } from '@/env';
 import { getMerchantSafe } from '@/lib/cached-data';
+import { getMyCoverPublicKey } from '@/lib/insurance/config';
 import {
   buildActivatableAssuranceItems,
   type EligibleOrderForActivation,

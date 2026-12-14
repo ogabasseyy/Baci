@@ -5,7 +5,8 @@
  * Documentation: https://docs.mycover.ai
  */
 
-import { getMyCoverPublicKey, getMyCoverSecretKey } from '@/env';
+import { getMyCoverSecretKey } from '@/env';
+import { getMyCoverPublicKey } from '@/lib/insurance/config';
 import {
   estimateInsurancePremium,
   MYCOVER_BASE_URL,

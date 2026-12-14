@@ -8,7 +8,10 @@ import {
   resolveReceiptItemFulfillmentDetails,
 } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getMyCoverGadgetProductId, getMyCoverLaptopProductId } from '@/env';
+import {
+  getMyCoverGadgetProductId,
+  getMyCoverLaptopProductId,
+} from '@/lib/insurance/config';
 import type {
   ActivatableAssuranceItemDto,
   CustomerInsurancePolicyDto,

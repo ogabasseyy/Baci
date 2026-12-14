@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const secretHolder = vi.hoisted(() => ({ value: '' }));
 
-vi.mock('@/env', () => ({
+vi.mock('@/lib/insurance/config', () => ({
   getInsuranceSdkClaimSecret: () => secretHolder.value,
   getMyCoverGadgetProductId: () => 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
   getMyCoverLaptopProductId: () => '5776bfc5-a387-4980-8ca4-708c0f083314',

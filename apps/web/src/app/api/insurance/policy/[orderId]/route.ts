@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getMyCoverPublicKey, isMyCoverTestMode } from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
+import { getMyCoverPublicKey, isMyCoverTestMode } from '@/lib/insurance/config';
 import {
   buildActivatableAssuranceItems,
   type EligibleOrderForActivation,

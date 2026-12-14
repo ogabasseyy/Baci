@@ -9,7 +9,7 @@ import {
   getInsuranceSdkClaimSecret,
   getMyCoverGadgetProductId,
   getMyCoverLaptopProductId,
-} from '@/env';
+} from '@/lib/insurance/config';
 import { MYCOVER_PRODUCTS } from '@/lib/mycover';
 import type { InsurancePolicyDbRow } from './customer-insurance-types';
 

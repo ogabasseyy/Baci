@@ -1,4 +1,4 @@
-import { getMyCoverPublicKey } from '@/env';
+import { getMyCoverPublicKey } from '@/lib/insurance/config';
 import { verifySdkClaimToken } from '@/lib/insurance/sdk-claim-token';
 import { SdkClaimClient } from './sdk-claim-client';
 

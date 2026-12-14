@@ -147,7 +147,12 @@ const mockMyCoverGadgetPolicy = {
 
 function orderSupabaseMock(
   orderData: unknown,
-  insertSpy?: ReturnType<typeof vi.fn>
+  insertSpy?: ReturnType<typeof vi.fn>,
+  options?: {
+    legacyPolicies?: unknown[];
+    conflictRows?: unknown[];
+    updateSpy?: (patch: unknown) => void;
+  }
 ) {
   mockServerSupabase.from.mockImplementation((table: string) => {
     if (table === 'orders') {
@@ -164,9 +169,39 @@ function orderSupabaseMock(
       };
     }
     if (table === 'order_insurance_policies') {
+      const selectState = { isLegacy: false };
+      const selectChain = {
+        eq: () => selectChain,
+        is: (_col: string, val: unknown) => {
+          if (val === null) selectState.isLegacy = true;
+          return selectChain;
+        },
+        in: () => selectChain,
+        limit: () =>
+          Promise.resolve({
+            data: selectState.isLegacy
+              ? (options?.legacyPolicies ?? [])
+              : (options?.conflictRows ?? []),
+            error: null,
+          }),
+      };
+      const eqStatus = vi.fn().mockResolvedValue({ error: null });
+      const updateChain = {
+        eq: (col: string) => (col === 'status' ? eqStatus() : updateChain),
+        in: () => ({
+          select: vi
+            .fn()
+            .mockResolvedValue({ data: [{ id: 'pol-1' }], error: null }),
+        }),
+      };
       return {
+        select: () => selectChain,
         insert:
           insertSpy ?? vi.fn().mockResolvedValue({ data: {}, error: null }),
+        update: (patch: unknown) => {
+          options?.updateSpy?.(patch);
+          return updateChain;
+        },
       };
     }
     return {};
@@ -462,9 +497,71 @@ describe('purchaseOrderInsurance', () => {
       );
     });
 
+    it('blocks merchant purchase before calling MyCover when the customer already activated the item', async () => {
+      const spy = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '23505', message: 'duplicate' },
+      });
+      orderSupabaseMock(mockOrderWithInsurance, spy, {
+        conflictRows: [
+          {
+            status: 'active',
+            mycover_policy_number: 'MC-CUST-1',
+            mycover_request_id: null,
+          },
+        ],
+      });
+
+      const result = await purchaseOrderInsurance(
+        VALID_ORDER_ID,
+        mockDeviceDetails
+      );
+
+      expect(mockPurchaseGadgetInsurance).not.toHaveBeenCalled();
+      expect(mockUploadFile).not.toHaveBeenCalled();
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: false,
+            itemId: 'item-1',
+            policyNumber: 'MC-CUST-1',
+            error: 'Insurance is already active for this item.',
+          }),
+        ])
+      );
+    });
+
+    it('marks the pre-claimed processing slot as failed when MyCover purchase rejects', async () => {
+      const updateSpy = vi.fn();
+      orderSupabaseMock(mockOrderWithInsurance, undefined, { updateSpy });
+      mockPurchaseGadgetInsurance.mockRejectedValueOnce(
+        new Error('MyCover unavailable')
+      );
+
+      const result = await purchaseOrderInsurance(
+        VALID_ORDER_ID,
+        mockDeviceDetails
+      );
+
+      expect(updateSpy).toHaveBeenCalledWith({
+        status: 'failed',
+        activation_failure_reason: 'MyCover unavailable',
+      });
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: false,
+            itemId: 'item-1',
+            error: 'MyCover unavailable',
+          }),
+        ])
+      );
+    });
+
     it('reports failure (not success) when the local policy insert fails', async () => {
       const spy = vi
         .fn()
+        .mockResolvedValueOnce({ data: {}, error: null })
         .mockResolvedValue({ data: null, error: { message: 'insert failed' } });
       orderSupabaseMock(mockOrderWithInsurance, spy);
 

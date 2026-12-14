@@ -1,4 +1,5 @@
 import { toGoogleListingCondition } from '@baci/shared/lib';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
 import {
   type FeedImageManifestEntry,
@@ -14,6 +15,7 @@ import {
   buildGoogleProductDetailXml,
 } from './build-product-detail-xml';
 import { buildVariantTitle } from './build-variant-title';
+import { distinguishFeedDescriptions } from './distinguish-feed-descriptions';
 import { getFeedStockCount } from './feed-stock';
 import type {
   FeedProduct,
@@ -22,6 +24,7 @@ import type {
 } from './feed-types';
 
 export interface VariantFeedInput {
+  merchantId?: string;
   product: FeedProduct;
   variants: FeedVariant[];
   manifest: FeedImageManifestEntry[];
@@ -98,12 +101,16 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   const colors = new Map(
     (product.variants || []).map((variant) => [variant.id, color(variant)])
   );
-  return variants
+  // A family colour is not evidence of the finish for an unlabelled SKU.
+  const hasVariantColors =
+    input.merchantId === OGABASSEY_MERCHANT_ID &&
+    ([...colors.values()].some(Boolean) || variants.some(color));
+  const rows = variants
     .map((variant) => {
       const condition = toGoogleListingCondition(variant.condition);
       const price = variant.price_override ?? variant.price ?? product.price;
       if (!variant.id || !condition || !Number.isFinite(price) || price <= 0)
-        return '';
+        return null;
 
       let entries = manifest.filter((entry) => entry.variant_id === variant.id);
       if (!resolveGmcPrimaryImage(entries) && color(variant)) {
@@ -124,7 +131,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       const image = resolveGmcPrimaryImage(entries);
       if (!image) {
         if (!input.familyRow) input.onMissingImage?.(variant.id);
-        return '';
+        return null;
       }
 
       const attributes = canonicalAttributes(variant);
@@ -170,13 +177,24 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         price,
         stock,
       });
-      if (input.renderXml === false) return '';
+      if (input.renderXml === false) return null;
 
       const identifiers =
         productManufacturerIdentifiers.resolveVariantProductIdentifiers(
           variant.attributes
         );
-      const variantProduct = { ...product, variant_attributes: attributes };
+      const variantProduct = {
+        ...product,
+        variant_attributes: attributes,
+        ...(hasVariantColors &&
+          !attributes.color && {
+            color: undefined,
+            product_key_specs: product.product_key_specs && {
+              ...product.product_key_specs,
+              available_colors: undefined,
+            },
+          }),
+      };
       const compareAt = variant.compare_at_price;
       const prices =
         typeof compareAt === 'number' &&
@@ -187,48 +205,58 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       // Missing identifiers mean unknown, not that the manufacturer assigned none.
       const gtin = text(identifiers.gtin);
       const mpn = text(identifiers.mpn);
-      return [
-        '    <item>',
-        `<g:id>${escapeXml(id)}</g:id>`,
-        input.familyRow
-          ? ''
-          : `<g:item_group_id>${escapeXml(product.id)}</g:item_group_id>`,
-        `<g:title>${escapeXml(boundedTitle)}</g:title>`,
-        `<g:description>${escapeXml(buildFeedDescription(variantProduct))}</g:description>`,
-        `<g:link>${escapeXml(listingUrl)}</g:link>`,
-        `<g:canonical_link>${escapeXml(productUrl)}</g:canonical_link>`,
-        `<g:image_link>${escapeXml(image)}</g:image_link>`,
-        ...[...new Set(resolveGmcAdditionalImages(entries))]
-          .filter((url) => url !== image)
-          .map(
-            (imageUrl) =>
-              `<g:additional_image_link>${escapeXml(imageUrl)}</g:additional_image_link>`
-          ),
-        `<g:availability>${platform === 'facebook' ? availability.replaceAll('_', ' ') : availability}</g:availability>`,
-        `<g:quantity>${stock}</g:quantity>`,
-        prices,
-        `<g:brand>${escapeXml(brand)}</g:brand>`,
-        `<g:condition>${condition}</g:condition>`,
-        gtin ? `<g:gtin>${escapeXml(gtin)}</g:gtin>` : '',
-        mpn ? `<g:mpn>${escapeXml(mpn)}</g:mpn>` : '',
-        gtin || mpn ? '<g:identifier_exists>yes</g:identifier_exists>' : '',
-        buildGoogleColorXml(variantProduct),
-        buildGoogleProductDetailXml(variantProduct),
-        product.google_product_category
-          ? `<g:google_product_category>${escapeXml(product.google_product_category)}</g:google_product_category>`
-          : '',
-        product.categories?.name || product.category
-          ? `<g:product_type>${escapeXml(product.categories?.name || product.category || '')}</g:product_type>`
-          : '',
-        product.weight_value && product.weight_unit
-          ? `<g:shipping_weight>${product.weight_value} ${product.weight_unit}</g:shipping_weight>`
-          : '',
-        '    </item>',
-      ]
-        .filter(Boolean)
-        .map((line) => (line.startsWith('    <') ? line : `        ${line}`))
-        .join('\n');
+      return {
+        variant,
+        description: buildFeedDescription(variantProduct),
+        render: (description: string) =>
+          [
+            '    <item>',
+            `<g:id>${escapeXml(id)}</g:id>`,
+            input.familyRow
+              ? ''
+              : `<g:item_group_id>${escapeXml(product.id)}</g:item_group_id>`,
+            `<g:title>${escapeXml(boundedTitle)}</g:title>`,
+            `<g:description>${escapeXml(description)}</g:description>`,
+            `<g:link>${escapeXml(listingUrl)}</g:link>`,
+            `<g:canonical_link>${escapeXml(productUrl)}</g:canonical_link>`,
+            `<g:image_link>${escapeXml(image)}</g:image_link>`,
+            ...[...new Set(resolveGmcAdditionalImages(entries))]
+              .filter((url) => url !== image)
+              .map(
+                (imageUrl) =>
+                  `<g:additional_image_link>${escapeXml(imageUrl)}</g:additional_image_link>`
+              ),
+            `<g:availability>${platform === 'facebook' ? availability.replaceAll('_', ' ') : availability}</g:availability>`,
+            `<g:quantity>${stock}</g:quantity>`,
+            prices,
+            `<g:brand>${escapeXml(brand)}</g:brand>`,
+            `<g:condition>${condition}</g:condition>`,
+            gtin ? `<g:gtin>${escapeXml(gtin)}</g:gtin>` : '',
+            mpn ? `<g:mpn>${escapeXml(mpn)}</g:mpn>` : '',
+            gtin || mpn ? '<g:identifier_exists>yes</g:identifier_exists>' : '',
+            buildGoogleColorXml(variantProduct),
+            buildGoogleProductDetailXml(variantProduct),
+            product.google_product_category
+              ? `<g:google_product_category>${escapeXml(product.google_product_category)}</g:google_product_category>`
+              : '',
+            product.categories?.name || product.category
+              ? `<g:product_type>${escapeXml(product.categories?.name || product.category || '')}</g:product_type>`
+              : '',
+            product.weight_value && product.weight_unit
+              ? `<g:shipping_weight>${product.weight_value} ${product.weight_unit}</g:shipping_weight>`
+              : '',
+            '    </item>',
+          ]
+            .filter(Boolean)
+            .map((line) =>
+              line.startsWith('    <') ? line : `        ${line}`
+            )
+            .join('\n'),
+      };
     })
-    .filter(Boolean)
+    .filter((row) => row !== null);
+  const descriptions = distinguishFeedDescriptions(input.merchantId, rows);
+  return rows
+    .map((row, index) => row.render(descriptions[index] ?? row.description))
     .join('\n');
 }

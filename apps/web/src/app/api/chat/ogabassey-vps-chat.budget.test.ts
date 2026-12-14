@@ -27,7 +27,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-function ask(ip = '192.0.2.9', forwarded = '192.0.2.10') {
+function ask(
+  ip = '192.0.2.9',
+  forwarded = '192.0.2.10',
+  question = messages[0].content
+) {
   const req = new Request('https://ogabassey.com/api/chat', {
     method: 'POST',
     headers: { ...headers, 'x-real-ip': ip, 'x-forwarded-for': forwarded },
@@ -44,7 +48,7 @@ function ask(ip = '192.0.2.9', forwarded = '192.0.2.10') {
           uiEvents: [historyEvent],
         }),
       },
-      ...messages,
+      { role: 'user', content: question },
     ],
     input,
     24000
@@ -120,4 +124,15 @@ it('verifies complete comparisons in order across events in one reply', async ()
       .mocked(verifyVpsCardContext)
       .mock.calls[0]?.[1].map((group) => group.map((card) => card.id))
   ).toEqual(events.map((event) => event.products.map((product) => product.id)));
+});
+
+it.each([
+  'Is it still available?',
+  'How much is an iPhone 12?',
+])('leaves the whole turn with Baci if the preceding iPhone 11 selection is stale: %s', async (question) => {
+  check.mockResolvedValue('allowed');
+  vi.mocked(verifyVpsCardContext).mockResolvedValue(null);
+  expect(await ask(undefined, undefined, question)).toBeNull();
+  expect(verifyVpsCardContext).toHaveBeenCalledOnce();
+  expect(fetcher).not.toHaveBeenCalled();
 });

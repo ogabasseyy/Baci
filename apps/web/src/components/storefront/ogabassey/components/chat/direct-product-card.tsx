@@ -41,7 +41,8 @@ export function DirectProductCard({ product, merchant, href }: Props) {
     }
   }
   const [expanded, expand] = useState(false);
-  const [variants, setVariants] = useState<DirectOption[]>([]);
+  const [loaded, setVariants] = useState<DirectOption[]>();
+  const variants = loaded ?? [];
   const [selectedId, select] = useState(product.selection?.variant_id);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -54,8 +55,11 @@ export function DirectProductCard({ product, merchant, href }: Props) {
     };
   }, []);
   const current = variants.find((v) => v.id === selectedId);
-  const image =
-    current || (expanded && selectedId) ? current?.image : product.imageUrl;
+  // Keep the initial photo through a failed check only for its original SKU.
+  // A successful lookup supersedes that photo even when it returns no match.
+  const showOriginal = !selectedId ||
+    (!loaded && selectedId === product.selection?.variant_id);
+  const image = showOriginal ? product.imageUrl : current?.image;
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
@@ -134,7 +138,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       choose(chosen.id, started);
       setIsCartOpen(true);
     } catch {
-      if (active.current && !add) setVariants([]);
+      if (active.current && !add) setVariants(undefined);
       if (active.current)
         setNotice(
           'Could not check current options. Try again or view the product.'

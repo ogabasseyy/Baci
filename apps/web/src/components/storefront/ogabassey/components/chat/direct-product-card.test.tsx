@@ -77,6 +77,11 @@ beforeEach(() => {
   mocks.load.mockResolvedValue([red, yellow]);
   mocks.addToCart.mockReturnValue('applied');
 });
+function showCard(product: Omit<typeof phone,'imageUrl'> & { imageUrl:string|null; selection?:{variant_id:string} }) {
+  render(<AgentUiEventRenderer events={[{
+    type: 'present_products', intent: 'discover', title: 'Phones', products:[product],
+  }]} />);
+}
 async function start(choose = vi.fn(), preset = true) {
   const user = userEvent.setup();
   function Conversation() {
@@ -147,18 +152,7 @@ it('does not substitute a different variant when the selection disappears', asyn
 });
 it('keeps the old product path when the pilot is off', () => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'false');
-  render(
-    <AgentUiEventRenderer
-      events={[
-        {
-          type: 'present_products',
-          intent: 'discover',
-          title: 'Phones',
-          products: [phone],
-        },
-      ]}
-    />
-  );
+  showCard(phone);
   expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
   expect(screen.getByRole('link', { name: 'View product' })).toBeVisible();
 });
@@ -202,18 +196,7 @@ it('shows unverifiable stock without suggesting the selection was removed', asyn
     { ...yellow, unverified: true, availability: 'out_of_stock' },
   ]);
   const user = userEvent.setup();
-  render(
-    <AgentUiEventRenderer
-      events={[
-        {
-          type: 'present_products',
-          intent: 'discover',
-          title: 'Phones',
-          products: [{ ...phone, selection: { variant_id: yellow.id } }],
-        },
-      ]}
-    />
-  );
+  showCard({ ...phone, selection: { variant_id: yellow.id } });
   await user.click(screen.getByRole('button', { name: 'Options' }));
   expect(await screen.findByRole('button', { name: 'Yellow' })).toBeDisabled();
   expect(screen.getByText(/could not verify stock/i)).toBeVisible();
@@ -232,18 +215,7 @@ it('reloads the selected variant price whenever Options reopens', async () => {
   expect(mocks.load).toHaveBeenCalledTimes(2);
 });
 it('keeps legacy options on the product page', () => {
-  render(
-    <AgentUiEventRenderer
-      events={[
-        {
-          type: 'present_products',
-          intent: 'discover',
-          title: 'Phones',
-          products: [{ ...phone, variantModel: 'legacy' }],
-        },
-      ]}
-    />
-  );
+  showCard({ ...phone, variantModel: 'legacy' });
   expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
 });
 
@@ -295,4 +267,17 @@ it('waits for an explicit selection on a general card before publishing a choice
   expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
   await user.selectOptions(menu, yellow.id);
   expect(choose.mock.calls[0]?.[0]).toMatchObject({ id, variantId: yellow.id });
+});
+
+it('retains the matching card image during a failed initial options check', async () => {
+  const user = userEvent.setup();
+  const load = Promise.withResolvers<typeof red[]>();
+  mocks.load.mockReturnValue(load.promise);
+  showCard({ ...phone, imageUrl: yellow.image, selection: { variant_id: yellow.id } });
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
+  load.reject(new Error('offline'));
+  expect(await screen.findByText(/could not check current options/i)).toBeVisible();
+  expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
+  expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
 });

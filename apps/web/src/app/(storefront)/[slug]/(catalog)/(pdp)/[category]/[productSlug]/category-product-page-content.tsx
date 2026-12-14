@@ -250,9 +250,7 @@ export async function CategoryProductPageContent({
           currency,
           trustProfile,
           acceptedPaymentMethods,
-          ...(schemaMode.shippingDetails
-            ? { schemaShippingDetails: schemaMode.shippingDetails }
-            : {}),
+          shippingDetails: schemaMode.shippingDetails,
         })
       : null;
 

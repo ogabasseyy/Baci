@@ -12,6 +12,10 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
+import {
+  buildGiglBenchmarkKey,
+  registerGiglBenchmarkWaiter,
+} from './gigl-schema-quote-scheduler';
 
 const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
@@ -180,20 +184,26 @@ export async function getCachedProductSchemaShipping({
       ) {
         return undefined;
       }
+      const benchmarkInput = {
+        originAddress: sender.address,
+        originCity: sender.city,
+        originState: sender.state,
+        weightKg: exactWeightKg,
+        itemValueNgn: exactValueNgn,
+      };
+      const unregisterWaiter = registerGiglBenchmarkWaiter(
+        buildGiglBenchmarkKey(benchmarkInput),
+        signal
+      );
       activeGiglBenchmarkDiscoveries += 1;
       let giglRates: Awaited<
         ReturnType<typeof fetchCachedGiglNigeriaBenchmarkRates>
       >;
       try {
-        giglRates = await fetchCachedGiglNigeriaBenchmarkRates({
-          originAddress: sender.address,
-          originCity: sender.city,
-          originState: sender.state,
-          weightKg: exactWeightKg,
-          itemValueNgn: exactValueNgn,
-        });
+        giglRates = await fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput);
       } finally {
         activeGiglBenchmarkDiscoveries -= 1;
+        unregisterWaiter();
       }
       if (giglRates.length > 0) {
         return buildOfferShippingDetailsFromRates(giglRates, trustProfile);

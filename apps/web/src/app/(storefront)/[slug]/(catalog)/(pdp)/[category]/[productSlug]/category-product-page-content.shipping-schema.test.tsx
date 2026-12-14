@@ -232,7 +232,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
       .props.children;
     const suspenseEl = children.find(
       (child) =>
-        Boolean(child) &&
+        child !== null &&
         typeof child === 'object' &&
         'props' in child &&
         Boolean(

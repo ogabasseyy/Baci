@@ -1,5 +1,11 @@
+import { stripTerminalCatalogAlternative } from '@/app/api/chat/fast-catalog-alternative';
+import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
+import { isPhoneOptionOnlyText } from '@/app/api/chat/is-phone-option-only-text';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
+import { catalogAlternativeSubject } from '@/app/api/chat/starts-fresh-catalog-search';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { phoneOptionWords } from './phone-option-words';
 
@@ -8,8 +14,27 @@ const PREFERENCE =
 
 export function readPhoneOptionEvidence(
   clause: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  referenced = false
 ) {
+  // A reference identifies the phone. Only accept unquoted changes from
+  // a direct shopping subject consisting entirely of configuration options.
+  const subject =
+    referenced &&
+    (getPhoneLookupSubject(clause)?.value ?? catalogAlternativeSubject(clause));
+  if (subject) {
+    const request = stripTerminalCatalogAlternative(subject);
+    if (isPhoneOptionOnlyText(omitPhoneOptions(request))) {
+      const attached = parseRequestedPhoneOptions(request);
+      return {
+        storage: target.storage.filter((v) => attached.storage.includes(v)),
+        colors: target.colors.filter((v) => attached.colors.includes(v)),
+        conditions: target.conditions.filter((v) =>
+          attached.conditions.includes(v)
+        ),
+      };
+    }
+  }
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
     const phrase = phoneOptionWords(value ?? '');

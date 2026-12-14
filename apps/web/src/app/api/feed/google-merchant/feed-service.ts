@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from 'next/cache';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import {
   type FeedMerchantRecord,
   MerchantNotFoundError,
@@ -32,7 +33,46 @@ async function getCachedGoogleMerchantFeedXml(
   };
   const baseUrl = buildMerchantBaseUrl({ slug, custom_domain });
 
-  return generateGoogleMerchantFeed(products, merchant, baseUrl, imageManifest);
+  if (
+    merchant.id !== OGABASSEY_MERCHANT_ID ||
+    merchant.gmc_variants_enabled === false
+  ) {
+    return generateGoogleMerchantFeed(
+      products,
+      merchant,
+      baseUrl,
+      imageManifest
+    );
+  }
+
+  // Compare priced SKUs with actual emissions on cache fill. A successful
+  // parent listing can otherwise hide missing colour-specific images.
+  const missing = new Set<string>();
+  for (const product of products) {
+    if (product.variant_model !== 'sku_matrix') continue;
+    for (const variant of product.variants ?? []) {
+      const price = variant.price_override ?? variant.price ?? product.price;
+      if (variant.id && Number.isFinite(price) && price > 0)
+        missing.add(variant.id);
+    }
+  }
+  const xml = generateGoogleMerchantFeed(
+    products,
+    merchant,
+    baseUrl,
+    imageManifest,
+    (listing) => {
+      missing.delete(listing.id);
+    }
+  );
+  if (missing.size) {
+    logger.warn({
+      message: 'Ogabassey Merchant feed omitted priced variants',
+      missingCount: missing.size,
+      variantIds: Array.from(missing).slice(0, 20),
+    });
+  }
+  return xml;
 }
 
 type GoogleMerchantFeedServiceSuccess = {

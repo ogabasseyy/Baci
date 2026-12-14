@@ -1,0 +1,102 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { expect, it, vi } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import type { StorefrontDatabase } from '@/types/storefront-database';
+import { readStorefrontPdpCoreSnapshot } from './storefront-pdp-core-snapshot';
+
+const product = {
+  id: 'p',
+  merchant_id: OGABASSEY_MERCHANT_ID,
+  status: 'active',
+  variant_model: 'sku_matrix',
+  variant_count: 2,
+  variants_truncated: false,
+  product_variants: ['256GB', '512GB'].map((storage) => ({
+    id: storage,
+    product_id: 'p',
+    attributes: { Storage: storage, ram: '16GB RAM' },
+  })),
+  variant_attributes: [
+    { param: 'storage', options: ['256GB', '128GB'] },
+    { param: 'RAM', options: ['16GB', '32GB'] },
+  ],
+  schema_markup: { offers: { price: 999 }, brand: { name: 'HP' } },
+};
+async function snapshot(
+  data: Record<string, unknown>,
+  merchantId: string = OGABASSEY_MERCHANT_ID
+) {
+  const client = {
+    rpc: vi.fn().mockResolvedValue({
+      data: [{ resolution_status: 'found', product_data: data }],
+      error: null,
+      status: 200,
+    }),
+  } as unknown as SupabaseClient<StorefrontDatabase>;
+  const result = await readStorefrontPdpCoreSnapshot(client, {
+    merchantId,
+    productSlug: 'laptop',
+  });
+  if (result.status !== 'found' || result.value.kind !== 'product')
+    throw new Error('missing product');
+  return result.value.product;
+}
+it('regression: drops phantom RAM and includes missing drives without modifying SKU rows', async () => {
+  const actual = await snapshot(product);
+  expect(actual.variant_attributes).toEqual([
+    { param: 'storage', options: ['256GB', '512GB'] },
+    { param: 'RAM', options: ['16GB'] },
+  ]);
+  expect(actual.product_variants).toEqual(product.product_variants);
+  expect(product.variant_attributes[0]?.options).toContain('128GB');
+});
+it('regression: filters stale saved offers before they can override live price and stock', async () => {
+  const actual = await snapshot({
+    ...product,
+    variant_model: 'legacy',
+    product_variants: [],
+  });
+  expect(actual.schema_markup).toEqual({ brand: { name: 'HP' } });
+  expect(product.schema_markup.offers.price).toBe(999);
+});
+it('keeps axis ordering, equivalent values, and unrelated metadata in legacy map declarations', async () => {
+  const actual = await snapshot({
+    ...product,
+    variant_attributes: {
+      storage_capacity: ['512GB', '256 GB', '1TB'],
+      camera: 'HD',
+    },
+  });
+  expect(actual.variant_attributes).toEqual({
+    storage_capacity: ['512GB', '256 GB'],
+    camera: 'HD',
+  });
+});
+it('retains the original options for partial, foreign, and legacy variant sets', async () => {
+  for (const changes of [
+    { variant_count: 3 },
+    { variant_model: 'legacy' },
+    {
+      product_variants: [
+        product.product_variants[0],
+        { product_id: 'q', attributes: {} },
+      ],
+    },
+    {
+      product_variants: [
+        product.product_variants[0],
+        { product_id: 'p', attributes: {} },
+      ],
+    },
+  ]) {
+    expect(
+      (await snapshot({ ...product, ...changes })).variant_attributes
+    ).toEqual(product.variant_attributes);
+  }
+});
+it('does not change another merchant or a mismatched tenant', async () => {
+  expect(await snapshot(product, 'other')).toEqual(product);
+  const other = { ...product, merchant_id: 'other' };
+  expect(await snapshot(other)).toEqual(other);
+  expect(await snapshot(other, 'other')).toEqual(other);
+});

@@ -140,12 +140,21 @@ describe('resolveCatalogVariantAvailability', () => {
     expect(
       resolveCatalogVariantAvailability(
         { manage_stock: true },
-        { is_purchasable: true, stock_quantity: 0 }
+        {
+          is_purchasable: true,
+          effective_policy: 'serialized_strict',
+          stock_quantity: 0,
+        }
       )
     ).toMatchObject({
+      mode: 'tracked_strict',
       isPurchasable: true,
+      manageStock: true,
+      sellWhenOutOfStock: false,
       availability: 'in_stock',
       publicQuantity: null,
+      stock: 1,
+      stockQuantity: 1,
     });
   });
 

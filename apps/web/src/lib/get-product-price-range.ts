@@ -130,10 +130,7 @@ export function getProductPriceRange(
         product.base_price
     );
   }
-  if (
-    variants.length === 0 &&
-    (baseAvailability.isPurchasable || product.has_variants === true)
-  ) {
+  if (variants.length === 0 && baseAvailability.isPurchasable) {
     addPriceCandidate(candidates, product.min_variant_price);
     addPriceCandidate(candidates, product.max_variant_price);
   }

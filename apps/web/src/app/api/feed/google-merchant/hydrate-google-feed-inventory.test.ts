@@ -154,6 +154,12 @@ describe('hydrate-google-feed-inventory', () => {
           inventory_tracking_policy: 'continue',
         },
         {
+          id: 'prod-unlimited-variants',
+          status: 'active',
+          has_variants: true,
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+        {
           id: 'prod-draft',
           status: 'draft',
           has_variants: false,
@@ -170,15 +176,23 @@ describe('hydrate-google-feed-inventory', () => {
           }),
         }),
       })),
-      rpc: vi.fn(async () => ({ data: [], error: null })),
+      rpc: vi.fn(() => ({
+        order: () => ({
+          range: async () => ({ data: [], error: null }),
+        }),
+      })),
     } as unknown as SupabaseClient;
 
     const targetedOverlay = await buildGoogleFeedInventoryOverlay(
       supabase,
       'merchant-1',
-      ['prod-targeted', 'prod-draft']
+      ['prod-targeted', 'prod-unlimited-variants', 'prod-draft']
     );
-    expect(mockIn).toHaveBeenCalledWith('id', ['prod-targeted', 'prod-draft']);
+    expect(mockIn).toHaveBeenCalledWith('id', [
+      'prod-targeted',
+      'prod-unlimited-variants',
+      'prod-draft',
+    ]);
 
     const hydrated = applyGoogleFeedInventoryOverlay(
       [
@@ -190,6 +204,16 @@ describe('hydrate-google-feed-inventory', () => {
           stock: 0,
           stock_quantity: 0,
           manage_stock: true,
+        },
+        {
+          id: 'prod-unlimited-variants',
+          name: 'Unlimited Variant Phone',
+          description: 'Phone',
+          price: 700_000,
+          stock: 0,
+          stock_quantity: 0,
+          manage_stock: true,
+          variants: [{ id: 'var-missing-from-rpc', stock_quantity: 0 }],
         },
         {
           id: 'prod-draft',
@@ -213,9 +237,19 @@ describe('hydrate-google-feed-inventory', () => {
       targetedOverlay
     );
 
-    expect(hydrated.map((product) => product.id)).toEqual(['prod-targeted']);
+    expect(hydrated.map((product) => product.id)).toEqual([
+      'prod-targeted',
+      'prod-unlimited-variants',
+    ]);
     expect(getFeedStockCount(hydrated[0] as FeedProduct)).toBe(
       FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
     );
+    const unlimitedVariantProduct = hydrated[1] as FeedProduct;
+    expect(
+      getFeedStockCount(
+        unlimitedVariantProduct,
+        unlimitedVariantProduct.variants?.[0]
+      )
+    ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
   });
 });

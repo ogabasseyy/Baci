@@ -31,6 +31,19 @@ describe('getProductPriceRange', () => {
         price: 450_000,
       })
     ).toBeNull();
+
+    expect(
+      getProductPriceRange({
+        name: 'Depleted Unloaded Variant Phone',
+        status: 'active',
+        has_variants: true,
+        manage_stock: true,
+        stock_quantity: 0,
+        variants: [],
+        min_variant_price: 390_000,
+        max_variant_price: 520_000,
+      })
+    ).toBeNull();
   });
 
   it('keeps tracked partner-backed continue and serialized_then_unlimited products advertisable at zero shelf stock', () => {

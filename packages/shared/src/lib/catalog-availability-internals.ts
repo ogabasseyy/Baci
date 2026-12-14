@@ -138,3 +138,26 @@ export function buildTrackedStrictAvailability(
     stockQuantity: units,
   };
 }
+
+/**
+ * Preserves SQL-projected `is_purchasable: true` on tracked variants whose
+ * exact unit count was omitted from a lightweight projection, without
+ * fabricating a public display count (`publicQuantity: null`) or opening an
+ * infinite cart cap (`stockQuantity: 1`, `sellWhenOutOfStock: false`).
+ */
+export function buildProjectedPurchasableTrackedAvailability(): ResolvedCatalogAvailability {
+  return {
+    mode: 'tracked_strict',
+    availability: 'in_stock',
+    schemaAvailability: SCHEMA_IN_STOCK,
+    inventoryPolicy: 'tracked',
+    isPurchasable: true,
+    manageStock: true,
+    tracksOnHand: true,
+    sellWhenOutOfStock: false,
+    onHandQuantity: 0,
+    publicQuantity: null,
+    stock: 1,
+    stockQuantity: 1,
+  };
+}

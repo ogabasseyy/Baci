@@ -224,7 +224,7 @@ export function applyGoogleFeedInventoryOverlay(
       const variantEntry =
         overlay.variants[`${productKey}:${variant.id.toLowerCase()}`];
       if (!variantEntry) {
-        return isSerializedPolicy(productEntry.inventoryTrackingPolicy)
+        return productEntry.inventoryTrackingPolicy === 'serialized_strict'
           ? {
               ...variant,
               effective_policy: 'serialized_strict',

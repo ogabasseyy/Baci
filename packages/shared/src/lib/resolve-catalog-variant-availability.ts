@@ -1,5 +1,6 @@
 import {
   buildInactiveAvailability,
+  buildProjectedPurchasableTrackedAvailability,
   buildTrackedStrictAvailability,
   buildTrackedUnlimitedAvailability,
   buildUnmanagedAvailability,
@@ -90,9 +91,9 @@ export function resolveCatalogVariantAvailability(
     // Lightweight projections (e.g. LCP / catalog cards) can emit
     // `is_purchasable: true` with legacy `stock_quantity: 0` when positive
     // serialized units exist in SQL without projecting `available_units`.
-    // Keep purchasability true without fabricating a public unit count of 1
-    // or contradicting `isPurchasable: true` with `publicQuantity: 0`.
-    return buildTrackedUnlimitedAvailability(0, true);
+    // Keep purchasability true without fabricating a public display count or
+    // opening an infinite cart enforcement cap.
+    return buildProjectedPurchasableTrackedAvailability();
   }
 
   if (policy === 'serialized_then_unlimited' || policy === 'continue') {

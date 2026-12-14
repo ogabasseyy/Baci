@@ -45,29 +45,23 @@ async function getCachedGoogleMerchantFeedXml(
     );
   }
 
-  // Compare priced SKUs with actual emissions on cache fill. A successful
-  // parent listing can otherwise hide missing colour-specific images.
+  // Count only variants that passed the builder's eligibility checks.
   const missing = new Set<string>();
-  for (const product of products) {
-    if (product.variant_model !== 'sku_matrix') continue;
-    for (const variant of product.variants ?? []) {
-      const price = variant.price_override ?? variant.price ?? product.price;
-      if (variant.id && Number.isFinite(price) && price > 0)
-        missing.add(variant.id);
-    }
-  }
   const xml = generateGoogleMerchantFeed(
     products,
     merchant,
     baseUrl,
     imageManifest,
-    (listing) => {
-      missing.delete(listing.id);
+    undefined,
+    true,
+    (id) => {
+      missing.add(id);
     }
   );
   if (missing.size) {
     logger.warn({
-      message: 'Ogabassey Merchant feed omitted priced variants',
+      message:
+        'Ogabassey Merchant feed omitted variants without a verified image',
       missingCount: missing.size,
       variantIds: Array.from(missing).slice(0, 20),
     });

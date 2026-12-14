@@ -245,6 +245,7 @@ it('regression: reports a missing priced variant even when the parent has other 
   mockResolveFeedMerchant.mockResolvedValueOnce({
     id: OGABASSEY_MERCHANT_ID,
     slug: 'ogabassey',
+    business_name: 'Ogabassey',
     gmc_variants_enabled: true,
   });
   mockGetCachedGoogleMerchantFeedData.mockResolvedValueOnce({
@@ -253,29 +254,47 @@ it('regression: reports a missing priced variant even when the parent has other 
     products: [
       {
         id: 'p',
+        name: 'Phone',
+        slug: 'phone',
+        description: 'Phone',
         variant_model: 'sku_matrix',
         price: 500,
         variants: [
           { id: 'first', condition: 'new' },
           { id: 'second', price_override: 400, condition: 'used' },
+          { id: 'no-condition', price_override: 400, condition: null },
+          { id: 'unknown', price_override: 400, condition: 'other' },
           { id: 'unpriced', condition: 'new', price_override: 0 },
         ],
       },
     ],
-    imageManifest: {},
+    imageManifest: {
+      p: [
+        {
+          variant_id: 'first',
+          verified_url: 'https://cdn.example.com/first.jpg',
+          verified_format: 'jpeg',
+          status: 'verified',
+          is_primary: true,
+          position: 0,
+        },
+      ],
+    },
   });
+  const builder =
+    await vi.importActual<typeof import('./feed-builder')>('./feed-builder');
   mockGenerateGoogleMerchantFeed.mockImplementationOnce(
-    (_p, _m, _base, _images, collect) => {
-      collect?.({ id: 'first' });
-      return '<rss />';
-    }
+    builder.generateGoogleMerchantFeed
   );
   expect(
     await generateGoogleMerchantFeedForIdentifier({
       identifier: 'ogabassey',
       isBySlug: true,
     })
-  ).toMatchObject({ success: true, xml: '<rss />' });
+  ).toMatchObject({
+    success: true,
+    xml: expect.stringContaining('variantId=first'),
+  });
   expect(mockLoggerWarn).toHaveBeenCalledWith(
     expect.objectContaining({ missingCount: 1, variantIds: ['second'] })
   );

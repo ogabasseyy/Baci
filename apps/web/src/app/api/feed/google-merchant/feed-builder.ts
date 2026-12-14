@@ -106,7 +106,8 @@ export function generateGoogleMerchantFeed(
   baseUrl: string,
   imageManifest: ImageManifestMap,
   collectListing?: (listing: GoogleMerchantListing) => void,
-  renderXml = true
+  renderXml = true,
+  onMissingImage?: (variantId: string) => void
 ): string {
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const brandName = merchant.business_name;
@@ -153,6 +154,7 @@ export function generateGoogleMerchantFeed(
           brand: effectiveBrand,
           familyRow: merchant.gmc_variants_enabled === false,
           collectListing,
+          onMissingImage,
           renderXml,
         });
       }

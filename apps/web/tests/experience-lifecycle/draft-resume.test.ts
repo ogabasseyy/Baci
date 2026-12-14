@@ -41,6 +41,14 @@ it('discovers only the adopted source across new MCP sessions under owner RLS', 
       idempotencyKey: randomUUID(),
     });
     expect(adopted).toMatchObject({ value: { conflict: false, version: 1 } });
+    const linked = await data.client
+      .from('experience_builds')
+      .select('experience_jobs!inner(connection_id,grant_version)')
+      .eq('merchant_id', storefrontId)
+      .eq('id', built.id)
+      .maybeSingle();
+    expect(linked.error).toBeNull();
+    expect(linked.data?.experience_jobs).toBeTruthy();
     await f.build('unadopted');
     expect(await resume()).toMatchObject({
       value: {

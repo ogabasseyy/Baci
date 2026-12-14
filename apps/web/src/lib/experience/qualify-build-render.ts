@@ -24,15 +24,17 @@ export async function qualifyBuildRender(input: {
   if (input.hostOrigins.length < 1 || input.hostOrigins.length > 2)
     throw Error('BUILD_FAILED');
   const proofs = [];
+  let paired = !!input.pairWidths;
   for (const hostOrigin of input.hostOrigins)
     for (const engine of ['chromium', 'firefox', 'webkit'])
-      for (const initialWidth of input.pairWidths ? [390] : [390, 1440]) {
+      for (const initialWidth of [390, 1440]) {
+        if (paired && initialWidth === 1440) continue;
         const proof = await input.execute('capture', {
           mode: 'checkpoint-b',
           verificationOnly: true,
           engine,
           width: initialWidth,
-          ...(input.pairWidths ? { pairWidths: true } : {}),
+          ...(paired ? { pairWidths: true } : {}),
           bundle: input.candidate,
           manifest: input.manifest,
           bootstrap: input.bootstrap,
@@ -40,20 +42,24 @@ export async function qualifyBuildRender(input: {
           assets: input.assets,
         });
         const output = proof.output;
-        const frames = input.pairWidths
+        // The original runner ignores pairWidths and returns only its requested
+        // 390px capture. Verify it normally, then explicitly request desktop.
+        // Never degrade a malformed pair or a response with a different shape.
+        if (
+          paired &&
+          output &&
+          typeof output === 'object' &&
+          Object.keys(output).sort().join(',') ===
+            'buildDigest,screenshot,status'
+        )
+          paired = false;
+        const frames = paired
           ? (output as { captures?: unknown[] } | null)?.captures
           : [output];
-        if (
-          !Array.isArray(frames) ||
-          frames.length !== (input.pairWidths ? 2 : 1)
-        )
+        if (!Array.isArray(frames) || frames.length !== (paired ? 2 : 1))
           throw Error('BUILD_FAILED');
         for (const [index, item] of frames.entries()) {
-          const width = input.pairWidths
-            ? index === 0
-              ? 390
-              : 1440
-            : initialWidth;
+          const width = paired ? (index === 0 ? 390 : 1440) : initialWidth;
           const render = item as {
             width?: number;
             status?: string;
@@ -62,7 +68,7 @@ export async function qualifyBuildRender(input: {
           };
           if (
             !render ||
-            (input.pairWidths && render.width !== width) ||
+            (paired && render.width !== width) ||
             typeof render.screenshot !== 'string'
           )
             throw Error('BUILD_FAILED');

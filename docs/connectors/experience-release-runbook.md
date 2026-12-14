@@ -8,6 +8,12 @@ The Node boot helper defaults to disabled. A server operator can select only the
 
 Refresh tool discovery after deploying both the builder and its backend. `read_experience` now accepts only reads and retains the owner authoring scope. Stale clients must rediscover `edit_experience` for patch and adoption. Never retry a rejected write as a read.
 
+This is a deliberate contract change during the private pilot. Do not retain write support under a read-only tool name. Before wider access, rescan the portal, open a fresh chat with the installed package, verify both tool schemas, edit one headline on the linked synthetic store and confirm the new preview and its expiry. If discovery is stale, refresh the connection before changing source.
+
+Install the verified runner bundle before switching the pilot. Until the switch completes, a legacy response to the first mobile capture switches the remaining checks to independent requests. A malformed pair still fails qualification. Confirm twelve proofs per two-origin matrix. Roll back the web service and runner together if the checks fail.
+
+Preview reuse requires the existing dedicated OAuth and onboarding configuration on both hosts. Keep the pilot process flag off on the apex. An eligible owner with a valid Baci session can request a signed ticket for the exact route, build and original grant. The pilot has 30 seconds to redeem it through its own linked session. Polling checks binding liveness on the apex. Never log request credentials. Replay filtering is process-local, so retain one pilot process and drain through the ticket lifetime before restarting. Use normal owner sign-in when the originating grant is unavailable.
+
 Large MCP source changes use begin/write/finalize chunk upload followed by `edit_experience` with `operation: "adopt-upload"`, artifact ID, exact base digest and source version. This uses the existing private source-head RLS transaction; it cannot apply a draft or publish. The 32KiB chunk and 64KiB outer request limits remain unchanged.
 
 The restricted verifier can insert proof only; it is not a business-data service-role client. Owner confirmation stays in authenticated owner-web routes with CSRF protection. MCP creates intents and cannot consume them. A committed effect is reconciled on retry before stale/consumed intent checks. Public verification failure leaves a receipt `verifying`; never republish blindly.

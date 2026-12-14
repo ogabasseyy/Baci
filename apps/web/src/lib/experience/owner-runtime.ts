@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { BuilderIdentity } from '../builder-connector/types';
 import type { PerformanceReader } from './performance-read';
+import type { createPreviewRedeemer } from './preview-ticket';
 export interface ExperienceOwnerRuntime {
+  redeemPreviewTicket?: ReturnType<typeof createPreviewRedeemer>;
   assertPreviewScope?(
     merchantId: string,
     actorUserId: string
@@ -27,6 +30,7 @@ export interface ExperienceOwnerRuntime {
       supabase: SupabaseClient;
       merchantId: string;
       requestOrigin?: string;
+      identity?: BuilderIdentity;
     },
     input: { buildId: string; routeId?: string }
   ): Promise<unknown>;

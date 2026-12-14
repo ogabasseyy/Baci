@@ -6,6 +6,8 @@ import { GET, OPTIONS, POST } from './route';
 vi.mock('server-only', () => ({}));
 const actor = '33333333-3333-4333-8333-333333333333';
 beforeEach(() => {
+  vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
+  vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', buildId);
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID', actor);
 });
@@ -16,6 +18,17 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
 }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
+    from: (table: string) => ({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({
+        data:
+          table === 'experience_builds'
+            ? { experience_jobs: { connection_id: actor, grant_version: 1 } }
+            : { id: buildId },
+      }),
+    }),
+    rpc: async () => ({ data: true }),
     auth: {
       getUser: user,
       getSession: async () => ({
@@ -77,7 +90,7 @@ it('allows only the dedicated pilot origin on the platform and rejects missing p
   expect((await POST(req('POST'))).status).toBe(403);
   expect(user).not.toHaveBeenCalled();
 });
-it('keeps owner auth server side, rechecks ownership, and forwards only a scoped launch or status request', async () => {
+it('keeps owner auth server side, rechecks ownership, and forwards only a scoped launch ticket and checks status locally', async () => {
   const upstream = vi.fn(async () =>
     Response.json({ bindingId: buildId, active: true })
   );
@@ -95,7 +108,7 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
   ).toBe(403);
   const response = await POST(req('POST', '', headers));
   expect(response.status).toBe(200);
-  expect(user).toHaveBeenCalledWith('synthetic-rls');
+  expect(user).toHaveBeenCalledWith();
   expect(await response.text()).not.toContain('synthetic-rls');
   expect(response.headers.get('cache-control')).toContain('no-store');
   expect(upstream).toHaveBeenCalledWith(
@@ -103,13 +116,17 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
     expect.objectContaining({
       redirect: 'error',
       headers: {
-        Authorization: 'Bearer synthetic-rls',
+        Authorization: expect.stringMatching(
+          /^Bearer [A-Za-z0-9_-]+\.[0-9a-f]{64}$/
+        ),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ merchantId, buildId }),
     })
   );
-  expect(JSON.stringify(upstream.mock.calls)).not.toContain('never-forward');
+  expect(JSON.stringify(upstream.mock.calls)).not.toMatch(
+    /synthetic-rls|never-forward/
+  );
   const check = await GET(
     req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`)
   );
@@ -118,7 +135,7 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
   expect((await POST(req('POST', '', headers))).status).toBe(403);
   user.mockResolvedValue({ data: { user: null } });
   expect((await GET(req('GET', `?merchantId=${merchantId}`))).status).toBe(401);
-  expect(upstream).toHaveBeenCalledTimes(2);
+  expect(upstream).toHaveBeenCalledOnce();
 });
 
 it('requires the configured pilot and an allowed owner before relaying any credentials', async () => {
@@ -173,5 +190,5 @@ it('only admits the confirmed onboarding address when the actor differs from the
     data: { user: { ...account, email_confirmed_at: '2026-01-01T00:00:00Z' } },
   });
   expect((await status()).status).toBe(200);
-  expect(upstream).toHaveBeenCalledOnce();
+  expect(upstream).not.toHaveBeenCalled();
 });

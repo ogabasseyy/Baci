@@ -17,30 +17,11 @@ const headers = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',
 };
-// Never fall back to ambient cookies when an Authorization header was supplied.
-// getUser() on the scoped client verifies the same bearer used by all RLS calls.
-async function previewClient(request?: NextRequest) {
-  if (!request?.headers.has('authorization'))
-    return { supabase: await createClient(), token: undefined };
-  const token = /^Bearer ([^\s,]+)$/.exec(
-    request.headers.get('authorization') ?? ''
-  )?.[1];
-  if (
-    process.env.BUILDER_PRIVATE_PILOT !== '1' ||
-    request.nextUrl.origin !== BUILDER_PILOT_MCP_ORIGIN ||
-    request.headers.has('origin') ||
-    request.headers.has('cookie') ||
-    !token
-  )
-    return null;
-  return { supabase: createScopedClient(token), token };
-}
 export async function GET(request?: NextRequest) {
   try {
-    const client = await previewClient(request);
-    if (!client) throw Error('UNAUTHORIZED');
-    const { supabase, token } = client;
-    const { data, error } = await supabase.auth.getUser(token);
+    if (request?.headers.has('authorization')) throw Error('UNAUTHORIZED');
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw Error('UNAUTHORIZED');
     const parsed = experiencePreviewStatusInput.safeParse(
       request ? Object.fromEntries(request.nextUrl.searchParams) : {}
@@ -90,19 +71,17 @@ export async function GET(request?: NextRequest) {
   }
 }
 export async function POST(request: NextRequest) {
-  const client = await previewClient(request);
-  if (!client)
-    return Response.json(
-      { error: 'Sign in to preview.' },
-      { status: 401, headers }
-    );
-  const { supabase, token } = client;
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user)
-    return Response.json(
-      { error: 'Sign in to preview.' },
-      { status: 401, headers }
-    );
+  const ticketed = request.headers.has('authorization');
+  const unauthorized = () =>
+    Response.json({ error: 'Sign in to preview.' }, { status: 401, headers });
+  if (
+    ticketed &&
+    (process.env.BUILDER_PRIVATE_PILOT !== '1' ||
+      request.nextUrl.origin !== BUILDER_PILOT_MCP_ORIGIN ||
+      request.headers.has('origin') ||
+      request.headers.has('cookie'))
+  )
+    return unauthorized();
   const runtime = getExperienceOwnerRuntime();
   if (
     !runtime ||
@@ -123,6 +102,24 @@ export async function POST(request: NextRequest) {
       { status: 400, headers }
     );
   try {
+    const ticket = /^Bearer ([^\s,]+)$/.exec(
+      request.headers.get('authorization') ?? ''
+    )?.[1];
+    const grant =
+      ticketed && ticket
+        ? await runtime.redeemPreviewTicket?.(ticket, parsed.data)
+        : undefined;
+    if (ticketed && !grant) return unauthorized();
+    const supabase = grant
+      ? createScopedClient(grant.token)
+      : await createClient();
+    const { data, error } = await supabase.auth.getUser(grant?.token);
+    if (
+      error ||
+      !data.user ||
+      (grant && grant.identity.actorUserId !== data.user.id)
+    )
+      return unauthorized();
     await runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
@@ -138,6 +135,7 @@ export async function POST(request: NextRequest) {
           supabase,
           merchantId: merchant.merchantId,
           requestOrigin: request.nextUrl.origin,
+          ...(grant ? { identity: grant.identity } : {}),
         },
         parsed.data
       ),

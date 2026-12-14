@@ -5,6 +5,7 @@ import {
   BUILDER_PREVIEW_SESSION_URL,
 } from '@/lib/builder-connector/resource';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { issuePreviewTicket } from '@/lib/experience/preview-ticket';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
 import { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationBindings } from '@/schemas/builder-upstream-oauth';
@@ -12,6 +13,7 @@ import {
   experiencePreviewInput,
   experiencePreviewStatusInput,
 } from '@/schemas/experience-preview';
+import { previewGrantRow } from '@/schemas/experience-preview-ticket';
 import { getBuilderOnboardingConfig } from '../onboarding-config';
 
 const csrfCookie = '__Host-baci-preview-csrf';
@@ -60,41 +62,51 @@ export function OPTIONS(req: NextRequest) {
   });
 }
 
-// The session stays on the apex. Only the fixed Baci pilot receives the
-// validated owner's access token, never the browser, cookies or refresh token.
+// Only a signed, exact-build ticket leaves the apex. The pilot must
+// independently resolve its linked user and the same live grant.
 async function ownerRequest(
   req: NextRequest,
   merchantId: string,
-  operation?: { body: string } | { bindingId: string }
+  operation?:
+    | { buildId: string; merchantId: string; routeId?: string }
+    | { bindingId: string }
 ) {
   try {
-    const client = await createClient();
-    // Read the credential only, then verify that exact token with Supabase.
-    const {
-      data: { session },
-      error: sessionError,
-    } = await client.auth.getSession();
-    if (sessionError || !session?.access_token) return unavailable(401);
-    const { data, error } = await client.auth.getUser(session.access_token);
-    if (error || !data.user) return unavailable(401);
     const pilot = pilotBindings();
-    if (!pilot) return unavailable(403);
-    if (data.user.id !== pilot.ownerId) {
-      const enrollment = getBuilderOnboardingConfig();
-      if (
-        !enrollment ||
-        !data.user.email_confirmed_at ||
-        data.user.email?.trim().toLowerCase() !== enrollment.email
-      )
-        return unavailable(403);
-    }
+    const enrollment = getBuilderOnboardingConfig();
+    if (!pilot || !enrollment) return unavailable(403);
+    const client = await createClient();
+    const { data, error } = await client.auth.getUser();
+    if (error || !data.user) return unavailable(401);
+    if (
+      data.user.id !== pilot.ownerId &&
+      (!data.user.email_confirmed_at ||
+        data.user.email?.trim().toLowerCase() !== enrollment.email)
+    )
+      return unavailable(403);
     const merchant = await getMerchantForApiRequest(client, data.user.id, {
       requestedMerchantId: merchantId,
     });
     if (!merchant?.staffAccess.isOwner || merchant.merchantId !== merchantId)
       return unavailable(403);
-    const launch = operation && 'body' in operation;
-    if (!operation || launch) {
+    if (operation && 'bindingId' in operation) {
+      const owned = await client
+        .from('experience_preview_bindings')
+        .select('id')
+        .eq('merchant_id', merchantId)
+        .eq('actor_user_id', data.user.id)
+        .eq('id', operation.bindingId)
+        .maybeSingle();
+      if (owned.error || !owned.data) return unavailable(403);
+      const active = await client.rpc('experience_preview_binding_active', {
+        p_binding: operation.bindingId,
+      });
+      return Response.json(
+        { active: !active.error && active.data === true },
+        { headers: cors }
+      );
+    }
+    {
       const previous = req.cookies.get(csrfCookie)?.value;
       const issued =
         previous && /^\d{13}\.[0-9a-f-]{36}$/.test(previous)
@@ -102,10 +114,17 @@ async function ownerRequest(
           : 0;
       const age = Date.now() - issued;
       const valid = previous && age >= 0 && age < 600000;
-      if (launch && !valid) return unavailable(403);
+      if (operation && !valid) return unavailable(403);
       const nonce = valid ? previous : `${Date.now()}.${crypto.randomUUID()}`;
-      const csrf = createHmac('sha256', session.access_token)
-        .update(JSON.stringify(['preview', nonce, data.user.id, merchantId]))
+      const csrf = createHmac('sha256', enrollment.key)
+        .update(
+          JSON.stringify([
+            'baci/preview-csrf/v1',
+            nonce,
+            data.user.id,
+            merchantId,
+          ])
+        )
         .digest('hex');
       if (!operation) {
         const response = NextResponse.json({ csrf }, { headers: cors });
@@ -126,32 +145,36 @@ async function ownerRequest(
       )
         return unavailable(403);
     }
-    if (!operation) return unavailable(403);
-    const endpoint = launch
-      ? previewUrl
-      : previewUrl +
-        '?' +
-        new URLSearchParams({ merchantId, bindingId: operation.bindingId });
-    const upstream = await fetch(endpoint, {
-      method: launch ? 'POST' : 'GET',
+    const build = await client
+      .from('experience_builds')
+      .select('experience_jobs!inner(connection_id,grant_version)')
+      .eq('merchant_id', merchantId)
+      .eq('id', operation.buildId)
+      .maybeSingle();
+    const job = previewGrantRow.safeParse(build.data).data?.experience_jobs;
+    if (build.error || !job) return unavailable(403);
+    const ticket = issuePreviewTicket(
+      enrollment.key,
+      {
+        actorUserId: data.user.id,
+        connectionId: job.connection_id,
+        grantVersion: job.grant_version,
+      },
+      operation
+    );
+    const upstream = await fetch(previewUrl, {
+      method: 'POST',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.any([
-        req.signal,
-        AbortSignal.timeout(launch ? 60000 : 10000),
-      ]),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(60000)]),
       headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        ...(launch ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${ticket}`,
+        'Content-Type': 'application/json',
       },
-      ...(launch ? { body: operation.body } : {}),
+      body: JSON.stringify(operation),
     });
     if (!upstream.ok) return unavailable(upstream.status === 401 ? 401 : 403);
-    const result = await upstream.json();
-    return Response.json(
-      launch ? result : { active: result?.active === true },
-      { headers: cors }
-    );
+    return Response.json(await upstream.json(), { headers: cors });
   } catch {
     return unavailable(503);
   }
@@ -188,7 +211,5 @@ export async function POST(req: NextRequest) {
   const body = await readBoundedJsonBody(req, 4096);
   const parsed = body.ok ? experiencePreviewInput.safeParse(body.body) : null;
   if (!parsed?.success) return unavailable(400);
-  return ownerRequest(req, parsed.data.merchantId, {
-    body: JSON.stringify(parsed.data),
-  });
+  return ownerRequest(req, parsed.data.merchantId, parsed.data);
 }

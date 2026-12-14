@@ -224,6 +224,14 @@ it('checks an owned binding through normal RLS without a runtime outside the pil
   );
 });
 
+const identity = {
+  actorUserId: 'linked',
+  connectionId: 'test-id',
+  grantVersion: 1,
+  scopes: new Set(['storefront.read', 'storefront.write'] as const),
+  allowedMerchantIds: ['10000000-0000-4000-8000-000000000001'],
+  allowCreateStore: false,
+};
 const scoped = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: scoped }));
 it('only permits a verified, cookieless user bearer on the dedicated pilot and keeps the owner gate', async () => {
@@ -238,6 +246,7 @@ it('only permits a verified, cookieless user bearer on the dedicated pilot and k
   const cleanup = installExperienceOwnerRuntime({
     createPreviewLaunch,
     assertPreviewScope,
+    redeemPreviewTicket: async () => ({ token: 'linked-token', identity }),
   });
   try {
     const make = () => {
@@ -254,14 +263,14 @@ it('only permits a verified, cookieless user bearer on the dedicated pilot and k
     }
     expect(createPreviewLaunch).not.toHaveBeenCalled();
     expect((await POST(make())).status).toBe(200);
-    expect(scoped).toHaveBeenCalledWith('synthetic');
-    expect(client.auth.getUser).toHaveBeenCalledWith('synthetic');
+    expect(scoped).toHaveBeenCalledWith('linked-token');
+    expect(client.auth.getUser).toHaveBeenCalledWith('linked-token');
     expect(assertPreviewScope).toHaveBeenCalledWith(
       '10000000-0000-4000-8000-000000000001',
       'linked'
     );
     expect(createPreviewLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({ supabase: client }),
+      expect.objectContaining({ supabase: client, identity }),
       expect.anything()
     );
   } finally {
@@ -269,7 +278,7 @@ it('only permits a verified, cookieless user bearer on the dedicated pilot and k
   }
 });
 
-it('verifies a sessionless bearer over the real Supabase client on both launch and status', async () => {
+it('verifies the redeemed session with Supabase and rejects bearer status requests', async () => {
   const { createServer } = await import('node:http');
   const requests: string[] = [];
   const server = createServer((req, res) => {
@@ -293,6 +302,7 @@ it('verifies a sessionless bearer over the real Supabase client on both launch a
   const cleanup = installExperienceOwnerRuntime({
     createPreviewLaunch: vi.fn(async () => ({ bindingId: 'synthetic' })),
     assertPreviewScope: vi.fn(),
+    redeemPreviewTicket: async () => ({ token: 'synthetic', identity }),
   });
   try {
     const address = server.address();
@@ -315,11 +325,8 @@ it('verifies a sessionless bearer over the real Supabase client on both launch a
       request.headers.set('Authorization', 'Bearer synthetic');
     expect((await POST(launch)).status).toBe(200);
     const response = await GET(status);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ active: true });
-    expect(
-      requests.filter((path) => path === '/auth/v1/user').length
-    ).toBeGreaterThanOrEqual(2);
+    expect(response.status).toBe(403);
+    expect(requests.filter((path) => path === '/auth/v1/user').length).toBe(1);
   } finally {
     vi.restoreAllMocks();
     scoped.mockReset();

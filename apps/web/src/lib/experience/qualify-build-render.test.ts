@@ -139,3 +139,24 @@ it('rejects duplicate, missing or corrupt desktop proof in a pair', async () => 
     ).rejects.toThrow('BUILD_FAILED');
   }
 });
+it('recognizes the old single-frame runner and still executes all twelve captures', async () => {
+  const f = fixture();
+  const proof = await qualifyBuildRender({ ...f, pairWidths: true });
+  expect(proof).toHaveLength(12);
+  expect(f.execute).toHaveBeenCalledTimes(12);
+  expect(f.execute).toHaveBeenNthCalledWith(
+    1,
+    'capture',
+    expect.objectContaining({ width: 390, pairWidths: true })
+  );
+  expect(f.execute).toHaveBeenNthCalledWith(
+    2,
+    'capture',
+    expect.objectContaining({ width: 1440 })
+  );
+  expect(f.execute).not.toHaveBeenLastCalledWith(
+    'capture',
+    expect.objectContaining({ pairWidths: true })
+  );
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+});

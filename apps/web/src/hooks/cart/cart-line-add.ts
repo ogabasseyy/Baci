@@ -119,6 +119,10 @@ export function applyStorefrontCartLineAdd({
   if ('keepPrevious' in capped) {
     return previousCart;
   }
+  const effectivePrice =
+    santaOffer && santaOffer.grantedPrice < productForCart.price
+      ? santaOffer.grantedPrice
+      : productForCart.price;
   const assuranceInput = {
     name: productForCart.name,
     brand: productForCart.brand,
@@ -126,7 +130,7 @@ export function applyStorefrontCartLineAdd({
       productForCart.category ?? productForCart.categories?.name ?? null,
     categorySlug:
       productForCart.category_slug ?? productForCart.categories?.slug ?? null,
-    price: productForCart.price,
+    price: effectivePrice,
     isQuizGift: assurance.hasQuizVoucher,
   };
   const freshHasAssurance =

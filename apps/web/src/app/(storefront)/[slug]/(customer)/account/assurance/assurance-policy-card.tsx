@@ -163,7 +163,9 @@ export function AssurancePolicyCard({
           <Button variant="ghost" size="sm" asChild className="ml-auto">
             <Link
               href={asRoute(
-                getHref(`/account/orders/${policy.orderId}/insurance`)
+                getHref(
+                  `/account/orders/${policy.orderId}/insurance?policyId=${encodeURIComponent(policy.id)}`
+                )
               )}
             >
               View Policy Details

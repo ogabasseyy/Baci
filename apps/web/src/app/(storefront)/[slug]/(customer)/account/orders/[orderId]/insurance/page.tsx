@@ -12,6 +12,7 @@ import type { Policy, PolicyFetchResult } from './insurance-policy-types';
 
 interface InsurancePolicyPageProps {
   params: Promise<{ orderId: string; slug: string }>;
+  searchParams?: Promise<{ policyId?: string | string[] }>;
 }
 
 interface PolicyRow {
@@ -75,7 +76,8 @@ function mapPolicy(row: PolicyRow, orderDelivered: boolean): Policy {
 
 async function fetchPolicyForOrder(
   orderId: string,
-  storefrontIdentifier: string
+  storefrontIdentifier: string,
+  selectedPolicyId?: string
 ): Promise<PolicyFetchResult> {
   const orderIdResult = insuranceOrderIdParamSchema.safeParse(orderId);
   if (!orderIdResult.success) {
@@ -213,11 +215,16 @@ async function fetchPolicyForOrder(
       order.shipping_status === 'delivered' ||
       order.shipping_status === 'completed';
 
+    const selectedPolicy =
+      (selectedPolicyId
+        ? existingPolicies.find((policy) => policy.id === selectedPolicyId)
+        : undefined) ?? existingPolicies[0];
+
     return {
       // The viewer is the authenticated owner of this order, so their account
       // email is the right value to pre-fill the SDK claim fallback with.
       policy: {
-        ...mapPolicy(existingPolicies[0], orderDelivered),
+        ...mapPolicy(selectedPolicy, orderDelivered),
         customer_email: user.email ?? undefined,
       },
       activatableItems,
@@ -235,9 +242,22 @@ async function fetchPolicyForOrder(
 
 export default async function InsurancePolicyPage({
   params,
+  searchParams,
 }: InsurancePolicyPageProps) {
   const { orderId, slug } = await params;
-  const initialResult = await fetchPolicyForOrder(orderId, slug);
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const rawPolicyId = resolvedSearchParams?.policyId;
+  const selectedPolicyId =
+    typeof rawPolicyId === 'string'
+      ? rawPolicyId.trim() || undefined
+      : Array.isArray(rawPolicyId)
+        ? rawPolicyId[0]?.trim() || undefined
+        : undefined;
+  const initialResult = await fetchPolicyForOrder(
+    orderId,
+    slug,
+    selectedPolicyId
+  );
 
   return <InsurancePolicyClient initialResult={initialResult} />;
 }

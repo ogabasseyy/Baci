@@ -12,6 +12,24 @@ type DelegatedActions = ReturnType<
   typeof useStorefrontCartDelegation
 >['delegatedActions'];
 
+function isCartItemAssuranceEligible(
+  item: CartItem,
+  effectivePrice: number
+): boolean {
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: effectivePrice,
+    isQuizGift: Boolean(item.quizAwardId || item.quizVoucherToken),
+  };
+  return (
+    !isAccessoryOrGiftItem(assuranceInput) &&
+    isAssuranceEligibleItem(assuranceInput)
+  );
+}
+
 /** Smart-cart negotiation and assurance handlers for the provider. */
 export function useStorefrontCartNegotiationHandlers({
   awaitingTenantBindingRef,
@@ -62,6 +80,9 @@ export function useStorefrontCartNegotiationHandlers({
               ...item,
               negotiatedPrice: newPrice,
               negotiationStatus: 'accepted',
+              hasAssurance:
+                Boolean(item.hasAssurance) &&
+                isCartItemAssuranceEligible(item, newPrice),
             }
           : item
       );
@@ -106,11 +127,17 @@ export function useStorefrontCartNegotiationHandlers({
 
     const ratio = newTotal / currentTotal;
     setCart((previousCart) =>
-      previousCart.map((item) => ({
-        ...item,
-        negotiatedPrice: (item.negotiatedPrice ?? item.price) * ratio,
-        negotiationStatus: 'accepted',
-      }))
+      previousCart.map((item) => {
+        const nextPrice = (item.negotiatedPrice ?? item.price) * ratio;
+        return {
+          ...item,
+          negotiatedPrice: nextPrice,
+          negotiationStatus: 'accepted',
+          hasAssurance:
+            Boolean(item.hasAssurance) &&
+            isCartItemAssuranceEligible(item, nextPrice),
+        };
+      })
     );
     setCartWideNegotiationActive(true);
   };
@@ -127,21 +154,11 @@ export function useStorefrontCartNegotiationHandlers({
         if (item.hasAssurance) {
           return { ...item, hasAssurance: false };
         }
-        const assuranceInput = {
-          name: item.name,
-          brand: item.brand,
-          category: item.category ?? item.categories?.name ?? null,
-          categorySlug: item.category_slug ?? item.categories?.slug ?? null,
-          price: item.negotiatedPrice ?? item.price,
-          isQuizGift: Boolean(item.quizAwardId || item.quizVoucherToken),
+        const effectivePrice = item.negotiatedPrice ?? item.price;
+        return {
+          ...item,
+          hasAssurance: isCartItemAssuranceEligible(item, effectivePrice),
         };
-        if (
-          isAccessoryOrGiftItem(assuranceInput) ||
-          !isAssuranceEligibleItem(assuranceInput)
-        ) {
-          return { ...item, hasAssurance: false };
-        }
-        return { ...item, hasAssurance: true };
       })
     );
   };

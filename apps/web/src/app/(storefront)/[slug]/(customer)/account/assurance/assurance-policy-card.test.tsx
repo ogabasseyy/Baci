@@ -105,7 +105,10 @@ describe('assurance-policy-card', () => {
     );
     expect(
       screen.getByRole('link', { name: /view policy details/i })
-    ).toHaveAttribute('href', '/ogabassey/account/orders/order-1/insurance');
+    ).toHaveAttribute(
+      'href',
+      '/ogabassey/account/orders/order-1/insurance?policyId=pol-1'
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: /report damage \/ file a claim/i })

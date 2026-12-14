@@ -145,4 +145,95 @@ describe('InsurancePolicyPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('MC-2048')).toBeInTheDocument();
   });
+
+  it('selects the matching policy when ?policyId= is provided in searchParams', async () => {
+    const orderId = '11111111-1111-4111-8111-111111111111';
+
+    mocks.getMerchantSafe.mockResolvedValue({
+      id: 'merchant-1',
+      is_published: true,
+    });
+    mocks.createClient.mockResolvedValue({
+      auth: {
+        getUser: vi.fn(() =>
+          Promise.resolve({ data: { user: { id: 'user-1' } }, error: null })
+        ),
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'customers') {
+          return createQuery(table, {
+            data: { id: 'customer-1' },
+            error: null,
+          });
+        }
+        if (table === 'orders') {
+          return createQuery(table, {
+            data: { shipping_status: 'delivered' },
+            error: null,
+          });
+        }
+        if (table === 'order_insurance_policies') {
+          return createQuery(table, {
+            data: [
+              {
+                certificate_url: null,
+                claim_comment: null,
+                claim_link: 'https://mycover.ai/purchase?q=claim',
+                claim_progress: null,
+                claim_stage: null,
+                claim_status: null,
+                coverage_amount: 500000,
+                id: 'policy-newer',
+                order_item_id: 'item-2',
+                mycover_request_id: null,
+                updated_at: null,
+                inspection_link: null,
+                inspection_status: 'completed',
+                items_insured: null,
+                mycover_policy_number: 'MC-NEW',
+                policy_expiry_date: '2027-06-25T00:00:00.000Z',
+                policy_start_date: '2026-06-25T00:00:00.000Z',
+                premium_amount: 25000,
+                provider_name: 'Sovereign Trust',
+                status: 'active',
+              },
+              {
+                certificate_url: null,
+                claim_comment: null,
+                claim_link: 'https://mycover.ai/purchase?q=claim',
+                claim_progress: null,
+                claim_stage: null,
+                claim_status: null,
+                coverage_amount: 250000,
+                id: 'policy-older',
+                order_item_id: 'item-1',
+                mycover_request_id: null,
+                updated_at: null,
+                inspection_link: null,
+                inspection_status: 'completed',
+                items_insured: null,
+                mycover_policy_number: 'MC-OLD',
+                policy_expiry_date: '2027-06-25T00:00:00.000Z',
+                policy_start_date: '2026-06-25T00:00:00.000Z',
+                premium_amount: 12500,
+                provider_name: 'Sovereign Trust',
+                status: 'active',
+              },
+            ],
+            error: null,
+          });
+        }
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    });
+
+    const element = await InsurancePolicyPage({
+      params: Promise.resolve({ orderId, slug: 'ogabassey' }),
+      searchParams: Promise.resolve({ policyId: 'policy-older' }),
+    });
+
+    render(element);
+    expect(screen.getByText('MC-OLD')).toBeInTheDocument();
+    expect(screen.queryByText('MC-NEW')).not.toBeInTheDocument();
+  });
 });

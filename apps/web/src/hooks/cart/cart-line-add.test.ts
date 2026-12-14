@@ -272,4 +272,42 @@ describe('applyStorefrontCartLineAdd', () => {
     expect(accessoryResult[0].hasAssurance).toBe(false);
     expect(subThresholdResult[0].hasAssurance).toBe(false);
   });
+
+  it('evaluates default assurance against effective Santa offer price', () => {
+    const thresholdPhone = {
+      ...product,
+      id: 'phone-100k',
+      name: 'Edge Phone',
+      price: 100_000,
+      slug: 'edge-phone',
+      max_discount_percentage: 5,
+    } as Product;
+
+    const result = applyStorefrontCartLineAdd({
+      previousCart: [],
+      product: thresholdPhone,
+      productForCart: thresholdPhone,
+      currency: 'NGN',
+      normalizedOptions: {
+        santaOffer: {
+          santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          productId: thresholdPhone.id,
+          slug: thresholdPhone.slug,
+          name: thresholdPhone.name,
+          catalogPrice: 100_000,
+          grantedPrice: 98_000,
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+      },
+      quantity: 1,
+      caps: openCaps,
+      assurance,
+    });
+
+    expect(result[0]).toMatchObject({
+      negotiatedPrice: 98_000,
+      hasAssurance: false,
+    });
+  });
 });

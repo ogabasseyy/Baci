@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { BUILDER_PREVIEW_SESSION_URL } from '@/lib/builder-connector/resource';
 import {
   normalizeHttpsOrigin,
   parseChatwootTenantBindings,
@@ -104,12 +105,19 @@ export function generateCSP(
           (routeType === 'admin' && builderExperiencePreview))
           ? `${value} ${executionOrigin}`
           : value;
+      const previewConnect =
+        key === 'connect-src' &&
+        routeType === 'admin' &&
+        process.env.BUILDER_PRIVATE_PILOT === '1' &&
+        pathname === '/builder/experience/preview'
+          ? `${source} ${BUILDER_PREVIEW_SESSION_URL}`
+          : source;
       const withChatwoot =
         routeType === 'storefront' &&
         chatwootOrigin &&
         (key === 'connect-src' || key === 'frame-src')
           ? `${source} ${chatwootOrigin}${key === 'connect-src' ? ` ${toChatwootSocketOrigin(chatwootOrigin)}` : ''}`
-          : source;
+          : previewConnect;
       const withPostHogRelay =
         posthogRelayOrigin &&
         routeType !== 'api' &&

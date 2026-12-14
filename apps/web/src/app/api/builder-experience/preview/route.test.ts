@@ -223,3 +223,40 @@ it('checks an owned binding through normal RLS without a runtime outside the pil
     }
   );
 });
+
+it('denies an old owner’s binding even for the same merchant', async () => {
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: async () => ({
+      data: query.eq.mock.calls.some(
+        ([key, value]) => key === 'actor_user_id' && value !== 'prior-owner'
+      )
+        ? null
+        : { id: 'prior-binding' },
+    }),
+  };
+  merchant.from.mockReturnValue(query);
+  merchant.rpc.mockResolvedValue({ data: true, error: null });
+  const response = await GET(statusRequest());
+  expect(response.status).toBe(403);
+  expect(query.eq).toHaveBeenCalledWith('actor_user_id', 'owner');
+  expect(merchant.rpc).toHaveBeenCalledOnce();
+});
+it('authenticates signed-out cookie requests before runtime availability and parsing', async () => {
+  merchant.user = false;
+  try {
+    expect(
+      (
+        await POST(
+          new NextRequest(
+            'https://usebaci.com/api/builder-experience/preview',
+            { method: 'POST', body: 'bad' }
+          )
+        )
+      ).status
+    ).toBe(401);
+  } finally {
+    merchant.user = true;
+  }
+});

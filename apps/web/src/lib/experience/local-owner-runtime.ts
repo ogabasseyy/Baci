@@ -111,6 +111,7 @@ function createPreviewRuntime(
         await requireExperienceOwner(owner);
         return {
           ...launch,
+          buildId: input.buildId,
           instanceId: randomUUID(),
           nonce: randomUUID(),
           routes: manifest.routes,

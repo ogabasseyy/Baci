@@ -16,6 +16,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
+import { resolveFocusedPhone } from './resolve-focused-phone';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { santaLetterReply } from './santa-letter-reply';
 import { shoppingCheckpoint } from './shopping-checkpoint';
@@ -85,12 +86,33 @@ export async function orchestrateShoppingTurn(input: {
   const legacy = input.prior?.checkpoint ? undefined : input.prior;
   // Keep the checkout transcript isolated. Only a server snapshot scoped to
   // this storefront/conversation can carry product preferences across it.
-  const prior = input.checkpoint
+  const saved = input.checkpoint
     ? await store.read(input.checkpoint)
     : isolated
       ? undefined
       : legacy;
   if (signal.aborted) return null;
+  const prior =
+    !isolated &&
+    input.conversationId === undefined &&
+    previous?.role === 'assistant'
+      ? await resolveFocusedPhone(
+          tenant.merchantId,
+          previous.content,
+          saved,
+          signal
+        )
+      : saved;
+  if (signal.aborted) return null;
+  if (prior === null)
+    return {
+      reply: {
+        events: [],
+        text: 'I couldn’t verify the selected option. Please reopen Options to check the current choices.',
+      },
+      state: saved,
+      checkpoint: input.checkpoint,
+    };
   const santaPhase =
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase

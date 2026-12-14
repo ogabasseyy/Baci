@@ -137,7 +137,13 @@ it.each([
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it('verifies both displayed phones and retains the current choice as the latest focus', async () => {
+it.each([
+  'plain',
+  'checkpoint',
+  'budget',
+  'targetBudget',
+  'requirement',
+] as const)('routes focused comparison cards without losing %s state', async (mode) => {
   check.mockResolvedValue('allowed');
   const first = historyEvent.products[0];
   const second = {
@@ -157,12 +163,34 @@ it('verifies both displayed phones and retains the current choice as the latest 
       variantId: first.selection.variant_id,
     },
   });
+  const budget = { amount: 300000, currency: 'NGN', exclusive: false };
+  const state =
+    mode === 'checkpoint'
+      ? 'ek1.22222222-2222-4222-8222-222222222222'
+      : encodeURIComponent(
+          JSON.stringify({
+            version: 1,
+            targets: [
+              {
+                model: 'iphone 11',
+                storage: [],
+                colors: [],
+                conditions: [],
+                budget: mode === 'targetBudget' ? budget : undefined,
+                unverifiedRequirements:
+                  mode === 'requirement' ? true : undefined,
+              },
+            ],
+            budget: mode === 'budget' ? budget : null,
+            productIds: [first.id],
+          })
+        );
   await tryOgabasseyVpsChat(
     new Request('https://ogabassey.com/api/chat', {
       method: 'POST',
       headers: {
         ...headers,
-        'x-baci-shopping-state': 'ek1.22222222-2222-4222-8222-222222222222',
+        'x-baci-shopping-state': state,
       },
     }),
     [
@@ -173,6 +201,11 @@ it('verifies both displayed phones and retains the current choice as the latest 
     input,
     24000
   );
+  if (mode !== 'plain') {
+    expect(verifyVpsCardContext).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    return;
+  }
   expect(
     vi
       .mocked(verifyVpsCardContext)

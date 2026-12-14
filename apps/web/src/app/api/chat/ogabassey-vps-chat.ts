@@ -90,17 +90,23 @@ export async function tryOgabasseyVpsChat(
         : undefined;
     const focus = cardContext?.focus;
     const saved = readShoppingStateHeader(h.get('x-baci-shopping-state'));
+    // Opaque checkpoints and constrained choices must stay with the planner
+    // that can load them and apply the verified Options selection.
+    if (
+      !saved ||
+      saved.checkpoint ||
+      saved.budget ||
+      saved.targets.some((t) => t.budget || t.unverifiedRequirements)
+    )
+      return null;
     const single =
       cardContext?.cards.length === 1 ? cardContext.cards[0] : undefined;
     const complete =
       single &&
       'variantId' in single &&
       single.variantId &&
-      saved?.targets.length === 1 &&
-      saved.productIds?.[0] === single.id &&
-      !saved.budget &&
-      !saved.targets[0].budget &&
-      !saved.targets[0].unverifiedRequirements;
+      saved.targets.length === 1 &&
+      saved.productIds?.[0] === single.id;
     if (!complete && (!focus || !('variantId' in focus) || !focus.variantId))
       return null;
   }

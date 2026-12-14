@@ -1,0 +1,81 @@
+import { expect, it, vi } from 'vitest';
+import { ogabasseyVpsCard } from '@/app/api/chat/ogabassey-vps-card';
+import {
+  historyEvent,
+  input,
+  samplePhone,
+} from '@/app/api/chat/ogabassey-vps-chat.test-support';
+import { chatHistoryContent } from '@/components/storefront/ogabassey/components/chat/chat-history-content';
+import { resolveFocusedPhone } from './resolve-focused-phone';
+
+vi.mock('@/app/api/chat/ogabassey-vps-card', () => ({
+  ogabasseyVpsCard: vi.fn(),
+}));
+const first = historyEvent.products[0];
+const content = chatHistoryContent({
+  role: 'model',
+  text: 'Choose',
+  uiEvents: [historyEvent],
+  directChoice: {
+    id: first.id,
+    slug: 'iphone-11',
+    name: first.name,
+    variantId: first.selection.variant_id,
+  },
+});
+const budget = { currency: 'NGN', amount: 350000, exclusive: false };
+const target = {
+  model: 'iphone 11',
+  storage: [64],
+  colors: ['blue'],
+  conditions: [],
+  budget,
+  unverifiedRequirements: true as const,
+};
+const prior = {
+  version: 1 as const,
+  targets: [target],
+  budget,
+  productIds: [first.id],
+};
+const signal = new AbortController().signal;
+it('uses fresh merchant SKU attributes and keeps shared and per-phone constraints', async () => {
+  vi.mocked(ogabasseyVpsCard).mockResolvedValue({
+    ...samplePhone,
+    selection: first.selection,
+    option: {
+      attributes: { storage: '256GB', color: 'Yellow' },
+      condition: 'used',
+    },
+  });
+  const result = await resolveFocusedPhone(
+    input.merchantId,
+    content,
+    prior,
+    signal
+  );
+  expect(result).toMatchObject({
+    ...prior,
+    targets: [
+      { ...target, storage: [256], colors: ['yellow'], conditions: ['used'] },
+    ],
+  });
+  expect(result).not.toHaveProperty('price');
+  expect(ogabasseyVpsCard).toHaveBeenCalledWith(
+    input.merchantId,
+    expect.objectContaining({ variantId: first.selection.variant_id }),
+    'history',
+    expect.any(AbortSignal)
+  );
+});
+it('does not claim the old variant if the selected one disappears', async () => {
+  vi.mocked(ogabasseyVpsCard).mockResolvedValue(null);
+  expect(
+    await resolveFocusedPhone(input.merchantId, content, prior, signal)
+  ).toBeNull();
+});
+it('leaves plain messages alone', async () => {
+  expect(
+    await resolveFocusedPhone(input.merchantId, 'No new card', prior, signal)
+  ).toBe(prior);
+});

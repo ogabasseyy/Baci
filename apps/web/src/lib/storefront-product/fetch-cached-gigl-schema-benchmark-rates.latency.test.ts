@@ -33,6 +33,7 @@ import {
   fetchCachedGiglNigeriaBenchmarkRates,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
   GIGL_OUTAGE_NEGATIVE_CACHE_LIFE,
+  MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 
 const THIRTY_SEVEN_STATIONS = [
@@ -75,7 +76,7 @@ function makeDelayedDoorQuote(delayMs: number, price = 6500) {
   });
 }
 
-describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency', () => {
+describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -86,29 +87,51 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
     vi.useRealTimers();
   });
 
-  it('completes all 37 station quotes and emits uniform NG rate under realistic 250ms per-call provider latency', async () => {
+  it('completes all 37 station quotes in waves of <= 16 and caps peak concurrent quotes across two simultaneous discoveries', async () => {
+    let inFlightQuotes = 0;
+    let peakInFlightQuotes = 0;
     mockGetProviderLocations.mockImplementation(
       () =>
         new Promise((resolve) =>
-          setTimeout(() => resolve(THIRTY_SEVEN_STATIONS), 200)
+          setTimeout(() => resolve(THIRTY_SEVEN_STATIONS), 100)
         )
     );
-    mockGetProviderQuotes.mockImplementation(() => makeDelayedDoorQuote(250));
+    mockGetProviderQuotes.mockImplementation(async () => {
+      inFlightQuotes += 1;
+      peakInFlightQuotes = Math.max(peakInFlightQuotes, inFlightQuotes);
+      try {
+        return await makeDelayedDoorQuote(150);
+      } finally {
+        inFlightQuotes -= 1;
+      }
+    });
 
-    const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
+    const firstDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
       weightKg: 0.5,
       itemValueNgn: 420_000,
     });
+    const secondDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
+      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 0.8,
+      itemValueNgn: 610_000,
+    });
 
-    await vi.advanceTimersByTimeAsync(750);
-    const rates = await ratePromise;
+    await vi.advanceTimersByTimeAsync(2_000);
+    const [firstRates, secondRates] = await Promise.all([
+      firstDiscovery,
+      secondDiscovery,
+    ]);
 
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(37);
-    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
-    expect(rates).toEqual([
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(74);
+    expect(peakInFlightQuotes).toBeLessThanOrEqual(
+      MAX_CONCURRENT_SCHEMA_GIGL_QUOTES
+    );
+    expect(firstRates).toEqual([
       {
         addressCountry: 'NG',
         price: 6500,
@@ -117,39 +140,38 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
         transitDaysMax: 3,
       },
     ]);
+    expect(secondRates).toEqual(firstRates);
   });
 
-  it('times out, aborts in-flight GIGL quote signals, and applies the negative outage cache when a provider wave stalls', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('aborts in-flight GIGL quote signals on wave timeout and rethrows without negatively caching deadline aborts', async () => {
     const observedSignals: AbortSignal[] = [];
-    try {
-      mockGetProviderLocations.mockResolvedValue(THIRTY_SEVEN_STATIONS);
-      mockGetProviderQuotes.mockImplementation(
-        (_provider: string, req: { signal?: AbortSignal }) => {
-          if (req.signal) {
-            observedSignals.push(req.signal);
-          }
-          return new Promise(() => undefined);
+    mockGetProviderLocations.mockResolvedValue(THIRTY_SEVEN_STATIONS);
+    mockGetProviderQuotes.mockImplementation(
+      (_provider: string, req: { signal?: AbortSignal }) => {
+        if (req.signal) {
+          observedSignals.push(req.signal);
         }
-      );
+        return new Promise(() => undefined);
+      }
+    );
 
-      const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightKg: 0.5,
-        itemValueNgn: 420_000,
-      });
+    const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
+      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 0.5,
+      itemValueNgn: 420_000,
+    });
+    const rejectionAssertion = expect(ratePromise).rejects.toThrow(
+      'GIGL schema shipping quote timeout'
+    );
 
-      await vi.advanceTimersByTimeAsync(1_000);
-      await expect(ratePromise).resolves.toEqual([]);
-      expect(observedSignals).toHaveLength(6);
-      expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
-        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-      );
-    } finally {
-      warn.mockRestore();
-    }
+    await vi.advanceTimersByTimeAsync(1_500);
+    await rejectionAssertion;
+    expect(observedSignals).toHaveLength(6);
+    expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
+    expect(mockCacheLife).not.toHaveBeenCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 });

@@ -127,6 +127,7 @@ describe('DeferredProductSchemaJsonLd', () => {
       maxProductPrice: 950000,
       weightKg: 0.4,
       trustProfile,
+      signal: expect.any(AbortSignal),
     });
     const scripts = container.querySelectorAll(
       'script[type="application/ld+json"]'
@@ -223,7 +224,6 @@ describe('DeferredProductSchemaJsonLd', () => {
     expect(parsed['@type']).toBe('Product');
     expect(parsed.offers.shippingDetails['@type']).toBe('OfferShippingDetails');
   });
-
   it('still emits valid Product JSON-LD when shipping rate lookup rejects', async () => {
     const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
     const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
@@ -256,7 +256,6 @@ describe('DeferredProductSchemaJsonLd', () => {
     expect(parsed['@type']).toBe('Product');
     expect(parsed.name).toBe('iPhone 15');
   });
-
   it('enforces the single 900ms overall deadline and streams fallback Product JSON-LD when multi-wave shipping hangs', async () => {
     vi.useFakeTimers();
     try {

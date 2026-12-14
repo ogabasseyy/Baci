@@ -4,7 +4,12 @@ import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
-import { getActiveSchemaShippingAbortSignal } from './schema-shipping-abort-context';
+import {
+  isGiglTimeoutOrAbortError,
+  MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
+  withGiglWaveTimeout,
+  withGlobalSchemaQuoteSlot,
+} from './gigl-schema-quote-scheduler';
 import {
   dedupeVerifiedGiglStations,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
@@ -12,11 +17,17 @@ import {
   selectBoundedGiglProbeStations,
 } from './select-bounded-gigl-probe-stations';
 
-export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
+export {
+  GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
+  MAX_VERIFIED_GIGL_STATIONS,
+};
 
-const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 850;
-const GIGL_INITIAL_HUB_CONCURRENCY = 6;
-const GIGL_REMAINING_WAVE_CONCURRENCY = 39;
+const GIGL_LOCATIONS_TIMEOUT_MS = 1_200;
+const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 1_200;
+const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 3_600;
+export const GIGL_INITIAL_HUB_CONCURRENCY = 6;
+export const GIGL_REMAINING_WAVE_CONCURRENCY = 16;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -63,10 +74,7 @@ function selectStandardDoorQuote(
       quote.price > 0 &&
       quote.currency.toUpperCase() === 'NGN'
   );
-  if (doorQuotes.length === 0) {
-    return undefined;
-  }
-
+  if (doorQuotes.length === 0) return undefined;
   const standardQuotes = doorQuotes.filter(
     (quote) => !/gofaster|express/i.test(quote.serviceTier)
   );
@@ -76,45 +84,13 @@ function selectStandardDoorQuote(
   );
 }
 
-function withQuoteTimeout<T>(
-  factory: (signal: AbortSignal) => Promise<T>,
-  timeoutMs: number,
-  parentSignal?: AbortSignal
-): Promise<T> {
-  if (timeoutMs <= 0 || parentSignal?.aborted) {
-    return Promise.reject(new Error('GIGL schema shipping quote timeout'));
-  }
-  const controller = new AbortController();
-  const signal = parentSignal
-    ? AbortSignal.any([parentSignal, controller.signal])
-    : controller.signal;
-  const promise = factory(signal);
-  void promise.catch(() => undefined);
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  let onParentAbort: (() => void) | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    const abortAndReject = () => {
-      controller.abort(new Error('GIGL schema shipping quote timeout'));
-      reject(new Error('GIGL schema shipping quote timeout'));
-    };
-    timeoutId = setTimeout(abortAndReject, timeoutMs);
-    if (parentSignal) {
-      onParentAbort = abortAndReject;
-      parentSignal.addEventListener('abort', onParentAbort, { once: true });
-    }
-  });
-
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId);
-    }
-    if (parentSignal && onParentAbort) {
-      parentSignal.removeEventListener('abort', onParentAbort);
-    }
-  });
-}
-
-/** Verifies uniform domestic GIGL door tariffs across all `<= 45` Nigerian stations (`850ms` budget with `AbortSignal` cancellation). */
+/**
+ * Verifies uniform domestic GIGL door tariffs across `<= 45` Nigerian stations.
+ * Stage 1 probes the 6 geopolitical hubs; Stage 2 quotes remaining stations in
+ * waves of 16 under a global 16-quote concurrency cap. Timeouts/aborts rethrow
+ * without `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)` so Next.js `'use cache'`
+ * never negatively caches deadline aborts.
+ */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
   originCity,
@@ -136,29 +112,21 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  const callerSignal = getActiveSchemaShippingAbortSignal();
-  if (callerSignal?.aborted) {
-    cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-    return [];
-  }
-
   const benchmarkController = new AbortController();
-  const benchmarkSignal = callerSignal
-    ? AbortSignal.any([callerSignal, benchmarkController.signal])
-    : benchmarkController.signal;
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
 
   try {
     let verifiedStations: { city: string; state: string }[];
     try {
-      const locations = await withQuoteTimeout(
+      const locations = await withGiglWaveTimeout(
         (signal) =>
           shippingService.getProviderLocations('GIGL', 'NG', { signal }),
-        deadlineAt - Date.now(),
-        benchmarkSignal
+        Math.min(GIGL_LOCATIONS_TIMEOUT_MS, deadlineAt - Date.now()),
+        benchmarkController.signal
       );
       verifiedStations = dedupeVerifiedGiglStations(locations);
-    } catch {
+    } catch (error) {
+      if (isGiglTimeoutOrAbortError(error)) throw error;
       cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       console.warn('GIGL schema shipping station directory unavailable');
       return [];
@@ -225,25 +193,33 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
           : GIGL_REMAINING_WAVE_CONCURRENCY;
       const wave = probeStations.slice(offset, offset + waveSize);
       offset += wave.length;
-      const waveTimeoutMs = deadlineAt - Date.now();
+      const waveTimeoutMs = Math.min(
+        GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
+        deadlineAt - Date.now()
+      );
       const waveResults = await Promise.allSettled(
         wave.map((destination) =>
-          withQuoteTimeout(
-            (signal) =>
-              shippingService.getProviderQuotes(
-                'GIGL',
-                buildRequest(destination.city, destination.state, signal)
-              ),
-            waveTimeoutMs,
-            benchmarkSignal
+          withGlobalSchemaQuoteSlot(() =>
+            withGiglWaveTimeout(
+              (signal) =>
+                shippingService.getProviderQuotes(
+                  'GIGL',
+                  buildRequest(destination.city, destination.state, signal)
+                ),
+              waveTimeoutMs,
+              benchmarkController.signal
+            )
           )
         )
       );
       for (const settled of waveResults) {
-        if (
-          settled.status === 'rejected' ||
-          quoteProviderFailure.get(settled.value)
-        ) {
+        if (settled.status === 'rejected') {
+          if (isGiglTimeoutOrAbortError(settled.reason)) throw settled.reason;
+          cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+          console.warn('GIGL schema shipping benchmark quotes unavailable');
+          return [];
+        }
+        if (quoteProviderFailure.get(settled.value)) {
           cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
           console.warn('GIGL schema shipping benchmark quotes unavailable');
           return [];
@@ -266,9 +242,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     }
 
     cacheLife('hours');
-    if (!reference) {
-      return [];
-    }
+    if (!reference) return [];
 
     return [
       {

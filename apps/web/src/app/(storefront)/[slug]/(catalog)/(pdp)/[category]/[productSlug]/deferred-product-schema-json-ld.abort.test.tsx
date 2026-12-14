@@ -5,15 +5,12 @@ import type { Product } from '@/lib/products';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
 
-const {
-  mockGetMerchantShippingRates,
-  mockGetProviderLocations,
-  mockGetProviderQuotes,
-} = vi.hoisted(() => ({
-  mockGetMerchantShippingRates: vi.fn(),
-  mockGetProviderLocations: vi.fn(),
-  mockGetProviderQuotes: vi.fn(),
-}));
+const { mockGetMerchantShippingRates, mockGetProviderQuotes } = vi.hoisted(
+  () => ({
+    mockGetMerchantShippingRates: vi.fn(),
+    mockGetProviderQuotes: vi.fn(),
+  })
+);
 
 vi.mock('next/cache', () => ({
   cacheLife: vi.fn(),
@@ -35,13 +32,11 @@ vi.mock('@/lib/shipping/providers/gigl.constants', () => ({
 
 vi.mock('@/lib/shipping', () => ({
   shippingService: {
-    getProviderLocations: (...args: unknown[]) =>
-      mockGetProviderLocations(...args),
+    getProviderLocations: vi.fn().mockResolvedValue([]),
     getProviderQuotes: (...args: unknown[]) => mockGetProviderQuotes(...args),
   },
 }));
 
-import { GIGL_NIGERIA_BENCHMARK_DESTINATIONS } from '@/lib/storefront-product/fetch-cached-gigl-schema-benchmark-rates';
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 
 const baseUrl = 'https://ogabassey.com';
@@ -53,12 +48,6 @@ const merchant = {
   country: 'NG',
   business_address: '2 Olaide Tomori St, Ikeja, Lagos',
   phone: '+2348146978921',
-  registered_address: {
-    street: '2 Olaide Tomori St',
-    city: 'Ikeja',
-    state: 'Lagos',
-    country: 'NG',
-  },
   state_code: 'NG-LA',
 } as CachedMerchant & { state_code?: string };
 
@@ -83,7 +72,7 @@ const product = {
   weight_unit: 'g',
 } as Product;
 
-describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
+describe('DeferredProductSchemaJsonLd deadline abort outside use cache', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -93,9 +82,8 @@ describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
     vi.useRealTimers();
   });
 
-  it('aborts in-flight GIGL provider quote requests when the 900ms overall SSR deadline expires', async () => {
+  it('aborts getCachedProductSchemaShipping signal at 900ms and prevents GIGL fan-out from starting after deadline', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const quoteSignals: AbortSignal[] = [];
     try {
       mockGetMerchantShippingRates.mockImplementation(
         () =>
@@ -108,24 +96,9 @@ describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
                   rates: [],
                   enabledProviderCodes: ['GIGL'],
                 }),
-              300
+              1_100
             )
           )
-      );
-      mockGetProviderLocations.mockResolvedValue(
-        GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, index) => ({
-          city: dest.city,
-          state: dest.state,
-          stationId: index + 1,
-        }))
-      );
-      mockGetProviderQuotes.mockImplementation(
-        (_provider: string, req: { signal?: AbortSignal }) => {
-          if (req.signal) {
-            quoteSignals.push(req.signal);
-          }
-          return new Promise(() => undefined);
-        }
       );
 
       const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
@@ -146,12 +119,11 @@ describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
         trustProfile,
       });
 
-      await vi.advanceTimersByTimeAsync(950);
+      await vi.advanceTimersByTimeAsync(1_200);
       const node = await pending;
       const { container } = render(node);
 
-      expect(quoteSignals).toHaveLength(6);
-      expect(quoteSignals.every((signal) => signal.aborted)).toBe(true);
+      expect(mockGetProviderQuotes).not.toHaveBeenCalled();
       const script = container.querySelector(
         'script[type="application/ld+json"]'
       );

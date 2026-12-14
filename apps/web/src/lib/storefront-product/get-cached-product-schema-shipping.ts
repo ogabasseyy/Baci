@@ -12,7 +12,6 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
-import { getActiveSchemaShippingAbortSignal } from './schema-shipping-abort-context';
 
 const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
@@ -66,6 +65,7 @@ export interface ResolveProductSchemaShippingInput {
   maxProductPrice?: number | null;
   weightKg?: number | null;
   trustProfile?: MerchantTrustProfile;
+  signal?: AbortSignal;
 }
 
 /**
@@ -94,6 +94,7 @@ export async function getCachedProductSchemaShipping({
   maxProductPrice,
   weightKg,
   trustProfile,
+  signal,
 }: ResolveProductSchemaShippingInput): Promise<
   ProductSchemaShippingDetails | undefined
 > {
@@ -108,8 +109,7 @@ export async function getCachedProductSchemaShipping({
     return undefined;
   }
 
-  const callerSignal = getActiveSchemaShippingAbortSignal();
-  if (callerSignal?.aborted) {
+  if (signal?.aborted) {
     return undefined;
   }
 
@@ -127,7 +127,7 @@ export async function getCachedProductSchemaShipping({
         minSubtotal: minProductPrice,
         maxSubtotal: maxProductPrice,
       }),
-      callerSignal
+      signal
     );
     const merchantDetails =
       merchantRates.length > 0
@@ -174,7 +174,7 @@ export async function getCachedProductSchemaShipping({
       }
 
       if (
-        callerSignal?.aborted ||
+        signal?.aborted ||
         activeGiglBenchmarkDiscoveries >=
           MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
       ) {

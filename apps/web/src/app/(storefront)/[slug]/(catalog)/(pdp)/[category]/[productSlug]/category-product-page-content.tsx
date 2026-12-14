@@ -33,6 +33,7 @@ import { redirectInvalidCategoryProductVariantParams } from './category-product-
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
+import { resolveCategoryProductSchemaMode } from './resolve-category-product-schema-mode';
 
 /**
  * Template-aware product page component
@@ -215,36 +216,45 @@ export async function CategoryProductPageContent({
       currency,
     }
   );
-  const needsDeferredShippingEnrichment =
-    Boolean(trustProfile.shippingPolicy) &&
-    trustProfile.shippingPolicy?.shippingFeeType !== 'free';
-  const synchronousProductSchema = needsDeferredShippingEnrichment
-    ? null
-    : buildCategoryProductJsonLd({
-        product: renderableProduct,
-        derivedSpecData,
-        productUrl,
-        merchant,
-        baseUrl,
-        currency,
-        trustProfile,
-        acceptedPaymentMethods,
-      });
-  const productPage = await renderTemplateProductPage({
-    derivedSpecData,
-    currency: currencyConfig,
-    merchant: toTemplateMerchantData(merchant),
-    product: renderableProduct,
-    serverPrimaryDetails: (
-      <OgabasseyPdpServerPrimaryDetails
-        detailedSpecs={derivedSpecData.detailedSpecs}
-        productName={renderableProduct.name}
-      />
-    ),
-    semanticSections,
-    storeSlug: slug,
-    templateId: merchant?.template_id,
-  });
+  const [schemaMode, productPage] = await Promise.all([
+    resolveCategoryProductSchemaMode({
+      currency,
+      merchant,
+      product: renderableProduct,
+      trustProfile,
+    }),
+    renderTemplateProductPage({
+      derivedSpecData,
+      currency: currencyConfig,
+      merchant: toTemplateMerchantData(merchant),
+      product: renderableProduct,
+      serverPrimaryDetails: (
+        <OgabasseyPdpServerPrimaryDetails
+          detailedSpecs={derivedSpecData.detailedSpecs}
+          productName={renderableProduct.name}
+        />
+      ),
+      semanticSections,
+      storeSlug: slug,
+      templateId: merchant?.template_id,
+    }),
+  ]);
+  const synchronousProductSchema =
+    schemaMode.mode === 'synchronous'
+      ? buildCategoryProductJsonLd({
+          product: renderableProduct,
+          derivedSpecData,
+          productUrl,
+          merchant,
+          baseUrl,
+          currency,
+          trustProfile,
+          acceptedPaymentMethods,
+          ...(schemaMode.shippingDetails
+            ? { schemaShippingDetails: schemaMode.shippingDetails }
+            : {}),
+        })
+      : null;
 
   return (
     <>

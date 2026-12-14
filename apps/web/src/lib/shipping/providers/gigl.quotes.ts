@@ -3,6 +3,7 @@ import type { QuoteRequest, ShippingQuote } from '../types';
 import type { GiglApiClient } from './gigl.auth';
 import {
   GIGL_QUOTE_TIMEOUT_MS,
+  GiglDeliveryType,
   type GiglQuoteIo,
   isGiglAbortError,
   PickupOptions,
@@ -134,6 +135,17 @@ async function getQuotesWithinTimeout(
         (quote): quote is ShippingQuote => quote !== null
       );
       return (await Promise.all(stationQuotes.map(expandStationQuote))).flat();
+    }
+    if (request.standardDoorOnly) {
+      const quoteResults = await fetchSelections(receiverStation, [
+        {
+          deliveryType: GiglDeliveryType.GoStandard,
+          pickupOption: PickupOptions.HomeDelivery,
+        },
+      ]);
+      return quoteResults.filter(
+        (quote): quote is ShippingQuote => quote !== null
+      );
     }
     const pickupController = new AbortController();
     const pickupSignal = AbortSignal.any([signal, pickupController.signal]);

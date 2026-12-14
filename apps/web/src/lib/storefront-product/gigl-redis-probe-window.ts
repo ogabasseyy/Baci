@@ -42,25 +42,6 @@ export type AtomicProbeConsumeOutcome =
   | 'merchant_exhausted'
   | 'global_exhausted';
 
-function withRedisDeadline<T>(
-  operation: Promise<T>,
-  timeoutMs: number,
-  onTimeout: () => void
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    operation,
-    new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => {
-        onTimeout();
-        reject(new Error('Redis GIGL probe consume timeout'));
-      }, timeoutMs);
-    }),
-  ]).finally(() => {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
-  });
-}
-
 async function releaseOrphanedTokenInRedis(
   redis: Redis,
   merchantKey: string,
@@ -78,16 +59,28 @@ async function releaseOrphanedTokenInRedis(
   ]);
 }
 
+function parseLuaOutcome(rawOutcome: unknown): AtomicProbeConsumeOutcome {
+  if (
+    rawOutcome === 'ok' ||
+    rawOutcome === 'merchant_exhausted' ||
+    rawOutcome === 'global_exhausted'
+  ) {
+    return rawOutcome;
+  }
+  throw new Error(`Unexpected GIGL Redis Lua outcome: ${String(rawOutcome)}`);
+}
+
 /**
  * Atomically checks and consumes both per-merchant and platform-global GIGL
- * probe sliding windows inside Upstash Redis in one Lua transaction (zero
- * partial consume across buckets), and releases any late-resolving token
- * directly in shared Redis via `ZREM` if the local 2s deadline already fired.
+ * probe sliding windows inside Upstash Redis in one Lua transaction, using a
+ * single mutually-exclusive settlement latch (`settledOwner`) so every token
+ * whose caller timed out is unconditionally released via `ZREM` and no token
+ * delivered to a winning caller is ever released.
  */
 export const giglRedisProbeWindow = {
   REDIS_CONSUME_TIMEOUT_MS,
 
-  async tryConsumeAtomicMultiBucket({
+  tryConsumeAtomicMultiBucket({
     redis,
     merchantId,
     merchantLimit,
@@ -110,8 +103,6 @@ export const giglRedisProbeWindow = {
     const merchantKey = `${keyNamespace}:merchant:${merchantId}`;
     const globalKey = `${keyNamespace}:global`;
     const tokenId = `${now}:${randomUUID()}`;
-    let timedOut = false;
-
     const evalArgs = [
       String(now),
       String(windowMs),
@@ -120,40 +111,51 @@ export const giglRedisProbeWindow = {
       tokenId,
       ...(normalizedCost > 1 ? [String(normalizedCost)] : []),
     ];
-    const evalPromise = redis.eval(
-      ATOMIC_MULTI_BUCKET_SLIDING_WINDOW_LUA,
-      [merchantKey, globalKey],
-      evalArgs
-    );
 
-    void evalPromise
-      .then(async (rawOutcome) => {
-        if (timedOut && rawOutcome === 'ok') {
-          await releaseOrphanedTokenInRedis(
-            redis,
-            merchantKey,
-            globalKey,
-            tokenId,
-            normalizedCost
-          );
-        }
-      })
-      .catch(() => undefined);
+    return new Promise<AtomicProbeConsumeOutcome>((resolve, reject) => {
+      let settledOwner: 'caller' | 'timeout' | null = null;
+      const timeoutId = setTimeout(() => {
+        if (settledOwner !== null) return;
+        settledOwner = 'timeout';
+        reject(new Error('Redis GIGL probe consume timeout'));
+      }, REDIS_CONSUME_TIMEOUT_MS);
 
-    const outcome = await withRedisDeadline(
-      evalPromise,
-      REDIS_CONSUME_TIMEOUT_MS,
-      () => {
-        timedOut = true;
-      }
-    );
-    if (
-      outcome === 'ok' ||
-      outcome === 'merchant_exhausted' ||
-      outcome === 'global_exhausted'
-    ) {
-      return outcome;
-    }
-    throw new Error(`Unexpected GIGL Redis Lua outcome: ${String(outcome)}`);
+      redis
+        .eval(
+          ATOMIC_MULTI_BUCKET_SLIDING_WINDOW_LUA,
+          [merchantKey, globalKey],
+          evalArgs
+        )
+        .then(
+          (rawOutcome) => {
+            if (settledOwner === null) {
+              settledOwner = 'caller';
+              clearTimeout(timeoutId);
+              try {
+                resolve(parseLuaOutcome(rawOutcome));
+              } catch (parseError) {
+                reject(parseError);
+              }
+              return;
+            }
+            if (rawOutcome === 'ok') {
+              void releaseOrphanedTokenInRedis(
+                redis,
+                merchantKey,
+                globalKey,
+                tokenId,
+                normalizedCost
+              );
+            }
+          },
+          (error: unknown) => {
+            if (settledOwner === null) {
+              settledOwner = 'caller';
+              clearTimeout(timeoutId);
+              reject(error);
+            }
+          }
+        );
+    });
   },
 };

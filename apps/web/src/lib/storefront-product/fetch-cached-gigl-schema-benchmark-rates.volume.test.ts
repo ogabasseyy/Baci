@@ -114,6 +114,18 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
       expect(mockGetProviderQuotes).toHaveBeenCalledTimes(
         giglMerchantProbeBudget.MAX_QUOTE_CALLS_GLOBAL_WINDOW
       );
+      expect(mockGetProviderQuotes).toHaveBeenCalledWith(
+        'GIGL',
+        expect.objectContaining({
+          standardDoorOnly: true,
+          sender: expect.objectContaining({
+            city: 'Ikeja',
+            state: 'Lagos',
+            phone: '',
+          }),
+          receiver: expect.objectContaining({ phone: '' }),
+        })
+      );
 
       const consumeSpy = vi.spyOn(giglMerchantProbeBudget, 'tryConsume');
       const consumeQuotesSpy = vi.spyOn(
@@ -139,6 +151,18 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
       ).resolves.toEqual([]);
       expect(mockGetProviderQuotes).toHaveBeenCalledTimes(
         giglMerchantProbeBudget.MAX_QUOTE_CALLS_GLOBAL_WINDOW
+      );
+      expect(mockGetProviderQuotes).toHaveBeenCalledWith(
+        'GIGL',
+        expect.objectContaining({
+          standardDoorOnly: true,
+          sender: expect.objectContaining({
+            city: 'Ikeja',
+            state: 'Lagos',
+            phone: '',
+          }),
+          receiver: expect.objectContaining({ phone: '' }),
+        })
       );
       expect(mockCacheLife).toHaveBeenLastCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE

@@ -108,6 +108,8 @@ export interface QuoteRequest {
   items: ShipmentItem[];
   shipmentType: 'domestic' | 'international';
   deliveryPreference?: 'door' | 'pickup_station';
+  /** Requests strictly the single GoStandard HomeDelivery quote (1 HTTP `/price/v3` call, no express/station expansion). */
+  standardDoorOnly?: boolean;
   /** Server-attested provenance for owner-scoped Admin order quotes. */
   admin_order_provenance?: 'server_gigl_v1';
   /** Optional caller cancellation signal for aborting in-flight provider HTTP work. */

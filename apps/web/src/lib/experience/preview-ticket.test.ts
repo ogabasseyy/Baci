@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPreviewRedeemer, issuePreviewTicket } from './preview-ticket';
 
 const actorUserId = '11111111-1111-4111-8111-111111111111';
@@ -8,7 +8,13 @@ const connectionId = '33333333-3333-4333-8333-333333333333';
 const selection = { merchantId, buildId: actorUserId, routeId: '/' };
 const grant = { actorUserId, connectionId, grantVersion: 2 };
 const key = 'A'.repeat(43);
-function fixture() {
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+function fixture(advance = true) {
   const readConnection = vi.fn(async () => ({
     ...grant,
     allowedMerchantIds: [merchantId],
@@ -22,6 +28,7 @@ function fixture() {
     readConnection,
     resolveLinkedAccessToken,
   });
+  if (advance) vi.setSystemTime(Date.now() + 1);
   return { redeem, readConnection, resolveLinkedAccessToken };
 }
 it('binds a one-use ticket to the exact route, build, target and active grant', async () => {
@@ -45,25 +52,46 @@ it('binds a one-use ticket to the exact route, build, target and active grant', 
 });
 it('rejects expired tickets, changed grant versions, revocation and removed write access', async () => {
   const f = fixture();
-  vi.useFakeTimers({ toFake: ['Date'] });
-  try {
-    const issue = () => issuePreviewTicket(key, grant, selection);
-    const stale = issue();
-    vi.setSystemTime(Date.now() + 31000);
-    await expect(f.redeem(stale, selection)).rejects.toThrow();
-    expect(f.readConnection).not.toHaveBeenCalled();
-    const row = await f.readConnection();
-    for (const changes of [
-      { status: 'revoked' },
-      { grantVersion: 3 },
-      { scopes: ['storefront.read'] },
-      { allowedMerchantIds: [actorUserId] },
-    ]) {
-      f.readConnection.mockResolvedValueOnce({ ...row, ...changes });
-      await expect(f.redeem(issue(), selection)).rejects.toThrow();
-    }
-    expect(f.resolveLinkedAccessToken).not.toHaveBeenCalled();
-  } finally {
-    vi.useRealTimers();
+  const issue = () => issuePreviewTicket(key, grant, selection);
+  const stale = issue();
+  vi.setSystemTime(Date.now() + 31000);
+  await expect(f.redeem(stale, selection)).rejects.toThrow();
+  expect(f.readConnection).not.toHaveBeenCalled();
+  const row = await f.readConnection();
+  for (const changes of [
+    { status: 'revoked' },
+    { grantVersion: 3 },
+    { scopes: ['storefront.read'] },
+    { allowedMerchantIds: [actorUserId] },
+  ]) {
+    f.readConnection.mockResolvedValueOnce({ ...row, ...changes });
+    await expect(f.redeem(issue(), selection)).rejects.toThrow();
   }
+  expect(f.resolveLinkedAccessToken).not.toHaveBeenCalled();
+});
+
+it('rejects a previously accepted ticket after pilot restart even in the same millisecond', async () => {
+  const first = fixture();
+  const ticket = issuePreviewTicket(key, grant, selection);
+  await first.redeem(ticket, selection);
+  const restarted = fixture(false);
+  await expect(restarted.redeem(ticket, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
+  expect(restarted.readConnection).not.toHaveBeenCalled();
+  vi.setSystemTime(Date.now() + 1);
+  await expect(
+    restarted.redeem(issuePreviewTicket(key, grant, selection), selection)
+  ).resolves.toMatchObject({ token: 'synthetic' });
+});
+it('consumes a ticket even on a transient grant check failure and allows a fresh launch', async () => {
+  const f = fixture();
+  const ticket = issuePreviewTicket(key, grant, selection);
+  f.readConnection.mockRejectedValueOnce(Error('OFFLINE'));
+  await expect(f.redeem(ticket, selection)).rejects.toThrow('OFFLINE');
+  await expect(f.redeem(ticket, selection)).rejects.toThrow('INVALID_TICKET');
+  expect(f.readConnection).toHaveBeenCalledTimes(1);
+  await expect(
+    f.redeem(issuePreviewTicket(key, grant, selection), selection)
+  ).resolves.toMatchObject({ token: 'synthetic' });
 });

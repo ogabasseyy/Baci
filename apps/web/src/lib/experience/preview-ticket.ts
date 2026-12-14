@@ -55,6 +55,9 @@ export function createPreviewRedeemer(
     ): Promise<string>;
   }
 ) {
+  // The single listener cannot overlap its predecessor. A ticket it could
+  // have accepted expires no later than one lifetime after this startup.
+  const previousWindowEnd = Date.now() + lifetime;
   const used = new Map<string, number>();
   return async (ticket: string, input: Selection) => {
     const match = /^([a-zA-Z0-9_-]{1,1024})\.([0-9a-f]{64})$/.exec(ticket);
@@ -74,12 +77,14 @@ export function createPreviewRedeemer(
     const now = Date.now();
     for (const [id, end] of used) if (end <= now) used.delete(id);
     if (
+      expiresAt <= previousWindowEnd ||
       expiresAt <= now ||
       expiresAt > now + lifetime ||
       used.size >= 4096 ||
       used.has(nonce)
     )
       throw Error('INVALID_TICKET');
+    // Reserve before awaiting the broker. Even failed checks require a fresh ticket.
     used.set(nonce, expiresAt);
     const row = previewConnection.parse(
       await auth.readConnection(connectionId)

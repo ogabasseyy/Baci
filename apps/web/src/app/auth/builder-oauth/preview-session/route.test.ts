@@ -18,16 +18,35 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
 }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
-    from: (table: string) => ({
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: async () => ({
-        data:
-          table === 'experience_builds'
-            ? { experience_jobs: { connection_id: actor, grant_version: 1 } }
-            : { id: buildId },
-      }),
-    }),
+    from: (table: string) => {
+      const filters = new Map<string, string>();
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq(field: string, value: string) {
+          filters.set(field, value);
+          return this;
+        },
+        async maybeSingle() {
+          if (filters.get('merchant_id') !== merchantId) return { data: null };
+          const id = filters.get('id');
+          if (table === 'experience_builds' && id === buildId)
+            return {
+              data: {
+                experience_jobs: { connection_id: actor, grant_version: 1 },
+              },
+            };
+          const bindingOwner =
+            id === buildId ? actor : id === actor ? buildId : null;
+          if (
+            table === 'experience_preview_bindings' &&
+            bindingOwner &&
+            filters.get('actor_user_id') === bindingOwner
+          )
+            return { data: { id } };
+          return { data: null };
+        },
+      };
+    },
     rpc: async () => ({ data: true }),
     auth: {
       getUser: user,
@@ -182,7 +201,7 @@ it('only admits the confirmed onboarding address when the actor differs from the
   vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
   const status = () =>
-    GET(req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`));
+    GET(req('GET', `?merchantId=${merchantId}&bindingId=${actor}`));
   const account = { id: buildId, email: 'owner@example.com' };
   user.mockResolvedValue({ data: { user: account } });
   expect((await status()).status).toBe(403);
@@ -190,5 +209,34 @@ it('only admits the confirmed onboarding address when the actor differs from the
     data: { user: { ...account, email_confirmed_at: '2026-01-01T00:00:00Z' } },
   });
   expect((await status()).status).toBe(200);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('rejects another actor’s binding and a build from a different merchant', async () => {
+  const upstream = vi.fn(async () => Response.json({ active: true }));
+  vi.stubGlobal('fetch', upstream);
+  user.mockResolvedValue({ data: { user: { id: actor } } });
+  owner.mockImplementation(async (_client, _user, { requestedMerchantId }) => ({
+    merchantId: requestedMerchantId,
+    staffAccess: { isOwner: true },
+  }));
+  const otherBinding = await GET(
+    req('GET', `?merchantId=${merchantId}&bindingId=${actor}`)
+  );
+  expect(otherBinding.status).toBe(403);
+  const probe = await GET(req('GET', `?merchantId=${actor}`));
+  const response = await POST(
+    new NextRequest(endpoint, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+        'x-preview-csrf': (await probe.json()).csrf,
+      },
+      body: JSON.stringify({ merchantId: actor, buildId }),
+    })
+  );
+  expect(response.status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
 });

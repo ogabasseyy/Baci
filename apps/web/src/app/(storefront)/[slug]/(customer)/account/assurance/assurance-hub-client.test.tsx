@@ -284,4 +284,116 @@ describe('AssuranceHubClient', () => {
       screen.getByRole('heading', { level: 2, name: 'Past & Expired Policies' })
     ).toBeInTheDocument();
   });
+
+  it('reconciles a processing customer activation via Check Status without creating a new activation', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            policies: [
+              {
+                id: 'pol-proc-1',
+                orderId: 'order-9',
+                orderItemId: 'item-9',
+                orderNumber: 'OG-1009',
+                policyType: 'gadget',
+                mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+                policyNumber: null,
+                provider: 'Sovereign Trust Insurance Plc',
+                status: 'processing',
+                source: 'customer_activation',
+                startDate: null,
+                expiryDate: null,
+                premium: 25_000,
+                coverage: 500_000,
+                itemsInsured: { product_name: 'iPhone 15' },
+                claimStatus: 'None',
+                claimStage: null,
+                claimProgress: null,
+                claimComment: null,
+                certificateUrl: null,
+                claimLink: null,
+                inspectionLink: null,
+                inspectionStatus: 'pending',
+                activationFailureReason: null,
+                orderDelivered: true,
+              },
+            ],
+            activatableItems: [],
+            mycoverPublicKey: 'mc_pk_test_1',
+            isTestMode: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            policyId: 'pol-proc-1',
+            status: 'active',
+            policyNumber: 'MCA-RECON-9',
+            alreadyExisted: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            policies: [
+              {
+                id: 'pol-proc-1',
+                orderId: 'order-9',
+                orderItemId: 'item-9',
+                orderNumber: 'OG-1009',
+                policyType: 'gadget',
+                mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+                policyNumber: 'MCA-RECON-9',
+                provider: 'Sovereign Trust Insurance Plc',
+                status: 'active',
+                source: 'customer_activation',
+                startDate: null,
+                expiryDate: null,
+                premium: 25_000,
+                coverage: 500_000,
+                itemsInsured: { product_name: 'iPhone 15' },
+                claimStatus: 'None',
+                claimStage: null,
+                claimProgress: null,
+                claimComment: null,
+                certificateUrl: null,
+                claimLink: null,
+                inspectionLink: null,
+                inspectionStatus: 'completed',
+                activationFailureReason: null,
+                orderDelivered: true,
+              },
+            ],
+            activatableItems: [],
+            mycoverPublicKey: 'mc_pk_test_1',
+            isTestMode: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    render(<AssuranceHubClient />);
+
+    const checkBtn = await screen.findByRole('button', {
+      name: 'Check Status',
+    });
+    fireEvent.click(checkBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/insurance/reconcile',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ policyId: 'pol-proc-1' }),
+        })
+      );
+    });
+    expect(await screen.findByText(/MCA-RECON-9/)).toBeInTheDocument();
+  });
 });

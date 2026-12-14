@@ -7,7 +7,13 @@ import {
   normalizeInsuranceFlowUrl,
   resolveInsurancePolicyState,
 } from '@baci/shared/insurance';
-import { ExternalLink, FileText, ShieldCheck } from 'lucide-react';
+import {
+  ExternalLink,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -59,12 +65,16 @@ interface AssurancePolicyCardProps {
   policy: CustomerInsurancePolicyDto;
   getHref: (path: string) => string;
   onOpenClaim: (policy: CustomerInsurancePolicyDto) => void;
+  onCheckStatus?: (policy: CustomerInsurancePolicyDto) => void;
+  checkingStatus?: boolean;
 }
 
 export function AssurancePolicyCard({
   policy,
   getHref,
   onOpenClaim,
+  onCheckStatus,
+  checkingStatus = false,
 }: AssurancePolicyCardProps) {
   const state = resolveInsurancePolicyState({
     hasPolicy: true,
@@ -152,6 +162,23 @@ export function AssurancePolicyCard({
             Complete Pre-Loss Inspection
           </Button>
         )}
+        {state.state === 'activating' &&
+          policy.source === 'customer_activation' &&
+          onCheckStatus && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={checkingStatus}
+              onClick={() => onCheckStatus(policy)}
+            >
+              {checkingStatus ? (
+                <Loader2 className="mr-1.5 size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-1.5 size-4" />
+              )}
+              Check Status
+            </Button>
+          )}
         {(state.state === 'active_claimable' ||
           state.state === 'claim_in_progress') && (
           <Button size="sm" onClick={() => onOpenClaim(policy)}>
@@ -174,6 +201,26 @@ export function AssurancePolicyCard({
         )}
       </CardFooter>
     </Card>
+  );
+}
+
+export function isHistoricalAssurancePolicy(
+  policy: CustomerInsurancePolicyDto
+): boolean {
+  return (
+    resolveInsurancePolicyState({
+      hasPolicy: true,
+      policyStatus: policy.status,
+      policyExpiryDate: policy.expiryDate,
+      inspectionStatus: policy.inspectionStatus,
+      inspectionLink: policy.inspectionLink,
+      claimStatus: policy.claimStatus,
+      claimStage: policy.claimStage,
+      claimProgress: policy.claimProgress,
+      claimComment: policy.claimComment,
+      claimLink: policy.claimLink,
+      orderDelivered: policy.orderDelivered,
+    }).state === 'expired'
   );
 }
 

@@ -22,6 +22,7 @@ interface PolicyRow {
   updated_at: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
+  source?: string | null;
   status: Policy['status'];
   policy_start_date: string;
   policy_expiry_date: string;
@@ -69,6 +70,7 @@ function mapPolicy(row: PolicyRow, orderDelivered: boolean): Policy {
     policyNumber: row.mycover_policy_number ?? '',
     premium: row.premium_amount,
     provider: row.provider_name || 'Sovereign Trust Insurance Plc',
+    source: row.source ?? null,
     startDate: row.policy_start_date,
     status: row.status,
   };
@@ -124,7 +126,7 @@ async function fetchPolicyForOrder(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, order_item_id, mycover_request_id, updated_at, mycover_policy_number, mycover_product_id, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
+          'id, order_item_id, mycover_request_id, updated_at, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
         )
         .eq('order_id', scopedOrderId)
         // Deterministically pick the most recent policy first — an order can

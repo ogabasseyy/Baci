@@ -11,6 +11,7 @@ import {
   buildSdkClaimBridgeUrl,
   fetchCustomerAssurancePolicies,
   fetchOrderAssuranceSummary,
+  reconcileCustomerAssurancePolicy,
 } from './assurance-api';
 
 const mockGetSession =
@@ -186,5 +187,39 @@ describe('assurance-api', () => {
     );
     expect(buildSdkClaimBridgeUrl('   ')).toBeNull();
     expect(buildSdkClaimBridgeUrl(null)).toBeNull();
+  });
+
+  it('posts policyId to /api/insurance/reconcile when reconciling processing activations', async () => {
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        policyId: 'pol-proc-1',
+        status: 'active',
+        policyNumber: 'MC-900',
+        inspectionLink: null,
+        claimLink: null,
+        alreadyExisted: true,
+      }),
+    }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await reconcileCustomerAssurancePolicy('pol-proc-1');
+
+    expect(result).toMatchObject({
+      policyId: 'pol-proc-1',
+      status: 'active',
+      policyNumber: 'MC-900',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://usebaci.com/api/insurance/reconcile',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer tok-123',
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({ policyId: 'pol-proc-1' }),
+      })
+    );
   });
 });

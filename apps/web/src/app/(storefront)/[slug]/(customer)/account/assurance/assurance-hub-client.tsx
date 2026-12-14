@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  normalizeInsuranceFlowUrl,
-  resolveInsurancePolicyState,
-} from '@baci/shared/insurance';
+import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
 import mycoverai from '@mycoverai/mca-javascript-sdk';
 import {
   AlertTriangle,
@@ -27,6 +24,7 @@ import {
   ActivatableAssuranceCard,
   AssuranceHistoricalPolicyCard,
   AssurancePolicyCard,
+  isHistoricalAssurancePolicy,
 } from './assurance-policy-card';
 
 interface PoliciesApiResponse {
@@ -67,6 +65,7 @@ export function AssuranceHubClient() {
   });
   const [activatingItem, setActivatingItem] =
     useState<ActivatableAssuranceItemDto | null>(null);
+  const [checkingPolicyId, setCheckingPolicyId] = useState<string | null>(null);
 
   const loadPolicies = async () => {
     setLoading(true);
@@ -110,6 +109,34 @@ export function AssuranceHubClient() {
     };
   }, [merchant?.id]);
 
+  const handleCheckStatus = async (policy: CustomerInsurancePolicyDto) => {
+    if (checkingPolicyId) return;
+    setCheckingPolicyId(policy.id);
+    setError(null);
+    try {
+      const res = await fetch('/api/insurance/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ policyId: policy.id }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(errJson.error || 'Unable to check activation status.');
+      }
+      await loadPolicies();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to check activation status.'
+      );
+    } finally {
+      setCheckingPolicyId(null);
+    }
+  };
+
   const handleOpenClaim = (policy: CustomerInsurancePolicyDto) => {
     const safeClaim = normalizeInsuranceFlowUrl(policy.claimLink);
     if (safeClaim) {
@@ -141,26 +168,10 @@ export function AssuranceHubClient() {
     });
   };
 
-  function isHistoricalPolicy(policy: CustomerInsurancePolicyDto): boolean {
-    return (
-      resolveInsurancePolicyState({
-        hasPolicy: true,
-        policyStatus: policy.status,
-        policyExpiryDate: policy.expiryDate,
-        inspectionStatus: policy.inspectionStatus,
-        inspectionLink: policy.inspectionLink,
-        claimStatus: policy.claimStatus,
-        claimStage: policy.claimStage,
-        claimProgress: policy.claimProgress,
-        claimComment: policy.claimComment,
-        claimLink: policy.claimLink,
-        orderDelivered: policy.orderDelivered,
-      }).state === 'expired'
-    );
-  }
-
-  const activePolicies = data.policies.filter((p) => !isHistoricalPolicy(p));
-  const historicalPolicies = data.policies.filter(isHistoricalPolicy);
+  const activePolicies = data.policies.filter(
+    (p) => !isHistoricalAssurancePolicy(p)
+  );
+  const historicalPolicies = data.policies.filter(isHistoricalAssurancePolicy);
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8 space-y-8">
@@ -242,6 +253,10 @@ export function AssuranceHubClient() {
                     policy={policy}
                     getHref={getHref}
                     onOpenClaim={handleOpenClaim}
+                    onCheckStatus={(selected) =>
+                      void handleCheckStatus(selected)
+                    }
+                    checkingStatus={checkingPolicyId === policy.id}
                   />
                 ))}
               </div>

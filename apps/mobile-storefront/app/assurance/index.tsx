@@ -1,5 +1,4 @@
 import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
-import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -14,17 +13,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AssuranceActivationModal } from '@/components/assurance/AssuranceActivationModal';
 import { AssuranceFlowWebViewModal } from '@/components/assurance/AssuranceFlowWebViewModal';
-import { AssurancePolicyCard } from '@/components/assurance/AssurancePolicyCard';
+import {
+  ActivatableAssuranceCard,
+  AssurancePolicyCard,
+} from '@/components/assurance/AssurancePolicyCard';
 import {
   type ActivatableAssuranceItem,
   buildSdkClaimBridgeUrl,
   type CustomerAssurancePolicy,
   fetchCustomerAssurancePolicies,
+  reconcileCustomerAssurancePolicy,
 } from '@/components/assurance/assurance-api';
 import { openExternalInsuranceCertificateUrl } from '@/components/orders/insurance-flow-actions';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
-import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 
 export default function AssuranceHubScreen() {
   const colorScheme = useColorScheme();
@@ -39,6 +41,7 @@ export default function AssuranceHubScreen() {
   const [activatingItem, setActivatingItem] =
     useState<ActivatableAssuranceItem | null>(null);
   const [openingClaimId, setOpeningClaimId] = useState<string | null>(null);
+  const [checkingPolicyId, setCheckingPolicyId] = useState<string | null>(null);
   const [webFlow, setWebFlow] = useState<{ url: string; title: string } | null>(
     null
   );
@@ -91,6 +94,24 @@ export default function AssuranceHubScreen() {
       ignore = true;
     };
   }, []);
+
+  const handleCheckStatus = async (policy: CustomerAssurancePolicy) => {
+    if (checkingPolicyId) return;
+    setCheckingPolicyId(policy.id);
+    setError(null);
+    try {
+      await reconcileCustomerAssurancePolicy(policy.id);
+      await loadData(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to check activation status.'
+      );
+    } finally {
+      setCheckingPolicyId(null);
+    }
+  };
 
   const handleOpenClaim = async (policy: CustomerAssurancePolicy) => {
     const safeUrl = normalizeInsuranceFlowUrl(policy.claimLink);
@@ -183,32 +204,11 @@ export default function AssuranceHubScreen() {
                   Ready to Activate
                 </Text>
                 {activatableItems.map((item) => (
-                  <View
+                  <ActivatableAssuranceCard
                     key={item.orderItemId}
-                    style={[
-                      s.activateCard,
-                      { backgroundColor: colors.card, borderColor: '#059669' },
-                    ]}
-                  >
-                    <Text style={[s.itemTitle, { color: colors.text }]}>
-                      {item.name}
-                    </Text>
-                    <Text style={[s.meta, { color: colors.textSecondary }]}>
-                      Order #{item.orderNumber || item.orderId.slice(0, 8)} •{' '}
-                      {formatNgnCurrency(item.price)}
-                    </Text>
-                    <TouchableOpacity
-                      style={[s.primaryBtn, { backgroundColor: BRAND.primary }]}
-                      onPress={() => setActivatingItem(item)}
-                    >
-                      <Ionicons
-                        name="shield-checkmark-outline"
-                        size={16}
-                        color="#fff"
-                      />
-                      <Text style={s.primaryText}>Activate Protection</Text>
-                    </TouchableOpacity>
-                  </View>
+                    item={item}
+                    onActivate={setActivatingItem}
+                  />
                 ))}
               </View>
             )}
@@ -234,6 +234,10 @@ export default function AssuranceHubScreen() {
                     onOpenCertificate={(url) =>
                       void openExternalInsuranceCertificateUrl(url)
                     }
+                    onCheckStatus={(selected) =>
+                      void handleCheckStatus(selected)
+                    }
+                    checkingStatus={checkingPolicyId === policy.id}
                   />
                 ))
               )}
@@ -274,19 +278,7 @@ const s = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 19 },
   section: { gap: 10 },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  activateCard: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 6 },
-  itemTitle: { fontSize: 15, fontWeight: '700' },
   meta: { fontSize: 13 },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 10,
-    paddingVertical: 10,
-    marginTop: 6,
-  },
-  primaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   center: { alignItems: 'center', gap: 12, marginTop: 32 },
   retryBtn: {
     borderWidth: 1,

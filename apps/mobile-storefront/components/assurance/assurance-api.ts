@@ -208,6 +208,28 @@ export async function activateCustomerAssurance(
   return json;
 }
 
+export async function reconcileCustomerAssurancePolicy(
+  policyId: string
+): Promise<ActivateAssuranceResult> {
+  const headers = await getAuthHeaders();
+  const baseUrl = getAssuranceApiBaseUrl();
+  const response = await fetch(`${baseUrl}/api/insurance/reconcile`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ policyId }),
+  });
+  const json = (await response.json()) as ActivateAssuranceResult & {
+    error?: string;
+  };
+  if (!response.ok) {
+    throw new Error(json.error || 'Failed to check activation status.');
+  }
+  return json;
+}
+
 export function buildSdkClaimBridgeUrl(
   token: string | null | undefined
 ): string | null {

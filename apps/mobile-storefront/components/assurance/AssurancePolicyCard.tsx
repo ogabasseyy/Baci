@@ -10,13 +10,18 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import type { CustomerAssurancePolicy } from './assurance-api';
+import type {
+  ActivatableAssuranceItem,
+  CustomerAssurancePolicy,
+} from './assurance-api';
 
 interface AssurancePolicyCardProps {
   policy: CustomerAssurancePolicy;
   onOpenInspection: (url: string) => void;
   onOpenClaim: (policy: CustomerAssurancePolicy) => void;
   onOpenCertificate: (url: string) => void;
+  onCheckStatus?: (policy: CustomerAssurancePolicy) => void;
+  checkingStatus?: boolean;
 }
 
 function getDeviceTitle(items: unknown): string {
@@ -38,6 +43,8 @@ export function AssurancePolicyCard({
   onOpenInspection,
   onOpenClaim,
   onOpenCertificate,
+  onCheckStatus,
+  checkingStatus = false,
 }: AssurancePolicyCardProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -126,6 +133,20 @@ export function AssurancePolicyCard({
           </TouchableOpacity>
         )}
 
+        {state.state === 'activating' &&
+          policy.source === 'customer_activation' &&
+          onCheckStatus && (
+            <TouchableOpacity
+              style={[styles.outlineBtn, { borderColor: colors.border }]}
+              disabled={checkingStatus}
+              onPress={() => onCheckStatus(policy)}
+            >
+              <Text style={[styles.outlineText, { color: colors.text }]}>
+                {checkingStatus ? 'Checking…' : 'Check Status'}
+              </Text>
+            </TouchableOpacity>
+          )}
+
         {certUrl && (
           <TouchableOpacity
             style={[styles.outlineBtn, { borderColor: colors.border }]}
@@ -141,8 +162,46 @@ export function AssurancePolicyCard({
   );
 }
 
+export function ActivatableAssuranceCard({
+  item,
+  onActivate,
+}: {
+  item: ActivatableAssuranceItem;
+  onActivate: (item: ActivatableAssuranceItem) => void;
+}) {
+  const colorScheme = useColorScheme();
+  const colors = Colors[colorScheme ?? 'light'];
+  return (
+    <View
+      style={[
+        styles.activateCard,
+        { backgroundColor: colors.card, borderColor: '#059669' },
+      ]}
+    >
+      <Text style={[styles.title, { color: colors.text }]}>{item.name}</Text>
+      <Text style={[styles.meta, { color: colors.textSecondary }]}>
+        Order #{item.orderNumber || item.orderId.slice(0, 8)} •{' '}
+        {formatNgnCurrency(item.price)}
+      </Text>
+      <TouchableOpacity
+        style={[
+          styles.primaryBtn,
+          styles.activateBtn,
+          { backgroundColor: BRAND.primary },
+        ]}
+        onPress={() => onActivate(item)}
+      >
+        <Ionicons name="shield-checkmark-outline" size={16} color="#fff" />
+        <Text style={styles.primaryText}>Activate Protection</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 8 },
+  activateCard: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 6 },
+  activateBtn: { justifyContent: 'center', marginTop: 6, paddingVertical: 10 },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   titleBlock: { flex: 1 },
   title: { fontSize: 15, fontWeight: '700' },

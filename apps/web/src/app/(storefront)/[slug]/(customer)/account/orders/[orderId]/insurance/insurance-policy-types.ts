@@ -27,6 +27,7 @@ export interface Policy {
   inspectionLink?: string | null;
   inspectionStatus?: string | null;
   mycoverProductId?: string | null;
+  source?: string | null;
   orderDelivered?: boolean;
   customer_email?: string;
 }

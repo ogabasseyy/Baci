@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AssurancePolicyCard } from './AssurancePolicyCard';
 import type { CustomerAssurancePolicy } from './assurance-api';
 
@@ -43,5 +43,28 @@ describe('AssurancePolicyCard', () => {
     );
 
     expect(screen.getByText(/Protection expiring in \d+ days?/i)).toBeTruthy();
+  });
+
+  it('exposes Check Status for processing customer activations and calls onCheckStatus', () => {
+    const onCheckStatus = jest.fn();
+    render(
+      <AssurancePolicyCard
+        policy={{
+          ...basePolicy,
+          status: 'processing',
+          policyNumber: null,
+          expiryDate: null,
+          inspectionStatus: 'pending',
+        }}
+        onOpenInspection={jest.fn()}
+        onOpenClaim={jest.fn()}
+        onOpenCertificate={jest.fn()}
+        onCheckStatus={onCheckStatus}
+      />
+    );
+
+    const btn = screen.getByText('Check Status');
+    fireEvent.press(btn);
+    expect(onCheckStatus).toHaveBeenCalledTimes(1);
   });
 });

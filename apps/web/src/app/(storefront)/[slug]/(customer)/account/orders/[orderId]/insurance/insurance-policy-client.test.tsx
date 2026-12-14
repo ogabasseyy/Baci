@@ -1,13 +1,14 @@
 import mycoverai from '@mycoverai/mca-javascript-sdk';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InsurancePolicyClient } from './insurance-policy-client';
 import type { Policy } from './insurance-policy-types';
 
 const mockBack = vi.fn();
+const mockRefresh = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ back: mockBack }),
+  useRouter: () => ({ back: mockBack, refresh: mockRefresh }),
 }));
 
 vi.mock('@mycoverai/mca-javascript-sdk', () => ({
@@ -214,5 +215,53 @@ describe('InsurancePolicyClient', () => {
     expect(
       screen.getByRole('button', { name: /activate protection/i })
     ).toBeInTheDocument();
+  });
+
+  it('checks status for processing customer activation policies and refreshes', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          policyId: 'policy-proc',
+          status: 'active',
+          policyNumber: 'MC-NEW-1',
+          alreadyExisted: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    render(
+      <InsurancePolicyClient
+        initialResult={{
+          error: '',
+          policy: {
+            ...basePolicy,
+            id: 'policy-proc',
+            status: 'processing',
+            source: 'customer_activation',
+            policyNumber: '',
+            claimLink: null,
+            inspectionStatus: 'pending',
+          },
+        }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /check activation status/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/insurance/reconcile',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ policyId: 'policy-proc' }),
+        })
+      );
+    });
+    await waitFor(() => {
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 });

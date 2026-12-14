@@ -12,8 +12,19 @@ type DelegatedActions = ReturnType<
   typeof useStorefrontCartDelegation
 >['delegatedActions'];
 
-function isCartItemAssuranceEligible(
-  item: CartItem,
+export type CartItemAssuranceCandidate = Pick<
+  CartItem,
+  | 'name'
+  | 'brand'
+  | 'category'
+  | 'category_slug'
+  | 'categories'
+  | 'quizAwardId'
+  | 'quizVoucherToken'
+>;
+
+export function isCartItemAssuranceEligible(
+  item: CartItemAssuranceCandidate,
   effectivePrice: number
 ): boolean {
   const assuranceInput = {

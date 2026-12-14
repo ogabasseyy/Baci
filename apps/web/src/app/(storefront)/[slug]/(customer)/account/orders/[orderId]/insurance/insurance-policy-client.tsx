@@ -52,6 +52,7 @@ export function InsurancePolicyClient({
   const [claimFallbackError, setClaimFallbackError] = useState<string | null>(
     null
   );
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const {
     policy,
     activatableItems = [],
@@ -121,6 +122,34 @@ export function InsurancePolicyClient({
         router.refresh();
       },
     });
+  };
+
+  const handleCheckStatus = async () => {
+    if (!policy || checkingStatus) return;
+    setClaimFallbackError(null);
+    setCheckingStatus(true);
+    try {
+      const res = await fetch('/api/insurance/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ policyId: policy.id }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(errJson.error || 'Unable to check activation status.');
+      }
+      router.refresh();
+    } catch (err) {
+      setClaimFallbackError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to check activation status.'
+      );
+    } finally {
+      setCheckingStatus(false);
+    }
   };
 
   if (!policy && activatableItems.length > 0) {
@@ -207,6 +236,13 @@ export function InsurancePolicyClient({
           cta={cta}
           onCompleteInspection={handleCompleteInspection}
           onFileClaim={handleFileClaim}
+          onCheckStatus={
+            policy.status === 'processing' &&
+            policy.source === 'customer_activation'
+              ? () => void handleCheckStatus()
+              : undefined
+          }
+          checkingStatus={checkingStatus}
         />
       </Card>
 

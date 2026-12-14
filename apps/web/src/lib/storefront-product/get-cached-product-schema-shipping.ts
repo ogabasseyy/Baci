@@ -1,3 +1,4 @@
+import type { RegisteredAddress } from '@baci/shared';
 import { normalizeCountryCode } from '@/lib/normalize-country-code';
 import {
   buildOfferShippingDetailsFromRates,
@@ -13,6 +14,8 @@ import {
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
 
 const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
+const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
+let activeGiglBenchmarkDiscoveries = 0;
 
 function withMerchantRatesTimeout<T>(promise: Promise<T>): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -37,6 +40,7 @@ export interface ResolveProductSchemaShippingInput {
   merchantBusinessAddress?: string | null;
   merchantBusinessName?: string | null;
   merchantPhone?: string | null;
+  merchantRegisteredAddress?: RegisteredAddress | null;
   merchantStateCode?: string | null;
   productPrice?: number | null;
   minProductPrice?: number | null;
@@ -64,6 +68,7 @@ export async function getCachedProductSchemaShipping({
   merchantBusinessAddress,
   merchantBusinessName,
   merchantPhone,
+  merchantRegisteredAddress,
   merchantStateCode,
   productPrice,
   minProductPrice,
@@ -127,7 +132,8 @@ export async function getCachedProductSchemaShipping({
         businessAddress: merchantBusinessAddress ?? null,
         businessName: merchantBusinessName ?? null,
         phone: merchantPhone ?? null,
-        registeredAddress: null,
+        registeredAddress:
+          merchantRegisteredAddress ?? trustProfile?.registeredAddress ?? null,
         stateCode: merchantStateCode ?? null,
       });
       const exactWeightKg = resolveExactGiglWeightKg(weightKg);
@@ -142,13 +148,27 @@ export async function getCachedProductSchemaShipping({
         return undefined;
       }
 
-      const giglRates = await fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: sender.address,
-        originCity: sender.city,
-        originState: sender.state,
-        weightKg: exactWeightKg,
-        itemValueNgn: exactValueNgn,
-      });
+      if (
+        activeGiglBenchmarkDiscoveries >=
+        MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
+      ) {
+        return undefined;
+      }
+      activeGiglBenchmarkDiscoveries += 1;
+      let giglRates: Awaited<
+        ReturnType<typeof fetchCachedGiglNigeriaBenchmarkRates>
+      >;
+      try {
+        giglRates = await fetchCachedGiglNigeriaBenchmarkRates({
+          originAddress: sender.address,
+          originCity: sender.city,
+          originState: sender.state,
+          weightKg: exactWeightKg,
+          itemValueNgn: exactValueNgn,
+        });
+      } finally {
+        activeGiglBenchmarkDiscoveries -= 1;
+      }
       if (giglRates.length > 0) {
         return buildOfferShippingDetailsFromRates(giglRates, trustProfile);
       }

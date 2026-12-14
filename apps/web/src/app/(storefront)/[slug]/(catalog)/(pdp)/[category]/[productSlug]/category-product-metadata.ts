@@ -29,7 +29,6 @@ import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selecti
 import {
   buyingGuidance,
   formatOgabasseySerpStartingPrice,
-  productIdentityHasSameCurrencyDenomination,
   textMentionsCurrencyAmount,
 } from './ogabassey-pdp-serp-price-copy';
 
@@ -113,13 +112,10 @@ export function buildCategoryProductMetadata({
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;
-  const hasSameCurrencyIdentityDenomination =
-    productIdentityHasSameCurrencyDenomination(product.name, currency);
   const alreadyMentionsPrice = Boolean(
     productMetaDescription &&
       ogabasseyPriceInfo &&
-      (hasSameCurrencyIdentityDenomination ||
-        productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
+      (productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
         textMentionsCurrencyAmount(
           productMetaDescription,
           ogabasseyPriceInfo.amount,
@@ -156,9 +152,8 @@ export function buildCategoryProductMetadata({
     normalizedProductMetaTitle || normalizedGeneratedTitle;
   const baseTitleAlreadyMentionsPrice = Boolean(
     baseTitleSource &&
-      (hasSameCurrencyIdentityDenomination ||
-        (ogabasseyStartingPrice &&
-          baseTitleSource.includes(ogabasseyStartingPrice)) ||
+      ((ogabasseyStartingPrice &&
+        baseTitleSource.includes(ogabasseyStartingPrice)) ||
         (ogabasseyPriceInfo &&
           (baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount) ||
             textMentionsCurrencyAmount(

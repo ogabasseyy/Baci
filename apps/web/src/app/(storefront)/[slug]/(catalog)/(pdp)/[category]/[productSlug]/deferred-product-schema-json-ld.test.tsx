@@ -24,7 +24,14 @@ const merchant = {
   logo_url: 'https://ogabassey.com/logo.png',
   business_address: '2 Olaide Tomori St, Ikeja, Lagos',
   phone: '+2348146978921',
-} as CachedMerchant;
+  registered_address: {
+    street: '2 Olaide Tomori St',
+    city: 'Ikeja',
+    state: 'Lagos',
+    country: 'NG',
+  },
+  state_code: 'NG-LA',
+} as CachedMerchant & { state_code?: string };
 
 const product = {
   id: 'prod-1',
@@ -108,6 +115,13 @@ describe('DeferredProductSchemaJsonLd', () => {
       merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       merchantBusinessName: 'Ogabassey',
       merchantPhone: '+2348146978921',
+      merchantRegisteredAddress: {
+        street: '2 Olaide Tomori St',
+        city: 'Ikeja',
+        state: 'Lagos',
+        country: 'NG',
+      },
+      merchantStateCode: 'NG-LA',
       productPrice: 950000,
       minProductPrice: 950000,
       maxProductPrice: 950000,

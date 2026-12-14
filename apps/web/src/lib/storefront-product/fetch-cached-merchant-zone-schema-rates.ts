@@ -153,8 +153,25 @@ export async function fetchCachedMerchantZoneSchemaRates({
       rate.kind === 'ship' &&
       rate.currency.toUpperCase() === currency
   );
+  const destinationMatchedZoneIds = new Set<string>();
+  const countryLevelZone = matchShippingZone(payload.zones, payload.locations, {
+    countryCode: country,
+    subdivisionCode: null,
+  });
+  if (countryLevelZone) {
+    destinationMatchedZoneIds.add(countryLevelZone.id);
+  }
+  for (const candidate of subdivisionCandidates.values()) {
+    const subZone = matchShippingZone(payload.zones, payload.locations, {
+      countryCode: country,
+      subdivisionCode: candidate.subdivisionCode,
+    });
+    if (subZone) {
+      destinationMatchedZoneIds.add(subZone.id);
+    }
+  }
   const hasConfiguredMerchantRates = eligibleShipRates.some((rate) =>
-    activeZoneIds.has(rate.zoneId)
+    destinationMatchedZoneIds.has(rate.zoneId)
   );
   const emptyResult = (): MerchantZoneSchemaRatesResult => ({
     rates: [],

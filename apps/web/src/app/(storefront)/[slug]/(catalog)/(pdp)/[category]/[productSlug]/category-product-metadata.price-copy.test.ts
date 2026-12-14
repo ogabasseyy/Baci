@@ -197,7 +197,7 @@ describe('categorized PDP search copy uses current price data', () => {
       'From ₦50,000 on Ogabassey.'
     );
 
-    const mismatchedDiscountedPrice = buildCategoryProductMetadata(
+    const discountedDenomination = buildCategoryProductMetadata(
       input({
         name: 'Ogabassey Gift Card ₦50,000',
         slug: 'ogabassey-gift-card-50000',
@@ -210,10 +210,12 @@ describe('categorized PDP search copy uses current price data', () => {
           'Ogabassey Gift Card ₦50,000 redeemable across smartphones, laptops and gaming accessories in Nigeria with instant digital code delivery.',
       })
     );
-    expect(mismatchedDiscountedPrice.title).toEqual({
-      absolute: 'Ogabassey Gift Card ₦50,000 in Nigeria | Ogabassey',
+    expect(discountedDenomination.title).toEqual({
+      absolute: 'Ogabassey Gift Card ₦50,000 in Nigeria (₦47,500) | Ogabassey',
     });
-    expect(mismatchedDiscountedPrice.description).not.toContain('₦47,500');
+    expect(discountedDenomination.description).toContain(
+      '₦47,500 on Ogabassey.'
+    );
   });
 
   it('still enriches live starting price when merchant copy mentions an unrelated NGN fee', () => {

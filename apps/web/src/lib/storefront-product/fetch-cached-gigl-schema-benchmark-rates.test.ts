@@ -187,6 +187,24 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
 
     mockGetProviderQuotes.mockClear();
+    mockGetProviderQuotes.mockImplementation(
+      async (_provider: string, req: { receiver: { city: string } }) =>
+        req.receiver.city === 'Maiduguri'
+          ? [makeDoorQuote('q-maiduguri', 9200, 2, 4)]
+          : [makeDoorQuote('q-hub', 6500, 1, 3)]
+    );
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightKg: 0.4,
+        itemValueNgn: 390_500,
+      })
+    ).resolves.toEqual([]);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+
+    mockGetProviderQuotes.mockClear();
     mockGetProviderLocations.mockResolvedValue([
       ...allThirtySevenStates,
       ...Array.from({ length: 12 }, (_, index) => ({

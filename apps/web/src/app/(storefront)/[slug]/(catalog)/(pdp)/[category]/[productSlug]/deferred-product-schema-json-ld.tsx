@@ -43,6 +43,11 @@ export async function DeferredProductSchemaJsonLd({
       merchantBusinessAddress: merchant.business_address,
       merchantBusinessName: merchant.business_name,
       merchantPhone: merchant.phone,
+      merchantRegisteredAddress:
+        merchant.registered_address ?? trustProfile.registeredAddress ?? null,
+      merchantStateCode:
+        (merchant as CachedMerchant & { state_code?: string | null })
+          .state_code ?? null,
       productPrice: priceRange?.min ?? product.price,
       minProductPrice: priceRange?.min ?? product.price,
       maxProductPrice: priceRange?.max ?? product.price,

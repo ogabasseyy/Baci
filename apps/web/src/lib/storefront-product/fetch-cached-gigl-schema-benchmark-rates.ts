@@ -14,7 +14,7 @@ import {
 export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
 
 const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 800;
-const GIGL_QUOTE_CONCURRENCY = 8;
+const GIGL_QUOTE_CONCURRENCY = 6;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -174,7 +174,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     ],
   });
 
-  const results: PromiseSettledResult<ShippingQuote[]>[] = [];
+  let reference: ShippingQuote | undefined;
   for (
     let offset = 0;
     offset < probeStations.length;
@@ -191,40 +191,34 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
         )
       )
     );
-    results.push(...waveResults);
-  }
-
-  const selectedQuotes: ShippingQuote[] = [];
-  for (const settled of results) {
-    if (
-      settled.status === 'rejected' ||
-      quoteProviderFailure.get(settled.value)
-    ) {
-      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-      console.warn('GIGL schema shipping benchmark quotes unavailable');
-      return [];
+    for (const settled of waveResults) {
+      if (
+        settled.status === 'rejected' ||
+        quoteProviderFailure.get(settled.value)
+      ) {
+        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+        console.warn('GIGL schema shipping benchmark quotes unavailable');
+        return [];
+      }
+      const quote = selectStandardDoorQuote(settled.value);
+      if (!quote) {
+        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+        return [];
+      }
+      reference ??= quote;
+      if (
+        quote.price !== reference.price ||
+        quote.minDays !== reference.minDays ||
+        quote.maxDays !== reference.maxDays
+      ) {
+        cacheLife('hours');
+        return [];
+      }
     }
-    const quote = selectStandardDoorQuote(settled.value);
-    if (!quote) {
-      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-      return [];
-    }
-    selectedQuotes.push(quote);
   }
 
   cacheLife('hours');
-  const [reference, ...rest] = selectedQuotes;
   if (!reference) {
-    return [];
-  }
-
-  const isUniform = rest.every(
-    (quote) =>
-      quote.price === reference.price &&
-      quote.minDays === reference.minDays &&
-      quote.maxDays === reference.maxDays
-  );
-  if (!isUniform) {
     return [];
   }
 

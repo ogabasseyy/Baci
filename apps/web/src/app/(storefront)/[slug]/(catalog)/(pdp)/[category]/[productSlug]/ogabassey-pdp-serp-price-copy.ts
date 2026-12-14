@@ -33,18 +33,6 @@ export function textMentionsCurrencyAmount(
   );
 }
 
-export function productIdentityHasSameCurrencyDenomination(
-  productName: string,
-  currency: string
-): boolean {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  return getProductSeoMoneyCandidates(productName).some(
-    (candidate) =>
-      candidate.amount !== null &&
-      candidate.currencies.includes(normalizedCurrency)
-  );
-}
-
 export function buyingGuidance(category?: string | null): string | undefined {
   switch (category) {
     case 'gift-cards':

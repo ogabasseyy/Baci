@@ -3,10 +3,9 @@ import type { UnifiedLocation } from '@/lib/shipping/types';
 /**
  * GIGL `/localstations/get` returns top-level regional tariff stations (~37-40
  * across Nigeria; branch-level experience centres live separately under
- * `/servicecentres`). Probing every verified station up to 45 guarantees 100%
- * tariff-zone coverage before claiming a country-level `NG` DefinedRegion, and
- * fails closed (`null`) if a directory ever exceeds the cap rather than
- * extrapolating unprobed tariff zones.
+ * `/servicecentres`). Probing the 6 geopolitical benchmark capitals in Wave 1
+ * lets non-uniform routes short-circuit in 6 calls, while uniform accounts
+ * verify 100% of stations up to 45 (failing closed above the cap).
  */
 export const MAX_VERIFIED_GIGL_STATIONS = 45;
 
@@ -62,18 +61,40 @@ export function selectBoundedGiglProbeStations(
     return null;
   }
 
+  const benchmarkLeads: { city: string; state: string }[] = [];
+  const usedIndices = new Set<number>();
+
   for (const benchmark of GIGL_NIGERIA_BENCHMARK_DESTINATIONS) {
     const targetState = normalizeNigerianBenchmarkState(benchmark.state);
-    const hasRegion = stations.some(
-      (station) =>
-        normalizeNigerianBenchmarkState(station.state) === targetState
+    const targetCity = benchmark.city.trim().toLowerCase();
+    let matchIndex = stations.findIndex(
+      (station, idx) =>
+        !usedIndices.has(idx) &&
+        normalizeNigerianBenchmarkState(station.state) === targetState &&
+        station.city.trim().toLowerCase() === targetCity
     );
-    if (!hasRegion) {
+    if (matchIndex === -1) {
+      matchIndex = stations.findIndex(
+        (station, idx) =>
+          !usedIndices.has(idx) &&
+          normalizeNigerianBenchmarkState(station.state) === targetState
+      );
+    }
+    if (matchIndex === -1) {
       return null;
+    }
+    usedIndices.add(matchIndex);
+    const matched = stations[matchIndex];
+    if (matched) {
+      benchmarkLeads.push(matched);
     }
   }
 
-  return [...stations].sort((a, b) =>
-    `${a.state}:${a.city}`.localeCompare(`${b.state}:${b.city}`)
-  );
+  const remaining = stations
+    .filter((_, idx) => !usedIndices.has(idx))
+    .sort((a, b) =>
+      `${a.state}:${a.city}`.localeCompare(`${b.state}:${b.city}`)
+    );
+
+  return [...benchmarkLeads, ...remaining];
 }

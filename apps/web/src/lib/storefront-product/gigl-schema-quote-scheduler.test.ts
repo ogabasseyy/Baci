@@ -41,4 +41,56 @@ describe('gigl-schema-quote-scheduler', () => {
       isGiglTimeoutOrAbortError(new GiglBenchmarkTimeoutAbortError())
     ).toBe(true);
   });
+
+  it('removes aborted queued waiters immediately so live waiters acquire freed slots without starvation', async () => {
+    const activeGates = Array.from(
+      { length: MAX_CONCURRENT_SCHEMA_GIGL_QUOTES },
+      () => {
+        let release!: () => void;
+        const promise = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return { promise, release };
+      }
+    );
+
+    const activeRuns = activeGates.map((gate) =>
+      withGlobalSchemaQuoteSlot(() => gate.promise)
+    );
+
+    const canceledControllers = Array.from(
+      { length: MAX_CONCURRENT_SCHEMA_GIGL_QUOTES },
+      () => new AbortController()
+    );
+    const canceledRuns = canceledControllers.map((controller) =>
+      withGlobalSchemaQuoteSlot(async () => 'canceled', controller.signal)
+    );
+
+    for (const controller of canceledControllers) {
+      controller.abort();
+    }
+
+    await Promise.all(
+      canceledRuns.map((run) =>
+        expect(run).rejects.toBeInstanceOf(GiglBenchmarkTimeoutAbortError)
+      )
+    );
+
+    let liveWaiterStarted = false;
+    const liveRun = withGlobalSchemaQuoteSlot(async () => {
+      liveWaiterStarted = true;
+      return 'live-ok';
+    });
+
+    // Releasing just ONE active task must immediately hand the slot to liveRun
+    // rather than being swallowed by any of the 16 previously aborted waiters.
+    activeGates[0]?.release();
+    await expect(liveRun).resolves.toBe('live-ok');
+    expect(liveWaiterStarted).toBe(true);
+
+    for (const gate of activeGates.slice(1)) {
+      gate.release();
+    }
+    await Promise.all(activeRuns);
+  });
 });

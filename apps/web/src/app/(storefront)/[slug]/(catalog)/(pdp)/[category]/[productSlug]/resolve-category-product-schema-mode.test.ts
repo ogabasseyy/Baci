@@ -133,7 +133,7 @@ describe('resolveCategoryProductSchemaMode', () => {
     ).resolves.toEqual({ mode: 'synchronous', shippingDetails: undefined });
   });
 
-  it('defers behind Suspense only when GIGL benchmark quotes are genuinely resolvable for the product', async () => {
+  it('defers behind Suspense when GIGL benchmark quotes are genuinely resolvable for the product', async () => {
     mockFetchCachedMerchantZoneSchemaRates.mockResolvedValue({
       rates: [],
       enabledProviderCodes: ['GIGL'],
@@ -151,6 +151,69 @@ describe('resolveCategoryProductSchemaMode', () => {
         product: baseProduct,
         trustProfile,
       })
-    ).resolves.toEqual({ mode: 'defer_gigl' });
+    ).resolves.toEqual({ mode: 'deferred' });
+  });
+
+  it('defers behind Suspense instead of discarding shippingDetails when a cold merchant-zone lookup exceeds the fast precheck budget (>300ms)', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(
+              () =>
+                resolve({
+                  rates: [
+                    {
+                      addressCountry: 'NG',
+                      price: 4500,
+                      currency: 'NGN',
+                      transitDaysMin: 1,
+                      transitDaysMax: 3,
+                    },
+                  ],
+                  enabledProviderCodes: [],
+                  hasConfiguredMerchantRates: true,
+                }),
+              350
+            );
+          })
+      );
+
+      const trustProfile = buildMerchantTrustProfile(
+        merchant,
+        'https://ogabassey.com'
+      );
+      const modePromise = resolveCategoryProductSchemaMode({
+        currency: 'NGN',
+        merchant,
+        product: baseProduct,
+        trustProfile,
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(modePromise).resolves.toEqual({ mode: 'deferred' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails closed synchronously when merchant-zone lookup rejects with a non-timeout error', async () => {
+    mockFetchCachedMerchantZoneSchemaRates.mockRejectedValue(
+      new Error('DB connection error')
+    );
+
+    const trustProfile = buildMerchantTrustProfile(
+      merchant,
+      'https://ogabassey.com'
+    );
+    await expect(
+      resolveCategoryProductSchemaMode({
+        currency: 'NGN',
+        merchant,
+        product: baseProduct,
+        trustProfile,
+      })
+    ).resolves.toEqual({ mode: 'synchronous', shippingDetails: undefined });
   });
 });

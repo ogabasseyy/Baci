@@ -16,7 +16,14 @@ import { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fet
 import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
-const SYNCHRONOUS_MERCHANT_ZONE_PRECHECK_TIMEOUT_MS = 300;
+const SYNCHRONOUS_MERCHANT_ZONE_PRECHECK_TIMEOUT_MS = 60;
+
+class SynchronousMerchantZonePrecheckTimeoutError extends Error {
+  constructor() {
+    super('Synchronous merchant zone precheck timeout');
+    this.name = 'SynchronousMerchantZonePrecheckTimeoutError';
+  }
+}
 
 export type CategoryProductSchemaMode =
   | {
@@ -24,7 +31,7 @@ export type CategoryProductSchemaMode =
       shippingDetails: ProductSchemaShippingDetails | undefined;
     }
   | {
-      mode: 'defer_gigl';
+      mode: 'deferred';
     };
 
 function withFastZoneTimeout<T>(promise: Promise<T>): Promise<T> {
@@ -32,7 +39,7 @@ function withFastZoneTimeout<T>(promise: Promise<T>): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(
-      () => reject(new Error('Synchronous merchant zone precheck timeout')),
+      () => reject(new SynchronousMerchantZonePrecheckTimeoutError()),
       SYNCHRONOUS_MERCHANT_ZONE_PRECHECK_TIMEOUT_MS
     );
   });
@@ -44,11 +51,12 @@ function withFastZoneTimeout<T>(promise: Promise<T>): Promise<T> {
 
 /**
  * Keeps `Product` / `ProductGroup` JSON-LD synchronous in the initial HTML
- * whenever shipping is free, merchant zone rates resolve (or fail closed), or
- * GIGL benchmark quotes cannot possibly resolve for the product (non-NG, GIGL
- * disabled, missing/>30kg weight, spanning variant price range, or missing
- * merchant sender state/city). Only defers behind `<Suspense>` when live GIGL
- * benchmark quotes are genuinely resolvable for this exact product.
+ * whenever shipping is free, warm merchant zone rates resolve quickly, or
+ * neither merchant zone rates nor GIGL benchmark quotes can resolve for the
+ * product. If a cold merchant-zone cache miss exceeds the fast precheck budget
+ * (60ms) or live GIGL benchmark quotes are resolvable, defers behind
+ * `<Suspense>` (`DeferredProductSchemaJsonLd`, 900ms deadline) so PDP TTFB is
+ * never blocked while `OfferShippingDetails` is still preserved.
  */
 export async function resolveCategoryProductSchemaMode({
   currency,
@@ -143,8 +151,11 @@ export async function resolveCategoryProductSchemaMode({
       return { mode: 'synchronous', shippingDetails: undefined };
     }
 
-    return { mode: 'defer_gigl' };
-  } catch {
+    return { mode: 'deferred' };
+  } catch (error) {
+    if (error instanceof SynchronousMerchantZonePrecheckTimeoutError) {
+      return { mode: 'deferred' };
+    }
     return { mode: 'synchronous', shippingDetails: undefined };
   }
 }

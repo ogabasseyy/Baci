@@ -88,47 +88,78 @@ export function attachGiglBenchmarkController(
 
 let activeGlobalQuoteCalls = 0;
 const pendingQuoteSlotWaiters: Array<{
-  release: () => void;
-  cancel: (err: Error) => void;
+  grant: () => boolean;
 }> = [];
+
+async function acquireGlobalSchemaQuoteSlot(
+  signal?: AbortSignal
+): Promise<void> {
+  if (signal?.aborted) {
+    throw new GiglBenchmarkTimeoutAbortError();
+  }
+  if (activeGlobalQuoteCalls < MAX_CONCURRENT_SCHEMA_GIGL_QUOTES) {
+    activeGlobalQuoteCalls += 1;
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      const idx = pendingQuoteSlotWaiters.indexOf(entry);
+      if (idx !== -1) pendingQuoteSlotWaiters.splice(idx, 1);
+      reject(new GiglBenchmarkTimeoutAbortError());
+    };
+    const entry = {
+      grant: (): boolean => {
+        if (settled || signal?.aborted) {
+          if (!settled) {
+            settled = true;
+            if (signal) signal.removeEventListener('abort', onAbort);
+            reject(new GiglBenchmarkTimeoutAbortError());
+          }
+          return false;
+        }
+        settled = true;
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+        return true;
+      },
+    };
+    if (signal?.aborted) {
+      settled = true;
+      reject(new GiglBenchmarkTimeoutAbortError());
+      return;
+    }
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    pendingQuoteSlotWaiters.push(entry);
+  });
+}
+
+function releaseGlobalSchemaQuoteSlot(): void {
+  while (pendingQuoteSlotWaiters.length > 0) {
+    const next = pendingQuoteSlotWaiters.shift();
+    if (next?.grant()) {
+      return;
+    }
+  }
+  activeGlobalQuoteCalls -= 1;
+}
 
 export async function withGlobalSchemaQuoteSlot<T>(
   task: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  if (signal?.aborted) {
-    throw new GiglBenchmarkTimeoutAbortError();
-  }
-  if (activeGlobalQuoteCalls >= MAX_CONCURRENT_SCHEMA_GIGL_QUOTES) {
-    await new Promise<void>((resolve, reject) => {
-      const entry = { release: resolve, cancel: reject };
-      const onAbort = () => {
-        const idx = pendingQuoteSlotWaiters.indexOf(entry);
-        if (idx !== -1) pendingQuoteSlotWaiters.splice(idx, 1);
-        reject(new GiglBenchmarkTimeoutAbortError());
-      };
-      if (signal) signal.addEventListener('abort', onAbort, { once: true });
-      pendingQuoteSlotWaiters.push({
-        release: () => {
-          if (signal) signal.removeEventListener('abort', onAbort);
-          resolve();
-        },
-        cancel: (err) => {
-          if (signal) signal.removeEventListener('abort', onAbort);
-          reject(err);
-        },
-      });
-    });
-  }
-  if (signal?.aborted) {
-    throw new GiglBenchmarkTimeoutAbortError();
-  }
-  activeGlobalQuoteCalls += 1;
+  await acquireGlobalSchemaQuoteSlot(signal);
   try {
+    if (signal?.aborted) {
+      throw new GiglBenchmarkTimeoutAbortError();
+    }
     return await task();
   } finally {
-    activeGlobalQuoteCalls -= 1;
-    pendingQuoteSlotWaiters.shift()?.release();
+    releaseGlobalSchemaQuoteSlot();
   }
 }
 

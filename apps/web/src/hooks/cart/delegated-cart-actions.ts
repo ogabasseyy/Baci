@@ -12,6 +12,12 @@ import {
 } from './storefront-cart-delegation';
 import type { useSharedCart } from './use-shared-cart';
 
+type PendingAdd = Pick<
+  SharedCartDisplayItem,
+  'id' | 'image' | 'variantId' | 'price' | 'quantity'
+>;
+export type PendingCartAdds = WeakMap<SharedCartDisplayItem[], PendingAdd[]>;
+
 /** Routes canonical edits and invalidates proportional group deals in queue order. */
 export function createDelegatedCartActions(
   shared: Pick<
@@ -27,17 +33,12 @@ export function createDelegatedCartActions(
     | 'toggleAssurance'
   >,
   cartWideNegotiationActiveRef: RefObject<boolean>,
-  setCartWideNegotiationActive: (active: boolean) => void
+  setCartWideNegotiationActive: (active: boolean) => void,
+  pending: PendingCartAdds = new WeakMap()
 ) {
   // Every decision here issues commands, so it reads this tab's own lines
   // and never a sibling tab's display-only preview.
   const commandCart = shared.ownCart ?? shared.cart;
-  // Include queued adds before React publishes this tab's next optimistic
-  // display. This reservation list belongs only to this provider render.
-  const queued: Pick<
-    SharedCartDisplayItem,
-    'id' | 'image' | 'variantId' | 'price' | 'quantity'
-  >[] = [];
   // Group-deal voiding for delegated edits (see planGroupDealVoid):
   // reprices every negotiated server line except the edit's own target.
   const voidDelegatedGroupDeal = (
@@ -177,6 +178,9 @@ export function createDelegatedCartActions(
       if (sendQuantity <= 0) return 0;
       const sku = options?.variantId;
       if (sku) {
+        // This tab's reducer keeps the immutable display until it applies
+        // the optimistic command. Unrelated renders must share reservations.
+        const queued = pending.get(commandCart) ?? [];
         if (
           options?.verifiedVariant === true &&
           !canAddVerifiedVariant(
@@ -187,6 +191,7 @@ export function createDelegatedCartActions(
           )
         )
           return 0;
+        pending.set(commandCart, queued);
         queued.push({
           id: product.id,
           price: product.price,

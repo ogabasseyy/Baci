@@ -37,3 +37,11 @@ export const samplePhone = {
   stock: null,
   price: 120000,
 };
+export const historyEvent = {
+  type: 'present_products' as const,
+  intent: 'discover' as const,
+  title: 'Found',
+  products: [
+    { ...samplePhone, slug: null, selection: { variant_id: variantId } },
+  ],
+};

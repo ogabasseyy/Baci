@@ -1,5 +1,5 @@
 // Data minimisation for the initial phone pilot. This set controls which
-// vocabulary may leave Baci. It never selects an SKU, intent or response.
+// vocabulary may leave Baci. Common words can still be names. It never selects an SKU, intent or response.
 // Other language stays with Baci's full conversational assistant.
 const publicWords = new Set(
   `
@@ -38,6 +38,14 @@ export function isPublicShoppingText(text: string): boolean {
     .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
+    // Keep possible recipients local, including names made up of common
+    // words. Only forward explicit catalogue use cases after "for".
+    /\bfor[\s.,?!'-]+(?!(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)\b)[a-z]/u.test(
+      value
+    ) ||
+    /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
+      value
+    ) ||
     /[^a-z0-9\s.,?!'-]/.test(value) ||
     value.replace(/\D/g, '').length > 8
   )

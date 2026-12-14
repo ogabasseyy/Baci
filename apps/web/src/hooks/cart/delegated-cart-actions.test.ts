@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { SharedCartDisplayItem } from './cart-types';
-import { createDelegatedCartActions } from './delegated-cart-actions';
+import {
+  createDelegatedCartActions,
+  type PendingCartAdds,
+} from './delegated-cart-actions';
 
 function setup() {
   const cart: SharedCartDisplayItem[] = [
@@ -205,4 +208,24 @@ it('refuses a changed image or price before dispatching a shared add', () => {
   ).toBe(0);
   expect(actions.addToCart({ ...line, image: 'changed' }, 1, options)).toBe(0);
   expect(shared.addToCart).not.toHaveBeenCalled();
+});
+
+it('retains a queued add across provider renders until this tab publishes the optimistic lines', () => {
+  const { shared, active, setActive } = setup();
+  const pending: PendingCartAdds = new WeakMap();
+  const render = () =>
+    createDelegatedCartActions({ ...shared }, active, setActive, pending);
+  const product = {
+    ...shared.cart[0],
+    id: 'phone',
+    manage_stock: true,
+    stock: 2,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(render().addToCart(product, 2, options)).toBe(2);
+  expect(render().addToCart(product, 1, options)).toBe(0);
+  shared.cart = [{ ...product, variantId: 'sku', quantity: 1 }];
+  expect(render().addToCart(product, 1, options)).toBe(1);
+  expect(render().addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(2);
 });

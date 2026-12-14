@@ -16,6 +16,7 @@ vi.mock('./ogabassey-vps-card', () => ({ ogabasseyVpsCard: card }));
 import {
   data,
   headers,
+  historyEvent,
   input,
   messages,
   samplePhone,
@@ -76,6 +77,14 @@ it('passes only shopping turns to a pinned service and returns a verified card',
   expect(JSON.parse(opts.body)).toEqual({ merchantId, messages });
 });
 it('leaves native, non-pilot, checkout and private turns on Baci', async () => {
+  expect(
+    await tryOgabasseyVpsChat(
+      new Request('https://ogabassey.com/api/chat', { headers }),
+      messages,
+      input,
+      2000
+    )
+  ).toBeNull();
   const cases: Record<string, string>[] = [
     { origin: '' },
     { origin: 'https://other.example' },
@@ -89,6 +98,7 @@ it('leaves native, non-pilot, checkout and private turns on Baci', async () => {
   for (const content of [
     'Cancel my order #12345',
     'My email is user@example.com',
+    'Show iPhone 11 for Will Green',
   ])
     expect(await ask({}, input, [{ role: 'user', content }])).toBeNull();
   for (const gate of [
@@ -139,20 +149,7 @@ it('never forwards free text from prior turns, even when no detector recognizes 
   const content = chatHistoryContent({
     role: 'model',
     text: 'Thanks Ada Lovelace',
-    uiEvents: [
-      {
-        type: 'present_products',
-        intent: 'discover',
-        title: 'Found',
-        products: [
-          {
-            ...samplePhone,
-            slug: null,
-            selection: { variant_id: variantId },
-          },
-        ],
-      },
-    ],
+    uiEvents: [historyEvent],
   });
   await ask({}, input, [
     { role: 'user', content: 'Ada Lovelace, 12 Adeola Odeku Street, Lagos' },

@@ -18,7 +18,11 @@ it('binds scrollback changes to the originating message and focuses the latest c
   };
   const { result } = renderHook(() => {
     const [messages, set] = useState<ChatMessage[]>([
-      { role: 'model', text: 'Earlier' },
+      { role: 'model', text: 'Earlier', uiEvents: [{
+        type:'present_products', title:'Phones', intent:'discover', products:[
+          {id:first.id, slug:first.slug, name:first.name, price:500, stock:null, imageUrl:'https://example.com/blue',selection:{variant_id:'blue'},manageStock:false, hasVariants:true,brand:null,category:null,description:null},
+        ]
+      }] },
       { role: 'user', text: 'Compare' },
       { role: 'model', text: 'Later' },
     ]);
@@ -28,6 +32,8 @@ it('binds scrollback changes to the originating message and focuses the latest c
   act(() => result.current.choose(0, first, 3));
   act(() => result.current.choose(2, second, 2));
   const { messages, takeHistory } = result.current;
+  expect(messages[0].uiEvents?.[0].products[0].selection).toEqual({ variant_id: 'red' });
+  expect(messages[0].uiEvents?.[0].products[0].imageUrl).not.toBe('https://example.com/blue');
   expect(messages[0].directChoice).toEqual(first);
   expect(messages[2].directChoice).toEqual(second);
   expect(takeHistory(messages).at(-1)?.directChoice).toEqual(first);

@@ -85,18 +85,23 @@ export async function tryOgabasseyVpsChat(
     return group.every((v) => v.success) ? [group.map((v) => v.data)] : [];
   });
   if (!eligibleShoppingQuestion(last.content, hints.length > 0)) return null;
-  const deadline = Math.min(7500, Math.floor(remainingMs / 2));
-  const signal = AbortSignal.any([
-    request.signal,
-    AbortSignal.timeout(deadline),
-  ]);
+  // Reserve time for both catalogue reads and the storefront fallback.
+  // Do not start an attempt that cannot get a useful provider window.
+  const lookupMs = 1800;
+  const reserveMs = 2000 + lookupMs * (hints.length ? 2 : 1);
+  const fetchMs = Math.min(7500, remainingMs - reserveMs);
+  if (fetchMs < 2000) return null;
   try {
     const context = await withTimeout(
       verifyVpsCardContext(tenant.merchantId, hints),
-      1800,
+      lookupMs,
       'History verification timed out'
     );
-    if (!context || signal.aborted) return null;
+    if (!context || request.signal.aborted) return null;
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(Math.floor(fetchMs)),
+    ]);
     const response = await fetch(
       'https://api.ekaette.site/api/v1/baci/web-chat',
       {
@@ -129,7 +134,7 @@ export async function tryOgabasseyVpsChat(
       Promise.all(
         reply.products.map((ref) => ogabasseyVpsCard(tenant.merchantId, ref))
       ),
-      1800,
+      lookupMs,
       'Product verification timed out'
     );
     const verified = cards.filter((p) => p !== null);
@@ -152,7 +157,14 @@ export async function tryOgabasseyVpsChat(
       );
     // A list of individually valid prices can still be attributed to the
     // wrong phone. Render every monetary claim from its own verified card.
-    const needsOffer = stockClaim || reply.text.includes('₦');
+    const needsOffer =
+      stockClaim ||
+      reply.text.includes('₦') ||
+      (verified.length === 1 &&
+        !!verified[0].selection &&
+        /\b(?:new|used|refurbished|preowned|renewed|secondhand|sealed)\b/i.test(
+          reply.text
+        ));
     if (needsOffer && verified.some((card) => !card.verifiedOffer)) return null;
     const offer = needsOffer
       ? verified.map((card) => card.verifiedOffer).join('\n')

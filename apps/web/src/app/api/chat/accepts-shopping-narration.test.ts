@@ -25,6 +25,8 @@ it('keeps naira precision and distinguishes product specs from payments', () => 
     'It costs three hundred thousand naira.',
     'The iPhone 11 comes in purple.',
     'A brand new iPhone 11.',
+    'The iPhone 11 is new.',
+    'The iPhone 11 is used.',
     'The 256GB model is ₦306,818.19.',
     '₦306,818.18',
     '₦306,818.20',

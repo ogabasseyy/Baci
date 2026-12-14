@@ -13,11 +13,22 @@ export function useDirectChatChoices(
     if (started < lastAction.current) return;
     lastAction.current = started;
     focus.current = { index, choice };
-    setMessages((prev) =>
-      prev[index]?.role === 'model'
-        ? prev.with(index, { ...prev[index], directChoice: choice })
-        : prev
-    );
+    setMessages((prev) => {
+      const msg = prev[index];
+      if (msg?.role !== 'model') return prev;
+      // A closed widget unmounts every card. Restore each card's own choice
+      // from its event, without carrying an old colour photo across SKUs.
+      const uiEvents = msg.uiEvents?.map((event) => ({
+        ...event,
+        products: event.products.map((p) =>
+          p.id === choice.id && p.slug === choice.slug &&
+          p.selection?.variant_id !== choice.variantId
+            ? { ...p, selection: { variant_id: choice.variantId }, imageUrl: null }
+            : p
+        ),
+      }));
+      return prev.with(index, { ...msg, uiEvents, directChoice: choice });
+    });
   }
   function takeHistory(messages: ChatMessage[]) {
     lastAction.current = performance.now();

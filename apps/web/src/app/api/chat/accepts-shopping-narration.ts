@@ -19,7 +19,9 @@ export function acceptsShoppingNarration(
   if (
     forbidden.test(text) ||
     /\b(?:hundred|thousand|million|billion|naira|kobo|NGN)\b/iu.test(text) ||
-    (!replacementOffer && !hasGroundedSpecAndPolicyClaims(text, products)) ||
+    (!replacementOffer &&
+      (/\b(?:new|used|preowned|renewed|secondhand|sealed)\b/iu.test(text) ||
+        !hasGroundedSpecAndPolicyClaims(text, products))) ||
     OGABASSEY_UNVERIFIED_MUTATION_ACTION.test(text) ||
     hasForeignCurrencyMention(text, 'NGN')
   )

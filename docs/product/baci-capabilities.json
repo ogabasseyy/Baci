@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T17:31:35Z",
-  "source_revision": "32cb4a7fdaaa851fe114a434f1e185f4c3f9ad4c",
-  "evidence_digest": "461f74df9a3d72949d88e4c33f5acef6e086c66219284a0e6c6b54236c712f74",
-  "claims_digest": "358852d1057826f13e9c1538eeefc127b55879213e7c716cf2641bcf30b72e70",
+  "reviewed_at": "2026-12-14T17:33:09Z",
+  "source_revision": "2f1380be1cb8080780d874e3f1580636d81974f8",
+  "evidence_digest": "39bed8a4857f392c26ff6f90c9b934b29d87be444213e88c130e368921fbd184",
+  "claims_digest": "89d5fa12533d970aad3c226bbb705767a37bf466fc459832946ee1bcd2603555",
   "review_scope": "Source evidence only. Rechecked draft discovery, read and edit tool separation, preview proof and launch grant checks, cookie-only status and restart expiry. No change to general availability.",
   "capabilities": [
     {

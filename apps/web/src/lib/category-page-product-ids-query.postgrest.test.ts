@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import {
   createServer as createHttpServer,
@@ -101,7 +101,7 @@ describe('category-page-product-ids-query PostgREST & PostgreSQL escaping', () =
       const pgPort = await freePort();
       const apiPort = await freePort();
       const proxyPort = await freePort();
-      const jwtSecret = 'synthetic-local-postgrest-jwt-secret-1234567890';
+      const jwtSecret = randomBytes(32).toString('hex');
       const b64 = (value: unknown) =>
         Buffer.from(JSON.stringify(value)).toString('base64url');
       const unsigned = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({

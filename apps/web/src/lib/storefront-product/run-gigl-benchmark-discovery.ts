@@ -24,6 +24,17 @@ export function resetGiglBenchmarkDiscoveryCacheForTests(): void {
   giglMerchantProbeBudget.resetForTests();
 }
 
+export function evictMerchantGiglBenchmarkDiscoveryCache(
+  merchantId: string
+): void {
+  const prefix = `${merchantId}|`;
+  for (const key of warmedBenchmarkCache.keys()) {
+    if (key.startsWith(prefix)) {
+      warmedBenchmarkCache.delete(key);
+    }
+  }
+}
+
 function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
   const entry = warmedBenchmarkCache.get(key);
   if (!entry) return null;

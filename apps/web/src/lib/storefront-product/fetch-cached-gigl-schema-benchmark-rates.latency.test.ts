@@ -164,12 +164,55 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
       'GIGL schema shipping quote timeout'
     );
 
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(3_000);
     await rejectionAssertion;
     expect(observedSignals).toHaveLength(6);
     expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
     expect(mockCacheLife).not.toHaveBeenCalledWith(
       GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
     );
+  });
+
+  it('completes 60 verified stations plus 6 GPS probes at realistic 600ms carrier latency within the 15s background budget', async () => {
+    let inFlight = 0;
+    let peakInFlight = 0;
+    mockGetProviderLocations.mockResolvedValue([
+      ...THIRTY_SEVEN_STATIONS,
+      ...Array.from({ length: 23 }, (_, idx) => ({
+        city: `Secondary-${idx + 1}`,
+        state: 'Lagos',
+        stationId: idx + 500,
+      })),
+    ]);
+    mockGetProviderQuotes.mockImplementation(async () => {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      try {
+        return await makeDelayedDoorQuote(600);
+      } finally {
+        inFlight -= 1;
+      }
+    });
+
+    const discovery = fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 0.5,
+      itemValueNgn: 420_000,
+    });
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(discovery).resolves.toEqual([
+      {
+        addressCountry: 'NG',
+        price: 6500,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 3,
+      },
+    ]);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(66);
+    expect(peakInFlight).toBeLessThanOrEqual(MAX_CONCURRENT_SCHEMA_GIGL_QUOTES);
   });
 });

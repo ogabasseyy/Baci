@@ -134,7 +134,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
     expect(mockCacheTag).toHaveBeenCalledWith(
       'product-schema-shipping',
-      GIGL_SCHEMA_BENCHMARK_CACHE_TAG
+      GIGL_SCHEMA_BENCHMARK_CACHE_TAG,
+      'features-merchant-1',
+      'merchant-shipping-rates-merchant-1'
     );
     expect(mockCacheLife).toHaveBeenCalledWith(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
     expect(rates).toEqual([
@@ -202,8 +204,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );
 
-      // 60 verified stations (37 subdivisions + 23 secondary stations): EVERY
-      // station (60 + 6 remote GPS probes = 66) must be probed without truncation.
       mockGetProviderQuotes.mockClear();
       mockGetProviderQuotes.mockResolvedValue([
         makeDoorQuote('q-uniform-all', 6500, 1, 3),
@@ -229,7 +229,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       ]);
       expect(mockGetProviderQuotes).toHaveBeenCalledTimes(66);
 
-      // > 120 stations fails closed (`[]`) rather than emitting from a subset.
       giglMerchantProbeBudget.resetForTests();
       mockGetProviderQuotes.mockClear();
       mockGetProviderLocations.mockResolvedValue([

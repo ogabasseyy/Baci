@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import type { ProductSchemaShippingRate } from '@/lib/product-schema-shipping';
+import { getMerchantShippingRatesCacheTag } from '@/lib/revalidate-merchant-shipping-rates';
 import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
@@ -25,9 +26,9 @@ export {
   MAX_VERIFIED_GIGL_STATIONS,
 };
 
-const GIGL_LOCATIONS_TIMEOUT_MS = 1_200;
-const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 1_200;
-const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 3_600;
+const GIGL_LOCATIONS_TIMEOUT_MS = 2_000;
+const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 2_500;
+export const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 15_000;
 export const GIGL_INITIAL_HUB_CONCURRENCY = 6;
 export const GIGL_REMAINING_WAVE_CONCURRENCY = 16;
 const MAX_VALUE_TIER_NGN = 5_000_000;
@@ -119,7 +120,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   itemValueNgn: number;
 }): Promise<ProductSchemaShippingRate[]> {
   'use cache';
-  cacheTag('product-schema-shipping', GIGL_SCHEMA_BENCHMARK_CACHE_TAG);
+  cacheTag(
+    'product-schema-shipping',
+    GIGL_SCHEMA_BENCHMARK_CACHE_TAG,
+    `features-${merchantId}`,
+    getMerchantShippingRatesCacheTag(merchantId)
+  );
 
   if (!isGiglRuntimeConfigured()) {
     cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
@@ -206,22 +212,19 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       ],
     });
 
+    // Wave 1 probes the 6 geopolitical hubs first to fail fast on regional
+    // divergence; Phase 2 streams all remaining verified stations + GPS probes
+    // continuously through the 16-slot global semaphore without per-batch
+    // barrier stalls, applying per-quote HTTP timeouts after slot acquisition.
+    const phases = [
+      probeStations.slice(0, GIGL_INITIAL_HUB_CONCURRENCY),
+      probeStations.slice(GIGL_INITIAL_HUB_CONCURRENCY),
+    ].filter((phase) => phase.length > 0);
     let reference: ShippingQuote | undefined;
     let divergentStandardCount = 0;
-    let offset = 0;
-    while (offset < probeStations.length) {
-      const waveSize =
-        offset === 0
-          ? GIGL_INITIAL_HUB_CONCURRENCY
-          : GIGL_REMAINING_WAVE_CONCURRENCY;
-      const wave = probeStations.slice(offset, offset + waveSize);
-      offset += wave.length;
-      const waveTimeoutMs = Math.min(
-        GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
-        deadlineAt - Date.now()
-      );
+    for (const phase of phases) {
       const waveResults = await Promise.allSettled(
-        wave.map((destination) =>
+        phase.map((destination) =>
           withGlobalSchemaQuoteSlot(
             () =>
               withGiglWaveTimeout(
@@ -230,7 +233,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
                     'GIGL',
                     buildRequest(destination, signal)
                   ),
-                waveTimeoutMs,
+                Math.min(
+                  GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
+                  deadlineAt - Date.now()
+                ),
                 benchmarkController.signal
               ),
             benchmarkController.signal

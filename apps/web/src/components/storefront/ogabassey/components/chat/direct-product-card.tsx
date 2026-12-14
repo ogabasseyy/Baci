@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCart } from '@/hooks/cart';
+import { sameVariantImage } from '@/hooks/cart/can-add-verified-variant';
 import { AUTO_FRACTION_OPTIONS } from '@/lib/currency';
 import {
   formatMerchantCurrency,
@@ -119,12 +120,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         setNotice('The price changed. Please review it before adding.');
         return;
       }
-      if (
-        chosen.image !== current.image ||
-        !sameConfiguration(chosen, current)
-      ) {
+      const imageChanged = !sameVariantImage(chosen.image, current.image);
+      if (imageChanged || !sameConfiguration(chosen, current)) {
         setNotice(
-          chosen.image !== current.image
+          imageChanged
             ? 'The image changed. Please review your selection.'
             : 'The options changed. Please review your selection.'
         );
@@ -275,6 +274,9 @@ export function DirectProductCard({ product, merchant, href }: Props) {
                 ? 'Your cart is unavailable for this store. View the product to continue.'
                 : 'Loading your cart…'}
             </p>
+          )}
+          {current?.availability === 'in_stock' && current.managed && current.stock === null && (
+            <p className="text-sm">Chat allows one unit per cart for this option. Contact support for more.</p>
           )}
           {notice && (
             <p role="status" className="text-sm">

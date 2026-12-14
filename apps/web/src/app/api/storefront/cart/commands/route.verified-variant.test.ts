@@ -12,7 +12,7 @@ vi.mock('@/lib/cart/verify-cart-cors-origin', () => ({
   }),
 }));
 vi.mock('@/lib/cart/request-context', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/cart/request-context')>()),
+  ...(await importOriginal()),
   cachedCartMerchantLookups: () => ({}),
   resolveCartRequestContext: async () => ({
     ok: true,

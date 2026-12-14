@@ -269,3 +269,11 @@ it('keeps the card open with a clear notice when the cart rejects a verified add
   expect(mocks.open).not.toHaveBeenCalled();
   expect(screen.getByRole('combobox')).toHaveValue(yellow.id);
 });
+
+it('explains the one-unit chat limit only when a managed quantity is unknown', async()=>{
+  mocks.load.mockResolvedValue([{...yellow,stock:null},red]);
+  const user = await start();
+  expect(screen.getByText(/one unit per cart/i)).toBeVisible();
+  await user.click(screen.getByRole('button',{name:'Red'}));
+  expect(screen.queryByText(/one unit per cart/i)).toBeNull();
+});

@@ -133,3 +133,20 @@ it.each([
   else expect(screen.getByText('Contact fallback')).toBeVisible();
   expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent('false');
 });
+
+it('keeps direct chat and the contact fallback when the inbox lacks a store binding', () => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  // Simulate a legacy payload that predates the required store binding.
+  const unbound = { ...config };
+  Reflect.deleteProperty(unbound, 'storeSlug');
+  render(
+    <ChatwootWidget config={unbound} storefrontSlug="ogabassey">
+      <SupportStatus />
+      <SupportAction />
+    </ChatwootWidget>
+  );
+  expect(screen.getByText('Contact fallback')).toBeVisible();
+  expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent('false');
+  act(() => requestChatwootOpen());
+  expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+});

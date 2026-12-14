@@ -858,4 +858,60 @@ describe('activateOrderInsuranceForCustomer', () => {
       })
     );
   });
+
+  it('preserves processing state when getRequestStatus fails with a 4xx after initiation returns request_id', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    const { MyCoverError } = await import('@/lib/mycover');
+    mockInitiateGadgetPurchase.mockResolvedValueOnce({
+      request_id: 'req-429-test',
+      status: 'pending',
+    });
+    mockGetRequestStatus.mockRejectedValueOnce(
+      new MyCoverError('Too many requests', 429)
+    );
+
+    const res = await activateOrderInsuranceForCustomer({
+      supabase,
+      input: {
+        orderId: ORDER_ID,
+        orderItemId: ITEM_ID,
+        gender: 'Male',
+        dateOfBirth: '1995-05-10',
+      },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
+      pollIntervalsMs: [0],
+    });
+
+    expect(res).toMatchObject({
+      policyId: POLICY_ID,
+      status: 'processing',
+      alreadyExisted: false,
+    });
+    expect(rpcMock).toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({
+        p_policy_id: POLICY_ID,
+        p_status: 'processing',
+        p_mycover_request_id: 'req-429-test',
+      })
+    );
+    expect(rpcMock).not.toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({ p_status: 'failed' })
+    );
+  });
 });

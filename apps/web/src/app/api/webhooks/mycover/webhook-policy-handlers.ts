@@ -67,7 +67,8 @@ export async function handlePolicyPurchased(
       hostedFlowLinks,
       currentState,
       expiryDate,
-      nextStatus
+      nextStatus,
+      event
     );
 
     const { data: candidateRow, error } = await supabase
@@ -237,9 +238,7 @@ export async function handlePolicyExpired(
     throw error;
   }
 
-  // Zero rows matched — the same MyCover account also emits events for policies
-  // we don't store (test account, other channels). Surface it for observability
-  // instead of silently 200-ing.
+  // Zero rows matched — the same MyCover account also emits events for test/other-channel policies.
   if (!expiredPolicy) {
     console.warn(
       '[MyCover Webhook] policy.expired matched no stored policy:',

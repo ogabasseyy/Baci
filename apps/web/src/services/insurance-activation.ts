@@ -248,9 +248,13 @@ export async function activateOrderInsuranceForCustomer(options: {
     const message =
       error instanceof Error ? error.message : 'Activation request failed';
 
+    // Once initiation succeeded and returned a request/reference ID, a 4xx
+    // during status polling (e.g. 429 rate-limit) must preserve processing
+    // state rather than marking the accepted purchase failed.
     const isExplicitRejection =
       !initiationAttempted ||
-      (error instanceof MyCoverError &&
+      (!initiatedRequestId &&
+        error instanceof MyCoverError &&
         error.status >= 400 &&
         error.status < 500);
 

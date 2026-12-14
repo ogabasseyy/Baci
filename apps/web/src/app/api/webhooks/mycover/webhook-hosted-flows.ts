@@ -1,6 +1,7 @@
 import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
+import type { MyCoverWebhookPayload } from '@/schemas/mycover-webhook';
 import {
   getCertificateUrl,
   getExplicitPolicyId,
@@ -165,9 +166,14 @@ export function buildPolicyPurchaseUpdatePayload(
   hostedFlowLinks: { claim_link?: string; inspection_link?: string },
   currentState: MyCoverPolicyInspectionState | null,
   expiryDate: string | null | undefined,
-  nextStatus: 'active' | 'expired'
+  nextStatus: 'active' | 'expired',
+  event: MyCoverWebhookPayload['event']
 ): Record<string, unknown> {
-  const explicitPolicyId = getExplicitPolicyId(data);
+  const resolvedPolicyId =
+    getExplicitPolicyId(data) ??
+    (event !== 'purchase.successful' ? data.id : undefined);
+  const resolvedPurchaseId =
+    data.purchase_id ?? (event === 'purchase.successful' ? data.id : undefined);
   const customerId = data.essential?.customer_id || data.customer_id;
   const shouldClearExpiryReminder =
     nextStatus === 'active' &&
@@ -187,8 +193,10 @@ export function buildPolicyPurchaseUpdatePayload(
     ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
     ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
   };
-  if (explicitPolicyId) updatePayload.mycover_policy_id = explicitPolicyId;
-  if (data.purchase_id) updatePayload.mycover_purchase_id = data.purchase_id;
+  if (resolvedPolicyId) updatePayload.mycover_policy_id = resolvedPolicyId;
+  if (resolvedPurchaseId) {
+    updatePayload.mycover_purchase_id = resolvedPurchaseId;
+  }
   if (customerId) updatePayload.mycover_customer_id = customerId;
   return updatePayload;
 }

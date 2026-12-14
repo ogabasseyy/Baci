@@ -24425,7 +24425,8 @@
     "listingId": "e87827be-7d02-4e28-a1bc-e7e3cdcc5ca2",
     "productId": "44e259eb-de07-41d0-a329-55259772582f",
     "variantId": "e87827be-7d02-4e28-a1bc-e7e3cdcc5ca2",
-    "condition": "new"
+    "condition": "new",
+    "retired": true
   },
   {
     "listingId": "e8b1f96c-06df-407a-818d-27b1e9312dc3",

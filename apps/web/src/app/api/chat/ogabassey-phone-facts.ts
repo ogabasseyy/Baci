@@ -8,7 +8,7 @@ import { matchesPhoneFinish } from './matches-phone-finish';
 
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
-type Selection = ReturnType<typeof parsePhoneOptions>;
+type Selection = ReturnType<typeof parsePhoneOptions> & { variantId?: string };
 type Budget = { amount: number; exclusive: boolean };
 const CONDITION_LABEL = { new: 'new', used: 'used', open_box: 'open box' };
 
@@ -64,6 +64,8 @@ export function summarizePhoneFacts(
     variant.condition ?? listingCondition;
   const candidates = variants.filter(
     (variant) =>
+      (!selection.variantId ||
+        ('id' in variant && variant.id === selection.variantId)) &&
       !isWifiOnlyConnectivity(variant.attributes) &&
       (!selection.storage.length ||
         selection.storage.includes(storageOf(variant))) &&
@@ -159,7 +161,11 @@ export function summarizePhoneFacts(
         : 'Out of stock for the requested options.';
     return {
       name,
-      line: [`${name}.`, reason, !available.length && other]
+      line: [
+        `${name}.`,
+        reason,
+        !selection.variantId && !available.length && other,
+      ]
         .filter(Boolean)
         .join(' '),
       storage: [],
@@ -203,7 +209,7 @@ export function summarizePhoneFacts(
       )
   );
   const quotedVariant =
-    selected.length && sameConfiguration
+    (selection.variantId || selected.length) && sameConfiguration
       ? eligible.find((variant) => variant.price === min && 'id' in variant)
       : undefined;
   return {

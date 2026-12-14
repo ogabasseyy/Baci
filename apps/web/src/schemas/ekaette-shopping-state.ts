@@ -27,6 +27,7 @@ export const shoppingStateSchema = z.strictObject({
     )
     .max(2),
   budget: shoppingPlanSchema.shape.budget,
+  variantIds: z.array(z.guid().nullable()).max(2).optional(),
   productIds: z.array(z.guid()).max(2).optional(),
 });
 

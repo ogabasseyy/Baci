@@ -149,14 +149,42 @@ export function compileShoppingIntent(
           plan.priority as keyof typeof phoneShoppingSpecTopics
         ]
       : undefined;
+  // Keep the SKU for the same hardware even when the shopper changes
+  // their budget. Only the current merchant listing supplies its facts.
+  const variantIds = targets.map((target, index) => {
+    const reference = plan.targets[index].reference;
+    const previousIndex =
+      reference ??
+      (prior?.targets.filter((t) => t.model === target.model).length === 1
+        ? prior.targets.findIndex((t) => t.model === target.model)
+        : undefined);
+    if (previousIndex === undefined) return null;
+    const previous = prior?.targets[previousIndex];
+    return previous &&
+      previous.model === target.model &&
+      sameOptions(previous.storage, target.storage) &&
+      sameOptions(previous.colors, target.colors) &&
+      sameOptions(previous.conditions, target.conditions)
+      ? (prior?.variantIds?.[previousIndex] ?? null)
+      : null;
+  });
   const state: ShoppingState =
-    clarify && prior ? prior : { version: 1, targets, budget: plan.budget };
+    clarify && prior
+      ? prior
+      : {
+          version: 1,
+          targets,
+          budget: plan.budget,
+          ...(variantIds.some(Boolean) ? { variantIds } : {}),
+        };
   return {
     latest,
     inheritedRequests: [],
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,
     selectionFor(_model: string, index = 0) {
+      const variantId = variantIds[index];
+      if (variantId && targets[index]) return { ...targets[index], variantId };
       return (
         targets[index] ?? {
           storage: [],

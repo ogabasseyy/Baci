@@ -55,6 +55,9 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
     targets,
     budget: null,
     productIds: cards.map((c) => c.id),
+    ...(cards.some((c) => c.selection)
+      ? { variantIds: cards.map((c) => c.selection?.variant_id ?? null) }
+      : {}),
     ...comparisonPriceOrder(
       cards.map((c) => c.id),
       cards

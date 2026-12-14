@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`8077c23f3d2b7a9e698c407767ba725ebf242b9e`. Re-reviewed after extracting `reconcilePolicySchema` into `src/schemas/insurance-reconcile.ts` with colocated tests and syncing `main` (`1e70e602b5`); no production capability promotion or agent access change.
+`8a7dbd9fd397048fbc83ef8f82f1d0a72ecef32d`. Re-reviewed after extracting `reconcilePolicySchema` into `src/schemas/insurance-reconcile.ts` with colocated tests and syncing `main` (`1e70e602b5`); no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision
 `033e2dc2f43d9b2e418f649f68ccc6f2c88a8738`. Re-reviewed after revalidating delegated shared-cart assurance, adding GIGL deferred-activation reminders, exposing customer processing-activation status reconcile, and syncing `main` (`626c8e13ae`); no production capability promotion or agent access change.

@@ -47,6 +47,18 @@ it('prefers the exact SKU when the original family ID is also present', () => {
   expect(findGoogleListing(byId, family['g:id'], sku['g:id'])).toBe(sku);
 });
 
+it('retains the archived Lenovo identity for automatic restoration', () => {
+  const id = 'a49c70f5-ba08-4ee5-8d22-008a105e31d1';
+  expect(
+    crossRemCatalogConfig.bindings.find((row) => row.listingId === id)
+  ).toStrictEqual({
+    listingId: id,
+    variantId: id,
+    productId: '91c5141c-f533-4502-8f82-20a6514dc251',
+    condition: 'used',
+  });
+});
+
 it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
   'checks all pinned active IDs and sellable identities against the live Google feed',
   async () => {
@@ -73,6 +85,7 @@ it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
     );
 
     const mismatches: string[] = [];
+    const missing = [];
     for (const binding of crossRemCatalogConfig.bindings) {
       if (binding.retired) continue;
       // A product may acquire a SKU while CrossRem retains its original ID.
@@ -81,10 +94,12 @@ it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
         binding.listingId,
         binding.variantId
       );
-      const variantId =
-        item && new URL(item['g:link']).searchParams.get('variantId');
+      if (!item) {
+        missing.push(binding);
+        continue;
+      }
+      const variantId = new URL(item['g:link']).searchParams.get('variantId');
       if (
-        !item ||
         (item['g:item_group_id'] ?? item['g:id']) !== binding.productId ||
         (variantId ?? undefined) !== binding.variantId ||
         (binding.offerId && item['g:id'] !== binding.offerId) ||
@@ -92,6 +107,13 @@ it.runIf(process.env.VERIFY_CROSSREM_LIVE_FEED === '1')(
       ) {
         mismatches.push(binding.listingId);
       }
+    }
+    if (missing.length) {
+      const { allWithdrawalsVerified } = await import('./verified-withdrawals');
+      expect(
+        await allWithdrawalsVerified(crossRemCatalogConfig.merchantId, missing),
+        'Some missing listings have no signed withdrawal evidence'
+      ).toBe(true);
     }
     expect(
       mismatches.slice(0, 20),

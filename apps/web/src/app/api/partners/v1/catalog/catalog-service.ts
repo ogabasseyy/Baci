@@ -4,10 +4,17 @@ import { buildMerchantBaseUrl } from '@/app/api/feed/google-merchant/route-utils
 import { resolveFeedMerchant } from '@/lib/feed-identifier';
 import { logger } from '@/lib/logger';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import type { CrossRemListingBinding } from '@/schemas/crossrem-listing-binding';
 import { crossRemCatalogConfig } from './catalog-bindings';
 import { projectCatalog } from './project-catalog';
 
+export type WithdrawalVerifier = (
+  merchantId: string,
+  missing: readonly CrossRemListingBinding[]
+) => Promise<boolean>;
+
 export async function loadCrossRemCatalog(
+  verifyWithdrawals: WithdrawalVerifier,
   stockByListing?: Map<string, number>
 ) {
   const { merchantId, bindings } = crossRemCatalogConfig;
@@ -68,19 +75,20 @@ export async function loadCrossRemCatalog(
   const listings = projectCatalog(rows, bindings, stockByListing);
   if (listings.length !== activeCount) {
     const resolvedIds = new Set(listings.map((listing) => listing.listing_id));
-    const sampleListingIds = bindings
-      .filter(
-        (binding) => !binding.retired && !resolvedIds.has(binding.listingId)
-      )
-      .slice(0, 10)
-      .map((binding) => binding.listingId);
-    logger.warn({
-      message: 'CrossRem snapshot incomplete',
-      merchantId: merchant.id,
-      missingCount: activeCount - listings.length,
-      sampleListingIds,
-    });
-    throw new Error('Incomplete CrossRem catalog');
+    const missing = bindings.filter(
+      (binding) => !binding.retired && !resolvedIds.has(binding.listingId)
+    );
+    if (!(await verifyWithdrawals(merchant.id, missing))) {
+      logger.warn({
+        message: 'CrossRem snapshot incomplete',
+        merchantId: merchant.id,
+        missingCount: missing.length,
+        sampleListingIds: missing
+          .slice(0, 10)
+          .map((binding) => binding.listingId),
+      });
+      throw new Error('Incomplete CrossRem catalog');
+    }
   }
 
   return { schema_version: 1, currency, listings };

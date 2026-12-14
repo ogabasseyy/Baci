@@ -1,6 +1,12 @@
 # Baci capabilities and agent access
 
-Reviewed 13 December 2026 against source revision
+Reviewed 14 December 2026 against source revision
+`fd0d5bdcd327b7e5739b8dbee98efbdfa020bea0`. The private storefront builder can recover the saved draft and its latest job.
+Source reads and edits use separate tools. Both retain owner authoring permissions.
+Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
+owner's Baci session in the same browser. This review covers source only.
+
+Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.
 The existing merchant checks, title length limits and agent access remain unchanged.
 This review makes no production rollout claim.

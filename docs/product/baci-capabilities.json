@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T01:35:29Z",
-  "source_revision": "102328daa4fa030cda9d7a679f33d7f3b3b19266",
-  "evidence_digest": "cf963c546623efc1839f493a18f5b438f1aef5508d430ee2be6cf6c051687afc",
-  "claims_digest": "6d37ba51f9805255713eb38209ca572b4379ab10c9237d02ca6014102ef4518f",
+  "reviewed_at": "2026-12-14T01:36:07Z",
+  "source_revision": "fd0d5bdcd327b7e5739b8dbee98efbdfa020bea0",
+  "evidence_digest": "cc7b90f974c8f71d417bfb822e464ae12520e773305c3a331ddf780f6b2bda15",
+  "claims_digest": "9659a178497582627036f1f6274c96e155ff7fa7d826cccd382059f6eb629e30",
   "review_scope": "Source evidence only. Rechecked builder pilot tool discovery, owner access, source adoption, draft recovery and preview session reuse. No change to availability or hosted verification.",
   "capabilities": [
     {

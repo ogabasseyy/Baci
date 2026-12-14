@@ -23,6 +23,7 @@ import { buildLcpRouteProductProjection } from './lcp-route-product-projection';
 import { parseRouteProductNumber } from './parse-route-product-number';
 
 export interface LcpRouteProduct {
+  available_units?: number | null;
   base_price?: number | null;
   baseImage?: string;
   brand: string;
@@ -35,6 +36,7 @@ export interface LcpRouteProduct {
   compare_at_price?: number;
   default_variant_id?: string;
   description: string;
+  effective_policy?: string | null;
   gtin: string;
   has_variant_matrix?: boolean;
   has_variants?: boolean;
@@ -71,6 +73,8 @@ export interface LcpRouteProduct {
 }
 
 type CategorizedPdpLcpHint = CachedProductLcpHint & {
+  available_units?: number | null;
+  effective_policy?: string | null;
   status?: string | null;
 };
 
@@ -197,6 +201,9 @@ export function mapCachedProductLcpHintToRouteProduct(
       : rawOffers;
 
   return {
+    available_units: isArchived
+      ? 0
+      : (cachedProduct.available_units ?? undefined),
     base_price: legacyPrices.basePrice,
     baseImage,
     brand: cachedProduct.brand ?? '',
@@ -209,6 +216,9 @@ export function mapCachedProductLcpHintToRouteProduct(
     compare_at_price: legacyPrices.compareAtPrice ?? undefined,
     default_variant_id: cachedProduct.default_variant_id ?? undefined,
     description: cachedProduct.meta_description ?? '',
+    effective_policy: isArchived
+      ? 'off'
+      : (cachedProduct.effective_policy ?? undefined),
     gtin: '',
     has_variants: Boolean(cachedProduct.has_variants) || variants.length > 0,
     has_variant_matrix: hasVariantMatrix,

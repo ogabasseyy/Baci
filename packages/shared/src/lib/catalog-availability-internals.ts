@@ -30,11 +30,19 @@ export function toOptionalNonNegativeInteger(
 
 /**
  * Computes effective scalar stock across canonical `stock_quantity` and legacy
- * `stock`. Because `products.stock_quantity` was added as `DEFAULT 0 NOT NULL`
- * on rows populated in `products.stock` (enforced by `product-stock.test.ts`),
- * `stock_quantity === 0` falls back to positive `stock` when both columns are
- * projected; live PostgREST/RPC queries that project `stock_quantity` alone
- * leave `stock` undefined (`0`), so an explicit `stock_quantity = 0` resolves `0`.
+ * `stock`.
+ *
+ * Intentional dual-column contract (pinned across `product-stock.test.ts`,
+ * `seo-utils.test.ts`, `feed-stock.ts`, `storefront-agent-availability.ts`,
+ * `resolve-public-product-option.ts`, and SQL `effective_stock` in
+ * `20260418000000_baseline.sql:2820-2822`):
+ * - `products.stock_quantity` was added as `DEFAULT 0 NOT NULL` on merchants
+ *   whose inventory lived in `products.stock`. When BOTH columns are projected,
+ *   `stock_quantity === 0` intentionally falls back to positive `stock` so
+ *   PDP, JSON-LD, feeds, and admin buckets agree until `products.stock` is
+ *   retired in a dedicated schema migration.
+ * - Callers that project `stock_quantity` alone (e.g. MCP search and variant
+ *   tables) leave `stock` undefined, so `stock_quantity = 0` resolves to `0`.
  */
 export function computeLegacyCompatibleScalarStock(item: {
   stock?: number | string | null;

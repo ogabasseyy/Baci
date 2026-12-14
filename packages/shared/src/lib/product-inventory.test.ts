@@ -201,24 +201,34 @@ describe('product inventory helpers (single source of truth)', () => {
     });
   });
 
-  it('pins legacy stock fallback when stock_quantity defaulted to 0 while resolving 0 when stock_quantity=0 is projected alone', () => {
+  it('pins intentional dual-column legacy stock fallback (matching main feed-stock, seo-utils, and product-stock contracts) while resolving 0 when stock_quantity=0 is projected alone', () => {
     expect(
       resolveCatalogProductAvailability({
+        status: 'active',
         manage_stock: true,
         stock_quantity: 0,
         stock: 5,
       })
     ).toMatchObject({
+      mode: 'tracked_strict',
+      availability: 'in_stock',
+      schemaAvailability: 'https://schema.org/InStock',
       isPurchasable: true,
+      onHandQuantity: 5,
       publicQuantity: 5,
     });
     expect(
       resolveCatalogProductAvailability({
+        status: 'active',
         manage_stock: true,
         stock_quantity: 0,
       })
     ).toMatchObject({
+      mode: 'tracked_strict',
+      availability: 'out_of_stock',
+      schemaAvailability: 'https://schema.org/OutOfStock',
       isPurchasable: false,
+      onHandQuantity: 0,
       publicQuantity: 0,
     });
     expect(

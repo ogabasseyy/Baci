@@ -30,6 +30,7 @@ interface ProductPolicyRow {
   status: string | null;
   has_variants: boolean | null;
   inventory_tracking_policy: string | null;
+  updated_at?: string | null;
 }
 
 interface AnchorPolicyRow {
@@ -64,7 +65,8 @@ async function runConcurrentBatches(
   }
 }
 
-const POLICY_SELECT = 'id, status, has_variants, inventory_tracking_policy';
+const POLICY_SELECT =
+  'id, status, has_variants, inventory_tracking_policy, updated_at';
 const POLICY_ERR = 'Failed to fetch feed product inventory policies';
 const VARIANT_ERR = 'Failed to fetch feed variant serialized inventory';
 
@@ -130,6 +132,7 @@ export async function buildGoogleFeedInventoryOverlay(
       status: row.status,
       hasVariants: row.has_variants,
       inventoryTrackingPolicy: row.inventory_tracking_policy,
+      updatedAt: row.updated_at ?? null,
     };
     if (row.has_variants === true) variantProductIds.push(row.id);
     else simpleIds.push(row.id);

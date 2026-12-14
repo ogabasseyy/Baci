@@ -4,6 +4,7 @@ export interface GoogleFeedProductOverlayEntry {
   status: string | null;
   hasVariants: boolean | null;
   inventoryTrackingPolicy: string | null;
+  updatedAt?: string | null;
   effectivePolicy?: string;
   availableUnits?: number;
 }
@@ -25,7 +26,23 @@ export function findGoogleFeedProductsNeedingDeltaOverlay(
   return products
     .filter((product) => {
       const productKey = product.id.toLowerCase();
-      if (!overlay.products[productKey]) return true;
+      const entry = overlay.products[productKey];
+      if (!entry) return true;
+      if (
+        product.updated_at &&
+        entry.updatedAt &&
+        product.updated_at !== entry.updatedAt
+      ) {
+        return true;
+      }
+      if (
+        product.status != null &&
+        entry.status != null &&
+        product.status.trim().toLowerCase() !==
+          entry.status.trim().toLowerCase()
+      ) {
+        return true;
+      }
       return Boolean(
         product.variants?.some(
           (v) => !overlay.variants[`${productKey}:${v.id.toLowerCase()}`]

@@ -50,10 +50,12 @@ BEGIN
     price,
     status,
     has_variants,
+    has_condition_offers,
     manage_stock,
     stock,
     stock_quantity,
-    inventory_tracking_policy
+    inventory_tracking_policy,
+    schema_markup
   ) VALUES
     (
       v_active_parent_id,
@@ -66,9 +68,11 @@ BEGIN
       'active',
       false,
       false,
+      false,
       0,
       0,
-      'off'
+      'off',
+      NULL
     ),
     (
       v_blank_parent_id,
@@ -81,9 +85,11 @@ BEGIN
       'active',
       false,
       false,
+      false,
       0,
       0,
-      'off'
+      'off',
+      NULL
     ),
     (
       v_standalone_archived_id,
@@ -95,10 +101,12 @@ BEGIN
       215000,
       'archived',
       true,
+      true,
       false,
       8,
       8,
-      'serialized_then_unlimited'
+      'serialized_then_unlimited',
+      '{"brand":{"name":"Tecno"},"offers":{"@type":"Offer","availability":"https://schema.org/InStock","price":215000}}'::jsonb
     ),
     (
       v_child_redirect_id,
@@ -111,9 +119,11 @@ BEGIN
       'archived',
       false,
       false,
+      false,
       0,
       0,
-      'off'
+      'off',
+      NULL
     ),
     (
       v_child_blank_parent_id,
@@ -126,9 +136,11 @@ BEGIN
       'archived',
       false,
       false,
+      false,
       0,
       0,
-      'off'
+      'off',
+      NULL
     ),
     (
       v_draft_product_id,
@@ -141,9 +153,11 @@ BEGIN
       'draft',
       false,
       false,
+      false,
       0,
       0,
-      'off'
+      'off',
+      NULL
     );
 
   INSERT INTO public.product_variants (
@@ -164,6 +178,24 @@ BEGIN
     5,
     false,
     'serialized_then_unlimited'
+  );
+
+  INSERT INTO public.product_offers (
+    id,
+    merchant_id,
+    product_id,
+    condition,
+    price,
+    stock_quantity,
+    status
+  ) VALUES (
+    '4d19ab10-0000-4000-8000-000000000910'::uuid,
+    v_merchant_id,
+    v_standalone_archived_id,
+    'used',
+    185000,
+    4,
+    'active'
   );
 END;
 $fixtures$;
@@ -232,7 +264,8 @@ BEGIN
     RAISE EXCEPTION 'standalone archived slug resolution mismatch: %', v_resolution;
   END IF;
 
-  -- 4. Core PDP snapshot returns standalone archived product forced out-of-stock.
+  -- 4. Core PDP snapshot returns standalone archived product forced out-of-stock,
+  --    zeros active condition-offer stock, and strips saved schema_markup offers.
   SELECT * INTO v_core
   FROM public.get_storefront_pdp_core_v2(
     v_merchant_id,
@@ -245,6 +278,9 @@ BEGIN
     OR (v_core.product_data->>'stock_quantity')::integer IS DISTINCT FROM 0
     OR v_core.product_data->>'effective_policy' IS DISTINCT FROM 'off'
     OR (v_core.product_data->'product_variants'->0->>'stock_quantity')::integer IS DISTINCT FROM 0
+    OR (v_core.product_data->'product_offers'->0->>'stock_quantity')::integer IS DISTINCT FROM 0
+    OR ((v_core.product_data->'schema_markup') ? 'offers') IS DISTINCT FROM false
+    OR v_core.product_data->'schema_markup'->'brand'->>'name' IS DISTINCT FROM 'Tecno'
   THEN
     RAISE EXCEPTION 'standalone archived PDP core snapshot mismatch: %', v_core;
   END IF;
@@ -261,7 +297,7 @@ BEGIN
     RAISE EXCEPTION 'archived child redirect broken: %', v_core;
   END IF;
 
-  -- 6. Archived child with blank-slug parent still returns not_found.
+  -- 6. Archived child with blank-slug parent and standalone draft still return not_found.
   SELECT * INTO v_core
   FROM public.get_storefront_pdp_core_v2(
     v_merchant_id,
@@ -271,6 +307,17 @@ BEGIN
     OR v_core.product_data IS NOT NULL
   THEN
     RAISE EXCEPTION 'broken archived child unexpectedly resolved: %', v_core;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'draft-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'standalone draft unexpectedly resolved in PDP core: %', v_core;
   END IF;
 END;
 $assertions$;

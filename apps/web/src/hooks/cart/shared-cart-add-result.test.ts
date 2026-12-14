@@ -20,6 +20,21 @@ vi.mock('./shared-cart-client', () => ({
 describe('shared cart add results', () => {
   setupCartActions();
 
+  it('checks verified SKUs before queueing even without a storefront wrapper', async () => {
+    const { result } = await linkedHook();
+    const sku = { variantId: 'yellow', verifiedVariant: true };
+    const phone = product({ id: 'prod-9', manage_stock: true, stock: 1 });
+    vi.mocked(sendSharedCartCommand).mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      const add = result.current.addToCart;
+      expect(add(phone, 2, sku)).toBe(0);
+      expect(add(phone, 1, { verifiedVariant: true })).toBe(0);
+      expect(add(phone, 1, sku)).toBe(1);
+      expect(add(phone, 1, sku)).toBe(0);
+    });
+    await waitFor(() => expect(sendSharedCartCommand).toHaveBeenCalledTimes(1));
+  });
+
   it('sends one versioned command per action and reconciles the response', async () => {
     vi.mocked(sendSharedCartCommand).mockResolvedValue({
       ok: true,

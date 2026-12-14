@@ -8,6 +8,7 @@ import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import { canAddSantaOffer } from './santa-offer-add';
 import { isPinnedSantaLine } from './santa-recovery-storage';
 import {
@@ -24,7 +25,8 @@ import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
 export function createCartActions(
   context: SharedCartRuntime,
-  merchantCurrency?: string | null
+  merchantCurrency?: string | null,
+  pending: PendingCartAdds = new WeakMap()
 ) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
@@ -120,6 +122,14 @@ export function createCartActions(
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
     );
     if (sendQuantity <= 0) return 0;
+    const record = planVariantAdd(
+      pending,
+      current.display,
+      product,
+      sendQuantity,
+      options
+    );
+    if (!record) return 0;
     tempCounterRef.current += 1;
     const tempId = `t${tempCounterRef.current}-${Date.now().toString(36)}`;
     dispatch({
@@ -149,6 +159,7 @@ export function createCartActions(
           }
         : {}),
     });
+    record(sendQuantity);
     return sendQuantity;
   }
 

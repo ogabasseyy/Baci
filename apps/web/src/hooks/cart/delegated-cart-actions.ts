@@ -3,20 +3,16 @@
 import { SHARED_CART_MAX_QUANTITY_PER_LINE } from '@baci/shared/cart';
 import type { RefObject } from 'react';
 import type { Product } from '@/lib/products';
-import { canAddVerifiedVariant } from './can-add-verified-variant';
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { planDelegatedAddQuantity } from './delegated-add-preflight';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import {
   delegatedLineTarget,
   planGroupDealVoid,
 } from './storefront-cart-delegation';
 import type { useSharedCart } from './use-shared-cart';
 
-type PendingAdd = Pick<
-  SharedCartDisplayItem,
-  'id' | 'image' | 'variantId' | 'price' | 'quantity'
->;
-export type PendingCartAdds = WeakMap<SharedCartDisplayItem[], PendingAdd[]>;
+export type { PendingCartAdds } from './plan-variant-add';
 
 /** Routes canonical edits and invalidates proportional group deals in queue order. */
 export function createDelegatedCartActions(
@@ -176,36 +172,20 @@ export function createDelegatedCartActions(
         shared.cartCurrency
       );
       if (sendQuantity <= 0) return 0;
-      const sku = options?.variantId;
-      // The reducer owns an immutable display per tab. Until the enqueue
-      // renders, include commands accepted against this same snapshot.
-      const queued = pending.get(commandCart) ?? [];
-      if (
-        sku &&
-        options?.verifiedVariant === true &&
-        !canAddVerifiedVariant(
-          [...commandCart, ...queued],
-          product,
-          sku,
-          sendQuantity
-        )
-      )
-        return 0;
+      const record = planVariantAdd(
+        pending,
+        commandCart,
+        product,
+        sendQuantity,
+        options
+      );
+      if (!record) return 0;
       voidDelegatedGroupDeal();
       // Reserve only after dispatch returns. Disabled, capped or throwing
       // commands must never consume headroom.
       const sent = shared.addToCart(product, sendQuantity, options);
       if (!Number.isSafeInteger(sent) || sent <= 0) return 0;
-      if (sku) {
-        pending.set(commandCart, queued);
-        queued.push({
-          id: product.id,
-          price: product.price,
-          image: product.image,
-          variantId: sku,
-          quantity: sent,
-        });
-      }
+      record(sent);
       return sent;
     },
     clearCart() {

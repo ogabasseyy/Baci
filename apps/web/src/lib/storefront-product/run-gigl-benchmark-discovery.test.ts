@@ -20,34 +20,32 @@ describe('runGiglBenchmarkDiscovery', () => {
     const budgetSpy = vi.spyOn(giglMerchantProbeBudget, 'tryConsume');
     try {
       const runnerCalls: string[] = [];
-      const makeRunner = (key: string, value: number) =>
+      const makeRunner = (key: string, merchantId: string, value: number) =>
         vi.fn(async () => {
-          await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
-            'merchant-dedup'
-          );
+          await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
           return await new Promise<number>((resolve) => {
             runnerCalls.push(key);
             setTimeout(() => resolve(value), 20);
           });
         });
 
-      const r1 = makeRunner('k1', 6100);
-      const r1Dup = makeRunner('k1', 6100);
-      const r2 = makeRunner('k2', 6200);
-      const r3 = makeRunner('k3', 6300);
+      const r1 = makeRunner('k1', 'merchant-dedup-a', 6100);
+      const r1Dup = makeRunner('k1', 'merchant-dedup-a', 6100);
+      const r2 = makeRunner('k2', 'merchant-dedup-a', 6200);
+      const r3 = makeRunner('k3', 'merchant-dedup-b', 6300);
 
       const pending = Promise.all([
         runGiglBenchmarkDiscovery('k1', undefined, r1, {
-          merchantId: 'merchant-dedup',
+          merchantId: 'merchant-dedup-a',
         }),
         runGiglBenchmarkDiscovery('k1', undefined, r1Dup, {
-          merchantId: 'merchant-dedup',
+          merchantId: 'merchant-dedup-a',
         }),
         runGiglBenchmarkDiscovery('k2', undefined, r2, {
-          merchantId: 'merchant-dedup',
+          merchantId: 'merchant-dedup-a',
         }),
         runGiglBenchmarkDiscovery('k3', undefined, r3, {
-          merchantId: 'merchant-dedup',
+          merchantId: 'merchant-dedup-b',
         }),
       ]);
 
@@ -143,8 +141,12 @@ describe('runGiglBenchmarkDiscovery', () => {
       ).resolves.toEqual([6500]);
       expect(budgetSpy).not.toHaveBeenCalled();
 
-      // Exhaust all 4 live-probe tokens on true cache misses
-      for (let i = 0; i < 4; i += 1) {
+      // Exhaust all per-merchant live-probe tokens on true cache misses
+      for (
+        let i = 0;
+        i < giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW;
+        i += 1
+      ) {
         await expect(
           runGiglBenchmarkDiscovery(
             `miss-${i}`,

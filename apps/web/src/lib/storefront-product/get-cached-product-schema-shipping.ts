@@ -12,7 +12,10 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
-import { buildGiglBenchmarkKey } from './gigl-schema-quote-scheduler';
+import {
+  buildGiglBenchmarkKey,
+  isGiglTimeoutOrAbortError,
+} from './gigl-schema-quote-scheduler';
 import { runGiglBenchmarkDiscovery } from './run-gigl-benchmark-discovery';
 import { merchantZoneSchemaWarming } from './run-merchant-zone-schema-lookup';
 
@@ -181,6 +184,7 @@ export async function getCachedProductSchemaShipping({
           {
             merchantId,
             fallbackWhenBudgetExhausted: [],
+            registerAfter: false,
           }
         );
         return giglRates.length > 0
@@ -198,11 +202,16 @@ export async function getCachedProductSchemaShipping({
       signal
     );
   } catch (error) {
-    console.warn('Failed to resolve cached product schema shipping rates', {
-      merchantId,
-      country: normalizedCountry,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    if (
+      !merchantZoneSchemaWarming.isCallerBudgetError(error) &&
+      !isGiglTimeoutOrAbortError(error)
+    ) {
+      console.warn('Failed to resolve cached product schema shipping rates', {
+        merchantId,
+        country: normalizedCountry,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   return undefined;

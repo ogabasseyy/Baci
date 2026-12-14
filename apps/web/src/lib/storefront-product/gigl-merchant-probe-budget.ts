@@ -1,12 +1,13 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import type { Redis } from '@upstash/redis';
 import { getRedis } from '@/lib/redis';
+import { giglProbeLocalFallback } from './gigl-probe-local-fallback';
+import { giglRedisProbeWindow } from './gigl-redis-probe-window';
 
-const MAX_DISCOVERIES_PER_MERCHANT_WINDOW = 4;
+const MAX_DISCOVERIES_PER_MERCHANT_WINDOW = 2;
+const MAX_DISCOVERIES_GLOBAL_WINDOW = 4;
 const MERCHANT_DISCOVERY_WINDOW_MS = 10 * 60_000;
-const REDIS_PREFLIGHT_TIMEOUT_MS = 500;
-const REDIS_CONSUME_TIMEOUT_MS = 2_000;
-const MAX_TRACKED_MERCHANTS = 512;
+const PLATFORM_GLOBAL_BUCKET_KEY = '__platform_global__';
 
 class GiglProbeBudgetExhaustedError extends Error {
   constructor() {
@@ -16,12 +17,8 @@ class GiglProbeBudgetExhaustedError extends Error {
 }
 
 let cachedRedisClient: Redis | null = null;
-let cachedLimiter: Ratelimit | null = null;
-
-const fallbackWindows = new Map<
-  string,
-  { timestamps: number[]; alertedForWindowCutoff: number }
->();
+let cachedMerchantLimiter: Ratelimit | null = null;
+let cachedGlobalLimiter: Ratelimit | null = null;
 
 function isProductionServerlessRuntime(): boolean {
   return (
@@ -30,102 +27,44 @@ function isProductionServerlessRuntime(): boolean {
   );
 }
 
-function getDistributedLimiter(): Ratelimit | null {
+function getDistributedLimiters(): {
+  merchantLimiter: Ratelimit;
+  globalLimiter: Ratelimit;
+} | null {
   const redis = getRedis();
   if (!redis) return null;
-  if (cachedLimiter && cachedRedisClient === redis) {
-    return cachedLimiter;
+  if (
+    cachedMerchantLimiter &&
+    cachedGlobalLimiter &&
+    cachedRedisClient === redis
+  ) {
+    return {
+      merchantLimiter: cachedMerchantLimiter,
+      globalLimiter: cachedGlobalLimiter,
+    };
   }
   cachedRedisClient = redis;
-  cachedLimiter = new Ratelimit({
+  cachedMerchantLimiter = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(
       MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
       '10 m'
     ),
     prefix: 'baci:gigl-schema-probe',
-    timeout: REDIS_CONSUME_TIMEOUT_MS,
+    timeout: giglRedisProbeWindow.REDIS_CONSUME_TIMEOUT_MS,
   });
-  return cachedLimiter;
+  cachedGlobalLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(MAX_DISCOVERIES_GLOBAL_WINDOW, '10 m'),
+    prefix: 'baci:gigl-schema-probe:global',
+    timeout: giglRedisProbeWindow.REDIS_CONSUME_TIMEOUT_MS,
+  });
+  return {
+    merchantLimiter: cachedMerchantLimiter,
+    globalLimiter: cachedGlobalLimiter,
+  };
 }
 
-function withRedisDeadline<T>(
-  operation: Promise<T>,
-  timeoutMs: number,
-  label: string
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    operation,
-    new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error(`Redis GIGL probe ${label} timeout`)),
-        timeoutMs
-      );
-    }),
-  ]).finally(() => {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
-  });
-}
-
-function tryConsumeLocalDevFallback(
-  normalizedMerchantId: string,
-  now = Date.now()
-): boolean {
-  const cutoff = now - MERCHANT_DISCOVERY_WINDOW_MS;
-  const existing = fallbackWindows.get(normalizedMerchantId);
-  const activeTimestamps = (existing?.timestamps ?? []).filter(
-    (timestamp) => timestamp > cutoff
-  );
-
-  if (activeTimestamps.length >= MAX_DISCOVERIES_PER_MERCHANT_WINDOW) {
-    const oldestActive = activeTimestamps[0] ?? now;
-    const alreadyAlerted =
-      existing !== undefined && existing.alertedForWindowCutoff >= oldestActive;
-    fallbackWindows.set(normalizedMerchantId, {
-      timestamps: activeTimestamps,
-      alertedForWindowCutoff: alreadyAlerted
-        ? existing.alertedForWindowCutoff
-        : oldestActive,
-    });
-    if (!alreadyAlerted) {
-      console.warn('GIGL schema probe merchant budget exhausted', {
-        merchantId: normalizedMerchantId,
-        maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
-        scope: 'local-dev-in-memory',
-        windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
-      });
-    }
-    return false;
-  }
-
-  if (
-    !fallbackWindows.has(normalizedMerchantId) &&
-    fallbackWindows.size >= MAX_TRACKED_MERCHANTS
-  ) {
-    const oldestMerchant = fallbackWindows.keys().next().value;
-    if (oldestMerchant !== undefined) {
-      fallbackWindows.delete(oldestMerchant);
-    }
-  }
-
-  activeTimestamps.push(now);
-  fallbackWindows.set(normalizedMerchantId, {
-    timestamps: activeTimestamps,
-    alertedForWindowCutoff: existing?.alertedForWindowCutoff ?? 0,
-  });
-  return true;
-}
-
-/**
- * Enforces a merchant-global sliding-window probe cap across serverless
- * instances via Upstash Redis.
- *
- * Fails closed when `merchantId` is missing, when Upstash Redis is unconfigured
- * in production/Vercel runtimes (preventing per-instance budget multiplication),
- * or when Redis errors/times out. Bounded in-memory fallback is permitted only
- * in non-production local/test environments.
- */
 async function tryConsume(
   merchantId: string | undefined,
   now = Date.now()
@@ -135,28 +74,53 @@ async function tryConsume(
     return false;
   }
 
-  const limiter = getDistributedLimiter();
-  if (!limiter) {
+  const limiters = getDistributedLimiters();
+  if (!limiters) {
     if (isProductionServerlessRuntime()) {
       console.warn(
         'GIGL schema probe Redis unconfigured in production; failing closed',
-        {
-          merchantId: normalizedMerchantId,
-          scope: 'redis-global',
-        }
+        { merchantId: normalizedMerchantId, scope: 'redis-global' }
       );
       return false;
     }
-    return tryConsumeLocalDevFallback(normalizedMerchantId, now);
+    const merchantAllowed = giglProbeLocalFallback.tryConsumeBucket({
+      bucketKey: `merchant:${normalizedMerchantId}`,
+      limit: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+      windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+      now,
+      warnOnExhausted: () =>
+        console.warn('GIGL schema probe merchant budget exhausted', {
+          merchantId: normalizedMerchantId,
+          maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+          scope: 'local-dev-in-memory',
+          windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+        }),
+    });
+    if (!merchantAllowed) return false;
+
+    return giglProbeLocalFallback.tryConsumeBucket({
+      bucketKey: PLATFORM_GLOBAL_BUCKET_KEY,
+      limit: MAX_DISCOVERIES_GLOBAL_WINDOW,
+      windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+      now,
+      warnOnExhausted: () =>
+        console.warn('GIGL schema probe global budget exhausted', {
+          merchantId: normalizedMerchantId,
+          maxDiscoveriesGlobalWindow: MAX_DISCOVERIES_GLOBAL_WINDOW,
+          scope: 'local-dev-in-memory',
+          windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+        }),
+    });
   }
 
   try {
-    const preflight = await withRedisDeadline(
-      limiter.getRemaining(normalizedMerchantId),
-      REDIS_PREFLIGHT_TIMEOUT_MS,
-      'preflight'
+    const merchantHasCapacity = await giglRedisProbeWindow.preflightHasCapacity(
+      limiters.merchantLimiter,
+      normalizedMerchantId,
+      'preflight',
+      now
     );
-    if (preflight.remaining <= 0) {
+    if (!merchantHasCapacity) {
       console.warn('GIGL schema probe merchant budget exhausted', {
         merchantId: normalizedMerchantId,
         maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
@@ -166,30 +130,76 @@ async function tryConsume(
       return false;
     }
 
-    const result = await withRedisDeadline(
-      limiter.limit(normalizedMerchantId),
-      REDIS_CONSUME_TIMEOUT_MS,
-      'consume'
+    const globalHasCapacity = await giglRedisProbeWindow.preflightHasCapacity(
+      limiters.globalLimiter,
+      PLATFORM_GLOBAL_BUCKET_KEY,
+      'global-preflight',
+      now
     );
-    if (result.reason === 'timeout') {
-      console.warn(
-        'GIGL schema probe Redis limiter timed out; failing closed',
-        {
-          merchantId: normalizedMerchantId,
-          scope: 'redis-global',
-        }
-      );
-      return false;
-    }
-    if (!result.success) {
-      console.warn('GIGL schema probe merchant budget exhausted', {
+    if (!globalHasCapacity) {
+      console.warn('GIGL schema probe global budget exhausted', {
         merchantId: normalizedMerchantId,
-        maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+        maxDiscoveriesGlobalWindow: MAX_DISCOVERIES_GLOBAL_WINDOW,
         scope: 'redis-global',
         windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
       });
+      return false;
     }
-    return result.success;
+
+    const globalResult =
+      await giglRedisProbeWindow.consumeWithLateTokenAccounting(
+        limiters.globalLimiter,
+        PLATFORM_GLOBAL_BUCKET_KEY,
+        MERCHANT_DISCOVERY_WINDOW_MS,
+        now
+      );
+    if (!globalResult.ok) {
+      console.warn(
+        globalResult.reason === 'timeout'
+          ? 'GIGL schema probe Redis limiter timed out; failing closed'
+          : 'GIGL schema probe global budget exhausted',
+        { merchantId: normalizedMerchantId, scope: 'redis-global' }
+      );
+      return false;
+    }
+
+    let merchantResult: Awaited<
+      ReturnType<typeof giglRedisProbeWindow.consumeWithLateTokenAccounting>
+    >;
+    try {
+      merchantResult =
+        await giglRedisProbeWindow.consumeWithLateTokenAccounting(
+          limiters.merchantLimiter,
+          normalizedMerchantId,
+          MERCHANT_DISCOVERY_WINDOW_MS,
+          now
+        );
+    } catch (error) {
+      giglRedisProbeWindow.recordOrphanedToken(
+        PLATFORM_GLOBAL_BUCKET_KEY,
+        globalResult.reset,
+        MERCHANT_DISCOVERY_WINDOW_MS,
+        now
+      );
+      throw error;
+    }
+
+    if (!merchantResult.ok) {
+      giglRedisProbeWindow.recordOrphanedToken(
+        PLATFORM_GLOBAL_BUCKET_KEY,
+        globalResult.reset,
+        MERCHANT_DISCOVERY_WINDOW_MS,
+        now
+      );
+      console.warn(
+        merchantResult.reason === 'timeout'
+          ? 'GIGL schema probe Redis limiter timed out; failing closed'
+          : 'GIGL schema probe merchant budget exhausted',
+        { merchantId: normalizedMerchantId, scope: 'redis-global' }
+      );
+      return false;
+    }
+    return true;
   } catch (error) {
     console.warn(
       'GIGL schema probe Redis limiter unavailable; failing closed',
@@ -211,21 +221,19 @@ async function consumeLiveProbeOrThrow(
   }
 }
 
-function isBudgetExhaustedError(error: unknown): boolean {
-  return error instanceof GiglProbeBudgetExhaustedError;
-}
-
-function resetForTests(): void {
-  fallbackWindows.clear();
-  cachedLimiter = null;
-  cachedRedisClient = null;
-}
-
 export const giglMerchantProbeBudget = {
+  MAX_DISCOVERIES_GLOBAL_WINDOW,
   MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
   MERCHANT_DISCOVERY_WINDOW_MS,
   consumeLiveProbeOrThrow,
-  isBudgetExhaustedError,
-  resetForTests,
+  isBudgetExhaustedError: (error: unknown): boolean =>
+    error instanceof GiglProbeBudgetExhaustedError,
+  resetForTests: (): void => {
+    giglProbeLocalFallback.resetForTests();
+    giglRedisProbeWindow.resetForTests();
+    cachedMerchantLimiter = null;
+    cachedGlobalLimiter = null;
+    cachedRedisClient = null;
+  },
   tryConsume,
 };

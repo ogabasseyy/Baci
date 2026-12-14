@@ -2,15 +2,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 const {
+  mockAfter,
   mockGetMerchantShippingRates,
   mockGetProviderLocations,
   mockGetProviderQuotes,
   mockIsGiglRuntimeConfigured,
 } = vi.hoisted(() => ({
+  mockAfter: vi.fn(),
   mockGetMerchantShippingRates: vi.fn(),
   mockGetProviderLocations: vi.fn(),
   mockGetProviderQuotes: vi.fn(),
   mockIsGiglRuntimeConfigured: vi.fn(),
+}));
+
+vi.mock('next/server', () => ({
+  after: (...args: unknown[]) => mockAfter(...args),
 }));
 
 vi.mock('next/cache', () => ({
@@ -130,11 +136,15 @@ describe('getCachedProductSchemaShipping single-pass detached warming', () => {
       await vi.advanceTimersByTimeAsync(150);
       pdpDeadline.abort();
       await expect(coldRender).resolves.toBeUndefined();
+      // Expected 150ms caller-budget expiry must not emit failure warning spam
+      expect(warn).not.toHaveBeenCalled();
       expect(mockGetProviderQuotes).not.toHaveBeenCalled();
 
       // Advance past the 250ms zone completion so the chained GIGL discovery runs in the same cold pass
       await vi.advanceTimersByTimeAsync(200);
       expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+      // Single non-nested after() registration across the entire zone + GIGL pipeline
+      expect(mockAfter).toHaveBeenCalledTimes(1);
 
       mockGetMerchantShippingRates.mockResolvedValue({
         zones: [],

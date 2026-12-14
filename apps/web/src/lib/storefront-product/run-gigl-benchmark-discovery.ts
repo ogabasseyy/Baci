@@ -16,8 +16,11 @@ const warmedBenchmarkCache = new Map<
   { expiresAt: number; value: unknown }
 >();
 
+let registeredDiscoveryAfterPromises = new WeakSet<Promise<unknown>>();
+
 export function resetGiglBenchmarkDiscoveryCacheForTests(): void {
   warmedBenchmarkCache.clear();
+  registeredDiscoveryAfterPromises = new WeakSet<Promise<unknown>>();
   giglMerchantProbeBudget.resetForTests();
 }
 
@@ -50,6 +53,10 @@ function storeWarmedBenchmark<T>(key: string, value: T): void {
 }
 
 function registerActiveRequestAfterHook(promise: Promise<unknown>): void {
+  if (registeredDiscoveryAfterPromises.has(promise)) {
+    return;
+  }
+  registeredDiscoveryAfterPromises.add(promise);
   try {
     after(() => promise.catch(() => undefined));
   } catch {
@@ -101,6 +108,7 @@ function awaitWithCallerDeadline<T>(
 export interface GiglBenchmarkDiscoveryOptions<T> {
   merchantId?: string;
   fallbackWhenBudgetExhausted?: T;
+  registerAfter?: boolean;
 }
 
 /**
@@ -125,11 +133,14 @@ export async function runGiglBenchmarkDiscovery<T>(
     return warmed.value;
   }
 
+  const shouldRegisterAfter = options?.registerAfter !== false;
   const existing = inFlightDiscoveriesByKey.get(benchmarkKey) as
     | Promise<T>
     | undefined;
   if (existing) {
-    registerActiveRequestAfterHook(existing);
+    if (shouldRegisterAfter) {
+      registerActiveRequestAfterHook(existing);
+    }
     return await awaitWithCallerDeadline(existing, signal);
   }
 
@@ -177,7 +188,9 @@ export async function runGiglBenchmarkDiscovery<T>(
   })();
   void sharedPromise.catch(() => undefined);
   inFlightDiscoveriesByKey.set(benchmarkKey, sharedPromise);
-  registerActiveRequestAfterHook(sharedPromise);
+  if (shouldRegisterAfter) {
+    registerActiveRequestAfterHook(sharedPromise);
+  }
 
   return await awaitWithCallerDeadline(sharedPromise, signal);
 }

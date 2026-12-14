@@ -1,4 +1,3 @@
-import { after } from 'next/server';
 import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
@@ -21,14 +20,6 @@ export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
  */
 export const SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS = 150;
 
-function registerActiveRequestWarming(promise: Promise<unknown>): void {
-  try {
-    after(() => promise.catch(() => undefined));
-  } catch {
-    // Outside a Next.js request scope (e.g. unit tests); promise continues in-process.
-  }
-}
-
 function withOverallSchemaDeadline<T>(
   factory: (signal: AbortSignal) => Promise<T>,
   deadlineMs = DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS
@@ -36,8 +27,6 @@ function withOverallSchemaDeadline<T>(
   const controller = new AbortController();
   const promise = factory(controller.signal);
   void promise.catch(() => undefined);
-  // Register `after()` synchronously during active RSC render (never inside setTimeout).
-  registerActiveRequestWarming(promise);
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const deadlinePromise = new Promise<undefined>((resolve) => {
     timeoutId = setTimeout(() => {

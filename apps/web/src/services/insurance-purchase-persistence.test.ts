@@ -192,32 +192,85 @@ describe('insurance-purchase-persistence', () => {
     });
   });
 
-  it('marks the processing claim as failed and returns formatted error for non-pending errors', async () => {
-    const { supabase, insert, update, eqStatus } = makeInsertSupabase({
-      error: null,
-    });
+  it('marks the processing claim as failed for explicit 4xx or pre-initiation errors', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+    const explicit400 = makeInsertSupabase({ error: null });
 
-    const res = await handleMerchantPurchaseError({
-      supabase,
-      error: new Error('Invalid serial number'),
+    const res400 = await handleMerchantPurchaseError({
+      supabase: explicit400.supabase,
+      error: new MyCoverError('Invalid serial number', 400),
       basePolicyRow,
       referenceId: basePolicyRow.mycover_reference_id,
       insuredValue: 500_000,
       orderId: 'order-1',
       itemId: 'item-1',
+      initiationAttempted: true,
     });
 
-    expect(insert).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledWith({
+    expect(explicit400.insert).not.toHaveBeenCalled();
+    expect(explicit400.update).toHaveBeenCalledWith({
       status: 'failed',
       activation_failure_reason: 'Invalid serial number',
     });
-    expect(eqStatus).toHaveBeenCalledWith('status');
-    expect(res).toEqual({
+    expect(explicit400.eqStatus).toHaveBeenCalledWith('status');
+    expect(res400).toEqual({
       success: false,
       error: 'Invalid serial number',
       itemId: 'item-1',
     });
+
+    const preInit = makeInsertSupabase({ error: null });
+    const resPre = await handleMerchantPurchaseError({
+      supabase: preInit.supabase,
+      error: new Error('Photo URL not allowlisted'),
+      basePolicyRow,
+      referenceId: basePolicyRow.mycover_reference_id,
+      insuredValue: 500_000,
+      orderId: 'order-1',
+      itemId: 'item-1',
+      initiationAttempted: false,
+    });
+    expect(preInit.update).toHaveBeenCalledWith({
+      status: 'failed',
+      activation_failure_reason: 'Photo URL not allowlisted',
+    });
+    expect(resPre).toEqual({
+      success: false,
+      error: 'Photo URL not allowlisted',
+      itemId: 'item-1',
+    });
+  });
+
+  it('preserves the processing reservation for ambiguous network, 5xx, 408, and 429 initiation errors', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+
+    for (const err of [
+      new Error('socket hang up'),
+      new MyCoverError('Upstream timeout', 503),
+      new MyCoverError('Request timeout', 408),
+      new MyCoverError('Rate limited', 429),
+    ]) {
+      const { supabase, insert, update } = makeInsertSupabase({ error: null });
+      const res = await handleMerchantPurchaseError({
+        supabase,
+        error: err,
+        basePolicyRow,
+        referenceId: basePolicyRow.mycover_reference_id,
+        insuredValue: 500_000,
+        orderId: 'order-1',
+        itemId: 'item-1',
+        initiationAttempted: true,
+      });
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        success: false,
+        status: 'processing',
+        error: err.message,
+        itemId: 'item-1',
+      });
+    }
   });
 
   it('reconciles an existing processing merchant attempt when active insert hits 23505', async () => {

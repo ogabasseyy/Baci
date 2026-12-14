@@ -2,126 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { MyCoverError, type MyCoverPolicy } from '@/lib/mycover';
 import { markMerchantClaimFailed } from './insurance-merchant-claim';
+import type {
+  BaseMerchantPolicyRow,
+  MerchantPurchaseItemResult,
+} from './insurance-merchant-row';
 
-export interface DeviceInsuranceDetails {
-  imei: string;
-  serialNumber: string;
-  deviceColor: string;
-  deviceModel: string;
-  deviceMake: string;
-  deviceType: 'Phone' | 'Laptop' | 'Others';
-  deviceValue: number;
-  purchaseDate: string; // YYYY-MM-DD
-  devicePhotos: {
-    about: string; // URL
-  };
-  customerPhoto?: string;
-  itemId?: string;
-  gender: 'Male' | 'Female';
-  dateOfBirth: string; // YYYY-MM-DD
-}
-
-export interface DatabaseOrderItem {
-  id: string;
-  product_id?: string | null;
-  has_assurance: boolean;
-  assurance_fee?: number;
-  price?: number;
-  quantity?: number;
-  name: string;
-  [key: string]: unknown;
-}
-
-export interface DatabaseOrder {
-  id: string;
-  merchant_id: string;
-  customer_id?: string | null;
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  shipping_address?: {
-    address?: string;
-    [key: string]: unknown;
-  };
-  order_items: DatabaseOrderItem[];
-  [key: string]: unknown;
-}
-
-export interface BaseMerchantPolicyRow {
-  order_id: string;
-  order_item_id: string;
-  customer_id: string | null;
-  merchant_id: string;
-  mycover_product_id: string;
-  mycover_reference_id: string;
-  coverage_amount: number;
-  policy_type: 'laptop' | 'gadget';
-  provider_name: string;
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  items_insured: Record<string, unknown>;
-  source: 'merchant_confirm';
-}
-
-export function buildBaseMerchantPolicyRow(params: {
-  orderId: string;
-  customerId?: string | null;
-  merchantId: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  itemId: string;
-  itemProductId?: string | null;
-  itemName: string;
-  productId: string;
-  referenceId: string;
-  insuredValue: number;
-  isLaptop: boolean;
-  providerName?: string;
-  serialNumber: string;
-  imei?: string;
-  resolvedDeviceType: 'Phone' | 'Laptop' | 'Others';
-  deviceMake: string;
-  deviceModel: string;
-  normalizedColor: string;
-}): BaseMerchantPolicyRow {
-  return {
-    order_id: params.orderId,
-    order_item_id: params.itemId,
-    customer_id: params.customerId ?? null,
-    merchant_id: params.merchantId,
-    mycover_product_id: params.productId,
-    mycover_reference_id: params.referenceId,
-    coverage_amount: params.insuredValue,
-    policy_type: params.isLaptop ? 'laptop' : 'gadget',
-    provider_name: params.providerName || 'Sovereign Trust Insurance Plc',
-    customer_name: params.customerName,
-    customer_email: params.customerEmail,
-    customer_phone: params.customerPhone,
-    items_insured: {
-      item_id: params.itemId,
-      product_id: params.itemProductId ?? null,
-      product_name: params.itemName,
-      serial_number: params.serialNumber,
-      imei: params.imei || null,
-      device_type: params.resolvedDeviceType,
-      device_make: params.deviceMake,
-      device_model: params.deviceModel,
-      device_color: params.normalizedColor,
-    },
-    source: 'merchant_confirm',
-  };
-}
-
-export interface MerchantPurchaseItemResult {
-  success: boolean;
-  policyNumber?: string;
-  status?: 'processing';
-  requestId?: string | null;
-  error?: string;
-  itemId: string;
-}
+export {
+  type BaseMerchantPolicyRow,
+  buildBaseMerchantPolicyRow,
+  type DatabaseOrder,
+  type DatabaseOrderItem,
+  type DeviceInsuranceDetails,
+  type MerchantPurchaseItemResult,
+} from './insurance-merchant-row';
 
 async function insertOrReconcileMerchantAttempt(params: {
   supabase: SupabaseClient;
@@ -216,7 +109,13 @@ export async function persistActiveMerchantPolicy(params: {
   });
 }
 
-/** Persists a 202 pending row or returns a formatted merchant purchase failure. */
+interface Pending202Details {
+  pending?: boolean;
+  requestId?: string;
+  referenceId?: string;
+}
+
+/** Persists a 202 pending row or handles explicit vs ambiguous purchase errors. */
 export async function handleMerchantPurchaseError(params: {
   supabase: SupabaseClient;
   error: unknown;
@@ -225,34 +124,25 @@ export async function handleMerchantPurchaseError(params: {
   insuredValue: number;
   orderId: string;
   itemId: string;
+  initiationAttempted?: boolean;
 }): Promise<MerchantPurchaseItemResult> {
-  const {
-    supabase,
-    error,
-    basePolicyRow,
-    referenceId,
-    insuredValue,
-    orderId,
-    itemId,
-  } = params;
+  const { error, basePolicyRow, referenceId, orderId, itemId } = params;
   const pendingDetails =
     error instanceof MyCoverError && error.status === 202
-      ? (error.details as
-          | { pending?: boolean; requestId?: string; referenceId?: string }
-          | undefined)
+      ? (error.details as Pending202Details | undefined)
       : undefined;
 
   if (pendingDetails?.pending) {
     const providerRef = pendingDetails.referenceId?.trim() || null;
     return await insertOrReconcileMerchantAttempt({
-      supabase,
+      supabase: params.supabase,
       insertRow: {
         ...basePolicyRow,
         mycover_policy_id: null,
         mycover_reference_id: referenceId,
         mycover_provider_reference_id: providerRef,
         mycover_request_id: pendingDetails.requestId ?? null,
-        premium_amount: Math.round(insuredValue * 0.05 * 100) / 100,
+        premium_amount: Math.round(params.insuredValue * 0.05 * 100) / 100,
         status: 'processing',
         inspection_status: 'pending',
       },
@@ -262,10 +152,10 @@ export async function handleMerchantPurchaseError(params: {
       allowedStatuses: ['processing'],
       reconcileFields: {
         status: 'processing',
-        ...(pendingDetails.requestId
-          ? { mycover_request_id: pendingDetails.requestId }
-          : {}),
-        ...(providerRef ? { mycover_provider_reference_id: providerRef } : {}),
+        ...(pendingDetails.requestId && {
+          mycover_request_id: pendingDetails.requestId,
+        }),
+        ...(providerRef && { mycover_provider_reference_id: providerRef }),
       },
       successResult: {
         success: true,
@@ -285,8 +175,32 @@ export async function handleMerchantPurchaseError(params: {
   }
 
   const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+  const isExplicit =
+    params.initiationAttempted === false ||
+    (error instanceof MyCoverError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 408 &&
+      error.status !== 429);
+
+  if (!isExplicit) {
+    logger.warn({
+      message: 'MyCover merchant purchase ambiguous; keeping reservation',
+      error,
+      orderId,
+      itemId,
+      referenceId,
+    });
+    return {
+      success: false,
+      status: 'processing',
+      error: errorMessage,
+      itemId,
+    };
+  }
+
   await markMerchantClaimFailed({
-    supabase,
+    supabase: params.supabase,
     referenceId,
     orderId,
     merchantId: basePolicyRow.merchant_id,

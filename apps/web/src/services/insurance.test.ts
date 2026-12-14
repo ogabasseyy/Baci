@@ -574,11 +574,42 @@ describe('purchaseOrderInsurance', () => {
       );
     });
 
-    it('marks the pre-claimed processing slot as failed when MyCover purchase rejects', async () => {
+    it('marks the pre-claimed processing slot as failed on explicit 4xx MyCover rejection or pre-initiation failure', async () => {
+      const { MyCoverError } = await import('@/lib/mycover');
+      const updateSpy400 = vi.fn();
+      orderSupabaseMock(mockOrderWithInsurance, undefined, {
+        updateSpy: updateSpy400,
+      });
+      mockPurchaseGadgetInsurance.mockRejectedValueOnce(
+        new MyCoverError('Invalid serial number', 400)
+      );
+
+      const res400 = await purchaseOrderInsurance(
+        VALID_ORDER_ID,
+        mockDeviceDetails
+      );
+
+      expect(updateSpy400).toHaveBeenCalledWith({
+        status: 'failed',
+        activation_failure_reason: 'Invalid serial number',
+      });
+      expect(res400.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: false,
+            itemId: 'item-1',
+            error: 'Invalid serial number',
+          }),
+        ])
+      );
+    });
+
+    it('preserves the processing slot without marking failed on ambiguous network or 5xx initiation failures', async () => {
+      const { MyCoverError } = await import('@/lib/mycover');
       const updateSpy = vi.fn();
       orderSupabaseMock(mockOrderWithInsurance, undefined, { updateSpy });
       mockPurchaseGadgetInsurance.mockRejectedValueOnce(
-        new Error('MyCover unavailable')
+        new MyCoverError('Gateway timeout', 504)
       );
 
       const result = await purchaseOrderInsurance(
@@ -586,16 +617,14 @@ describe('purchaseOrderInsurance', () => {
         mockDeviceDetails
       );
 
-      expect(updateSpy).toHaveBeenCalledWith({
-        status: 'failed',
-        activation_failure_reason: 'MyCover unavailable',
-      });
+      expect(updateSpy).not.toHaveBeenCalled();
       expect(result.results).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             success: false,
+            status: 'processing',
             itemId: 'item-1',
-            error: 'MyCover unavailable',
+            error: 'Gateway timeout',
           }),
         ])
       );

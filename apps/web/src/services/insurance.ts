@@ -192,7 +192,6 @@ export async function purchaseOrderInsurance(
       deviceModel: deviceDetails.deviceModel,
       normalizedColor,
     });
-
     const claim = await claimMerchantInsuranceSlot({
       supabase,
       basePolicyRow,
@@ -201,21 +200,19 @@ export async function purchaseOrderInsurance(
       insuredValue,
     });
     if (!claim.claimed) {
-      if ('resumeRequestId' in claim) {
-        results.push(
-          await resumeExistingMerchantPurchase({
-            supabase,
-            myCover,
-            basePolicyRow,
-            existingReferenceId: claim.existingReferenceId,
-            requestId: claim.resumeRequestId,
-            orderId: typedOrder.id,
-            itemId: item.id,
-          })
-        );
-      } else {
-        results.push(claim.result);
-      }
+      results.push(
+        'resumeRequestId' in claim
+          ? await resumeExistingMerchantPurchase({
+              supabase,
+              myCover,
+              basePolicyRow,
+              existingReferenceId: claim.existingReferenceId,
+              requestId: claim.resumeRequestId,
+              orderId: typedOrder.id,
+              itemId: item.id,
+            })
+          : claim.result
+      );
       continue;
     }
 
@@ -223,13 +220,14 @@ export async function purchaseOrderInsurance(
       claim.referenceId === referenceId
         ? basePolicyRow
         : { ...basePolicyRow, mycover_reference_id: claim.referenceId };
+    let initiationAttempted = false;
 
     try {
       const resolvedImageId = await resolveMyCoverDeviceImage({
         myCover,
         imageUrlOrUploadId: deviceDetails.devicePhotos.about,
       });
-
+      initiationAttempted = true;
       const policy = await myCover.purchaseGadgetInsurance(
         {
           product_id: productId,
@@ -256,7 +254,6 @@ export async function purchaseOrderInsurance(
         },
         { idempotencyKey: claim.referenceId }
       );
-
       const persisted = await persistActiveMerchantPolicy({
         supabase,
         basePolicyRow: effectiveRow,
@@ -265,9 +262,7 @@ export async function purchaseOrderInsurance(
         itemId: item.id,
       });
       results.push(persisted);
-      if (!persisted.success) {
-        continue;
-      }
+      if (!persisted.success) continue;
     } catch (error: unknown) {
       results.push(
         await handleMerchantPurchaseError({
@@ -278,6 +273,7 @@ export async function purchaseOrderInsurance(
           insuredValue,
           orderId: typedOrder.id,
           itemId: item.id,
+          initiationAttempted,
         })
       );
     }

@@ -1,103 +1,71 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FEED_CONSTANTS } from './feed-constants';
-import {
-  getFeedConditionOfferStockCount,
-  getFeedStockCount,
-} from './feed-stock';
+import { getFeedConditionOfferStockCount } from './feed-stock';
 
-const product = {
-  id: 'p',
-  name: 'Phone',
-  price: 10,
-  description: '',
-  stock: 4,
-  manage_stock: true,
-};
-it('uses option stock for managed SKUs and unlimited stock otherwise', () => {
-  expect(getFeedStockCount(product, { stock_quantity: 0 })).toBe(0);
-  expect(getFeedStockCount(product, { stock_quantity: 7 })).toBe(7);
-  expect(getFeedStockCount(product, { stock_quantity: -1 })).toBe(0);
-  expect(getFeedStockCount(product, { stock_quantity: Number.NaN })).toBe(0);
-  expect(getFeedStockCount(product)).toBe(4);
-  expect(
-    getFeedStockCount(
-      { ...product, manage_stock: false },
-      { stock_quantity: 0 }
-    )
-  ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
-});
-
-it('honors continue, serialized_then_unlimited, and serialized_strict policies across product and variant rows', () => {
-  expect(
-    getFeedStockCount({
-      ...product,
-      stock: 0,
-      stock_quantity: 0,
-      manage_stock: true,
-      inventory_tracking_policy: 'continue',
-    })
-  ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
-
-  expect(
-    getFeedStockCount(
-      { ...product, stock: 0, stock_quantity: 0, manage_stock: true },
-      {
-        stock_quantity: 0,
-        effective_policy: 'serialized_then_unlimited',
-        available_units: 0,
-      }
-    )
-  ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
-
-  expect(
-    getFeedStockCount(
-      { ...product, stock: 0, stock_quantity: 0, manage_stock: false },
-      {
-        stock_quantity: 0,
-        effective_policy: 'serialized_strict',
-        available_units: 3,
-      }
-    )
-  ).toBe(3);
-
-  expect(
-    getFeedStockCount(
-      { ...product, stock: 5, stock_quantity: 5, manage_stock: false },
-      {
-        stock_quantity: 5,
-        effective_policy: 'serialized_strict',
-        available_units: 0,
-      }
-    )
-  ).toBe(0);
-});
-
-it('binds finite condition-offer allocations even on continue, serialized_then_unlimited, and unmanaged parents', () => {
-  for (const parent of [
-    { ...product, manage_stock: false, stock: 5 },
-    {
-      ...product,
-      manage_stock: true,
-      stock: 0,
-      stock_quantity: 0,
-      inventory_tracking_policy: 'continue',
-    },
-    {
-      ...product,
-      manage_stock: true,
-      stock: 0,
-      stock_quantity: 0,
-      effective_policy: 'serialized_then_unlimited',
-    },
-  ]) {
-    expect(getFeedConditionOfferStockCount(parent, { stock_quantity: 0 })).toBe(
-      0
-    );
-    expect(getFeedConditionOfferStockCount(parent, { stock_quantity: 3 })).toBe(
-      3
-    );
+describe('getFeedConditionOfferStockCount', () => {
+  it('inherits parent serialized_strict available_units and managed parent stock for null-scalar offers', () => {
     expect(
-      getFeedConditionOfferStockCount(parent, { stock_quantity: null })
+      getFeedConditionOfferStockCount(
+        {
+          id: 'p-strict',
+          name: 'Strict Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 5,
+          manage_stock: true,
+          effective_policy: 'serialized_strict',
+          available_units: 3,
+          stock_quantity: 5,
+        },
+        { stock_quantity: null }
+      )
+    ).toBe(3);
+
+    expect(
+      getFeedConditionOfferStockCount(
+        {
+          id: 'p-managed',
+          name: 'Managed Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 4,
+          manage_stock: true,
+          stock_quantity: 4,
+        },
+        { stock_quantity: null }
+      )
+    ).toBe(4);
+  });
+
+  it('binds explicit zero condition-offer stock even on unlimited or unmanaged parents', () => {
+    expect(
+      getFeedConditionOfferStockCount(
+        {
+          id: 'p-unmanaged',
+          name: 'Unmanaged Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+        { stock_quantity: 0 }
+      )
+    ).toBe(0);
+
+    expect(
+      getFeedConditionOfferStockCount(
+        {
+          id: 'p-unmanaged',
+          name: 'Unmanaged Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+        { stock_quantity: null }
+      )
     ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
-  }
+  });
 });

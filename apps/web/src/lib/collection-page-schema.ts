@@ -10,7 +10,6 @@ import {
 import { generateMetaDescription } from './meta-description';
 import { normalizeOgabasseyCdnImageUrl } from './ogabassey-cdn-image-url';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
-import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildOfferShippingDetails } from './product-schema-shipping';
 import { getProductUrl } from './product-url';
 import { escapeHtml } from './sanitize-core';
@@ -122,13 +121,6 @@ export function generateCollectionPageSchema(
   const returnPolicy = data.trustProfile
     ? buildMerchantReturnPolicyFromTrustProfile(country, data.trustProfile)
     : undefined;
-  const parsedPageUrl = absolutePageUrl ? new URL(absolutePageUrl) : undefined;
-  const offerPolicies = buildSharedOfferPolicies(
-    parsedPageUrl,
-    absolutePageUrl || data.name,
-    shippingDetails,
-    returnPolicy
-  );
 
   return {
     '@context': 'https://schema.org',
@@ -169,7 +161,8 @@ export function generateCollectionPageSchema(
               priceCurrency: currency,
               availability: getCollectionProductAvailability(product),
               url: productUrl || undefined,
-              ...offerPolicies(index),
+              ...(shippingDetails && { shippingDetails }),
+              ...(returnPolicy && { hasMerchantReturnPolicy: returnPolicy }),
             },
           },
         };

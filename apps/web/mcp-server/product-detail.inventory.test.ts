@@ -241,31 +241,39 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
       });
 
       const nonSerializedResult = await buildMcpProductDetail({
-        product: {
-          ...product,
-          has_variants: false,
-          manage_stock: false,
-          stock_quantity: 0,
-          inventory_tracking_policy: 'off',
-        },
+        product: { ...product, has_variants: false, manage_stock: false, stock_quantity: 0, inventory_tracking_policy: 'off' },
         supabase: failingSupabase,
         formatPrice: String,
         getSafeCatalogImageUrl: () => undefined,
         merchantId: 'merchant-1',
       });
-
       expect(nonSerializedResult.structuredContent).toMatchObject({
-        products: [
-          {
-            in_stock: true,
-            base_in_stock: true,
-            stock_confidence: 'high',
-            stock_level: 'In Stock',
-          },
-        ],
+        products: [{ in_stock: true, base_in_stock: true, stock_confidence: 'high', stock_level: 'In Stock' }],
       });
     } finally {
       error.mockRestore();
     }
+  });
+
+  it('preserves serialized_strict variants with positive available_units even when scalar stock_quantity is null', async () => {
+    const result = await buildMcpProductDetail({
+      product: { ...product, manage_stock: true, has_variants: true },
+      supabase: {
+        rpc: vi.fn(async () => ({
+          data: [{
+            id: 'var-strict-null-scalar', attributes: { storage: '256GB' }, price_override: 120000, compare_at_price: null,
+            stock_quantity: null, effective_policy: 'serialized_strict', available_units: 3, condition: 'new', images: [],
+          }],
+          error: null,
+        })),
+      } as unknown as SupabaseClient,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+      merchantId: 'merchant-1',
+    });
+    expect(result.structuredContent).toMatchObject({
+      products: [{ in_stock: true, stock_confidence: 'low' }],
+      variants: [{ option_id: 'var-strict-null-scalar', stock: 3, availability: 'in_stock' }],
+    });
   });
 });

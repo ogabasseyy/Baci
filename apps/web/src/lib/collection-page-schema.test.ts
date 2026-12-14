@@ -42,7 +42,7 @@ describe('collection-page-schema', () => {
     });
   });
 
-  it('attaches deduplicated @id return and shipping policies onto CollectionPage offers when trustProfile is provided', () => {
+  it('attaches self-contained return and shipping policies onto every CollectionPage product offer when trustProfile is provided', () => {
     const schema = generateCollectionPageSchema({
       name: 'Smartphones',
       description: 'Compare latest smartphones in Nigeria.',
@@ -103,25 +103,17 @@ describe('collection-page-schema', () => {
       }
     ).itemListElement;
 
-    expect(items[0].item.offers).toMatchObject({
-      availability: 'https://schema.org/InStock',
-      hasMerchantReturnPolicy: expect.objectContaining({
-        '@type': 'MerchantReturnPolicy',
-        '@id': 'https://ogabassey.com/smartphones#return-policy',
-        merchantReturnDays: 7,
-      }),
-      shippingDetails: expect.objectContaining({
-        '@type': 'OfferShippingDetails',
-        '@id': 'https://ogabassey.com/smartphones#shipping-policy',
-      }),
-    });
-    expect(items[1].item.offers).toMatchObject({
-      hasMerchantReturnPolicy: {
-        '@id': 'https://ogabassey.com/smartphones#return-policy',
-      },
-      shippingDetails: {
-        '@id': 'https://ogabassey.com/smartphones#shipping-policy',
-      },
-    });
+    for (const item of items) {
+      expect(item.item.offers).toMatchObject({
+        availability: 'https://schema.org/InStock',
+        hasMerchantReturnPolicy: expect.objectContaining({
+          '@type': 'MerchantReturnPolicy',
+          merchantReturnDays: 7,
+        }),
+        shippingDetails: expect.objectContaining({
+          '@type': 'OfferShippingDetails',
+        }),
+      });
+    }
   });
 });

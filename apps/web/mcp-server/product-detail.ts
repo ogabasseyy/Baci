@@ -13,6 +13,7 @@ import { getMcpProductStockSummary } from './product-stock-summary';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';
 import { getMcpVariantColorValue } from './variant-color-value';
+import { hasInvalidMcpTrackedStock } from './has-invalid-mcp-tracked-stock';
 import { getMcpProductCatalogColors } from './product-catalog-colors';
 import { formatMcpCatalogColors } from './format-mcp-catalog-colors';
 import { buildMcpCatalogColorsPayload } from './build-mcp-catalog-colors-payload';
@@ -274,12 +275,16 @@ export async function buildMcpProductDetail({
       offer_lookup_failed: offerLookupFailed,
     },
   };
-  const trackedBaseStockInvalid = !baseAvailability.sellWhenOutOfStock && product.manage_stock === true &&
-    product.has_variants !== true && product.has_condition_offers !== true &&
-    (!Number.isFinite(product.stock_quantity) || Number(product.stock_quantity) < 0);
-  const trackedStockMissing = !baseAvailability.sellWhenOutOfStock && product.manage_stock === true &&
-    [...variants, ...conditionOffers].some((option) => !Number.isFinite(option.stock_quantity));
-  if (trackedBaseStockInvalid || trackedStockMissing || !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success) {
+  if (
+    hasInvalidMcpTrackedStock({
+      product,
+      effectiveProduct,
+      baseAvailability,
+      variants,
+      conditionOffers,
+    }) ||
+    !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success
+  ) {
     const message = 'Product details are temporarily unavailable.';
     return {
       content: [{ type: 'text', text: message }],

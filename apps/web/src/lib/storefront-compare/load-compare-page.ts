@@ -47,6 +47,10 @@ import {
   includeClickedCompareProducts,
   loadCompareGraphProducts,
 } from './compare-page-link-helpers';
+import {
+  areCompareProductsEligible,
+  buildCompareValueFaqAnswer,
+} from './compare-product-eligibility';
 import { parseCompareSlug } from './compare-slugs';
 import {
   type CompareCategoryInventoryProduct,
@@ -670,10 +674,7 @@ async function getCachedComparePageModel(
       );
     }
 
-    if (
-      leftDetails.status === 'archived' ||
-      rightDetails.status === 'archived'
-    ) {
+    if (!areCompareProductsEligible(leftDetails, rightDetails)) {
       return null;
     }
 
@@ -796,7 +797,11 @@ async function getCachedComparePageModel(
         },
         {
           question: `Which has better value for the price${countrySuffix}?`,
-          answer: `${leftDetails.name} is the better fit if its advantages in ${differenceLabels.split(' and ')[0] || 'key specifications'} matter more than the savings on ${rightDetails.name}; otherwise compare current variant prices and specifications before ordering.`,
+          answer: buildCompareValueFaqAnswer({
+            leftName: leftDetails.name,
+            rightName: rightDetails.name,
+            differenceLabels,
+          }),
         },
       ],
       breadcrumbItems,

@@ -3565,7 +3565,7 @@ describe('generateCollectionPageSchema', () => {
     ]);
   });
 
-  it('includes brand, identifiers, and @id-deduplicated shipping and return policies on collection-page product offers', () => {
+  it('includes brand, identifiers, and self-contained shipping and return policies on every collection-page product offer', () => {
     const schema = generateCollectionPageSchema({
       name: 'Smartphones',
       description: 'Shop smartphones',
@@ -3622,21 +3622,15 @@ describe('generateCollectionPageSchema', () => {
       name: 'Samsung',
     });
     expect(product.gtin).toBe('0123456789012');
-    expect(offer.shippingDetails).toMatchObject({
-      '@type': 'OfferShippingDetails',
-      '@id': 'https://ogabassey.com/smartphones#shipping-policy',
-    });
-    expect(offer.hasMerchantReturnPolicy).toMatchObject({
-      '@type': 'MerchantReturnPolicy',
-      '@id': 'https://ogabassey.com/smartphones#return-policy',
-      merchantReturnDays: 10,
-    });
-    expect(secondOffer.shippingDetails).toEqual({
-      '@id': 'https://ogabassey.com/smartphones#shipping-policy',
-    });
-    expect(secondOffer.hasMerchantReturnPolicy).toEqual({
-      '@id': 'https://ogabassey.com/smartphones#return-policy',
-    });
+    for (const candidateOffer of [offer, secondOffer]) {
+      expect(candidateOffer.shippingDetails).toMatchObject({
+        '@type': 'OfferShippingDetails',
+      });
+      expect(candidateOffer.hasMerchantReturnPolicy).toMatchObject({
+        '@type': 'MerchantReturnPolicy',
+        merchantReturnDays: 10,
+      });
+    }
   });
 
   it('keeps unmanaged products InStock in collection offers', () => {

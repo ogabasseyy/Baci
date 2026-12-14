@@ -39,10 +39,6 @@ export function getFeedConditionOfferStockCount(
     return 0;
   }
 
-  const rawParentStock = Number(product.stock_quantity ?? product.stock ?? 0);
-  const strictCapUnits = Number.isFinite(rawParentStock)
-    ? Math.max(0, Math.trunc(rawParentStock))
-    : 0;
   const hasExplicitOfferScalar =
     offer.stock_quantity !== null && offer.stock_quantity !== undefined;
 
@@ -50,15 +46,21 @@ export function getFeedConditionOfferStockCount(
     return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
   }
 
+  const explicitAvailableUnits =
+    typeof product.available_units === 'number' &&
+    Number.isFinite(product.available_units)
+      ? Math.max(0, Math.trunc(product.available_units))
+      : null;
+
   const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
     effective_policy: product.effective_policy,
     inventory_tracking_policy: product.inventory_tracking_policy,
-    availableUnits: product.available_units ?? strictCapUnits,
-    parentStock: 0,
+    availableUnits: explicitAvailableUnits ?? baseAvailability.onHandQuantity,
+    parentStock: baseAvailability.onHandQuantity,
   });
 
   if (allocatable === null) {
-    return baseAvailability.sellWhenOutOfStock
+    return baseAvailability.isPurchasable
       ? FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
       : 0;
   }

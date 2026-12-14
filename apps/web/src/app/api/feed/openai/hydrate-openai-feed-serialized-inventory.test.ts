@@ -210,4 +210,55 @@ describe('hydrateOpenAIFeedSerializedInventory', () => {
     ).rejects.toThrow('Failed to fetch serialized anchor policies');
     consoleSpy.mockRestore();
   });
+
+  it('paginates serialized variant count pages beyond 1,000 rows before defaulting omitted variants to zero', async () => {
+    const pageZero = Array.from({ length: 1000 }, (_, index) => ({
+      product_id: 'prod-many',
+      variant_id: `var-${index}`,
+      public_available_units: 1,
+    }));
+    const pageOne = [
+      {
+        product_id: 'prod-many',
+        variant_id: 'var-1000',
+        public_available_units: 4,
+      },
+    ];
+    const rangeCalls: [number, number][] = [];
+    const builder = {
+      order: () => builder,
+      range: (from: number, to: number) => {
+        rangeCalls.push([from, to]);
+        const data = from === 0 ? pageZero : pageOne;
+        return {
+          overrideTypes: () => ({
+            retry: () => Promise.resolve({ data, error: null }),
+          }),
+        };
+      },
+    };
+    const supabase = {
+      rpc: vi.fn(() => builder),
+    } as unknown as SupabaseClient;
+    const product = createSimpleProduct({
+      id: 'prod-many',
+      has_variants: true,
+      inventory_tracking_policy: 'serialized_strict',
+      variants: [
+        { id: 'var-0', sku: 'S0', attributes: {}, stock_quantity: 0 },
+        { id: 'var-1000', sku: 'S1000', attributes: {}, stock_quantity: 0 },
+      ],
+    });
+
+    await hydrateOpenAIFeedSerializedInventory(supabase, 'merchant-1', [
+      product,
+    ]);
+
+    expect(rangeCalls).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(product.variants?.[0]?.available_units).toBe(1);
+    expect(product.variants?.[1]?.available_units).toBe(4);
+  });
 });

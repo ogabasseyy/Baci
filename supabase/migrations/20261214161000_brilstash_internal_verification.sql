@@ -33,9 +33,10 @@ CREATE FUNCTION private.brilstash_verify_approved_page(p_bearer text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE claim record;
 DECLARE sources jsonb;
+DECLARE current_manifest jsonb;
 DECLARE denied constant jsonb := '{"status":"unauthorized"}';
 BEGIN
-  SELECT v.id AS verification_id, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest
+  SELECT v.id AS verification_id, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest, g.source_manifest
   INTO claim
   FROM private.brilstash_internal_verifications v
   JOIN private.brilstash_installations i ON i.id = v.installation_id
@@ -58,7 +59,23 @@ BEGIN
   IF NOT FOUND THEN RETURN denied; END IF;
 
   SELECT jsonb_agg(s.row) INTO sources FROM private.brilstash_source_rows(claim.id, claim.merchant_id) s(row);
+  -- Rebuild the exact staging manifest. Wire equality alone misses a
+  -- remapped source or a newer review with identical display text.
+  SELECT jsonb_agg(jsonb_build_object(
+    'externalId', l.external_id, 'sourceKind', l.source_kind, 'sourceId', l.source_id,
+    'parentProductId', l.parent_product_id, 'reviewedIdentity', l.reviewed_identity,
+    'factsRevision', l.approved_facts_revision::text,
+    'stockWithdrawalId', source.row->'inventory'->'approvalId',
+    'display', private.brilstash_source_display(source.row)
+  ) ORDER BY l.external_id COLLATE "C")
+  INTO current_manifest FROM private.brilstash_listings l
+  JOIN jsonb_array_elements(sources) source(row) ON source.row->>'externalId' = l.external_id
+  WHERE l.installation_id = claim.id AND l.retired_at IS NULL
+    AND source.row->>'factsRevision' = l.approved_facts_revision::text;
+
   IF jsonb_array_length(claim.payload) IS DISTINCT FROM 7
+    OR jsonb_array_length(current_manifest) IS DISTINCT FROM 7
+    OR current_manifest IS DISTINCT FROM claim.source_manifest
     OR encode(sha256(convert_to(private.brilstash_canonical_json(claim.payload), 'UTF8')), 'hex')
       IS DISTINCT FROM claim.payload_digest
     OR private.brilstash_payload_has_wire_shape(claim.payload) IS NOT TRUE

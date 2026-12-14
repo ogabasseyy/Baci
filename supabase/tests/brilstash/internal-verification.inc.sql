@@ -121,6 +121,22 @@ BEGIN
     IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'verification required a partner drain policy'; END IF;
 END $$;
 ROLLBACK TO policy_change;
+-- Simulate an old binding and obsolete facts without changing any wire fields.
+ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
+DO $$
+DECLARE original jsonb;
+DECLARE field text;
+BEGIN
+  SELECT source_manifest INTO STRICT original FROM private.brilstash_generations
+  WHERE id = '71000000-0000-4000-8000-000000000003';
+  FOREACH field IN ARRAY ARRAY['sourceId', 'factsRevision', 'parentProductId', 'sourceKind', 'reviewedIdentity'] LOOP
+    UPDATE private.brilstash_generations SET source_manifest = jsonb_set(original, ARRAY['0', field], '"changed"')
+    WHERE id = '71000000-0000-4000-8000-000000000003';
+    IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+      IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored frozen % drift', field; END IF;
+  END LOOP;
+END $$;
+ROLLBACK TO policy_change;
 -- Age the immutable fixture in a rolled-back savepoint only.
 ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
 UPDATE private.brilstash_generations SET source_read_at = statement_timestamp() - interval '26 hours'

@@ -38,10 +38,12 @@ export async function readStorefrontPdpCoreSnapshot(
     branchId = null,
     merchantId,
     productSlug,
+    signal,
   }: {
     branchId?: string | null;
     merchantId: string;
     productSlug: string;
+    signal?: AbortSignal;
   }
 ): Promise<StorefrontReadResult<StorefrontPdpCoreSnapshot>> {
   // p_branch_id is OMITTED (never passed as null) when no branch is selected:
@@ -55,9 +57,13 @@ export async function readStorefrontPdpCoreSnapshot(
   // Keep one deadline across the initial attempt and the explicitly bounded
   // retry. A transient pool response can recover without extending the route's
   // existing eight-second runtime budget.
-  const runtimeDeadline = boundedBuild
+  const localDeadline = boundedBuild
     ? undefined
     : AbortSignal.timeout(pdpCoreSnapshotDeadlineMs());
+  const runtimeDeadline =
+    signal && localDeadline
+      ? AbortSignal.any([signal, localDeadline])
+      : (signal ?? localDeadline);
   const createBoundedQuery = () => {
     const query = client.rpc(
       'get_storefront_pdp_core_v2',

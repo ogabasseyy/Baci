@@ -41,6 +41,30 @@ describe('requestOgabasseyChatReply', () => {
     await expect(requestOgabasseyChatReply(false, [], 'Show me phones', 'ogabassey')).rejects.toThrow('Chat storefront could not be verified');
   });
 
+  it('requests the exact card selection and leaves room for the latest turn', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+    try {
+      vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Available', {
+        headers: { 'x-baci-santa-merchant-slug': 'ogabassey' },
+      }));
+      const history = Array.from({ length: 60 }, (_, i) => ({
+        role: i % 2 ? 'model' as const : 'user' as const,
+        text: String(i),
+      }));
+      await requestOgabasseyChatReply(false, history, 'Still available?', 'ogabassey');
+      const request = vi.mocked(global.fetch).mock.calls[0]?.[1];
+      expect(request?.headers).toMatchObject({
+        [storefrontAgentUiContract.productSelectionHeader]: '1',
+      });
+      const { messages } = JSON.parse(String(request?.body));
+      expect(messages).toHaveLength(50);
+      expect(messages[0].content).toBe('11');
+      expect(messages.at(-1)).toEqual({role: 'user', content: 'Still available?'});
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('opts the standard widget into the agent UI response contract', async () => {
     window.localStorage.setItem(
       'ogabassey_chat_session_id',
@@ -145,7 +169,7 @@ describe('requestOgabasseyChatReply', () => {
         {
           role: 'assistant',
           content: expect.stringContaining(
-            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16' }]])
+            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16', slug: 'iphone-16' }]])
           ),
         },
         { role: 'user', content: 'Add that one' },

@@ -9,6 +9,7 @@ import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 import { buildOgabasseyOrderAction } from './ogabassey-order-action';
 import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
+import { tryOgabasseyVpsChat } from './ogabassey-vps-chat';
 import {
   createClientClosedRequestResponse,
   createStaticChatFallbackResponse,
@@ -59,6 +60,13 @@ export async function tryOgabasseyPreferredResponse(
         tenant.merchantSlug
       );
     }
+    const remote = await tryOgabasseyVpsChat(
+      request,
+      messages,
+      tenant,
+      remainingRouteMs()
+    );
+    if (remote) return remote;
     const response = await tryOgabasseyPhoneResponse(
       request,
       messages,

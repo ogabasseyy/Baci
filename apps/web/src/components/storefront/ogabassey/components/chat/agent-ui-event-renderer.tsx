@@ -5,6 +5,7 @@ import { Check, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import type { Product } from '@/lib/products';
@@ -16,6 +17,8 @@ import {
   type StorefrontAgentUiEvent,
   type StorefrontAgentUiProduct,
 } from '@/schemas/storefront-agent-ui-contract';
+
+import { DirectProductCard } from './direct-product-card';
 
 function priceRequiresSelection(product: StorefrontAgentUiProduct): boolean {
   return requiresProductSelection({
@@ -122,7 +125,7 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
             {event.title}
           </h4>
           <div className="space-y-2">
-            {event.products.map((product) => {
+            {event.products.map((product, position) => {
               const href = getStorefrontProductHref(
                 {
                   category: product.category,
@@ -132,6 +135,27 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
                 },
                 merchantContext?.basePath ?? ''
               );
+              const merchant = merchantContext?.merchant;
+              if (
+                merchant?.id && merchant.slug && directChatEnabled(merchant.slug) &&
+                product.slug && product.variantModel === 'sku_matrix' &&
+                !product.hasConditionOffers && (product.minimumOrderQuantity ?? 1) === 1 &&
+                (product.quantity ?? 1) === 1
+              ) {
+                return (
+                  <DirectProductCard
+                    key={[merchant.id, product.id, product.slug, position].join(':')}
+                    product={product}
+                    merchant={{
+                      id: merchant.id,
+                      slug: merchant.slug,
+                      country: merchant.country,
+                      payout_currency: merchant.payout_currency,
+                    }}
+                    href={href}
+                  />
+                );
+              }
               const cartQuantity = cart.filter((item) => item.id === product.id)
                 .reduce((total, item) => total + item.quantity, 0);
               const confirmationKey = `${eventIndex}:${product.id}:${product.quantity ?? 1}`;

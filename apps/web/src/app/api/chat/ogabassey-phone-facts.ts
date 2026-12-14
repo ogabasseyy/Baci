@@ -136,12 +136,21 @@ export function summarizePhoneFacts(
     conditions.length ? `Condition: ${conditions.join(', ')}.` : '',
     colors.length ? `Colors: ${colors.join(', ')}.` : '',
   ].filter(Boolean);
-  // The card's starting price comes from this in-stock offer. Passing its
-  // ID keeps the PDP on that offer when the same storage and finish have
-  // different condition grades.
-  const quotedVariant = selected.length
-    ? eligible.find((variant) => variant.price === min && 'id' in variant)
-    : undefined;
+  // A starting price alone never identifies a colour or capacity. Only
+  // retain the cheapest grade when the hardware options are identical.
+  const attributes = eligible[0].attributes;
+  const sameConfiguration = eligible.every(
+    (variant) =>
+      Object.keys(variant.attributes).length ===
+        Object.keys(attributes).length &&
+      Object.entries(attributes).every(
+        ([key, value]) => variant.attributes[key] === value
+      )
+  );
+  const quotedVariant =
+    selected.length && sameConfiguration
+      ? eligible.find((variant) => variant.price === min && 'id' in variant)
+      : undefined;
   return {
     name,
     ...(quotedVariant && 'id' in quotedVariant

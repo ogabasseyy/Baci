@@ -16,6 +16,7 @@ import {
   resolveChatErrorFallback,
   resolveChatGreeting,
 } from './types';
+import { useDirectChatChoices } from './use-direct-chat-choices';
 import { requestOgabasseyChatReply } from './request-ogabassey-chat-reply';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 
@@ -23,6 +24,7 @@ interface UseOgabasseyChat {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   messages: ChatMessage[];
+  choose: ReturnType<typeof useDirectChatChoices>['choose'];
   input: string;
   setInput: (value: string) => void;
   isLoading: boolean;
@@ -49,6 +51,7 @@ export function useOgabasseyChat({
 
   const [isOpen, setIsOpenState] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { choose, takeHistory } = useDirectChatChoices(setMessages);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [proactiveMsg, setProactiveMsg] = useState<string | null>(null);
@@ -67,13 +70,10 @@ export function useOgabasseyChat({
     return () => clearTimeout(timer);
   }, []);
 
-  // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
 
-  // Opening the chat is a user event: hide the proactive nudge and seed the
-  // welcome message here instead of reacting to `isOpen` in effects.
   const setIsOpen = (open: boolean) => {
     if (open) {
       setProactiveMsg(null);
@@ -105,8 +105,7 @@ export function useOgabasseyChat({
     if (!messageText.trim() || isLoading) return;
 
     const newMessage: ChatMessage = { role: 'user', text: messageText };
-    // Capture history before state update to avoid duplication in concurrent renders
-    const history = messagesRef.current;
+    const history = takeHistory(messagesRef.current);
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
     setIsLoading(true);
@@ -285,6 +284,7 @@ export function useOgabasseyChat({
     isOpen,
     setIsOpen,
     messages,
+    choose,
     input,
     setInput,
     isLoading,

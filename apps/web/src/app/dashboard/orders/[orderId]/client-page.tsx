@@ -55,23 +55,16 @@ import ConfirmInsuranceDialog, {
 import { summarizeInsuranceConfirmation } from './insurance-confirmation-summary';
 import { OrderPaymentSummary } from './OrderPaymentSummary';
 import { OrderAmendmentPanel } from './order-amendment-panel';
+import {
+  type DashboardOrderPolicySummary,
+  OrderAssuranceCard,
+} from './order-assurance-card';
 import { OrderRefundSection } from './order-refund-section';
 import { PiggyvestOrderAccountCard } from './piggyvest-order-account-card';
 import { ShipmentDetailsCard } from './shipment-details-card';
 import { useOrderCancellation } from './use-order-cancellation';
 
-// Type definitions
-export interface DashboardOrderPolicySummary {
-  id: string;
-  mycover_policy_number: string | null;
-  status: string | null;
-  source: string;
-  provider_name: string | null;
-  coverage_amount: number;
-  premium_amount: number;
-  inspection_status: string | null;
-  claim_status: string | null;
-}
+export type { DashboardOrderPolicySummary };
 
 interface OrderDetailsClientPageProps {
   initialOrder: Order;
@@ -613,50 +606,10 @@ export default function OrderDetailsClientPage({
               </CardContent>
             </Card>
 
-            {(displayItems.some((item) => item.hasAssurance) ||
-              initialPolicies.length > 0) && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Ogabassey Assurance</CardTitle>
-                  <CardDescription>Device protection lifecycle</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  {initialPolicies.length > 0 ? (
-                    initialPolicies.map((policy) => (
-                      <div
-                        key={policy.id}
-                        className="rounded-md border p-3 space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-semibold">
-                            {policy.mycover_policy_number || 'Issuing policy'}
-                          </span>
-                          <span className="text-xs uppercase font-medium text-muted-foreground">
-                            {policy.status || 'pending'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {policy.provider_name ||
-                            'Sovereign Trust Insurance Plc'}
-                          {policy.inspection_status
-                            ? ` • Inspection: ${policy.inspection_status}`
-                            : ''}
-                          {policy.claim_status
-                            ? ` • Claim: ${policy.claim_status}`
-                            : ''}
-                        </p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Customer-initiated activation: protection activates once
-                      delivered and the customer taps{' '}
-                      <strong>Activate Protection</strong> in Profile or Orders.
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
-            )}
+            <OrderAssuranceCard
+              hasAssuranceItems={displayItems.some((item) => item.hasAssurance)}
+              policies={initialPolicies}
+            />
 
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">

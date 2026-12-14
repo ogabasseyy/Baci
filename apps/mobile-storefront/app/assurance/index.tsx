@@ -21,6 +21,7 @@ import {
   type CustomerAssurancePolicy,
   fetchCustomerAssurancePolicies,
 } from '@/components/assurance/assurance-api';
+import { openExternalInsuranceCertificateUrl } from '@/components/orders/insurance-flow-actions';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
@@ -231,7 +232,7 @@ export default function AssuranceHubScreen() {
                     }
                     onOpenClaim={(selected) => void handleOpenClaim(selected)}
                     onOpenCertificate={(url) =>
-                      setWebFlow({ url, title: 'Insurance Certificate' })
+                      void openExternalInsuranceCertificateUrl(url)
                     }
                   />
                 ))

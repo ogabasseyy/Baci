@@ -116,4 +116,20 @@ describe('createInsuranceFlowActions', () => {
     expect(onOpenSdkClaim).toHaveBeenCalledTimes(1);
     expect(alertSpy).not.toHaveBeenCalled();
   });
+
+  it('opens PDF certificates via Linking.openURL even when onOpenInAppUrl is provided', async () => {
+    const onOpenInAppUrl = jest.fn();
+    const actions = createInsuranceFlowActions(jest.fn(), {
+      onOpenInAppUrl,
+    });
+
+    await actions.openInsuranceCertificateUrl(
+      'https://s3.eu-west-2.amazonaws.com/staging.mycover.ai/cert.pdf'
+    );
+
+    expect(onOpenInAppUrl).not.toHaveBeenCalled();
+    expect(openUrlSpy).toHaveBeenCalledWith(
+      'https://s3.eu-west-2.amazonaws.com/staging.mycover.ai/cert.pdf'
+    );
+  });
 });

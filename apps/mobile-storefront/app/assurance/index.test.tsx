@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Linking } from 'react-native';
 import type { CustomerAssurancePolicy } from '@/components/assurance/assurance-api';
 
 const mockFetchCustomerAssurancePolicies =
@@ -158,5 +159,42 @@ describe('AssuranceHubScreen', () => {
         url: null,
       })
     );
+  });
+
+  it('opens PDF certificates externally via Linking.openURL instead of the in-app WebView', async () => {
+    const openUrlSpy = jest
+      .spyOn(Linking, 'openURL')
+      .mockResolvedValue(true as never);
+    mockFetchCustomerAssurancePolicies.mockResolvedValueOnce({
+      policies: [
+        {
+          ...basePolicy,
+          certificateUrl:
+            'https://s3.eu-west-2.amazonaws.com/staging.mycover.ai/cert.pdf',
+        },
+      ],
+      activatableItems: [],
+    });
+
+    render(<AssuranceHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Certificate')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Certificate'));
+
+    await waitFor(() => {
+      expect(openUrlSpy).toHaveBeenCalledWith(
+        'https://s3.eu-west-2.amazonaws.com/staging.mycover.ai/cert.pdf'
+      );
+    });
+    expect(mockWebViewProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        visible: false,
+        url: null,
+      })
+    );
+    openUrlSpy.mockRestore();
   });
 });

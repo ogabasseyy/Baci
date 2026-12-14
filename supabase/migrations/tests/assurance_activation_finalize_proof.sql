@@ -39,7 +39,7 @@ BEGIN
 END;
 $$;
 
--- 2. Seed synthetic fixtures + ensure a transaction-scoped vault `service_role_key` for HMAC testing.
+-- 2. Seed synthetic fixtures + ensure a transaction-scoped vault `insurance_activation_finalize_hmac_secret` for HMAC testing.
 DO $$
 DECLARE
   v_secret text;
@@ -59,14 +59,22 @@ DECLARE
   v_sig text;
   v_finalized boolean;
 BEGIN
-  SELECT decrypted_secret INTO v_secret
-  FROM vault.decrypted_secrets
-  WHERE name = 'service_role_key'
-  LIMIT 1;
-
-  IF v_secret IS NULL THEN
+  IF to_regclass('vault.decrypted_secrets') IS NULL THEN
     v_secret := encode(extensions.gen_random_bytes(32), 'hex');
-    PERFORM vault.create_secret(v_secret, 'service_role_key');
+    CREATE SCHEMA IF NOT EXISTS vault;
+    CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+    INSERT INTO vault.decrypted_secrets (name, decrypted_secret)
+    VALUES ('insurance_activation_finalize_hmac_secret', v_secret);
+  ELSE
+    SELECT decrypted_secret INTO v_secret
+    FROM vault.decrypted_secrets
+    WHERE name = 'insurance_activation_finalize_hmac_secret'
+    LIMIT 1;
+
+    IF v_secret IS NULL THEN
+      v_secret := encode(extensions.gen_random_bytes(32), 'hex');
+      PERFORM vault.create_secret(v_secret, 'insurance_activation_finalize_hmac_secret');
+    END IF;
   END IF;
 
   INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
@@ -358,14 +366,39 @@ BEGIN
   SELECT count(*) INTO v_deleted_count FROM del;
   ASSERT v_deleted_count = 0, 'staff with orders:view only must not delete policies';
 
-  -- Staff with orders:edit can DELETE
+  -- Staff with orders:edit cannot DELETE, cannot forge customer_activation rows,
+  -- and cannot regress customer_activation status back to failed
   RESET ROLE;
   PERFORM set_config('request.jwt.claim.sub', v_staff_edit_id::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   EXECUTE 'SET LOCAL ROLE authenticated';
   WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
   SELECT count(*) INTO v_deleted_count FROM del;
-  ASSERT v_deleted_count = 1, 'staff with orders:edit should delete policies';
+  ASSERT v_deleted_count = 0, 'authenticated staff with orders:edit must not delete policies';
+
+  BEGIN
+    INSERT INTO public.order_insurance_policies (
+      order_id, order_item_id, customer_id, merchant_id,
+      mycover_policy_id, mycover_product_id, mycover_reference_id,
+      coverage_amount, premium_amount, status, items_insured, source
+    ) VALUES (
+      v_order_id, gen_random_uuid(), v_customer_id, v_merchant_id,
+      NULL, 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'forged-ref-1',
+      500000, 25000, 'processing', '{}'::jsonb, 'customer_activation'
+    );
+    ASSERT false, 'expected 42501 when staff inserts source = customer_activation directly';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'failed'
+    WHERE id = v_retry_policy_id;
+    ASSERT false, 'expected 42501 when staff regresses customer_activation row to failed';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
 END;
 $$;
 
@@ -481,7 +514,7 @@ BEGIN
 
   SELECT decrypted_secret INTO v_secret
   FROM vault.decrypted_secrets
-  WHERE name = 'service_role_key'
+  WHERE name = 'insurance_activation_finalize_hmac_secret'
   LIMIT 1;
 
   INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
@@ -571,6 +604,36 @@ BEGIN
   ASSERT v_policy_row.status = 'active', 'policy status must remain active';
   ASSERT v_policy_row.mycover_policy_id = 'mc_pol_enrich_1', 'enriched policy must store mycover_policy_id';
   ASSERT v_policy_row.mycover_policy_number = 'MCA-ENRICH-1', 'enriched policy must store mycover_policy_number';
+
+  -- Merchant owner cannot flip an issued active policy back to failed or clear mycover_policy_id,
+  -- while non-status notification metadata updates still succeed.
+  PERFORM set_config('request.jwt.claim.sub', v_owner_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'failed'
+    WHERE id = v_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner flips issued active policy to failed';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET mycover_policy_id = NULL
+    WHERE id = v_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner clears issued mycover_policy_id';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  UPDATE public.order_insurance_policies
+  SET expiry_reminder_sent_at = now()
+  WHERE id = v_policy_id;
+
+  RESET ROLE;
 END;
 $$;
 

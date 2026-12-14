@@ -51,7 +51,7 @@ jest.mock('@/components/assurance/assurance-api', () => ({
       : null,
 }));
 
-import AssuranceHubScreen from './index';
+import AssuranceHubScreen from '@/app/assurance/index';
 
 const basePolicy: CustomerAssurancePolicy = {
   id: 'pol-1',

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { getSupabaseServiceRoleKey } from '@/env';
+import { getInsuranceActivationFinalizeHmacSecret } from '@/lib/insurance/config';
 
 export const INSURANCE_ACTIVATION_SERVER_PROOF_VERSION =
   'insurance-activation-finalize:v1';
@@ -42,13 +42,19 @@ function formatCanonicalPremium(value?: number): string {
 }
 
 /**
- * Signs Option B activation finalization payloads using `SUPABASE_SERVICE_ROLE_KEY`
- * so `finalize_customer_insurance_activation` refuses unattested customer RPC calls.
+ * Signs Option B activation finalization payloads using
+ * `INSURANCE_ACTIVATION_FINALIZE_HMAC_SECRET` so
+ * `finalize_customer_insurance_activation` refuses unattested customer RPC calls.
  */
 export function createInsuranceActivationServerProof(
   input: InsuranceActivationServerProofInput
 ): Record<string, string> {
-  const secret = input.secret ?? getSupabaseServiceRoleKey();
+  const secret = input.secret ?? getInsuranceActivationFinalizeHmacSecret();
+  if (!secret) {
+    throw new Error(
+      'INSURANCE_ACTIVATION_FINALIZE_HMAC_SECRET is not configured'
+    );
+  }
   const issuedAt = input.issuedAt ?? new Date().toISOString();
 
   const canonical = [

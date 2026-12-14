@@ -1,4 +1,4 @@
-import { getMyCoverSecretKey } from '@/env';
+import { getMyCoverSecretKey } from '@/lib/insurance/config';
 import type { MyCoverPolicyLookup, MyCoverWebhookData } from './webhook-types';
 
 const MYCOVER_RENEWAL_DETAILS_URL = 'https://v2.api.mycover.ai/v2/purchases';

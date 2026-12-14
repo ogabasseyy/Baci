@@ -1,12 +1,13 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { syncClaimsStatus } from '@/services/insurance';
 
 export async function POST(_request: NextRequest) {
   try {
     // Verify cron secret before other request validation.
-    if (!hasValidCronSecret(_request.headers, getCronSecret())) {
+    if (
+      !hasValidCronSecret(_request.headers, process.env.CRON_SECRET?.trim())
+    ) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

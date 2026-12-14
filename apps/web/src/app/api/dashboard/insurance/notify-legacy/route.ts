@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { env } from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { hasPermission } from '@/lib/api-permissions';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -12,7 +11,7 @@ import {
   PAID_ORDER_EMAIL_FALLBACK_ROOT_DOMAIN,
   resolveMerchantUrl,
 } from '@/lib/payments/paid-order-email-utils';
-import { notifyLegacyPolicyholders } from '@/services/insurance-legacy-sync';
+import { notifyLegacyPolicyholders } from '@/services/insurance-legacy-notify';
 
 export async function POST(request: NextRequest) {
   try {
@@ -57,7 +56,8 @@ export async function POST(request: NextRequest) {
     }
 
     const rootDomain =
-      env.NEXT_PUBLIC_ROOT_DOMAIN || PAID_ORDER_EMAIL_FALLBACK_ROOT_DOMAIN;
+      process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
+      PAID_ORDER_EMAIL_FALLBACK_ROOT_DOMAIN;
     const storeUrl = resolveMerchantUrl({
       merchantDetails: {
         business_name: merchant.business_name,

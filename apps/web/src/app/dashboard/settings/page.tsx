@@ -29,7 +29,7 @@ import { isBaciPaystackSettlementCountry } from '@/lib/checkout/payment-gateway-
 import { isMyCoverTestMode } from '@/lib/insurance/config';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
-import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-reminders';
+import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-count';
 import { AssuranceSyncCard } from './components/assurance-sync-card';
 
 export const metadata: Metadata = {

@@ -33,7 +33,7 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
-vi.mock('@/services/insurance-legacy-sync', () => ({
+vi.mock('@/services/insurance-legacy-notify', () => ({
   notifyLegacyPolicyholders: (...args: unknown[]) =>
     mockNotifyLegacyPolicyholders(...args),
 }));

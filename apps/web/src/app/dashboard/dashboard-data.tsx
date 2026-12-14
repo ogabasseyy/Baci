@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { sanitizeErrorMessage } from '@/lib/sanitize-error-message';
 import { createClient } from '@/lib/supabase/server';
-import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-reminders';
+import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-count';
 import {
   getDashboardMetrics,
   getMonthlyChartData,

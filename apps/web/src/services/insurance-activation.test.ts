@@ -11,11 +11,8 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
-vi.mock('@/env', () => ({
-  getSupabaseServiceRoleKey: () => 'test-service-secret',
-}));
-
 vi.mock('@/lib/insurance/config', () => ({
+  getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
   getMyCoverGadgetProductId: () => 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
   getMyCoverLaptopProductId: () => '5776bfc5-a387-4980-8ca4-708c0f083314',
 }));

@@ -286,13 +286,7 @@ const serverSchema = z
 
     // Internal
     JUICYWAY_BASE_URL: z.string().default('https://api.spendjuice.com'),
-    MYCOVER_SECRET_KEY: z.string().optional(),
-    MYCOVER_PUBLIC_KEY: z.string().optional(),
     MYCOVER_WEBHOOK_SECRET: z.string().optional(),
-    MYCOVER_GADGET_PRODUCT_ID: z.string().optional(),
-    MYCOVER_LAPTOP_PRODUCT_ID: z.string().optional(),
-    MYCOVER_AUTHORIZED_MERCHANT_ID: z.string().optional(),
-    INSURANCE_SDK_CLAIM_TOKEN_SECRET: z.string().min(16).optional(),
     PIGGYVEST_SECRET_KEY: z.string().optional(),
     CRON_SECRET: z.string().optional(),
     INTERNAL_API_SECRET: z.string().optional(),
@@ -617,8 +611,6 @@ const clientSchema = z.object({
   NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: z.string().optional(),
   KORAPAY_PUBLIC_KEY: z.string().optional(), // Ideally should be NEXT_PUBLIC_ but keeping legacy name for compatibility
   CREDIT_DIRECT_PUBLIC_KEY: z.string().optional(),
-  NEXT_PUBLIC_MYCOVER_PUBLIC_KEY: z.string().optional(),
-  NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID: z.string().optional(),
 });
 
 // Helper to format validation errors
@@ -691,9 +683,6 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
       process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
     KORAPAY_PUBLIC_KEY: process.env.KORAPAY_PUBLIC_KEY,
     CREDIT_DIRECT_PUBLIC_KEY: process.env.CREDIT_DIRECT_PUBLIC_KEY,
-    NEXT_PUBLIC_MYCOVER_PUBLIC_KEY: process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY,
-    NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID:
-      process.env.NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID,
   };
 
   const serverEnv = isServer
@@ -802,15 +791,7 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         CREDIT_DIRECT_PRIVATE_KEY: process.env.CREDIT_DIRECT_PRIVATE_KEY,
         NODE_ENV: process.env.NODE_ENV,
         JUICYWAY_BASE_URL: process.env.JUICYWAY_BASE_URL,
-        MYCOVER_SECRET_KEY: process.env.MYCOVER_SECRET_KEY,
-        MYCOVER_PUBLIC_KEY: process.env.MYCOVER_PUBLIC_KEY,
         MYCOVER_WEBHOOK_SECRET: process.env.MYCOVER_WEBHOOK_SECRET,
-        MYCOVER_GADGET_PRODUCT_ID: process.env.MYCOVER_GADGET_PRODUCT_ID,
-        MYCOVER_LAPTOP_PRODUCT_ID: process.env.MYCOVER_LAPTOP_PRODUCT_ID,
-        MYCOVER_AUTHORIZED_MERCHANT_ID:
-          process.env.MYCOVER_AUTHORIZED_MERCHANT_ID,
-        INSURANCE_SDK_CLAIM_TOKEN_SECRET:
-          process.env.INSURANCE_SDK_CLAIM_TOKEN_SECRET,
         PIGGYVEST_SECRET_KEY: process.env.PIGGYVEST_SECRET_KEY,
         CRON_SECRET: process.env.CRON_SECRET,
         ASC_API_KEY_ID: process.env.ASC_API_KEY_ID,
@@ -1617,11 +1598,7 @@ export const getPiggyvestApiConfig = (): {
 export const getMyCoverSecretKey = (): string | undefined => {
   if (typeof window !== 'undefined')
     throw new Error('MYCOVER_SECRET_KEY cannot be accessed on the client');
-  return (
-    process.env.MYCOVER_SECRET_KEY?.trim() ||
-    env?.MYCOVER_SECRET_KEY?.trim() ||
-    undefined
-  );
+  return process.env.MYCOVER_SECRET_KEY?.trim() || undefined;
 };
 
 export const getCronSecret = () => env?.CRON_SECRET;

@@ -17,36 +17,7 @@ export interface ExpiryReminderSummary {
   failed: number;
 }
 
-/**
- * Counts active Ogabassey Assurance policies expiring within `windowDays`
- * under the caller's RLS-scoped Supabase client.
- */
-export async function countExpiringAssurancePolicies(
-  supabase: SupabaseClient,
-  merchantId: string,
-  windowDays: number = ASSURANCE_EXPIRY_REMINDER_WINDOW_DAYS
-): Promise<number> {
-  const { nowIso, cutoffIso } = resolveWindowBounds(windowDays);
-
-  const { count, error } = await supabase
-    .from('order_insurance_policies')
-    .select('id', { count: 'exact', head: true })
-    .eq('merchant_id', merchantId)
-    .eq('status', 'active')
-    .gte('policy_expiry_date', nowIso)
-    .lte('policy_expiry_date', cutoffIso);
-
-  if (error) {
-    logger.warn({
-      message: 'Failed counting expiring Ogabassey Assurance policies',
-      error,
-      merchantId,
-    });
-    return 0;
-  }
-
-  return count ?? 0;
-}
+export { countExpiringAssurancePolicies } from './insurance-expiry-count';
 
 /**
  * Sends one-time email and push reminders for active Ogabassey Assurance

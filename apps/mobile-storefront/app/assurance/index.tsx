@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { AssuranceActivationModal } from '@/components/assurance/AssuranceActivationModal';
 import { AssuranceFlowWebViewModal } from '@/components/assurance/AssuranceFlowWebViewModal';
 import {
@@ -25,6 +24,7 @@ import {
   reconcileCustomerAssurancePolicy,
 } from '@/components/assurance/assurance-api';
 import { openExternalInsuranceCertificateUrl } from '@/components/orders/insurance-flow-actions';
+import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 
@@ -160,7 +160,7 @@ export default function AssuranceHubScreen() {
   };
 
   return (
-    <SafeAreaView style={[s.wrap, { backgroundColor: colors.background }]}>
+    <StorefrontScreenShell themeBackground>
       <Stack.Screen options={{ title: 'Ogabassey Assurance' }} />
       <ScrollView
         contentContainerStyle={s.content}
@@ -268,12 +268,11 @@ export default function AssuranceHubScreen() {
         onClose={() => setWebFlow(null)}
         onCompleted={() => void loadData(true)}
       />
-    </SafeAreaView>
+    </StorefrontScreenShell>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1 },
   content: { padding: 16, gap: 18 },
   subtitle: { fontSize: 13, lineHeight: 19 },
   section: { gap: 10 },

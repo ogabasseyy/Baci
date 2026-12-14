@@ -10,10 +10,6 @@ import {
   resolveImportedInspectionFields,
 } from './insurance-legacy-mapper';
 import {
-  type LegacyNotifySummary,
-  notifyLegacyPolicyholders,
-} from './insurance-legacy-notify';
-import {
   fetchAllMerchantPoliciesWithMyCoverId,
   fetchPendingMerchantPoliciesForSync,
   indexExistingPoliciesForSync,
@@ -21,8 +17,6 @@ import {
   MAX_LEGACY_SYNC_DB_PAGES,
   takeMatchingPendingPolicy,
 } from './insurance-legacy-sync-queries';
-
-export { type LegacyNotifySummary, notifyLegacyPolicyholders };
 
 export class LegacySyncUnauthorizedError extends Error {
   constructor(

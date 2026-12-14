@@ -90,15 +90,39 @@ describe('insurance config helpers', () => {
     }
   });
 
-  it('prefers INSURANCE_SDK_CLAIM_TOKEN_SECRET over service-role fallback and guards client access', async () => {
+  it('resolves INSURANCE_SDK_CLAIM_TOKEN_SECRET and INSURANCE_ACTIVATION_FINALIZE_HMAC_SECRET only on the server', async () => {
+    delete process.env.INSURANCE_SDK_CLAIM_TOKEN_SECRET;
+    delete process.env.INSURANCE_ACTIVATION_FINALIZE_HMAC_SECRET;
+    const initial = await loadConfigModule();
+    expect(initial.getInsuranceSdkClaimSecret()).toBeNull();
+    expect(initial.getInsuranceActivationFinalizeHmacSecret()).toBeNull();
+
     vi.stubEnv('INSURANCE_SDK_CLAIM_TOKEN_SECRET', 'custom-claim-token-secret');
-    const { getInsuranceSdkClaimSecret } = await loadConfigModule();
+    vi.stubEnv(
+      'INSURANCE_ACTIVATION_FINALIZE_HMAC_SECRET',
+      'custom-finalize-hmac-secret'
+    );
+    const {
+      getInsuranceActivationFinalizeHmacSecret,
+      getInsuranceSdkClaimSecret,
+      getMyCoverSecretKey,
+    } = await loadConfigModule();
 
     expect(getInsuranceSdkClaimSecret()).toBe('custom-claim-token-secret');
+    expect(getInsuranceActivationFinalizeHmacSecret()).toBe(
+      'custom-finalize-hmac-secret'
+    );
+    expect(getMyCoverSecretKey()).toBeUndefined();
 
     vi.stubGlobal('window', {});
     try {
       expect(() => getInsuranceSdkClaimSecret()).toThrow(
+        /cannot be accessed on the client/
+      );
+      expect(() => getInsuranceActivationFinalizeHmacSecret()).toThrow(
+        /cannot be accessed on the client/
+      );
+      expect(() => getMyCoverSecretKey()).toThrow(
         /cannot be accessed on the client/
       );
     } finally {

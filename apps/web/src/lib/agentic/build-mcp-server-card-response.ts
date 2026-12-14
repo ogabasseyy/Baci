@@ -65,6 +65,13 @@ export async function createMcpServerCardResponse(
       },
       description:
         'Search products, inspect variants, add items to cart, confirm delivery-fee information, browse categories, and get store information for Ogabassey.',
+      url: BACI_MCP_SERVER_URL,
+      remotes: [
+        {
+          type: 'streamable-http',
+          url: BACI_MCP_SERVER_URL,
+        },
+      ],
       transport: {
         type: 'streamable-http',
         endpoint: BACI_MCP_SERVER_URL,

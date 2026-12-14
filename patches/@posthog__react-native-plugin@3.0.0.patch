@@ -1,26 +1,15 @@
-diff --git a/ios/PosthogReactNativePlugin.swift b/ios/PosthogReactNativePlugin.swift
-index ae37702002..f89c0c5a73 100644
 --- a/ios/PosthogReactNativePlugin.swift
 +++ b/ios/PosthogReactNativePlugin.swift
-@@ -246,7 +246,7 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
-     @objc(setup:withSdkOptions:withPluginConfig:withResolver:withRejecter:)
+@@ -285,7 +285,7 @@
+     @objc(setup:sdkOptions:pluginConfig:resolve:reject:)
      func setup(
-         sessionId: String, sdkOptions: [String: Any], pluginConfig: [String: Any],
+         sessionId: String, sdkOptions: [String: Any], pluginConfig: [String: Any]?,
 -        resolve: RCTPromiseResolveBlock, reject _: RCTPromiseRejectBlock
 +        resolve: @escaping RCTPromiseResolveBlock, reject _: RCTPromiseRejectBlock
      ) {
+         let pluginConfig = pluginConfig ?? [:]
          let sessionReplayConfig = pluginConfig["sessionReplay"] as? [String: Any] ?? [:]
-         let errorTrackingConfig = pluginConfig["errorTracking"] as? [String: Any] ?? [:]
-@@ -271,7 +271,7 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
-     @objc(start:withSdkOptions:withSdkReplayConfig:withDecideReplayConfig:withResolver:withRejecter:)
-     func start(
-         sessionId: String, sdkOptions: [String: Any], sdkReplayConfig: [String: Any],
--        decideReplayConfig: [String: Any], resolve: RCTPromiseResolveBlock,
-+        decideReplayConfig: [String: Any], resolve: @escaping RCTPromiseResolveBlock,
-         reject _: RCTPromiseRejectBlock
-     ) {
-         setupNativeSdk(
-@@ -302,7 +302,7 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+@@ -318,7 +318,7 @@
          exceptionStepsConfig: [String: Any],
          pushConfig: [String: Any],
          rageClickConfig: [String: Any],
@@ -29,49 +18,55 @@ index ae37702002..f89c0c5a73 100644
      ) {
          if sessionId.isEmpty {
              hedgeLog("Invalid empty sessionId provided.")
-@@ -352,9 +352,6 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+@@ -369,9 +369,9 @@
          let anonymousId = sdkOptions["anonymousId"] as? String ?? ""
          let jsOptedOut = sdkOptions["optOut"] as? Bool ?? false
          let setupWindow = SetupWindow(distinctId: distinctId)
 -        // Every exit below is past the point where native storage carries the ids, or past a
 -        // failure that left the SDK disabled, so no path can leave the window armed.
 -        defer { setupWindow.settled() }
++        // setupWindow.settled() is deferred inside the DispatchQueue.main.async block below so
++        // pendingDistinctId stays armed until PostHogSDK.shared.setup(config) finishes replaying
++        // any cold-launch $push_notification_opened event.
  
          // React Native rethrows fatal JS errors natively (RCTFatalException / ExceptionsManager).
          // Drop that report only when the JS layer saw the crash. Fatals that bypass the JS handler,
-@@ -511,19 +508,36 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+@@ -538,22 +538,35 @@
              }
          }
  
+-        // Set before setup so the push open setup captures on a cold launch carries it. The shared
+-        // instance keeps it across setup, and nil clears a value an earlier JS client left.
+-        PostHogSDK.shared.setAppLanguage(sdkOptions["appLanguage"] as? String)
 -        PostHogSDK.shared.setup(config)
-+        // Run PostHogSDK.setup on the main queue to avoid an AB-BA deadlock between
-+        // PostHogSDK's setupLock (held on a TurboModule background queue during
-+        // PostHogAppLifeCycleIntegration.recordAppVersion -> NotificationCenter wait)
-+        // and PostHogRemoteConfig.notifyFeatureFlags acquiring setupLock on the main thread
-+        // (Sentry BACI-MOBILE-STOREFRONT-5Y). Confining self.config reads/writes to the
-+        // main queue also keeps setup/identify/reset strictly FIFO-ordered.
-+        DispatchQueue.main.async { [weak self] in
-+            // Every exit below is past the point where native storage carries the ids, or past a
-+            // failure that left the SDK disabled, so no path can leave the window armed.
-+            defer { setupWindow.settled() }
++        let appLanguage = sdkOptions["appLanguage"] as? String
  
 -        self.config = config
-+            guard let self else {
-+                resolve(nil)
-+                return
-+            }
- 
+-
 -        guard let storageManager = self.config?.storageManager else {
 -            hedgeLog("Storage manager is not available in the config.")
 -            resolve(nil)
 -            return
 -        }
++        // BACI-MOBILE-STOREFRONT-5Y: TurboModule invokes setup() on a background serial queue.
++        // Dispatch PostHogSDK.shared.setup(config) onto the main queue so setupLock is never held
++        // while waiting on OperationQueue.main (preventing AB-BA deadlock with notifyFeatureFlags).
++        DispatchQueue.main.async { [weak self] in
++            defer { setupWindow.settled() }
++            // Set before setup so the push open setup captures on a cold launch carries it. The shared
++            // instance keeps it across setup, and nil clears a value an earlier JS client left.
++            PostHogSDK.shared.setAppLanguage(appLanguage)
 +            PostHogSDK.shared.setup(config)
  
 -        setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
-+            self.config = config
++            guard let self = self else {
++                resolve(nil)
++                return
++            }
  
 -        resolve(nil)
++            self.config = config
++
 +            guard let storageManager = self.config?.storageManager else {
 +                hedgeLog("Storage manager is not available in the config.")
 +                resolve(nil)
@@ -84,10 +79,10 @@ index ae37702002..f89c0c5a73 100644
 +        }
      }
  
-     @objc(startSession:withResolver:withRejecter:)
-@@ -568,34 +582,46 @@ public class PosthogReactNativePlugin: RCTEventEmitter {
+     @objc(startSession:resolve:reject:)
+@@ -609,34 +622,38 @@
  
-     @objc(identify:withAnonymousId:withResolver:withRejecter:)
+     @objc(identify:anonymousId:resolve:reject:)
      func identify(
 -        distinctId: String, anonymousId: String, resolve: RCTPromiseResolveBlock,
 +        distinctId: String, anonymousId: String, resolve: @escaping RCTPromiseResolveBlock,
@@ -96,11 +91,7 @@ index ae37702002..f89c0c5a73 100644
 -        guard let storageManager = config?.storageManager else {
 -            hedgeLog("Storage manager is not available in the config.")
 +        DispatchQueue.main.async { [weak self] in
-+            guard let self else {
-+                resolve(nil)
-+                return
-+            }
-+            guard let storageManager = self.config?.storageManager else {
++            guard let self = self, let storageManager = self.config?.storageManager else {
 +                hedgeLog("Storage manager is not available in the config.")
 +                resolve(nil)
 +                return
@@ -117,7 +108,7 @@ index ae37702002..f89c0c5a73 100644
  
      // Calls the native SDK rather than writing storage like identify() does: reset() is what
      // unregisters the logged-out user's push subscription and re-registers under the new identity.
-     @objc(reset:withAnonymousId:withResolver:withRejecter:)
+     @objc(reset:anonymousId:resolve:reject:)
      func reset(
 -        distinctId: String, anonymousId: String, resolve: RCTPromiseResolveBlock,
 +        distinctId: String, anonymousId: String, resolve: @escaping RCTPromiseResolveBlock,
@@ -130,15 +121,11 @@ index ae37702002..f89c0c5a73 100644
 -        if let storageManager = config?.storageManager {
 -            setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
 +        DispatchQueue.main.async { [weak self] in
-+            guard let self else {
-+                resolve(nil)
-+                return
-+            }
 +            PostHogSDK.shared.reset()
 +            // Native reset() mints its own anonymous id; overwrite it with the JS one so the two SDKs
 +            // stay on the same identity. Must run after reset(), which needs the pre-reset distinctId
 +            // to know which subscription to unregister.
-+            if let storageManager = self.config?.storageManager {
++            if let self = self, let storageManager = self.config?.storageManager {
 +                self.setIdentify(storageManager, distinctId: distinctId, anonymousId: anonymousId)
 +            }
 +            resolve(nil)

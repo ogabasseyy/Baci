@@ -137,14 +137,17 @@ describe('category PDP structured data assembly', () => {
   it('preserves existing merchant-authored Offer @id values in offerIds so deferred shipping patches target the same Offer node', () => {
     const { productSchema, offerIds } = build({
       schema_markup: {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: 'Test Product',
         offers: {
           '@type': 'Offer',
           '@id': 'https://shop.example.com/custom#offer-main',
           availability: 'https://schema.org/InStock',
           price: 100,
           priceCurrency: 'NGN',
-        } as Product['schema_markup'] extends { offers?: infer O } ? O : never,
-      },
+        },
+      } as Product['schema_markup'],
     });
 
     expect(offerIds).toEqual(['https://shop.example.com/custom#offer-main']);

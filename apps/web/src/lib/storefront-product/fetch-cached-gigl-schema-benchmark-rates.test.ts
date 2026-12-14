@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetProviderQuotes, mockIsGiglRuntimeConfigured } = vi.hoisted(
-  () => ({
+const { mockCacheLife, mockGetProviderQuotes, mockIsGiglRuntimeConfigured } =
+  vi.hoisted(() => ({
+    mockCacheLife: vi.fn(),
     mockGetProviderQuotes: vi.fn(),
     mockIsGiglRuntimeConfigured: vi.fn(),
-  })
-);
+  }));
 
 vi.mock('next/cache', () => ({
-  cacheLife: vi.fn(),
+  cacheLife: (...args: unknown[]) => mockCacheLife(...args),
   cacheTag: vi.fn(),
 }));
 
@@ -24,10 +24,10 @@ vi.mock('@/lib/shipping', () => ({
 
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import {
-  bucketItemValueNgn,
-  bucketWeightKg,
   fetchCachedGiglNigeriaBenchmarkRates,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  resolveExactGiglItemValueNgn,
+  resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 
 function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
@@ -55,27 +55,27 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
   });
 
-  it('buckets valid weights and rejects out-of-range parcels above 30 kg', () => {
-    expect(bucketWeightKg(undefined)).toBe(1);
-    expect(bucketWeightKg(null)).toBe(1);
-    expect(bucketWeightKg(0.4)).toBe(1);
-    expect(bucketWeightKg(2.2)).toBe(3);
-    expect(bucketWeightKg(30)).toBe(30);
-    expect(bucketWeightKg(30.1)).toBeNull();
-    expect(bucketWeightKg(-1)).toBeNull();
+  it('preserves exact parcel weights without rounding up to whole-kg buckets and rejects >30 kg', () => {
+    expect(resolveExactGiglWeightKg(undefined)).toBe(1);
+    expect(resolveExactGiglWeightKg(null)).toBe(1);
+    expect(resolveExactGiglWeightKg(0.4)).toBe(0.4);
+    expect(resolveExactGiglWeightKg(2.25)).toBe(2.25);
+    expect(resolveExactGiglWeightKg(30)).toBe(30);
+    expect(resolveExactGiglWeightKg(30.1)).toBeNull();
+    expect(resolveExactGiglWeightKg(-1)).toBeNull();
   });
 
-  it('buckets valid item values and rejects missing or >5,000,000 NGN values', () => {
-    expect(bucketItemValueNgn(undefined)).toBeNull();
-    expect(bucketItemValueNgn(null)).toBeNull();
-    expect(bucketItemValueNgn(0)).toBeNull();
-    expect(bucketItemValueNgn(25_000)).toBe(100_000);
-    expect(bucketItemValueNgn(397_727.28)).toBe(400_000);
-    expect(bucketItemValueNgn(5_000_000)).toBe(5_000_000);
-    expect(bucketItemValueNgn(5_500_000)).toBeNull();
+  it('preserves exact item values without rounding up to 100k tiers and rejects >5,000,000 NGN', () => {
+    expect(resolveExactGiglItemValueNgn(undefined)).toBeNull();
+    expect(resolveExactGiglItemValueNgn(null)).toBeNull();
+    expect(resolveExactGiglItemValueNgn(0)).toBeNull();
+    expect(resolveExactGiglItemValueNgn(390_500)).toBe(390_500);
+    expect(resolveExactGiglItemValueNgn(397_727.28)).toBe(397_727.28);
+    expect(resolveExactGiglItemValueNgn(5_000_000)).toBe(5_000_000);
+    expect(resolveExactGiglItemValueNgn(5_500_000)).toBeNull();
   });
 
-  it('emits a single country-level NG rate when all six Nigerian geopolitical zones share an identical price and transit window', async () => {
+  it('quotes GIGL with exact weight and price and emits a country-level NG rate with hourly cache when all six zones match', async () => {
     expect(GIGL_NIGERIA_BENCHMARK_DESTINATIONS).toHaveLength(6);
     for (let index = 0; index < 6; index++) {
       mockGetProviderQuotes.mockResolvedValueOnce([
@@ -87,10 +87,22 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
-      weightBucketKg: 1,
-      valueBucketNgn: 400_000,
+      weightKg: 0.4,
+      itemValueNgn: 390_500,
     });
 
+    expect(mockGetProviderQuotes).toHaveBeenCalledWith(
+      'GIGL',
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            weight: 0.4,
+            value: 390_500,
+          }),
+        ],
+      })
+    );
+    expect(mockCacheLife).toHaveBeenCalledWith('hours');
     expect(rates).toEqual([
       {
         addressCountry: 'NG',
@@ -100,10 +112,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         transitDaysMax: 3,
       },
     ]);
-    expect(rates[0]).not.toHaveProperty('addressRegion');
   });
 
-  it('omits country-level NG rate rather than synthesizing a hybrid price/window pair when geopolitical zones diverge or lack a door quote', async () => {
+  it('omits country-level NG rate when geopolitical zones diverge or lack a door quote', async () => {
     mockGetProviderQuotes
       .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
       .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
@@ -117,55 +128,53 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
         originCity: 'Ikeja',
         originState: 'Lagos',
-        weightBucketKg: 1,
-        valueBucketNgn: 400_000,
-      })
-    ).toEqual([]);
-
-    mockGetProviderQuotes
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 6500)])
-      .mockResolvedValueOnce([makeDoorQuote('q-fc', 6500)])
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 6500)])
-      .mockResolvedValueOnce([makeDoorQuote('q-ph', 6500)])
-      .mockResolvedValueOnce([makeDoorQuote('q-en', 6500)])
-      .mockResolvedValueOnce([]);
-
-    expect(
-      await fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightBucketKg: 1,
-        valueBucketNgn: 400_000,
+        weightKg: 0.4,
+        itemValueNgn: 390_500,
       })
     ).toEqual([]);
   });
 
-  it('throws on rejected or quoteProviderFailure-marked provider failures so Next.js use cache never caches outage results', async () => {
-    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL timeout'));
+  it('uses a short-lived 3-minute negative cache instead of hourly caching or uncached per-request storms on provider failures', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetProviderQuotes.mockRejectedValue(new Error('GIGL timeout'));
 
-    await expect(
-      fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightBucketKg: 1,
-        valueBucketNgn: 400_000,
-      })
-    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates({
+          originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          originCity: 'Ikeja',
+          originState: 'Lagos',
+          weightKg: 0.4,
+          itemValueNgn: 390_500,
+        })
+      ).resolves.toEqual([]);
+      expect(mockCacheLife).toHaveBeenLastCalledWith({
+        stale: 60,
+        revalidate: 60,
+        expire: 180,
+      });
 
-    mockGetProviderQuotes.mockImplementation(async () =>
-      quoteProviderFailure.mark([], new Error('login unavailable'))
-    );
+      mockCacheLife.mockClear();
+      mockGetProviderQuotes.mockImplementation(async () =>
+        quoteProviderFailure.mark([], new Error('login unavailable'))
+      );
 
-    await expect(
-      fetchCachedGiglNigeriaBenchmarkRates({
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightBucketKg: 1,
-        valueBucketNgn: 400_000,
-      })
-    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates({
+          originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          originCity: 'Ikeja',
+          originState: 'Lagos',
+          weightKg: 0.4,
+          itemValueNgn: 390_500,
+        })
+      ).resolves.toEqual([]);
+      expect(mockCacheLife).toHaveBeenLastCalledWith({
+        stale: 60,
+        revalidate: 60,
+        expire: 180,
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

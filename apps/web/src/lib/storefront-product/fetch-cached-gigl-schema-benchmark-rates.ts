@@ -6,9 +6,13 @@ import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
 
 const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 1500;
-const VALUE_TIER_STEP_NGN = 100_000;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
+const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
+  stale: 60,
+  revalidate: 60,
+  expire: 180,
+} as const;
 
 /**
  * Representative GIGL hubs across all six Nigerian geopolitical zones
@@ -30,13 +34,11 @@ export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
 ] as const;
 
 /**
- * Buckets catalog parcel weight in whole kg (up to 30 kg).
- * When a product omits `weight_value` (`null`/`undefined`), checkout itself
- * quotes GIGL at `1` kg (`hydrateQuoteItemFromCatalog`: `weight: weightKg ?? 1`
- * and `toClientQuoteItemPayload`: `weight: 1`), so defaulting missing weights
- * to `1` kg preserves exact checkout parity rather than fabricating a mismatch.
+ * Resolves exact catalog parcel weight in kg (up to 30 kg) without rounding up
+ * to whole-kg buckets. When a product omits `weight_value` (`null`/`undefined`),
+ * checkout quotes GIGL at `1` kg (`hydrateQuoteItemFromCatalog`: `weightKg ?? 1`).
  */
-export function bucketWeightKg(
+export function resolveExactGiglWeightKg(
   weightKg: number | null | undefined
 ): number | null {
   if (weightKg === null || weightKg === undefined) {
@@ -50,10 +52,10 @@ export function bucketWeightKg(
   ) {
     return null;
   }
-  return Math.max(1, Math.ceil(weightKg));
+  return Math.round(weightKg * 1000) / 1000;
 }
 
-export function bucketItemValueNgn(
+export function resolveExactGiglItemValueNgn(
   price: number | null | undefined
 ): number | null {
   if (
@@ -64,7 +66,7 @@ export function bucketItemValueNgn(
   ) {
     return null;
   }
-  return Math.ceil(price / VALUE_TIER_STEP_NGN) * VALUE_TIER_STEP_NGN;
+  return Math.round(price * 100) / 100;
 }
 
 function selectStandardDoorQuote(
@@ -110,25 +112,25 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
   originCity,
   originState,
-  weightBucketKg,
-  valueBucketNgn,
+  weightKg,
+  itemValueNgn,
 }: {
   originAddress: string;
   originCity: string;
   originState: string;
-  weightBucketKg: number;
-  valueBucketNgn: number;
+  weightKg: number;
+  itemValueNgn: number;
 }): Promise<ProductSchemaShippingRate[]> {
   'use cache';
-  cacheLife('hours');
   cacheTag('product-schema-shipping', 'gigl-schema-shipping-rates');
 
   if (!isGiglRuntimeConfigured()) {
+    cacheLife('hours');
     return [];
   }
 
   const buildRequest = (receiverCity: string, receiverState: string) => ({
-    sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightBucketKg}kg-${valueBucketNgn}`,
+    sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
     shipmentType: 'domestic' as const,
     deliveryPreference: 'door' as const,
     sender: {
@@ -151,10 +153,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     },
     items: [
       {
-        name: 'Standard Electronics Parcel',
+        name: 'Catalog Item',
         quantity: 1,
-        weight: weightBucketKg,
-        value: valueBucketNgn,
+        weight: weightKg,
+        value: itemValueNgn,
       },
     ],
   });
@@ -190,8 +192,14 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   }
 
   if (sawProviderFailure) {
-    throw new Error('GIGL schema shipping benchmark quotes unavailable');
+    // Short 3-minute negative cache prevents 6 provider calls per PDP view
+    // during carrier outages without poisoning the hourly cache lifetime.
+    cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+    console.warn('GIGL schema shipping benchmark quotes unavailable');
+    return [];
   }
+
+  cacheLife('hours');
 
   if (selectedQuotes.length < GIGL_NIGERIA_BENCHMARK_DESTINATIONS.length) {
     return [];

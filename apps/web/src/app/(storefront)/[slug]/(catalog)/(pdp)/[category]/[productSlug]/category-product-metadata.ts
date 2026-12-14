@@ -4,6 +4,7 @@ import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle
 import type { CachedMerchant } from '@/lib/cached-data';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { getDurableProductSeoText } from '@/lib/get-durable-product-seo-text';
+import { getProductSeoMoneyCandidates } from '@/lib/get-product-seo-money-candidates';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   generateMetaDescription,
@@ -56,7 +57,7 @@ function formatOgabasseySerpStartingPrice(
   minPrice: number,
   hasRange: boolean,
   currency: string
-): { formattedAmount: string; label: string } {
+): { amount: number; formattedAmount: string; label: string } {
   const normalizedCurrency = currency.trim().toUpperCase();
   const isNgn = normalizedCurrency === 'NGN';
   const amount = isNgn ? Math.round(minPrice) : minPrice;
@@ -64,9 +65,24 @@ function formatOgabasseySerpStartingPrice(
     ...(isNgn ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   });
   return {
+    amount,
     formattedAmount,
     label: hasRange ? `From ${formattedAmount}` : formattedAmount,
   };
+}
+
+function textMentionsCurrencyAmount(
+  text: string,
+  targetAmount: number,
+  currency: string
+): boolean {
+  const normalizedCurrency = currency.trim().toUpperCase();
+  return getProductSeoMoneyCandidates(text).some(
+    (candidate) =>
+      candidate.amount !== null &&
+      candidate.currencies.includes(normalizedCurrency) &&
+      Math.round(candidate.amount) === Math.round(targetAmount)
+  );
 }
 
 function buyingGuidance(category?: string | null) {
@@ -153,7 +169,12 @@ export function buildCategoryProductMetadata({
   const alreadyMentionsPrice = Boolean(
     productMetaDescription &&
       ogabasseyPriceInfo &&
-      productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount)
+      (productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
+        textMentionsCurrencyAmount(
+          productMetaDescription,
+          ogabasseyPriceInfo.amount,
+          currency
+        ))
   );
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
@@ -188,7 +209,12 @@ export function buildCategoryProductMetadata({
       ((ogabasseyStartingPrice &&
         baseTitleSource.includes(ogabasseyStartingPrice)) ||
         (ogabasseyPriceInfo &&
-          baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount)))
+          (baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount) ||
+            textMentionsCurrencyAmount(
+              baseTitleSource,
+              ogabasseyPriceInfo.amount,
+              currency
+            ))))
   );
   const titleWithPrice =
     ogabasseyStartingPrice && baseTitleSource && !baseTitleAlreadyMentionsPrice

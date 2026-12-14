@@ -176,6 +176,26 @@ describe('categorized PDP search copy uses current price data', () => {
     });
     expect(metadata.description).toContain('Ogabassey Gift Card ₦50,000');
     expect(metadata.description).not.toContain('From ₦50,000 on Ogabassey.');
+
+    const ungroupedFormat = buildCategoryProductMetadata(
+      input({
+        name: 'Ogabassey Gift Card NGN 50000',
+        slug: 'ogabassey-gift-card-ngn-50000',
+        price: 50_000,
+        min_variant_price: 50_000,
+        max_variant_price: 100_000,
+        has_variants: false,
+        meta_title: 'Ogabassey Gift Card NGN 50000.00 in Nigeria',
+        meta_description:
+          'Ogabassey Gift Card NGN 50000 redeemable across smartphones, laptops and gaming accessories in Nigeria with instant digital code delivery.',
+      })
+    );
+    expect(ungroupedFormat.title).toEqual({
+      absolute: 'Ogabassey Gift Card NGN 50000.00 in Nigeria | Ogabassey',
+    });
+    expect(ungroupedFormat.description).not.toContain(
+      'From ₦50,000 on Ogabassey.'
+    );
   });
 });
 

@@ -59,7 +59,11 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
         currency: 'NGN',
         subtotal: 250000,
       })
-    ).resolves.toEqual({ rates: [], enabledProviderCodes: ['GIGL'] });
+    ).resolves.toEqual({
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+      hasConfiguredMerchantRates: false,
+    });
   });
 
   it('omits country-level NG rates when overlapping country and subdivision zones have different price/window pairs, and emits when uniform', async () => {
@@ -97,6 +101,7 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       subtotal: 600000,
     });
     expect(divergent.rates).toEqual([]);
+    expect(divergent.hasConfiguredMerchantRates).toBe(true);
 
     mockGetMerchantShippingRatesOrThrow.mockResolvedValueOnce({
       zones: [

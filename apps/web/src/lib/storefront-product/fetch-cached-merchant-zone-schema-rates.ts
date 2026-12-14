@@ -17,6 +17,7 @@ import {
 export interface MerchantZoneSchemaRatesResult {
   rates: ProductSchemaShippingRate[];
   enabledProviderCodes?: ShippingProviderCode[];
+  hasConfiguredMerchantRates: boolean;
 }
 
 interface CandidateDestination {
@@ -102,12 +103,20 @@ export async function fetchCachedMerchantZoneSchemaRates({
 }): Promise<MerchantZoneSchemaRatesResult> {
   const payload = await loadCachedMerchantShippingRatesPayload(merchantId);
   if (!payload.rates.length || !payload.zones.length) {
-    return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+    return {
+      rates: [],
+      enabledProviderCodes: payload.enabledProviderCodes,
+      hasConfiguredMerchantRates: false,
+    };
   }
 
   const activeZones = payload.zones.filter((zone) => zone.active);
   if (activeZones.length === 0) {
-    return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+    return {
+      rates: [],
+      enabledProviderCodes: payload.enabledProviderCodes,
+      hasConfiguredMerchantRates: false,
+    };
   }
 
   const activeZoneIds = new Set(activeZones.map((zone) => zone.id));
@@ -143,6 +152,14 @@ export async function fetchCachedMerchantZoneSchemaRates({
       rate.kind === 'ship' &&
       rate.currency.toUpperCase() === currency
   );
+  const hasConfiguredMerchantRates = eligibleShipRates.some((rate) =>
+    activeZoneIds.has(rate.zoneId)
+  );
+  const emptyResult = (): MerchantZoneSchemaRatesResult => ({
+    rates: [],
+    enabledProviderCodes: payload.enabledProviderCodes,
+    hasConfiguredMerchantRates,
+  });
 
   const resolveDestination = (subdivisionCode: string | null) => {
     const winningZone = matchShippingZone(payload.zones, payload.locations, {
@@ -160,19 +177,20 @@ export async function fetchCachedMerchantZoneSchemaRates({
 
   if (subdivisionCandidates.size === 0) {
     if (!hasCountryWideCoverage) {
-      return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+      return emptyResult();
     }
     return {
       rates: resolveDestination(null).map((entry) =>
         toSchemaShippingRate(country, currency, entry)
       ),
       enabledProviderCodes: payload.enabledProviderCodes,
+      hasConfiguredMerchantRates,
     };
   }
 
   if (!hasCountryWideCoverage) {
     if (!supportsGoogleRegionalShippingSchema(country)) {
-      return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+      return emptyResult();
     }
     const regionalRates: ProductSchemaShippingRate[] = [];
     for (const candidate of subdivisionCandidates.values()) {
@@ -185,6 +203,7 @@ export async function fetchCachedMerchantZoneSchemaRates({
     return {
       rates: regionalRates,
       enabledProviderCodes: payload.enabledProviderCodes,
+      hasConfiguredMerchantRates,
     };
   }
 
@@ -193,14 +212,14 @@ export async function fetchCachedMerchantZoneSchemaRates({
   // options. Never combine one destination's price with another's transit window.
   const baseline = resolveDestination(null);
   if (baseline.length === 0) {
-    return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+    return emptyResult();
   }
   const baselineSig = rateSignature(baseline);
 
   for (const candidate of subdivisionCandidates.values()) {
     const subUniform = resolveDestination(candidate.subdivisionCode);
     if (subUniform.length === 0 || rateSignature(subUniform) !== baselineSig) {
-      return { rates: [], enabledProviderCodes: payload.enabledProviderCodes };
+      return emptyResult();
     }
   }
 
@@ -209,5 +228,6 @@ export async function fetchCachedMerchantZoneSchemaRates({
       toSchemaShippingRate(country, currency, entry)
     ),
     enabledProviderCodes: payload.enabledProviderCodes,
+    hasConfiguredMerchantRates,
   };
 }

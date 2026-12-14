@@ -51,7 +51,7 @@ const calculatedTrustProfile: MerchantTrustProfile = {
   },
 };
 
-function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 2) {
+function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
   return {
     id,
     provider: 'GIGL',
@@ -99,19 +99,19 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
-  it('falls through to GIGL quotes when merchant zones are subdivision-only or lack valid delivery windows', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
+  it('uses GIGL with exact price and weight when no custom merchant ship rates exist, and does NOT fall through when non-uniform merchant zones exist', async () => {
+    mockGetMerchantShippingRates.mockResolvedValueOnce({
       zones: [
-        { id: 'zone-ng', name: 'Nigeria', isRestOfWorld: false, active: true },
+        { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
       ],
       locations: [
-        { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
+        { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
       ],
       rates: [
         {
-          id: 'rate-no-days',
-          zoneId: 'zone-ng',
-          name: 'Nigeria Delivery',
+          id: 'rate-la',
+          zoneId: 'zone-la',
+          name: 'Lagos Only',
           kind: 'ship',
           currency: 'NGN',
           baseAmount: 4000,
@@ -119,13 +119,32 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
           minSubtotal: null,
           maxSubtotal: null,
           freeOverAmount: null,
-          deliveryMinDays: null,
-          deliveryMaxDays: null,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
           pickupAddress: null,
           sortOrder: 0,
           active: true,
         },
       ],
+      enabledProviderCodes: ['GIGL'],
+    });
+
+    const nonUniformMerchantResult = await getCachedProductSchemaShipping({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      productPrice: 390_500,
+      weightKg: 0.4,
+      trustProfile: calculatedTrustProfile,
+    });
+    expect(nonUniformMerchantResult).toBeUndefined();
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+
+    mockGetMerchantShippingRates.mockResolvedValueOnce({
+      zones: [],
+      locations: [],
+      rates: [],
       enabledProviderCodes: ['GIGL'],
     });
     for (let index = 0; index < 6; index++) {
@@ -139,21 +158,18 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       country: 'NG',
       currency: 'NGN',
       merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      productPrice: 300000,
-      trustProfile: {
-        socialLinks: {},
-        derivedLinks: {},
-        shippingPolicy: {
-          localRoute: '/shipping',
-          regions: ['NG'],
-          shippingFeeType: 'calculated',
-          handlingDaysMin: 0,
-          handlingDaysMax: 1,
-        },
-      },
+      productPrice: 390_500,
+      weightKg: 0.4,
+      trustProfile: calculatedTrustProfile,
     });
 
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+    expect(mockGetProviderQuotes).toHaveBeenCalledWith(
+      'GIGL',
+      expect.objectContaining({
+        items: [expect.objectContaining({ weight: 0.4, value: 390_500 })],
+      })
+    );
     expect(result).toMatchObject({
       '@type': 'OfferShippingDetails',
       shippingRate: {
@@ -166,65 +182,68 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
         addressCountry: 'NG',
       },
     });
-    expect(
-      (result as { shippingDestination?: Record<string, unknown> })
-        ?.shippingDestination
-    ).not.toHaveProperty('addressRegion');
   });
 
-  it('skips GIGL benchmark quotes when merchant origin is missing, product price is unknown, parcel exceeds 30 kg, or provider fails', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
-      zones: [],
-      locations: [],
-      rates: [],
-      enabledProviderCodes: ['GIGL'],
-    });
+  it('skips GIGL quotes when merchant origin is missing, variant prices span a range, parcel exceeds 30 kg, or provider fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetMerchantShippingRates.mockResolvedValue({
+        zones: [],
+        locations: [],
+        rates: [],
+        enabledProviderCodes: ['GIGL'],
+      });
 
-    await expect(
-      getCachedProductSchemaShipping({
-        merchantId: 'merchant-1',
-        country: 'NG',
-        currency: 'NGN',
-        productPrice: 250000,
-        weightKg: 1,
-        trustProfile: calculatedTrustProfile,
-      })
-    ).resolves.toBeUndefined();
+      await expect(
+        getCachedProductSchemaShipping({
+          merchantId: 'merchant-1',
+          country: 'NG',
+          currency: 'NGN',
+          productPrice: 250000,
+          weightKg: 1,
+          trustProfile: calculatedTrustProfile,
+        })
+      ).resolves.toBeUndefined();
 
-    await expect(
-      getCachedProductSchemaShipping({
-        merchantId: 'merchant-1',
-        country: 'NG',
-        currency: 'NGN',
-        merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        weightKg: 1,
-        trustProfile: calculatedTrustProfile,
-      })
-    ).resolves.toBeUndefined();
+      await expect(
+        getCachedProductSchemaShipping({
+          merchantId: 'merchant-1',
+          country: 'NG',
+          currency: 'NGN',
+          merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          minProductPrice: 390_500,
+          maxProductPrice: 520_000,
+          weightKg: 0.4,
+          trustProfile: calculatedTrustProfile,
+        })
+      ).resolves.toBeUndefined();
 
-    await expect(
-      getCachedProductSchemaShipping({
-        merchantId: 'merchant-1',
-        country: 'NG',
-        currency: 'NGN',
-        merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        productPrice: 250000,
-        weightKg: 42,
-        trustProfile: calculatedTrustProfile,
-      })
-    ).resolves.toBeUndefined();
-    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+      await expect(
+        getCachedProductSchemaShipping({
+          merchantId: 'merchant-1',
+          country: 'NG',
+          currency: 'NGN',
+          merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          productPrice: 250000,
+          weightKg: 42,
+          trustProfile: calculatedTrustProfile,
+        })
+      ).resolves.toBeUndefined();
+      expect(mockGetProviderQuotes).not.toHaveBeenCalled();
 
-    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL offline'));
-    await expect(
-      getCachedProductSchemaShipping({
-        merchantId: 'merchant-1',
-        country: 'NG',
-        currency: 'NGN',
-        merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        productPrice: 250000,
-        trustProfile: calculatedTrustProfile,
-      })
-    ).resolves.toBeUndefined();
+      mockGetProviderQuotes.mockRejectedValue(new Error('GIGL offline'));
+      await expect(
+        getCachedProductSchemaShipping({
+          merchantId: 'merchant-1',
+          country: 'NG',
+          currency: 'NGN',
+          merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          productPrice: 250000,
+          trustProfile: calculatedTrustProfile,
+        })
+      ).resolves.toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

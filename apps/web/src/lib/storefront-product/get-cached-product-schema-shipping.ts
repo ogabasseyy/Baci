@@ -6,9 +6,9 @@ import {
 import { buildMerchantSenderInfo } from '@/lib/shipping/merchant-sender-location';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
-  bucketItemValueNgn,
-  bucketWeightKg,
   fetchCachedGiglNigeriaBenchmarkRates,
+  resolveExactGiglItemValueNgn,
+  resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
 
@@ -33,11 +33,11 @@ export interface ResolveProductSchemaShippingInput {
  *    `computeMerchantRates` across the product's purchasable offer subtotal
  *    interval, emitting `addressRegion` only for Google-supported regional
  *    countries US/AU/JP and emitting country-level rates only when every
- *    matched destination shares identical `(price, transitWindow)` options),
- *    falling through if no valid delivery-window details build, then
- * 2. Cached hourly GIGL API benchmark quotes across all six Nigerian
- *    geopolitical zones, emitting a country-level `NG` rate only when all six
- *    zones return an identical `(price, transitWindow)` standard door rate.
+ *    matched destination shares identical `(price, transitWindow)` options), or
+ * 2. When NO custom merchant ship rates are configured (`!hasConfiguredMerchantRates`)
+ *    and the product has a uniform offer price, cached GIGL API quotes at the
+ *    product's exact price and weight across all six Nigerian geopolitical
+ *    zones (with a 3-minute negative cache on provider outages).
  */
 export async function getCachedProductSchemaShipping({
   merchantId,
@@ -67,20 +67,23 @@ export async function getCachedProductSchemaShipping({
   }
 
   try {
-    const { rates: merchantRates, enabledProviderCodes } =
-      await fetchCachedMerchantZoneSchemaRates({
-        merchantId,
-        country: normalizedCountry,
-        currency: normalizedCurrency,
-        subtotal: productPrice,
-        minSubtotal: minProductPrice,
-        maxSubtotal: maxProductPrice,
-      });
+    const {
+      rates: merchantRates,
+      enabledProviderCodes,
+      hasConfiguredMerchantRates,
+    } = await fetchCachedMerchantZoneSchemaRates({
+      merchantId,
+      country: normalizedCountry,
+      currency: normalizedCurrency,
+      subtotal: productPrice,
+      minSubtotal: minProductPrice,
+      maxSubtotal: maxProductPrice,
+    });
     const merchantDetails =
       merchantRates.length > 0
         ? buildOfferShippingDetailsFromRates(merchantRates, trustProfile)
         : undefined;
-    if (merchantDetails) {
+    if (merchantDetails || hasConfiguredMerchantRates) {
       return merchantDetails;
     }
 
@@ -94,6 +97,12 @@ export async function getCachedProductSchemaShipping({
       normalizedCountry === 'NG' &&
       normalizedCurrency === 'NGN'
     ) {
+      const resolvedMin = minProductPrice ?? productPrice;
+      const resolvedMax = maxProductPrice ?? productPrice;
+      if (resolvedMin !== resolvedMax) {
+        return undefined;
+      }
+
       const sender = buildMerchantSenderInfo({
         businessAddress: merchantBusinessAddress ?? null,
         businessName: merchantBusinessName ?? null,
@@ -101,16 +110,14 @@ export async function getCachedProductSchemaShipping({
         registeredAddress: null,
         stateCode: merchantStateCode ?? null,
       });
-      const weightBucketKg = bucketWeightKg(weightKg);
-      const valueBucketNgn = bucketItemValueNgn(
-        maxProductPrice ?? productPrice
-      );
+      const exactWeightKg = resolveExactGiglWeightKg(weightKg);
+      const exactValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
 
       if (
         !sender?.city.trim() ||
         !sender.state.trim() ||
-        weightBucketKg === null ||
-        valueBucketNgn === null
+        exactWeightKg === null ||
+        exactValueNgn === null
       ) {
         return undefined;
       }
@@ -119,8 +126,8 @@ export async function getCachedProductSchemaShipping({
         originAddress: sender.address,
         originCity: sender.city,
         originState: sender.state,
-        weightBucketKg,
-        valueBucketNgn,
+        weightKg: exactWeightKg,
+        itemValueNgn: exactValueNgn,
       });
       if (giglRates.length > 0) {
         return buildOfferShippingDetailsFromRates(giglRates, trustProfile);

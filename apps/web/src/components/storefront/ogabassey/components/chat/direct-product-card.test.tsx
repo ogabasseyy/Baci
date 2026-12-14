@@ -290,7 +290,7 @@ it('keeps the card open with a clear notice when the cart rejects a verified add
   mocks.cart = [{ id, variantId: yellow.id, price: yellow.price - 1, quantity: 1 }];
   user.refreshCart();
   load.resolve([red, yellow]);
-  expect(await screen.findByText(/remove.*cart.*add.*again/i)).toBeVisible();
+  expect(await screen.findByText(/if the price or photo changed.*remove.*cart.*add.*again/i)).toBeVisible();
   expect(mocks.addToCart).toHaveBeenCalledOnce();
   expect(mocks.open).not.toHaveBeenCalled();
   expect(screen.getByRole('combobox')).toHaveValue(yellow.id);

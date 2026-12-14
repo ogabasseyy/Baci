@@ -222,3 +222,33 @@ it('respects inherited strict serialized units even when the parent is unmanaged
   });
   expect(await ogabasseyVpsCard(merchantId, ref)).toBeNull();
 });
+
+it('distinguishes capacity prices when a comparison has no selected finish', async () => {
+  setup({
+    product_variants: [
+      { ...unknownYellow, stock_quantity: 1 },
+      {
+        ...unknownYellow,
+        id: productId,
+        attributes: { color: 'Red', storage: '64 GB' },
+        stock_quantity: 2,
+        price_override: 250000,
+      },
+      {
+        ...unknownYellow,
+        id: merchantId,
+        attributes: { color: 'Blue', storage: '256 GB' },
+        stock_quantity: 0,
+        price_override: 100000,
+      },
+    ],
+  });
+  const card = await ogabasseyVpsCard(merchantId, {
+    ...ref,
+    variantId: null,
+    price: null,
+  });
+  expect(card?.verifiedOffer).toContain('64GB from ₦250,000');
+  expect(card?.verifiedOffer).toContain('256GB from ₦320,000');
+  expect(card?.selection).toBeUndefined();
+});

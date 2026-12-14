@@ -31,7 +31,7 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { cart, addToCart, setIsCartOpen, isHydrated, merchantSlug } =
+  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } =
     useCart();
   const onChoice = useContext(DirectChoiceContext);
   function choose(variantId: string, started = performance.now()) {
@@ -63,10 +63,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, addToCart, cart });
+  const ready = useRef({ canAdd, addToCart });
   useEffect(() => {
-    ready.current = { canAdd, addToCart, cart };
-  }, [canAdd, addToCart, cart]);
+    ready.current = { canAdd, addToCart };
+  }, [canAdd, addToCart]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -130,11 +130,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       // A sibling tab's optimistic preview is display-only.
       const line = directCartProduct(product, product.slug, chosen);
       if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
-        const changed = ready.current.cart.some((item) => item.id === line.id && item.variantId === chosen.id &&
-          (item.price !== line.price || item.image !== line.image));
-        setNotice(changed
-          ? 'The price or photo has changed. Remove this option from your cart and add it again.'
-          : 'Could not add this option. Check your cart or try another option.'
+        // Displayed lines can include previews from other tabs. Only the cart
+        // owner knows why an add failed, so avoid diagnosing from that preview.
+        setNotice(
+          'Could not add this option. Check the quantity. If the price or photo changed, remove this option from your cart and add it again.'
         );
         return;
       }

@@ -72,11 +72,39 @@ export async function ogabasseyVpsCard(
     return null;
   if (!ref.variantId && ref.price !== null) return null;
   const price = selected?.price ?? p.price;
-  const amount = price.toLocaleString('en-NG', {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: Number.isInteger(price) ? 0 : 2,
-  });
-  let verifiedOffer = `The ${p.name} starts at ₦${amount}. Choose Options to see colours and storage.`;
+  const format = (value: number) =>
+    value.toLocaleString('en-NG', {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    });
+  const amount = format(price);
+  // A comparison can identify a model without identifying a single SKU.
+  // Show capacity prices without implying the lowest price buys every size.
+  const capacities = new Map<string, number>();
+  if (!selected && mode === 'reply') {
+    for (const variant of p.variants) {
+      if (variant.availability !== 'in_stock') continue;
+      const storage = variant.attributes.storage ?? variant.attributes.capacity;
+      const size = storage?.trim().match(/^([1-9]\d{0,3})\s*(gb|tb)$/iu);
+      if (!size) continue;
+      const label = size[1] + size[2].toUpperCase();
+      capacities.set(
+        label,
+        Math.min(
+          variant.price,
+          capacities.get(label) ?? Number.POSITIVE_INFINITY
+        )
+      );
+    }
+  }
+  const rates =
+    capacities.size > 1 && capacities.size <= 6
+      ? [...capacities]
+          .sort((a, b) => a[1] - b[1])
+          .map(([size, from]) => `${size} from ₦${format(from)}`)
+          .join(', ')
+      : '';
+  let verifiedOffer = `The ${p.name} starts at ₦${amount}. ${rates ? `${rates}. ` : ''}Choose Options to see colours and storage.`;
   if (selected) {
     const condition = (selected.condition ?? p.condition)?.replaceAll('_', ' ');
     const attributes = Object.entries(selected.attributes)

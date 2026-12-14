@@ -4,8 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyCoverClient, MyCoverPolicy } from '@/lib/mycover';
 
-const mockPreflightProof = vi.fn(() => 'preflight-hmac');
-const mockServerProof = vi.fn(() => 'server-hmac');
+const mockPreflightProof = vi.fn((..._args: unknown[]) => 'preflight-hmac');
+const mockServerProof = vi.fn((..._args: unknown[]) => 'server-hmac');
 
 vi.mock('@/lib/insurance/activation-server-proof', () => ({
   createInsuranceActivationPreflightProof: (...args: unknown[]) =>

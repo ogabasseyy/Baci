@@ -14,8 +14,7 @@ export function GET(request: Request): NextResponse {
         anchor: new URL('/api/agentic', baseUrl).toString(),
         item: [
           {
-            href: new URL('/openapi.json', baseUrl).toString(),
-            type: 'application/vnd.oai.openapi+json',
+            href: new URL('/api/agentic', baseUrl).toString(),
           },
         ],
         'service-desc': [

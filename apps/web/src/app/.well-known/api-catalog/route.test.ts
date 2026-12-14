@@ -21,8 +21,7 @@ describe('GET /.well-known/api-catalog', () => {
         anchor: 'https://ogabassey.com/api/agentic',
         item: [
           {
-            href: 'https://ogabassey.com/openapi.json',
-            type: 'application/vnd.oai.openapi+json',
+            href: 'https://ogabassey.com/api/agentic',
           },
         ],
         'service-desc': [

@@ -38,7 +38,7 @@ describe('createMcpServerCardResponse', () => {
     );
     expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
-    expect(body.name).toBe('ogabassey-store');
+    expect(body.name).toBe('com.ogabassey/store');
     expect(body.serverInfo.name).toBe('ogabassey-store');
   });
 

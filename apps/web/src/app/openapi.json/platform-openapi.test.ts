@@ -30,37 +30,23 @@ describe('buildPlatformOpenApiDocument', () => {
     const ordersGet = doc.paths['/api/orders'].get;
 
     expect(productsGet.security).toEqual([{ merchantSessionCookie: [] }]);
-    expect(
-      productsGet.parameters.map((param) =>
-        'name' in param ? param.name : param.$ref
-      )
-    ).toEqual(['#/components/parameters/ApiVersion', 'limit', 'page']);
-    expect(
-      'schema' in productsGet.parameters[2]
-        ? productsGet.parameters[2].schema
-        : undefined
-    ).toMatchObject({
+    expect(productsGet.parameters.map((param) => param.name)).toEqual([
+      'limit',
+      'page',
+    ]);
+    expect(productsGet.parameters[1]?.schema).toMatchObject({
       type: 'integer',
       minimum: 1,
       maximum: 10000,
     });
 
     expect(ordersGet.security).toEqual([{ merchantSessionCookie: [] }]);
-    expect(
-      ordersGet.parameters.map((param) =>
-        'name' in param ? param.name : param.$ref
-      )
-    ).toEqual([
-      '#/components/parameters/ApiVersion',
+    expect(ordersGet.parameters.map((param) => param.name)).toEqual([
       'payment_status',
       'shipping_status',
       'search',
     ]);
-    expect(doc.components.parameters.ApiVersion).toMatchObject({
-      name: 'Api-Version',
-      in: 'header',
-      required: false,
-    });
+    expect(doc.components).not.toHaveProperty('parameters');
     expect(doc.components.schemas).toHaveProperty('ApiCatalogLinkset');
     expect(doc.components.schemas).toHaveProperty(
       'OAuthAuthorizationServerMetadata'

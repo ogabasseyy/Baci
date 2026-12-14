@@ -65,7 +65,7 @@ export const OPENAPI_IDEMPOTENCY_KEY_PARAMETER = {
   schema: {
     type: 'string',
     minLength: 1,
-    maxLength: 255,
+    pattern: '\\S',
   },
 } as const;
 

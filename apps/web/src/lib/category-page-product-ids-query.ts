@@ -60,6 +60,11 @@ export function buildCategoryPageProductIdsQuery(
     const sanitizedCategoryName = sanitizeLegacyCategorySearchTerm(
       scope.categoryName
     );
+    if (!sanitizedCategoryName) {
+      throw new Error(
+        'Legacy category search term cannot be empty after sanitization'
+      );
+    }
     return applyCategoryGraphicsPredicate(
       supabase
         .from('products')

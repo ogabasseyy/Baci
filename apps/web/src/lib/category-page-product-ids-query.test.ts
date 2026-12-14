@@ -1,39 +1,75 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { getPublicSupabaseClient } from '@/lib/public-supabase-client';
 import {
+  buildCategoryPageProductIdsQuery,
   extractCategoryPageProductIds,
   sanitizeLegacyCategorySearchTerm,
 } from './category-page-product-ids-query';
 
-describe('sanitizeLegacyCategorySearchTerm', () => {
-  it('returns empty string for wildcard-only or PostgREST grammar-only inputs', () => {
-    for (const input of ['*', '***', '%', '_', '(),.%*', '  % _ \\  ']) {
-      expect(sanitizeLegacyCategorySearchTerm(input)).toBe('');
-    }
+function createMockSupabase() {
+  const mockOr = vi.fn();
+  const query = {
+    select: () => query,
+    eq: () => query,
+    in: () => query,
+    not: () => query,
+    or: (...args: unknown[]) => {
+      mockOr(...args);
+      return query;
+    },
+    order: () => query,
+  };
+  return {
+    mockOr,
+    supabase: {
+      from: () => query,
+    } as unknown as ReturnType<typeof getPublicSupabaseClient>,
+  };
+}
+
+describe('category-page-product-ids-query', () => {
+  it.each([
+    '*',
+    '***',
+    '%',
+    '_',
+    '(),.%*',
+    '   ',
+  ])('rejects wildcard-only or empty legacy category term %j instead of building ilike.%%', (raw) => {
+    const { supabase, mockOr } = createMockSupabase();
+
+    expect(sanitizeLegacyCategorySearchTerm(raw)).toBe('');
+    expect(() =>
+      buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
+        kind: 'legacy',
+        categoryName: raw,
+      })
+    ).toThrow('Legacy category search term cannot be empty after sanitization');
+    expect(mockOr).not.toHaveBeenCalled();
   });
 
-  it('escapes literal SQL LIKE wildcards while stripping PostgREST .or() grammar characters', () => {
-    expect(sanitizeLegacyCategorySearchTerm('100% Cotton')).toBe(
-      '100\\% Cotton'
-    );
-    expect(sanitizeLegacyCategorySearchTerm('smart_phones')).toBe(
-      'smart\\_phones'
-    );
-    expect(sanitizeLegacyCategorySearchTerm('*Smartphones(2026),')).toBe(
-      'Smartphones2026'
+  it('escapes SQL wildcards while stripping PostgREST .or() grammar characters', () => {
+    const { supabase, mockOr } = createMockSupabase();
+
+    buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
+      kind: 'legacy',
+      categoryName: '*100% Cotton_Wear()',
+    });
+
+    expect(mockOr).toHaveBeenCalledWith(
+      'category.ilike.%100\\% Cotton\\_Wear%,brand.ilike.%100\\% Cotton\\_Wear%,name.ilike.%100\\% Cotton\\_Wear%'
     );
   });
-});
 
-describe('extractCategoryPageProductIds', () => {
-  it('extracts truthy string IDs and skips empty rows', () => {
+  it('extracts non-empty string product IDs defensively', () => {
     expect(
       extractCategoryPageProductIds([
-        { id: 'p-1' },
+        { id: 'prod-1' },
         { id: null },
         {},
-        { id: 'p-2' },
+        { id: 'prod-2' },
       ])
-    ).toEqual(['p-1', 'p-2']);
+    ).toEqual(['prod-1', 'prod-2']);
     expect(extractCategoryPageProductIds(null)).toEqual([]);
   });
 });

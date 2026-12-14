@@ -82,28 +82,28 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
     expect(mockGetMerchantShippingRates).not.toHaveBeenCalled();
   });
 
-  it('prefers merchant-configured zone rates without calling GIGL API', async () => {
+  it('prefers merchant-configured country-wide zone rates without calling GIGL API', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
-        { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
+        { id: 'zone-ng', name: 'Nigeria', isRestOfWorld: false, active: true },
       ],
       locations: [
-        { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
+        { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
       ],
       rates: [
         {
           id: 'rate-1',
-          zoneId: 'zone-la',
-          name: 'Lagos Door Delivery',
+          zoneId: 'zone-ng',
+          name: 'Nigeria Door Delivery',
           kind: 'ship',
           currency: 'NGN',
-          baseAmount: 4000,
+          baseAmount: 5500,
           conditionType: 'always',
           minSubtotal: null,
           maxSubtotal: null,
           freeOverAmount: null,
           deliveryMinDays: 1,
-          deliveryMaxDays: 2,
+          deliveryMaxDays: 3,
           pickupAddress: null,
           sortOrder: 0,
           active: true,
@@ -121,13 +121,17 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
 
     expect(result).toMatchObject({
       '@type': 'OfferShippingDetails',
-      shippingRate: { value: 4000, currency: 'NGN' },
-      shippingDestination: { addressCountry: 'NG', addressRegion: 'LA' },
+      shippingRate: { value: 5500, currency: 'NGN' },
+      shippingDestination: { addressCountry: 'NG' },
     });
+    expect(
+      (result as { shippingDestination?: Record<string, unknown> })
+        ?.shippingDestination
+    ).not.toHaveProperty('addressRegion');
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
-  it('resolves overlapping shipping zones into non-overlapping subdivisions with matchShippingZone precedence', async () => {
+  it('collapses overlapping NG shipping zones into one conservative country-level upper-bound rate using matchShippingZone precedence', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
         {
@@ -229,46 +233,33 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
       trustProfile: calculatedTrustProfile,
     });
 
-    expect(Array.isArray(result)).toBe(true);
-    const details = Array.isArray(result) ? result : [];
-    expect(
-      details.some(
-        (entry) =>
-          typeof entry === 'object' &&
-          'shippingDestination' in entry &&
-          entry.shippingDestination &&
-          typeof entry.shippingDestination === 'object' &&
-          !('addressRegion' in entry.shippingDestination)
-      )
-    ).toBe(false);
-    expect(details).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          shippingRate: {
-            '@type': 'MonetaryAmount',
-            value: 5000,
-            currency: 'NGN',
-          },
-          shippingDestination: {
-            '@type': 'DefinedRegion',
-            addressCountry: 'NG',
-            addressRegion: 'LA',
-          },
-        }),
-        expect.objectContaining({
-          shippingRate: {
-            '@type': 'MonetaryAmount',
-            value: 7500,
-            currency: 'NGN',
-          },
-          shippingDestination: {
-            '@type': 'DefinedRegion',
-            addressCountry: 'NG',
-            addressRegion: 'KN',
-          },
-        }),
-      ])
-    );
+    expect(result).toEqual({
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        value: 7500,
+        currency: 'NGN',
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'NG',
+      },
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 0,
+          maxValue: 1,
+          unitCode: 'DAY',
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 1,
+          maxValue: 5,
+          unitCode: 'DAY',
+        },
+      },
+    });
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 });

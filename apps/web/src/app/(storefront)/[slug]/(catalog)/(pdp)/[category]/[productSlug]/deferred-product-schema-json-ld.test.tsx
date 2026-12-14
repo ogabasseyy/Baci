@@ -72,7 +72,6 @@ describe('DeferredProductSchemaJsonLd', () => {
       shippingDestination: {
         '@type': 'DefinedRegion',
         addressCountry: 'NG',
-        addressRegion: 'LA',
       },
       deliveryTime: {
         '@type': 'ShippingDeliveryTime',

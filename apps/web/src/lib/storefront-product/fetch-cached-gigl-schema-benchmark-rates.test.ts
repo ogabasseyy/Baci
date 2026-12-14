@@ -27,7 +27,27 @@ import {
   bucketItemValueNgn,
   bucketWeightKg,
   fetchCachedGiglNigeriaBenchmarkRates,
+  GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
 } from './fetch-cached-gigl-schema-benchmark-rates';
+
+function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
+  return {
+    id,
+    provider: 'GIGL',
+    serviceTier: 'GoStandard',
+    carrierName: 'GIG Logistics',
+    displayName: 'GIGL Door',
+    estimatedDays: maxDays,
+    minDays,
+    maxDays,
+    price,
+    currency: 'NGN',
+    pickupIncluded: true,
+    insuranceIncluded: true,
+    isStationPickup: false,
+    expiresAt: new Date(),
+  };
+}
 
 describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
   beforeEach(() => {
@@ -55,62 +75,15 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(bucketItemValueNgn(5_500_000)).toBeNull();
   });
 
-  it('scopes every fulfilled GIGL benchmark quote to its exact subdivision without claiming nationwide coverage', async () => {
+  it('collapses all six Nigerian geopolitical zones into one conservative country-level NG rate without unsupported addressRegion', async () => {
+    expect(GIGL_NIGERIA_BENCHMARK_DESTINATIONS).toHaveLength(6);
     mockGetProviderQuotes
-      .mockResolvedValueOnce([
-        {
-          id: 'q-la',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 2,
-          minDays: 1,
-          maxDays: 2,
-          price: 4900,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 'q-fc',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 3,
-          minDays: 2,
-          maxDays: 4,
-          price: 7800,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 'q-kn',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 4,
-          minDays: 2,
-          maxDays: 5,
-          price: 8900,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ]);
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
+      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-md', 9800, 2, 5)]);
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
@@ -123,35 +96,37 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(rates).toEqual([
       {
         addressCountry: 'NG',
-        addressRegion: 'LA',
-        price: 4900,
+        price: 9800,
         currency: 'NGN',
         transitDaysMin: 1,
-        transitDaysMax: 2,
-      },
-      {
-        addressCountry: 'NG',
-        addressRegion: 'FC',
-        price: 7800,
-        currency: 'NGN',
-        transitDaysMin: 2,
-        transitDaysMax: 4,
-      },
-      {
-        addressCountry: 'NG',
-        addressRegion: 'KN',
-        price: 8900,
-        currency: 'NGN',
-        transitDaysMin: 2,
         transitDaysMax: 5,
       },
     ]);
+    expect(rates[0]).not.toHaveProperty('addressRegion');
   });
 
-  it('throws on rejected or quoteProviderFailure-marked provider failures so Next.js use cache never caches empty outage results', async () => {
-    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
-    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
-    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
+  it('returns empty rates if any geopolitical zone lacks a door quote rather than understating nationwide coverage', async () => {
+    mockGetProviderQuotes
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900)])
+      .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800)])
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200)])
+      .mockResolvedValueOnce([]);
+
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightBucketKg: 1,
+      valueBucketNgn: 400_000,
+    });
+
+    expect(rates).toEqual([]);
+  });
+
+  it('throws on rejected or quoteProviderFailure-marked provider failures so Next.js use cache never caches outage results', async () => {
+    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL timeout'));
 
     await expect(
       fetchCachedGiglNigeriaBenchmarkRates({
@@ -179,27 +154,13 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
 
     mockGetProviderQuotes
       .mockReset()
-      .mockResolvedValueOnce([
-        {
-          id: 'q-la',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 2,
-          minDays: 1,
-          maxDays: 2,
-          price: 4900,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ])
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900)])
       .mockRejectedValueOnce(new Error('Abuja timeout'))
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200)])
       .mockResolvedValueOnce(
-        quoteProviderFailure.mark([], new Error('Kano outage'))
+        quoteProviderFailure.mark([], new Error('Maiduguri outage'))
       );
 
     await expect(

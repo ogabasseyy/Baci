@@ -6,6 +6,22 @@ export type ProductSchemaShippingDetails =
   | OfferShippingDetails
   | OfferShippingDetails[];
 
+/**
+ * Google Search / Merchant Center supports `DefinedRegion.addressRegion`
+ * (ISO 3166-2 subdivision suffix) in `OfferShippingDetails` strictly for
+ * US, AU, and JP (`https://support.google.com/merchants/answer/6386198`).
+ * Other countries must emit country-level `DefinedRegion` destinations only.
+ */
+const GOOGLE_REGIONAL_SHIPPING_COUNTRIES = new Set(['US', 'AU', 'JP']);
+
+export function supportsGoogleRegionalShippingSchema(
+  countryCode: string
+): boolean {
+  return GOOGLE_REGIONAL_SHIPPING_COUNTRIES.has(
+    countryCode.trim().toUpperCase()
+  );
+}
+
 export interface ProductSchemaShippingRate {
   addressCountry: string;
   addressRegion?: string;
@@ -136,6 +152,12 @@ export function buildOfferShippingDetailsFromRates(
     }
 
     const normalizedRegion = rate.addressRegion?.trim().toUpperCase();
+    if (
+      normalizedRegion &&
+      !supportsGoogleRegionalShippingSchema(normalizedCountry)
+    ) {
+      continue;
+    }
     const roundedPrice = Math.round(rate.price * 100) / 100;
 
     details.push({

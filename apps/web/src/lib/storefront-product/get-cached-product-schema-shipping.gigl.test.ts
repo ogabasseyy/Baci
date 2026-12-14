@@ -99,19 +99,19 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
-  it('falls through to GIGL quotes when merchant zone rates lack valid delivery windows', async () => {
+  it('falls through to GIGL quotes when merchant zones are subdivision-only or lack valid delivery windows', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
-        { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
+        { id: 'zone-ng', name: 'Nigeria', isRestOfWorld: false, active: true },
       ],
       locations: [
-        { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
+        { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
       ],
       rates: [
         {
           id: 'rate-no-days',
-          zoneId: 'zone-la',
-          name: 'Lagos Delivery',
+          zoneId: 'zone-ng',
+          name: 'Nigeria Delivery',
           kind: 'ship',
           currency: 'NGN',
           baseAmount: 4000,
@@ -129,9 +129,12 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       enabledProviderCodes: ['GIGL'],
     });
     mockGetProviderQuotes
-      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900)])
+      .mockResolvedValueOnce([makeDoorQuote('q-la', 4900, 1, 2)])
       .mockResolvedValueOnce([makeDoorQuote('q-fc', 7800, 2, 4)])
-      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)]);
+      .mockResolvedValueOnce([makeDoorQuote('q-kn', 8900, 2, 5)])
+      .mockResolvedValueOnce([makeDoorQuote('q-ph', 7400, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-en', 7200, 2, 4)])
+      .mockResolvedValueOnce([makeDoorQuote('q-md', 9800, 2, 5)]);
 
     const result = await getCachedProductSchemaShipping({
       merchantId: 'merchant-1',
@@ -152,23 +155,23 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       },
     });
 
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(3);
-    expect(result).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          shippingRate: {
-            '@type': 'MonetaryAmount',
-            value: 4900,
-            currency: 'NGN',
-          },
-          shippingDestination: {
-            '@type': 'DefinedRegion',
-            addressCountry: 'NG',
-            addressRegion: 'LA',
-          },
-        }),
-      ])
-    );
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+    expect(result).toMatchObject({
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        value: 9800,
+        currency: 'NGN',
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'NG',
+      },
+    });
+    expect(
+      (result as { shippingDestination?: Record<string, unknown> })
+        ?.shippingDestination
+    ).not.toHaveProperty('addressRegion');
   });
 
   it('skips GIGL benchmark quotes when merchant origin is missing, product price is unknown, parcel exceeds 30 kg, or provider fails', async () => {

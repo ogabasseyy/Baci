@@ -31,11 +31,14 @@ export interface ResolveProductSchemaShippingInput {
  * Resolves concrete `OfferShippingDetails` for product structured data using:
  * 1. Merchant-configured zone rates (resolved with `matchShippingZone` and
  *    `computeMerchantRates` across the product's purchasable offer subtotal
- *    interval), falling through if no valid delivery-window details build, then
- * 2. Cached hourly GIGL API benchmark quotes scoped to explicit Nigerian
- *    subdivisions when GIGL is enabled in the merchant's carrier allowlist and
- *    the merchant's checkout shipping origin resolves via
- *    `buildMerchantSenderInfo`.
+ *    interval, emitting `addressRegion` only for Google-supported regional
+ *    countries US/AU/JP and collapsing nationwide + subdivision overrides into
+ *    a conservative country-level upper-bound rate elsewhere), falling through
+ *    if no valid delivery-window details build, then
+ * 2. Cached hourly GIGL API benchmark quotes across all six Nigerian
+ *    geopolitical zones collapsed into a single conservative country-level `NG`
+ *    upper-bound rate when GIGL is enabled in the merchant's carrier allowlist
+ *    and checkout shipping origin resolves via `buildMerchantSenderInfo`.
  */
 export async function getCachedProductSchemaShipping({
   merchantId,

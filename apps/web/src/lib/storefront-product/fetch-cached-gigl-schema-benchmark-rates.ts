@@ -10,10 +10,24 @@ const VALUE_TIER_STEP_NGN = 100_000;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 
-const BENCHMARK_DESTINATIONS = [
-  { city: 'Lagos', state: 'Lagos', addressRegion: 'LA' },
-  { city: 'Abuja', state: 'Abuja', addressRegion: 'FC' },
-  { city: 'Kano', state: 'Kano', addressRegion: 'KN' },
+/**
+ * Representative GIGL hubs across all six Nigerian geopolitical zones
+ * (South-West, North-Central, North-West, South-South, South-East, North-East).
+ * Google Merchant Center supports `DefinedRegion.addressRegion` strictly for
+ * US, AU, and JP (`https://support.google.com/merchants/answer/6386198`), so
+ * Nigerian carrier quotes cannot emit per-state `addressRegion` entries without
+ * creating conflicting country-level NG destinations. Instead, we require a
+ * valid standard door quote from all six geopolitical zones and collapse them
+ * into a single conservative country-level `NG` upper-bound rate (`max` price,
+ * `min..max` transit days) per Google Merchant Center's variable-shipping rule.
+ */
+export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
+  { city: 'Lagos', state: 'Lagos' },
+  { city: 'Abuja', state: 'Abuja' },
+  { city: 'Kano', state: 'Kano' },
+  { city: 'Port Harcourt', state: 'Rivers' },
+  { city: 'Enugu', state: 'Enugu' },
+  { city: 'Maiduguri', state: 'Borno' },
 ] as const;
 
 /**
@@ -68,9 +82,6 @@ function selectConservativeDoorQuote(
     return undefined;
   }
 
-  // Prefer standard door delivery so we do not inflate with express surcharges,
-  // but pick the highest standard rate so Google Merchant Listings never sees a
-  // schema rate lower than checkout for the quoted subdivision.
   const standardQuotes = doorQuotes.filter(
     (quote) => !/gofaster|express/i.test(quote.serviceTier)
   );
@@ -118,7 +129,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   }
 
   const buildRequest = (receiverCity: string, receiverState: string) => ({
-    sessionId: `schema-shipping-${receiverCity.toLowerCase()}-${weightBucketKg}kg-${valueBucketNgn}`,
+    sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightBucketKg}kg-${valueBucketNgn}`,
     shipmentType: 'domestic' as const,
     deliveryPreference: 'door' as const,
     sender: {
@@ -150,7 +161,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   });
 
   const results = await Promise.allSettled(
-    BENCHMARK_DESTINATIONS.map((destination) =>
+    GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((destination) =>
       withQuoteTimeout(
         shippingService.getProviderQuotes(
           'GIGL',
@@ -160,15 +171,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     )
   );
 
-  const rates: ProductSchemaShippingRate[] = [];
+  const selectedQuotes: ShippingQuote[] = [];
   let sawProviderFailure = false;
 
-  for (let index = 0; index < BENCHMARK_DESTINATIONS.length; index++) {
-    const destination = BENCHMARK_DESTINATIONS[index];
-    const settled = results[index];
-    if (!destination || !settled) {
-      continue;
-    }
+  for (const settled of results) {
     if (settled.status === 'rejected') {
       sawProviderFailure = true;
       continue;
@@ -179,23 +185,26 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     }
 
     const quote = selectConservativeDoorQuote(settled.value);
-    if (!quote) {
-      continue;
+    if (quote) {
+      selectedQuotes.push(quote);
     }
-
-    rates.push({
-      addressCountry: 'NG',
-      addressRegion: destination.addressRegion,
-      price: quote.price,
-      currency: 'NGN',
-      transitDaysMin: quote.minDays,
-      transitDaysMax: quote.maxDays,
-    });
   }
 
   if (sawProviderFailure) {
     throw new Error('GIGL schema shipping benchmark quotes unavailable');
   }
 
-  return rates;
+  if (selectedQuotes.length < GIGL_NIGERIA_BENCHMARK_DESTINATIONS.length) {
+    return [];
+  }
+
+  return [
+    {
+      addressCountry: 'NG',
+      price: Math.max(...selectedQuotes.map((quote) => quote.price)),
+      currency: 'NGN',
+      transitDaysMin: Math.min(...selectedQuotes.map((quote) => quote.minDays)),
+      transitDaysMax: Math.max(...selectedQuotes.map((quote) => quote.maxDays)),
+    },
+  ];
 }

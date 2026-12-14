@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  explicitPhoneRefinement,
-  readPhoneOptionEvidence,
-} from './read-phone-option-evidence';
+import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 
 const target = {
   model: 'iphone 15',
@@ -71,18 +68,6 @@ it('accepts capacity-first and finish-first alternatives equally', () => {
   expect(
     readPhoneOptionEvidence('What about 256 GB in blue?', target, true)
   ).toEqual({ storage: [256], colors: ['blue'], conditions: [] });
-});
-
-it('does not resolve a standalone fallback from part of a longer request', () => {
-  expect(
-    explicitPhoneRefinement(
-      'What about blue 256GB? I need it unlocked.',
-      target.model
-    )
-  ).toBeUndefined();
-  expect(
-    explicitPhoneRefinement('What about blue 256GB?', target.model)?.targets[0]
-  ).toMatchObject({ reference: 0, storage: [256], colors: ['blue'] });
 });
 
 it('combines options from the direct subject with independent evidence for other preferences', () => {

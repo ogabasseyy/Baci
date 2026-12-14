@@ -184,7 +184,9 @@ export async function runGiglBenchmarkDiscovery<T>(
       } catch (error) {
         if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {
           if (options && 'fallbackWhenBudgetExhausted' in options) {
-            return options.fallbackWhenBudgetExhausted as T;
+            const fallback = options.fallbackWhenBudgetExhausted as T;
+            storeWarmedBenchmark(benchmarkKey, fallback);
+            return fallback;
           }
           throw new GiglBenchmarkTimeoutAbortError();
         }

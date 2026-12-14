@@ -44,16 +44,17 @@ export type AtomicProbeConsumeOutcome =
 
 function withRedisDeadline<T>(
   operation: Promise<T>,
-  timeoutMs: number
+  timeoutMs: number,
+  onTimeout: () => void
 ): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     operation,
     new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error('Redis GIGL probe consume timeout')),
-        timeoutMs
-      );
+      timeoutId = setTimeout(() => {
+        onTimeout();
+        reject(new Error('Redis GIGL probe consume timeout'));
+      }, timeoutMs);
     }),
   ]).finally(() => {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
@@ -139,22 +140,20 @@ export const giglRedisProbeWindow = {
       })
       .catch(() => undefined);
 
-    try {
-      const outcome = await withRedisDeadline(
-        evalPromise,
-        REDIS_CONSUME_TIMEOUT_MS
-      );
-      if (
-        outcome === 'ok' ||
-        outcome === 'merchant_exhausted' ||
-        outcome === 'global_exhausted'
-      ) {
-        return outcome;
+    const outcome = await withRedisDeadline(
+      evalPromise,
+      REDIS_CONSUME_TIMEOUT_MS,
+      () => {
+        timedOut = true;
       }
-      throw new Error(`Unexpected GIGL Redis Lua outcome: ${String(outcome)}`);
-    } catch (error) {
-      timedOut = true;
-      throw error;
+    );
+    if (
+      outcome === 'ok' ||
+      outcome === 'merchant_exhausted' ||
+      outcome === 'global_exhausted'
+    ) {
+      return outcome;
     }
+    throw new Error(`Unexpected GIGL Redis Lua outcome: ${String(outcome)}`);
   },
 };

@@ -95,17 +95,9 @@ function selectStandardDoorQuote(
 }
 
 /**
- * Verifies uniform national GIGL door tariffs before emitting country-level
- * `NG` `OfferShippingDetails` (Google Merchant Center permits
- * `DefinedRegion.addressRegion` only for US/AU/JP, never NG). Requires all 37
- * Nigerian subdivisions (`getSubdivisions('NG')`) to have verified stations,
- * EVERY verified station (`100%` up to `MAX_VERIFIED_GIGL_STATIONS = 120`;
- * failing closed above that cap) to return the identical standard door rate,
- * and 6 remote non-station LGA GPS coordinate probes across all 6 geopolitical
- * zones to return that identical door rate. Sends only coarse `(originCity,
- * originState)` — never merchant street address, business name, or phone —
- * because GIGL `/price/v3` resolves `SenderStationId` strictly from city/state.
- * Timeouts/aborts rethrow without `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)`.
+ * Verifies uniform national GIGL door tariffs across 100% of verified stations
+ * (all 37 NG subdivisions, <= 120 ceiling) + 6 remote GPS probes using coarse
+ * `(originCity, originState)` only; timeouts rethrow without negative caching.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   merchantId,
@@ -134,8 +126,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   }
 
   // Explicit `merchantId` avoids AsyncLocalStorage loss across `'use cache'`
-  // and ensures throttled misses throw before `cacheLife(...)`.
-  await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
+  // and caches a 3-minute negative entry on budget exhaustion so crawlers do
+  // not repeatedly re-run Redis Lua or carrier discovery for throttled keys.
+  if (!(await giglMerchantProbeBudget.tryConsume(merchantId))) {
+    cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+    return [];
+  }
 
   const benchmarkController = new AbortController();
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
@@ -163,7 +159,13 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     }
 
     const probeStations = selectBoundedGiglProbeStations(verifiedStations);
-    if (!probeStations) {
+    if (
+      !probeStations ||
+      !(await giglMerchantProbeBudget.tryConsumeQuotes(
+        merchantId,
+        probeStations.length
+      ))
+    ) {
       cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       return [];
     }
@@ -219,10 +221,6 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     let reference: ShippingQuote | undefined;
     let divergentStandardCount = 0;
     for (const phase of phases) {
-      await giglMerchantProbeBudget.consumeQuoteVolumeOrThrow(
-        merchantId,
-        phase.length
-      );
       const waveResults = await Promise.allSettled(
         phase.map((destination) =>
           withGlobalSchemaQuoteSlot(

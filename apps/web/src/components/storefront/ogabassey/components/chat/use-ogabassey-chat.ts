@@ -23,6 +23,7 @@ interface UseOgabasseyChat {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   messages: ChatMessage[];
+  choose: (choice: NonNullable<ChatMessage['directChoice']>) => void;
   input: string;
   setInput: (value: string) => void;
   isLoading: boolean;
@@ -67,13 +68,10 @@ export function useOgabasseyChat({
     return () => clearTimeout(timer);
   }, []);
 
-  // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
 
-  // Opening the chat is a user event: hide the proactive nudge and seed the
-  // welcome message here instead of reacting to `isOpen` in effects.
   const setIsOpen = (open: boolean) => {
     if (open) {
       setProactiveMsg(null);
@@ -105,7 +103,6 @@ export function useOgabasseyChat({
     if (!messageText.trim() || isLoading) return;
 
     const newMessage: ChatMessage = { role: 'user', text: messageText };
-    // Capture history before state update to avoid duplication in concurrent renders
     const history = messagesRef.current;
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
@@ -285,6 +282,10 @@ export function useOgabasseyChat({
     isOpen,
     setIsOpen,
     messages,
+    choose: (directChoice) => setMessages((prev) => {
+      const idx = prev.findLastIndex((m) => m.role === 'model' && !m.requestFailed);
+      return idx < 0 ? prev : prev.with(idx, { ...prev[idx], directChoice });
+    }),
     input,
     setInput,
     isLoading,

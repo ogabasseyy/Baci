@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatHistoryContent } from '@/components/storefront/ogabassey/components/chat/chat-history-content';
+import { DEFAULT_OGABASSEY_CHAT_GREETING } from '@/components/storefront/ogabassey/components/chat/types';
 import {
   merchantId,
   productId,
@@ -235,4 +236,15 @@ it('declines personal names and locations mixed into shopping questions without 
     ])
   ).toBeNull();
   expect(upstream).not.toHaveBeenCalled();
+});
+it('uses the pilot for the first product after the widget greeting without forwarding the greeting', async () => {
+  const res = await ask({}, input, [
+    { role: 'assistant', content: DEFAULT_OGABASSEY_CHAT_GREETING },
+    ...messages,
+  ]);
+  expect(res?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
+  expect(JSON.parse(upstream.mock.calls[0][1].body)).toEqual({
+    merchantId,
+    messages,
+  });
 });

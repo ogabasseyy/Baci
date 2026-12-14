@@ -1,3 +1,4 @@
+import { DirectChoiceContext } from './direct-choice-context';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -77,19 +78,21 @@ beforeEach(() => {
   mocks.load.mockResolvedValue([red, yellow]);
   mocks.addToCart.mockReturnValue('applied');
 });
-async function start() {
+async function start(choose = vi.fn()) {
   const user = userEvent.setup();
   render(
-    <AgentUiEventRenderer
-      events={[
-        {
-          type: 'present_products',
-          intent: 'discover',
-          title: 'Phones',
-          products: [{ ...phone, selection: { variant_id: yellow.id } }],
-        },
-      ]}
-    />
+    <DirectChoiceContext.Provider value={choose}>
+      <AgentUiEventRenderer
+        events={[
+          {
+            type: 'present_products',
+            intent: 'discover',
+            title: 'Phones',
+            products: [{ ...phone, selection: { variant_id: yellow.id } }],
+          },
+        ]}
+      />
+    </DirectChoiceContext.Provider>
   );
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
@@ -274,4 +277,17 @@ it('blocks placeholder cart lines if a colour photo cannot be checked', async ()
   await user.click(screen.getByRole('button', { name: 'Red' }));
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   expect(mocks.addToCart).toHaveBeenCalledTimes(1);
+});
+
+it('publishes both button and dropdown selections for the next question', async () => {
+  const choose = vi.fn();
+  const user = await start(choose);
+  await user.click(screen.getByRole('button', { name: 'Red' }));
+  expect(choose).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id, variantId: red.id })
+  );
+  await user.selectOptions(screen.getByRole('combobox'), yellow.id);
+  expect(choose).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id, variantId: yellow.id })
+  );
 });

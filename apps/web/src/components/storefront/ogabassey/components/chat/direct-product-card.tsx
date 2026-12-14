@@ -1,7 +1,7 @@
 'use client';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCart } from '@/hooks/cart';
 import { AUTO_FRACTION_OPTIONS } from '@/lib/currency';
@@ -11,6 +11,7 @@ import {
   resolveMerchantCurrencyConfig,
 } from '@/lib/resolve-merchant-currency';
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
+import { DirectChoiceContext } from './direct-choice-context';
 import { directCartProduct } from './direct-cart-product';
 import { toCartSelection } from './direct-cart-selection';
 import { attribute } from './direct-option-attribute';
@@ -32,6 +33,13 @@ const missing =
 export function DirectProductCard({ product, merchant, href }: Props) {
   const { addToCart, setIsCartOpen, isHydrated, merchantSlug, cart } =
     useCart();
+  const onChoice = useContext(DirectChoiceContext);
+  function choose(variantId: string) {
+    select(variantId);
+    if (product.slug) {
+      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId });
+    }
+  }
   const [expanded, expand] = useState(false);
   const [variants, setVariants] = useState<DirectOption[]>([]);
   const [selectedId, select] = useState(product.selection?.variant_id);
@@ -133,6 +141,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
+      choose(chosen.id);
       setIsCartOpen(true);
     } catch {
       if (active.current)
@@ -218,7 +227,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
                       }
                       onClick={() => {
                         if (match) {
-                          select(match.id);
+                          choose(match.id);
                           setNotice('');
                         }
                       }}
@@ -239,7 +248,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
                 value={current?.availability === 'in_stock' ? current.id : ''}
                 disabled={busy}
                 onChange={(e) => {
-                  select(e.target.value);
+                  choose(e.target.value);
                   setNotice('');
                 }}
               >

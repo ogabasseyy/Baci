@@ -17,6 +17,7 @@ import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { withTimeout } from './route-helpers';
+import { verifyVpsCardContext } from './verify-vps-card-context';
 
 type Tenant = Pick<
   AgenticChatTenant,
@@ -58,33 +59,42 @@ export async function tryOgabasseyVpsChat(
   )
     return null;
   // Never send session identifiers, headers, signed shopping state or checkout transcripts.
-  const history = getOgabasseyShoppingHistory(messages);
-  if (history.length !== messages.filter((m) => m.role !== 'system').length)
-    return null;
+  // The widget seeds an assistant greeting before the first shopper turn.
+  // It may mention payment plans, but contributes no shopping history.
+  const start = messages.findIndex((m) => m.role === 'user');
+  const conversation = messages.slice(start).filter((m) => m.role !== 'system');
+  const history = getOgabasseyShoppingHistory(conversation);
+  if (history.length !== conversation.length) return null;
   // Reconstruct prior choices by ID on the server. Never forward past free text.
   const prior = history
     .slice(0, -1)
     .filter((m) => m.role === 'assistant')
     .slice(-4);
-  const context = prior.flatMap((m) => {
+  const hints = prior.flatMap((m) => {
     const cards = readOgabasseyChatCardContext(m.content)?.cards;
     if (!cards?.length) return [];
     const group = cards.slice(0, 3).map((c) =>
       vpsCardReference.safeParse({
         id: c.id,
+        slug: 'slug' in c ? c.slug : null,
         variantId: 'variantId' in c ? c.variantId : null,
       })
     );
     return group.every((v) => v.success) ? [group.map((v) => v.data)] : [];
   });
-  if (history.length > 1 && !context.length) return null;
-  if (!eligibleShoppingQuestion(last.content, context.length > 0)) return null;
+  if (!eligibleShoppingQuestion(last.content, hints.length > 0)) return null;
   const deadline = Math.min(7500, Math.floor(remainingMs / 2));
   const signal = AbortSignal.any([
     request.signal,
     AbortSignal.timeout(deadline),
   ]);
   try {
+    const context = await withTimeout(
+      verifyVpsCardContext(tenant.merchantId, hints),
+      1800,
+      'History verification timed out'
+    );
+    if (!context || signal.aborted) return null;
     const response = await fetch(
       'https://api.ekaette.site/api/v1/baci/web-chat',
       {

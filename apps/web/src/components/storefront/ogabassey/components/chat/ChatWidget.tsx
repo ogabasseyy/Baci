@@ -11,6 +11,7 @@ import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
+import { DirectChoiceContext } from './direct-choice-context';
 import { ChatInput } from './chat-input';
 import { ChatCartReview } from './chat-cart-review';
 import { ChatLauncherButton } from './chat-launcher-button';
@@ -51,6 +52,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     isOpen,
     setIsOpen,
     messages,
+    choose,
     input,
     setInput,
     isLoading,
@@ -186,17 +188,18 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
               <ChatCartReview />
 
               <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
-                {messages.map((msg, idx) => (
-                  <ChatMessageBubble
-                    key={idx}
-                    message={msg}
-                    index={idx}
-                    festive={showSantaLauncher}
-                    isSanta={isSanta}
-                    onAddToCart={handleAddSantaWishToCart}
-                  />
-                ))}
-
+                <DirectChoiceContext.Provider value={choose}>
+                  {messages.map((msg, idx) => (
+                    <ChatMessageBubble
+                      key={idx}
+                      message={msg}
+                      index={idx}
+                      festive={showSantaLauncher}
+                      isSanta={isSanta}
+                      onAddToCart={handleAddSantaWishToCart}
+                    />
+                  ))}
+                </DirectChoiceContext.Provider>
                 {isLoading && (
                   <div className="flex justify-start animate-in fade-in zoom-in duration-300">
                     <div

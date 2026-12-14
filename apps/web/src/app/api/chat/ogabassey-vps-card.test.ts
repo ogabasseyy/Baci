@@ -96,3 +96,21 @@ it('anchors narration to the displayed minimum unless a specific option was chos
     )
   ).toBe(false);
 });
+it('does not return a general card with no buyable SKU', async () => {
+  setup({
+    product_variants: (row.product_variants as Record<string, unknown>[]).map(
+      (v) => ({
+        ...v,
+        is_purchasable: false,
+        in_stock: false,
+        stock_quantity: 0,
+        stock: 0,
+      })
+    ),
+    stock: 0,
+    stock_quantity: 0,
+  });
+  expect(
+    await ogabasseyVpsCard(merchantId, { ...ref, variantId: null, price: null })
+  ).toBeNull();
+});

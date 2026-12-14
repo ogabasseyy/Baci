@@ -26,10 +26,22 @@ export function useConfirmedChatAdd(
     id: string;
     sku: string;
     quantity: number;
+    admitted: boolean;
   }>();
 
   useEffect(() => {
-    if (!target || syncStatus === 'pending' || syncStatus === 'retrying')
+    if (!target) return;
+    if (syncStatus === 'pending' || syncStatus === 'retrying') {
+      if (!target.admitted) setTarget({ ...target, admitted: true });
+      return;
+    }
+    // The card can commit before the cart provider publishes its next state.
+    // An unchanged synced snapshot is not an acknowledgement or a rejection.
+    if (
+      syncStatus === 'synced' &&
+      !target.admitted &&
+      count(cart, target.id, target.sku) < target.quantity
+    )
       return;
     setTarget(undefined);
 
@@ -43,11 +55,27 @@ export function useConfirmedChatAdd(
         'I couldn’t confirm that item was saved. Check your cart before trying again.'
       );
   }, [target, cart, syncStatus, notify, setIsCartOpen]);
+  useEffect(() => {
+    if (!target || target.admitted) return;
+    const timer = setTimeout(() => {
+      setTarget(undefined);
+      notify(
+        'I couldn’t confirm that item was saved. Check your cart before trying again.'
+      );
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [target, notify]);
   return {
     saving: Boolean(target),
     track(id: string, sku: string) {
       if (syncStatus === undefined) setIsCartOpen(true);
-      else setTarget({ id, sku, quantity: 1 + count(cart, id, sku) });
+      else
+        setTarget({
+          id,
+          sku,
+          admitted: false,
+          quantity: 1 + count(cart, id, sku),
+        });
     },
   };
 }

@@ -47,3 +47,27 @@ it('uses this tab’s quantity before a possibly failed sibling edit', () => {
   expect(open).toHaveBeenCalledWith(true);
   expect(notice).not.toHaveBeenCalled();
 });
+it('waits through the old synced render before the provider admits the new action', () => {
+  const open = vi.fn(),
+    notice = vi.fn();
+  const cart: import('@/hooks/cart/cart-types').CartItem[] = [];
+  const { result, rerender } = renderHook(
+    ({ status }: { status: 'synced' | 'pending' }) =>
+      useConfirmedChatAdd(
+        { cart, syncStatus: status, setIsCartOpen: open },
+        notice
+      ),
+    { initialProps: { status: 'synced' as 'synced' | 'pending' } }
+  );
+  act(() => result.current.track('item', 'sku'));
+  expect(result.current.saving).toBe(true);
+  rerender({ status: 'pending' });
+  expect(notice).not.toHaveBeenCalled();
+  cart.push({
+    id: 'item',
+    variantId: 'sku',
+    quantity: 1,
+  } as import('@/hooks/cart/cart-types').CartItem);
+  rerender({ status: 'synced' });
+  expect(open).toHaveBeenCalledWith(true);
+});

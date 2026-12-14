@@ -25,6 +25,7 @@ export function useVerifiedCartRecovery(
     createCartActions(runtime, undefined, undefined, operationId)
   );
   const applied = useRef(false);
+  const initialOperation = useRef<string | null | undefined>(undefined);
   const wake = useRef<number | null>(null);
   const [restoring, setRestoring] = useState(false);
   const ready =
@@ -71,6 +72,9 @@ export function useVerifiedCartRecovery(
   ]);
   useEffect(() => {
     const journal = verifiedCartJournal({ merchantId, merchantSlug });
+    // Never recover an operation started by this live provider while adopting.
+    if (enabled && !bindingPending && initialOperation.current === undefined)
+      initialOperation.current = journal.read()?.operationId ?? null;
     if (
       !ready ||
       applied.current ||
@@ -81,20 +85,24 @@ export function useVerifiedCartRecovery(
           enabled &&
           !bindingPending &&
           !applied.current &&
-          Boolean(journal.read())
+          Boolean(initialOperation.current)
       );
       return;
     }
     const item = journal.read();
+    if (!item || item.operationId !== initialOperation.current) {
+      applied.current = true;
+      setRestoring(false);
+      return;
+    }
     if (
-      !item ||
       state.queue.length ||
       state.display.length ||
       isCartDeviceRevocationPending(merchantSlug)
     ) {
       applied.current = true;
       setRestoring(false);
-      if (item && !state.queue.length) journal.clear(item.operationId);
+      if (!state.queue.length) journal.clear(item.operationId);
       return;
     }
     const cart = state.confirmed;
@@ -131,6 +139,12 @@ export function useVerifiedCartRecovery(
           '@/components/storefront/ogabassey/components/chat/direct-cart-selection'
         ),
       ]);
+      if (
+        cancelled ||
+        generationRef.current !== sessionGeneration ||
+        journal.read()?.operationId !== item.operationId
+      )
+        return;
       const options = await readDirectOptions(
         item.productId,
         item.slug,

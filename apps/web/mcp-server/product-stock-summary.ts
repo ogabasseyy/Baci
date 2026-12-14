@@ -19,7 +19,7 @@ interface VariantStockSource {
   effective_policy?: string | null;
   inventory_tracking_policy?: string | null;
   available_units?: number | null;
-  is_purchasable?: boolean | null;
+  is_purchasable?: boolean;
 }
 
 export function getMcpProductStockSummary(

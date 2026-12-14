@@ -70,10 +70,9 @@ describe('mapCachedProductLcpHintToRouteProduct effective_policy & archived pari
 
     const childMetadata = buildCategoryProductMetadata({
       baseUrl: 'https://ogabassey.com',
-      categorySlug: 'smartphones',
       merchant,
       product: archivedChildRouteProduct,
-      productSlug: 'archived-consolidated-child',
+      storeSlug: 'ogabassey',
     });
     expect(childMetadata.robots).toMatchObject({ index: false, follow: true });
 

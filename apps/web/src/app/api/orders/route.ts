@@ -1061,6 +1061,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (
+      orderItemsPayload.some((item) => item.has_assurance && item.quantity > 1)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Ogabassey Assurance covers one device per order item. Please set quantity to 1 per insured item or add each insured device as a separate item.',
+        },
+        { status: 400 }
+      );
+    }
+
     const offerReplayResult = await resolveOfferReplayForOrderRoute({
       merchantId: merchant_id,
       orderItemsPayload,

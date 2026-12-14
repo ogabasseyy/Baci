@@ -139,8 +139,8 @@ export function resolveInsurancePolicyState(
 }
 
 /**
- * Returns true only when an existing policy is `active`, not expired by date,
- * and resolves to a claimable UI state (`active_claimable` or `claim_in_progress`).
+ * Returns true only when an existing policy is `active`, or when a `claimed`
+ * policy still has a nonterminal claim in progress, and is not expired by date.
  */
 export function isInsurancePolicyClaimable(
   input: InsurancePolicyStateInput
@@ -149,7 +149,8 @@ export function isInsurancePolicyClaimable(
     return false;
   }
 
-  if (input.policyStatus?.trim().toLowerCase() !== 'active') {
+  const normalizedStatus = input.policyStatus?.trim().toLowerCase();
+  if (normalizedStatus !== 'active' && normalizedStatus !== 'claimed') {
     return false;
   }
 
@@ -162,6 +163,9 @@ export function isInsurancePolicyClaimable(
   }
 
   const resolved = resolveInsurancePolicyState(input);
+  if (normalizedStatus === 'claimed') {
+    return resolved.state === 'claim_in_progress';
+  }
   return (
     resolved.state === 'active_claimable' ||
     resolved.state === 'claim_in_progress'

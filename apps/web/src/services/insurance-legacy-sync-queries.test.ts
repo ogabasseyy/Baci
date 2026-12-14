@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   fetchAllMerchantCustomers,
   fetchAllMerchantPoliciesWithMyCoverId,
+  fetchPendingMerchantPoliciesForSync,
   indexCustomersByUniqueEmail,
+  indexPendingPoliciesForSync,
+  takeMatchingPendingPolicy,
 } from './insurance-legacy-sync-queries';
 
 function makePaginatedSupabase(
@@ -18,6 +21,7 @@ function makePaginatedSupabase(
     select: () => builder,
     eq: () => builder,
     not: () => builder,
+    is: () => builder,
     order: () => builder,
     range: (from: number, to: number) => {
       ranges.push([from, to]);
@@ -166,6 +170,43 @@ describe('insurance-legacy-sync-queries', () => {
       });
       expect(customerByEmail.has('dup@example.com')).toBe(false);
       expect(ambiguousEmails.has('dup@example.com')).toBe(true);
+    });
+  });
+
+  describe('fetchPendingMerchantPoliciesForSync & index helpers', () => {
+    it('fetches processing rows without mycover_policy_id and matches/removes them cleanly', async () => {
+      const { supabase } = makePaginatedSupabase([
+        {
+          data: [
+            {
+              id: 'pending-1',
+              mycover_reference_id: 'baci-act-1',
+              mycover_request_id: 'req-1',
+              mycover_purchase_id: null,
+              status: 'processing',
+              policy_expiry_date: null,
+            },
+          ],
+          error: null,
+        },
+      ]);
+
+      const pending = await fetchPendingMerchantPoliciesForSync(
+        supabase,
+        'merch-1',
+        10,
+        2
+      );
+      expect(pending.truncated).toBe(false);
+      expect(pending.rows).toHaveLength(1);
+
+      const indexes = indexPendingPoliciesForSync(pending.rows);
+      expect(
+        takeMatchingPendingPolicy(indexes, { referenceId: 'baci-act-1' })?.id
+      ).toBe('pending-1');
+      expect(
+        takeMatchingPendingPolicy(indexes, { requestId: 'req-1' })
+      ).toBeNull();
     });
   });
 });

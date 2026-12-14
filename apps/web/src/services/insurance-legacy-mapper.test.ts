@@ -19,6 +19,7 @@ vi.mock('@/lib/mycover', () => ({
 
 import {
   buildLegacyPolicyInsertRow,
+  buildPendingPolicyReconciliationPatch,
   formatLegacyDeviceLabel,
   type RawPolicyRecord,
   readCustomerFromPolicy,
@@ -153,6 +154,25 @@ describe('insurance-legacy-mapper', () => {
         coverage_amount: 200_000,
         mycover_policy_number: 'MC-META',
         certificate_url: 'https://c.pdf',
+      });
+    });
+  });
+
+  describe('buildPendingPolicyReconciliationPatch', () => {
+    it('sets mycover_policy_id, certificate_url, and clears activation_failure_reason', () => {
+      const patch = buildPendingPolicyReconciliationPatch({
+        ...basePolicy,
+        expiration_date: '2029-01-01T00:00:00Z',
+      });
+
+      expect(patch).toMatchObject({
+        mycover_policy_id: 'mc-pol-1',
+        mycover_policy_number: 'MC-100',
+        mycover_purchase_id: 'purch-1',
+        mycover_customer_id: 'mc-cust-1',
+        certificate_url: 'https://mycover.ai/cert.pdf',
+        status: 'active',
+        activation_failure_reason: null,
       });
     });
   });

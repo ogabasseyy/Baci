@@ -171,5 +171,45 @@ describe('resolveInsurancePolicyState', () => {
         now,
       })
     ).toBe(false);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'claimed',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'Approved',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(true);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'claimed',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'None',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'claimed',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'Paid',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'cancelled',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'Approved',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
   });
 });

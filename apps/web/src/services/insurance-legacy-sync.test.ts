@@ -123,6 +123,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
                 not: () =>
                   makeRangeQuery([
                     {
@@ -238,7 +239,10 @@ describe('insurance-legacy-sync service', () => {
         if (table === 'order_insurance_policies') {
           return {
             select: () => ({
-              eq: () => ({ not: () => makeRangeQuery([]) }),
+              eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
+                not: () => makeRangeQuery([]),
+              }),
             }),
             insert: async (payload: unknown) => {
               insertedRows.push(payload);
@@ -333,6 +337,7 @@ describe('insurance-legacy-sync service', () => {
         return {
           select: () => ({
             eq: () => ({
+              is: () => ({ eq: () => makeRangeQuery([]) }),
               not: () => makeRangeQuery([]),
             }),
           }),
@@ -375,6 +380,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery([]),
               }),
             }),
@@ -468,6 +474,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery(existingPolicies),
               }),
             }),
@@ -541,7 +548,10 @@ describe('insurance-legacy-sync service', () => {
         if (table === 'order_insurance_policies') {
           return {
             select: () => ({
-              eq: () => ({ not: () => makeRangeQuery([]) }),
+              eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
+                not: () => makeRangeQuery([]),
+              }),
             }),
             insert: async (payload: Record<string, unknown>) => {
               insertedRows.push(payload);
@@ -654,6 +664,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
                 not: () => makeRangeQuery(existingRows),
               }),
             }),
@@ -789,6 +800,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
                 not: () => ({
                   order: () => ({
                     range: async (from: number, to: number) => {
@@ -829,5 +841,110 @@ describe('insurance-legacy-sync service', () => {
     expect(policyPagesRead).toBe(MAX_LEGACY_SYNC_DB_PAGES);
     expect(customerPagesRead).toBe(0);
     expect(summary.truncated).toBe(true);
+  });
+
+  it('reconciles a matching local processing row in place instead of inserting a duplicate legacy policy', async () => {
+    const insertedRows: unknown[] = [];
+    const reconciledUpdates: Array<{ patch: unknown; id: string }> = [];
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 1,
+      policies: [
+        {
+          id: 'mc-pol-issued',
+          policy_number: 'MC-ISSUED-1',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          purchase_id: 'mc-pur-1',
+          reference_id: 'baci-act-order-1-item-1',
+          request_id: 'req-issued-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          provider_id: 'prov-1',
+          amount: '50000',
+          start_date: '2026-09-01T00:00:00Z',
+          expiration_date: '2028-09-01T00:00:00Z',
+          certificate_url: 'https://mycover.ai/cert-issued.pdf',
+        },
+      ],
+    });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                not: () => makeRangeQuery([]),
+                is: () => ({
+                  eq: () =>
+                    makeRangeQuery([
+                      {
+                        id: 'pending-row-1',
+                        mycover_reference_id: 'baci-act-order-1-item-1',
+                        mycover_request_id: 'req-issued-1',
+                        mycover_purchase_id: null,
+                        status: 'processing',
+                        policy_expiry_date: null,
+                      },
+                    ]),
+                }),
+              }),
+            }),
+            insert: async (payload: unknown) => {
+              insertedRows.push(payload);
+              return { error: null };
+            },
+            update: (patch: unknown) => ({
+              eq: (_col: string, id: string) => ({
+                is: () => ({
+                  eq: async () => {
+                    reconciledUpdates.push({ patch, id });
+                    return { error: null };
+                  },
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => makeRangeQuery([]),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+
+    expect(insertedRows).toHaveLength(0);
+    expect(reconciledUpdates).toEqual([
+      {
+        id: 'pending-row-1',
+        patch: expect.objectContaining({
+          mycover_policy_id: 'mc-pol-issued',
+          mycover_policy_number: 'MC-ISSUED-1',
+          mycover_purchase_id: 'mc-pur-1',
+          status: 'active',
+          activation_failure_reason: null,
+        }),
+      },
+    ]);
+    expect(summary).toMatchObject({
+      fetched: 1,
+      imported: 0,
+      updated: 1,
+    });
   });
 });

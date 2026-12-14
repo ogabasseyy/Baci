@@ -3,6 +3,8 @@ import { MYCOVER_PRODUCTS, type MyCoverPolicy } from '@/lib/mycover';
 import type { Json } from '@/types/supabase';
 
 export interface RawPolicyRecord extends MyCoverPolicy {
+  reference_id?: string | null;
+  request_id?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   email?: string | null;
@@ -25,6 +27,8 @@ export interface RawPolicyRecord extends MyCoverPolicy {
     certificate_url?: string | null;
   };
   mca_payload?: {
+    reference_id?: string | null;
+    request_id?: string | null;
     first_name?: string | null;
     last_name?: string | null;
     email?: string | null;
@@ -197,5 +201,33 @@ export function buildLegacyPolicyInsertRow(
     policy_expiry_date: policy.expiration_date ?? null,
     inspection_status: 'completed',
     source: 'mycover_import',
+  };
+}
+
+/**
+ * Builds the update patch that reconciles a local `processing` policy row with
+ * an issued MyCover policy discovered during sync.
+ */
+export function buildPendingPolicyReconciliationPatch(
+  policy: RawPolicyRecord
+): Record<string, unknown> {
+  const trimmedExpiry = policy.expiration_date?.trim() || null;
+  const parsedExpiryMs = trimmedExpiry ? Date.parse(trimmedExpiry) : Number.NaN;
+  const hasPastExpiry =
+    !Number.isNaN(parsedExpiryMs) && parsedExpiryMs <= Date.now();
+  const trimmedCert = policy.certificate_url?.trim() || null;
+
+  return {
+    mycover_policy_id: policy.id,
+    mycover_policy_number:
+      policy.policy_number || policy.meta?.policy_number || null,
+    ...(policy.purchase_id ? { mycover_purchase_id: policy.purchase_id } : {}),
+    ...(policy.customer_id ? { mycover_customer_id: policy.customer_id } : {}),
+    ...(trimmedCert ? { certificate_url: trimmedCert } : {}),
+    ...(policy.start_date ? { policy_start_date: policy.start_date } : {}),
+    ...(trimmedExpiry ? { policy_expiry_date: trimmedExpiry } : {}),
+    status: policy.is_active && !hasPastExpiry ? 'active' : 'expired',
+    activation_failure_reason: null,
+    updated_at: new Date().toISOString(),
   };
 }

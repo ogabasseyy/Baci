@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { createMyCoverClient } from '@/lib/mycover';
 import {
   buildLegacyPolicyInsertRow,
+  buildPendingPolicyReconciliationPatch,
   type RawPolicyRecord,
   readCustomerFromPolicy,
 } from './insurance-legacy-mapper';
@@ -13,7 +14,10 @@ import {
 } from './insurance-legacy-notify';
 import {
   fetchAllMerchantPoliciesWithMyCoverId,
+  fetchPendingMerchantPoliciesForSync,
+  indexPendingPoliciesForSync,
   MAX_LEGACY_SYNC_DB_PAGES,
+  takeMatchingPendingPolicy,
 } from './insurance-legacy-sync-queries';
 
 export { type LegacyNotifySummary, notifyLegacyPolicyholders };
@@ -77,8 +81,15 @@ export async function syncLegacyMyCoverPolicies(
     );
   }
 
-  const { rows: existingRows, truncated: policiesDbTruncated } =
-    await fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId);
+  const [
+    { rows: existingRows, truncated: syncedDbTruncated },
+    { rows: pendingRows, truncated: pendingDbTruncated },
+  ] = await Promise.all([
+    fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId),
+    fetchPendingMerchantPoliciesForSync(supabase, merchantId),
+  ]);
+  const policiesDbTruncated = syncedDbTruncated || pendingDbTruncated;
+  const pendingIndexes = indexPendingPoliciesForSync(pendingRows);
 
   if (policiesDbTruncated) {
     logger.warn({
@@ -214,6 +225,39 @@ export async function syncLegacyMyCoverPolicies(
           policyId: policy.id,
         });
       } else {
+        summary.updated++;
+      }
+      continue;
+    }
+
+    const pendingMatch = takeMatchingPendingPolicy(pendingIndexes, {
+      purchaseId: policy.purchase_id,
+      referenceId: policy.reference_id ?? policy.mca_payload?.reference_id,
+      requestId: policy.request_id ?? policy.mca_payload?.request_id,
+    });
+    if (pendingMatch) {
+      const reconcilePatch = buildPendingPolicyReconciliationPatch(policy);
+      const { error: recErr } = await supabase
+        .from('order_insurance_policies')
+        .update(reconcilePatch)
+        .eq('id', pendingMatch.id)
+        .is('mycover_policy_id', null)
+        .eq('status', 'processing');
+      if (recErr) {
+        logger.warn({
+          message: 'Failed to reconcile pending purchase during legacy sync',
+          error: recErr,
+          policyId: policy.id,
+          rowId: pendingMatch.id,
+        });
+      } else {
+        existingByMyCoverId.set(policy.id, {
+          id: pendingMatch.id,
+          status: String(reconcilePatch.status ?? 'active'),
+          policy_expiry_date:
+            (reconcilePatch.policy_expiry_date as string | null | undefined) ??
+            null,
+        });
         summary.updated++;
       }
       continue;

@@ -69,6 +69,7 @@ import { embedDiscoveryText } from './gemini-discovery-embedding';
 import { loadSemanticDiscoveryCandidateIds } from './semantic-discovery-candidates';
 import { getMcpOfferAvailability } from './product-offer-availability';
 import { loadMcpProductDetail } from './load-mcp-product-detail';
+import { createPublishedMcpMerchantResolver } from './resolve-published-mcp-merchant-id';
 import { loadMcpProductVariants } from './product-variants';
 import { serveProductImage } from './product-image-proxy';
 import { checkProductImageRateLimit } from './product-image-rate-limit-singleton';
@@ -425,51 +426,10 @@ function setSecurityHeaders(res: ServerResponse): void {
 // HELPER FUNCTIONS
 // =============================================================================
 
-let cachedMerchantId: string | null = null;
-let merchantIdCacheTime = 0;
-const MERCHANT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
-async function getMerchantId(): Promise<string | null> {
-  const now = Date.now();
-  if (cachedMerchantId && now - merchantIdCacheTime < MERCHANT_CACHE_TTL) {
-    return cachedMerchantId;
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from('merchants')
-      .select('id')
-      .eq('slug', OGABASSEY_SLUG)
-      .single();
-
-    if (error) {
-      console.error(
-        JSON.stringify({
-          type: 'error',
-          context: 'getMerchantId',
-          message: error.message,
-        })
-      );
-      // On error, invalidate cache and return null
-      cachedMerchantId = null;
-      return null;
-    }
-
-    cachedMerchantId = data?.id || null;
-    merchantIdCacheTime = now;
-    return cachedMerchantId;
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        type: 'error',
-        context: 'getMerchantId',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      })
-    );
-    cachedMerchantId = null;
-    return null;
-  }
-}
+const getMerchantId = createPublishedMcpMerchantResolver({
+  supabase,
+  slug: OGABASSEY_SLUG,
+});
 
 const NGN_PRICE_FORMATTER = new Intl.NumberFormat('en-NG', {
   style: 'currency',

@@ -101,8 +101,11 @@ export function resolveSearchRowPurchasability({
   const availableVariants = variants.filter((variant) =>
     isSearchVariantAvailable(product, variant)
   );
+  const availableOffers = offers.filter((offer) =>
+    isSearchOfferPurchasable(product, baseAvailability, offer)
+  );
   const seenOfferConditions = new Set<string>();
-  const availableOffers = offers.filter((offer) => {
+  const resolvableOffers = offers.filter((offer) => {
     const canonical = normalizeCanonicalProductCondition(offer.condition);
     const firstOfCondition =
       canonical !== '' && !seenOfferConditions.has(canonical);
@@ -169,6 +172,7 @@ export function resolveSearchRowPurchasability({
     availableVariants,
     basePurchasable,
     pricedOptions,
+    resolvableOffers,
     summaryOffers,
     summaryProduct,
   };

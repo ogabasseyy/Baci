@@ -24,7 +24,7 @@ describe('resolveSearchRowPurchasability', () => {
     ]);
   });
 
-  it('excludes finite 0-stock condition offers from pricedOptions even on an unmanaged parent while keeping first-row PDP dedupe in availableOffers', () => {
+  it('excludes finite 0-stock condition offers from availableOffers and pricedOptions while retaining resolvableOffers for PDP first-row dedupe', () => {
     const unmanagedWithDepletedOffer = resolveSearchRowPurchasability({
       product: {
         id: 'unmanaged-phone',
@@ -38,7 +38,12 @@ describe('resolveSearchRowPurchasability', () => {
       condition: '',
       variants: [],
       offers: [
-        { id: 'offer-used-0', condition: 'used', price: 350_000, stock_quantity: 0 },
+        {
+          id: 'offer-used-0',
+          condition: 'used',
+          price: 350_000,
+          stock_quantity: 0,
+        },
       ],
     });
 
@@ -46,6 +51,7 @@ describe('resolveSearchRowPurchasability', () => {
     expect(unmanagedWithDepletedOffer.pricedOptions).toEqual([
       { price: 500_000, condition: 'new' },
     ]);
-    expect(unmanagedWithDepletedOffer.availableOffers).toHaveLength(1);
+    expect(unmanagedWithDepletedOffer.availableOffers).toEqual([]);
+    expect(unmanagedWithDepletedOffer.resolvableOffers).toHaveLength(1);
   });
 });

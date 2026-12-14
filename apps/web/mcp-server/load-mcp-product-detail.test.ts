@@ -27,6 +27,27 @@ function makeSupabaseMock({
 const sanitizeString = (value: string, maxLength: number) =>
   value.trim().slice(0, maxLength);
 
+const baseStrictOffProduct = {
+  id: 'p-strict-off',
+  name: 'iPhone 16',
+  slug: 'iphone-16',
+  status: 'active',
+  price: 1200000,
+  compare_at_price: null,
+  images: [],
+  description: null,
+  stock_quantity: 0,
+  manage_stock: false,
+  inventory_tracking_policy: 'serialized_strict',
+  condition: 'new',
+  condition_detail: null,
+  brand: 'Apple',
+  category: 'Smartphones',
+  has_variants: false,
+  has_condition_offers: false,
+  schema_markup: null,
+};
+
 describe('loadMcpProductDetail', () => {
   it('returns unavailable when merchant resolution fails and invalid_input when lookup identifiers are blank', async () => {
     const { supabase } = makeSupabaseMock({});
@@ -96,43 +117,64 @@ describe('loadMcpProductDetail', () => {
     }
   });
 
-  it('projects status and forwards verifiedPublishedMerchant=true so active anchor-off overrides resolve purchasable', async () => {
-    const mock = makeSupabaseMock({
+  it('verifies merchant publication before inferring anchor-off overrides and blocks unpublished merchants fail-closed', async () => {
+    const publishedMock = makeSupabaseMock({
       product: {
-        id: 'p-strict-off',
-        name: 'iPhone 16',
-        slug: 'iphone-16',
-        status: 'active',
-        price: 1200000,
-        compare_at_price: null,
-        images: [],
-        description: null,
-        stock_quantity: 0,
-        manage_stock: false,
-        inventory_tracking_policy: 'serialized_strict',
-        condition: 'new',
-        condition_detail: null,
-        brand: 'Apple',
-        category: 'Smartphones',
-        has_variants: false,
-        has_condition_offers: false,
-        schema_markup: null,
+        ...baseStrictOffProduct,
+        merchants: { is_published: true, is_platform_admin: false },
       },
       anchorData: [],
     });
-
-    const res = await loadMcpProductDetail({
+    const publishedRes = await loadMcpProductDetail({
       args: { product_id: 'p-strict-off' },
       getMerchantId: async () => 'merchant-1',
-      supabase: mock.supabase,
+      supabase: publishedMock.supabase,
       sanitizeString,
       formatPrice: (price) => `NGN ${price}`,
       getSafeCatalogImageUrl: () => undefined,
     });
-
-    expect(mock.select.mock.calls[0]?.[0]).toContain('status');
-    expect(res.structuredContent).toMatchObject({
+    expect(publishedMock.select.mock.calls[0]?.[0]).toContain(
+      'merchants(is_published, is_platform_admin)'
+    );
+    expect(publishedRes.structuredContent).toMatchObject({
       products: [{ id: 'p-strict-off', in_stock: true, base_in_stock: true }],
+    });
+
+    const unpublishedMock = makeSupabaseMock({
+      product: {
+        ...baseStrictOffProduct,
+        merchants: { is_published: false, is_platform_admin: false },
+      },
+      anchorData: [],
+    });
+    const unpublishedRes = await loadMcpProductDetail({
+      args: { product_id: 'p-strict-off' },
+      getMerchantId: async () => 'merchant-1',
+      supabase: unpublishedMock.supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(unpublishedRes.structuredContent).toMatchObject({
+      status: 'unavailable',
+      products: [],
+    });
+
+    // Missing/unverified merchant relation keeps verifiedPublishedMerchant=false (no anchor-off promotion)
+    const unverifiedMock = makeSupabaseMock({
+      product: baseStrictOffProduct,
+      anchorData: [],
+    });
+    const unverifiedRes = await loadMcpProductDetail({
+      args: { product_id: 'p-strict-off' },
+      getMerchantId: async () => 'merchant-1',
+      supabase: unverifiedMock.supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(unverifiedRes.structuredContent).toMatchObject({
+      products: [{ id: 'p-strict-off', in_stock: false, base_in_stock: false }],
     });
   });
 });

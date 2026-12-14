@@ -5,12 +5,38 @@ import { buildMcpProductDetail } from './product-detail';
 const MCP_PRODUCT_DETAIL_PROJECTION = `
   id, name, slug, status, price, compare_at_price, images, description, stock_quantity, manage_stock,
   inventory_tracking_policy, condition, condition_detail, brand, category, has_variants, has_condition_offers,
-  color, color_images, weight_value, weight_unit, dimensions, schema_markup
+  color, color_images, weight_value, weight_unit, dimensions, schema_markup,
+  merchants(is_published, is_platform_admin)
 `;
+
+interface EmbeddedMerchantPublication {
+  is_published?: boolean | null;
+  is_platform_admin?: boolean | null;
+}
+
+function resolveMerchantPublicationState(rawMerchants: unknown): {
+  explicitlyUnpublished: boolean;
+  verifiedPublishedMerchant: boolean;
+} {
+  const relation = Array.isArray(rawMerchants) ? rawMerchants[0] : rawMerchants;
+  if (!relation || typeof relation !== 'object') {
+    return {
+      explicitlyUnpublished: false,
+      verifiedPublishedMerchant: false,
+    };
+  }
+  const row = relation as EmbeddedMerchantPublication;
+  const verifiedPublishedMerchant =
+    row.is_published === true || row.is_platform_admin === true;
+  const explicitlyUnpublished =
+    row.is_published === false && row.is_platform_admin !== true;
+  return { explicitlyUnpublished, verifiedPublishedMerchant };
+}
 
 /**
  * Loads one active published-storefront product by ID or name and builds the
- * MCP `get_product` tool payload with verified active + published provenance.
+ * MCP `get_product` tool payload, verifying `is_published || is_platform_admin`
+ * before asserting published-merchant provenance or serving catalog details.
  */
 export async function loadMcpProductDetail({
   args,
@@ -29,16 +55,18 @@ export async function loadMcpProductDetail({
     imageUrl: string | null | undefined
   ) => string | undefined;
 }): Promise<CallToolResult> {
+  const unavailableResponse = (): CallToolResult => ({
+    content: [{ type: 'text', text: 'Store temporarily unavailable.' }],
+    structuredContent: {
+      products: [],
+      status: 'unavailable' as const,
+      message: 'Store temporarily unavailable.',
+    },
+  });
+
   const merchantId = await getMerchantId();
   if (!merchantId) {
-    return {
-      content: [{ type: 'text', text: 'Store temporarily unavailable.' }],
-      structuredContent: {
-        products: [],
-        status: 'unavailable' as const,
-        message: 'Store temporarily unavailable.',
-      },
-    };
+    return unavailableResponse();
   }
 
   const sanitizedProductId = args.product_id
@@ -105,12 +133,20 @@ export async function loadMcpProductDetail({
     };
   }
 
+  const { explicitlyUnpublished, verifiedPublishedMerchant } =
+    resolveMerchantPublicationState(
+      (product as { merchants?: unknown }).merchants
+    );
+  if (explicitlyUnpublished) {
+    return unavailableResponse();
+  }
+
   return buildMcpProductDetail({
     product,
     supabase,
     formatPrice,
     getSafeCatalogImageUrl,
     merchantId,
-    verifiedPublishedMerchant: true,
+    verifiedPublishedMerchant,
   });
 }

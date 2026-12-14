@@ -182,6 +182,7 @@ export async function hydrateSearchProductAvailability(
       availableVariants,
       basePurchasable,
       pricedOptions,
+      resolvableOffers,
       summaryOffers,
       summaryProduct,
     } = resolveSearchRowPurchasability({
@@ -232,6 +233,7 @@ export async function hydrateSearchProductAvailability(
                 : undefined
             ),
       availableOffers,
+      resolvableOffers,
       optionsLookupFailed: optionPriceLookupFailed,
       variantLookupFailed: variantLookupStatus === 'failed',
       offerLookupFailed: offerLookupStatus === 'failed',

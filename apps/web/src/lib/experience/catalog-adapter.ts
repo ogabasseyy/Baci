@@ -2,7 +2,7 @@ import type { PublicCatalog, PublicProduct } from '@baci/shared/experience';
 import { isProductVariantPurchasable } from '@baci/shared/lib/is-product-variant-purchasable';
 import {
   getEffectiveProductStock,
-  getProductStockBucket,
+  resolveCatalogProductAvailability,
 } from '@baci/shared/lib/product-inventory';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPublicSerializedVariantSummariesByProductId } from '@/lib/public-serialized-variant-summary';
@@ -63,7 +63,8 @@ export function projectExperienceCatalog(
         available:
           p.has_variants === true || variants.length > 0
             ? variants.some((variant) => variant.available)
-            : (p.available ?? getProductStockBucket(p) !== 'out_of_stock'),
+            : (p.available ??
+              resolveCatalogProductAvailability(p).isPurchasable),
         variants,
         requiresVariant:
           p.has_variants === true || p.product_variants.length > 0,
@@ -99,7 +100,7 @@ export async function loadExperienceCatalog(
       let query = client
         .from('products')
         .select(
-          `id,merchant_id,slug,name,price,status,category,categories:category_id(slug,name),canonical_url,has_variants,manage_stock,stock,stock_quantity,images,product_categories${input.categoryId ? '!inner' : ''}(category_id,categories(slug,name))`
+          `id,merchant_id,slug,name,price,status,category,categories:category_id(slug,name),canonical_url,has_variants,manage_stock,inventory_tracking_policy,stock,stock_quantity,images,product_categories${input.categoryId ? '!inner' : ''}(category_id,categories(slug,name))`
         )
         .eq('merchant_id', merchant.id)
         .eq('status', 'active')

@@ -5,7 +5,6 @@ import { Suspense } from 'react';
 import { resolveStorefrontTemplateId } from '@/app/(storefront)/[slug]/resolve-storefront-template';
 import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import { JsonLd } from '@/components/seo/json-ld';
-import { OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT } from '@/components/storefront/ogabassey/config/products';
 import type { V2ThemeMode } from '@/components/storefront/ogabassey/providers/v2-theme-context';
 import { StorefrontPageSkeleton } from '@/components/ui/skeletons';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
@@ -18,14 +17,10 @@ import {
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
-import {
-  generateCollectionPageSchema,
-  generateMetaDescription,
-  getProductUrl,
-} from '@/lib/seo-utils';
+import { getProductUrl } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
-import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { buildStorefrontHomeCollectionSchema } from './build-storefront-home-collection-schema';
 import { renderStorefrontFallbackHome } from './storefront-fallback-home';
 import { renderStorefrontGenericTemplateHome } from './storefront-generic-template-home';
 
@@ -297,26 +292,13 @@ export async function StorefrontContent({
   );
   const baseUrl = buildRequestScopedStoreUrl(merchant, headersList);
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant);
-  const schemaProducts = isOgabasseyTemplate
-    ? merchantProducts.slice(0, OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT)
-    : merchantProducts;
-  const homeCollectionSchema =
-    schemaProducts.length > 0
-      ? generateCollectionPageSchema({
-          name: `${merchant.business_name} featured products`,
-          description: generateMetaDescription(
-            merchant.site_description ||
-              merchant.site_tagline ||
-              `Featured products from ${merchant.business_name}.`
-          ),
-          url: baseUrl,
-          products: schemaProducts,
-          merchantName: merchant.business_name,
-          country: merchant.country || 'NG',
-          currency: merchantCurrency.code,
-          trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
-        })
-      : null;
+  const homeCollectionSchema = buildStorefrontHomeCollectionSchema({
+    baseUrl,
+    currencyCode: merchantCurrency.code,
+    isOgabasseyTemplate,
+    merchant,
+    merchantProducts,
+  });
   // Key each discovery link by its canonicalized slug (lowercase + trim only)
   // so case/whitespace duplicates collapse without affecting merchant-defined
   // slug shapes such as `home-and-garden` vs `home_and_garden`.

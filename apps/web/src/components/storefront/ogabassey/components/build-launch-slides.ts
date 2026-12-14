@@ -1,4 +1,4 @@
-import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
+import { resolveCatalogProductAvailability } from '@baci/shared/lib/product-inventory';
 import { launchCtaLabel } from '@baci/shared/storefront/launch-carousel';
 import { getProductUrl } from '@/lib/product-url';
 import type { Product as OgabasseyProduct } from '../types';
@@ -35,7 +35,9 @@ export function buildLaunchSlides(
 
     const hasStockSignal = typeof product.manage_stock === 'boolean';
     const isInStock =
-      !hasStockSignal || getProductStockBucket(product) !== 'out_of_stock';
+      !hasStockSignal ||
+      resolveCatalogProductAvailability({ ...product, status: 'active' })
+        .isPurchasable;
 
     const slide: LaunchProductSlide = {
       kind: 'product',

@@ -180,7 +180,11 @@ export function selectStructuredDiscoveryOffer(
     : [];
   const rejectBareOfferStock = manageStock && pairings.length === 0;
   const seenOfferConditions = new Set<string>();
-  for (const rawOffer of offersSelectable ? row.availableOffers ?? [] : []) {
+  const candidateOffers =
+    (row as { resolvableOffers?: readonly unknown[] }).resolvableOffers ??
+    row.availableOffers ??
+    [];
+  for (const rawOffer of offersSelectable ? candidateOffers : []) {
     const offer = record(rawOffer);
     if (toGoogleListingCondition(typeof offer.condition === 'string' ? offer.condition : null) === parentListingCondition) continue;
     // PDP parity: product.offers.find() keeps the first canonical match with

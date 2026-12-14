@@ -1,4 +1,4 @@
-import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
+import { resolveCatalogProductAvailability } from '@baci/shared/lib/product-inventory';
 import { selectLaunchProducts } from '@baci/shared/storefront';
 import Link from 'next/link';
 import { mapHomeProductsToTemplateProducts } from '@/app/(storefront)/ogabassey/ogabassey-home-product-adapter';
@@ -105,11 +105,16 @@ export async function OgabasseyHomeDiscoverySection({
       stock: inventory?.stock ?? fallbackStock,
     };
   });
+  const isHomeCandidatePurchasable = (
+    candidate: (typeof dedupedSchemaCandidates)[number]
+  ) =>
+    resolveCatalogProductAvailability({ ...candidate, status: 'active' })
+      .isPurchasable;
   const inStockSchemaProducts = dedupedSchemaCandidates.filter(
-    (product) => getProductStockBucket(product) !== 'out_of_stock'
+    isHomeCandidatePurchasable
   );
   const outOfStockSchemaProducts = dedupedSchemaCandidates.filter(
-    (product) => getProductStockBucket(product) === 'out_of_stock'
+    (product) => !isHomeCandidatePurchasable(product)
   );
   const schemaProducts = [
     ...inStockSchemaProducts,

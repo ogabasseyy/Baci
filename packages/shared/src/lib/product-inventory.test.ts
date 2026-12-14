@@ -139,6 +139,19 @@ describe('product inventory helpers (single source of truth)', () => {
       onHandQuantity: 0,
       publicQuantity: null,
     });
+    const serializedUnlimited = resolveCatalogProductAvailability({
+      manage_stock: true,
+      inventory_tracking_policy: 'serialized_then_unlimited',
+      available_units: 0,
+      stock_quantity: 0,
+    });
+    expect(serializedUnlimited).toMatchObject({
+      mode: 'tracked_unlimited',
+      availability: 'in_stock',
+      isPurchasable: true,
+      sellWhenOutOfStock: true,
+      onHandQuantity: 0,
+    });
   });
 
   it('marks archived products and variants unavailable regardless of manage_stock', () => {

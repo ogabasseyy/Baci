@@ -1,4 +1,4 @@
-import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
+import { resolveCatalogProductAvailability } from '@baci/shared/lib/product-inventory';
 import {
   effectiveLaunchPins,
   LAUNCH_CAROUSEL_LIMIT,
@@ -64,21 +64,24 @@ export function selectOgabasseyLaunchProducts({
     ),
     { pinned: launchPins }
   );
+  const isLaunchProductPurchasable = (product: Product) =>
+    resolveCatalogProductAvailability({ ...product, status: 'active' })
+      .isPurchasable;
   const inStockCandidates = dedupedLaunchCandidates.filter(
-    (product) => getProductStockBucket(product) !== 'out_of_stock'
+    isLaunchProductPurchasable
   );
   const outOfStockCandidates = dedupedLaunchCandidates.filter(
-    (product) => getProductStockBucket(product) === 'out_of_stock'
+    (product) => !isLaunchProductPurchasable(product)
   );
   const prioritizedCandidates = [
     ...inStockCandidates,
     ...outOfStockCandidates,
   ].slice(0, LAUNCH_CAROUSEL_LIMIT);
   const prioritizedInStock = prioritizedCandidates.filter(
-    (product) => getProductStockBucket(product) !== 'out_of_stock'
+    isLaunchProductPurchasable
   );
   const prioritizedOutOfStock = prioritizedCandidates.filter(
-    (product) => getProductStockBucket(product) === 'out_of_stock'
+    (product) => !isLaunchProductPurchasable(product)
   );
   const launchSubset =
     prioritizedInStock.length > 0

@@ -19,7 +19,16 @@ export async function ogabasseyVpsCard(
   ref: Reference,
   mode: 'history' | 'reply' = 'reply',
   signal?: AbortSignal
-): Promise<(StorefrontAgentUiProduct & { verifiedOffer?: string }) | null> {
+): Promise<
+  | (StorefrontAgentUiProduct & {
+      verifiedOffer?: string;
+      option?: {
+        attributes: Record<string, string>;
+        condition?: string | null;
+      };
+    })
+  | null
+> {
   if (signal?.aborted) return null;
   const client = createAnonClient();
   let slug = ref.slug;
@@ -121,6 +130,14 @@ export async function ogabasseyVpsCard(
   }
   return {
     verifiedOffer,
+    ...(selected
+      ? {
+          option: {
+            attributes: selected.attributes,
+            condition: selected.condition ?? p.condition,
+          },
+        }
+      : {}),
     id: ref.id,
     slug: p.slug,
     name: p.name,

@@ -48,7 +48,26 @@ export async function runPhoneShoppingTurn(input: {
   )
     return null;
   const latestModels = matchOgabasseyPhoneModels(latest.content);
-  if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
+  // The generic subject detector only has the current sentence. A planner
+  // reference to the one active phone already identifies the subject.
+  const decision = input.decision?.plan;
+  const target = decision?.targets[0];
+  const resolvedReference =
+    decision?.intent === 'lookup' &&
+    decision.targets.length === 1 &&
+    prior?.targets.length === 1 &&
+    target?.reference === 0 &&
+    target.model.toLowerCase() === prior.targets[0].model &&
+    Boolean(
+      target.storage.length || target.conditions.length || target.colors.length
+    );
+  if (
+    shouldDeferPhoneIntent(
+      latest.content,
+      latestModels.length > 0,
+      resolvedReference
+    )
+  )
     return null;
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(

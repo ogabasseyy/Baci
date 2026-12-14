@@ -26,3 +26,42 @@ it('applies a new limit even if the hardware change fails', async () => {
     result?.state?.targets[0].budget?.amount ?? result?.state?.budget?.amount
   ).toBe(550000);
 });
+it('checks a new selection after a general card and a failed exploration', async () => {
+  const active = { ...target, colors: [], storage: [] };
+  const latest = 'Can I get yellow with 256GB used instead?';
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [
+      {
+        ...active,
+        reference: 0,
+        storage: [256],
+        colors: ['yellow'],
+        conditions: ['used'],
+      },
+    ],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...request(latest),
+    prior: { ...prior, targets: [active] },
+    messages: [
+      { role: 'user', content: 'How much is an iPhone 15?' },
+      {
+        role: 'assistant',
+        content:
+          'The iPhone 15 starts at ₦244,318.19. Choose Options to see all colours and storage sizes.',
+      },
+      { role: 'user', content: 'What about purple 512GB?' },
+      {
+        role: 'assistant',
+        content:
+          'iPhone 15 (512 GB, purple). This combination isn’t listed. Available storage: 64 GB, 128 GB, 256 GB.',
+      },
+      { role: 'user', content: latest },
+    ],
+  });
+  expect(result?.reply.text).toContain('256 GB');
+  expect(result?.reply.text).toContain('yellow');
+  expect(result?.reply.text).toContain('used');
+  expect(mock.snapshot).toHaveBeenCalled();
+});

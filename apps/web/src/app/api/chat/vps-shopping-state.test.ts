@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest';
+import {
+  productId,
+  variantId,
+} from '@/lib/chatwoot/product-card-projection.test-support';
+import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
+import { vpsShoppingState } from './vps-shopping-state';
+
+const product = { id: productId, name: 'iPhone 11' };
+it('gives the planner a model even when no colour has been chosen', () => {
+  expect(
+    readShoppingStateHeader(vpsShoppingState([product]) ?? null)
+  ).toMatchObject({
+    productIds: [productId],
+    targets: [{ model: 'iphone 11', colors: [], storage: [], conditions: [] }],
+  });
+});
+it('passes the verified SKU preferences across the provider boundary without caching price and stock', () => {
+  const header = vpsShoppingState([
+    {
+      ...product,
+      selection: { variant_id: variantId },
+      option: {
+        attributes: { color: 'Yellow', storage: '256GB' },
+        condition: 'used',
+      },
+    },
+  ]);
+  const state = readShoppingStateHeader(header ?? null);
+  expect(state?.targets[0]).toEqual({
+    model: 'iphone 11',
+    colors: ['yellow'],
+    storage: [256],
+    conditions: ['used'],
+  });
+  expect(state).not.toHaveProperty('price');
+});
+it('never assigns the wrong position to incomplete comparisons or a variant missing details', () => {
+  expect(
+    vpsShoppingState([product, { ...product, name: 'Charger' }])
+  ).toBeUndefined();
+  expect(
+    vpsShoppingState([{ ...product, selection: { variant_id: variantId } }])
+  ).toBeUndefined();
+});

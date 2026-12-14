@@ -83,7 +83,9 @@ export async function exerciseBroker(isPilot: boolean) {
         assert.equal(consent.referrerPolicy, 'strict-origin');
         assert.match(
           consent.contentSecurityPolicy ?? '',
-          /form-action 'self' https:\/\/chatgpt\.com;/
+          isPilot
+            ? /form-action 'self' https:\/\/chatgpt\.com https:\/\/platform\.openai\.com\/apps-manage\/oauth;/
+            : /form-action 'self' https:\/\/chatgpt\.com;/
         );
         assert(!consent.text.includes('dedicated-upstream'));
         assert(!consent.text.includes('refreshToken'));

@@ -56,6 +56,23 @@ export const OPENAPI_COMPONENT_HEADERS = {
   },
 } as const;
 
+export const OPENAPI_IDEMPOTENCY_KEY_PARAMETER = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: true,
+  description:
+    'Caller-generated unique key used to safely replay checkout mutations without creating duplicate orders or sessions.',
+  schema: {
+    type: 'string',
+    minLength: 1,
+    maxLength: 255,
+  },
+} as const;
+
+export const IDEMPOTENCY_KEY_PARAMETER_REF = {
+  $ref: '#/components/parameters/IdempotencyKey',
+} as const;
+
 export const OPENAPI_RATE_LIMIT_RESPONSE_HEADERS = {
   'RateLimit-Limit': { $ref: '#/components/headers/RateLimitLimit' },
   'RateLimit-Policy': { $ref: '#/components/headers/RateLimitPolicy' },

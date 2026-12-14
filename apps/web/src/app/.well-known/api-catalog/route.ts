@@ -12,6 +12,12 @@ export function GET(request: Request): NextResponse {
     linkset: [
       {
         anchor: new URL('/api/agentic', baseUrl).toString(),
+        item: [
+          {
+            href: new URL('/openapi.json', baseUrl).toString(),
+            type: 'application/vnd.oai.openapi+json',
+          },
+        ],
         'service-desc': [
           {
             href: new URL('/openapi.json', baseUrl).toString(),

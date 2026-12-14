@@ -67,13 +67,8 @@ export function OPTIONS(req: NextRequest) {
 
 // Only a signed, exact-build ticket leaves the apex. The pilot must
 // independently resolve its linked user and the same live grant.
-async function ownerRequest(
-  req: NextRequest,
-  merchantId: string,
-  operation?:
-    | { buildId: string; merchantId: string; routeId?: string }
-    | { bindingId: string }
-) {
+async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
+  if (!trusted(req)) return denied();
   try {
     const pilot = pilotBindings();
     const enrollment = getBuilderOnboardingConfig();
@@ -87,6 +82,10 @@ async function ownerRequest(
         data.user.email?.trim().toLowerCase() !== enrollment.email)
     )
       return unavailable(403);
+    const selection =
+      method === 'GET' ? readSelection(req) : await launchSelection(req);
+    if (selection instanceof Response) return selection;
+    const { merchantId, operation } = selection;
     const merchant = await getMerchantForApiRequest(client, data.user.id, {
       requestedMerchantId: merchantId,
     });
@@ -208,28 +207,24 @@ async function ownerRequest(
     return unavailable(503);
   }
 }
-export function GET(req: NextRequest) {
-  if (!trusted(req)) return denied();
+function readSelection(req: NextRequest) {
   const query = req.nextUrl.searchParams;
   if (!query.has('bindingId')) {
     const merchant = experiencePreviewInput.shape.merchantId.safeParse(
       query.get('merchantId')
     );
     return merchant.success
-      ? ownerRequest(req, merchant.data)
+      ? { merchantId: merchant.data, operation: undefined }
       : unavailable(400);
   }
   const parsed = experiencePreviewStatusInput.safeParse(
     Object.fromEntries(query)
   );
   return parsed.success
-    ? ownerRequest(req, parsed.data.merchantId, {
-        bindingId: parsed.data.bindingId,
-      })
+    ? { merchantId: parsed.data.merchantId, operation: parsed.data }
     : unavailable(400);
 }
-export async function POST(req: NextRequest) {
-  if (!trusted(req)) return denied();
+async function launchSelection(req: NextRequest) {
   const csrf = req.cookies.get(csrfCookie)?.value;
   if (
     !csrf ||
@@ -240,5 +235,11 @@ export async function POST(req: NextRequest) {
   const body = await readBoundedJsonBody(req, 4096);
   const parsed = body.ok ? experiencePreviewInput.safeParse(body.body) : null;
   if (!parsed?.success) return unavailable(400);
-  return ownerRequest(req, parsed.data.merchantId, parsed.data);
+  return { merchantId: parsed.data.merchantId, operation: parsed.data };
+}
+export function GET(req: NextRequest) {
+  return ownerRequest(req, 'GET');
+}
+export function POST(req: NextRequest) {
+  return ownerRequest(req, 'POST');
 }

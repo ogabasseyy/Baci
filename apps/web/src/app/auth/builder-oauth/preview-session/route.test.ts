@@ -39,8 +39,13 @@ it('allows only the dedicated pilot origin on the platform and rejects missing p
       )
     ).status
   ).toBe(403);
-  expect((await POST(req('POST'))).status).toBe(403);
   expect(user).not.toHaveBeenCalled();
+  user.mockResolvedValue({ data: { user: null } });
+  expect((await GET(req('GET', '?bindingId=malformed'))).status).toBe(401);
+  expect((await POST(req('POST'))).status).toBe(401);
+  expect(owner).not.toHaveBeenCalled();
+  user.mockResolvedValue({ data: { user: { id: actor } } });
+  expect((await POST(req('POST'))).status).toBe(403);
 });
 it('keeps owner auth server side, rechecks ownership, and forwards only a scoped launch ticket and checks status locally', async () => {
   const upstream = vi.fn(async () => Response.json(launchBody));

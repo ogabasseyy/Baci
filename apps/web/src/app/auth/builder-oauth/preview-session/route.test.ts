@@ -17,6 +17,14 @@ import {
 } from './preview-session.test-support';
 import { GET, OPTIONS, POST } from './route';
 
+const probeQuery = `?merchantId=${merchantId}&buildId=${buildId}`;
+async function probeHeaders() {
+  const probe = await GET(req('GET', probeQuery));
+  return {
+    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+    'x-preview-csrf': (await probe.json()).csrf,
+  };
+}
 it('allows only the dedicated pilot origin on the platform and rejects missing proof', async () => {
   expect(
     OPTIONS(req('OPTIONS')).headers.get('access-control-allow-origin')
@@ -27,7 +35,9 @@ it('allows only the dedicated pilot origin on the platform and rejects missing p
     `${origin}.example.org`,
   ]) {
     const denied = await GET(
-      req('GET', `?merchantId=${merchantId}`, { origin: other })
+      req('GET', probeQuery, {
+        origin: other,
+      })
     );
     expect(denied.status).toBe(403);
     expect(denied.headers.has('access-control-allow-origin')).toBe(false);
@@ -52,7 +62,7 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
   vi.stubGlobal('fetch', upstream);
   user.mockResolvedValue({ data: { user: { id: actor } } });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const probe = await GET(req('GET', probeQuery));
   const { csrf } = await probe.json();
   const cookie = probe.headers.get('set-cookie')?.split(';')[0] ?? '';
   expect(cookie).toContain('__Host-');
@@ -89,10 +99,9 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: false } });
   expect((await POST(req('POST', '', headers))).status).toBe(403);
   user.mockResolvedValue({ data: { user: null } });
-  expect((await GET(req('GET', `?merchantId=${merchantId}`))).status).toBe(401);
+  expect((await GET(req('GET', probeQuery))).status).toBe(401);
   expect(upstream).toHaveBeenCalledOnce();
 });
-
 it('requires the configured pilot and an allowed owner before relaying any credentials', async () => {
   const upstream = vi.fn();
   vi.stubGlobal('fetch', upstream);
@@ -116,20 +125,26 @@ it('binds CSRF proof to the merchant and enforces the original expiry across pro
     staffAccess: { isOwner: true },
   }));
   user.mockResolvedValue({ data: { user: { id: actor } } });
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const probe = await GET(req('GET', probeQuery));
   const cookie = probe.headers.get('set-cookie')?.split(';')[0] ?? '';
   const { csrf } = await probe.json();
   expect(cookie).not.toContain(csrf);
-  const other = await GET(req('GET', `?merchantId=${buildId}`, { cookie }));
-  expect(other.headers.get('set-cookie')).toBeNull();
   const post = (proof: string) =>
     POST(req('POST', '', { cookie, 'x-preview-csrf': proof }));
-  expect((await post((await other.json()).csrf)).status).toBe(403);
+  for (const query of [
+    `merchantId=${buildId}&buildId=${buildId}`,
+    `merchantId=${merchantId}&buildId=${actor}`,
+    `merchantId=${merchantId}&buildId=${buildId}&routeId=/other`,
+  ]) {
+    const different = await GET(req('GET', `?${query}`, { cookie }));
+    expect(different.headers.get('set-cookie')).toBeNull();
+    expect(different.status).toBe(200);
+    expect((await post((await different.json()).csrf)).status).toBe(403);
+  }
   vi.setSystemTime(Date.now() + 601000);
   expect((await post(csrf)).status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
 });
-
 it('only admits the confirmed onboarding address when the actor differs from the original owner', async () => {
   const upstream = vi.fn(async () => Response.json({ active: true }));
   vi.stubGlobal('fetch', upstream);
@@ -147,7 +162,6 @@ it('only admits the confirmed onboarding address when the actor differs from the
   expect((await status()).status).toBe(200);
   expect(upstream).not.toHaveBeenCalled();
 });
-
 it('rejects another actor’s binding and a build from a different merchant', async () => {
   const upstream = vi.fn(async () => Response.json({ active: true }));
   vi.stubGlobal('fetch', upstream);
@@ -160,7 +174,9 @@ it('rejects another actor’s binding and a build from a different merchant', as
     req('GET', `?merchantId=${merchantId}&bindingId=${actor}`)
   );
   expect(otherBinding.status).toBe(403);
-  const probe = await GET(req('GET', `?merchantId=${actor}`));
+  const probe = await GET(
+    req('GET', `?merchantId=${actor}&buildId=${buildId}`)
+  );
   const response = await POST(
     new NextRequest(endpoint, {
       method: 'POST',
@@ -176,7 +192,6 @@ it('rejects another actor’s binding and a build from a different merchant', as
   expect(response.status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
 });
-
 it('launches with the enrolled owner’s own linked grant and rejects the original pilot actor’s grant', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const enrolled = '55555555-5555-4555-8555-555555555555';
@@ -221,11 +236,7 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
     }
   });
   vi.stubGlobal('fetch', upstream);
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
-  const headers = {
-    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
-    'x-preview-csrf': (await probe.json()).csrf,
-  };
+  const headers = await probeHeaders();
   const launch = () => POST(req('POST', '', headers));
   expect(await (await launch()).json()).toEqual(launchBody);
   expect(readConnection).toHaveBeenCalledWith(connectionId);
@@ -233,7 +244,6 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
   expect((await launch()).status).toBe(403);
   expect(resolveLinkedAccessToken).toHaveBeenCalledOnce();
 });
-
 it('rejects a confirmed address reassigned to an owner without the original linked grant', async () => {
   const upstream = vi.fn(async () => Response.json({ active: true }));
   vi.stubGlobal('fetch', upstream);
@@ -248,11 +258,7 @@ it('rejects a confirmed address reassigned to an owner without the original link
   });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
   grantCheck.mockResolvedValue({ data: null, error: { code: '42501' } });
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
-  const headers = {
-    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
-    'x-preview-csrf': (await probe.json()).csrf,
-  };
+  const headers = await probeHeaders();
   expect((await POST(req('POST', '', headers))).status).toBe(403);
   expect(grantCheck).toHaveBeenCalledWith({
     p_merchant: merchantId,
@@ -264,11 +270,7 @@ it('rejects a confirmed address reassigned to an owner without the original link
 it('preserves retryable pilot failures without leaking response bodies', async () => {
   user.mockResolvedValue({ data: { user: { id: actor } } });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
-  const headers = {
-    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
-    'x-preview-csrf': (await probe.json()).csrf,
-  };
+  const headers = await probeHeaders();
   for (const status of [503, 429, 403, 401]) {
     vi.stubGlobal('fetch', async () => new Response('private', { status }));
     const response = await POST(req('POST', '', headers));
@@ -276,15 +278,10 @@ it('preserves retryable pilot failures without leaking response bodies', async (
     expect(await response.text()).not.toContain('private');
   }
 });
-
 it('denies malformed or oversized pilot success bodies', async () => {
   user.mockResolvedValue({ data: { user: { id: actor } } });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
-  const headers = {
-    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
-    'x-preview-csrf': (await probe.json()).csrf,
-  };
+  const headers = await probeHeaders();
   for (const payload of [
     { bindingId: buildId },
     { ...launchBody, buildId: actor },

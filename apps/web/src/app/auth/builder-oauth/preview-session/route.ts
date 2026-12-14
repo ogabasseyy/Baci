@@ -91,7 +91,7 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
     });
     if (!merchant?.staffAccess.isOwner || merchant.merchantId !== merchantId)
       return unavailable(403);
-    if (operation && 'bindingId' in operation) {
+    if ('bindingId' in operation) {
       const owned = await client
         .from('experience_preview_bindings')
         .select('id')
@@ -116,19 +116,21 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
           : 0;
       const age = Date.now() - issued;
       const valid = previous && age >= 0 && age < 600000;
-      if (operation && !valid) return unavailable(403);
+      if (method === 'POST' && !valid) return unavailable(403);
       const nonce = valid ? previous : `${Date.now()}.${crypto.randomUUID()}`;
       const csrf = createHmac('sha256', enrollment.key)
         .update(
           JSON.stringify([
-            'baci/preview-csrf/v1',
+            'baci/preview-csrf/v2',
             nonce,
             data.user.id,
             merchantId,
+            operation.buildId,
+            operation.routeId ?? null,
           ])
         )
         .digest('hex');
-      if (!operation) {
+      if (method === 'GET') {
         const response = NextResponse.json({ csrf }, { headers: cors });
         if (!valid)
           response.cookies.set(csrfCookie, nonce, {
@@ -212,11 +214,9 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
 function readSelection(req: NextRequest) {
   const query = req.nextUrl.searchParams;
   if (!query.has('bindingId')) {
-    const merchant = experiencePreviewInput.shape.merchantId.safeParse(
-      query.get('merchantId')
-    );
-    return merchant.success
-      ? { merchantId: merchant.data, operation: undefined }
+    const probe = experiencePreviewInput.safeParse(Object.fromEntries(query));
+    return probe.success
+      ? { merchantId: probe.data.merchantId, operation: probe.data }
       : unavailable(400);
   }
   const parsed = experiencePreviewStatusInput.safeParse(

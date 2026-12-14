@@ -22,9 +22,7 @@ async function openWithBaci(input: {
   routeId?: string;
 }): Promise<Launch> {
   const probe = await fetch(
-    BUILDER_PREVIEW_SESSION_URL +
-      '?' +
-      new URLSearchParams({ merchantId: input.merchantId }),
+    `${BUILDER_PREVIEW_SESSION_URL}?${new URLSearchParams(input)}`,
     sharedRequest
   );
   if (probe.status >= 500) throw Error('RETRY_PREVIEW');

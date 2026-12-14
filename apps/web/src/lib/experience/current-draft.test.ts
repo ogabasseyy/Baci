@@ -18,7 +18,7 @@ function fixture(row: unknown, status = 'finalized', failure = '') {
   const tables: Record<string, unknown> = {
     merchants: { id, user_id: id },
     experience_source_heads: row,
-    experience_jobs: { id, status },
+    experience_jobs: [{ id, status, created_at: '2026-12-01T00:00:00Z' }],
     experience_builds: { id: other },
   };
   const queries: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -29,7 +29,10 @@ function fixture(row: unknown, status = 'finalized', failure = '') {
       select: vi.fn().mockReturnThis(),
       eq,
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
+      limit: async () => ({
+        data: tables[table],
+        error: table === failure ? {} : null,
+      }),
       maybeSingle: async () => ({
         data: tables[table],
         error: table === failure ? { code: 'offline' } : null,
@@ -132,4 +135,14 @@ it('reports lookup outages instead of claiming there is no build', async () => {
       status: 'error',
     });
   }
+});
+
+it('omits ambiguous job hints without hiding the current source', async () => {
+  const f = fixture(head);
+  const job = { id, status: 'finalized', created_at: '2026-12-01T00:00:00Z' };
+  f.tables.experience_jobs = [job, { ...job, id: other }];
+  expect(await f.call()).toMatchObject({
+    value: { currentDraft: { artifactId: other, latestJob: null } },
+  });
+  expect(f.queries.experience_builds).toBeUndefined();
 });

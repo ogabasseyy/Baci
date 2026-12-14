@@ -144,9 +144,15 @@ it('keeps replay rejection at capacity and accepts fresh tickets after expiry', 
   const issue = () => issuePreviewTicket(key, grant, selection);
   const first = issue();
   await f.redeem(first, selection);
-  for (let i = 1; i < 4096; i++) await f.redeem(issue(), selection);
+  for (let i = 1; i < 128; i++) await f.redeem(issue(), selection);
   await expect(f.redeem(first, selection)).rejects.toThrow('INVALID_TICKET');
   await expect(f.redeem(issue(), selection)).rejects.toThrow('PREVIEW_BUSY');
+  const another = { ...grant, actorUserId: connectionId };
+  f.readConnection.mockResolvedValueOnce({
+    ...(await f.readConnection()),
+    ...another,
+  });
+  await f.redeem(issuePreviewTicket(key, another, selection), selection);
   vi.setSystemTime(Date.now() + 26000);
   await f.redeem(issue(), selection);
 });

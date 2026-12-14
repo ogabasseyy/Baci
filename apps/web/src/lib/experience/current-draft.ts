@@ -27,17 +27,20 @@ export async function currentDraft(ctx: ExperienceContext) {
   } = parsed.data;
   const latest = await supabase
     .from('experience_jobs')
-    .select('id,status')
+    .select('id,status,created_at')
     .eq('merchant_id', merchantId)
     .eq('artifact_id', artifactId)
     .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(2);
   // Job hints are optional. An invalid hint must never hide a valid source head
   // or cause an older build to be substituted for the latest one.
   if (latest.error) throw Error('UNAVAILABLE');
-  const job = latestDraftJob.safeParse(latest.data).data;
+  // Equal timestamps cannot be ordered by a random job UUID.
+  const [first, second] = latest.data ?? [];
+  const job =
+    first?.created_at && first.created_at !== second?.created_at
+      ? latestDraftJob.safeParse(first).data
+      : undefined;
   let buildId: string | null = null;
   if (job?.status === 'finalized') {
     const build = await supabase

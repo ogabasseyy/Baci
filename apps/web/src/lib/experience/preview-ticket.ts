@@ -67,7 +67,7 @@ export function createPreviewRedeemer(
   // Time spent waiting for workers already ages previous tickets. No listener
   // can redeem them during startup, so readiness need not restart the clock.
   const previousWindowEnd = Date.now() + lifetime;
-  const used = new Map<string, number>();
+  const used = new Map<string, { actor: string; end: number }>();
   return async (ticket: string, input: Selection) => {
     const match = /^([a-zA-Z0-9_-]{1,1024})\.([0-9a-f]{64})$/.exec(ticket);
     if (
@@ -85,12 +85,16 @@ export function createPreviewRedeemer(
       claims;
     const now = Date.now();
     if (now <= previousWindowEnd) throw Error('PREVIEW_WARMING');
-    for (const [id, end] of used) if (end <= now) used.delete(id);
+    let actorCount = 0;
+    for (const [id, { actor, end }] of used) {
+      if (end <= now) used.delete(id);
+      else if (actor === actorUserId) actorCount++;
+    }
     if (expiresAt <= now || expiresAt > now + lifetime || used.has(nonce))
       throw Error('INVALID_TICKET');
-    if (used.size >= 4096) throw Error('PREVIEW_BUSY');
+    if (actorCount >= 128 || used.size >= 4096) throw Error('PREVIEW_BUSY');
     // Reserve before awaiting the broker. Even failed checks require a fresh ticket.
-    used.set(nonce, expiresAt);
+    used.set(nonce, { actor: actorUserId, end: expiresAt });
     const row = previewConnection.parse(
       await auth.readConnection(connectionId).catch(brokerFailure)
     );

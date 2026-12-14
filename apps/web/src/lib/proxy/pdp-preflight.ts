@@ -7,6 +7,7 @@ import { CATEGORY_LISTING_HUB_SEGMENTS } from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
   getStorefrontContentSegments,
+  isNonHtmlStorefrontDocumentPath,
   isSlugPrefixedStorefrontRequest,
   normalizePathnameForCompare,
 } from '@/lib/proxy/routing-policy';
@@ -18,6 +19,19 @@ import { resolveStorefrontProductSlugResolution } from '@/lib/storefront-product
 
 export const UUID_SHAPED_SLUG =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isNonPdpStorefrontDocumentPath(
+  pathname: string,
+  firstSegment: string
+): boolean {
+  return (
+    isNonHtmlStorefrontDocumentPath(pathname) ||
+    firstSegment === '.well-known' ||
+    storefrontRouteSegments.CUSTOM_DOMAIN_APP_ROUTE_FIRST_SEGMENTS.has(
+      firstSegment
+    )
+  );
+}
 
 export async function resolveStorefrontPdpHardNotFound(
   request: NextRequest,
@@ -66,7 +80,10 @@ export async function resolveStorefrontPdpHardNotFound(
   // own App Router pages (incl. `/my-account/[...path]` catch-alls) and must
   // never be hard-404ed. Use the BROADER non-cacheable first-segment set, not
   // just RESERVED, so authenticated route groups are excluded too.
-  if (isNonPdpFirstSegment) {
+  if (
+    isNonPdpFirstSegment ||
+    isNonPdpStorefrontDocumentPath(pathname, firstSegment)
+  ) {
     return null;
   }
   if (
@@ -188,16 +205,16 @@ export async function resolveStorefrontPdpCanonicalRedirect(
     return { response: null, skipHardNotFound: false };
   }
 
-  const firstSegment = safeDecodeSegment(contentSegments[0]).toLowerCase();
+  const { firstSegment, isNonPdpFirstSegment, isProductsFallbackPdp } =
+    getStorefrontPdpFirstSegmentGate(
+      contentSegments,
+      storefrontRouteSegments.NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS
+    );
   const productSlug = safeDecodeSegment(contentSegments[1]);
-  const isProductsFallbackPdp = firstSegment === 'products';
 
   if (
-    !isProductsFallbackPdp &&
-    (!firstSegment ||
-      storefrontRouteSegments.NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS.has(
-        firstSegment
-      ))
+    isNonPdpFirstSegment ||
+    isNonPdpStorefrontDocumentPath(pathname, firstSegment)
   ) {
     return { response: null, skipHardNotFound: false };
   }

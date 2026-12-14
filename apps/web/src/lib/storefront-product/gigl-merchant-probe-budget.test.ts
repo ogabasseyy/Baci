@@ -58,6 +58,37 @@ describe('giglMerchantProbeBudget', () => {
     }
   });
 
+  it('fails closed without granting per-instance in-memory allowances when configured Redis rejects or times out', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetRedis.mockReturnValue({ client: 'upstash' });
+      mockLimit
+        .mockRejectedValueOnce(new Error('upstash connection reset'))
+        .mockImplementationOnce(() => new Promise<never>(() => {}));
+
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-redis-down')
+      ).resolves.toBe(false);
+
+      const timedOutAttempt = giglMerchantProbeBudget.tryConsume(
+        'merchant-redis-down'
+      );
+      await vi.advanceTimersByTimeAsync(400);
+      await expect(timedOutAttempt).resolves.toBe(false);
+
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'GIGL schema probe Redis limiter unavailable; failing closed',
+        expect.objectContaining({
+          merchantId: 'merchant-redis-down',
+          scope: 'redis-global',
+        })
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('falls back to bounded in-memory sliding-window enforcement when Redis is unavailable and replenishes after expiry', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

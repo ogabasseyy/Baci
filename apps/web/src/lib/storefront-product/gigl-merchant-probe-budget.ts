@@ -116,8 +116,16 @@ async function tryConsume(
       });
     }
     return result.success;
-  } catch {
-    return tryConsumeInMemoryFallback(normalizedMerchantId, now);
+  } catch (error) {
+    console.warn(
+      'GIGL schema probe Redis limiter unavailable; failing closed',
+      {
+        error: error instanceof Error ? error.message : String(error),
+        merchantId: normalizedMerchantId,
+        scope: 'redis-global',
+      }
+    );
+    return false;
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }

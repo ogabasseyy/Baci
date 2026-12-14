@@ -3,14 +3,13 @@ import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
 
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
+const MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES = 16;
 const MAX_WARMED_BENCHMARK_ENTRIES = 256;
 const WARMED_POSITIVE_TTL_MS = 5 * 60_000;
 const WARMED_EMPTY_TTL_MS = 3 * 60_000;
 
 let activeGiglBenchmarkDiscoveries = 0;
-const pendingDiscoverySlotWaiters: Array<{
-  grant: () => boolean;
-}> = [];
+const pendingDiscoverySlotWaiters: (() => void)[] = [];
 const inFlightDiscoveriesByKey = new Map<string, Promise<unknown>>();
 const warmedBenchmarkCache = new Map<
   string,
@@ -58,59 +57,23 @@ function registerActiveRequestAfterHook(promise: Promise<unknown>): void {
   }
 }
 
-async function acquireDiscoverySlot(signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) {
-    throw new GiglBenchmarkTimeoutAbortError();
-  }
+async function acquireDiscoverySlot(): Promise<void> {
   if (
     activeGiglBenchmarkDiscoveries < MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
   ) {
     activeGiglBenchmarkDiscoveries += 1;
     return;
   }
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      const idx = pendingDiscoverySlotWaiters.indexOf(entry);
-      if (idx !== -1) pendingDiscoverySlotWaiters.splice(idx, 1);
-      reject(new GiglBenchmarkTimeoutAbortError());
-    };
-    const entry = {
-      grant: (): boolean => {
-        if (settled || signal?.aborted) {
-          if (!settled) {
-            settled = true;
-            if (signal) signal.removeEventListener('abort', onAbort);
-            reject(new GiglBenchmarkTimeoutAbortError());
-          }
-          return false;
-        }
-        settled = true;
-        if (signal) signal.removeEventListener('abort', onAbort);
-        resolve();
-        return true;
-      },
-    };
-    if (signal?.aborted) {
-      settled = true;
-      reject(new GiglBenchmarkTimeoutAbortError());
-      return;
-    }
-    if (signal) {
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-    pendingDiscoverySlotWaiters.push(entry);
+  await new Promise<void>((resolve) => {
+    pendingDiscoverySlotWaiters.push(resolve);
   });
 }
 
 function releaseDiscoverySlot(): void {
-  while (pendingDiscoverySlotWaiters.length > 0) {
-    const next = pendingDiscoverySlotWaiters.shift();
-    if (next?.grant()) {
-      return;
-    }
+  const next = pendingDiscoverySlotWaiters.shift();
+  if (next) {
+    next();
+    return;
   }
   activeGiglBenchmarkDiscoveries -= 1;
 }
@@ -142,10 +105,10 @@ export interface GiglBenchmarkDiscoveryOptions<T> {
 
 /**
  * Deduplicates concurrent GIGL benchmark discoveries by `(origin, weight, price)`
- * key, enforces a per-merchant sliding-window probe cap so catalog crawls cannot
- * trigger unbounded 43x provider traffic, registers `after()` synchronously
- * within the active RSC request scope, and decouples caller render deadlines
- * from running cache-warming discoveries.
+ * key before yielding on slot or distributed Redis probe-budget checks,
+ * registers the detached discovery promise synchronously with `after()` so
+ * even queued cold discoveries finish warming the cache after a 150ms PDP
+ * deadline fires, and enforces a per-merchant sliding-window probe cap.
  */
 export async function runGiglBenchmarkDiscovery<T>(
   benchmarkKey: string,
@@ -170,30 +133,11 @@ export async function runGiglBenchmarkDiscovery<T>(
     return await awaitWithCallerDeadline(existing, signal);
   }
 
-  await acquireDiscoverySlot(signal);
-
-  const warmedAfterWait = readWarmedBenchmark<T>(benchmarkKey);
-  if (warmedAfterWait) {
-    releaseDiscoverySlot();
-    return warmedAfterWait.value;
-  }
-
-  const joinedAfterWait = inFlightDiscoveriesByKey.get(benchmarkKey) as
-    | Promise<T>
-    | undefined;
-  if (joinedAfterWait) {
-    releaseDiscoverySlot();
-    registerActiveRequestAfterHook(joinedAfterWait);
-    return await awaitWithCallerDeadline(joinedAfterWait, signal);
-  }
-
-  if (signal?.aborted) {
-    releaseDiscoverySlot();
-    throw new GiglBenchmarkTimeoutAbortError();
-  }
-
-  if (!(await giglMerchantProbeBudget.tryConsume(options?.merchantId))) {
-    releaseDiscoverySlot();
+  if (
+    activeGiglBenchmarkDiscoveries >=
+      MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES &&
+    pendingDiscoverySlotWaiters.length >= MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES
+  ) {
     if (options && 'fallbackWhenBudgetExhausted' in options) {
       return options.fallbackWhenBudgetExhausted as T;
     }
@@ -201,13 +145,31 @@ export async function runGiglBenchmarkDiscovery<T>(
   }
 
   const sharedPromise = (async () => {
+    let slotAcquired = false;
     try {
+      await acquireDiscoverySlot();
+      slotAcquired = true;
+
+      const warmedAfterWait = readWarmedBenchmark<T>(benchmarkKey);
+      if (warmedAfterWait) {
+        return warmedAfterWait.value;
+      }
+
+      if (!(await giglMerchantProbeBudget.tryConsume(options?.merchantId))) {
+        if (options && 'fallbackWhenBudgetExhausted' in options) {
+          return options.fallbackWhenBudgetExhausted as T;
+        }
+        throw new GiglBenchmarkTimeoutAbortError();
+      }
+
       const value = await runner();
       storeWarmedBenchmark(benchmarkKey, value);
       return value;
     } finally {
       inFlightDiscoveriesByKey.delete(benchmarkKey);
-      releaseDiscoverySlot();
+      if (slotAcquired) {
+        releaseDiscoverySlot();
+      }
     }
   })();
   void sharedPromise.catch(() => undefined);

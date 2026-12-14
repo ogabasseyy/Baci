@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 
-const ZONE_BACKGROUND_LOAD_TIMEOUT_MS = 800;
+const ZONE_CALLER_WAIT_TIMEOUT_MS = 800;
+const ZONE_DETACHED_WARMING_TIMEOUT_MS = 5_000;
 
 const inFlightZoneLookups = new Map<string, Promise<unknown>>();
 
@@ -12,46 +13,67 @@ function registerDetachedZoneWarming(promise: Promise<unknown>): void {
   }
 }
 
-function awaitWithCallerSignal<T>(
-  sharedPromise: Promise<T>,
+function awaitWithCallerBudget<T>(
+  detachedPromise: Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  if (!signal) return sharedPromise;
-  if (signal.aborted) {
+  if (signal?.aborted) {
     return Promise.reject(
       new Error('Merchant schema shipping rates lookup aborted')
     );
   }
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
-  const abortPromise = new Promise<never>((_, reject) => {
-    onAbort = () =>
-      reject(new Error('Merchant schema shipping rates lookup aborted'));
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-  return Promise.race([sharedPromise, abortPromise]).finally(() => {
-    if (onAbort) signal.removeEventListener('abort', onAbort);
+  const budgetPromises: Promise<T>[] = [
+    detachedPromise,
+    new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () =>
+          reject(new Error('Merchant schema shipping rates lookup timeout')),
+        ZONE_CALLER_WAIT_TIMEOUT_MS
+      );
+    }),
+  ];
+  if (signal) {
+    budgetPromises.push(
+      new Promise<never>((_, reject) => {
+        onAbort = () =>
+          reject(new Error('Merchant schema shipping rates lookup aborted'));
+        signal.addEventListener('abort', onAbort, { once: true });
+      })
+    );
+  }
+  return Promise.race(budgetPromises).finally(() => {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
   });
 }
 
-function runBoundedZoneLoader<T>(loader: () => Promise<T>): Promise<T> {
+function runDetachedZoneLoader<T>(loader: () => Promise<T>): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
+  const safetyTimeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(
-      () => reject(new Error('Merchant schema shipping rates lookup timeout')),
-      ZONE_BACKGROUND_LOAD_TIMEOUT_MS
+      () =>
+        reject(
+          new Error('Merchant schema shipping rates detached warming timeout')
+        ),
+      ZONE_DETACHED_WARMING_TIMEOUT_MS
     );
   });
-  return Promise.race([loader(), timeoutPromise]).finally(() => {
+  return Promise.race([
+    Promise.resolve().then(loader),
+    safetyTimeoutPromise,
+  ]).finally(() => {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   });
 }
 
 /**
  * Deduplicates concurrent in-flight merchant-zone `'use cache'` loads and
- * registers the detached underlying promise directly with `after()` before
- * applying the caller's 150ms render deadline, so a timed-out cold PDP render
- * still finishes populating Next.js `'use cache'` in the background without
- * shadowing `revalidateMerchantShippingRates` tag invalidation.
+ * registers the detached underlying promise (bounded only by a 5s safety ceiling)
+ * directly with `after()` before applying the caller's 150ms/800ms render
+ * budget, so cold zone loads slower than 800ms still finish populating Next.js
+ * `'use cache'` in the background without shadowing tag invalidation.
  */
 async function run<T>(
   zoneKey: string,
@@ -65,21 +87,21 @@ async function run<T>(
   const existing = inFlightZoneLookups.get(zoneKey) as Promise<T> | undefined;
   if (existing) {
     registerDetachedZoneWarming(existing);
-    return await awaitWithCallerSignal(existing, signal);
+    return await awaitWithCallerBudget(existing, signal);
   }
 
-  const sharedPromise = (async () => {
+  const detachedPromise = (async () => {
     try {
-      return await runBoundedZoneLoader(loader);
+      return await runDetachedZoneLoader(loader);
     } finally {
       inFlightZoneLookups.delete(zoneKey);
     }
   })();
-  void sharedPromise.catch(() => undefined);
-  inFlightZoneLookups.set(zoneKey, sharedPromise);
-  registerDetachedZoneWarming(sharedPromise);
+  void detachedPromise.catch(() => undefined);
+  inFlightZoneLookups.set(zoneKey, detachedPromise);
+  registerDetachedZoneWarming(detachedPromise);
 
-  return await awaitWithCallerSignal(sharedPromise, signal);
+  return await awaitWithCallerBudget(detachedPromise, signal);
 }
 
 function resetForTests(): void {

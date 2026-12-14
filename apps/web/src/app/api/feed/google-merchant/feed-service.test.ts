@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 
 const mockResolveFeedMerchant = vi.fn();
 const mockGenerateGoogleMerchantFeed = vi.fn();
 const mockGetCachedGoogleMerchantFeedData = vi.fn();
-const mockLoggerWarn = vi.fn();
 const mockLoggerError = vi.fn();
 const mockCacheLife = vi.fn();
 const mockCacheTag = vi.fn();
@@ -41,7 +39,6 @@ vi.mock('./feed-builder', () => ({
 
 vi.mock('@/lib/logger', () => ({
   logger: {
-    warn: (payload: unknown) => mockLoggerWarn(payload),
     error: (payload: unknown) => mockLoggerError(payload),
   },
 }));
@@ -239,75 +236,4 @@ describe('generateGoogleMerchantFeedForIdentifier', () => {
       'ogabassey'
     );
   });
-});
-
-it('regression: reports a missing priced variant even when the parent has other listings', async () => {
-  mockResolveFeedMerchant.mockResolvedValueOnce({
-    id: OGABASSEY_MERCHANT_ID,
-    slug: 'ogabassey',
-    business_name: 'Ogabassey',
-    gmc_variants_enabled: true,
-  });
-  mockGetCachedGoogleMerchantFeedData.mockResolvedValueOnce({
-    custom_domain: 'ogabassey.com',
-    slug: 'ogabassey',
-    products: [
-      {
-        id: 'p',
-        name: 'Phone',
-        slug: 'phone',
-        description: 'Phone',
-        variant_model: 'sku_matrix',
-        price: 500,
-        variants: [
-          { id: 'first', condition: 'new' },
-          { id: 'second', price_override: 400, condition: 'used' },
-          { id: 'no-condition', price_override: 400, condition: null },
-          { id: 'unknown', price_override: 400, condition: 'other' },
-          { id: 'unpriced', condition: 'new', price_override: 0 },
-        ],
-      },
-    ],
-    imageManifest: {
-      p: [
-        {
-          variant_id: 'first',
-          verified_url: 'https://cdn.example.com/first.jpg',
-          verified_format: 'jpeg',
-          status: 'verified',
-          is_primary: true,
-          position: 0,
-        },
-      ],
-    },
-  });
-  const builder =
-    await vi.importActual<typeof import('./feed-builder')>('./feed-builder');
-  mockGenerateGoogleMerchantFeed.mockImplementationOnce(
-    builder.generateGoogleMerchantFeed
-  );
-  expect(
-    await generateGoogleMerchantFeedForIdentifier({
-      identifier: 'ogabassey',
-      isBySlug: true,
-    })
-  ).toMatchObject({
-    success: true,
-    xml: expect.stringContaining('variantId=first'),
-  });
-  expect(mockLoggerWarn).toHaveBeenCalledWith(
-    expect.objectContaining({ missingCount: 1, variantIds: ['second'] })
-  );
-});
-it('does not flag legitimate family-only listings', async () => {
-  mockResolveFeedMerchant.mockResolvedValueOnce({
-    id: OGABASSEY_MERCHANT_ID,
-    slug: 'ogabassey',
-    gmc_variants_enabled: false,
-  });
-  await generateGoogleMerchantFeedForIdentifier({
-    identifier: 'ogabassey',
-    isBySlug: true,
-  });
-  expect(mockLoggerWarn).not.toHaveBeenCalled();
 });

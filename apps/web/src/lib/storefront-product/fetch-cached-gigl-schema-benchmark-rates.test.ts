@@ -152,13 +152,19 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 
-  it('bounds GIGL quote fanout by omitting unverified nationwide claims without issuing dozens of quote calls when stations exceed the probe cap', async () => {
-    const manyStations = Array.from({ length: 37 }, (_, index) => ({
-      city: `City-${index + 1}`,
-      state: `State-${index + 1}`,
-      stationId: index + 1,
-    }));
+  it('quotes a bounded six-region probe set (<= 8 calls) and still emits uniform NG rates when the GIGL directory has > 8 stations', async () => {
+    const manyStations = [
+      ...DEFAULT_STATIONS,
+      ...Array.from({ length: 31 }, (_, index) => ({
+        city: `City-${index + 1}`,
+        state: `State-${index + 1}`,
+        stationId: index + 100,
+      })),
+    ];
     mockGetProviderLocations.mockResolvedValue(manyStations);
+    mockGetProviderQuotes.mockResolvedValue([
+      makeDoorQuote('q-uniform-large-dir', 6500, 1, 3),
+    ]);
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
@@ -168,8 +174,16 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       itemValueNgn: 390_500,
     });
 
-    expect(rates).toEqual([]);
-    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(8);
+    expect(rates).toEqual([
+      {
+        addressCountry: 'NG',
+        price: 6500,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 3,
+      },
+    ]);
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 

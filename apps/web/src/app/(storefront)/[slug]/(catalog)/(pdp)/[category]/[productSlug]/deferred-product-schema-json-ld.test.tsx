@@ -1,22 +1,16 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { buildCategoryProductStructuredData } from './category-product-structured-data';
 
 const mockGetCachedProductSchemaShipping = vi.fn();
 
 vi.mock('@/lib/storefront-product/get-cached-product-schema-shipping', () => ({
   getCachedProductSchemaShipping: (...args: unknown[]) =>
     mockGetCachedProductSchemaShipping(...args),
-}));
-
-vi.mock('@/lib/korapay', () => ({
-  isKorapayConfigured: () => true,
-}));
-
-vi.mock('@/lib/paystack', () => ({
-  isPaystackConfigured: () => true,
 }));
 
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
@@ -57,11 +51,19 @@ describe('DeferredProductSchemaJsonLd', () => {
     vi.clearAllMocks();
   });
 
-  it('passes checkout business_address origin and converted kg weight to schema shipping resolver', async () => {
+  it('passes checkout business_address origin and converted kg weight and emits @id-merged OfferShippingDetails patch', async () => {
     const trustProfile = buildMerchantTrustProfile(
       merchant,
       'https://ogabassey.com'
     );
+    const { offerIds, productUrl } = buildCategoryProductStructuredData({
+      product,
+      merchant,
+      baseUrl: 'https://ogabassey.com',
+      currency: 'NGN',
+      trustProfile,
+      acceptedPaymentMethods: [],
+    });
     mockGetCachedProductSchemaShipping.mockResolvedValue({
       '@type': 'OfferShippingDetails',
       shippingRate: {
@@ -90,15 +92,15 @@ describe('DeferredProductSchemaJsonLd', () => {
       },
     });
 
-    const { container } = render(
-      await DeferredProductSchemaJsonLd({
-        baseUrl: 'https://ogabassey.com',
-        currency: 'NGN',
-        merchant,
-        product,
-        trustProfile,
-      })
-    );
+    const node = await DeferredProductSchemaJsonLd({
+      currency: 'NGN',
+      merchant,
+      offerIds,
+      product,
+      productUrl,
+      trustProfile,
+    });
+    const { container } = render(node);
 
     expect(mockGetCachedProductSchemaShipping).toHaveBeenCalledWith({
       merchantId: 'merchant-1',
@@ -116,15 +118,26 @@ describe('DeferredProductSchemaJsonLd', () => {
     const script = container.querySelector(
       'script[type="application/ld+json"]'
     );
-    expect(script?.textContent).toContain('"@type":"Product"');
+    expect(script?.textContent).toContain(
+      '"@id":"https://ogabassey.com/smartphones/iphone-15#offer"'
+    );
     expect(script?.textContent).toContain('"@type":"OfferShippingDetails"');
   });
 
-  it('streams inside a Suspense boundary without delaying the initial SSR PDP shell chunk while shipping resolves', async () => {
+  it('emits full Product JSON-LD synchronously in the initial SSR shell without waiting on deferred shipping enrichment', async () => {
     const trustProfile = buildMerchantTrustProfile(
       merchant,
       'https://ogabassey.com'
     );
+    const { productSchema, offerIds, productUrl } =
+      buildCategoryProductStructuredData({
+        product,
+        merchant,
+        baseUrl: 'https://ogabassey.com',
+        currency: 'NGN',
+        trustProfile,
+        acceptedPaymentMethods: [],
+      });
     let resolveShipping: ((value: undefined) => void) | undefined;
     mockGetCachedProductSchemaShipping.mockImplementation(
       () =>
@@ -149,13 +162,15 @@ describe('DeferredProductSchemaJsonLd', () => {
       passThrough.on('error', reject);
       const { pipe } = renderToPipeableStream(
         <div>
+          <JsonLd data={productSchema} />
           <main data-testid="pdp-shell">PDP Shell</main>
           <Suspense fallback={null}>
             <DeferredProductSchemaJsonLd
-              baseUrl="https://ogabassey.com"
               currency="NGN"
               merchant={merchant}
+              offerIds={offerIds}
               product={product}
+              productUrl={productUrl}
               trustProfile={trustProfile}
             />
           </Suspense>
@@ -170,6 +185,10 @@ describe('DeferredProductSchemaJsonLd', () => {
     });
 
     expect(firstShellChunk).toContain('PDP Shell');
+    expect(firstShellChunk).toContain('"@type":"Product"');
+    expect(firstShellChunk).toContain(
+      '"@id":"https://ogabassey.com/smartphones/iphone-15#offer"'
+    );
     resolveShipping?.(undefined);
   });
 });

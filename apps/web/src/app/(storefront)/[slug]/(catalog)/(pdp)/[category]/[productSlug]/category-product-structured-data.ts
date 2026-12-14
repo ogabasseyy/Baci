@@ -1,6 +1,7 @@
 import { buildOgabasseyProductSpecData } from '@/components/storefront/ogabassey/product-spec-data';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { generateStorefrontProductSchema } from '@/lib/generate-storefront-product-schema';
+import type { JsonLdGraphData } from '@/lib/json-ld-types';
 import type { ProductSchemaShippingDetails } from '@/lib/product-schema-shipping';
 import type { Product } from '@/lib/products';
 import {
@@ -21,6 +22,141 @@ interface CategoryProductStructuredDataInput {
   trustProfile: MerchantTrustProfile;
   acceptedPaymentMethods: readonly string[];
   shippingDetails?: ProductSchemaShippingDetails;
+}
+
+function attachDeterministicOfferIds(
+  productSchema: Record<string, unknown>,
+  productUrl: string
+): string[] {
+  const cleanUrl = productUrl.trim().replace(/\/+$/, '');
+  if (!cleanUrl) {
+    return [];
+  }
+
+  if (
+    productSchema['@type'] === 'ProductGroup' &&
+    Array.isArray(productSchema.hasVariant)
+  ) {
+    const offerIds: string[] = [];
+    productSchema.hasVariant = productSchema.hasVariant.map(
+      (variantNode, index) => {
+        if (
+          !variantNode ||
+          typeof variantNode !== 'object' ||
+          Array.isArray(variantNode)
+        ) {
+          return variantNode;
+        }
+        const record = variantNode as Record<string, unknown>;
+        if (
+          !record.offers ||
+          typeof record.offers !== 'object' ||
+          Array.isArray(record.offers)
+        ) {
+          return variantNode;
+        }
+        const offerId = `${cleanUrl}#variant-offer-${index + 1}`;
+        offerIds.push(offerId);
+        return {
+          ...record,
+          offers: {
+            '@id': offerId,
+            ...(record.offers as Record<string, unknown>),
+          },
+        };
+      }
+    );
+    return offerIds;
+  }
+
+  if (Array.isArray(productSchema.offers)) {
+    const offerIds: string[] = [];
+    productSchema.offers = productSchema.offers.map((offerNode, index) => {
+      if (
+        !offerNode ||
+        typeof offerNode !== 'object' ||
+        Array.isArray(offerNode)
+      ) {
+        return offerNode;
+      }
+      const offerId = `${cleanUrl}#offer-${index + 1}`;
+      offerIds.push(offerId);
+      return {
+        '@id': offerId,
+        ...(offerNode as Record<string, unknown>),
+      };
+    });
+    return offerIds;
+  }
+
+  if (productSchema.offers && typeof productSchema.offers === 'object') {
+    const offerId = `${cleanUrl}#offer`;
+    productSchema.offers = {
+      '@id': offerId,
+      ...(productSchema.offers as Record<string, unknown>),
+    };
+    return [offerId];
+  }
+
+  return [];
+}
+
+export function buildDeferredOfferShippingJsonLdPatch({
+  offerIds,
+  productUrl,
+  shippingDetails,
+}: {
+  offerIds: readonly string[];
+  productUrl: string;
+  shippingDetails?: ProductSchemaShippingDetails;
+}): JsonLdGraphData | null {
+  const hasShipping = Array.isArray(shippingDetails)
+    ? shippingDetails.length > 0
+    : Boolean(shippingDetails);
+  const firstOfferId = offerIds[0];
+  if (!hasShipping || !shippingDetails || !firstOfferId) {
+    return null;
+  }
+
+  if (offerIds.length === 1) {
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@id': firstOfferId,
+          shippingDetails,
+        },
+      ],
+    };
+  }
+
+  const cleanUrl = productUrl.trim().replace(/\/+$/, '');
+  const shippingPolicyBaseId = `${cleanUrl}#shipping-policy`;
+  const definitions = Array.isArray(shippingDetails)
+    ? shippingDetails.map((detail, index) => ({
+        ...detail,
+        '@id':
+          shippingDetails.length === 1
+            ? shippingPolicyBaseId
+            : `${shippingPolicyBaseId}-${index + 1}`,
+      }))
+    : { ...shippingDetails, '@id': shippingPolicyBaseId };
+  const references = Array.isArray(shippingDetails)
+    ? shippingDetails.map((_, index) => ({
+        '@id':
+          shippingDetails.length === 1
+            ? shippingPolicyBaseId
+            : `${shippingPolicyBaseId}-${index + 1}`,
+      }))
+    : { '@id': shippingPolicyBaseId };
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': offerIds.map((offerId, index) => ({
+      '@id': offerId,
+      shippingDetails: index === 0 ? definitions : references,
+    })),
+  };
 }
 
 // Assemble server-rendered product and breadcrumb facts together so they use
@@ -54,6 +190,7 @@ export function buildCategoryProductStructuredData({
       ...(shippingDetails ? { shippingDetails } : {}),
     }
   );
+  const offerIds = attachDeterministicOfferIds(productSchema, productUrl);
   const categorySlug =
     product.categories?.slug ||
     product.category_slug ||
@@ -67,5 +204,11 @@ export function buildCategoryProductStructuredData({
     { name: product.name, url: productUrl },
   ]);
 
-  return { derivedSpecData, productSchema, breadcrumbSchema };
+  return {
+    derivedSpecData,
+    productSchema,
+    breadcrumbSchema,
+    productUrl,
+    offerIds,
+  };
 }

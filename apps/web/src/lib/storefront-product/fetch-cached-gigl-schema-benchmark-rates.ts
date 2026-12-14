@@ -3,10 +3,17 @@ import type { ProductSchemaShippingRate } from '@/lib/product-schema-shipping';
 import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
-import type { ShippingQuote, UnifiedLocation } from '@/lib/shipping/types';
+import type { ShippingQuote } from '@/lib/shipping/types';
+import {
+  dedupeVerifiedGiglStations,
+  GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  MAX_VERIFIED_GIGL_STATIONS,
+  selectBoundedGiglProbeStations,
+} from './select-bounded-gigl-probe-stations';
+
+export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
 
 const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 800;
-export const MAX_VERIFIED_GIGL_STATIONS = 8;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -14,15 +21,6 @@ export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
   revalidate: 60,
   expire: 180,
 } as const;
-
-export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
-  { city: 'Lagos', state: 'Lagos' },
-  { city: 'Abuja', state: 'Abuja' },
-  { city: 'Kano', state: 'Kano' },
-  { city: 'Port Harcourt', state: 'Rivers' },
-  { city: 'Enugu', state: 'Enugu' },
-  { city: 'Maiduguri', state: 'Borno' },
-] as const;
 
 export function resolveExactGiglWeightKg(
   weightKg: number | null | undefined
@@ -91,60 +89,13 @@ function withQuoteTimeout<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-function dedupeVerifiedGiglStations(
-  locations: readonly UnifiedLocation[]
-): { city: string; state: string }[] {
-  const seen = new Set<string>();
-  const stations: { city: string; state: string }[] = [];
-  for (const loc of locations) {
-    const city = loc.city?.trim();
-    const state = loc.state?.trim();
-    if (!city || !state) continue;
-    const key =
-      loc.stationId !== undefined && loc.stationId !== null
-        ? `station:${loc.stationId}`
-        : `loc:${state.toLowerCase()}:${city.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    stations.push({ city, state });
-  }
-  return stations;
-}
-
-function normalizeNigerianBenchmarkState(state: string): string {
-  const normalized = state
-    .trim()
-    .toLowerCase()
-    .replace(/\s+state$/i, '')
-    .trim();
-  if (
-    normalized === 'fct' ||
-    normalized === 'federal capital territory' ||
-    normalized.includes('abuja')
-  ) {
-    return 'abuja';
-  }
-  return normalized;
-}
-
-function hasSixRegionBenchmarkCoverage(
-  stations: readonly { city: string; state: string }[]
-): boolean {
-  const coveredStates = new Set(
-    stations.map((station) => normalizeNigerianBenchmarkState(station.state))
-  );
-  return GIGL_NIGERIA_BENCHMARK_DESTINATIONS.every((benchmark) =>
-    coveredStates.has(normalizeNigerianBenchmarkState(benchmark.state))
-  );
-}
-
 /**
- * Verifies domestic GIGL station tariffs across all stations returned by
- * `shippingService.getProviderLocations('GIGL', 'NG')` in a single bounded
- * parallel wave (`6..8` stations covering all six geopolitical benchmark
- * regions, `800ms` timeout). Omits country-level `NG` rates without quoting
- * when the station directory lacks full six-region geographic coverage or
- * exceeds `MAX_VERIFIED_GIGL_STATIONS`.
+ * Verifies domestic GIGL door tariffs across one verified station per Nigerian
+ * geopolitical benchmark region (`GIGL_NIGERIA_BENCHMARK_DESTINATIONS`) plus up
+ * to two sorted non-benchmark boundary stations (`6..8` stations total, `800ms`
+ * timeout). Omits country-level `NG` rates without quoting when the station
+ * directory lacks full six-region coverage, and bounds provider quote calls to
+ * `MAX_VERIFIED_GIGL_STATIONS` even on large multi-station directories.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
@@ -184,10 +135,8 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  if (
-    !hasSixRegionBenchmarkCoverage(verifiedStations) ||
-    verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS
-  ) {
+  const probeStations = selectBoundedGiglProbeStations(verifiedStations);
+  if (!probeStations) {
     cacheLife('hours');
     return [];
   }
@@ -225,7 +174,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   });
 
   const results = await Promise.allSettled(
-    verifiedStations.map((destination) =>
+    probeStations.map((destination) =>
       withQuoteTimeout(
         shippingService.getProviderQuotes(
           'GIGL',

@@ -9,10 +9,15 @@ import { SemanticSectionsErrorBoundary } from '@/components/storefront/ogabassey
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { MerchantData } from '@/hooks/merchant/types';
 import type { CurrencyConfig } from '@/lib/currency';
+import { isKorapayConfigured } from '@/lib/korapay';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
+import { isPaystackConfigured } from '@/lib/paystack';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { generateSlug } from '@/lib/seo-utils';
+import {
+  buildStorefrontAcceptedPaymentMethods,
+  generateSlug,
+} from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -193,15 +198,28 @@ export async function CategoryProductPageContent({
       </Suspense>
     </SemanticSectionsErrorBoundary>
   );
-  const { derivedSpecData, breadcrumbSchema } =
-    buildCategoryProductStructuredData({
-      product: renderableProduct,
-      merchant,
-      baseUrl,
+  const {
+    derivedSpecData,
+    productSchema,
+    breadcrumbSchema,
+    productUrl,
+    offerIds,
+  } = buildCategoryProductStructuredData({
+    product: renderableProduct,
+    merchant,
+    baseUrl,
+    currency,
+    trustProfile,
+    acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
+      korapayConfigured: isKorapayConfigured(),
+      paystackConfigured: isPaystackConfigured(),
       currency,
-      trustProfile,
-      acceptedPaymentMethods: [],
-    });
+    }),
+  });
+  const needsDeferredShippingEnrichment =
+    Boolean(trustProfile.shippingPolicy) &&
+    trustProfile.shippingPolicy?.shippingFeeType !== 'free' &&
+    offerIds.length > 0;
   const productPage = await renderTemplateProductPage({
     derivedSpecData,
     currency: currencyConfig,
@@ -221,15 +239,19 @@ export async function CategoryProductPageContent({
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      <Suspense fallback={null}>
-        <DeferredProductSchemaJsonLd
-          baseUrl={baseUrl}
-          currency={currency}
-          merchant={merchant}
-          product={renderableProduct}
-          trustProfile={trustProfile}
-        />
-      </Suspense>
+      <JsonLd data={productSchema} />
+      {needsDeferredShippingEnrichment ? (
+        <Suspense fallback={null}>
+          <DeferredProductSchemaJsonLd
+            currency={currency}
+            merchant={merchant}
+            offerIds={offerIds}
+            product={renderableProduct}
+            productUrl={productUrl}
+            trustProfile={trustProfile}
+          />
+        </Suspense>
+      ) : null}
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

@@ -155,7 +155,7 @@ describe('MCP catalog claims', () => {
     }
   });
 
-  it('marks untracked condition offers in stock while masking raw quantities', async () => {
+  it('binds zero condition-offer allocations on untracked products while keeping base product sellable', async () => {
     const server = await startMcpServerWithPostgrest({});
     try {
       for (const name of ['get_product', 'get_product_variants']) {
@@ -165,10 +165,13 @@ describe('MCP catalog claims', () => {
           params: { name, arguments: { product_id: 'untracked-offer-product' } },
         }));
         expect(result.structuredContent).toMatchObject({
-          condition_offers: [{ availability: 'in_stock', stock_quantity: null }],
+          condition_offers: [{ availability: 'out_of_stock', stock_quantity: 0 }],
         });
-        expect(JSON.stringify(result)).toContain('In Stock');
-        expect(JSON.stringify(result)).not.toContain('Out of Stock');
+        if (name === 'get_product') {
+          expect(result.structuredContent).toMatchObject({
+            products: [{ in_stock: true, base_in_stock: true, stock_level: 'In Stock' }],
+          });
+        }
       }
     } finally {
       await server.close();

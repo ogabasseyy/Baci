@@ -75,11 +75,40 @@ describe('hydrateSearchProductAvailability serialized projection', () => {
 
     expect(hydrated).toMatchObject({
       basePurchasable: true,
-      // Untracked stock reads unknown, exactly like unmanaged products.
-      stockSummary: { inStock: null },
+      stockSummary: {
+        inStock: true,
+        confidence: 'high',
+        level: 'In Stock',
+      },
     });
     expect(hydrated.product.stock_quantity).toBe(9999);
     expect(hydrated.product.manage_stock).toBe(false);
+  });
+
+  it('propagates anchor serialized_strict zero-unit override over a stored serialized_then_unlimited parent policy', async () => {
+    const supabase = serializedSupabase({
+      policy: 'serialized_strict',
+      units: 0,
+    });
+    const [hydrated] = await hydrateSearchProductAvailability(
+      [
+        {
+          ...serializedProduct,
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+      ],
+      supabase,
+      'merchant-1'
+    );
+
+    expect(hydrated).toMatchObject({
+      basePurchasable: false,
+      stockSummary: {
+        inStock: false,
+        confidence: 'none',
+        level: 'Out of Stock',
+      },
+    });
   });
 
   it('falls back to stored stock when the availability lookup fails', async () => {

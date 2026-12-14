@@ -1,7 +1,9 @@
+import { resolveCatalogProductAvailability } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
+import { hasInvalidMcpTrackedStock } from './has-invalid-mcp-tracked-stock';
 import {
   getMcpOfferAvailability,
   getMcpVariantAvailability,
@@ -184,6 +186,23 @@ export async function loadMcpProductVariants({
         offer_lookup_failed: false,
       },
     };
+  }
+
+  if (
+    hasInvalidMcpTrackedStock({
+      product: {
+        manage_stock: product.manage_stock,
+        has_variants: product.has_variants,
+        has_condition_offers: product.has_condition_offers,
+        stock_quantity: 0,
+      },
+      effectiveProduct: product,
+      baseAvailability: resolveCatalogProductAvailability(product),
+      variants,
+      conditionOffers: offers,
+    })
+  ) {
+    return unavailableOptions('Product options are temporarily unavailable.');
   }
 
   let text = `**Variants for ${productName ?? 'this product'}:**\n\n${MCP_OPTION_COLOR_EVIDENCE_GUIDANCE}\n\n`;

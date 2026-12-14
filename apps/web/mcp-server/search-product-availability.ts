@@ -5,8 +5,8 @@ import {
   STOREFRONT_SNAPSHOT_OFFER_WINDOW,
   STOREFRONT_SNAPSHOT_VARIANT_WINDOW,
 } from './storefront-snapshot-window';
+import { applySearchSerializedAnchorSummaries } from './apply-search-serialized-anchor-summary';
 import { getMcpProductStockSummary } from './product-stock-summary';
-import { SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY } from '../src/lib/hydrate-public-products';
 import { isPublicVariantPurchasable } from '../src/lib/is-public-variant-purchasable';
 import type { PublicSerializedVariantSummary } from '../src/lib/public-serialized-variant-summary';
 
@@ -119,27 +119,11 @@ export async function hydrateSearchProductAvailability(
       }
     });
   }
-  const effectiveProducts = products.map((product) => {
-    const summary = serializedSummaries.get(product.id);
-    if (!summary || product.has_variants === true) return product;
-    // Mirrors hydrate-public-products.ts product-level resolution exactly.
-    const resolvedUnits =
-      summary.inventoryTrackingPolicy === 'serialized_then_unlimited' &&
-      summary.publicAvailableUnits === 0
-        ? SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY
-        : summary.publicAvailableUnits;
-    return {
-      ...product,
-      stock_quantity: resolvedUnits,
-      manage_stock:
-        summary.inventoryTrackingPolicy === 'serialized_strict'
-          ? true
-          : summary.inventoryTrackingPolicy === 'serialized_then_unlimited' &&
-              product.manage_stock !== false
-            ? false
-            : product.manage_stock,
-    };
-  });
+  const effectiveProducts = applySearchSerializedAnchorSummaries(
+    products,
+    serializedSummaries,
+    serializedLookupFailedIds
+  );
   const productIds = products.filter((product) => product.has_variants).map((product) => product.id);
   const variantsMap = new Map<string, ProductVariant[]>();
   // Per-product failure: a failed batch must not invalidate rows whose own

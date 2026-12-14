@@ -6,12 +6,14 @@ export type McpSearchProductRow = {
   discovery_metadata?: unknown;
   description?: string | null;
   available_conditions?: unknown;
+  available_units?: number | null;
   brand?: string | null;
   category?: string | null;
   compare_at_price?: number | null;
   condition?: string | null;
   condition_detail?: string | null;
   created_at?: string | null;
+  effective_policy?: string | null;
   has_condition_offers?: boolean | null;
   has_variants?: boolean | null;
   images?: unknown;

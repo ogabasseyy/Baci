@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   hydrated: true,
   slug: 'ogabassey',
   addToCart: vi.fn(),
-  cart: [] as { id: string; variantId: string; quantity: number }[],
+  cart: [] as { id: string; variantId: string; quantity: number; price?: number }[],
   open: vi.fn(),
 }));
 vi.mock('./read-direct-options', () => ({ readDirectOptions: mocks.load }));
@@ -283,9 +283,10 @@ it('retains the matching card image during a failed initial options check', asyn
 });
 it('keeps the card open with a clear notice when the cart rejects a verified add', async () => {
   const user = await start();
+  mocks.cart.push({ ...yellow, id, variantId: yellow.id, price: yellow.price - 1, quantity: 1 });
   mocks.addToCart.mockReturnValue('rejected');
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
-  expect(await screen.findByText(/could not add this option/i)).toBeVisible();
+  expect(await screen.findByText(/remove.*cart.*add.*again/i)).toBeVisible();
   expect(mocks.addToCart).toHaveBeenCalledOnce();
   expect(mocks.open).not.toHaveBeenCalled();
   expect(screen.getByRole('combobox')).toHaveValue(yellow.id);

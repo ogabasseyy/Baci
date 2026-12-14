@@ -1,6 +1,10 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  linkedHook,
+  setupCartActions,
+} from './shared-cart-actions.test-support';
 import {
   fetchSharedCartProducts,
   fetchSharedCartSnapshot,
@@ -12,7 +16,6 @@ import {
   MERCHANT_ID,
   mockAdopted,
   product,
-  resetCartSessionHintForTests,
   SLUG,
   snapshot,
 } from './shared-cart-provisioning.test-support';
@@ -27,72 +30,7 @@ vi.mock('./shared-cart-client', () => ({
 }));
 
 describe('useSharedCart actions', () => {
-  afterEach(() => {
-    resetCartSessionHintForTests();
-  });
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    window.localStorage.clear();
-    resetCartSessionHintForTests();
-    vi.mocked(fetchSharedCartProducts).mockResolvedValue(new Map());
-    mockAdopted();
-  });
-
-  async function linkedHook() {
-    const hook = renderHook(() =>
-      useSharedCart({
-        merchantId: MERCHANT_ID,
-        merchantSlug: SLUG,
-        sessionGeneration: 1,
-      })
-    );
-    await waitFor(() => expect(hook.result.current.cartId).toBe(CART_ID));
-    vi.clearAllMocks();
-    vi.mocked(fetchSharedCartProducts).mockResolvedValue(new Map());
-    return hook;
-  }
-
-  it('sends one versioned command per action and reconciles the response', async () => {
-    vi.mocked(sendSharedCartCommand).mockResolvedValue({
-      ok: true,
-      replayed: false,
-      snapshot: snapshot({
-        lines: [
-          cartLine(),
-          cartLine({
-            id: 'line-9',
-            item: { productId: 'prod-9' },
-            lineTotalMinor: 20000,
-            quantity: 2,
-            unitPriceMinor: 10000,
-          }),
-        ],
-        version: 4,
-      }),
-      warnings: [],
-    });
-    const { result } = await linkedHook();
-
-    await act(async () => {
-      expect(
-        result.current.addToCart(product({ id: 'prod-9', price: 100 }), 2)
-      ).toBe(2);
-    });
-
-    expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
-      command: {
-        item: { productId: 'prod-9' },
-        quantity: 2,
-        type: 'add',
-      },
-      expectedVersion: 3,
-      operationId: expect.any(String),
-    });
-    await waitFor(() => expect(result.current.version).toBe(4));
-    expect(result.current.cart).toHaveLength(2);
-    expect(result.current.syncStatus).toBe('synced');
-  });
+  setupCartActions();
 
   it('serializes rapid actions with fresh versions and preserved keys', async () => {
     const firstResponse = {
@@ -548,22 +486,6 @@ describe('useSharedCart actions', () => {
     expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
       command: { lineId: 'line-1', quantity: 10, type: 'set_quantity' },
     });
-  });
-
-  it('mirrors the legacy stock and variant guards before queueing', async () => {
-    const { result } = await linkedHook();
-
-    await act(async () => {
-      expect(
-        result.current.addToCart(product({ manage_stock: true, stock: 0 }), 1)
-      ).toBe(0);
-      result.current.addToCart(product({ id: 'prod-var' }), 1, {
-        variantRequired: true,
-      } as never);
-    });
-
-    expect(vi.mocked(sendSharedCartCommand)).not.toHaveBeenCalled();
-    expect(result.current.cart.map((line) => line.id)).toEqual(['prod-1']);
   });
 
   it('exempts quiz-award lines from the stock guard like the provider gate', async () => {

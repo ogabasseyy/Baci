@@ -1,7 +1,6 @@
+import { skuInventory } from '@/lib/chatwoot/sku-inventory';
 import { catalogVariantColor } from '@/lib/catalog-variant-color';
 import { isRecord } from '@/lib/chatwoot/product-card-is-record';
-import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
-import { numericStock } from '@/lib/chatwoot/product-card-numeric-stock';
 import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createClient } from '@/lib/supabase/client';
@@ -55,51 +54,19 @@ export async function readDirectOptions(
   const options = parsed.data.variants.map((v): DirectOption => {
     const row = rows.get(v.id);
     if (!row) throw new Error('Cannot verify variant');
-    const policy =
-      row.effective_policy ??
-      row.inventory_tracking_policy ??
-      product.effective_policy ??
-      product.inventory_tracking_policy;
-    const managed = isProductStockManaged({
-      ...product,
-      effective_policy: policy,
-    });
+    const {managed,stock,unverified} = skuInventory(product,row);
     // A product photo can describe storage or condition, never an unverified colour.
     const image =
       v.image ??
       (catalogVariantColor(v.attributes) === undefined
         ? parsed.data.image
         : undefined);
-    const scalar = numericStock(row.stock_quantity);
-    const quantity =
-      policy === 'serialized_strict'
-        ? (numericStock(row.available_units) ?? scalar)
-        : scalar;
-    // Parent stock can belong entirely to another colour or capacity.
-    if (
-      managed &&
-      quantity === null &&
-      typeof row.is_purchasable !== 'boolean' &&
-      (policy === 'serialized_strict' || typeof row.in_stock !== 'boolean')
-    )
-      return {
-        ...v,
-        managed,
-        stock: 0,
-        image,
-        unverified: true,
-        availability: 'out_of_stock',
-      };
-    // A boolean stock flag confirms one selectable unit, never a larger quantity.
-    const stock =
-      v.availability === 'in_stock'
-        ? Math.max(1, Math.trunc(quantity ?? 1))
-        : 0;
     return {
       ...v,
       image,
       managed,
       stock,
+      ...(unverified ? {unverified:true} : {}),
       mediaIncomplete: Boolean(
         mediaIncomplete &&
           !image &&

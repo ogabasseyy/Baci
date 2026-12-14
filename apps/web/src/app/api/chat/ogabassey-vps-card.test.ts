@@ -163,3 +163,62 @@ it('propagates cancellation to slug resolution and catalogue verification', asyn
     await ogabasseyVpsCard(merchantId, { ...ref, price: null })
   ).toBeNull();
 });
+
+const unknownYellow = {
+  id: variantId,
+  product_id: productId,
+  attributes: { color: 'Yellow', storage: '256GB' },
+  price_override: 320000,
+  stock_quantity: null,
+};
+it('never borrows a parent quantity for a managed SKU, even in history', async () => {
+  setup({ product_variants: [unknownYellow] });
+  expect(await ogabasseyVpsCard(merchantId, ref)).toBeNull();
+  expect(
+    await ogabasseyVpsCard(merchantId, { ...ref, price: null }, 'history')
+  ).toBeNull();
+  expect(
+    await ogabasseyVpsCard(merchantId, { ...ref, variantId: null, price: null })
+  ).toBeNull();
+});
+it('only quotes a starting price from purchasable SKUs', async () => {
+  setup({
+    product_variants: [
+      unknownYellow,
+      {
+        ...unknownYellow,
+        id: productId,
+        attributes: { color: 'Red', storage: '256GB' },
+        stock_quantity: 1,
+        price_override: 350000,
+      },
+    ],
+  });
+  expect(
+    await ogabasseyVpsCard(merchantId, { ...ref, variantId: null, price: null })
+  ).toMatchObject({ price: 350000 });
+});
+it.each([
+  { manage_stock: false },
+  { effective_policy: 'serialized_then_unlimited' },
+])('keeps unmanaged inventory available for %j', async (override) => {
+  setup({
+    ...override,
+    product_variants: [unknownYellow],
+    stock_quantity: 0,
+    stock: 0,
+  });
+  expect(await ogabasseyVpsCard(merchantId, ref)).toMatchObject({
+    price: 320000,
+  });
+});
+it('respects inherited strict serialized units even when the parent is unmanaged', async () => {
+  setup({
+    manage_stock: false,
+    effective_policy: 'serialized_strict',
+    product_variants: [
+      { ...unknownYellow, available_units: 0, stock_quantity: 9 },
+    ],
+  });
+  expect(await ogabasseyVpsCard(merchantId, ref)).toBeNull();
+});

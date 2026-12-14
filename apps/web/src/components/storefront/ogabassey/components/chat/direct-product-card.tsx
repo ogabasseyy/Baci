@@ -31,7 +31,7 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } =
+  const { cart, addToCart, setIsCartOpen, isHydrated, merchantSlug } =
     useCart();
   const onChoice = useContext(DirectChoiceContext);
   function choose(variantId: string, started = performance.now()) {
@@ -130,8 +130,11 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       // A sibling tab's optimistic preview is display-only.
       const line = directCartProduct(product, product.slug, chosen);
       if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
-        setNotice(
-          'Could not add this option. Check your cart or try another option.'
+        const changed = cart.some((item) => item.id === line.id && item.variantId === chosen.id &&
+          (item.price !== line.price || item.image !== line.image));
+        setNotice(changed
+          ? 'The price or photo has changed. Remove this option from your cart and add it again.'
+          : 'Could not add this option. Check your cart or try another option.'
         );
         return;
       }

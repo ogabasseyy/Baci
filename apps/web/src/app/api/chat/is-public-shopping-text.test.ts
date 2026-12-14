@@ -5,6 +5,8 @@ it('limits the pilot to public product vocabulary and rejects unknown text, incl
   for (const q of [
     'Is that exact one still available?',
     'iPhone 15 pro max white',
+    'iPhone 15 Pro Max',
+    'Apple Watch Series 9',
     'How much is an iPhone 11?',
     'Compare the iPhone 12 and iPhone 13 for photos. Which should I buy?',
     'Is the yellow 256 GB used one in stock?',

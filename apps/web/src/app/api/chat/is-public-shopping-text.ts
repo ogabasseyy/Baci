@@ -36,7 +36,11 @@ const catalogueNames = new Set(
 export function isPublicShoppingText(text: string): boolean {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
-  const pairs = text.matchAll(
+  // Protect recognised model phrases as a unit before checking for names.
+  const labels = text
+    .replace(/\biPhone (\d{1,2}) Pro Max\b/giu, 'iphone $1 pro max')
+    .replace(/\bApple Watch Series (\d{1,2})\b/giu, 'apple watch series $1');
+  const pairs = labels.matchAll(
     /\b([A-Z][a-z]+)[\s.,?!'-]+(?=([A-Z][a-z]+)\b)/gu
   );
   for (const [, first, second] of pairs) {

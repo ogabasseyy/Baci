@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import type {
-  ExperienceManifest,
-  PublicBootstrap,
-} from '@baci/shared/experience';
 import {
   type Browser,
   chromium,
@@ -15,29 +11,16 @@ import { digestBytes } from '../../src/lib/experience/manifest-digest';
 import { createPreviewVault } from '../../src/lib/experience/preview-service';
 import { productionOrigin } from '../../src/lib/experience/production-origins';
 import { browserProcessPolicy } from '../../tools/experience-runner/browser-process-policy';
-import type { OfflineAsset } from '../../tools/experience-runner/materialize-assets';
 import { startPreviewGateway } from '../../tools/experience-runner/preview-gateway';
 import {
   collectSemanticNodes,
   semanticEngine,
 } from '../../tools/experience-runner/semantic-snapshot';
 import { startCheckpointHost } from './checkpoint-b-host-server';
+import type { CheckpointBInput } from './checkpoint-b-input';
 import { routeOfflineHttps } from './route-offline-https';
 import { verifyCheckpointRoutes } from './verify-checkpoint-routes';
-export async function runCheckpointB(input: {
-  engine: 'chromium' | 'firefox' | 'webkit';
-  width: number;
-  bundle: { javascript: string; css: string; digest: string };
-  manifest: ExperienceManifest;
-  bootstrap: PublicBootstrap;
-  verificationOnly?: boolean;
-  pairWidths?: boolean;
-  semanticCapture?: boolean;
-  reducedMotion?: boolean;
-  locale?: string;
-  hostOrigin?: string;
-  assets?: OfflineAsset[];
-}) {
+export async function runCheckpointB(input: CheckpointBInput) {
   if (input.semanticCapture)
     await selectors.register('baciSemantic', semanticEngine, {
       contentScript: true,

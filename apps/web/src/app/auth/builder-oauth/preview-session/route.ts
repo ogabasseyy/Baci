@@ -150,11 +150,12 @@ async function ownerRequest(
     }
     const build = await client
       .from('experience_builds')
-      .select('experience_jobs!inner(connection_id,grant_version)')
+      .select('build_digest,experience_jobs!inner(connection_id,grant_version)')
       .eq('merchant_id', merchantId)
       .eq('id', operation.buildId)
       .maybeSingle();
-    const job = previewGrantRow.safeParse(build.data).data?.experience_jobs;
+    const selected = previewGrantRow.safeParse(build.data).data;
+    const job = selected?.experience_jobs;
     if (build.error || !job) return unavailable(403);
     // The enrollment address only gates the session probe. The signed-in
     // owner must hold this build's exact linked grant before ticket issuance.
@@ -195,7 +196,13 @@ async function ownerRequest(
     const launch = payload.ok
       ? previewLaunchResponse.safeParse(payload.body).data
       : null;
-    if (!launch || launch.merchantId !== merchantId) return unavailable(502);
+    if (
+      !launch ||
+      launch.merchantId !== merchantId ||
+      launch.buildDigest !== selected?.build_digest ||
+      launch.expiresAt <= Date.now()
+    )
+      return unavailable(502);
     return Response.json(launch, { headers: cors });
   } catch {
     return unavailable(503);

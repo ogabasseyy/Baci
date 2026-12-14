@@ -6,6 +6,7 @@ import {
   createOrbitInitialAppSource,
   createOrbitPatchedAppSource,
 } from '../../tools/experience-runner/milestone1-orbit-fixture';
+import { crossMerchantCases } from './cross-merchant-cases.test-support';
 import { hydrateAndDriveOrbitPdpCheckout } from './milestone1-mcp-fakes.test-support';
 import {
   createPortableCartFetch,
@@ -239,22 +240,10 @@ describe('Milestone 1 portable MCP -> storefront-compiler -> Worker preview -> /
       ]);
 
       // 5. Tenant Isolation Proof: Merchant B rejected across read, patch, preview, owner launch, and Worker session
-      for (const crossArgs of [
-        {
-          operation: 'read',
-          artifactId: artifact2Id,
-          path: 'app.tsx',
-          byteOffset: 0,
-          maxBytes: 4096,
-        },
-        {
-          operation: 'patch',
-          baseDigest: artifact1.sourceDigest,
-          expectedVersion: 1,
-          idempotencyKey: randomUUID(),
-          files: [{ path: 'app.tsx', content: 'export default () => null;' }],
-        },
-      ]) {
+      for (const crossArgs of crossMerchantCases(
+        artifact2Id,
+        artifact1.sourceDigest
+      )) {
         expect(
           await callMcpTool(
             'token.merchant.b',

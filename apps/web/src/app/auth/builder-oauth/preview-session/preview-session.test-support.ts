@@ -34,6 +34,7 @@ vi.mock('@/lib/supabase/server', () => ({
           if (table === 'experience_builds' && id === buildId)
             return {
               data: {
+                build_digest: 'a'.repeat(64),
                 experience_jobs: {
                   connection_id: connectionId,
                   grant_version: 1,

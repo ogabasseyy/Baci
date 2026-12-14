@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export const previewGrantRow = z.object({
+  build_digest: z.string().regex(/^[a-f0-9]{64}$/),
   experience_jobs: z.object({
     connection_id: z.uuid(),
     grant_version: z.int().positive(),

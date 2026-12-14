@@ -282,6 +282,7 @@ it('denies malformed or oversized pilot success bodies', async () => {
   };
   for (const payload of [
     { bindingId: buildId },
+    { ...launchBody, buildDigest: 'b'.repeat(64) },
     { ...launchBody, extra: 'x'.repeat(2100000) },
   ]) {
     vi.stubGlobal('fetch', async () => Response.json(payload));

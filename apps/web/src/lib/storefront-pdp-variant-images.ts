@@ -2,18 +2,21 @@ import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-varia
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { Json } from '@/types/supabase';
+import { catalogColorKey } from './catalog-color-key';
 import { catalogSelectionImage } from './catalog-selection-image';
 import { isRecord } from './chatwoot/product-card-is-record';
 
 function variantColour(attributes: unknown) {
   if (!isRecord(attributes)) return;
-  const colors = Object.entries(attributes).filter(
-    ([axis]) => canonicalizeCommerceVariantAxis(axis) === 'color'
-  );
-  const value = colors[0]?.[1];
-  return colors.length === 1 && typeof value === 'string'
-    ? value.trim()
-    : undefined;
+  const colors = new Set<string>();
+  for (const [axis, value] of Object.entries(attributes)) {
+    if (canonicalizeCommerceVariantAxis(axis) !== 'color') continue;
+    const key = catalogColorKey(value);
+    if (!key) return null;
+    colors.add(key);
+  }
+  // null signals an ambiguous selection, undefined a non-colour variant.
+  return colors.size > 1 ? null : colors.values().next().value;
 }
 
 /** Keep the bounded PDP payload. Only fill the selected photo field, never attach a raw gallery. */
@@ -33,10 +36,15 @@ export async function withPdpVariantImages(
     variants.length > 128
   )
     return { product };
+  let ambiguous = false;
   const missing = new Map<number, string>();
   const resolved = variants.map((v, index) => {
     if (!isRecord(v) || v.product_id !== product.id) return v;
     const color = variantColour(v.attributes);
+    if (color === null) {
+      ambiguous = true;
+      return { ...v, primary_image: null, images: [] };
+    }
     if (!color) return v;
     const image = catalogSelectionImage(v, product.color_images, color);
     if (!image) missing.set(index, color);
@@ -81,6 +89,8 @@ export async function withPdpVariantImages(
   }
   return {
     product: { ...product, product_variants: resolved },
-    ...(missing.size > 0 ? { mediaIncomplete: true as const } : {}),
+    ...(ambiguous || missing.size > 0
+      ? { mediaIncomplete: true as const }
+      : {}),
   };
 }

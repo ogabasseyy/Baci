@@ -16,7 +16,7 @@ function line(color: string, variantId?: string) {
     },
   });
 }
-it('retains a verified selection during an outage and retries on the next snapshot', () => {
+it('retains a verified selection during an outage and retries after the recovery window', () => {
   const item = line('Yellow', 'y').item;
   const parent = cartItem({ image: black, imageLarge: black });
   const selected = cartProductForLine(
@@ -37,7 +37,7 @@ it('retains a verified selection during an outage and retries on the next snapsh
   expect(selected.image).toBe(yellow);
   const offline = cartProductForLine(item, parent, null, selected);
   expect(offline).toMatchObject({ image: yellow, imageLarge: yellow });
-  expect(needsCartProduct(item, offline)).toBe(true);
+  expect(needsCartProduct(item, offline)).toBe(false);
   for (const previous of [
     parent,
     { ...selected, id: 'other' },
@@ -72,7 +72,7 @@ it('never borrows the parent photo for variant-only lines when lookup fails', ()
     image: '/placeholder.png',
     imageLarge: '/placeholder.png',
   });
-  expect(needsCartProduct(item, offline)).toBe(true);
+  expect(needsCartProduct(item, offline)).toBe(false);
 });
 it('retains a verified colour-only gallery during an outage and retries it', () => {
   const item = line('Yellow').item;
@@ -85,7 +85,7 @@ it('retains a verified colour-only gallery during an outage and retries it', () 
   const unavailable = { ...parent, cartImageResolved: false };
   const offline = cartProductForLine(item, unavailable, new Map(), good);
   expect(offline.image).toBe(yellow);
-  expect(needsCartProduct(item, offline)).toBe(true);
+  expect(needsCartProduct(item, offline)).toBe(false);
   expect(
     cartProductForLine(line('Red').item, unavailable, new Map(), good).image
   ).toBe('/placeholder.png');
@@ -136,6 +136,38 @@ it('backs off and retries a colour without a usable photo even if its variant ex
       );
       expect(fixed.image).toBe(yellow);
       expect(needsCartProduct(item, fixed)).toBe(false);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('discards raw gallery data from both fresh and pre-fix products', () => {
+  const item = line('Yellow', 'y').item;
+  const previous = cartItem({ image: black, color_images: { Black: [black] } });
+  const next = cartProductForLine(
+    item,
+    { ...previous, color_images: { Yellow: [yellow] } },
+    new Map(),
+    previous
+  );
+  expect(next.image).toBe(yellow);
+  expect(next).not.toHaveProperty('color_images');
+});
+it('backs off failed lookups for thirty seconds and then retries', () => {
+  vi.useFakeTimers();
+  try {
+    const parent = cartItem({ image: black });
+    for (const item of [line('Yellow', 'y').item, line('Yellow').item]) {
+      const offline = cartProductForLine(
+        item,
+        { ...parent, cartImageResolved: false },
+        null
+      );
+      expect(needsCartProduct(item, offline)).toBe(false);
+      vi.advanceTimersByTime(29999);
+      expect(needsCartProduct(item, offline)).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(needsCartProduct(item, offline)).toBe(true);
     }
   } finally {
     vi.useRealTimers();

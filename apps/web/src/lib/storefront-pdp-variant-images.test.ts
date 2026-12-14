@@ -137,3 +137,27 @@ it('keeps partial galleries on the recovery profile until all missing colours re
     { primary_image: red },
   ]);
 });
+it('deduplicates equivalent colour axes and flags conflicting axes without guessing', async () => {
+  const { client, from } = setup();
+  const same = {
+    ...variant,
+    attributes: { color: 'Yellow', colour: ' "YELLOW" ' },
+  };
+  const conflict = {
+    ...variant,
+    id: 'r',
+    attributes: { color: 'Yellow', colour: 'Red' },
+    primary_image: yellow,
+    images: [yellow],
+  };
+  const result = await withPdpVariantImages(client, 'm', {
+    ...product,
+    product_variants: [same, conflict],
+  });
+  expect(result.product.product_variants).toMatchObject([
+    { primary_image: yellow },
+    { primary_image: null, images: [] },
+  ]);
+  expect(result.mediaIncomplete).toBe(true);
+  expect(from).toHaveBeenCalledTimes(1);
+});

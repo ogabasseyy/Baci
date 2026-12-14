@@ -16,7 +16,7 @@ export function cartProductForLine(
   item: CartItemIdentity,
   product: CartProduct,
   photos: Map<string, VariantPhoto> | null,
-  previous?: Product
+  previous?: CartProduct
 ): CartProduct {
   const { color_images, ...shell } = product;
   const color = item.options?.color ?? item.options?.colour;
@@ -27,6 +27,7 @@ export function cartProductForLine(
   );
   // A legacy cache can contain the default black photo under a yellow line.
   // Require the same colour and the same variant, including colour-only lines.
+  const { color_images: _previousGallery, ...priorShell } = previous ?? {};
   const prior = previous?.cartImageSelection;
   const cached =
     (missingVariant ||
@@ -44,20 +45,16 @@ export function cartProductForLine(
   const photo = selected ?? cached;
   const image = photo ?? PRODUCT_IMAGE_PLACEHOLDER_URL;
   return {
-    ...previous,
+    ...priorShell,
     ...shell,
     image,
     imageLarge: image,
     cartImageSelection: photo
       ? { variantId: item.variantId, color }
       : undefined,
-    // A real outage can retry on the next snapshot. Back off a successful
-    // negative lookup so a deleted SKU cannot trigger reads on every poll.
-    cartImageRetryAt:
-      !selected && photos !== null && product.cartImageResolved !== false
-        ? Date.now() + 30_000
-        : undefined,
-    cartImageResolved:
-      Boolean(selected) && (!item.variantId || photos !== null),
+    // Back off both failed and negative reads. A cached photo is usable for
+    // display but only a fresh match completes hydration.
+    cartImageRetryAt: selected ? undefined : Date.now() + 30_000,
+    cartImageResolved: Boolean(selected),
   };
 }

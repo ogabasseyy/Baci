@@ -53,5 +53,6 @@ it('retries only omitted galleries in a successful partial batch', async () => {
   expect(first.image).toBe(yellow);
   expect(needsCartProduct(one, first)).toBe(false);
   expect(second.image).toBe('/placeholder.png');
-  expect(needsCartProduct(two, second)).toBe(true);
+  expect(needsCartProduct(two, second)).toBe(false);
+  expect(second.cartImageRetryAt).toBeGreaterThan(Date.now());
 });

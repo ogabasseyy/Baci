@@ -862,6 +862,51 @@ describe('activateOrderInsuranceForCustomer', () => {
     );
   });
 
+  it('preserves processing reservation when initiateGadgetPurchase returns ambiguous 408 or 429', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+
+    for (const status of [408, 429]) {
+      const { supabase, rpcMock } = createSupabaseMock({
+        order: deliveredOrder,
+        product: {
+          id: PRODUCT_ID,
+          name: 'iPhone 16 Pro Max',
+          brand: 'Apple',
+          category: 'Smartphones',
+          color: 'Black',
+          images: [],
+        },
+      });
+      mockInitiateGadgetPurchase.mockRejectedValueOnce(
+        new MyCoverError(`Transient ${status}`, status)
+      );
+
+      const res = await activateOrderInsuranceForCustomer({
+        supabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+        },
+        uploadedPhoto: {
+          blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+          filename: 'phone.jpg',
+        },
+      });
+
+      expect(res).toMatchObject({
+        policyId: POLICY_ID,
+        status: 'processing',
+        alreadyExisted: false,
+      });
+      expect(rpcMock).not.toHaveBeenCalledWith(
+        'finalize_customer_insurance_activation',
+        expect.objectContaining({ p_status: 'failed' })
+      );
+    }
+  });
+
   it('preserves processing state when getRequestStatus fails with a 4xx after initiation returns request_id', async () => {
     const { supabase, rpcMock } = createSupabaseMock({
       order: deliveredOrder,

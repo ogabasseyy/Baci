@@ -24,6 +24,7 @@ import {
   pollRequestOnceOrTwice,
   resolveExistingActivationClaim,
 } from './insurance-activation-provider';
+import { isExplicitMyCoverRejection } from './insurance-purchase-persistence';
 
 export { type ActivateInsuranceResult, InsuranceActivationError };
 
@@ -257,10 +258,7 @@ export async function activateOrderInsuranceForCustomer(options: {
     // Once initiation returned a request/reference ID, 4xx during status polling (e.g. 429) must preserve processing.
     const isExplicitRejection =
       !initiationAttempted ||
-      (!initiatedRequestId &&
-        error instanceof MyCoverError &&
-        error.status >= 400 &&
-        error.status < 500);
+      (!initiatedRequestId && isExplicitMyCoverRejection(error));
 
     if (isExplicitRejection) {
       await finalizeCustomerActivationWithProof(supabase, {

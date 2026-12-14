@@ -109,6 +109,17 @@ export async function persistActiveMerchantPolicy(params: {
   });
 }
 
+/** True when MyCover explicitly rejected a request (4xx excluding 408/429). */
+export function isExplicitMyCoverRejection(error: unknown): boolean {
+  return (
+    error instanceof MyCoverError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
+
 interface Pending202Details {
   pending?: boolean;
   requestId?: string;
@@ -176,12 +187,7 @@ export async function handleMerchantPurchaseError(params: {
 
   const errorMessage = error instanceof Error ? error.message : 'Unknown error';
   const isExplicit =
-    params.initiationAttempted === false ||
-    (error instanceof MyCoverError &&
-      error.status >= 400 &&
-      error.status < 500 &&
-      error.status !== 408 &&
-      error.status !== 429);
+    params.initiationAttempted === false || isExplicitMyCoverRejection(error);
 
   if (!isExplicit) {
     logger.warn({

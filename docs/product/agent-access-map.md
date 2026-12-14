@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`475debbf933d169ce4bd7b6e1683ebdb8cf45545`. Rechecked merchant shipping zone, rate, and shipping-provider toggle cache invalidation (`actions.ts`, `rate-actions.ts`, `api/merchant/features/route.ts`) and storefront product structured-data shipping details after syncing `main`.
+`23f6089a32bd514dfcf8bc3cab18bdaf9f394b9b`. Rechecked merchant shipping zone, rate, and shipping-provider toggle cache invalidation (`actions.ts`, `rate-actions.ts`, `api/merchant/features/route.ts`) and storefront product structured-data shipping details after syncing `main`.
 Existing authentication, `settings:edit` permission checks, merchant scoping, agent access and rollout status remain unchanged.
 This review makes no production rollout claim.
 

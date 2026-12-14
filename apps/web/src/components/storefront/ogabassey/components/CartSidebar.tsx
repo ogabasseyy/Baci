@@ -4,8 +4,8 @@ import '@/app/(storefront)/storefront-cart-drawer.css';
 
 import { ShoppingBag, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useId, useRef, useState } from 'react';
-import { type CartItem, useCart } from '@/hooks/cart';
+import { useEffect, useId, useRef } from 'react';
+import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { analytics } from '@/lib/analytics';
@@ -13,13 +13,13 @@ import { asRoute } from '@/lib/routes';
 import { usePayOnDeliveryEligibility } from '../hooks/use-pay-on-delivery-eligibility';
 import { AssuranceOptOutModal } from './AssuranceOptOutModal';
 import { CartSidebarBody } from './cart-sidebar-body';
-// import { ActionTooltip } from './Tooltip';
 import { hasCartMerchantContext } from './cart-sidebar-merchant-context';
 import { CartSidebarFooter } from './cart-sidebar-footer';
 import { CheckoutIdentityModal } from './CheckoutIdentityModal';
 import { useCartCheckout } from './use-cart-checkout';
 import { CartSidebarStyles } from './cart-sidebar-styles';
 import { useCartSidebarFocus } from './cart-sidebar-focus';
+import { useAssuranceOptOut } from './use-assurance-opt-out';
 import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
@@ -47,10 +47,6 @@ export const CartSidebar: React.FC = () => {
     toggleAssurance,
     merchantSlug: cartMerchantSlug,
   } = useCart();
-
-  const [pendingOptOutItem, setPendingOptOutItem] = useState<CartItem | null>(
-    null
-  );
 
   // Get merchant context for slug
   const merchantContext = useMerchantSafe();
@@ -124,17 +120,21 @@ export const CartSidebar: React.FC = () => {
   });
 
   const titleId = useId();
+  const { isOpen: isOptOutOpen, handleToggleAssurance, modalProps } =
+    useAssuranceOptOut({
+      displayCart,
+      cart,
+      merchantId: merchant?.id,
+      toggleAssurance,
+      addToCart,
+    });
   const showNegotiation = Boolean(
     negotiationState?.isOpen && cartMerchantContextMatches && merchant?.id
   );
-  const hasNestedDialog =
-    isIdentityOpen || showNegotiation || Boolean(pendingOptOutItem);
+  const hasNestedDialog = isIdentityOpen || showNegotiation || isOptOutOpen;
   const { closeRef, panelRef, lastDrawerFocus, handleKeyDown } =
     useCartSidebarFocus(isCartOpen, hasNestedDialog, closeCart);
-  const itemCount = displayCart.reduce(
-    (total, item) => total + item.quantity,
-    0
-  );
+  const itemCount = displayCart.reduce((n, item) => n + item.quantity, 0);
 
   const lastCartView = useRef<string | null>(null);
   useEffect(() => {
@@ -142,43 +142,38 @@ export const CartSidebar: React.FC = () => {
       lastCartView.current = null;
       return;
     }
-    if (isCartOpen && displayCart.length > 0 && cartMerchantContextMatches) {
-      const fingerprint = JSON.stringify([
-        merchant?.id,
-        merchant?.payout_currency ?? 'NGN',
-        displayCart
-          .map((item) =>
-            JSON.stringify([
-              item.id,
-              item.variantId ?? null,
-              item.offerId ?? null,
-              item.condition ?? null,
-              Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) =>
-                a.localeCompare(b)
-              ),
-              item.selectedColor ?? null,
-              item.selectedStorage ?? null,
-              item.quantity,
-              item.price,
-            ])
-          )
-          .sort(),
-      ]);
-      if (lastCartView.current === fingerprint) return;
-      lastCartView.current = fingerprint;
-      const analyticsProducts = displayCart.map((item) => ({
-        product: item,
-        quantity: item.quantity,
-      }));
-      analytics.viewCart(analyticsProducts, merchant?.payout_currency ?? 'NGN', {
-        merchantId: merchant?.id || '',
-      });
-    }
+    if (!cartMerchantContextMatches) return;
+    const fingerprint = JSON.stringify([
+      merchant?.id,
+      merchant?.payout_currency ?? 'NGN',
+      displayCart
+        .map((item) =>
+          JSON.stringify([
+            item.id,
+            item.variantId ?? null,
+            item.offerId ?? null,
+            item.condition ?? null,
+            Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) =>
+              a.localeCompare(b)
+            ),
+            item.selectedColor ?? null,
+            item.selectedStorage ?? null,
+            item.quantity,
+            item.price,
+          ])
+        )
+        .sort(),
+    ]);
+    if (lastCartView.current === fingerprint) return;
+    lastCartView.current = fingerprint;
+    analytics.viewCart(
+      displayCart.map((item) => ({ product: item, quantity: item.quantity })),
+      merchant?.payout_currency ?? 'NGN',
+      { merchantId: merchant?.id || '' }
+    );
   }, [isCartOpen, cart, cartMerchantContextMatches, merchant?.id, merchant?.payout_currency]);
 
   if (!isCartOpen) return null;
-
-  const handleClose = closeCart;
 
   return (
     <>
@@ -248,16 +243,7 @@ export const CartSidebar: React.FC = () => {
             onClose={closeCart}
             onNegotiate={openItemNegotiation}
             onRemove={removeFromCart}
-            onToggleAssurance={(cartItemId) => {
-              const target = displayCart.find(
-                (line) => line.cartItemId === cartItemId
-              );
-              if (target?.hasAssurance) {
-                setPendingOptOutItem(target);
-              } else {
-                toggleAssurance?.(cartItemId);
-              }
-            }}
+            onToggleAssurance={handleToggleAssurance}
             onUpdateQuantity={updateQuantity}
             podItemsCount={podPartitioned.podItems.length}
             podMode={podPartitioned.mode}
@@ -277,7 +263,7 @@ export const CartSidebar: React.FC = () => {
               cartHref={asRoute(getHref('/cart'))}
               onNegotiateTotal={openTotalNegotiation}
               onCheckout={handleCheckout}
-              onClose={handleClose}
+              onClose={closeCart}
             />
           )}
         </div>
@@ -307,20 +293,7 @@ export const CartSidebar: React.FC = () => {
         />
       )}
 
-      <AssuranceOptOutModal
-        isOpen={Boolean(pendingOptOutItem)}
-        itemName={pendingOptOutItem?.name ?? 'this device'}
-        merchantId={merchant?.id}
-        existingCartProductIds={cart.map((line) => line.id)}
-        onKeepAssurance={() => setPendingOptOutItem(null)}
-        onConfirmOptOut={() => {
-          if (pendingOptOutItem) {
-            toggleAssurance?.(pendingOptOutItem.cartItemId);
-          }
-          setPendingOptOutItem(null);
-        }}
-        onAddAccessory={(product) => addToCart?.(product, 1)}
-      />
+      <AssuranceOptOutModal {...modalProps} />
     </>
   );
 };

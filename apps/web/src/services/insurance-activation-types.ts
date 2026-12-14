@@ -53,6 +53,7 @@ export interface ClaimRpcResult {
   status: string;
   mycover_reference_id: string | null;
   mycover_request_id: string | null;
+  mycover_policy_id?: string | null;
   inspection_link: string | null;
   claim_link: string | null;
 }

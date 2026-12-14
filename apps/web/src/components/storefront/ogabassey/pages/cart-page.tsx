@@ -16,6 +16,7 @@ import {
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isProductNegotiable } from '@baci/shared/lib';
 import { AssuranceOptOutModal } from '../components/AssuranceOptOutModal';
+import { useAssuranceOptOut } from '../components/use-assurance-opt-out';
 import { CheckoutIdentityModal } from '../components/CheckoutIdentityModal';
 import {
   deriveCartLineNegotiationProps,
@@ -85,9 +86,13 @@ export const CartPage: React.FC<CartPageProps> = ({
   const [showNegotiateWarning, setShowNegotiateWarning] = useState(false);
   const [pendingNegotiateItem, setPendingNegotiateItem] =
     useState<CartItem | null>(null);
-  const [pendingOptOutItem, setPendingOptOutItem] = useState<CartItem | null>(
-    null
-  );
+  const assuranceOptOut = useAssuranceOptOut({
+    displayCart,
+    cart,
+    merchantId: merchant?.id,
+    toggleAssurance,
+    addToCart: cartState.addToCart,
+  });
   const router = useRouter();
   const podSplit = useCartPagePodSplit({
     basePath,
@@ -168,6 +173,9 @@ export const CartPage: React.FC<CartPageProps> = ({
 
   const handleCheckoutClick = (e: React.MouseEvent) =>
     podSplit.startCheckout(e, 'all');
+  const firstRealImageIndex = displayCart.findIndex((item) =>
+    Boolean(cleanUsableImage(item.image))
+  );
 
   const renderCartLineItem = (
     item: CartItem,
@@ -185,16 +193,7 @@ export const CartPage: React.FC<CartPageProps> = ({
       merchantSlug={merchantSlug ?? undefined}
       onOpenItemNegotiation={openItemNegotiation}
       onRemove={removeFromCart}
-      onToggleAssurance={(cartItemId) => {
-        const target = displayCart.find(
-          (line) => line.cartItemId === cartItemId
-        );
-        if (target?.hasAssurance) {
-          setPendingOptOutItem(target);
-        } else {
-          toggleAssurance?.(cartItemId);
-        }
-      }}
+      onToggleAssurance={assuranceOptOut.handleToggleAssurance}
       onUpdateQuantity={updateQuantity}
       productHref={getStorefrontProductHref(item, basePath)}
       shippingInsuranceEnabled={Boolean(settings?.shipping_insurance_enabled)}
@@ -227,18 +226,9 @@ export const CartPage: React.FC<CartPageProps> = ({
                   renderCartLineItem={renderCartLineItem}
                 />
               ) : (
-                (() => {
-                  const firstRealImageIndex = displayCart.findIndex((item) =>
-                    Boolean(cleanUsableImage(item.image))
-                  );
-                  return displayCart.map((item, index) =>
-                    renderCartLineItem(
-                      item,
-                      index,
-                      index === firstRealImageIndex
-                    )
-                  );
-                })()
+                displayCart.map((item, index) =>
+                  renderCartLineItem(item, index, index === firstRealImageIndex)
+                )
               )}
               <CartInFeedAd />
             </div>
@@ -304,20 +294,7 @@ export const CartPage: React.FC<CartPageProps> = ({
         pendingItem={pendingNegotiateItem}
       />
 
-      <AssuranceOptOutModal
-        isOpen={Boolean(pendingOptOutItem)}
-        itemName={pendingOptOutItem?.name ?? 'this device'}
-        merchantId={merchant?.id}
-        existingCartProductIds={cart.map((line) => line.id)}
-        onKeepAssurance={() => setPendingOptOutItem(null)}
-        onConfirmOptOut={() => {
-          if (pendingOptOutItem) {
-            toggleAssurance?.(pendingOptOutItem.cartItemId);
-          }
-          setPendingOptOutItem(null);
-        }}
-        onAddAccessory={(product) => cartState.addToCart?.(product, 1)}
-      />
+      <AssuranceOptOutModal {...assuranceOptOut.modalProps} />
     </div>
   );
 };

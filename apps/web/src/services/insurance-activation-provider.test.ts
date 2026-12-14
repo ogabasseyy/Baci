@@ -164,4 +164,116 @@ describe('insurance-activation-provider', () => {
       alreadyExisted: true,
     });
   });
+
+  it('polls to recover missing mycover_policy_id on webhook-activated rows without regressing active status', async () => {
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    const supabase = {
+      rpc,
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: {
+                mycover_policy_number: 'MCA-ENRICHED',
+                inspection_link: 'https://inspect.mycover.ai/2',
+                claim_link: 'https://claim.mycover.ai/2',
+                activation_failure_reason: null,
+              },
+              error: null,
+            }),
+          }),
+        }),
+      })),
+    } as unknown as SupabaseClient;
+
+    const policy = {
+      id: 'mc-pol-enriched',
+      policy_number: 'MCA-ENRICHED',
+      amount: '25000',
+    } as MyCoverPolicy;
+
+    const myCover = {
+      getRequestStatus: vi
+        .fn()
+        .mockResolvedValueOnce({ status: 'completed', policy })
+        .mockResolvedValueOnce({
+          status: 'failed',
+          failure_reason: 'late err',
+        }),
+    } as unknown as NonNullable<MyCoverClient>;
+
+    // 1. Active with mycover_policy_id missing -> polls and enriches
+    const enriched = await resolveExistingActivationClaim(
+      supabase,
+      myCover,
+      {
+        already_exists: true,
+        policy_id: 'pol-webhook-1',
+        status: 'active',
+        mycover_reference_id: 'ref-w-1',
+        mycover_request_id: 'req-w-1',
+        mycover_policy_id: null,
+        inspection_link: null,
+        claim_link: null,
+      },
+      [0]
+    );
+    expect(enriched).toMatchObject({
+      policyId: 'pol-webhook-1',
+      status: 'active',
+      policyNumber: 'MCA-ENRICHED',
+      alreadyExisted: true,
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({
+        p_policy_id: 'pol-webhook-1',
+        p_mycover_policy_id: 'mc-pol-enriched',
+        p_status: 'active',
+      })
+    );
+
+    // 2. Polling returns failed on already-active row missing policy id -> never regresses to failed
+    rpc.mockClear();
+    const stillActive = await resolveExistingActivationClaim(
+      supabase,
+      myCover,
+      {
+        already_exists: true,
+        policy_id: 'pol-webhook-1',
+        status: 'active',
+        mycover_reference_id: 'ref-w-1',
+        mycover_request_id: 'req-w-1',
+        mycover_policy_id: null,
+        inspection_link: null,
+        claim_link: null,
+      },
+      [0]
+    );
+    expect(stillActive).toMatchObject({
+      policyId: 'pol-webhook-1',
+      status: 'active',
+      alreadyExisted: true,
+    });
+    expect(rpc).not.toHaveBeenCalled();
+
+    // 3. Active with mycover_policy_id already populated -> skips polling
+    (myCover.getRequestStatus as ReturnType<typeof vi.fn>).mockClear();
+    await resolveExistingActivationClaim(
+      supabase,
+      myCover,
+      {
+        already_exists: true,
+        policy_id: 'pol-webhook-2',
+        status: 'active',
+        mycover_reference_id: 'ref-w-2',
+        mycover_request_id: 'req-w-2',
+        mycover_policy_id: 'mc-pol-present',
+        inspection_link: null,
+        claim_link: null,
+      },
+      [0]
+    );
+    expect(myCover.getRequestStatus).not.toHaveBeenCalled();
+  });
 });

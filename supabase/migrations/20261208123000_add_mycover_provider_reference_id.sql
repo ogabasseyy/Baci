@@ -157,6 +157,7 @@ BEGIN
         'status', 'processing',
         'mycover_reference_id', v_reclaim_ref,
         'mycover_request_id', NULL,
+        'mycover_policy_id', NULL,
         'inspection_link', NULL,
         'claim_link', NULL
       );
@@ -168,6 +169,7 @@ BEGIN
       'status', v_existing.status,
       'mycover_reference_id', v_existing.mycover_reference_id,
       'mycover_request_id', v_existing.mycover_request_id,
+      'mycover_policy_id', v_existing.mycover_policy_id,
       'inspection_link', v_existing.inspection_link,
       'claim_link', v_existing.claim_link
     );
@@ -227,6 +229,7 @@ BEGIN
       'status', 'processing',
       'mycover_reference_id', v_retry_ref,
       'mycover_request_id', NULL,
+      'mycover_policy_id', NULL,
       'inspection_link', NULL,
       'claim_link', NULL
     );
@@ -282,6 +285,7 @@ BEGIN
     'status', 'processing',
     'mycover_reference_id', p_reference_id,
     'mycover_request_id', NULL,
+    'mycover_policy_id', NULL,
     'inspection_link', NULL,
     'claim_link', NULL
   );
@@ -292,6 +296,7 @@ EXCEPTION
       p.status,
       p.mycover_reference_id,
       p.mycover_request_id,
+      p.mycover_policy_id,
       p.inspection_link,
       p.claim_link
     INTO v_existing
@@ -308,6 +313,7 @@ EXCEPTION
       'status', v_existing.status,
       'mycover_reference_id', v_existing.mycover_reference_id,
       'mycover_request_id', v_existing.mycover_request_id,
+      'mycover_policy_id', v_existing.mycover_policy_id,
       'inspection_link', v_existing.inspection_link,
       'claim_link', v_existing.claim_link
     );

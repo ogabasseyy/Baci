@@ -471,6 +471,8 @@ DECLARE
   v_issued_at text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
   v_canonical text;
   v_sig text;
+  v_claim_before jsonb;
+  v_claim_after jsonb;
   v_enriched boolean;
   v_regressed boolean;
   v_policy_row RECORD;
@@ -514,6 +516,13 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   EXECUTE 'SET LOCAL ROLE authenticated';
 
+  v_claim_before := public.claim_customer_insurance_activation(
+    v_order_id, v_item_id, v_ref,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16 Plus"}'::jsonb
+  );
+  ASSERT (v_claim_before->>'already_exists')::boolean = true, 'webhook-activated row should return already_exists = true';
+  ASSERT v_claim_before->>'mycover_policy_id' IS NULL, 'webhook-activated row without mycover_policy_id must surface NULL';
+
   v_canonical := 'insurance-activation-finalize:v1'
     || E'\n' || v_policy_id::text
     || E'\n' || 'active'
@@ -547,6 +556,12 @@ BEGIN
     NULL
   );
   ASSERT v_regressed = false, 'attested finalizer must not regress an active policy back to failed';
+
+  v_claim_after := public.claim_customer_insurance_activation(
+    v_order_id, v_item_id, v_ref,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16 Plus"}'::jsonb
+  );
+  ASSERT v_claim_after->>'mycover_policy_id' = 'mc_pol_enrich_1', 'enriched claim must return populated mycover_policy_id';
 
   RESET ROLE;
   SELECT status, mycover_policy_id, mycover_policy_number

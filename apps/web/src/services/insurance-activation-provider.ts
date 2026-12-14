@@ -212,8 +212,13 @@ export async function resolveExistingActivationClaim(
 ): Promise<ActivateInsuranceResult> {
   const existingReferenceId =
     claim.mycover_reference_id?.trim() || `baci-act-${claim.policy_id}`;
+  const needsProviderMetadata =
+    claim.status === 'active' && !claim.mycover_policy_id?.trim();
 
-  if (claim.status === 'processing' && claim.mycover_request_id) {
+  if (
+    (claim.status === 'processing' || needsProviderMetadata) &&
+    claim.mycover_request_id
+  ) {
     try {
       const pollResult = await pollRequestOnceOrTwice(
         myCover,
@@ -230,7 +235,7 @@ export async function resolveExistingActivationClaim(
           true
         );
       }
-      if (pollResult.state === 'failed') {
+      if (pollResult.state === 'failed' && !needsProviderMetadata) {
         await finalizeCustomerActivationWithProof(supabase, {
           policyId: claim.policy_id,
           status: 'failed',
@@ -249,7 +254,7 @@ export async function resolveExistingActivationClaim(
       }
     } catch (err) {
       logger.warn({
-        message: 'Polling existing processing policy activation failed',
+        message: 'Polling existing policy activation metadata failed',
         error: err,
         policyId: claim.policy_id,
       });

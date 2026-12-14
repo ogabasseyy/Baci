@@ -3,8 +3,8 @@ import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
+import { productSchemaOfferShippingEligibility } from '@/lib/storefront-product/product-schema-offer-shipping-eligibility';
 import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
-import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   buildCategoryProductJsonLd,
@@ -57,10 +57,11 @@ export interface DeferredProductSchemaJsonLdProps {
   trustProfile: MerchantTrustProfile;
 }
 
-function resolveEmittedSchemaPriceBounds(
-  product: Product,
-  priceRange: ReturnType<typeof getProductPriceRange>
-): { min: number | null; max: number | null } {
+function resolveEmittedSchemaPriceBounds(product: Product): {
+  hasEligibleOffer: boolean;
+  min: number | null;
+  max: number | null;
+} {
   const candidates: number[] = [];
   const pushValidPrice = (value: unknown) => {
     if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
@@ -68,32 +69,43 @@ function resolveEmittedSchemaPriceBounds(
     }
   };
 
-  pushValidPrice(priceRange?.min);
-  pushValidPrice(priceRange?.max);
   if (Array.isArray(product.variants) && product.variants.length > 0) {
     for (const variant of product.variants) {
-      pushValidPrice(
-        variant.price_override ??
-          (variant as { price?: number | null }).price ??
-          product.price
-      );
+      if (
+        productSchemaOfferShippingEligibility.isVariantOfferEligible(
+          product,
+          variant
+        )
+      ) {
+        pushValidPrice(
+          variant.price_override ??
+            (variant as { price?: number | null }).price ??
+            product.price
+        );
+      }
     }
-  } else {
-    pushValidPrice(product.price);
-  }
-  if (Array.isArray(product.offers)) {
+  } else if (Array.isArray(product.offers) && product.offers.length > 0) {
     for (const offer of product.offers) {
-      const offerStatus = (offer as { status?: string | null }).status;
-      if ((offerStatus ?? 'active') === 'active') {
+      if (
+        productSchemaOfferShippingEligibility.isConditionOfferEligible(
+          product,
+          offer
+        )
+      ) {
         pushValidPrice(offer.price);
       }
     }
+  } else if (
+    productSchemaOfferShippingEligibility.isBaseProductOfferEligible(product)
+  ) {
+    pushValidPrice(product.price);
   }
 
   if (candidates.length === 0) {
-    return { min: product.price ?? null, max: product.price ?? null };
+    return { hasEligibleOffer: false, min: null, max: null };
   }
   return {
+    hasEligibleOffer: true,
     min: Math.min(...candidates),
     max: Math.max(...candidates),
   };
@@ -111,43 +123,43 @@ export async function DeferredProductSchemaJsonLd({
   productUrl,
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
-  const priceRange = getProductPriceRange(product);
-  const emittedPriceBounds = resolveEmittedSchemaPriceBounds(
-    product,
-    priceRange
-  );
+  const emittedPriceBounds = resolveEmittedSchemaPriceBounds(product);
   let resolvedSchemaShipping: Awaited<
     ReturnType<typeof getCachedProductSchemaShipping>
   >;
-  try {
-    resolvedSchemaShipping = await withOverallSchemaDeadline(
-      (signal) =>
-        getCachedProductSchemaShipping({
-          merchantId: merchant.id,
-          country: merchant.country || 'NG',
-          currency,
-          merchantBusinessAddress: merchant.business_address,
-          merchantBusinessName: merchant.business_name,
-          merchantPhone: merchant.phone,
-          merchantRegisteredAddress:
-            merchant.registered_address ??
-            trustProfile.registeredAddress ??
-            null,
-          merchantStateCode:
-            (merchant as CachedMerchant & { state_code?: string | null })
-              .state_code ?? null,
-          productPrice: emittedPriceBounds.min ?? product.price,
-          minProductPrice: emittedPriceBounds.min,
-          maxProductPrice: emittedPriceBounds.max,
-          weightKg: resolveUniformProductSchemaWeightKg(product),
-          trustProfile,
-          signal,
-          ...(precheckedZoneRatesPromise ? { precheckedZoneRatesPromise } : {}),
-        }),
-      deadlineMs
-    );
-  } catch {
-    resolvedSchemaShipping = undefined;
+  if (emittedPriceBounds.hasEligibleOffer) {
+    try {
+      resolvedSchemaShipping = await withOverallSchemaDeadline(
+        (signal) =>
+          getCachedProductSchemaShipping({
+            merchantId: merchant.id,
+            country: merchant.country || 'NG',
+            currency,
+            merchantBusinessAddress: merchant.business_address,
+            merchantBusinessName: merchant.business_name,
+            merchantPhone: merchant.phone,
+            merchantRegisteredAddress:
+              merchant.registered_address ??
+              trustProfile.registeredAddress ??
+              null,
+            merchantStateCode:
+              (merchant as CachedMerchant & { state_code?: string | null })
+                .state_code ?? null,
+            productPrice: emittedPriceBounds.min ?? product.price,
+            minProductPrice: emittedPriceBounds.min,
+            maxProductPrice: emittedPriceBounds.max,
+            weightKg: resolveUniformProductSchemaWeightKg(product),
+            trustProfile,
+            signal,
+            ...(precheckedZoneRatesPromise
+              ? { precheckedZoneRatesPromise }
+              : {}),
+          }),
+        deadlineMs
+      );
+    } catch {
+      resolvedSchemaShipping = undefined;
+    }
   }
 
   const productSchema = buildCategoryProductJsonLd({

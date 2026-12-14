@@ -1,6 +1,6 @@
 import type { Product } from '@/lib/products';
 import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
-import { isVariantRowPurchasable } from './is-variant-row-purchasable';
+import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
 
 const INLINE_WEIGHT_PATTERN =
   /^\s*(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|g|gram|grams|lb|lbs|pound|pounds|oz|ounce|ounces)\s*$/i;
@@ -100,14 +100,22 @@ export function resolveUniformProductSchemaWeightKg(
   }
   const allVariants = (product.variants ?? []) as VariantWeightCandidate[];
   if (allVariants.length === 0) {
-    return parentWeightKg;
+    return productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
+      product
+    )
+      ? parentWeightKg
+      : null;
   }
 
-  const purchasableVariants = allVariants.filter((variant) =>
-    isVariantRowPurchasable(product, variant)
+  const relevantVariants = allVariants.filter((variant) =>
+    productSchemaOfferShippingEligibility.isVariantOfferEligible(
+      product,
+      variant
+    )
   );
-  const relevantVariants =
-    purchasableVariants.length > 0 ? purchasableVariants : allVariants;
+  if (relevantVariants.length === 0) {
+    return null;
+  }
 
   const roundedParentWeight = Math.round(parentWeightKg * 10_000);
   const packSignatureValues = new Set<string>();

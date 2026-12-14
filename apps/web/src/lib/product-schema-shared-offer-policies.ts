@@ -30,11 +30,17 @@ export function buildSharedOfferPolicies(
   productUrl: URL | undefined,
   productGroupId: string,
   shippingDetails?: ProductSchemaShippingDetails,
-  returnPolicy?: MerchantReturnPolicy
-): (variantIndex: number) => SharedOfferPolicies {
-  const hasShipping = Array.isArray(shippingDetails)
-    ? shippingDetails.length > 0
-    : Boolean(shippingDetails);
+  returnPolicy?: MerchantReturnPolicy,
+  firstShippingIndex = 0
+): (
+  variantIndex: number,
+  options?: { includeShipping?: boolean }
+) => SharedOfferPolicies {
+  const hasShipping =
+    firstShippingIndex >= 0 &&
+    (Array.isArray(shippingDetails)
+      ? shippingDetails.length > 0
+      : Boolean(shippingDetails));
   if (!hasShipping && !returnPolicy) {
     return () => ({});
   }
@@ -68,22 +74,23 @@ export function buildSharedOfferPolicies(
         }))
       : { '@id': shippingId };
 
-  const definitions: SharedOfferPolicies = {
-    ...(shippingDefinitions && {
-      shippingDetails: shippingDefinitions,
-    }),
-    ...(returnPolicy && {
-      hasMerchantReturnPolicy: { ...returnPolicy, '@id': returnPolicyId },
-    }),
-  };
-  const references: SharedOfferPolicies = {
-    ...(shippingReferences && {
-      shippingDetails: shippingReferences,
-    }),
-    ...(returnPolicy && {
-      hasMerchantReturnPolicy: { '@id': returnPolicyId },
-    }),
-  };
+  const returnDefinition = returnPolicy
+    ? { ...returnPolicy, '@id': returnPolicyId }
+    : undefined;
+  const returnReference = returnPolicy ? { '@id': returnPolicyId } : undefined;
 
-  return (variantIndex) => (variantIndex === 0 ? definitions : references);
+  return (variantIndex, options) => {
+    const includeShipping = options?.includeShipping !== false && hasShipping;
+    const shippingField = !includeShipping
+      ? undefined
+      : variantIndex === firstShippingIndex
+        ? shippingDefinitions
+        : shippingReferences;
+    const returnField = variantIndex === 0 ? returnDefinition : returnReference;
+
+    return {
+      ...(shippingField && { shippingDetails: shippingField }),
+      ...(returnField && { hasMerchantReturnPolicy: returnField }),
+    };
+  };
 }

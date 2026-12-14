@@ -53,6 +53,7 @@ import {
   buildProductSchemaEntityIdentity,
   tryParseUrl,
 } from './storefront-entity-id';
+import { productSchemaOfferShippingEligibility } from './storefront-product/product-schema-offer-shipping-eligibility';
 import { resolveStorefrontProductCategoryName } from './storefront-product-category-name';
 import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './storefront-product-url-serialization';
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
@@ -541,7 +542,11 @@ export function generateProductSchema(
             itemCondition: getSchemaItemCondition(offer.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
+            ...(shippingDetails &&
+              productSchemaOfferShippingEligibility.isConditionOfferEligible(
+                product,
+                offer
+              ) && { shippingDetails }),
             ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
           }))
         : {
@@ -555,7 +560,10 @@ export function generateProductSchema(
             itemCondition: getSchemaItemCondition(product.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
+            ...(shippingDetails &&
+              productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
+                product
+              ) && { shippingDetails }),
             ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
           },
   };
@@ -808,13 +816,23 @@ export function generateProductSchema(
     if (variesBy.length > 0) schema.variesBy = variesBy;
     else delete schema.variesBy;
 
-    // Shared seller + payment methods + shipping/return policy for all variant
-    // Offers, defined once and referenced by @id.
+    const variantShippingEligibility = product.variants.map((variant) =>
+      productSchemaOfferShippingEligibility.isVariantOfferEligible(
+        product,
+        variant
+      )
+    );
+    const firstPurchasableVariantIndex =
+      variantShippingEligibility.indexOf(true);
+    // Shared seller + payment methods + shipping/return policy for variant
+    // Offers, defined once and referenced by @id; only purchasable (InStock)
+    // variant Offers receive shippingDetails.
     const variantOfferPolicies = buildSharedOfferPolicies(
       structuredDataProductUrl,
       String(schema.productGroupID),
       shippingDetails,
-      hasMerchantReturnPolicy
+      hasMerchantReturnPolicy,
+      firstPurchasableVariantIndex
     );
     const variantOfferSeller = buildSharedVariantOfferSeller(
       structuredDataProductUrl,
@@ -873,7 +891,9 @@ export function generateProductSchema(
           }),
           itemCondition: variantCondition,
           seller: variantOfferSeller(variantIndex),
-          ...variantOfferPolicies(variantIndex),
+          ...variantOfferPolicies(variantIndex, {
+            includeShipping: Boolean(variantShippingEligibility[variantIndex]),
+          }),
         },
       };
     });

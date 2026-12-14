@@ -7,6 +7,26 @@ const candidate = { ...installation, p_candidate_id: id };
 const digest = 'a'.repeat(64);
 const date = '2026-11-19';
 
+it('requires explicit approval even for omitted listing sections', () => {
+  const args = {
+    ...installation,
+    p_expected_revision: '1',
+    p_kind: 'variant',
+    p_source_id: id,
+    p_parent_product_id: id,
+    p_pilot_slot: 1,
+    p_reviewed_identity: { condition: 'new' },
+    p_specifications: '128GB',
+    p_box_contents: null,
+    p_warranty: null,
+    p_evidence_reference: 'Test source',
+  };
+  const schema = commands['approve-listing'].args;
+  expect(schema.parse(args)).toEqual(args);
+  expect(schema.safeParse({ ...args, p_warranty: undefined }).success).toBe(
+    false
+  );
+});
 describe('BrilStash on-demand installation binding', () => {
   const command = commands['bind-source-on-demand'];
   const args = { p_merchant_id: id, p_partner_identity: 'partner-one' };

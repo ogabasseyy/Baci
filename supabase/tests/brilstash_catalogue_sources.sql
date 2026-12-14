@@ -86,6 +86,7 @@ $$;
 \ir ../migrations/20261127124914_brilstash_partner_price_floor.sql
 \ir ../migrations/20261127145528_brilstash_handoff_price_and_withdrawal.sql
 \ir ../migrations/20261201111135_enforce_brilstash_installation_price_floor.sql
+\ir ../migrations/20261214120000_brilstash_optional_descriptions.sql
 \ir brilstash_catalogue_privileges.sql
 \ir brilstash_catalogue_digest.sql
 CREATE SCHEMA fixture;
@@ -132,6 +133,7 @@ BEGIN
   ) IS DISTINCT FROM false THEN RAISE EXCEPTION 'product URL ownership diverged from storefront www routing'; END IF;
 END $$;
 
+\ir brilstash/optional-description.inc.sql
 INSERT INTO private.brilstash_installations (id, merchant_id, partner_identity)
 VALUES ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'fixture-one'),
   ('30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'fixture-two');

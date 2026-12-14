@@ -72,6 +72,27 @@ const build = (rows: readonly SellableSource[] = sources) =>
   );
 
 describe('buildBrilStashCatalogue', () => {
+  it('uses only approved sections and permits an explicitly omitted description', () => {
+    const row = sources[0];
+    const partial = {
+      specifications: '8GB RAM, 128GB storage',
+      boxContents: null,
+      warranty: null,
+    };
+    const project = (specifications: string | null) =>
+      build([
+        {
+          ...row,
+          condition: 'new',
+          approvedFacts: { ...partial, specifications },
+        },
+      ]);
+    expect(project(partial.specifications).products[0]?.description).toBe(
+      'Condition: New. Specifications: 8GB RAM, 128GB storage.'
+    );
+    expect(project(null).products[0]).not.toHaveProperty('description');
+    expect(project(null).products).toHaveLength(1);
+  });
   it('exports the seven approved sellables with exact links, condition and stock', () => {
     const { products, rejected } = build();
     expect(rejected).toEqual([]);

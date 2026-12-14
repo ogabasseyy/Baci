@@ -20,7 +20,7 @@ export const brilstashProductSchema = z.strictObject({
   external_id: plainText,
   product_url: httpsUrl,
   title: plainText,
-  description: plainText,
+  description: plainText.optional(),
   category: plainText,
   price_naira: brilstashPriceSchema,
   stock_quantity: z.int().nonnegative(),
@@ -36,3 +36,22 @@ export const brilstashProductSchema = z.strictObject({
 });
 
 export type BrilStashProduct = z.infer<typeof brilstashProductSchema>;
+
+// The approved snapshot stores URL objects. Yield reads ordered URL strings.
+// Keep the conversion reversible so the probe verifies every approved field.
+export function toBrilStashFeedItem({ images, ...item }: BrilStashProduct) {
+  return { ...item, image_urls: images.map(({ url }) => url) };
+}
+
+export const brilStashFeedResponseSchema = z.array(
+  brilstashProductSchema
+    .omit({ images: true })
+    .extend({
+      image_urls: z.array(z.string()).min(1).max(10),
+    })
+    .transform(({ image_urls, ...item }) => ({
+      ...item,
+      images: image_urls.map((url) => ({ url })),
+    }))
+    .pipe(brilstashProductSchema)
+);

@@ -33,6 +33,7 @@ const bearer = 'S'.repeat(43);
 
 function fixture(
   options: {
+    image?: string;
     price?: number;
     credentialId?: string;
     servingRevision?: string;
@@ -49,9 +50,16 @@ function fixture(
       credentialRevision:
         options.credentialRevision ?? state.credentialRevision,
     });
+  const { images, ...item } = payload[0];
   const fetchFeed = vi.fn(async () =>
     Response.json(
-      [{ ...payload[0], price_naira: options.price ?? payload[0].price_naira }],
+      [
+        {
+          ...item,
+          image_urls: [options.image ?? images[0].url],
+          price_naira: options.price ?? payload[0].price_naira,
+        },
+      ],
       {
         headers: {
           'X-Request-Id': requestId,
@@ -81,7 +89,10 @@ describe('full BrilStash feed verification', () => {
       target,
       expect.objectContaining({
         redirect: 'error',
-        headers: { Authorization: `Bearer ${bearer}` },
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${bearer}`,
+        },
       })
     );
   });
@@ -114,6 +125,7 @@ describe('full BrilStash feed verification', () => {
   });
 
   it.each([
+    { image: 'https://media.example.invalid/other.jpg' },
     { price: 350000 },
     { total: '2' },
     { credentialId: 'c0000000-0000-4000-8000-000000000002' },

@@ -76,4 +76,25 @@ describe('StorefrontDeferredFooterChrome', () => {
     );
     expect(adUnitWrapper).toHaveClass('content-auto');
   });
+
+  it('omits FOOTER_BANNER when hideFooterAd is true while keeping footer commerce widgets', async () => {
+    render(
+      <StorefrontDeferredFooterChrome basePath="/ogabassey" hideFooterAd />
+    );
+
+    expect(
+      await screen.findByRole('contentinfo', {
+        name: /full storefront footer/i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('complementary', { name: /footer ad unit/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: /deferred cart sidebar/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('complementary', { name: /deferred chat widget/i })
+    ).toBeInTheDocument();
+  });
 });

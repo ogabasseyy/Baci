@@ -175,7 +175,9 @@ cwv_runner:
   - '.github/workflows/deploy.yml'
   - '.github/actionlint.yaml'
 deploy_scripts:
+  - 'public/social/**'
   - 'public/partners/v1/**'
+  - 'apps/web/public/social/**'
   - 'apps/web/public/partners/v1/**'
   - '.github/scripts/install-postgresql-hosted.sh'
   - '.github/scripts/cart-quota-*.mjs'
@@ -312,6 +314,7 @@ web:
   - '.github/scripts/background-step.sh'
   - '.github/scripts/background-step.test.mjs'
   - 'public/guides/**'
+  - 'public/social/**'
   - 'public/partners/v1/**'
   - 'supabase/functions/_shared/scheduled-notification*'
   - 'supabase/functions/process-scheduled-notifications/**'

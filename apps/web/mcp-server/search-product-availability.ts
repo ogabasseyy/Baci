@@ -180,6 +180,7 @@ export async function hydrateSearchProductAvailability(
     const {
       availableOffers,
       availableVariants,
+      baseInventoryPurchasable,
       basePurchasable,
       pricedOptions,
       resolvableOffers,
@@ -240,6 +241,7 @@ export async function hydrateSearchProductAvailability(
       serializedLookupFailed,
       variantLookupStatus,
       offerLookupStatus,
+      baseInventoryPurchasable,
       basePurchasable,
       availableVariants,
       // Unfiltered by condition but windowed like the snapshot: gates and the

@@ -1,4 +1,9 @@
-import { normalizeCanonicalProductCondition, toFiniteStockQuantity, toGoogleListingCondition } from '@baci/shared/lib';
+import {
+  normalizeCanonicalProductCondition,
+  resolveCatalogProductAvailability,
+  toFiniteStockQuantity,
+  toGoogleListingCondition,
+} from '@baci/shared/lib';
 import type { McpDiscoveryIntent } from '../src/schemas/mcp-discovery-intent';
 import { resolvePublicProductOption } from '../src/lib/resolve-public-product-option';
 import { normalizeDiscoveryOptionAttributes } from './normalize-discovery-option-attributes';
@@ -28,11 +33,6 @@ function record(value: unknown): Record<string, unknown> {
 
 function finitePrice(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-function hasPositiveStock(value: unknown) {
-  const quantity = Number(value ?? 0);
-  return Number.isFinite(quantity) && quantity > 0;
 }
 
 function matchesAlternative(
@@ -76,9 +76,6 @@ export function selectStructuredDiscoveryOffer(
   const discovery = structuredDiscoveryIdentity.metadataOf(product);
   const excludedTypes = structuredDiscoveryIdentity.excludedTypesOf(intent);
   const candidates: Candidate[] = [];
-  // PDP parity: legacy null manage_stock is managed inventory (only an
-  // absent flag stays fail-open); a null-managed bare offer needs stock.
-  const manageStock = product.manage_stock === true || product.manage_stock === null;
   const parentStock = {
     manage_stock: product.manage_stock === null || typeof product.manage_stock === 'boolean'
       ? product.manage_stock
@@ -174,11 +171,14 @@ export function selectStructuredDiscoveryOffer(
   const pairings = product.has_variants === true
     ? variantUniverse.filter((rawVariant) => purchasableVariant(rawVariant))
     : [];
+  const inheritedBareOfferPurchasable =
+    (row as { baseInventoryPurchasable?: boolean }).baseInventoryPurchasable ??
+    (!row.serializedLookupFailed &&
+      resolveCatalogProductAvailability(parentStock).isPurchasable);
   const isBareOfferPurchasable = (offer: Record<string, unknown>) => {
+    if (row.serializedLookupFailed) return false;
     const scalar = toFiniteStockQuantity(offer.stock_quantity);
-    if (scalar === null) {
-      return row.basePurchasable ?? (!manageStock || hasPositiveStock(product.stock_quantity ?? product.stock));
-    }
+    if (scalar === null) return inheritedBareOfferPurchasable;
     return resolvePublicProductOption(
       { ...parentStock, price: finitePrice(product.price) },
       { offer: { price: finitePrice(offer.price), stock_quantity: scalar } }

@@ -45,8 +45,12 @@ function isSearchVariantAvailable(
 function isSearchOfferPurchasable(
   product: McpSearchProductRow,
   baseAvailability: ReturnType<typeof resolveCatalogProductAvailability>,
-  offer: SearchHydrationOffer
+  offer: SearchHydrationOffer,
+  serializedLookupFailed = false
 ): boolean {
+  if (serializedLookupFailed && product.has_variants !== true) {
+    return false;
+  }
   if (offer.stock_quantity === null || offer.stock_quantity === undefined) {
     return baseAvailability.isPurchasable;
   }
@@ -107,7 +111,12 @@ export function resolveSearchRowPurchasability({
     isSearchVariantAvailable(product, variant)
   );
   const availableOffers = offers.filter((offer) =>
-    isSearchOfferPurchasable(product, baseAvailability, offer)
+    isSearchOfferPurchasable(
+      product,
+      baseAvailability,
+      offer,
+      serializedLookupFailed
+    )
   );
   const seenOfferConditions = new Set<string>();
   const resolvableOffers = offers.filter((offer) => {
@@ -116,16 +125,21 @@ export function resolveSearchRowPurchasability({
       canonical !== '' && !seenOfferConditions.has(canonical);
     if (canonical !== '') seenOfferConditions.add(canonical);
     return (
-      isSearchOfferPurchasable(product, baseAvailability, offer) ||
-      firstOfCondition
+      isSearchOfferPurchasable(
+        product,
+        baseAvailability,
+        offer,
+        serializedLookupFailed
+      ) || firstOfCondition
     );
   });
 
-  const basePurchasable =
+  const baseInventoryPurchasable =
     !product.has_variants &&
     !serializedLookupFailed &&
-    (!condition || baseCondition === condition) &&
     baseAvailability.isPurchasable;
+  const basePurchasable =
+    baseInventoryPurchasable && (!condition || baseCondition === condition);
 
   const pricedOptions = [
     ...availableVariants.map((variant) => ({
@@ -135,7 +149,12 @@ export function resolveSearchRowPurchasability({
     })),
     ...offers
       .filter((offer) =>
-        isSearchOfferPurchasable(product, baseAvailability, offer)
+        isSearchOfferPurchasable(
+          product,
+          baseAvailability,
+          offer,
+          serializedLookupFailed
+        )
       )
       .map((offer) => ({
         price: offer.price,
@@ -175,6 +194,7 @@ export function resolveSearchRowPurchasability({
   return {
     availableOffers,
     availableVariants,
+    baseInventoryPurchasable,
     basePurchasable,
     pricedOptions,
     resolvableOffers,

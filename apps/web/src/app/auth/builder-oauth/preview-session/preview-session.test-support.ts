@@ -93,6 +93,7 @@ afterEach(() => {
 });
 
 const launchBody = {
+  buildId,
   bindingId: buildId,
   src: 'https://example.com/resource/preview',
   merchantId,

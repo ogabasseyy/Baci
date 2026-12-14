@@ -287,6 +287,8 @@ it('denies malformed or oversized pilot success bodies', async () => {
   };
   for (const payload of [
     { bindingId: buildId },
+    { ...launchBody, buildId: actor },
+    { ...launchBody, expiresAt: Date.now() + 700000 },
     { ...launchBody, buildDigest: 'b'.repeat(64) },
     { ...launchBody, extra: 'x'.repeat(2100000) },
   ]) {

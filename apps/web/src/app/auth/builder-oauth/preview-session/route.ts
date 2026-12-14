@@ -198,6 +198,8 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
     if (
       !launch ||
       launch.merchantId !== merchantId ||
+      launch.buildId !== operation.buildId ||
+      launch.expiresAt > Date.now() + 605000 ||
       launch.buildDigest !== selected?.build_digest ||
       launch.expiresAt <= Date.now()
     )

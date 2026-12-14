@@ -25,6 +25,7 @@ export const previewConnection = z.object({
 });
 
 export const previewLaunchResponse = z.object({
+  buildId: z.uuid(),
   merchantId: z.uuid(),
   bindingId: z.uuid(),
   instanceId: z.uuid(),

@@ -101,6 +101,9 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.faqs[0]?.question).toBe('How much is iPhone 13 in Nigeria?');
     expect(result.faqs[0]?.answer).toContain('₦397,727');
     expect(result.faqs[0]?.answer).toContain('₦500,000');
+    expect(result.faqs[0]?.answer).toContain(
+      'depending on storage and condition.'
+    );
     expect(result.faqs[1]?.answer).toContain('128GB (Used)');
     expect(result.faqs[2]?.answer).toContain('GIG Logistics');
     expect(result.faqs[2]?.answer).toContain('14-day return window');
@@ -217,5 +220,42 @@ describe('buildProductPdpFaqContent', () => {
       expect.objectContaining({ label: '256GB', condition: 'Grade A' }),
     ]);
     expect(JSON.stringify(result)).not.toContain('UK Used');
+    expect(result.faqs[0]?.answer).toContain('depending on condition.');
+  });
+
+  it('attributes colour-driven price spreads to color rather than storage or RAM', () => {
+    const result = buildProductPdpFaqContent({
+      product: {
+        ...sampleProduct,
+        variants: [
+          {
+            id: 'v-black',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 450000,
+            stock_quantity: 3,
+            attributes: { colour: 'Midnight' },
+          },
+          {
+            id: 'v-green',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 485000,
+            stock_quantity: 2,
+            attributes: { colour: 'Alpine Green' },
+          },
+        ],
+      },
+      merchantDisplayName: 'Ogabassey',
+      categoryName: 'Smartphones',
+      currency: 'NGN',
+      country: 'NG',
+    });
+
+    expect(result.faqs[0]?.answer).toContain('depending on color.');
+    expect(result.faqs[0]?.answer).not.toContain('RAM');
+    expect(result.faqs[0]?.answer).not.toContain('storage');
   });
 });

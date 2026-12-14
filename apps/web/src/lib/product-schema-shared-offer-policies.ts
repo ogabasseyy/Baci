@@ -16,12 +16,15 @@ export interface SharedOfferPolicies {
 /**
  * Every variant Offer of a ProductGroup carries the same shipping and return
  * policy. Define both nodes once (on the first Offer) with an `@id` and point
- * later Offers at them, matching Google's product-variants example. The JSON-LD
- * graph is unchanged, but a 50-variant PDP stops repeating ~1KB per variant in
- * both the HTML and the RSC payload. Ids are page-scoped by the product URL,
- * or by the product group id when the URL is unknown, so two products on one
- * page never share a node.
+ * later Offers inside the same JSON-LD `<script>` graph at `{ "@id": "...#shipping-policy" }`
+ * and `{ "@id": "...#return-policy" }`, matching Google Search Central's
+ * documented `@id` policy-reference pattern for `Offer.shippingDetails` and
+ * `Offer.hasMerchantReturnPolicy`. The expanded JSON-LD graph is identical,
+ * while a 50-variant PDP avoids repeating ~1KB per variant in HTML and RSC.
+ * Ids are page-scoped by the product URL, or by the product group id when the
+ * URL is unknown, so two products on one page never share a node.
  * @see https://developers.google.com/search/docs/appearance/structured-data/product-variants
+ * @see https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#shipping
  */
 export function buildSharedOfferPolicies(
   productUrl: URL | undefined,

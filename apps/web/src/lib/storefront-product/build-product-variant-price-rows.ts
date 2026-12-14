@@ -89,7 +89,7 @@ function hasPurchasableChildStock(
   return stockQuantity > 0;
 }
 
-function isVariantRowPurchasable(
+export function isVariantRowPurchasable(
   product: Product,
   variant: NonNullable<Product['variants']>[number]
 ): boolean {

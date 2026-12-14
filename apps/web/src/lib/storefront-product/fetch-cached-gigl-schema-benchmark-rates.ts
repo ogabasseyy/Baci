@@ -13,8 +13,11 @@ import {
 
 export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
 
-const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 800;
-const GIGL_QUOTE_CONCURRENCY = 6;
+const GIGL_LOCATIONS_TIMEOUT_MS = 1_500;
+const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 1_500;
+const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 4_500;
+const GIGL_INITIAL_HUB_CONCURRENCY = 6;
+const GIGL_REMAINING_WAVE_CONCURRENCY = 20;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -76,7 +79,7 @@ function selectStandardDoorQuote(
 
 function withQuoteTimeout<T>(
   promise: Promise<T>,
-  timeoutMs = SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS
+  timeoutMs = GIGL_PER_WAVE_QUOTE_TIMEOUT_MS
 ): Promise<T> {
   if (timeoutMs <= 0) {
     void promise.catch(() => undefined);
@@ -98,12 +101,12 @@ function withQuoteTimeout<T>(
 }
 
 /**
- * Verifies domestic GIGL door tariffs across one verified station per Nigerian
- * geopolitical benchmark region (`GIGL_NIGERIA_BENCHMARK_DESTINATIONS`) plus up
- * to two sorted non-benchmark boundary stations (`6..8` stations total, `800ms`
- * timeout). Omits country-level `NG` rates without quoting when the station
- * directory lacks full six-region coverage, and bounds provider quote calls to
- * `MAX_VERIFIED_GIGL_STATIONS` even on large multi-station directories.
+ * Verifies domestic GIGL door tariffs across every deduplicated Nigerian GIGL
+ * station (`<= MAX_VERIFIED_GIGL_STATIONS`, `4.5s` cached benchmark budget).
+ * Stage 1 probes the 6 geopolitical hubs first so non-uniform tariffs exit in
+ * 6 calls; Stage 2 verifies remaining stations in parallel waves of 20.
+ * (`DeferredProductSchemaJsonLd` separately bounds cold-miss SSR streaming to
+ * `900ms`.)
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
@@ -126,12 +129,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  const deadlineAt = Date.now() + SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS;
+  const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
   let verifiedStations: { city: string; state: string }[];
   try {
     const locations = await withQuoteTimeout(
       shippingService.getProviderLocations('GIGL', 'NG'),
-      deadlineAt - Date.now()
+      Math.min(GIGL_LOCATIONS_TIMEOUT_MS, deadlineAt - Date.now())
     );
     verifiedStations = dedupeVerifiedGiglStations(locations);
   } catch {
@@ -184,13 +187,18 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   });
 
   let reference: ShippingQuote | undefined;
-  for (
-    let offset = 0;
-    offset < probeStations.length;
-    offset += GIGL_QUOTE_CONCURRENCY
-  ) {
-    const wave = probeStations.slice(offset, offset + GIGL_QUOTE_CONCURRENCY);
-    const remainingMs = deadlineAt - Date.now();
+  let offset = 0;
+  while (offset < probeStations.length) {
+    const waveSize =
+      offset === 0
+        ? GIGL_INITIAL_HUB_CONCURRENCY
+        : GIGL_REMAINING_WAVE_CONCURRENCY;
+    const wave = probeStations.slice(offset, offset + waveSize);
+    offset += wave.length;
+    const waveTimeoutMs = Math.min(
+      GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
+      deadlineAt - Date.now()
+    );
     const waveResults = await Promise.allSettled(
       wave.map((destination) =>
         withQuoteTimeout(
@@ -198,7 +206,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
             'GIGL',
             buildRequest(destination.city, destination.state)
           ),
-          remainingMs
+          waveTimeoutMs
         )
       )
     );

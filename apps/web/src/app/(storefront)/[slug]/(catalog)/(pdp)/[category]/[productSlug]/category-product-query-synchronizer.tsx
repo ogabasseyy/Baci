@@ -15,6 +15,7 @@ import {
   getInitialCriticalVariantSelectionPrimaryImage,
   resolveServerPdpRouteSelectionStatus,
 } from './critical-variant-selection';
+import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 import { hasExplicitVariantOrOfferQuery } from './has-explicit-variant-or-offer-query';
 
 export interface CategoryProductQuerySynchronizerProps {
@@ -23,25 +24,6 @@ export interface CategoryProductQuerySynchronizerProps {
   commerceProduct: Product;
   searchParams: Promise<CategoryProductRouteSearchParams>;
   slug: string;
-}
-
-function hasExplicitSelectionParamValue(
-  value: string | string[] | undefined
-): boolean {
-  if (Array.isArray(value)) {
-    return value.some((item) => item.trim().length > 0);
-  }
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function hasExplicitVariantOrOfferQueryParam(
-  searchParams: CategoryProductRouteSearchParams
-): boolean {
-  return (
-    hasExplicitSelectionParamValue(searchParams.variantId) ||
-    hasExplicitSelectionParamValue(searchParams.variant_id) ||
-    hasExplicitSelectionParamValue(searchParams.offer_id)
-  );
 }
 
 /**
@@ -105,7 +87,10 @@ export async function CategoryProductQuerySynchronizer({
   // still crawls noindex URLs). React 19 hoists <meta> into <head> during SSR.
   const shouldEmitSelectionNoindex =
     isOgabasseyStaticTenant(slug) &&
-    (hasExplicitVariantOrOfferQueryParam(resolvedSearchParams) ||
+    (hasExplicitPdpSelectionQueryParams(
+      commerceProduct,
+      resolvedSearchParams
+    ) ||
       resolveServerPdpRouteSelectionStatus({
         product: commerceProduct,
         offers: commerceProduct.offers,

@@ -171,6 +171,24 @@ describe('buildCategoryProductMetadata', () => {
       follow: true,
       googleBot: { index: false, follow: true, 'max-snippet': 42 },
     });
+
+    const metadataConditionAndAttributeQuery = buildCategoryProductMetadata({
+      baseUrl: 'https://zorvexa.usebaci.com',
+      merchant: {
+        business_name: 'Zorvexa',
+        slug: 'zorvexa',
+        is_published: true,
+      } as never,
+      product: baseProduct,
+      searchParams: { condition: 'new', size: 'M' },
+      storeSlug: 'zorvexa',
+    });
+
+    expect(metadataConditionAndAttributeQuery.robots).toMatchObject({
+      index: false,
+      follow: true,
+      googleBot: { index: false, follow: true, 'max-snippet': 42 },
+    });
   });
 
   it('keeps a long product title whole instead of cutting "Price in Nigeria" mid-word', () => {

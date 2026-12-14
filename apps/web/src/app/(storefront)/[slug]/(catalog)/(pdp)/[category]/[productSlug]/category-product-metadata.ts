@@ -26,6 +26,7 @@ import {
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import type { LcpRouteProduct } from './category-product-lcp-projection';
 import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selection';
+import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 import {
   buyingGuidance,
   formatOgabasseySerpStartingPrice,
@@ -33,28 +34,6 @@ import {
 } from './ogabassey-pdp-serp-price-copy';
 
 const OGABASSEY_SERP_TITLE_MAX_LENGTH = 60;
-
-function hasExplicitSelectionParamValue(
-  value: string | string[] | undefined
-): boolean {
-  if (Array.isArray(value)) {
-    return value.some((item) => item.trim().length > 0);
-  }
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function hasExplicitVariantOrOfferQueryParam(
-  searchParams?: Record<string, string | string[] | undefined>
-): boolean {
-  if (!searchParams) {
-    return false;
-  }
-  return (
-    hasExplicitSelectionParamValue(searchParams.variantId) ||
-    hasExplicitSelectionParamValue(searchParams.variant_id) ||
-    hasExplicitSelectionParamValue(searchParams.offer_id)
-  );
-}
 
 export function buildCategoryProductMetadata({
   baseUrl,
@@ -204,7 +183,7 @@ export function buildCategoryProductMetadata({
   const shouldIndex =
     robots.index &&
     !selectionStatus.hasMissingRouteSelection &&
-    !hasExplicitVariantOrOfferQueryParam(searchParams);
+    !hasExplicitPdpSelectionQueryParams(product, searchParams);
   const baseRobots = getIndexableRobotsMetadata();
   const baseGoogleBot =
     typeof baseRobots === 'object' &&

@@ -62,56 +62,91 @@ const issuedPolicy: MyCoverPolicy = {
 
 function makeClaimSupabase(options: {
   legacyRows?: unknown[];
+  failedRows?: unknown[];
+  failedError?: { code?: string; message: string } | null;
   insertError?: { code?: string; message: string } | null;
   conflictRows?: unknown[];
   reclaimRows?: unknown[];
+  failedReclaimRows?: unknown[];
+  failedReclaimError?: { code?: string; message: string } | null;
 }) {
   const insert = vi
     .fn()
     .mockResolvedValue({ error: options.insertError ?? null });
   const eqStatus = vi.fn().mockResolvedValue({ error: null });
-  const selectReclaim = vi.fn().mockResolvedValue({
-    data: options.reclaimRows ?? [{ id: 'stale-row-1' }],
-    error: null,
+  let updateTarget: 'processing' | 'failed' | null = null;
+  const selectReclaim = vi.fn().mockImplementation(() => {
+    if (updateTarget === 'failed') {
+      return Promise.resolve({
+        data: options.failedReclaimRows ?? [{ id: 'failed-row-1' }],
+        error: options.failedReclaimError ?? null,
+      });
+    }
+    return Promise.resolve({
+      data: options.reclaimRows ?? [{ id: 'stale-row-1' }],
+      error: null,
+    });
   });
   const updateChain = {
-    eq: vi.fn((col: string, val: unknown) =>
-      col === 'status' && !options.reclaimRows
-        ? eqStatus(col, val)
-        : updateChain
-    ),
+    eq: vi.fn((col: string, val: unknown) => {
+      if (col === 'status' && val === 'failed') {
+        updateTarget = 'failed';
+        return updateChain;
+      }
+      if (col === 'status' && val === 'processing') {
+        updateTarget = 'processing';
+        return !options.reclaimRows ? eqStatus(col, val) : updateChain;
+      }
+      return updateChain;
+    }),
     is: vi.fn(() => updateChain),
     select: selectReclaim,
   };
-  const update = vi.fn(() => updateChain);
+  const update = vi.fn(() => {
+    updateTarget = null;
+    return updateChain;
+  });
 
   const supabase = {
-    from: vi.fn(() => ({
-      insert,
-      update,
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            is: () => ({
-              in: () => ({
-                limit: vi.fn().mockResolvedValue({
-                  data: options.legacyRows ?? [],
-                  error: null,
-                }),
-              }),
-            }),
-            eq: () => ({
-              in: () => ({
-                limit: vi.fn().mockResolvedValue({
-                  data: options.conflictRows ?? [],
-                  error: null,
-                }),
-              }),
-            }),
-          }),
+    from: vi.fn(() => {
+      const selectState = { isLegacy: false, isFailed: false };
+      const selectChain = {
+        eq: (col: string, val: unknown) => {
+          if (col === 'status' && val === 'failed') {
+            selectState.isFailed = true;
+          }
+          return selectChain;
+        },
+        is: (_col: string, val: unknown) => {
+          if (val === null) selectState.isLegacy = true;
+          return selectChain;
+        },
+        in: () => selectChain,
+        limit: vi.fn().mockImplementation(() => {
+          if (selectState.isLegacy) {
+            return Promise.resolve({
+              data: options.legacyRows ?? [],
+              error: null,
+            });
+          }
+          if (selectState.isFailed) {
+            return Promise.resolve({
+              data: options.failedRows ?? [],
+              error: options.failedError ?? null,
+            });
+          }
+          return Promise.resolve({
+            data: options.conflictRows ?? [],
+            error: null,
+          });
         }),
-      }),
-    })),
+      };
+      return {
+        insert,
+        update,
+        select: () => selectChain,
+      };
+    }),
   } as unknown as SupabaseClient;
 
   return { supabase, insert, update, eqStatus };
@@ -469,5 +504,72 @@ describe('insurance-merchant-claim', () => {
       activation_failure_reason: 'Provider rejected image',
     });
     expect(eqStatus).toHaveBeenCalledWith('status', 'processing');
+  });
+
+  it('reclaims a confirmed-failed merchant row in place with a distinct retry reference without inserting a duplicate', async () => {
+    const { supabase, insert, update } = makeClaimSupabase({
+      failedRows: [{ id: 'failed-row-1', status: 'failed' }],
+      failedReclaimRows: [{ id: 'failed-row-1' }],
+    });
+
+    const res = await claimMerchantInsuranceSlot({
+      supabase,
+      basePolicyRow,
+      orderId: 'order-1',
+      itemId: 'item-1',
+      insuredValue: 500_000,
+    });
+
+    expect(res.claimed).toBe(true);
+    if (res.claimed) {
+      expect(res.referenceId).toMatch(
+        /^baci-merch-order-1-item-1-r\d+-[0-9a-f]{8}$/
+      );
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mycover_reference_id: res.referenceId,
+          status: 'processing',
+          activation_failure_reason: null,
+          mycover_request_id: null,
+          mycover_policy_id: null,
+        })
+      );
+    }
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('routes failed-row reclaim 23505 conflicts into the existing conflict/active handler', async () => {
+    const { supabase, insert } = makeClaimSupabase({
+      failedRows: [{ id: 'failed-row-1', status: 'failed' }],
+      failedReclaimRows: [],
+      failedReclaimError: { code: '23505', message: 'duplicate active item' },
+      conflictRows: [
+        {
+          id: 'active-row-1',
+          source: 'customer_activation',
+          status: 'active',
+          mycover_policy_number: 'MC-ACT-1',
+        },
+      ],
+    });
+
+    const res = await claimMerchantInsuranceSlot({
+      supabase,
+      basePolicyRow,
+      orderId: 'order-1',
+      itemId: 'item-1',
+      insuredValue: 500_000,
+    });
+
+    expect(insert).not.toHaveBeenCalled();
+    expect(res).toEqual({
+      claimed: false,
+      result: {
+        success: false,
+        error: 'Insurance is already active for this item.',
+        policyNumber: 'MC-ACT-1',
+        itemId: 'item-1',
+      },
+    });
   });
 });

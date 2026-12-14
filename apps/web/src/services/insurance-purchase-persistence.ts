@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { MyCoverError, type MyCoverPolicy } from '@/lib/mycover';
-import { markMerchantClaimFailed } from './insurance-merchant-claim';
 import type {
   BaseMerchantPolicyRow,
   MerchantPurchaseItemResult,
@@ -214,4 +213,34 @@ export async function handleMerchantPurchaseError(params: {
   });
   logger.error({ message: 'MyCover Purchase Failed', error, itemId });
   return { success: false, error: errorMessage, itemId };
+}
+
+/** Releases a reserved merchant processing claim row after a hard provider error. */
+export async function markMerchantClaimFailed(params: {
+  supabase: SupabaseClient;
+  referenceId: string;
+  orderId: string;
+  merchantId: string;
+  errorMessage: string;
+}): Promise<void> {
+  const { error } = await params.supabase
+    .from('order_insurance_policies')
+    .update({
+      status: 'failed',
+      activation_failure_reason: params.errorMessage,
+    })
+    .eq('mycover_reference_id', params.referenceId)
+    .eq('order_id', params.orderId)
+    .eq('merchant_id', params.merchantId)
+    .eq('source', 'merchant_confirm')
+    .eq('status', 'processing');
+
+  if (error) {
+    logger.warn({
+      message: 'Failed to mark aborted merchant insurance claim as failed',
+      error,
+      orderId: params.orderId,
+      referenceId: params.referenceId,
+    });
+  }
 }

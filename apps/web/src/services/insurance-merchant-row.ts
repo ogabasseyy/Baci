@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface DeviceInsuranceDetails {
   imei: string;
   serialNumber: string;
@@ -115,5 +117,72 @@ export function buildBaseMerchantPolicyRow(params: {
       device_color: params.normalizedColor,
     },
     source: 'merchant_confirm',
+  };
+}
+
+/** Generates a distinct retry reference for a confirmed-failed merchant attempt. */
+export function buildMerchantRetryReference(baseReferenceId: string): string {
+  return `${baseReferenceId}-r${Date.now()}-${randomUUID().slice(0, 8)}`;
+}
+
+/** Resets stale provider fields when reclaiming a failed merchant row in place. */
+export function buildReclaimedMerchantRowPatch(
+  basePolicyRow: BaseMerchantPolicyRow,
+  retryRef: string,
+  premiumAmount: number
+): Record<string, unknown> {
+  return {
+    ...basePolicyRow,
+    mycover_reference_id: retryRef,
+    mycover_provider_reference_id: null,
+    mycover_request_id: null,
+    mycover_policy_id: null,
+    mycover_policy_number: null,
+    mycover_purchase_id: null,
+    mycover_customer_id: null,
+    certificate_url: null,
+    policy_start_date: null,
+    policy_expiry_date: null,
+    inspection_link: null,
+    claim_link: null,
+    inspection_status: 'pending',
+    activation_failure_reason: null,
+    premium_amount: premiumAmount,
+    status: 'processing',
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** Builds the initial processing reservation row for a merchant insurance claim. */
+export function buildMerchantReservationInsert(
+  basePolicyRow: BaseMerchantPolicyRow,
+  referenceId: string,
+  premiumAmount: number
+): Record<string, unknown> {
+  return {
+    ...basePolicyRow,
+    mycover_reference_id: referenceId,
+    mycover_policy_id: null,
+    premium_amount: premiumAmount,
+    status: 'processing',
+    inspection_status: 'pending',
+    activation_failure_reason: null,
+  };
+}
+
+/** Updates only non-terminal metadata when reclaiming a stale uninitiated reservation. */
+export function buildStaleMerchantReclaimPatch(
+  basePolicyRow: BaseMerchantPolicyRow,
+  reclaimRef: string,
+  premiumAmount: number
+): Record<string, unknown> {
+  return {
+    updated_at: new Date().toISOString(),
+    items_insured: basePolicyRow.items_insured,
+    mycover_product_id: basePolicyRow.mycover_product_id,
+    policy_type: basePolicyRow.policy_type,
+    coverage_amount: basePolicyRow.coverage_amount,
+    premium_amount: premiumAmount,
+    mycover_reference_id: reclaimRef,
   };
 }

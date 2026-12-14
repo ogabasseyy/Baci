@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildBaseMerchantPolicyRow } from './insurance-merchant-row';
+import {
+  buildBaseMerchantPolicyRow,
+  buildMerchantRetryReference,
+  buildReclaimedMerchantRowPatch,
+} from './insurance-merchant-row';
 
 describe('buildBaseMerchantPolicyRow', () => {
   it('builds a gadget policy row with normalized IMEI and default provider', () => {
@@ -63,6 +67,51 @@ describe('buildBaseMerchantPolicyRow', () => {
     expect(row.items_insured).toMatchObject({
       imei: '12345',
       product_id: 'prod-2',
+    });
+  });
+
+  it('builds unique suffixed retry references and clears stale fields on reclaim patches', () => {
+    const baseRef = 'baci-merch-order-1-item-1';
+    const refA = buildMerchantRetryReference(baseRef);
+    const refB = buildMerchantRetryReference(baseRef);
+
+    expect(refA).toMatch(/^baci-merch-order-1-item-1-r\d+-[0-9a-f]{8}$/);
+    expect(refB).toMatch(/^baci-merch-order-1-item-1-r\d+-[0-9a-f]{8}$/);
+    expect(refA).not.toBe(refB);
+
+    const baseRow = buildBaseMerchantPolicyRow({
+      orderId: 'order-1',
+      customerId: 'cust-1',
+      merchantId: 'merch-1',
+      customerName: 'Ada Lovelace',
+      customerEmail: 'ada@example.com',
+      customerPhone: '+2348000000000',
+      itemId: 'item-1',
+      itemName: 'iPhone 15 Pro',
+      productId: 'prod-mc-1',
+      referenceId: baseRef,
+      insuredValue: 900_000,
+      isLaptop: false,
+      serialNumber: 'SN-123',
+      resolvedDeviceType: 'Phone',
+      deviceMake: 'Apple',
+      deviceModel: 'iPhone 15 Pro',
+      normalizedColor: 'Black',
+    });
+
+    const patch = buildReclaimedMerchantRowPatch(baseRow, refA, 45_000);
+    expect(patch).toMatchObject({
+      mycover_reference_id: refA,
+      mycover_provider_reference_id: null,
+      mycover_request_id: null,
+      mycover_policy_id: null,
+      mycover_policy_number: null,
+      inspection_link: null,
+      claim_link: null,
+      inspection_status: 'pending',
+      activation_failure_reason: null,
+      premium_amount: 45_000,
+      status: 'processing',
     });
   });
 });

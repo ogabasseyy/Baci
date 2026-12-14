@@ -14,7 +14,8 @@ it('rechecks earlier selections for the resolved merchant only once per unique c
     id: productId,
     selection: { variant_id: variantId },
   });
-  expect(await verify(merchantId, [[ref], [ref]])).toEqual([
+  const { signal } = new AbortController();
+  expect(await verify(merchantId, [[ref], [ref]], signal)).toEqual([
     [{ id: productId, variantId }],
     [{ id: productId, variantId }],
   ]);
@@ -22,7 +23,8 @@ it('rechecks earlier selections for the resolved merchant only once per unique c
   expect(card).toHaveBeenCalledWith(
     merchantId,
     { ...ref, price: null },
-    'history'
+    'history',
+    signal
   );
   card.mockResolvedValue(null);
   expect(await verify(merchantId, [[ref]])).toBeNull();

@@ -15,27 +15,33 @@ type Reference = {
 export async function ogabasseyVpsCard(
   merchantId: string,
   ref: Reference,
-  mode: 'history' | 'reply' = 'reply'
+  mode: 'history' | 'reply' = 'reply',
+  signal?: AbortSignal
 ): Promise<(StorefrontAgentUiProduct & { verifiedOffer?: string }) | null> {
+  if (signal?.aborted) return null;
   const client = createAnonClient();
   let slug = ref.slug;
   // Older Baci cards may carry just the ID. Resolve it within this storefront,
   // then run exactly the same PDP and variant checks as a fully linked card.
   if (!slug && mode === 'history') {
-    const { data, error } = await client
+    const lookup = client
       .from('products')
       .select('slug')
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
-      .eq('id', ref.id)
-      .maybeSingle();
+      .eq('id', ref.id);
+    const { data, error } = await (signal
+      ? lookup.abortSignal(signal)
+      : lookup
+    ).maybeSingle();
     if (error || !data?.slug) return null;
     slug = data.slug;
   }
-  if (!slug) return null;
+  if (!slug || signal?.aborted) return null;
   const result = await readStorefrontPdpCoreSnapshot(client, {
     merchantId,
     productSlug: slug,
+    ...(signal ? { signal } : {}),
   });
   if (result.status !== 'found' || result.value.kind !== 'product') return null;
   const row = result.value.product;

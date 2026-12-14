@@ -27,11 +27,20 @@ battery health screen display performance gaming flags check avoid advice downsi
     .split(/\s+/)
 );
 const number = /^(?:\d{1,2}|16|32|64|128|256|512|1024)(?:gb|tb|s|th)?$/;
+const catalogueNames = new Set(
+  'Apple Samsung Galaxy Google Pixel Infinix Xiaomi Redmi Oppo Huawei Nokia Tecno Watch'.split(
+    ' '
+  )
+);
 export function isPublicShoppingText(text: string): boolean {
-  const withoutBrands = text.replace(
-    /\b(?:Apple|Samsung|Galaxy|Google|Pixel|Infinix|Xiaomi|Redmi|Oppo|Huawei|Nokia|Tecno)\b/gu,
-    'brand'
+  // Exempt known brand pairs, never a lone brand next to an unknown
+  // capitalised word. Lookahead checks overlapping pairs in longer names.
+  const pairs = text.matchAll(
+    /\b([A-Z][a-z]+)[\s.,?!'-]+(?=([A-Z][a-z]+)\b)/gu
   );
+  for (const [, first, second] of pairs) {
+    if (!catalogueNames.has(first) || !catalogueNames.has(second)) return false;
+  }
   const value = text
     .toLowerCase()
     .trim()
@@ -45,9 +54,6 @@ export function isPublicShoppingText(text: string): boolean {
     /\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
     // An introduction can contain a name even if typed entirely in lowercase.
     /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
-    // Preserve case for this check. Consecutive capitalised words can be
-    // names even when every word is also a catalogue term.
-    /\b[A-Z][a-z]+[\s.,?!'-]+[A-Z][a-z]+\b/u.test(withoutBrands) ||
     // Keep possible recipients local, including names made up of common
     // words. Only forward explicit catalogue use cases after "for".
     /\bfor[\s.,?!'-]+(?!(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)\b)[a-z]/u.test(

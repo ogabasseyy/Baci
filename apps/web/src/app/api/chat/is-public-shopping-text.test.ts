@@ -15,6 +15,8 @@ it('limits the pilot to public product vocabulary and rejects unknown text, incl
     'Do you have an iPhone 11 for Ada Lovelace at 12 Adeola Odeku Lagos?',
     'iPhone 11, Chijioke 44 Akpan',
     'Will Green iPhone 11',
+    'iPhone 11 Apple White',
+    'Apple White iPhone 11',
     'will green iphone 11',
     'iphone 11 will green',
     'i am will green looking for iphone',

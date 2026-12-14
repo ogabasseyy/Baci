@@ -8,6 +8,8 @@ it('allows a bounded selection but rejects unknown actions, malformed ids and ex
   expect(schema.parse(data)).toEqual(data);
   for (const value of [
     { ...data, action: 'pay' },
+    { ...data, products: [{ ...product, price: null }] },
+    { ...data, products: [{ ...product, variantId: null }] },
     { ...data, products: Array(4).fill(product) },
     { ...data, products: [{ ...product, id: 'unknown' }] },
     { ...data, text: 'x'.repeat(2401) },

@@ -10,6 +10,7 @@ import { ogabasseyVpsCard } from './ogabassey-vps-card';
 
 const read = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({
+  abortSignal: vi.fn().mockReturnThis(),
   from: vi.fn().mockReturnThis(),
   select: vi.fn().mockReturnThis(),
   eq: vi.fn().mockReturnThis(),
@@ -141,4 +142,24 @@ it('resolves slugless history by active product ID for this merchant only and re
   expect(db.eq).toHaveBeenCalledWith('status', 'active');
   expect(await ogabasseyVpsCard(merchantId, hint, 'history')).toBeNull();
   expect(await ogabasseyVpsCard(merchantId, hint)).toBeNull();
+});
+
+it('propagates cancellation to slug resolution and catalogue verification', async () => {
+  setup();
+  const { signal } = new AbortController();
+  db.maybeSingle.mockResolvedValueOnce({ data: { slug: 'phone-15' } });
+  await ogabasseyVpsCard(
+    merchantId,
+    { ...ref, price: null, slug: null },
+    'history',
+    signal
+  );
+  expect(db.abortSignal).toHaveBeenCalledWith(signal);
+  expect(read).toHaveBeenLastCalledWith(
+    db,
+    expect.objectContaining({ signal })
+  );
+  expect(
+    await ogabasseyVpsCard(merchantId, { ...ref, price: null })
+  ).toBeNull();
 });

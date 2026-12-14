@@ -6,7 +6,8 @@ type Hint = z.infer<typeof vpsCardReference>;
 
 export async function verifyVpsCardContext(
   merchantId: string,
-  groups: Hint[][]
+  groups: Hint[][],
+  signal?: AbortSignal
 ) {
   const key = (hint: Hint) =>
     JSON.stringify([hint.slug, hint.id, hint.variantId]);
@@ -26,7 +27,8 @@ export async function verifyVpsCardContext(
       const p = await ogabasseyVpsCard(
         merchantId,
         { ...hint, price: null },
-        'history'
+        'history',
+        signal
       ).catch(() => null);
       if (
         p?.id === hint.id &&

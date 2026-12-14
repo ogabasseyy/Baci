@@ -94,12 +94,16 @@ export async function tryOgabasseyVpsChat(
   const fetchMs = Math.min(7500, remainingMs - reserveMs);
   if (fetchMs < 2000) return null;
   try {
+    const historySignal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(lookupMs),
+    ]);
     const context = await withTimeout(
-      verifyVpsCardContext(tenant.merchantId, hints),
+      verifyVpsCardContext(tenant.merchantId, hints, historySignal),
       lookupMs,
       'History verification timed out'
     );
-    if (!context || request.signal.aborted) return null;
+    if (!context || historySignal.aborted) return null;
     const signal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(Math.floor(fetchMs)),
@@ -132,9 +136,15 @@ export async function tryOgabasseyVpsChat(
     if (!parsed.ok) return null;
     const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
+    const cardSignal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(lookupMs),
+    ]);
     const cards = await withTimeout(
       Promise.all(
-        reply.products.map((ref) => ogabasseyVpsCard(tenant.merchantId, ref))
+        reply.products.map((ref) =>
+          ogabasseyVpsCard(tenant.merchantId, ref, 'reply', cardSignal)
+        )
       ),
       lookupMs,
       'Product verification timed out'
@@ -144,7 +154,7 @@ export async function tryOgabasseyVpsChat(
       ({ verifiedOffer: _offer, ...product }) => product
     );
     if (
-      signal.aborted ||
+      cardSignal.aborted ||
       !products.length ||
       products.length !== cards.length ||
       new Set(products.map((p) => p.id)).size !== products.length

@@ -66,9 +66,7 @@ const yellow = {
   price: 306818.19,
   image: 'https://cdn.example/yellow',
 };
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
   mocks.cart.length = 0;
@@ -147,7 +145,6 @@ it('does not substitute a different variant when the selection disappears', asyn
   expect(screen.getByRole('button', { name: 'Add to cart' })).toBeEnabled();
   expect(mocks.addToCart).not.toHaveBeenCalled();
 });
-
 it('keeps the old product path when the pilot is off', () => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'false');
   render(
@@ -165,7 +162,6 @@ it('keeps the old product path when the pilot is off', () => {
   expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
   expect(screen.getByRole('link', { name: 'View product' })).toBeVisible();
 });
-
 it('asks the shopper to review a replacement image before adding', async () => {
   const user = await start();
   mocks.load.mockResolvedValue([
@@ -180,7 +176,6 @@ it('asks the shopper to review a replacement image before adding', async () => {
   );
   expect(await screen.findByText(/image changed/i)).toBeVisible();
 });
-
 it('counts existing units of the same managed SKU across cart lines', async () => {
   mocks.cart.push(
     { id, variantId: yellow.id, quantity: 1 },
@@ -224,16 +219,18 @@ it('shows unverifiable stock without suggesting the selection was removed', asyn
   expect(screen.getByText(/could not verify stock/i)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
 });
-
 it('reloads the selected variant price whenever Options reopens', async () => {
   const user = await start();
   await user.click(screen.getByRole('button', { name: 'Options' }));
-  mocks.load.mockResolvedValue([red, { ...yellow, price: 345678 }]);
+  const reload = Promise.withResolvers<typeof red[]>();
+  mocks.load.mockReturnValue(reload.promise);
   await user.click(screen.getByRole('button', { name: 'Options' }));
+  expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
+  expect(screen.getByText(/306,818/)).toBeVisible();
+  reload.resolve([red, { ...yellow, price: 345678 }]);
   expect(await screen.findByText(/345,678/)).toBeVisible();
   expect(mocks.load).toHaveBeenCalledTimes(2);
 });
-
 it('keeps legacy options on the product page', () => {
   render(
     <AgentUiEventRenderer
@@ -260,7 +257,6 @@ it.each([
   expect(screen.getByRole('button', { name: 'Add to cart' })).toBeDisabled();
   expect(screen.getByText(message)).toBeVisible();
 });
-
 it('blocks placeholder cart lines if a colour photo cannot be checked', async () => {
   const user = await start();
   mocks.load.mockResolvedValue([
@@ -278,7 +274,6 @@ it('blocks placeholder cart lines if a colour photo cannot be checked', async ()
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   expect(mocks.addToCart).toHaveBeenCalledTimes(1);
 });
-
 it('publishes both button and dropdown selections for the next question', async () => {
   const choose = vi.fn();
   const user = await start(choose);

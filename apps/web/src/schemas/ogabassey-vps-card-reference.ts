@@ -4,6 +4,7 @@ export const vpsCardReference = z.strictObject({
   slug: z
     .string()
     .max(180)
-    .regex(/^[a-z0-9][a-z0-9_-]*$/),
+    .regex(/^[a-z0-9][a-z0-9_-]*$/)
+    .nullable(),
   variantId: z.guid().nullable(),
 });

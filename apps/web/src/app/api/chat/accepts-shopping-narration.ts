@@ -4,6 +4,7 @@ import {
   hasForeignCurrencyMention,
   validatePriceSpans,
 } from './ogabassey-catalog-agent-prices';
+import { hasGroundedProductMentions } from './ogabassey-catalog-agent-product-matching';
 import { OGABASSEY_UNVERIFIED_MUTATION_ACTION } from './ogabassey-model-providers';
 
 const forbidden =
@@ -23,9 +24,20 @@ export function acceptsShoppingNarration(
     hasForeignCurrencyMention(text, 'NGN')
   )
     return false;
+  // The pilot serves verified catalogue turns only. Leave open-ended
+  // conversations without product evidence on the storefront responder.
+  if (!products.length) return false;
   if (
-    !products.length &&
-    /\b(?:stock|available|availability|sold out|price)\b/i.test(text)
+    !replacementOffer &&
+    !(products.length === 1 && /^₦[\d,.]+$/u.test(text)) &&
+    !hasGroundedProductMentions(text, [
+      {
+        type: 'present_products',
+        intent: 'discover',
+        title: 'Products I found',
+        products,
+      },
+    ])
   )
     return false;
   // Require canonical naira amounts, preserving fractions even when two SKUs

@@ -138,6 +138,7 @@ export async function tryOgabasseyVpsChat(
     );
     if (
       signal.aborted ||
+      !products.length ||
       products.length !== cards.length ||
       new Set(products.map((p) => p.id)).size !== products.length
     )
@@ -149,11 +150,13 @@ export async function tryOgabasseyVpsChat(
       /\b(?:stocks?|stocked|availability|available|unavailable|orderable|sold out|ready to (?:order|buy)|can (?:order|buy)|we have)\b/i.test(
         reply.text
       );
-    const offer =
-      verified.length === 1 && (stockClaim || reply.text.includes('₦'))
-        ? verified[0]?.verifiedOffer
-        : undefined;
-    if (stockClaim && !offer) return null;
+    // A list of individually valid prices can still be attributed to the
+    // wrong phone. Render every monetary claim from its own verified card.
+    const needsOffer = stockClaim || reply.text.includes('₦');
+    if (needsOffer && verified.some((card) => !card.verifiedOffer)) return null;
+    const offer = needsOffer
+      ? verified.map((card) => card.verifiedOffer).join('\n')
+      : undefined;
     if (!acceptsShoppingNarration(reply.text, products, prices, offer))
       return null;
     const text = offer ?? reply.text;

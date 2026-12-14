@@ -12,16 +12,15 @@ import { tryOgabasseyVpsChat } from './ogabassey-vps-chat';
 
 const card = vi.hoisted(() => vi.fn());
 vi.mock('./ogabassey-vps-card', () => ({ ogabasseyVpsCard: card }));
-const headers = {
-  host: 'ogabassey.com',
-  origin: 'https://ogabassey.com',
-  accept: ui.mediaType,
-  [ui.productSelectionHeader]: '1',
-};
-const messages = [
-  { role: 'user' as const, content: 'Do you have an iPhone 11?' },
-];
-const input = { merchantSlug: 'ogabassey', merchantId, currencyCode: 'NGN' };
+
+import {
+  data,
+  headers,
+  input,
+  messages,
+  samplePhone,
+} from './ogabassey-vps-chat.test-support';
+
 const upstream = vi.fn();
 function ask(
   h: Record<string, string> = {},
@@ -38,25 +37,6 @@ function ask(
     24000
   );
 }
-const data = {
-  merchantId,
-  text: 'Here is the phone.',
-  products: [{ id: productId, slug: 'iphone-11', variantId, price: 120000 }],
-};
-const samplePhone = {
-  id: productId,
-  name: 'iPhone 11',
-  slug: 'iphone-11',
-  brand: null,
-  category: null,
-  description: null,
-  imageUrl: null,
-  hasVariants: true,
-  variantModel: 'sku_matrix',
-  manageStock: false,
-  stock: null,
-  price: 120000,
-};
 beforeEach(() => {
   vi.stubEnv('OGABASSEY_VPS_CHAT_ENABLED', 'true');
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
@@ -166,18 +146,8 @@ it('never forwards free text from prior turns, even when no detector recognizes 
         title: 'Found',
         products: [
           {
-            id: productId,
-            name: 'iPhone 11',
-            brand: null,
-            category: null,
-            description: null,
-            imageUrl: null,
-            hasVariants: true,
-            variantModel: 'sku_matrix',
-            manageStock: false,
-            stock: null,
-            slug: 'iphone-11',
-            price: 120000,
+            ...samplePhone,
+            slug: null,
             selection: { variant_id: variantId },
           },
         ],
@@ -297,4 +267,34 @@ it('uses the verified minimum without assigning it to an invented configuration'
   );
   const res = await ask();
   expect((await res?.json())?.text).toEqual(verifiedOffer);
+});
+it('pairs multi-phone prices with the verified cards even when narration transposes them', async () => {
+  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const products = [
+    data.products[0],
+    { id, slug: 'iphone-12', variantId: null, price: null },
+  ];
+  upstream.mockResolvedValueOnce(
+    Response.json({
+      ...data,
+      products,
+      text: 'The iPhone 11 costs ₦180,000 and the iPhone 12 costs ₦120,000.',
+    })
+  );
+  card
+    .mockResolvedValueOnce({
+      ...samplePhone,
+      verifiedOffer: 'The iPhone 11 starts at ₦120,000.',
+    })
+    .mockResolvedValueOnce({
+      ...samplePhone,
+      id,
+      name: 'iPhone 12',
+      slug: 'iphone-12',
+      price: 180000,
+      verifiedOffer: 'The iPhone 12 starts at ₦180,000.',
+    });
+  expect((await (await ask())?.json())?.text).toMatch(
+    /iPhone 11 starts at ₦120,000.*iPhone 12 starts at ₦180,000/s
+  );
 });

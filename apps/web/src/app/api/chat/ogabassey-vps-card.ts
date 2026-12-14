@@ -6,7 +6,7 @@ import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-con
 
 type Reference = {
   id: string;
-  slug: string;
+  slug: string | null;
   variantId: string | null;
   price: number | null;
 };
@@ -17,9 +17,25 @@ export async function ogabasseyVpsCard(
   ref: Reference,
   mode: 'history' | 'reply' = 'reply'
 ): Promise<(StorefrontAgentUiProduct & { verifiedOffer?: string }) | null> {
-  const result = await readStorefrontPdpCoreSnapshot(createAnonClient(), {
+  const client = createAnonClient();
+  let slug = ref.slug;
+  // Older Baci cards may carry just the ID. Resolve it within this storefront,
+  // then run exactly the same PDP and variant checks as a fully linked card.
+  if (!slug && mode === 'history') {
+    const { data, error } = await client
+      .from('products')
+      .select('slug')
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .eq('id', ref.id)
+      .maybeSingle();
+    if (error || !data?.slug) return null;
+    slug = data.slug;
+  }
+  if (!slug) return null;
+  const result = await readStorefrontPdpCoreSnapshot(client, {
     merchantId,
-    productSlug: ref.slug,
+    productSlug: slug,
   });
   if (result.status !== 'found' || result.value.kind !== 'product') return null;
   const row = result.value.product;
@@ -33,7 +49,7 @@ export async function ogabasseyVpsCard(
     merchantId,
     product: row,
     currency: 'NGN',
-    requestedSlug: ref.slug,
+    requestedSlug: slug,
   });
   if (!parsed.ok) return null;
   const p = parsed.product;

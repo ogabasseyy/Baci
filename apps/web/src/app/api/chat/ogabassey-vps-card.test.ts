@@ -9,7 +9,13 @@ import { acceptsShoppingNarration } from './accepts-shopping-narration';
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 
 const read = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => ({}) }));
+const db = vi.hoisted(() => ({
+  from: vi.fn().mockReturnThis(),
+  select: vi.fn().mockReturnThis(),
+  eq: vi.fn().mockReturnThis(),
+  maybeSingle: vi.fn(),
+}));
+vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => db }));
 vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
   readStorefrontPdpCoreSnapshot: read,
 }));
@@ -41,10 +47,10 @@ it('uses the resolved store and current variant for a card', async () => {
     price: 320000,
     name: 'Phone 15',
   });
-  expect(read).toHaveBeenCalledWith(
-    {},
-    { merchantId, productSlug: 'phone-15' }
-  );
+  expect(read).toHaveBeenCalledWith(db, {
+    merchantId,
+    productSlug: 'phone-15',
+  });
 });
 it('leaves options open when no exact choice has been made', async () => {
   setup();
@@ -119,4 +125,20 @@ it('builds the only allowed stock description from the current option', async ()
   setup();
   const card = await ogabasseyVpsCard(merchantId, ref);
   expect(card?.verifiedOffer).toMatch(/Yellow.*256GB.*₦320,000/);
+});
+
+it('resolves slugless history by active product ID for this merchant only and rechecks the SKU', async () => {
+  setup();
+  const hint = { ...ref, slug: null, price: null };
+  db.maybeSingle
+    .mockResolvedValueOnce({ data: { slug: 'phone-15' } })
+    .mockResolvedValueOnce({ data: null });
+  expect(
+    (await ogabasseyVpsCard(merchantId, hint, 'history'))?.selection?.variant_id
+  ).toEqual(variantId);
+  expect(db.eq).toHaveBeenCalledWith('merchant_id', merchantId);
+  expect(db.eq).toHaveBeenCalledWith('id', productId);
+  expect(db.eq).toHaveBeenCalledWith('status', 'active');
+  expect(await ogabasseyVpsCard(merchantId, hint, 'history')).toBeNull();
+  expect(await ogabasseyVpsCard(merchantId, hint)).toBeNull();
 });

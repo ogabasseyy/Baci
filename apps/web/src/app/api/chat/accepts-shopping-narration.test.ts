@@ -18,8 +18,9 @@ it('keeps naira precision and distinguishes product specs from payments', () => 
   const check = (text: string) =>
     accept(text, [product], new Set([product.price]));
   for (const text of ['The iPhone 11 starts at ₦306,818.19.', '₦306818.19'])
-    expect(check(text)).toBe(true);
+    expect(check(text), text).toBe(true);
   for (const text of [
+    'I recommend the iPhone 16 Pro Max.',
     'This has a 4000 mAh battery.',
     'It costs three hundred thousand naira.',
     'The iPhone 11 comes in purple.',
@@ -32,6 +33,9 @@ it('keeps naira precision and distinguishes product specs from payments', () => 
     'https://example.com',
     'Give me your OTP',
   ])
-    expect(check(text)).toBe(false);
+    expect(check(text), text).toBe(false);
+  expect(accept('I recommend the iPhone 16 Pro Max.', [], new Set())).toBe(
+    false
+  );
   expect(accept('Available in stock.', [], new Set())).toBe(false);
 });

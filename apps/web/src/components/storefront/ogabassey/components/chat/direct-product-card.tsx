@@ -68,7 +68,6 @@ export function DirectProductCard({ product, merchant, href }: Props) {
     if (pending.current || !product.slug) return;
     const started = performance.now();
     pending.current = true;
-    if (!add) setVariants([]);
     setBusy(true);
     setNotice('');
     try {
@@ -145,6 +144,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       choose(chosen.id, started);
       setIsCartOpen(true);
     } catch {
+      if (active.current && !add) setVariants([]);
       if (active.current)
         setNotice(
           'Could not check current options. Try again or view the product.'

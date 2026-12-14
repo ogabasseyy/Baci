@@ -292,7 +292,7 @@ describe('applyStorefrontCartLineAdd', () => {
         santaOffer: {
           santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           productId: thresholdPhone.id,
-          slug: thresholdPhone.slug,
+          slug: 'edge-phone',
           name: thresholdPhone.name,
           catalogPrice: 100_000,
           grantedPrice: 98_000,

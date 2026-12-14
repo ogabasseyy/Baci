@@ -7,6 +7,7 @@ import {
   buildPendingPolicyReconciliationPatch,
   type RawPolicyRecord,
   readCustomerFromPolicy,
+  resolveImportedInspectionFields,
 } from './insurance-legacy-mapper';
 import {
   type LegacyNotifySummary,
@@ -15,6 +16,7 @@ import {
 import {
   fetchAllMerchantPoliciesWithMyCoverId,
   fetchPendingMerchantPoliciesForSync,
+  indexExistingPoliciesForSync,
   indexPendingPoliciesForSync,
   MAX_LEGACY_SYNC_DB_PAGES,
   takeMatchingPendingPolicy,
@@ -100,23 +102,7 @@ export async function syncLegacyMyCoverPolicies(
     });
   }
 
-  const existingByMyCoverId = new Map<
-    string,
-    {
-      id: string;
-      status: string | null;
-      policy_expiry_date: string | null;
-    }
-  >();
-  for (const row of existingRows) {
-    if (row.mycover_policy_id) {
-      existingByMyCoverId.set(row.mycover_policy_id, {
-        id: row.id,
-        status: row.status ?? null,
-        policy_expiry_date: row.policy_expiry_date ?? null,
-      });
-    }
-  }
+  const existingByMyCoverId = indexExistingPoliciesForSync(existingRows);
 
   const allPolicies: RawPolicyRecord[] = [];
   let totalAvailable = 0;
@@ -172,46 +158,56 @@ export async function syncLegacyMyCoverPolicies(
     const existing = existingByMyCoverId.get(policy.id);
     if (existing) {
       const existingStatus = existing.status?.trim().toLowerCase();
-      const isCancelled = existingStatus === 'cancelled';
-      const isTerminal = isCancelled || existingStatus === 'expired';
+      if (existingStatus === 'cancelled') continue;
+      const isTerminal = existingStatus === 'expired';
       const trimmedExpiry = policy.expiration_date?.trim() || null;
+      const parsedExpiryMs = trimmedExpiry
+        ? Date.parse(trimmedExpiry)
+        : Number.NaN;
+      const hasValidExpiry = !Number.isNaN(parsedExpiryMs);
       const trimmedCert = policy.certificate_url?.trim() || null;
-
       const updatePatch: Record<string, unknown> = {};
-      if (!isCancelled) {
-        if (!isTerminal) {
-          const parsedExpiryMs = trimmedExpiry
-            ? Date.parse(trimmedExpiry)
-            : Number.NaN;
-          const hasPastExpiry =
-            !Number.isNaN(parsedExpiryMs) && parsedExpiryMs <= Date.now();
-          updatePatch.status =
-            policy.is_active && !hasPastExpiry ? 'active' : 'expired';
-        }
-        if (trimmedExpiry) {
-          updatePatch.policy_expiry_date = trimmedExpiry;
-          const parsedExpiryMs = Date.parse(trimmedExpiry);
-          const existingExpiryMs = existing.policy_expiry_date
-            ? Date.parse(existing.policy_expiry_date)
-            : Number.NaN;
-          const isFutureExpiry =
-            !Number.isNaN(parsedExpiryMs) && parsedExpiryMs > Date.now();
-          const isSameExpiry =
-            trimmedExpiry === existing.policy_expiry_date ||
-            (!Number.isNaN(parsedExpiryMs) &&
-              !Number.isNaN(existingExpiryMs) &&
-              parsedExpiryMs === existingExpiryMs);
-          if (!isTerminal && isFutureExpiry && !isSameExpiry) {
-            updatePatch.expiry_reminder_sent_at = null;
-          }
-        }
-        if (trimmedCert) {
-          updatePatch.certificate_url = trimmedCert;
+
+      if (!isTerminal) {
+        const hasPastExpiry = hasValidExpiry && parsedExpiryMs <= Date.now();
+        updatePatch.status =
+          policy.is_active && !hasPastExpiry ? 'active' : 'expired';
+      }
+      if (trimmedExpiry) {
+        updatePatch.policy_expiry_date = trimmedExpiry;
+        const existingExpiryMs = existing.policy_expiry_date
+          ? Date.parse(existing.policy_expiry_date)
+          : Number.NaN;
+        const isSameExpiry =
+          trimmedExpiry === existing.policy_expiry_date ||
+          (hasValidExpiry &&
+            !Number.isNaN(existingExpiryMs) &&
+            parsedExpiryMs === existingExpiryMs);
+        if (
+          !isTerminal &&
+          hasValidExpiry &&
+          parsedExpiryMs > Date.now() &&
+          !isSameExpiry
+        ) {
+          updatePatch.expiry_reminder_sent_at = null;
         }
       }
-      if (Object.keys(updatePatch).length === 0) {
-        continue;
+      if (trimmedCert) updatePatch.certificate_url = trimmedCert;
+
+      const inspection = resolveImportedInspectionFields(policy);
+      if (inspection.inspection_link)
+        updatePatch.inspection_link = inspection.inspection_link;
+      if (inspection.claim_link) updatePatch.claim_link = inspection.claim_link;
+      const existingInsp = existing.inspection_status?.trim().toLowerCase();
+      if (
+        inspection.inspection_status &&
+        (existingInsp !== 'completed' ||
+          inspection.inspection_status === 'completed')
+      ) {
+        updatePatch.inspection_status = inspection.inspection_status;
       }
+
+      if (Object.keys(updatePatch).length === 0) continue;
       updatePatch.updated_at = new Date().toISOString();
 
       const { error: updErr } = await supabase
@@ -256,6 +252,9 @@ export async function syncLegacyMyCoverPolicies(
           status: String(reconcilePatch.status ?? 'active'),
           policy_expiry_date:
             (reconcilePatch.policy_expiry_date as string | null | undefined) ??
+            null,
+          inspection_status:
+            (reconcilePatch.inspection_status as string | null | undefined) ??
             null,
         });
         summary.updated++;

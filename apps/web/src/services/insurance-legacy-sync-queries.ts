@@ -15,6 +15,7 @@ export interface LegacyExistingPolicyRow {
   customer_id: string | null;
   status?: string | null;
   policy_expiry_date?: string | null;
+  inspection_status?: string | null;
 }
 
 export interface LegacyPendingPolicyRow {
@@ -50,7 +51,9 @@ export async function fetchAllMerchantPoliciesWithMyCoverId(
     const offset = pageIndex * pageSize;
     const { data, error } = await supabase
       .from('order_insurance_policies')
-      .select('id, mycover_policy_id, customer_id, status, policy_expiry_date')
+      .select(
+        'id, mycover_policy_id, customer_id, status, policy_expiry_date, inspection_status'
+      )
       .eq('merchant_id', merchantId)
       .not('mycover_policy_id', 'is', null)
       .order('id', { ascending: true })
@@ -243,4 +246,29 @@ export function indexCustomersByUniqueEmail(
   }
 
   return { customerByEmail, ambiguousEmails };
+}
+
+export interface IndexedExistingPolicy {
+  id: string;
+  status: string | null;
+  policy_expiry_date: string | null;
+  inspection_status: string | null;
+}
+
+/** Indexes existing synced policies by `mycover_policy_id`. */
+export function indexExistingPoliciesForSync(
+  rows: LegacyExistingPolicyRow[]
+): Map<string, IndexedExistingPolicy> {
+  const byMyCoverId = new Map<string, IndexedExistingPolicy>();
+  for (const row of rows) {
+    if (row.mycover_policy_id) {
+      byMyCoverId.set(row.mycover_policy_id, {
+        id: row.id,
+        status: row.status ?? null,
+        policy_expiry_date: row.policy_expiry_date ?? null,
+        inspection_status: row.inspection_status ?? null,
+      });
+    }
+  }
+  return byMyCoverId;
 }

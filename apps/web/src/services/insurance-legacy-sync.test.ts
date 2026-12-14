@@ -947,4 +947,114 @@ describe('insurance-legacy-sync service', () => {
       updated: 1,
     });
   });
+
+  it('refreshes pending inspection fields and claim_link when re-syncing existing policies without downgrading completed inspections', async () => {
+    const updatedRows: Array<{ id: string; patch: Record<string, unknown> }> =
+      [];
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 2,
+      policies: [
+        {
+          id: 'mc-pending-upgraded',
+          policy_number: 'MC-UPG-1',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          purchase_id: 'mc-pur-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          provider_id: 'prov-1',
+          amount: '50000',
+          expiration_date: '2028-09-01T00:00:00Z',
+          is_approved: true,
+          sdk: {
+            claim_link: 'https://mycover.ai/purchase?q=claim-upgraded',
+          },
+        },
+        {
+          id: 'mc-already-completed',
+          policy_number: 'MC-CMP-2',
+          is_active: true,
+          customer_id: 'mc-cust-2',
+          purchase_id: 'mc-pur-2',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          provider_id: 'prov-1',
+          amount: '50000',
+          expiration_date: '2028-09-01T00:00:00Z',
+          is_approved: false,
+        },
+      ],
+    });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                is: () => ({ eq: () => makeRangeQuery([]) }),
+                not: () =>
+                  makeRangeQuery([
+                    {
+                      id: 'db-pending-1',
+                      mycover_policy_id: 'mc-pending-upgraded',
+                      customer_id: 'cust-1',
+                      status: 'active',
+                      policy_expiry_date: '2028-09-01T00:00:00Z',
+                      inspection_status: 'pending',
+                    },
+                    {
+                      id: 'db-completed-2',
+                      mycover_policy_id: 'mc-already-completed',
+                      customer_id: 'cust-2',
+                      status: 'active',
+                      policy_expiry_date: '2028-09-01T00:00:00Z',
+                      inspection_status: 'completed',
+                    },
+                  ]),
+              }),
+            }),
+            update: (patch: Record<string, unknown>) => ({
+              eq: async (_col: string, id: string) => {
+                updatedRows.push({ id, patch });
+                return { error: null };
+              },
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => makeRangeQuery([]),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+
+    expect(summary.updated).toBe(2);
+    expect(
+      updatedRows.find((r) => r.id === 'db-pending-1')?.patch
+    ).toMatchObject({
+      inspection_status: 'completed',
+      claim_link: 'https://mycover.ai/purchase?q=claim-upgraded',
+    });
+    const completedPatch = updatedRows.find(
+      (r) => r.id === 'db-completed-2'
+    )?.patch;
+    expect(completedPatch).not.toHaveProperty('inspection_status');
+    expect(completedPatch).not.toHaveProperty('inspection_link');
+    expect(completedPatch).not.toHaveProperty('claim_link');
+  });
 });

@@ -22,6 +22,7 @@ export type McpSearchProductRow = {
   name?: string | null;
   price?: number | null;
   slug?: string | null;
+  status?: string | null;
   stock_quantity?: number | null;
   updated_at?: string | null;
 };

@@ -27,7 +27,7 @@ export interface SearchHydrationOffer {
   stock_quantity: number | null;
 }
 
-export function isSearchVariantAvailable(
+function isSearchVariantAvailable(
   product: McpSearchProductRow,
   variant: SearchHydrationVariant
 ): boolean {
@@ -37,7 +37,7 @@ export function isSearchVariantAvailable(
   });
 }
 
-export function isSearchOfferPurchasable(
+function isSearchOfferPurchasable(
   product: McpSearchProductRow,
   baseAvailability: ReturnType<typeof resolveCatalogProductAvailability>,
   offer: SearchHydrationOffer
@@ -98,6 +98,9 @@ export function resolveSearchRowPurchasability({
   serializedLookupFailed?: boolean;
 }) {
   const baseAvailability = resolveCatalogProductAvailability(product);
+  const availableVariants = variants.filter((variant) =>
+    isSearchVariantAvailable(product, variant)
+  );
   const seenOfferConditions = new Set<string>();
   const availableOffers = offers.filter((offer) => {
     const canonical = normalizeCanonicalProductCondition(offer.condition);
@@ -117,14 +120,11 @@ export function resolveSearchRowPurchasability({
     baseAvailability.isPurchasable;
 
   const pricedOptions = [
-    ...variants
-      .filter((variant) => isSearchVariantAvailable(product, variant))
-      .map((variant) => ({
-        price: variant.price_override ?? product.price,
-        condition:
-          normalizeCanonicalProductCondition(variant.condition) ||
-          baseCondition,
-      })),
+    ...availableVariants.map((variant) => ({
+      price: variant.price_override ?? product.price,
+      condition:
+        normalizeCanonicalProductCondition(variant.condition) || baseCondition,
+    })),
     ...offers
       .filter((offer) =>
         isSearchOfferPurchasable(product, baseAvailability, offer)
@@ -166,6 +166,7 @@ export function resolveSearchRowPurchasability({
 
   return {
     availableOffers,
+    availableVariants,
     basePurchasable,
     pricedOptions,
     summaryOffers,

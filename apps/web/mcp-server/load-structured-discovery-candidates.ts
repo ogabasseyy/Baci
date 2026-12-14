@@ -139,7 +139,10 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
       p_offset: offset,
     });
     if (error) throw error;
-    return toMcpSearchProductRows(data);
+    return toMcpSearchProductRows(data).map((row) => ({
+      ...row,
+      status: row.status ?? 'active',
+    }));
   };
   const products: McpSearchProductRow[] = [];
   try {

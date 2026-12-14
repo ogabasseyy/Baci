@@ -8,6 +8,7 @@ describe('applySearchSerializedAnchorSummaries', () => {
       [
         {
           id: 'prod-1',
+          status: 'active',
           has_variants: false,
           manage_stock: true,
           stock_quantity: 0,
@@ -41,11 +42,12 @@ describe('applySearchSerializedAnchorSummaries', () => {
     });
   });
 
-  it('keeps anchorless serialized_then_unlimited simple products In Stock via the RPC LEFT JOIN row while honoring explicit anchor off overrides on active rows only', () => {
+  it('infers explicit anchor off override only when status is explicitly active and published merchant provenance is verified', () => {
     const [anchorlessProjected] = applySearchSerializedAnchorSummaries(
       [
         {
           id: 'prod-anchorless',
+          status: 'active',
           has_variants: false,
           manage_stock: true,
           stock_quantity: 0,
@@ -63,9 +65,10 @@ describe('applySearchSerializedAnchorSummaries', () => {
           },
         ],
       ]),
-      new Set()
+      new Set(),
+      { verifiedPublishedMerchant: true }
     );
-    expect(anchorlessProjected.effective_policy).toBe(
+    expect(anchorlessProjected?.effective_policy).toBe(
       'serialized_then_unlimited'
     );
     expect(getMcpProductStockSummary(anchorlessProjected)).toEqual({
@@ -74,7 +77,7 @@ describe('applySearchSerializedAnchorSummaries', () => {
       level: 'In Stock',
     });
 
-    const [anchorOffProjected, nonActiveProjected] =
+    const [anchorOffProjected, omittedStatusProjected, draftProjected] =
       applySearchSerializedAnchorSummaries(
         [
           {
@@ -84,7 +87,14 @@ describe('applySearchSerializedAnchorSummaries', () => {
             manage_stock: true,
             stock_quantity: 0,
             inventory_tracking_policy: 'serialized_then_unlimited',
-          } as never,
+          },
+          {
+            id: 'prod-omitted-status',
+            has_variants: false,
+            manage_stock: true,
+            stock_quantity: 0,
+            inventory_tracking_policy: 'serialized_then_unlimited',
+          },
           {
             id: 'prod-draft',
             status: 'draft',
@@ -92,10 +102,11 @@ describe('applySearchSerializedAnchorSummaries', () => {
             manage_stock: true,
             stock_quantity: 0,
             inventory_tracking_policy: 'serialized_then_unlimited',
-          } as never,
+          },
         ],
         new Map(),
-        new Set()
+        new Set(),
+        { verifiedPublishedMerchant: true }
       );
 
     expect(anchorOffProjected?.effective_policy).toBe('off');
@@ -104,6 +115,33 @@ describe('applySearchSerializedAnchorSummaries', () => {
       inStock: false,
       level: 'Out of Stock',
     });
-    expect(nonActiveProjected?.effective_policy).toBeUndefined();
+    expect(omittedStatusProjected?.effective_policy).toBeUndefined();
+    expect(getMcpProductStockSummary(omittedStatusProjected)).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
+    expect(draftProjected?.effective_policy).toBeUndefined();
+
+    const [unverifiedMerchantProjected] = applySearchSerializedAnchorSummaries(
+      [
+        {
+          id: 'prod-unverified-merchant',
+          status: 'active',
+          has_variants: false,
+          manage_stock: true,
+          stock_quantity: 0,
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+      ],
+      new Map(),
+      new Set()
+    );
+    expect(unverifiedMerchantProjected?.effective_policy).toBeUndefined();
+    expect(getMcpProductStockSummary(unverifiedMerchantProjected)).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
   });
 });

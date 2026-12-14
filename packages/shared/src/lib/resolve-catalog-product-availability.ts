@@ -1,4 +1,11 @@
-import {
+import { catalogAvailabilityInternals } from './catalog-availability-internals';
+import type {
+  CatalogAvailabilityOptions,
+  ProductInventoryLike,
+  ResolvedCatalogAvailability,
+} from './product-inventory-types';
+
+const {
   buildInactiveAvailability,
   buildTrackedStrictAvailability,
   buildTrackedUnlimitedAvailability,
@@ -8,12 +15,7 @@ import {
   isManagedFlag,
   resolveEffectiveTrackingPolicy,
   toOptionalNonNegativeInteger,
-} from './catalog-availability-internals';
-import type {
-  CatalogAvailabilityOptions,
-  ProductInventoryLike,
-  ResolvedCatalogAvailability,
-} from './product-inventory-types';
+} = catalogAvailabilityInternals;
 
 export function resolveCatalogProductAvailability(
   product: ProductInventoryLike,

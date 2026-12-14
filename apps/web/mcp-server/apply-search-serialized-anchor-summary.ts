@@ -8,10 +8,7 @@ function hasStoredSerializedPolicy(policy: string | null | undefined): boolean {
   );
 }
 
-function isActiveSearchProductRow(status: unknown): boolean {
-  if (status === undefined || status === null) {
-    return true;
-  }
+function hasExplicitActiveStatus(status: unknown): boolean {
   return typeof status === 'string' && status.trim().toLowerCase() === 'active';
 }
 
@@ -22,24 +19,25 @@ function isActiveSearchProductRow(status: unknown): boolean {
  * SQL invariant (`public.get_mcp_search_serialized_anchor_policies` in
  * `20261001140000_bounded_mcp_search_options.sql`):
  * - The RPC `LEFT JOIN`s `anchors` (`is_inventory_anchor = true`) onto active
- *   non-variant products (`p.status = 'active' AND p.has_variants IS NOT TRUE`),
- *   then filters its output with
- *   `WHERE resolved.effective_policy IN ('serialized_strict', 'serialized_then_unlimited')`.
+ *   non-variant products (`p.status = 'active' AND p.has_variants IS NOT TRUE`)
+ *   belonging to published or platform-admin merchants, then filters its output
+ *   with `WHERE resolved.effective_policy IN ('serialized_strict', 'serialized_then_unlimited')`.
  * - Because `'off'` outcomes are filtered out, absence from the RPC result is
- *   ambiguous for non-serialized parents (both no-anchor `'off'` and explicit
- *   anchor `'off'` omit the row), whereas a stored serialized parent
- *   (`'serialized_strict'` / `'serialized_then_unlimited'`) without an anchor
- *   `'off'` override is guaranteed to match the `WHERE` filter and be returned.
- * - Therefore, when the RPC succeeds for an `active` non-variant product that
- *   stores a serialized parent policy and omits its `product_id`, an anchor row
- *   explicitly overrode `inventory_tracking_policy = 'off'`, so setting
- *   `effective_policy: 'off'` matches PDP core anchor resolution.
+ *   ambiguous unless BOTH `product.status` was explicitly projected as `'active'`
+ *   AND the caller verified published/platform-admin merchant scope.
+ * - Only when both provenance checks pass on a stored serialized parent
+ *   (`'serialized_strict'` / `'serialized_then_unlimited'`) does RPC absence
+ *   prove an explicit anchor `'off'` override (`effective_policy: 'off'`).
  */
 export function applySearchSerializedAnchorSummaries(
   products: readonly McpSearchProductRow[],
   serializedSummaries: ReadonlyMap<string, PublicSerializedVariantSummary>,
-  serializedLookupFailedIds: ReadonlySet<string>
+  serializedLookupFailedIds: ReadonlySet<string>,
+  options?: { verifiedPublishedMerchant?: boolean }
 ): McpSearchProductRow[] {
+  const verifiedPublishedMerchant =
+    options?.verifiedPublishedMerchant === true;
+
   return products.map((product) => {
     if (product.has_variants === true) {
       return product;
@@ -48,10 +46,9 @@ export function applySearchSerializedAnchorSummaries(
     const summary = serializedSummaries.get(product.id);
     if (!summary) {
       if (
+        verifiedPublishedMerchant &&
         !serializedLookupFailedIds.has(product.id) &&
-        isActiveSearchProductRow(
-          (product as { status?: unknown }).status
-        ) &&
+        hasExplicitActiveStatus(product.status) &&
         hasStoredSerializedPolicy(product.inventory_tracking_policy)
       ) {
         return {

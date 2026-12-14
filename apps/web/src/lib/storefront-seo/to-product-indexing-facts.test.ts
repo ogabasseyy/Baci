@@ -60,5 +60,16 @@ describe('toProductIndexingFacts', () => {
         canonicalUrl: 'https://ogabassey.com/smartphones/tecno-spark-slim',
       }).isStorePublished
     ).toBe(false);
+
+    expect(
+      toProductIndexingFacts({
+        isStorePublished: true,
+        status: 'archived',
+        parentProductId: 'parent-iphone-16',
+        name: 'Archived Consolidated Child',
+        canonicalUrl:
+          'https://ogabassey.com/smartphones/archived-consolidated-child',
+      }).isActive
+    ).toBe(false);
   });
 });

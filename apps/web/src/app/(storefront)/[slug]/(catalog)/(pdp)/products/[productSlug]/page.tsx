@@ -154,6 +154,9 @@ export async function generateMetadata(
     toProductIndexingFacts({
       isStorePublished: merchant.is_published,
       status: product.status,
+      parentProductId:
+        (product as { parent_product_id?: string | null }).parent_product_id ??
+        null,
       name: product.name,
       canonicalUrl,
     })

@@ -14,11 +14,9 @@ import { resolveOfferFeedImages } from '@/lib/resolve-offer-feed-images';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
 import { FEED_CONSTANTS } from '../google-merchant/feed-constants';
-import {
-  getFeedConditionOfferStockCount,
-  getFeedStockCount,
-} from '../google-merchant/feed-stock';
+import { getFeedStockCount } from '../google-merchant/feed-stock';
 import type { FeedProduct } from '../google-merchant/feed-types';
+import { getFeedConditionOfferStockCount } from '../google-merchant/get-feed-condition-offer-stock-count';
 
 const VALID_FACEBOOK_CONDITIONS = new Set([
   'new',

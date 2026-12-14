@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { catalogAvailabilityInternals } from './catalog-availability-internals';
+
+const {
   buildInactiveAvailability,
   buildTrackedStrictAvailability,
   buildTrackedUnlimitedAvailability,
@@ -9,7 +11,7 @@ import {
   resolveEffectiveTrackingPolicy,
   toFiniteInteger,
   toOptionalNonNegativeInteger,
-} from './catalog-availability-internals';
+} = catalogAvailabilityInternals;
 
 describe('catalog-availability-internals', () => {
   it('normalizes integer quantities and clamps non-negative values', () => {

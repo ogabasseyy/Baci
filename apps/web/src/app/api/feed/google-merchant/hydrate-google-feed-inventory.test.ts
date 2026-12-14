@@ -1,288 +1,91 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
-import { FEED_CONSTANTS } from './feed-constants';
-import { getFeedStockCount } from './feed-stock';
-import type { FeedProduct } from './feed-types';
-import {
-  applyGoogleFeedInventoryOverlay,
-  buildGoogleFeedInventoryOverlay,
-} from './hydrate-google-feed-inventory';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GoogleFeedInventoryOverlay } from './apply-google-feed-inventory-overlay';
 
-function createMockSupabase({
-  productRows,
-  anchorRows,
-  variantRows,
-}: {
-  productRows: Record<string, unknown>[];
-  anchorRows: Record<string, unknown>[];
-  variantRows: Record<string, unknown>[];
-}) {
-  return {
-    from: vi.fn(() => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            order: () => ({
-              range: async () => ({ data: productRows, error: null }),
-            }),
-          }),
-        }),
-      }),
-    })),
-    rpc: vi.fn((name: string) => {
-      if (name === 'get_mcp_search_serialized_anchor_policies') {
-        return Promise.resolve({ data: anchorRows, error: null });
-      }
-      if (name === 'get_storefront_product_variants') {
-        return {
-          order: () => ({
-            range: async () => ({ data: variantRows, error: null }),
-          }),
-        };
-      }
-      throw new Error(`Unexpected RPC: ${name}`);
-    }),
-  } as unknown as SupabaseClient;
-}
+const mockBuildOverlay =
+  vi.fn<
+    (
+      supabase: unknown,
+      merchantId: string,
+      targetProductIds?: readonly string[]
+    ) => Promise<GoogleFeedInventoryOverlay>
+  >();
 
-function makeFeedProduct(
-  id: string,
-  manage_stock: boolean,
-  variants?: FeedProduct['variants']
-): FeedProduct {
-  return {
-    id,
-    name: id,
-    description: 'Phone',
-    price: 900_000,
-    stock: 0,
-    stock_quantity: 0,
-    manage_stock,
-    ...(variants ? { variants } : {}),
-  };
-}
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
 
-describe('hydrate-google-feed-inventory', () => {
-  it('hydrates serialized_then_unlimited, anchor-overridden simple products, and serialized variants with PDP parity', async () => {
-    const supabase = createMockSupabase({
-      productRows: [
-        {
-          id: 'prod-serialized-unlimited',
-          status: 'active',
-          has_variants: false,
-          inventory_tracking_policy: 'serialized_then_unlimited',
-        },
-        {
-          id: 'prod-anchor-off',
-          status: 'active',
-          has_variants: false,
-          inventory_tracking_policy: 'serialized_strict',
-        },
-        {
-          id: 'prod-nonserialized-anchor-off',
-          status: 'active',
-          has_variants: false,
-          inventory_tracking_policy: 'continue',
-        },
-        {
-          id: 'prod-variants',
-          status: 'active',
-          has_variants: true,
-          inventory_tracking_policy: 'serialized_strict',
-        },
-      ],
-      anchorRows: [
-        {
-          product_id: 'prod-serialized-unlimited',
-          effective_policy: 'serialized_then_unlimited',
-          available_units: 0,
-        },
-      ],
-      variantRows: [
-        {
-          id: 'var-stocked',
-          product_id: 'prod-variants',
-          effective_policy: 'serialized_strict',
-          available_units: 4,
-        },
-        {
-          id: 'var-depleted',
-          product_id: 'prod-variants',
-          effective_policy: 'serialized_strict',
-          available_units: 0,
-        },
-      ],
-    });
+vi.mock('@/lib/supabase/anon', () => ({
+  createAnonClient: vi.fn(() => ({ client: 'anon' })),
+}));
 
-    const overlay = await buildGoogleFeedInventoryOverlay(
-      supabase,
-      'merchant-1'
-    );
-    const baseProducts: FeedProduct[] = [
-      makeFeedProduct('prod-serialized-unlimited', true),
-      makeFeedProduct('prod-anchor-off', false),
-      makeFeedProduct('prod-nonserialized-anchor-off', true),
-      makeFeedProduct('prod-variants', true, [
-        { id: 'var-stocked', stock_quantity: 0 },
-        { id: 'var-depleted', stock_quantity: 5 },
-      ]),
-    ];
+vi.mock('./build-google-feed-inventory-overlay', () => ({
+  buildGoogleFeedInventoryOverlay: (
+    supabase: unknown,
+    merchantId: string,
+    targetProductIds?: readonly string[]
+  ) => mockBuildOverlay(supabase, merchantId, targetProductIds),
+}));
 
-    const hydrated = applyGoogleFeedInventoryOverlay(baseProducts, overlay);
+import { hydrateGoogleMerchantFeedProducts } from './hydrate-google-feed-inventory';
 
-    const [
-      unlimitedProduct,
-      anchorOffProduct,
-      nonSerializedAnchorOffProduct,
-      variantProduct,
-    ] = hydrated;
-    if (
-      !unlimitedProduct ||
-      !anchorOffProduct ||
-      !nonSerializedAnchorOffProduct ||
-      !variantProduct
-    ) {
-      throw new Error('Expected 4 hydrated products');
-    }
-
-    expect(getFeedStockCount(unlimitedProduct)).toBe(
-      FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
-    );
-    expect(getFeedStockCount(anchorOffProduct)).toBe(
-      FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
-    );
-    // Parity with PDP simple_inventory_state: absence from the anchor RPC
-    // resolves effective_policy = 'off' so managed zero-stock rows stay 0.
-    expect(getFeedStockCount(nonSerializedAnchorOffProduct)).toBe(0);
-    expect(
-      getFeedStockCount(variantProduct, variantProduct.variants?.[0])
-    ).toBe(4);
-    expect(
-      getFeedStockCount(variantProduct, variantProduct.variants?.[1])
-    ).toBe(0);
+describe('hydrateGoogleMerchantFeedProducts', () => {
+  beforeEach(() => {
+    mockBuildOverlay.mockReset();
   });
 
-  it('scopes targeted delta hydration by product IDs and drops missing or non-active products from the feed', async () => {
-    const mockIn = vi.fn(async () => ({
-      data: [
-        {
-          id: 'prod-targeted',
-          status: 'active',
-          has_variants: false,
-          inventory_tracking_policy: 'serialized_then_unlimited',
+  it('merges delta overlay entries when cached products changed updated_at or added variants', async () => {
+    mockBuildOverlay
+      .mockResolvedValueOnce({
+        products: {
+          'prod-1': {
+            status: 'active',
+            hasVariants: false,
+            inventoryTrackingPolicy: 'serialized_strict',
+            updatedAt: '2026-12-14T09:00:00Z',
+            effectivePolicy: 'serialized_strict',
+            availableUnits: 0,
+          },
         },
-        {
-          id: 'prod-unlimited-variants',
-          status: 'active',
-          has_variants: true,
-          inventory_tracking_policy: 'serialized_then_unlimited',
+        variants: {},
+      })
+      .mockResolvedValueOnce({
+        products: {
+          'prod-1': {
+            status: 'active',
+            hasVariants: false,
+            inventoryTrackingPolicy: 'serialized_then_unlimited',
+            updatedAt: '2026-12-14T09:10:00Z',
+            effectivePolicy: 'serialized_then_unlimited',
+            availableUnits: 0,
+          },
         },
-        {
-          id: 'prod-draft',
-          status: 'draft',
-          has_variants: false,
-          inventory_tracking_policy: 'off',
-        },
-      ],
-      error: null,
-    }));
-    const supabase = {
-      from: vi.fn(() => ({
-        select: () => ({
-          eq: () => ({
-            in: mockIn,
-          }),
-        }),
-      })),
-      rpc: vi.fn((name: string) => {
-        if (name === 'get_mcp_search_serialized_anchor_policies') {
-          return Promise.resolve({
-            data: [
-              {
-                product_id: 'prod-targeted',
-                effective_policy: 'serialized_then_unlimited',
-                available_units: 0,
-              },
-            ],
-            error: null,
-          });
-        }
-        return {
-          order: () => ({
-            range: async () => ({ data: [], error: null }),
-          }),
-        };
-      }),
-    } as unknown as SupabaseClient;
+        variants: {},
+      });
 
-    const targetedOverlay = await buildGoogleFeedInventoryOverlay(
-      supabase,
+    const hydrated = await hydrateGoogleMerchantFeedProducts('merchant-1', [
+      {
+        id: 'prod-1',
+        name: 'Partner Phone',
+        description: 'Phone',
+        price: 500_000,
+        stock: 0,
+        stock_quantity: 0,
+        manage_stock: true,
+        updated_at: '2026-12-14T09:10:00Z',
+      },
+    ]);
+
+    expect(mockBuildOverlay).toHaveBeenCalledTimes(2);
+    expect(mockBuildOverlay).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
       'merchant-1',
-      ['prod-targeted', 'prod-unlimited-variants', 'prod-draft', 'prod-deleted']
+      ['prod-1']
     );
-    expect(mockIn).toHaveBeenCalledWith('id', [
-      'prod-targeted',
-      'prod-unlimited-variants',
-      'prod-draft',
-      'prod-deleted',
-    ]);
-
-    const hydrated = applyGoogleFeedInventoryOverlay(
-      [
-        {
-          id: 'prod-targeted',
-          name: 'Targeted Continue Phone',
-          description: 'Phone',
-          price: 500_000,
-          stock: 0,
-          stock_quantity: 0,
-          manage_stock: true,
-        },
-        {
-          id: 'prod-unlimited-variants',
-          name: 'Unlimited Variant Phone',
-          description: 'Phone',
-          price: 700_000,
-          stock: 0,
-          stock_quantity: 0,
-          manage_stock: true,
-          variants: [{ id: 'var-missing-from-rpc', stock_quantity: 0 }],
-        },
-        {
-          id: 'prod-draft',
-          name: 'Draft Phone',
-          description: 'Phone',
-          price: 500_000,
-          stock: 8,
-          stock_quantity: 8,
-          manage_stock: false,
-        },
-        {
-          id: 'prod-deleted',
-          name: 'Deleted Targeted Phone',
-          description: 'Phone',
-          price: 500_000,
-          stock: 8,
-          stock_quantity: 8,
-          manage_stock: false,
-        },
-      ],
-      targetedOverlay
-    );
-
-    expect(hydrated.map((product) => product.id)).toEqual([
-      'prod-targeted',
-      'prod-unlimited-variants',
-    ]);
-    expect(getFeedStockCount(hydrated[0] as FeedProduct)).toBe(
-      FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
-    );
-    const unlimitedVariantProduct = hydrated[1] as FeedProduct;
-    expect(
-      getFeedStockCount(
-        unlimitedVariantProduct,
-        unlimitedVariantProduct.variants?.[0]
-      )
-    ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
+    expect(hydrated[0]).toMatchObject({
+      id: 'prod-1',
+      effective_policy: 'serialized_then_unlimited',
+    });
   });
 });

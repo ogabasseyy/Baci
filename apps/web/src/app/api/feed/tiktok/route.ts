@@ -33,17 +33,6 @@ interface ResolvedTikTokImages {
 }
 
 function getProductStockCount(product: FeedProduct): number {
-  if (
-    product.has_variants &&
-    Array.isArray(product.variants) &&
-    product.variants.length > 0
-  ) {
-    return product.variants.reduce(
-      (maxCount, variant) =>
-        Math.max(maxCount, getFeedStockCount(product, variant)),
-      0
-    );
-  }
   return getFeedStockCount(product);
 }
 

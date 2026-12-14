@@ -17,16 +17,14 @@ import {
   buildGoogleColorXml,
   buildGoogleProductDetailXml,
 } from './build-product-detail-xml';
-import {
-  getFeedConditionOfferStockCount,
-  getFeedStockCount,
-} from './feed-stock';
+import { getFeedStockCount } from './feed-stock';
 import type {
   FeedMerchant,
   FeedProduct,
   GoogleMerchantListing,
   ImageManifestMap,
 } from './feed-types';
+import { getFeedConditionOfferStockCount } from './get-feed-condition-offer-stock-count';
 import { resolveFeedImages } from './resolve-feed-images';
 
 export type {

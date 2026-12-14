@@ -42,4 +42,59 @@ describe('getStructuredDiscoveryStockSummary', () => {
       level: 'In Stock',
     });
   });
+
+  it('excludes base serialized units and unlimited parent policy when summarizing a bare selected condition offer', () => {
+    const strictParentOfferSummary = getStructuredDiscoveryStockSummary({
+      product: {
+        manage_stock: true,
+        effective_policy: 'serialized_strict',
+        inventory_tracking_policy: 'serialized_strict',
+        available_units: 20,
+        stock_quantity: 20,
+      },
+      parentStock: { manage_stock: true, stock_quantity: 20 },
+      kind: 'offer',
+      selectedStockQuantity: 2,
+    });
+    expect(strictParentOfferSummary).toEqual({
+      confidence: 'low',
+      inStock: true,
+      level: 'Last Units',
+    });
+
+    const unlimitedParentFiniteOfferSummary =
+      getStructuredDiscoveryStockSummary({
+        product: {
+          manage_stock: false,
+          effective_policy: 'serialized_then_unlimited',
+          inventory_tracking_policy: 'serialized_then_unlimited',
+          available_units: 0,
+          stock_quantity: 9999,
+        },
+        parentStock: { manage_stock: false, stock_quantity: 9999 },
+        kind: 'offer',
+        selectedStockQuantity: 2,
+      });
+    expect(unlimitedParentFiniteOfferSummary).toEqual({
+      confidence: 'low',
+      inStock: true,
+      level: 'Last Units',
+    });
+
+    const unmanagedParentInheritedOfferSummary =
+      getStructuredDiscoveryStockSummary({
+        product: {
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+        parentStock: { manage_stock: false, stock_quantity: 0 },
+        kind: 'offer',
+        selectedStockQuantity: null,
+      });
+    expect(unmanagedParentInheritedOfferSummary).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
+  });
 });

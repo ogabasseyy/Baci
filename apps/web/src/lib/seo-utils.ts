@@ -22,14 +22,11 @@ import {
   generateCollectionPageSchema,
   toAbsoluteSchemaUrl,
 } from './collection-page-schema';
+import { getConditionOfferSchemaAvailability } from './condition-offer-schema-availability';
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
-import {
-  getConditionOfferSchemaAvailability,
-  getProductSchemaAvailability,
-  getVariantSchemaAvailability,
-} from './product-schema-availability';
+import { getProductSchemaAvailability } from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
@@ -59,6 +56,7 @@ import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './st
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 import { productManufacturerIdentifiers } from './variant-product-identifiers';
+import { getVariantSchemaAvailability } from './variant-schema-availability';
 
 const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
   productManufacturerIdentifiers;

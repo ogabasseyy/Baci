@@ -8,7 +8,6 @@ import {
 import { applySearchSerializedAnchorSummaries } from './apply-search-serialized-anchor-summary';
 import { getMcpProductStockSummary } from './product-stock-summary';
 import {
-  isSearchVariantAvailable,
   resolveSearchRowPurchasability,
   type SearchHydrationOffer as ProductOffer,
   type SearchHydrationVariant as ProductVariant,
@@ -53,7 +52,8 @@ export async function hydrateSearchProductAvailability(
   products: McpSearchProductRow[],
   supabase: SupabaseClient,
   merchantId: string,
-  requestedCondition?: string
+  requestedCondition?: string,
+  options?: { verifiedPublishedMerchant?: boolean }
 ) {
   const condition = normalizeCanonicalProductCondition(requestedCondition);
   // Simple serialized products resolve through the anchor projection RPC:
@@ -94,7 +94,8 @@ export async function hydrateSearchProductAvailability(
   const effectiveProducts = applySearchSerializedAnchorSummaries(
     products,
     serializedSummaries,
-    serializedLookupFailedIds
+    serializedLookupFailedIds,
+    options
   );
   const productIds = products.filter((product) => product.has_variants).map((product) => product.id);
   const variantsMap = new Map<string, ProductVariant[]>();
@@ -175,6 +176,7 @@ export async function hydrateSearchProductAvailability(
     const serializedLookupFailed = serializedLookupFailedIds.has(product.id);
     const {
       availableOffers,
+      availableVariants,
       basePurchasable,
       pricedOptions,
       summaryOffers,
@@ -234,7 +236,7 @@ export async function hydrateSearchProductAvailability(
       variantLookupStatus,
       offerLookupStatus,
       basePurchasable,
-      availableVariants: variants.filter((variant) => isSearchVariantAvailable(product, variant)),
+      availableVariants,
       // Unfiltered by condition but windowed like the snapshot: gates and the
       // condition-axis check see the same 128 the PDP reasons over.
       allVariants: windowedVariants,

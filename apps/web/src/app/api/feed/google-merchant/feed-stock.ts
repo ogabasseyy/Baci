@@ -1,69 +1,75 @@
 import {
   resolveCatalogProductAvailability,
   resolveCatalogVariantAvailability,
-  resolveOfferAllocatableStock,
+  toGoogleListingCondition,
   type VariantInventoryLike,
 } from '@baci/shared/lib';
 import { FEED_CONSTANTS } from './feed-constants';
-import type { FeedOffer, FeedProduct } from './feed-types';
+import type { FeedProduct } from './feed-types';
 
 export function getFeedStockCount(
   product: FeedProduct,
   option?: VariantInventoryLike
 ): number {
-  const resolved = option
-    ? resolveCatalogVariantAvailability(product, option, {
-        missingVariantStockPolicy: 'zero',
-      })
-    : resolveCatalogProductAvailability(product);
-
-  if (resolved.sellWhenOutOfStock) {
-    return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
+  if (option) {
+    const resolvedOption = resolveCatalogVariantAvailability(product, option, {
+      missingVariantStockPolicy: 'zero',
+    });
+    if (resolvedOption.sellWhenOutOfStock) {
+      return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
+    }
+    return resolvedOption.publicQuantity ?? 0;
   }
 
-  return resolved.publicQuantity ?? 0;
-}
-
-/**
- * Resolves feed stock for a condition offer (`product_offers`).
- * Unlike ordinary variants, finite condition-offer allocations bind even when
- * the parent product uses `continue`, `serialized_then_unlimited`, or
- * `manage_stock = false` (`resolveOfferAllocatableStock`).
- */
-export function getFeedConditionOfferStockCount(
-  product: FeedProduct,
-  offer: Pick<FeedOffer, 'stock_quantity'>
-): number {
-  const baseAvailability = resolveCatalogProductAvailability(product);
-  if (baseAvailability.mode === 'inactive') {
+  const resolvedProduct = resolveCatalogProductAvailability(product);
+  if (resolvedProduct.mode === 'inactive') {
     return 0;
   }
 
-  const hasExplicitOfferScalar =
-    offer.stock_quantity !== null && offer.stock_quantity !== undefined;
+  if (
+    product.has_variants === true &&
+    Array.isArray(product.variants) &&
+    product.variants.length > 0
+  ) {
+    const parentCondition =
+      toGoogleListingCondition(product.condition) ?? 'new';
+    const hasDistinctConditionOffers =
+      Array.isArray(product.offers) &&
+      product.offers.some((offer) => {
+        const offerCondition = toGoogleListingCondition(offer.condition);
+        return Boolean(offerCondition) && offerCondition !== parentCondition;
+      });
+    const selectableVariants = product.variants.filter((variant) => {
+      const candidate = variant as {
+        is_selectable?: boolean | null;
+        is_inventory_anchor?: boolean | null;
+      };
+      if (
+        candidate.is_selectable === false ||
+        candidate.is_inventory_anchor === true
+      ) {
+        return false;
+      }
+      if (!hasDistinctConditionOffers) {
+        return true;
+      }
+      const variantCondition =
+        toGoogleListingCondition(variant.condition) ?? parentCondition;
+      return variantCondition === parentCondition;
+    });
 
-  if (!hasExplicitOfferScalar && baseAvailability.sellWhenOutOfStock) {
+    if (selectableVariants.length > 0) {
+      return selectableVariants.reduce(
+        (maxCount, variant) =>
+          Math.max(maxCount, getFeedStockCount(product, variant)),
+        0
+      );
+    }
+  }
+
+  if (resolvedProduct.sellWhenOutOfStock) {
     return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
   }
 
-  const explicitAvailableUnits =
-    typeof product.available_units === 'number' &&
-    Number.isFinite(product.available_units)
-      ? Math.max(0, Math.trunc(product.available_units))
-      : null;
-
-  const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
-    effective_policy: product.effective_policy,
-    inventory_tracking_policy: product.inventory_tracking_policy,
-    availableUnits: explicitAvailableUnits ?? baseAvailability.onHandQuantity,
-    parentStock: baseAvailability.onHandQuantity,
-  });
-
-  if (allocatable === null) {
-    return baseAvailability.isPurchasable
-      ? FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
-      : 0;
-  }
-
-  return Math.max(0, allocatable);
+  return resolvedProduct.publicQuantity ?? 0;
 }

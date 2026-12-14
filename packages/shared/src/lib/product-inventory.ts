@@ -1,9 +1,11 @@
-import { toFiniteInteger } from './catalog-availability-internals';
+import { catalogAvailabilityInternals } from './catalog-availability-internals';
 import type {
   ProductInventoryLike,
   ProductStockBucket,
 } from './product-inventory-types';
 import { resolveCatalogProductAvailability } from './resolve-catalog-product-availability';
+
+const { toFiniteInteger } = catalogAvailabilityInternals;
 
 export type {
   CatalogAvailabilityMode,

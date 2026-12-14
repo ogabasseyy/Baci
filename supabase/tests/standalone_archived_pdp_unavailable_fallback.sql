@@ -16,20 +16,33 @@ DECLARE
   v_child_redirect_id constant uuid := '4d19ab10-0000-4000-8000-000000000906';
   v_child_blank_parent_id constant uuid := '4d19ab10-0000-4000-8000-000000000907';
   v_draft_product_id constant uuid := '4d19ab10-0000-4000-8000-000000000908';
+  v_unpublished_admin_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000911';
+  v_unpublished_admin_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000912';
 BEGIN
   INSERT INTO public.merchants (
     id,
     email,
     business_name,
     slug,
-    is_published
-  ) VALUES (
-    v_merchant_id,
-    'standalone-archived-pdp@example.test',
-    'Standalone Archived PDP Fixture',
-    'standalone-archived-pdp-fixture',
-    true
-  );
+    is_published,
+    is_platform_admin
+  ) VALUES
+    (
+      v_merchant_id,
+      'standalone-archived-pdp@example.test',
+      'Standalone Archived PDP Fixture',
+      'standalone-archived-pdp-fixture',
+      true,
+      false
+    ),
+    (
+      v_unpublished_admin_merchant_id,
+      'unpublished-admin-archived-pdp@example.test',
+      'Unpublished Admin Archived Fixture',
+      'unpublished-admin-archived-fixture',
+      false,
+      true
+    );
 
   INSERT INTO public.categories (id, merchant_id, name, slug, is_active)
   VALUES (
@@ -156,6 +169,23 @@ BEGIN
       false,
       0,
       0,
+      'off',
+      NULL
+    ),
+    (
+      v_unpublished_admin_archived_id,
+      v_unpublished_admin_merchant_id,
+      NULL,
+      NULL,
+      'Unpublished Admin Archived Phone',
+      'unpublished-admin-archived-phone',
+      250000,
+      'archived',
+      false,
+      false,
+      false,
+      5,
+      5,
       'off',
       NULL
     );
@@ -318,6 +348,30 @@ BEGIN
     OR v_core.product_data IS NOT NULL
   THEN
     RAISE EXCEPTION 'standalone draft unexpectedly resolved in PDP core: %', v_core;
+  END IF;
+
+  -- 7. Unpublished platform-admin storefront remains excluded from archived PDP recovery
+  --    across both preflight and core v2 snapshots.
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'unpublished-admin-archived-fixture',
+    'unpublished-admin-archived-phone'
+  );
+  IF v_preflight.storefront_status IS DISTINCT FROM 'unpublished'
+    OR v_preflight.present IS DISTINCT FROM false
+  THEN
+    RAISE EXCEPTION 'unpublished admin preflight mismatch: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000911'::uuid,
+    'unpublished-admin-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'unpublished admin archived product unexpectedly resolved in PDP core: %', v_core;
   END IF;
 END;
 $assertions$;

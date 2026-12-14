@@ -700,10 +700,7 @@ AS $$
       )
     JOIN public.merchants AS merchant_row
       ON merchant_row.id = product_row.merchant_id
-      AND (
-        COALESCE(merchant_row.is_published, false) = true
-        OR COALESCE(merchant_row.is_platform_admin, false) = true
-      )
+      AND COALESCE(merchant_row.is_published, false) = true
     WHERE NOT EXISTS (SELECT 1 FROM active_product)
       AND NOT EXISTS (SELECT 1 FROM legacy_redirect_target)
     ORDER BY

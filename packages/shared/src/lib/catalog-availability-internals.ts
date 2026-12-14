@@ -6,7 +6,7 @@ import type {
 const SCHEMA_IN_STOCK = 'https://schema.org/InStock';
 const SCHEMA_OUT_OF_STOCK = 'https://schema.org/OutOfStock';
 
-export function toFiniteInteger(
+function toFiniteInteger(
   value: number | string | null | undefined
 ): number | null {
   if (typeof value === 'number') {
@@ -21,7 +21,7 @@ export function toFiniteInteger(
   return null;
 }
 
-export function toOptionalNonNegativeInteger(
+function toOptionalNonNegativeInteger(
   value: number | string | null | undefined
 ): number | null {
   const parsed = toFiniteInteger(value);
@@ -44,7 +44,7 @@ export function toOptionalNonNegativeInteger(
  * - Callers that project `stock_quantity` alone (e.g. MCP search and variant
  *   tables) leave `stock` undefined, so `stock_quantity = 0` resolves to `0`.
  */
-export function computeLegacyCompatibleScalarStock(item: {
+function computeLegacyCompatibleScalarStock(item: {
   stock?: number | string | null;
   stock_quantity?: number | string | null;
 }): number {
@@ -62,15 +62,13 @@ export function computeLegacyCompatibleScalarStock(item: {
   return stockQuantity;
 }
 
-export function isInactiveProductStatus(
-  status: string | null | undefined
-): boolean {
+function isInactiveProductStatus(status: string | null | undefined): boolean {
   if (typeof status !== 'string') return false;
   const normalized = status.trim().toLowerCase();
   return normalized.length > 0 && normalized !== 'active';
 }
 
-export function resolveEffectiveTrackingPolicy(
+function resolveEffectiveTrackingPolicy(
   primaryPolicy?: string | null,
   fallbackPolicy?: string | null
 ): string | null {
@@ -82,7 +80,7 @@ export function resolveEffectiveTrackingPolicy(
   return fallback && fallback !== 'inherit' ? fallback : null;
 }
 
-export function isManagedFlag(
+function isManagedFlag(
   manageStock: boolean | null | undefined,
   options?: CatalogAvailabilityOptions
 ): boolean {
@@ -94,7 +92,7 @@ export function isManagedFlag(
   return false;
 }
 
-export function buildInactiveAvailability(
+function buildInactiveAvailability(
   onHandQuantity: number
 ): ResolvedCatalogAvailability {
   return {
@@ -113,7 +111,7 @@ export function buildInactiveAvailability(
   };
 }
 
-export function buildTrackedUnlimitedAvailability(
+function buildTrackedUnlimitedAvailability(
   onHandQuantity: number,
   infiniteStockField: boolean
 ): ResolvedCatalogAvailability {
@@ -133,7 +131,7 @@ export function buildTrackedUnlimitedAvailability(
   };
 }
 
-export function buildUnmanagedAvailability(
+function buildUnmanagedAvailability(
   onHandQuantity: number
 ): ResolvedCatalogAvailability {
   return {
@@ -152,7 +150,7 @@ export function buildUnmanagedAvailability(
   };
 }
 
-export function buildTrackedStrictAvailability(
+function buildTrackedStrictAvailability(
   units: number,
   isPurchasableOverride?: boolean
 ): ResolvedCatalogAvailability {
@@ -179,7 +177,7 @@ export function buildTrackedStrictAvailability(
  * fabricating a public display count (`publicQuantity: null`) or opening an
  * infinite cart cap (`stockQuantity: 1`, `sellWhenOutOfStock: false`).
  */
-export function buildProjectedPurchasableTrackedAvailability(): ResolvedCatalogAvailability {
+function buildProjectedPurchasableTrackedAvailability(): ResolvedCatalogAvailability {
   return {
     mode: 'tracked_strict',
     availability: 'in_stock',
@@ -195,3 +193,17 @@ export function buildProjectedPurchasableTrackedAvailability(): ResolvedCatalogA
     stockQuantity: 1,
   };
 }
+
+export const catalogAvailabilityInternals = {
+  buildInactiveAvailability,
+  buildProjectedPurchasableTrackedAvailability,
+  buildTrackedStrictAvailability,
+  buildTrackedUnlimitedAvailability,
+  buildUnmanagedAvailability,
+  computeLegacyCompatibleScalarStock,
+  isInactiveProductStatus,
+  isManagedFlag,
+  resolveEffectiveTrackingPolicy,
+  toFiniteInteger,
+  toOptionalNonNegativeInteger,
+};

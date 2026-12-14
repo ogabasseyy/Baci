@@ -19,39 +19,6 @@ export interface GoogleFeedInventoryOverlay {
   variants: Record<string, GoogleFeedVariantOverlayEntry>;
 }
 
-export function findGoogleFeedProductsNeedingDeltaOverlay(
-  products: readonly FeedProduct[],
-  overlay: GoogleFeedInventoryOverlay
-): string[] {
-  return products
-    .filter((product) => {
-      const productKey = product.id.toLowerCase();
-      const entry = overlay.products[productKey];
-      if (!entry) return true;
-      if (
-        product.updated_at &&
-        entry.updatedAt &&
-        product.updated_at !== entry.updatedAt
-      ) {
-        return true;
-      }
-      if (
-        product.status != null &&
-        entry.status != null &&
-        product.status.trim().toLowerCase() !==
-          entry.status.trim().toLowerCase()
-      ) {
-        return true;
-      }
-      return Boolean(
-        product.variants?.some(
-          (v) => !overlay.variants[`${productKey}:${v.id.toLowerCase()}`]
-        )
-      );
-    })
-    .map((product) => product.id);
-}
-
 export function applyGoogleFeedInventoryOverlay(
   products: FeedProduct[],
   overlay: GoogleFeedInventoryOverlay
@@ -68,11 +35,27 @@ export function applyGoogleFeedInventoryOverlay(
       const variantEntry =
         overlay.variants[`${productKey}:${variant.id.toLowerCase()}`];
       if (!variantEntry) {
-        if (productEntry.inventoryTrackingPolicy === 'serialized_strict') {
+        const ownVariantPolicy =
+          variant.effective_policy ?? variant.inventory_tracking_policy;
+        if (ownVariantPolicy === 'serialized_strict') {
           return {
             ...variant,
             effective_policy: 'serialized_strict',
-            available_units: 0,
+            available_units:
+              typeof variant.available_units === 'number' &&
+              Number.isFinite(variant.available_units)
+                ? Math.max(0, Math.trunc(variant.available_units))
+                : 0,
+          };
+        }
+        if (
+          ownVariantPolicy === 'serialized_then_unlimited' ||
+          ownVariantPolicy === 'continue' ||
+          ownVariantPolicy === 'off'
+        ) {
+          return {
+            ...variant,
+            effective_policy: ownVariantPolicy,
           };
         }
         if (

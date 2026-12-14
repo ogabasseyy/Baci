@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T16:50:07Z",
-  "source_revision": "92a2ebc2cbc713293639aa74127a94de2a884402",
-  "evidence_digest": "58f60f7ebe47b32df4855d6487b6c97c6196ffb1d8259982c2c120b06c028d5a",
-  "claims_digest": "13a16ff902dc168dc58195d3322e1d65d455dc45a6e31fb385a3b95b516f60e6",
-  "review_scope": "Source evidence only. Rechecked public storefront MCP catalog availability wording, shared catalog availability resolution, and shopping feed inventory hydration. Anonymous MCP read-only boundaries, merchant scoping, agent access and rollout status remain unchanged.",
+  "reviewed_at": "2026-12-14T16:06:02Z",
+  "source_revision": "47e529aaff49ffa3dcfa6a715c3a2beace7d4887",
+  "evidence_digest": "b9782fcfb6dd533e0fdb6af468bbac4074ae11a3d0e3ff0acd4c2ea94cfd8255",
+  "claims_digest": "71f1cca0b3e0aa34aca6eb04607922747bdbe0ed5124b843da7ee8bf7e1ea52d",
+  "review_scope": "Source evidence only. Rechecked draft discovery, read and edit tool separation, preview proof and launch grant checks, cookie-only status and restart expiry. No change to general availability.",
   "capabilities": [
     {
       "id": "payments",
@@ -269,7 +269,7 @@
       "id": "custom-storefront-mcp",
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
-      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
+      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping. Only adopted source appears as the current draft. Clients must refresh tool discovery to edit. Sign-in reuse requires an eligible owner’s Baci session in the same browser and a live grant for the selected build.",
       "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",

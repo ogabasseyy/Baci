@@ -12,7 +12,7 @@ const partnerProofRoutes = [
 
 describe('eventPipelineShippingCredentialPaths', () => {
   it('allows only the audited shipping quote proof credential paths', () => {
-    expect(eventPipelineShippingCredentialPaths).toHaveLength(39);
+    expect(eventPipelineShippingCredentialPaths).toHaveLength(42);
     expect(eventPipelineShippingCredentialPaths).toContainEqual([
       'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
       'apps/web/src/env.ts',
@@ -23,6 +23,26 @@ describe('eventPipelineShippingCredentialPaths', () => {
       'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
       'apps/web/src/env.ts',
     ]);
+  });
+
+  it.each([
+    'catalog',
+    'quotes',
+  ])('pins withdrawal verification only at the %s route', (route) => {
+    expect(eventPipelineShippingCredentialPaths).toContainEqual([
+      `apps/web/src/app/api/partners/v1/${route}/route.ts`,
+      'apps/web/src/app/api/partners/v1/catalog/verified-withdrawals.ts',
+      'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+      'apps/web/src/env.ts',
+    ]);
+  });
+
+  it('keeps the withdrawal signer out of shared partner profiles', () => {
+    const paths = eventPipelineShippingCredentialPaths.filter((path) =>
+      path.some((segment) => segment.endsWith('/verified-withdrawals.ts'))
+    );
+    expect(paths).toHaveLength(3);
+    expect(paths.some((path) => path.length === 3)).toBe(true);
   });
 
   it.each(partnerProofRoutes)('pins the exact proof path for %s', (route) => {

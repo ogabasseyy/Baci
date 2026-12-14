@@ -1,9 +1,12 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`92a2ebc2cbc713293639aa74127a94de2a884402`. Rechecked public storefront MCP catalog availability wording (`apps/web/mcp-server/server.ts`), catalog inventory availability resolution, and shopping feed hydration.
-The existing anonymous MCP read-only boundary, tool list, merchant scoping, and production rollout status remain unchanged.
-This review makes no production rollout claim.
+`47e529aaff49ffa3dcfa6a715c3a2beace7d4887`. The private storefront builder can recover the saved draft and its latest job.
+Source reads and edits use separate tools. Both retain owner authoring permissions.
+Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
+owner's Baci session in the same browser when the original build grant is live.
+The pilot redeems a short-lived ticket against that grant. This review covers source only.
+Additional builder references include `apps/web/src/lib/experience/current-draft.ts`, `apps/web/src/lib/experience/tool-policy.ts`, `apps/web/src/app/auth/builder-oauth/preview-session/route.ts`, `apps/web/src/app/api/builder-experience/preview/route.ts`.
 
 Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.

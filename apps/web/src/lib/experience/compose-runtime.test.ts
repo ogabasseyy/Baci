@@ -32,7 +32,13 @@ function fixture() {
           getUser: async () => ({ data: { user: { id } }, error: null }),
         },
         rpc,
-        from: () => query,
+        from: (table: string) =>
+          table === 'experience_source_heads'
+            ? {
+                ...query,
+                maybeSingle: async () => ({ data: null, error: null }),
+              }
+            : query,
       }) as never
   );
   const legacyGateway = vi.fn(async () => Response.json({ legacy: true }));

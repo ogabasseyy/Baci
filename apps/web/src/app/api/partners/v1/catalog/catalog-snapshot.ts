@@ -1,4 +1,7 @@
-import { loadCrossRemCatalog } from './catalog-service';
+import {
+  loadCrossRemCatalog,
+  type WithdrawalVerifier,
+} from './catalog-service';
 import {
   bodyEtag,
   createSnapshotCache,
@@ -13,22 +16,28 @@ async function assertCurrentVersion(version: string) {
   }
 }
 
-async function buildSnapshot(version: string) {
-  const body = JSON.stringify(await loadCrossRemCatalog());
+async function buildSnapshot(
+  version: string,
+  verifyWithdrawals: WithdrawalVerifier
+) {
+  const body = JSON.stringify(await loadCrossRemCatalog(verifyWithdrawals));
   await assertCurrentVersion(version);
   return { etag: bodyEtag(body), body };
 }
 
 const localBuilds = new Map<string, ReturnType<typeof buildSnapshot>>();
 
-async function buildWithoutRedis(version: string) {
+async function buildWithoutRedis(
+  version: string,
+  verifyWithdrawals: WithdrawalVerifier
+) {
   const existing = localBuilds.get(version);
   if (existing) {
     const snapshot = await existing;
     await assertCurrentVersion(version);
     return snapshot;
   }
-  const pending = buildSnapshot(version);
+  const pending = buildSnapshot(version, verifyWithdrawals);
   localBuilds.set(version, pending);
   try {
     return await pending;
@@ -37,7 +46,10 @@ async function buildWithoutRedis(version: string) {
   }
 }
 
-export async function getVersionedCrossRemCatalog(validator: string | null) {
+export async function getVersionedCrossRemCatalog(
+  validator: string | null,
+  verifyWithdrawals: WithdrawalVerifier
+) {
   const version = await readCrossRemCatalogVersion();
   const cache = createSnapshotCache();
   const cached = await cache?.read(version, validator);
@@ -48,7 +60,7 @@ export async function getVersionedCrossRemCatalog(validator: string | null) {
 
   const lease = await cache?.acquire();
   if (!cache || !lease || lease.status === 'unavailable') {
-    const { etag, body } = await buildWithoutRedis(version);
+    const { etag, body } = await buildWithoutRedis(version, verifyWithdrawals);
     return { etag, body: matchesValidator(validator, etag) ? null : body };
   }
 
@@ -71,7 +83,7 @@ export async function getVersionedCrossRemCatalog(validator: string | null) {
       await assertCurrentVersion(version);
       return ready;
     }
-    const { etag, body } = await buildSnapshot(version);
+    const { etag, body } = await buildSnapshot(version, verifyWithdrawals);
     published = await cache.publish(lease.token, version, etag, body);
     await assertCurrentVersion(version);
     return { etag, body: matchesValidator(validator, etag) ? null : body };

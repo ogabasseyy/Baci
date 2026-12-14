@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
         { error: 'Invalid source request.' },
         { status: 400, headers }
       );
-    const parsed = experienceToolInputs.read_experience.safeParse(body.body);
+    const parsed = experienceToolInputs.edit_experience.safeParse(body.body);
     if (!parsed.success || parsed.data.operation !== 'patch')
       return Response.json(
         { error: 'Invalid source request.' },

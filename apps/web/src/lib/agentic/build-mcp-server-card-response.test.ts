@@ -40,6 +40,13 @@ describe('createMcpServerCardResponse', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body.name).toBe('com.ogabassey/store');
     expect(body.serverInfo.name).toBe('ogabassey-store');
+    expect(body.url).toBe('https://mcp.ogabassey.com/mcp');
+    expect(body.remotes).toEqual([
+      {
+        type: 'streamable-http',
+        url: 'https://mcp.ogabassey.com/mcp',
+      },
+    ]);
   });
 
   it('returns 404 when a storefront opts out or is a non-Ogabassey host', async () => {

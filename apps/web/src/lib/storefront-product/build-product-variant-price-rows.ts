@@ -280,8 +280,15 @@ export function buildProductVariantPriceRows(
     }
   }
 
+  const seenRowKeys = new Set<string>();
   return resolvedRows
     .sort((a, b) => a.minPrice - b.minPrice)
+    .filter((row) => {
+      const key = `${row.label.toLowerCase()}::${(row.condition ?? '').toLowerCase()}::${row.priceText}`;
+      if (seenRowKeys.has(key)) return false;
+      seenRowKeys.add(key);
+      return true;
+    })
     .map((row) => ({
       label: row.label,
       ...(row.condition ? { condition: row.condition } : {}),

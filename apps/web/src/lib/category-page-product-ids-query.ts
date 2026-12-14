@@ -15,7 +15,7 @@ type ActiveCategoryPageProductScope = Exclude<
 >;
 
 export function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
-  const withoutGrammar = categoryName.replace(/[,().*]/g, '').trim();
+  const withoutGrammar = categoryName.replace(/[,().*":]/g, '').trim();
   if (!withoutGrammar.replace(/[%_\\\s]/g, '')) {
     return '';
   }

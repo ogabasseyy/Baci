@@ -78,7 +78,7 @@ export function ProductSemanticSections({
               <tbody>
                 {priceRows.map((row) => (
                   <tr
-                    key={`${row.label}-${row.condition ?? 'default'}`}
+                    key={`${row.label}-${row.condition ?? 'default'}-${row.priceText}`}
                     className="border-b border-store-border last:border-b-0"
                   >
                     <td className="py-2 pr-4">{row.label}</td>

@@ -194,4 +194,56 @@ describe('buildProductVariantPriceRows', () => {
       priceText: '₦650,000',
     });
   });
+
+  it('deduplicates identical configuration, condition, and price rows across variant and condition-offer sources', () => {
+    const rows = buildProductVariantPriceRows(
+      {
+        ...baseProduct,
+        variants: [
+          {
+            id: 'v-used',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'used',
+            price_override: 350_000,
+            stock_quantity: 2,
+            attributes: {},
+          },
+          {
+            id: 'v-new',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 450_000,
+            stock_quantity: 2,
+            attributes: { storage: '128GB' },
+          },
+        ],
+        offers: [
+          {
+            id: 'offer-used',
+            condition: 'used',
+            price: 350_000,
+            stock_quantity: 2,
+          },
+        ],
+      },
+      'NGN'
+    );
+
+    expect(rows).toEqual([
+      {
+        label: 'Used',
+        condition: 'Used',
+        priceText: '₦350,000',
+        inStock: true,
+      },
+      {
+        label: '128GB',
+        condition: 'Brand New',
+        priceText: '₦450,000',
+        inStock: true,
+      },
+    ]);
+  });
 });

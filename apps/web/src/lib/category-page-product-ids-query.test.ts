@@ -34,6 +34,8 @@ describe('category-page-product-ids-query', () => {
     '%',
     '_',
     '(),.%*',
+    '":*()',
+    '""',
     '   ',
   ])('rejects wildcard-only or empty legacy category term %j instead of building ilike.%%', (raw) => {
     const { supabase, mockOr } = createMockSupabase();
@@ -48,12 +50,12 @@ describe('category-page-product-ids-query', () => {
     expect(mockOr).not.toHaveBeenCalled();
   });
 
-  it('escapes SQL wildcards while stripping PostgREST .or() grammar characters', () => {
+  it('escapes SQL wildcards while stripping PostgREST .or() grammar and quote characters', () => {
     const { supabase, mockOr } = createMockSupabase();
 
     buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
       kind: 'legacy',
-      categoryName: '*100% Cotton_Wear()',
+      categoryName: '*100% "Cotton":_Wear()',
     });
 
     expect(mockOr).toHaveBeenCalledWith(

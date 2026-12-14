@@ -277,3 +277,8 @@ it('explains the one-unit chat limit only when a managed quantity is unknown', a
   await user.click(screen.getByRole('button',{name:'Red'}));
   expect(screen.queryByText(/one unit per cart/i)).toBeNull();
 });
+it('shows the verified price of a selected card without opening Options', () => {
+  showCard({ ...phone, price: yellow.price, imageUrl: yellow.image, selection: { variant_id: yellow.id } });
+  expect(screen.getByText(/306,818/)).toBeVisible();
+  expect(mocks.load).not.toHaveBeenCalled();
+});

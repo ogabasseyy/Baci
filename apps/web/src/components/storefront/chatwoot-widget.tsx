@@ -63,7 +63,7 @@ function ChatwootWidgetRuntime({
   const merchant = useMerchantSafe();
   const [failed, fail] = useState<string | null>(null);
   const widgetStarted = useChatwootWidgetLifecycle(config, {
-    onDownloadFailure: fail,
+    onSupportFailure: fail,
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
@@ -84,9 +84,7 @@ function ChatwootWidgetRuntime({
 
   return (
     <>
-      {failed &&
-      failed === getChatwootWidgetConfigKey(config) &&
-      !widgetStarted ? (
+      {failed && failed === getChatwootWidgetConfigKey(config) ? (
         <div
           role="alert"
           className="fixed inset-x-4 bottom-24 z-[110] mx-auto max-w-sm rounded-xl bg-store-background p-4 text-sm text-store-background-text shadow-xl"

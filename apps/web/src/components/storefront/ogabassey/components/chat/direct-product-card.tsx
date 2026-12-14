@@ -34,11 +34,11 @@ const missing =
 export function DirectProductCard({ product, merchant, href }: Props) {
   const { addToCart, setIsCartOpen, isHydrated, merchantSlug } = useCart();
   const onChoice = useContext(DirectChoiceContext);
-  function choose(option: Pick<DirectOption,'id'|'image'> | undefined, started = performance.now()) {
+  function choose(option: Pick<DirectOption,'id'|'image'|'price'> | undefined, started = performance.now()) {
     if (!option) return;
     select(option.id);
     if (product.slug) {
-      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId: option.id, imageUrl: option.image ?? null }, started);
+      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId: option.id, price: option.price, imageUrl: option.image ?? null }, started);
     }
   }
   const [expanded, expand] = useState(false);
@@ -60,6 +60,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   // A successful lookup supersedes that photo even when it returns no match.
   const showOriginal = !selectedId ||
     (!loaded && selectedId === product.selection?.variant_id);
+  const price = current?.price ?? (showOriginal && selectedId ? product.price : undefined);
   const image = showOriginal ? product.imageUrl : current?.image;
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
@@ -175,12 +176,8 @@ export function DirectProductCard({ product, merchant, href }: Props) {
             className="text-sm font-semibold text-store-primary"
             aria-live="polite"
           >
-            {current
-              ? formatMerchantCurrency(
-                  current.price,
-                  merchant,
-                  AUTO_FRACTION_OPTIONS
-                )
+            {price !== undefined
+              ? formatMerchantCurrency(price, merchant, AUTO_FRACTION_OPTIONS)
               : 'Choose options to see the price'}
           </p>
         </div>

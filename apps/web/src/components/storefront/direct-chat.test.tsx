@@ -150,3 +150,50 @@ it('keeps direct chat and the contact fallback when the inbox lacks a store bind
   act(() => requestChatwootOpen());
   expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
 });
+
+it.each([
+  'throws',
+  'never ready',
+  'invalid tenant',
+  'toggle throws',
+])('offers contact after explicit support when SDK %s', (failure) => {
+  vi.useFakeTimers();
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  const run = vi.fn(() => {
+    if (failure === 'throws') throw new Error('not ready');
+    if (failure === 'toggle throws')
+      Object.assign(window, {
+        $chatwoot: {
+          websiteToken: config.websiteToken,
+          baseUrl: config.platformOrigin,
+          toggle: () => {
+            throw new Error('iframe unavailable');
+          },
+        },
+      });
+  });
+  Object.assign(window, { chatwootSDK: { run } });
+  render(
+    <ChatwootWidget config={{ ...config, storeSlug: 'ogabassey' }}>
+      <SupportAction />
+    </ChatwootWidget>
+  );
+  act(() => requestChatwootOpen());
+  act(() => {
+    document
+      .getElementById('baci-chatwoot-sdk')
+      ?.dispatchEvent(new Event('load'));
+  });
+  expect(run).toHaveBeenCalledOnce();
+  if (failure === 'invalid tenant' || failure === 'toggle throws')
+    act(() => {
+      window.dispatchEvent(new Event('chatwoot:ready'));
+    });
+  if (failure === 'never ready') act(() => vi.advanceTimersByTime(15000));
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
+    'href',
+    '/ogabassey/contact'
+  );
+  expect(run).toHaveBeenCalledOnce();
+});

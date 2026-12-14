@@ -49,7 +49,12 @@ export async function ogabasseyVpsCard(
   )
     return null;
   if (!ref.variantId && ref.price !== null) return null;
-  let verifiedOffer: string | undefined;
+  const price = selected?.price ?? p.price;
+  const amount = price.toLocaleString('en-NG', {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: Number.isInteger(price) ? 0 : 2,
+  });
+  let verifiedOffer = `The ${p.name} starts at ₦${amount}. Choose Options to see colours and storage.`;
   if (selected) {
     const condition = (selected.condition ?? p.condition)?.replaceAll('_', ' ');
     const attributes = Object.entries(selected.attributes)
@@ -57,10 +62,6 @@ export async function ogabasseyVpsCard(
       .map(([, value]) => value)
       .join(', ');
     const subject = [condition, p.name].filter(Boolean).join(' ');
-    const amount = selected.price.toLocaleString('en-NG', {
-      maximumFractionDigits: 2,
-      minimumFractionDigits: Number.isInteger(selected.price) ? 0 : 2,
-    });
     verifiedOffer = `The ${subject}${attributes ? ` in ${attributes}` : ''} is available to order online for ₦${amount}.`;
   }
   return {
@@ -77,7 +78,7 @@ export async function ogabasseyVpsCard(
     minimumOrderQuantity: 1,
     stock: null,
     manageStock: row.manage_stock !== false,
-    price: selected?.price ?? p.price,
+    price,
     imageUrl: selected ? (selected.image ?? null) : (p.image ?? null),
     ...(selected ? { selection: { variant_id: selected.id } } : {}),
   };

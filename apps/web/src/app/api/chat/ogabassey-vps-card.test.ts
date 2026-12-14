@@ -88,6 +88,7 @@ it('anchors narration to the displayed minimum unless a specific option was chos
   });
   if (!selected) throw new Error('missing card');
   expect(selected.price).toBe(320000);
+  expect(selected.verifiedOffer).toMatch(/Phone 15 starts at ₦320,000/);
   expect(
     acceptsShoppingNarration(
       'It costs ₦360,000.',

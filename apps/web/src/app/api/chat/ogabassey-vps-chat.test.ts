@@ -43,7 +43,23 @@ const data = {
   text: 'Here is the phone.',
   products: [{ id: productId, slug: 'iphone-11', variantId, price: 120000 }],
 };
+const samplePhone = {
+  id: productId,
+  name: 'iPhone 11',
+  slug: 'iphone-11',
+  brand: null,
+  category: null,
+  description: null,
+  imageUrl: null,
+  hasVariants: true,
+  variantModel: 'sku_matrix',
+  manageStock: false,
+  stock: null,
+  price: 120000,
+};
 beforeEach(() => {
+  vi.stubEnv('OGABASSEY_VPS_CHAT_ENABLED', 'true');
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
   vi.resetAllMocks();
   vi.stubGlobal('fetch', upstream);
   vi.stubEnv('OGABASSEY_VPS_CHAT_TOKEN', 'x'.repeat(64));
@@ -51,18 +67,7 @@ beforeEach(() => {
   card.mockResolvedValue({
     verifiedOffer:
       'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.',
-    id: productId,
-    name: 'iPhone 11',
-    slug: 'iphone-11',
-    brand: null,
-    category: null,
-    description: null,
-    imageUrl: null,
-    hasVariants: true,
-    variantModel: 'sku_matrix',
-    manageStock: false,
-    stock: null,
-    price: 120000,
+    ...samplePhone,
     selection: { variant_id: variantId },
   });
 });
@@ -106,6 +111,14 @@ it('leaves native, non-pilot, checkout and private turns on Baci', async () => {
     'My email is user@example.com',
   ])
     expect(await ask({}, input, [{ role: 'user', content }])).toBeNull();
+  for (const gate of [
+    'NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT',
+    'OGABASSEY_VPS_CHAT_ENABLED',
+  ]) {
+    vi.stubEnv(gate, 'false');
+    expect(await ask()).toBeNull();
+    vi.stubEnv(gate, 'true');
+  }
   vi.stubEnv('OGABASSEY_VPS_CHAT_TOKEN', '');
   expect(await ask()).toBeNull();
   expect(upstream).not.toHaveBeenCalled();
@@ -267,4 +280,21 @@ it('uses Baci option facts for stock and refuses delivery, branch and scarcity p
   expect((await verified?.json())?.text).toBe(
     'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.'
   );
+});
+it('uses the verified minimum without assigning it to an invented configuration', async () => {
+  const verifiedOffer =
+    'The iPhone 11 starts at ₦120,000. Choose Options to see colours and storage.';
+  card.mockResolvedValueOnce({
+    ...samplePhone,
+    verifiedOffer,
+  });
+  upstream.mockResolvedValueOnce(
+    Response.json({
+      ...data,
+      products: [{ ...data.products[0], variantId: null, price: null }],
+      text: 'The iPhone 11 starts at ₦120,000 for a used 64GB model.',
+    })
+  );
+  const res = await ask();
+  expect((await res?.json())?.text).toEqual(verifiedOffer);
 });

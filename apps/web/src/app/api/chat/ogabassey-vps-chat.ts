@@ -1,4 +1,5 @@
 import 'server-only';
+import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { vpsCardReference } from '@/schemas/ogabassey-vps-card-reference';
@@ -39,7 +40,8 @@ export async function tryOgabasseyVpsChat(
     token.length < 32 ||
     remainingMs < 2000 ||
     request.signal.aborted ||
-    tenant.merchantSlug !== 'ogabassey' ||
+    !directChatEnabled(tenant.merchantSlug) ||
+    process.env.OGABASSEY_VPS_CHAT_ENABLED !== 'true' ||
     tenant.currencyCode !== 'NGN' ||
     (host !== 'ogabassey.com' && host !== 'www.ogabassey.com') ||
     h.get('origin') !== `https://${host}` ||

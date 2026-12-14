@@ -33,6 +33,7 @@ test('disposable SQL CI replays all BrilStash fixtures in UTC and Lagos', () => 
     assert.match(step.run, new RegExp(`supabase/tests/brilstash_catalogue_${suite}\\.sql`));
   }
   assert.match(step.run, /ON_ERROR_STOP=1/);
+  assert.ok(step.run.includes('PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/brilstash/verification-concurrency.sh'));
 });
 
 test('jobs that need PostgreSQL verify the pre-installed toolchain on the private runner', () => {

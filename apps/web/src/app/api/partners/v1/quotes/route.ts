@@ -13,6 +13,7 @@ import type { QuoteRequest } from '@/lib/shipping/types';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { checkTenantRateLimitDetailed } from '@/lib/tenant-rate-limit';
 import { partnerQuoteRequestSchema } from '@/schemas/partner-quote-request';
+import { allWithdrawalsVerified } from '../catalog/verified-withdrawals';
 import { authorizePartnerProfile } from '../partner-profile';
 import { getPartnerProfiles } from '../partner-profiles';
 import { buildPartnerQuoteParcel } from './quote-parcel';
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
       });
       return errorResponse(503, 'QUOTE_SETTLEMENT_UNAVAILABLE', requestId);
     }
-    const catalog = await profile.loadCatalog();
+    const catalog = await profile.loadCatalog(allWithdrawalsVerified);
     const byId = new Map(
       catalog.listings.map((listing) => [listing.listing_id, listing])
     );

@@ -123,7 +123,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       }
       const image = resolveGmcPrimaryImage(entries);
       if (!image) {
-        input.onMissingImage?.(variant.id);
+        if (!input.familyRow) input.onMissingImage?.(variant.id);
         return '';
       }
 

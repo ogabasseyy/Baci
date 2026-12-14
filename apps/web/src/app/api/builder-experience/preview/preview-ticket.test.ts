@@ -173,3 +173,26 @@ it('verifies the redeemed session with Supabase and rejects bearer status reques
     server.closeAllConnections();
   }
 });
+it.each([
+  ['PREVIEW_BUSY', 503],
+  ['INVALID_GRANT', 403],
+  ['INVALID_TICKET', 403],
+] as const)('maps %s without leaking broker details', async (message, status) => {
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  const cleanup = installExperienceOwnerRuntime({
+    assertPreviewScope: vi.fn(),
+    createPreviewLaunch: vi.fn(),
+    redeemPreviewTicket: async () => {
+      throw Error(message);
+    },
+  });
+  try {
+    const request = launchRequest();
+    request.headers.set('Authorization', 'Bearer synthetic');
+    const response = await POST(request);
+    expect(response.status).toBe(status);
+    expect(await response.text()).not.toContain(message);
+  } finally {
+    cleanup();
+  }
+});

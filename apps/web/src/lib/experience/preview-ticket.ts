@@ -44,6 +44,11 @@ export function issuePreviewTicket(
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return `${payload}.${sign(key, payload, input)}`;
 }
+function brokerFailure(error: unknown): never {
+  if (error instanceof Error && error.message === 'Reconnect Baci to continue.')
+    throw Error('INVALID_GRANT');
+  throw Error('PREVIEW_BUSY');
+}
 // Only the single pilot process redeems tickets. The broker rechecks live
 // access and the launch RPC binds the preview to the same connection version.
 export function createPreviewRedeemer(
@@ -59,6 +64,8 @@ export function createPreviewRedeemer(
   // Only one pilot runs, with non-overlapping lifetimes. Both bounds use
   // the pilot clock. A previous acceptance required expiresAt <= now +
   // lifetime, even when the issuer clock was ahead. Reject that whole window.
+  // Time spent waiting for workers already ages previous tickets. No listener
+  // can redeem them during startup, so readiness need not restart the clock.
   const previousWindowEnd = Date.now() + lifetime;
   const used = new Map<string, number>();
   return async (ticket: string, input: Selection) => {
@@ -79,17 +86,13 @@ export function createPreviewRedeemer(
     const now = Date.now();
     if (now <= previousWindowEnd) throw Error('PREVIEW_WARMING');
     for (const [id, end] of used) if (end <= now) used.delete(id);
-    if (
-      expiresAt <= now ||
-      expiresAt > now + lifetime ||
-      used.size >= 4096 ||
-      used.has(nonce)
-    )
+    if (expiresAt <= now || expiresAt > now + lifetime || used.has(nonce))
       throw Error('INVALID_TICKET');
+    if (used.size >= 4096) throw Error('PREVIEW_BUSY');
     // Reserve before awaiting the broker. Even failed checks require a fresh ticket.
     used.set(nonce, expiresAt);
     const row = previewConnection.parse(
-      await auth.readConnection(connectionId)
+      await auth.readConnection(connectionId).catch(brokerFailure)
     );
     if (
       row.actorUserId !== actorUserId ||
@@ -109,7 +112,9 @@ export function createPreviewRedeemer(
       allowedMerchantIds: [input.merchantId],
       allowCreateStore: false,
     };
-    const token = await auth.resolveLinkedAccessToken(identity, 65000);
+    const token = await auth
+      .resolveLinkedAccessToken(identity, 65000)
+      .catch(brokerFailure);
     if (expiresAt <= Date.now()) throw Error('INVALID_TICKET');
     return { identity, token };
   };

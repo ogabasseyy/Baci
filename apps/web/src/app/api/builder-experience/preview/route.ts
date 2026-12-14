@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
     if (
       ticketed &&
       error instanceof Error &&
-      error.message === 'PREVIEW_WARMING'
+      (error.message === 'PREVIEW_WARMING' || error.message === 'PREVIEW_BUSY')
     )
       return Response.json(
         { error: 'Retry preview shortly.' },

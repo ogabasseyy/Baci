@@ -88,7 +88,7 @@ it('consumes a ticket even on a transient grant check failure and allows a fresh
   const f = fixture();
   const ticket = issuePreviewTicket(key, grant, selection);
   f.readConnection.mockRejectedValueOnce(Error('OFFLINE'));
-  await expect(f.redeem(ticket, selection)).rejects.toThrow('OFFLINE');
+  await expect(f.redeem(ticket, selection)).rejects.toThrow('PREVIEW_BUSY');
   await expect(f.redeem(ticket, selection)).rejects.toThrow('INVALID_TICKET');
   expect(f.readConnection).toHaveBeenCalledTimes(1);
   await expect(
@@ -138,4 +138,39 @@ it('admits a fresh ticket from an issuer five seconds ahead after startup', asyn
   const t = issuePreviewTicket(key, grant, selection);
   vi.setSystemTime(time);
   await f.redeem(t, selection);
+});
+it('keeps replay rejection at capacity and accepts fresh tickets after expiry', async () => {
+  const f = fixture();
+  const issue = () => issuePreviewTicket(key, grant, selection);
+  const first = issue();
+  await f.redeem(first, selection);
+  for (let i = 1; i < 4096; i++) await f.redeem(issue(), selection);
+  await expect(f.redeem(first, selection)).rejects.toThrow('INVALID_TICKET');
+  await expect(f.redeem(issue(), selection)).rejects.toThrow('PREVIEW_BUSY');
+  vi.setSystemTime(Date.now() + 26000);
+  await f.redeem(issue(), selection);
+});
+it('distinguishes broker outages from required reauthorization', async () => {
+  const f = fixture();
+  for (const [message, expected] of [
+    ['OFFLINE', 'PREVIEW_BUSY'],
+    ['Reconnect Baci to continue.', 'INVALID_GRANT'],
+  ]) {
+    f.resolveLinkedAccessToken.mockRejectedValueOnce(Error(message));
+    await expect(
+      f.redeem(issuePreviewTicket(key, grant, selection), selection)
+    ).rejects.toThrow(expected);
+  }
+});
+it('expires prior tickets during slow worker startup without delaying fresh launches', async () => {
+  const prior = fixture();
+  const ticket = issuePreviewTicket(key, grant, selection);
+  await prior.redeem(ticket, selection);
+  const next = fixture(false);
+  vi.setSystemTime(Date.now() + 45000);
+  await expect(next.redeem(ticket, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
+  expect(next.readConnection).not.toHaveBeenCalled();
+  await next.redeem(issuePreviewTicket(key, grant, selection), selection);
 });

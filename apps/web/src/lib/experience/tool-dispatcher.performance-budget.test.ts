@@ -35,7 +35,18 @@ function dispatcher(
       error: null,
     })),
   };
-  const resolveUserClient = vi.fn(async () => ({ from: () => query }) as never);
+  const resolveUserClient = vi.fn(
+    async () =>
+      ({
+        from: (table: string) =>
+          table === 'experience_source_heads'
+            ? {
+                ...query,
+                maybeSingle: async () => ({ data: null, error: null }),
+              }
+            : query,
+      }) as never
+  );
   return createExperienceToolDispatcher({
     rendering,
     resolveUserClient,

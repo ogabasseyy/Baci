@@ -129,6 +129,7 @@ it('retains the launch after successful descriptor and owner checks', async () =
     routeId: 'home',
   });
   expect(result).toMatchObject({
+    buildId: 'build',
     bindingId: 'issued-binding',
     merchantId: 'merchant',
   });

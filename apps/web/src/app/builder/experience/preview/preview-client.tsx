@@ -6,16 +6,51 @@ import {
   type ExperienceFrameLaunch,
 } from '@/components/storefront/experience/ExperienceFrame';
 import { apiPost } from '@/lib/api-client';
+import { BUILDER_PREVIEW_SESSION_URL } from '@/lib/builder-connector/resource';
 
+const retryMessage =
+  'Preview temporarily unavailable. Try again in 30 seconds.';
+const localPath = '/api/builder-experience/preview';
+const sharedRequest = {
+  credentials: 'include',
+  cache: 'no-store',
+  redirect: 'error',
+} as const;
+async function openWithBaci(input: {
+  merchantId: string;
+  buildId: string;
+  routeId?: string;
+}): Promise<Launch> {
+  const probe = await fetch(
+    `${BUILDER_PREVIEW_SESSION_URL}?${new URLSearchParams(input)}`,
+    sharedRequest
+  );
+  if (probe.status >= 500) throw Error('RETRY_PREVIEW');
+  if (!probe.ok) throw Error('PREVIEW_UNAVAILABLE');
+  const { csrf } = await probe.json();
+  if (typeof csrf !== 'string' || !csrf) throw Error('PREVIEW_UNAVAILABLE');
+  const response = await fetch(BUILDER_PREVIEW_SESSION_URL, {
+    ...sharedRequest,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-preview-csrf': csrf },
+    body: JSON.stringify(input),
+  });
+  if (response.status >= 500 || response.status === 429)
+    throw Error('RETRY_PREVIEW');
+  if (!response.ok) throw Error('PREVIEW_UNAVAILABLE');
+  return response.json();
+}
 type Launch = ExperienceFrameLaunch & { bindingId: string; merchantId: string };
 export function PreviewClient({
   merchantId,
   buildId,
   routeId,
+  signInFallback,
 }: {
   merchantId: string;
   buildId: string;
   routeId?: string;
+  signInFallback?: string;
 }) {
   const [session, setSession] = useState<{
     launch: Launch;
@@ -27,19 +62,21 @@ export function PreviewClient({
     setBusy(true);
     setError('');
     try {
-      const launch = await apiPost<Launch>('/api/builder-experience/preview', {
+      const input = {
         merchantId,
         buildId,
         ...(routeId ? { routeId } : {}),
-      });
-
+      };
+      const launch = signInFallback
+        ? await openWithBaci(input)
+        : await apiPost<Launch>(localPath, input);
       setSession({
         launch,
         isActive: async () => {
           try {
             const r = await fetch(
-              `/api/builder-experience/preview?bindingId=${encodeURIComponent(launch.bindingId)}&merchantId=${encodeURIComponent(merchantId)}`,
-              { cache: 'no-store' }
+              `${signInFallback ? BUILDER_PREVIEW_SESSION_URL : localPath}?bindingId=${encodeURIComponent(launch.bindingId)}&merchantId=${encodeURIComponent(merchantId)}`,
+              signInFallback ? sharedRequest : { cache: 'no-store' }
             );
             if (!r.ok) return false;
             const body: unknown = await r.json();
@@ -54,8 +91,13 @@ export function PreviewClient({
           }
         },
       });
-    } catch {
-      setError('Preview unavailable. Sign in or request a fresh build.');
+    } catch (reason) {
+      if (signInFallback) setSession(null);
+      setError(
+        reason instanceof Error && reason.message === 'RETRY_PREVIEW'
+          ? retryMessage
+          : 'Preview unavailable. Sign in or request a fresh build.'
+      );
     } finally {
       setBusy(false);
     }
@@ -75,6 +117,9 @@ export function PreviewClient({
           {busy ? 'Opening preview…' : 'Open private preview'}
         </button>
         {error ? <p role="alert">{error}</p> : null}
+        {error && error !== retryMessage && signInFallback ? (
+          <a href={signInFallback}>Sign in to Baci</a>
+        ) : null}
       </ConnectionCard>
     );
   }

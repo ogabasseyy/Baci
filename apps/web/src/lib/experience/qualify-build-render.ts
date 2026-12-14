@@ -19,49 +19,92 @@ export async function qualifyBuildRender(input: {
   bootstrap: PublicBootstrap;
   hostOrigins: string[];
   assets: OfflineAsset[];
+  pairWidths?: boolean;
 }) {
   if (input.hostOrigins.length < 1 || input.hostOrigins.length > 2)
     throw Error('BUILD_FAILED');
   const proofs = [];
   for (const hostOrigin of input.hostOrigins)
-    for (const engine of ['chromium', 'firefox', 'webkit'])
-      for (const width of [390, 1440]) {
+    for (const engine of ['chromium', 'firefox', 'webkit']) {
+      let paired = !!input.pairWidths;
+      for (const initialWidth of [390, 1440]) {
+        if (paired && initialWidth === 1440) continue;
         const proof = await input.execute('capture', {
           mode: 'checkpoint-b',
           verificationOnly: true,
           engine,
-          width,
+          width: initialWidth,
+          ...(paired ? { pairWidths: true } : {}),
           bundle: input.candidate,
           manifest: input.manifest,
           bootstrap: input.bootstrap,
           hostOrigin,
           assets: input.assets,
         });
-        const render = proof.output as {
-          status?: string;
-          buildDigest?: string;
-          screenshot?: string;
-        };
-        verifyIndependentBuilds(
-          input.readCandidate(),
-          input.independentOutput,
-          render
-        );
-        if (render.buildDigest !== input.candidate.digest || !render.screenshot)
-          throw Error('BUILD_FAILED');
-        const bytes = Buffer.from(render.screenshot, 'base64');
+        const output = proof.output;
+        // The original runner ignores pairWidths and returns only its requested
+        // 390px capture. Verify it normally, then explicitly request desktop.
+        // Never degrade a malformed pair or contradictory capture metadata.
         if (
-          bytes.length > 2097152 ||
-          bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+          paired &&
+          output &&
+          typeof output === 'object' &&
+          !Array.isArray(output) &&
+          !('captures' in output) &&
+          'buildDigest' in output &&
+          'screenshot' in output &&
+          'status' in output &&
+          (!('width' in output) || output.width === initialWidth) &&
+          (!('engine' in output) || output.engine === engine)
         )
+          paired = false;
+        const frames = paired
+          ? (output as { captures?: unknown[] } | null)?.captures
+          : [output];
+        if (!Array.isArray(frames) || frames.length !== (paired ? 2 : 1))
           throw Error('BUILD_FAILED');
-        proofs.push({
-          jobId: proof.jobId,
-          engine,
-          width,
-          screenshotDigest: digestBytes(bytes),
-          hostOrigin,
-        });
+        for (const [index, item] of frames.entries()) {
+          const width = paired ? (index === 0 ? 390 : 1440) : initialWidth;
+          const render = item as {
+            engine?: string;
+            width?: number;
+            status?: string;
+            buildDigest?: string;
+            screenshot?: string;
+          };
+          if (
+            !render ||
+            (render.engine !== undefined && render.engine !== engine) ||
+            ((paired || render.width !== undefined) &&
+              render.width !== width) ||
+            typeof render.screenshot !== 'string'
+          )
+            throw Error('BUILD_FAILED');
+          verifyIndependentBuilds(
+            input.readCandidate(),
+            input.independentOutput,
+            render
+          );
+          if (
+            render.buildDigest !== input.candidate.digest ||
+            !render.screenshot
+          )
+            throw Error('BUILD_FAILED');
+          const bytes = Buffer.from(render.screenshot, 'base64');
+          if (
+            bytes.length > 2097152 ||
+            bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+          )
+            throw Error('BUILD_FAILED');
+          proofs.push({
+            jobId: proof.jobId,
+            engine,
+            width,
+            screenshotDigest: digestBytes(bytes),
+            hostOrigin,
+          });
+        }
       }
+    }
   return proofs;
 }

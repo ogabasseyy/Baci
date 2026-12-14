@@ -107,11 +107,7 @@ export async function runExperienceBuild(
           manifest.assets.map((a) => a.assetId)
         )
       : [];
-    assertCandidatePerformanceBudget({
-      javascript: '',
-      css: '',
-      assets,
-    });
+    assertCandidatePerformanceBudget({ javascript: '', css: '', assets });
     const independent = await execute(
       deps.prerenderArtifacts ? 'prerender-build' : 'compile',
       packPrivateBuild(manifest, hostOrigin, deps.profile, deps.previewOrigin)
@@ -194,6 +190,7 @@ export async function runExperienceBuild(
     });
     transientId = acceptedId;
     const proofs = await qualifyBuildRender({
+      pairWidths: Boolean(lease),
       execute,
       candidate,
       independentOutput: repeated?.client ?? independent.output,

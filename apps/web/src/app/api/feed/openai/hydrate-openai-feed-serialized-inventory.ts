@@ -6,6 +6,7 @@ import {
 } from '@/lib/public-serialized-availability-counts';
 import { getEffectiveInventoryTrackingPolicy } from '@/lib/public-serialized-variant-summary';
 import type { OpenAIFeedProduct } from './feed-data';
+import { hydrateOpenAIFeedPublicVariants } from './hydrate-openai-feed-public-variants';
 
 const ANCHOR_POLICY_RPC_BATCH_SIZE = 100;
 const ANCHOR_POLICY_BATCH_CONCURRENCY = 5;
@@ -114,15 +115,21 @@ async function hydrateVariantSerializedCounts(
   const serializedProductIds: string[] = [];
 
   for (const product of variantProducts) {
-    let hasSerializedVariant = false;
+    let needsSerializedCountFetch = false;
     for (const variant of product.variants ?? []) {
+      if (
+        isSerializedPolicy(variant.effective_policy) &&
+        typeof variant.available_units === 'number'
+      ) {
+        continue;
+      }
       const effectivePolicy = getEffectiveInventoryTrackingPolicy(
         product.inventory_tracking_policy ?? 'off',
         variant.inventory_tracking_policy
       );
       if (isSerializedPolicy(effectivePolicy)) {
         variant.effective_policy = effectivePolicy;
-        hasSerializedVariant = true;
+        needsSerializedCountFetch = true;
       } else if (
         typeof variant.inventory_tracking_policy === 'string' &&
         variant.inventory_tracking_policy.trim().toLowerCase() === 'off'
@@ -130,7 +137,7 @@ async function hydrateVariantSerializedCounts(
         variant.effective_policy = 'off';
       }
     }
-    if (hasSerializedVariant) {
+    if (needsSerializedCountFetch) {
       serializedProductIds.push(product.id);
     }
   }
@@ -159,7 +166,10 @@ async function hydrateVariantSerializedCounts(
 
   for (const product of variantProducts) {
     for (const variant of product.variants ?? []) {
-      if (isSerializedPolicy(variant.effective_policy)) {
+      if (
+        isSerializedPolicy(variant.effective_policy) &&
+        typeof variant.available_units !== 'number'
+      ) {
         variant.available_units =
           countsMap.get(`${product.id}:${variant.id}`) ?? 0;
       }
@@ -175,6 +185,8 @@ export async function hydrateOpenAIFeedSerializedInventory(
   if (products.length === 0) {
     return;
   }
+
+  await hydrateOpenAIFeedPublicVariants(supabase, products);
 
   const simpleProducts = products.filter(
     (product) =>

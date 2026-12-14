@@ -1,6 +1,15 @@
--- Serve standalone archived PDPs (`status = 'archived' AND parent_product_id IS NULL`)
--- as indexable 200 OK OutOfStock ("Currently Unavailable") product pages with live
--- alternatives instead of hard-404ing ranked discontinued smartphone/electronics URLs.
+-- Serve all standalone archived PDPs (`status = 'archived' AND parent_product_id IS NULL`
+-- with a non-blank slug on a published storefront) as indexable 200 OK OutOfStock
+-- ("Currently Unavailable") product pages with live alternatives instead of hard-404ing
+-- discontinued product URLs.
+--
+-- Scope rationale (approved blanket recovery for standalone `archived` SKUs):
+--   External backlinks, customer bookmarks, and Google Search Console ranking signals
+--   live outside PostgreSQL, so any previously active standalone SKU that transitions
+--   to `status = 'archived'` is preserved as a non-purchasable 200 OK `OutOfStock` PDP
+--   (while remaining excluded from product feeds, category grids, storefront search,
+--   and cart/checkout). Never-published `status = 'draft'` rows, unpublished merchants,
+--   and `parent_product_id IS NOT NULL` redirect children remain excluded.
 --
 -- Precedence (strictly preserved across preflight, slug-set, slug-resolution, and PDP core):
 --   1. `status = 'active'` always wins and renders an active purchasable/managed PDP.
@@ -1051,7 +1060,13 @@ AS $$
         'meta_description', product_row.meta_description,
         'keywords', product_row.keywords,
         'canonical_url', product_row.canonical_url,
-        'schema_markup', product_row.schema_markup,
+        'schema_markup',
+          CASE
+            WHEN product_row.status <> 'active'
+              AND pg_catalog.jsonb_typeof(product_row.schema_markup) = 'object'
+              THEN product_row.schema_markup - 'offers'
+            ELSE product_row.schema_markup
+          END,
         'gtin', product_row.gtin,
         'mpn', product_row.mpn,
         'google_product_category', product_row.google_product_category,

@@ -173,15 +173,20 @@ export async function hydrateSearchProductAvailability(
       .filter((offer) => !condition ||
         normalizeCanonicalProductCondition(offer.condition) === condition);
     const serializedLookupFailed = serializedLookupFailedIds.has(product.id);
-    const { availableOffers, basePurchasable, pricedOptions } =
-      resolveSearchRowPurchasability({
-        product,
-        baseCondition,
-        condition,
-        variants,
-        offers,
-        serializedLookupFailed,
-      });
+    const {
+      availableOffers,
+      basePurchasable,
+      pricedOptions,
+      summaryOffers,
+      summaryProduct,
+    } = resolveSearchRowPurchasability({
+      product,
+      baseCondition,
+      condition,
+      variants,
+      offers,
+      serializedLookupFailed,
+    });
     const cheapestOption = pricedOptions.reduce<(typeof pricedOptions)[number] | undefined>(
       (cheapest, option) => !cheapest || option.price < cheapest.price ? option : cheapest,
       undefined
@@ -212,16 +217,14 @@ export async function hydrateSearchProductAvailability(
               level: 'Temporarily unverified',
             }
           : getMcpProductStockSummary(
-              condition &&
-                product.has_condition_offers &&
-                normalizeCanonicalProductCondition(product.condition) !==
-                  condition
-                ? { ...product, stock_quantity: 0 }
-                : product,
+              summaryProduct,
               product.has_variants && !variantLookupFailedIds.has(product.id)
                 ? variants
                 : undefined,
-              product.has_condition_offers ? offers : undefined
+              product.has_condition_offers &&
+                !offerLookupFailedIds.has(product.id)
+                ? summaryOffers
+                : undefined
             ),
       availableOffers,
       optionsLookupFailed: optionPriceLookupFailed,

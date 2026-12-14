@@ -22,14 +22,18 @@ function isActiveSearchProductRow(status: unknown): boolean {
  * SQL invariant (`public.get_mcp_search_serialized_anchor_policies` in
  * `20261001140000_bounded_mcp_search_options.sql`):
  * - The RPC `LEFT JOIN`s `anchors` (`is_inventory_anchor = true`) onto active
- *   non-variant products (`p.status = 'active' AND p.has_variants IS NOT TRUE`).
- * - When NO anchor row exists in `product_variants`, `COALESCE(anchor.policy, 'inherit')`
- *   falls back to `product_row.inventory_tracking_policy` and the RPC DOES
- *   return `(product_id, product.inventory_tracking_policy, 0)`.
- * - Therefore, when the RPC succeeds for an `active` non-variant product and
- *   omits its `product_id`, an anchor row explicitly overrode
- *   `inventory_tracking_policy = 'off'`, so clearing `effective_policy: 'off'`
- *   matches both the SQL RPC and PDP core anchor resolution.
+ *   non-variant products (`p.status = 'active' AND p.has_variants IS NOT TRUE`),
+ *   then filters its output with
+ *   `WHERE resolved.effective_policy IN ('serialized_strict', 'serialized_then_unlimited')`.
+ * - Because `'off'` outcomes are filtered out, absence from the RPC result is
+ *   ambiguous for non-serialized parents (both no-anchor `'off'` and explicit
+ *   anchor `'off'` omit the row), whereas a stored serialized parent
+ *   (`'serialized_strict'` / `'serialized_then_unlimited'`) without an anchor
+ *   `'off'` override is guaranteed to match the `WHERE` filter and be returned.
+ * - Therefore, when the RPC succeeds for an `active` non-variant product that
+ *   stores a serialized parent policy and omits its `product_id`, an anchor row
+ *   explicitly overrode `inventory_tracking_policy = 'off'`, so setting
+ *   `effective_policy: 'off'` matches PDP core anchor resolution.
  */
 export function applySearchSerializedAnchorSummaries(
   products: readonly McpSearchProductRow[],

@@ -1,4 +1,5 @@
 import {
+  getEffectiveProductStock,
   resolveCatalogProductAvailability,
   resolveCatalogVariantAvailability,
   resolveOfferAllocatableStock,
@@ -88,10 +89,7 @@ function isOfferAdvertisable(
     return true;
   }
 
-  const rawParentStock = Number(product.stock_quantity ?? product.stock ?? 0);
-  const parentStock = Number.isFinite(rawParentStock)
-    ? Math.max(0, Math.trunc(rawParentStock))
-    : 0;
+  const parentStock = getEffectiveProductStock(product);
   const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
     effective_policy: product.effective_policy,
     inventory_tracking_policy: product.inventory_tracking_policy,

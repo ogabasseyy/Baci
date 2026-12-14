@@ -115,4 +115,22 @@ describe('getProductPriceRange', () => {
       hasRange: true,
     });
   });
+
+  it('preserves positive legacy stock fallback when evaluating inherited condition offers with null stock_quantity', () => {
+    expect(
+      getProductPriceRange({
+        name: 'Legacy Stocked Phone',
+        status: 'active',
+        manage_stock: true,
+        stock_quantity: 0,
+        stock: 5,
+        price: 230_000,
+        offers: [{ price: 180_000, status: 'active', stock_quantity: null }],
+      })
+    ).toEqual({
+      min: 180_000,
+      max: 230_000,
+      hasRange: true,
+    });
+  });
 });

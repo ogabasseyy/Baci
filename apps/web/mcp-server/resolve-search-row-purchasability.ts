@@ -1,5 +1,6 @@
 import {
   type CanonicalProductCondition,
+  getEffectiveProductStock,
   normalizeCanonicalProductCondition,
   resolveCatalogProductAvailability,
   resolveOfferAllocatableStock,
@@ -45,10 +46,7 @@ export function isSearchOfferPurchasable(
     return baseAvailability.isPurchasable;
   }
 
-  const rawParentStock = Number(product.stock_quantity ?? 0);
-  const parentStock = Number.isFinite(rawParentStock)
-    ? Math.max(0, Math.trunc(rawParentStock))
-    : 0;
+  const parentStock = getEffectiveProductStock(product);
   const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
     effective_policy: product.effective_policy,
     inventory_tracking_policy: product.inventory_tracking_policy,
@@ -59,6 +57,29 @@ export function isSearchOfferPurchasable(
   return allocatable === null
     ? baseAvailability.sellWhenOutOfStock
     : allocatable > 0;
+}
+
+function resolveOfferSummaryStockQuantity(
+  product: McpSearchProductRow,
+  baseAvailability: ReturnType<typeof resolveCatalogProductAvailability>,
+  offer: SearchHydrationOffer
+): number {
+  const parentStock = getEffectiveProductStock(product);
+  const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
+    effective_policy: product.effective_policy,
+    inventory_tracking_policy: product.inventory_tracking_policy,
+    availableUnits: product.available_units ?? parentStock,
+    parentStock,
+  });
+  if (allocatable === null) {
+    if (baseAvailability.sellWhenOutOfStock) {
+      return Number.MAX_SAFE_INTEGER;
+    }
+    return baseAvailability.isPurchasable
+      ? Math.max(1, baseAvailability.onHandQuantity)
+      : 0;
+  }
+  return allocatable;
 }
 
 export function resolveSearchRowPurchasability({
@@ -123,9 +144,31 @@ export function resolveSearchRowPurchasability({
       option.price >= 0
   );
 
+  const summaryProduct =
+    condition && baseCondition !== condition && product.has_variants !== true
+      ? {
+          ...product,
+          stock: 0,
+          stock_quantity: 0,
+          available_units: 0,
+          manage_stock: true,
+          effective_policy: 'off',
+          inventory_tracking_policy: 'off',
+        }
+      : product;
+  const summaryOffers = offers.map((offer) => ({
+    stock_quantity: resolveOfferSummaryStockQuantity(
+      product,
+      baseAvailability,
+      offer
+    ),
+  }));
+
   return {
     availableOffers,
     basePurchasable,
     pricedOptions,
+    summaryOffers,
+    summaryProduct,
   };
 }

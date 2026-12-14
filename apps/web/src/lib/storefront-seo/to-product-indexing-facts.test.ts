@@ -37,14 +37,28 @@ describe('toProductIndexingFacts', () => {
     ).toBe(false);
   });
 
-  it('keeps standalone archived unavailable PDPs indexable so ranked discontinued URLs retain OutOfStock equity', () => {
+  it('treats all resolved standalone archived PDPs on published storefronts as indexable OutOfStock pages while keeping unpublished stores non-indexable', () => {
     expect(
       toProductIndexingFacts({
         isStorePublished: true,
         status: 'archived',
         name: 'Tecno Spark Slim',
         canonicalUrl: 'https://ogabassey.com/smartphones/tecno-spark-slim',
-      }).isActive
-    ).toBe(true);
+      })
+    ).toEqual({
+      isStorePublished: true,
+      isActive: true,
+      name: 'Tecno Spark Slim',
+      canonicalUrl: 'https://ogabassey.com/smartphones/tecno-spark-slim',
+    });
+
+    expect(
+      toProductIndexingFacts({
+        isStorePublished: false,
+        status: 'archived',
+        name: 'Tecno Spark Slim',
+        canonicalUrl: 'https://ogabassey.com/smartphones/tecno-spark-slim',
+      }).isStorePublished
+    ).toBe(false);
   });
 });

@@ -204,13 +204,18 @@ export async function buildGoogleFeedInventoryOverlay(
     ),
   ]);
 
+  // `get_mcp_search_serialized_anchor_policies` evaluates the identical CASE
+  // expression as PDP core's `simple_inventory_state` and returns every active
+  // simple product whose resolved policy is serialized. Any active simple
+  // product absent after a successful RPC call therefore resolves to `'off'`
+  // (including explicit `anchor.inventory_tracking_policy = 'off'` overrides).
   for (const id of simpleIds) {
     const key = id.toLowerCase();
     const entry = products[key];
     if (
       entry &&
-      !resolvedSimpleIds.has(key) &&
-      isSerializedPolicy(entry.inventoryTrackingPolicy)
+      entry.status?.trim().toLowerCase() === 'active' &&
+      !resolvedSimpleIds.has(key)
     ) {
       entry.effectivePolicy = 'off';
     }

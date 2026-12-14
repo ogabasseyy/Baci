@@ -45,15 +45,32 @@ function createMockSupabase({
   } as unknown as SupabaseClient;
 }
 
+function makeFeedProduct(
+  id: string,
+  manage_stock: boolean,
+  variants?: FeedProduct['variants']
+): FeedProduct {
+  return {
+    id,
+    name: id,
+    description: 'Phone',
+    price: 900_000,
+    stock: 0,
+    stock_quantity: 0,
+    manage_stock,
+    ...(variants ? { variants } : {}),
+  };
+}
+
 describe('hydrate-google-feed-inventory', () => {
-  it('hydrates continue, anchor-overridden simple products, and serialized variants for Google/Meta/TikTok stock counts', async () => {
+  it('hydrates serialized_then_unlimited, anchor-overridden simple products, and serialized variants with PDP parity', async () => {
     const supabase = createMockSupabase({
       productRows: [
         {
-          id: 'prod-continue',
+          id: 'prod-serialized-unlimited',
           status: 'active',
           has_variants: false,
-          inventory_tracking_policy: 'continue',
+          inventory_tracking_policy: 'serialized_then_unlimited',
         },
         {
           id: 'prod-anchor-off',
@@ -62,13 +79,25 @@ describe('hydrate-google-feed-inventory', () => {
           inventory_tracking_policy: 'serialized_strict',
         },
         {
+          id: 'prod-nonserialized-anchor-off',
+          status: 'active',
+          has_variants: false,
+          inventory_tracking_policy: 'continue',
+        },
+        {
           id: 'prod-variants',
           status: 'active',
           has_variants: true,
           inventory_tracking_policy: 'serialized_strict',
         },
       ],
-      anchorRows: [],
+      anchorRows: [
+        {
+          product_id: 'prod-serialized-unlimited',
+          effective_policy: 'serialized_then_unlimited',
+          available_units: 0,
+        },
+      ],
       variantRows: [
         {
           id: 'var-stocked',
@@ -90,52 +119,41 @@ describe('hydrate-google-feed-inventory', () => {
       'merchant-1'
     );
     const baseProducts: FeedProduct[] = [
-      {
-        id: 'prod-continue',
-        name: 'Galaxy S25',
-        description: 'Flagship',
-        price: 1_200_000,
-        stock: 0,
-        stock_quantity: 0,
-        manage_stock: true,
-      },
-      {
-        id: 'prod-anchor-off',
-        name: 'Pixel 9',
-        description: 'Phone',
-        price: 900_000,
-        stock: 0,
-        stock_quantity: 0,
-        manage_stock: false,
-      },
-      {
-        id: 'prod-variants',
-        name: 'iPhone 15 Pro',
-        description: 'Phone',
-        price: 1_400_000,
-        stock: 0,
-        stock_quantity: 0,
-        manage_stock: true,
-        variants: [
-          { id: 'var-stocked', stock_quantity: 0 },
-          { id: 'var-depleted', stock_quantity: 5 },
-        ],
-      },
+      makeFeedProduct('prod-serialized-unlimited', true),
+      makeFeedProduct('prod-anchor-off', false),
+      makeFeedProduct('prod-nonserialized-anchor-off', true),
+      makeFeedProduct('prod-variants', true, [
+        { id: 'var-stocked', stock_quantity: 0 },
+        { id: 'var-depleted', stock_quantity: 5 },
+      ]),
     ];
 
     const hydrated = applyGoogleFeedInventoryOverlay(baseProducts, overlay);
 
-    const [continueProduct, anchorOffProduct, variantProduct] = hydrated;
-    if (!continueProduct || !anchorOffProduct || !variantProduct) {
-      throw new Error('Expected 3 hydrated products');
+    const [
+      unlimitedProduct,
+      anchorOffProduct,
+      nonSerializedAnchorOffProduct,
+      variantProduct,
+    ] = hydrated;
+    if (
+      !unlimitedProduct ||
+      !anchorOffProduct ||
+      !nonSerializedAnchorOffProduct ||
+      !variantProduct
+    ) {
+      throw new Error('Expected 4 hydrated products');
     }
 
-    expect(getFeedStockCount(continueProduct)).toBe(
+    expect(getFeedStockCount(unlimitedProduct)).toBe(
       FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
     );
     expect(getFeedStockCount(anchorOffProduct)).toBe(
       FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
     );
+    // Parity with PDP simple_inventory_state: absence from the anchor RPC
+    // resolves effective_policy = 'off' so managed zero-stock rows stay 0.
+    expect(getFeedStockCount(nonSerializedAnchorOffProduct)).toBe(0);
     expect(
       getFeedStockCount(variantProduct, variantProduct.variants?.[0])
     ).toBe(4);
@@ -151,7 +169,7 @@ describe('hydrate-google-feed-inventory', () => {
           id: 'prod-targeted',
           status: 'active',
           has_variants: false,
-          inventory_tracking_policy: 'continue',
+          inventory_tracking_policy: 'serialized_then_unlimited',
         },
         {
           id: 'prod-unlimited-variants',
@@ -176,11 +194,25 @@ describe('hydrate-google-feed-inventory', () => {
           }),
         }),
       })),
-      rpc: vi.fn(() => ({
-        order: () => ({
-          range: async () => ({ data: [], error: null }),
-        }),
-      })),
+      rpc: vi.fn((name: string) => {
+        if (name === 'get_mcp_search_serialized_anchor_policies') {
+          return Promise.resolve({
+            data: [
+              {
+                product_id: 'prod-targeted',
+                effective_policy: 'serialized_then_unlimited',
+                available_units: 0,
+              },
+            ],
+            error: null,
+          });
+        }
+        return {
+          order: () => ({
+            range: async () => ({ data: [], error: null }),
+          }),
+        };
+      }),
     } as unknown as SupabaseClient;
 
     const targetedOverlay = await buildGoogleFeedInventoryOverlay(

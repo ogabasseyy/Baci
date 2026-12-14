@@ -148,4 +148,50 @@ describe('hydrateSearchProductAvailability serialized projection', () => {
       },
     });
   });
+
+  it('does not claim In Stock on condition-filtered search for continue, serialized_then_unlimited, or unmanaged products when no matching condition option exists', async () => {
+    const supabase = serializedSupabase({
+      policy: 'serialized_then_unlimited',
+      units: 0,
+    });
+    const rows = await hydrateSearchProductAvailability(
+      [
+        {
+          ...serializedProduct,
+          condition: 'new',
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+        {
+          id: 'continue-phone',
+          condition: 'new',
+          price: 60000,
+          manage_stock: true,
+          inventory_tracking_policy: 'continue',
+          has_condition_offers: true,
+          stock_quantity: 0,
+        },
+        {
+          id: 'unmanaged-phone',
+          condition: 'new',
+          price: 45000,
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+      ],
+      supabase,
+      'merchant-1',
+      'used'
+    );
+
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        basePurchasable: false,
+        stockSummary: {
+          confidence: 'none',
+          inStock: false,
+          level: 'Out of Stock',
+        },
+      });
+    }
+  });
 });

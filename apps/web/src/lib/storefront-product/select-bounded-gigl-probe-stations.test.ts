@@ -13,23 +13,35 @@ describe('selectBoundedGiglProbeStations', () => {
     ).toBeNull();
   });
 
-  it('selects one verified station per benchmark region plus at most two boundary stations on large directories', () => {
-    const stations = dedupeVerifiedGiglStations([
+  it('probes 100% of verified GIGL regional tariff stations up to MAX_VERIFIED_GIGL_STATIONS and fails closed above the cap', () => {
+    const nationwideStations = dedupeVerifiedGiglStations([
       ...GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, idx) => ({
         city: dest.city === 'Abuja' ? 'Wuse' : dest.city,
         state:
           dest.state === 'Abuja' ? 'Federal Capital Territory' : dest.state,
         stationId: idx + 1,
       })),
-      ...Array.from({ length: 30 }, (_, idx) => ({
+      ...Array.from({ length: 31 }, (_, idx) => ({
         city: `Hub-${idx + 1}`,
         state: `Zone-${String(idx + 1).padStart(2, '0')} State`,
         stationId: idx + 100,
       })),
     ]);
 
-    const probeSet = selectBoundedGiglProbeStations(stations);
-    expect(probeSet).not.toBeNull();
-    expect(probeSet?.length).toBe(MAX_VERIFIED_GIGL_STATIONS);
+    const probeSet = selectBoundedGiglProbeStations(nationwideStations);
+    expect(probeSet).toHaveLength(37);
+
+    const oversizedDirectory = dedupeVerifiedGiglStations([
+      ...nationwideStations.map((station, idx) => ({
+        ...station,
+        stationId: idx + 1,
+      })),
+      ...Array.from({ length: MAX_VERIFIED_GIGL_STATIONS }, (_, idx) => ({
+        city: `Extra-${idx + 1}`,
+        state: `Extra-${idx + 1}`,
+        stationId: idx + 500,
+      })),
+    ]);
+    expect(selectBoundedGiglProbeStations(oversizedDirectory)).toBeNull();
   });
 });

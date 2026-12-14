@@ -215,6 +215,22 @@ describe('categorized PDP search copy uses current price data', () => {
     });
     expect(mismatchedDiscountedPrice.description).not.toContain('₦47,500');
   });
+
+  it('still enriches live starting price when merchant copy mentions an unrelated NGN fee', () => {
+    const metadata = buildCategoryProductMetadata(
+      input({
+        meta_title: 'iPhone 13 with ₦15,000 Protection Plan',
+        meta_description:
+          'Includes optional ₦15,000 screen protection plan. Compare iPhone 13 storage, A15 Bionic performance and its 6.1-inch OLED display across Nigeria.',
+      })
+    );
+
+    expect(metadata.title).toEqual({
+      absolute: 'iPhone 13 Price in Nigeria (From ₦390,500) | Ogabassey',
+    });
+    expect(metadata.description).toContain('₦390,500 - ₦500,000');
+    expect(metadata.description).not.toContain('₦15,000');
+  });
 });
 
 describe('Ogabassey category guidance', () => {

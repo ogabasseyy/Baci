@@ -232,4 +232,28 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
     expect(result).toBeUndefined();
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
+
+  it('bounds a hung merchant zone rates lookup with an 800ms timeout and returns undefined cleanly', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetMerchantShippingRates.mockImplementation(
+        () => new Promise<never>(() => {})
+      );
+
+      const pending = getCachedProductSchemaShipping({
+        merchantId: 'merchant-1',
+        country: 'NG',
+        currency: 'NGN',
+        productPrice: 250000,
+        trustProfile: calculatedTrustProfile,
+      });
+      await vi.advanceTimersByTimeAsync(850);
+
+      await expect(pending).resolves.toBeUndefined();
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

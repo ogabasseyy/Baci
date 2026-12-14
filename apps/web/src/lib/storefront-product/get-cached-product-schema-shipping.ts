@@ -12,6 +12,24 @@ import {
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
 
+const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
+
+function withMerchantRatesTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error('Merchant schema shipping rates lookup timeout')),
+      SCHEMA_MERCHANT_RATES_TIMEOUT_MS
+    );
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  });
+}
+
 export interface ResolveProductSchemaShippingInput {
   merchantId: string;
   country: string;
@@ -71,14 +89,16 @@ export async function getCachedProductSchemaShipping({
       rates: merchantRates,
       enabledProviderCodes,
       hasConfiguredMerchantRates,
-    } = await fetchCachedMerchantZoneSchemaRates({
-      merchantId,
-      country: normalizedCountry,
-      currency: normalizedCurrency,
-      subtotal: productPrice,
-      minSubtotal: minProductPrice,
-      maxSubtotal: maxProductPrice,
-    });
+    } = await withMerchantRatesTimeout(
+      fetchCachedMerchantZoneSchemaRates({
+        merchantId,
+        country: normalizedCountry,
+        currency: normalizedCurrency,
+        subtotal: productPrice,
+        minSubtotal: minProductPrice,
+        maxSubtotal: maxProductPrice,
+      })
+    );
     const merchantDetails =
       merchantRates.length > 0
         ? buildOfferShippingDetailsFromRates(merchantRates, trustProfile)

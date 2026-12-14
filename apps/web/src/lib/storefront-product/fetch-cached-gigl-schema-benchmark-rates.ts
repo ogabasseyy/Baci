@@ -14,6 +14,7 @@ import {
 export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
 
 const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 800;
+const GIGL_QUOTE_CONCURRENCY = 8;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -173,16 +174,25 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     ],
   });
 
-  const results = await Promise.allSettled(
-    probeStations.map((destination) =>
-      withQuoteTimeout(
-        shippingService.getProviderQuotes(
-          'GIGL',
-          buildRequest(destination.city, destination.state)
+  const results: PromiseSettledResult<ShippingQuote[]>[] = [];
+  for (
+    let offset = 0;
+    offset < probeStations.length;
+    offset += GIGL_QUOTE_CONCURRENCY
+  ) {
+    const wave = probeStations.slice(offset, offset + GIGL_QUOTE_CONCURRENCY);
+    const waveResults = await Promise.allSettled(
+      wave.map((destination) =>
+        withQuoteTimeout(
+          shippingService.getProviderQuotes(
+            'GIGL',
+            buildRequest(destination.city, destination.state)
+          )
         )
       )
-    )
-  );
+    );
+    results.push(...waveResults);
+  }
 
   const selectedQuotes: ShippingQuote[] = [];
   for (const settled of results) {

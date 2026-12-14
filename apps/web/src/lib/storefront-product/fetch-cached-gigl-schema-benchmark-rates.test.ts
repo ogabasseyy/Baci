@@ -152,8 +152,8 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 
-  it('quotes a bounded six-region probe set (<= 8 calls) and still emits uniform NG rates when the GIGL directory has > 8 stations', async () => {
-    const manyStations = [
+  it('verifies every GIGL tariff station across 37 states in bounded waves and fails closed without quoting if directory exceeds 45 stations', async () => {
+    const allThirtySevenStates = [
       ...DEFAULT_STATIONS,
       ...Array.from({ length: 31 }, (_, index) => ({
         city: `City-${index + 1}`,
@@ -161,7 +161,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         stationId: index + 100,
       })),
     ];
-    mockGetProviderLocations.mockResolvedValue(manyStations);
+    mockGetProviderLocations.mockResolvedValue(allThirtySevenStates);
     mockGetProviderQuotes.mockResolvedValue([
       makeDoorQuote('q-uniform-large-dir', 6500, 1, 3),
     ]);
@@ -174,7 +174,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       itemValueNgn: 390_500,
     });
 
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(8);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(37);
     expect(rates).toEqual([
       {
         addressCountry: 'NG',
@@ -185,6 +185,26 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       },
     ]);
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+
+    mockGetProviderQuotes.mockClear();
+    mockGetProviderLocations.mockResolvedValue([
+      ...allThirtySevenStates,
+      ...Array.from({ length: 12 }, (_, index) => ({
+        city: `Overflow-${index + 1}`,
+        state: `Overflow-${index + 1}`,
+        stationId: index + 400,
+      })),
+    ]);
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightKg: 0.4,
+        itemValueNgn: 390_500,
+      })
+    ).resolves.toEqual([]);
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
   it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {

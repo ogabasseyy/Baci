@@ -2,9 +2,7 @@ import type { Metadata } from 'next';
 import { OGABASSEY_URL } from '@/config/ogabassey';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
 import type { CachedMerchant } from '@/lib/cached-data';
-import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { getDurableProductSeoText } from '@/lib/get-durable-product-seo-text';
-import { getProductSeoMoneyCandidates } from '@/lib/get-product-seo-money-candidates';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   generateMetaDescription,
@@ -28,6 +26,12 @@ import {
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import type { LcpRouteProduct } from './category-product-lcp-projection';
 import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selection';
+import {
+  buyingGuidance,
+  formatOgabasseySerpStartingPrice,
+  productIdentityHasSameCurrencyDenomination,
+  textMentionsCurrencyAmount,
+} from './ogabassey-pdp-serp-price-copy';
 
 const OGABASSEY_SERP_TITLE_MAX_LENGTH = 60;
 
@@ -51,61 +55,6 @@ function hasExplicitVariantOrOfferQueryParam(
     hasExplicitSelectionParamValue(searchParams.variant_id) ||
     hasExplicitSelectionParamValue(searchParams.offer_id)
   );
-}
-
-function formatOgabasseySerpStartingPrice(
-  minPrice: number,
-  hasRange: boolean,
-  currency: string
-): { amount: number; formattedAmount: string; label: string } {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  const isNgn = normalizedCurrency === 'NGN';
-  const amount = isNgn ? Math.round(minPrice) : minPrice;
-  const formattedAmount = formatDisplayCurrency(amount, normalizedCurrency, {
-    ...(isNgn ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-  });
-  return {
-    amount,
-    formattedAmount,
-    label: hasRange ? `From ${formattedAmount}` : formattedAmount,
-  };
-}
-
-function textMentionsSameCurrencyAmount(
-  text: string,
-  currency: string
-): boolean {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  return getProductSeoMoneyCandidates(text).some(
-    (candidate) =>
-      candidate.amount !== null &&
-      candidate.currencies.includes(normalizedCurrency)
-  );
-}
-
-function buyingGuidance(category?: string | null) {
-  switch (category) {
-    case 'gift-cards':
-      return 'Check the denomination and match the card to your account region before buying.';
-    case 'nintendo-switch':
-    case 'nintendo-switch-2':
-    case 'playstation-4':
-    case 'playstation-5':
-      return 'Check the edition and confirm compatibility with your console before ordering.';
-    case 'accessories':
-    case 'memory-cards':
-      return 'Check the model number and confirm compatibility with your device before ordering.';
-    case 'laptops':
-    case 'desktops':
-      return 'Compare the processor, RAM, storage and condition for the exact model you need.';
-    case 'smartphones':
-    case 'tablets':
-      return 'Check the storage, network support and condition of your chosen model before buying.';
-    case 'cameras':
-      return 'Check the camera model and what comes in the box before comparing kit prices.';
-    default:
-      return undefined;
-  }
 }
 
 export function buildCategoryProductMetadata({
@@ -164,11 +113,18 @@ export function buildCategoryProductMetadata({
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;
+  const hasSameCurrencyIdentityDenomination =
+    productIdentityHasSameCurrencyDenomination(product.name, currency);
   const alreadyMentionsPrice = Boolean(
     productMetaDescription &&
       ogabasseyPriceInfo &&
-      (productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
-        textMentionsSameCurrencyAmount(productMetaDescription, currency))
+      (hasSameCurrencyIdentityDenomination ||
+        productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
+        textMentionsCurrencyAmount(
+          productMetaDescription,
+          ogabasseyPriceInfo.amount,
+          currency
+        ))
   );
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
@@ -200,11 +156,16 @@ export function buildCategoryProductMetadata({
     normalizedProductMetaTitle || normalizedGeneratedTitle;
   const baseTitleAlreadyMentionsPrice = Boolean(
     baseTitleSource &&
-      ((ogabasseyStartingPrice &&
-        baseTitleSource.includes(ogabasseyStartingPrice)) ||
+      (hasSameCurrencyIdentityDenomination ||
+        (ogabasseyStartingPrice &&
+          baseTitleSource.includes(ogabasseyStartingPrice)) ||
         (ogabasseyPriceInfo &&
           (baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount) ||
-            textMentionsSameCurrencyAmount(baseTitleSource, currency))))
+            textMentionsCurrencyAmount(
+              baseTitleSource,
+              ogabasseyPriceInfo.amount,
+              currency
+            ))))
   );
   const titleWithPrice =
     ogabasseyStartingPrice && baseTitleSource && !baseTitleAlreadyMentionsPrice

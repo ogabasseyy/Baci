@@ -29,7 +29,7 @@ function makeMerchantSupabase({
 }
 
 describe('createPublishedMcpMerchantResolver', () => {
-  it('resolves visible merchants via storefront_search_merchant_is_visible without selecting revoked is_platform_admin', async () => {
+  it('caches slug->id lookup within TTL while re-verifying visibility on every call so unpublishing takes effect immediately', async () => {
     const published = makeMerchantSupabase({
       merchantResult: { data: { id: 'm-pub' }, error: null },
       visibilityResult: { data: true, error: null },
@@ -43,11 +43,14 @@ describe('createPublishedMcpMerchantResolver', () => {
     await expect(resolvePublished()).resolves.toBe('m-pub');
     expect(published.single).toHaveBeenCalledTimes(1);
     expect(published.select).toHaveBeenCalledWith('id');
-    expect(published.rpc).toHaveBeenCalledTimes(1);
+    expect(published.rpc).toHaveBeenCalledTimes(2);
     expect(published.rpc).toHaveBeenCalledWith(
       'storefront_search_merchant_is_visible',
       { p_merchant_id: 'm-pub' }
     );
+
+    published.rpc.mockResolvedValueOnce({ data: false, error: null });
+    await expect(resolvePublished()).resolves.toBeNull();
   });
 
   it('returns null fail-closed when the merchant is hidden or the visibility RPC errors', async () => {

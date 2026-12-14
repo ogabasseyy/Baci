@@ -7,11 +7,10 @@ interface MerchantIdRow {
 }
 
 /**
- * Resolves and caches a storefront merchant ID by slug for public MCP tools,
- * failing closed (`null`) unless `storefront_search_merchant_is_visible`
- * confirms the merchant is published or an exempt platform-admin store
- * (`merchants.is_platform_admin` is revoked from `anon`, so direct column
- * selection would fail with `42501`).
+ * Resolves a storefront merchant ID by slug for public MCP tools, caching only
+ * the immutable `slug -> id` lookup within `ttlMs` while re-verifying
+ * `storefront_search_merchant_is_visible` on every call so unpublishing a store
+ * takes effect immediately without a positive visibility staleness window.
  */
 export function createPublishedMcpMerchantResolver({
   supabase,
@@ -22,43 +21,50 @@ export function createPublishedMcpMerchantResolver({
   slug: string;
   ttlMs?: number;
 }): () => Promise<string | null> {
-  let cachedMerchantId: string | null = null;
-  let merchantIdCacheTime = 0;
+  let cachedSlugMerchantId: string | null = null;
+  let slugCacheTime = 0;
 
   return async function getMerchantId(): Promise<string | null> {
     const now = Date.now();
-    if (cachedMerchantId && now - merchantIdCacheTime < ttlMs) {
-      return cachedMerchantId;
-    }
-
     try {
-      const { data, error } = await supabase
-        .from('merchants')
-        .select('id')
-        .eq('slug', slug)
-        .single();
+      let merchantId =
+        cachedSlugMerchantId && now - slugCacheTime < ttlMs
+          ? cachedSlugMerchantId
+          : null;
 
-      if (error) {
-        console.error(
-          JSON.stringify({
-            type: 'error',
-            context: 'getMerchantId',
-            message: error.message,
-          })
-        );
-        cachedMerchantId = null;
-        return null;
-      }
+      if (!merchantId) {
+        const { data, error } = await supabase
+          .from('merchants')
+          .select('id')
+          .eq('slug', slug)
+          .single();
 
-      const row = data as MerchantIdRow | null;
-      if (!row?.id) {
-        cachedMerchantId = null;
-        return null;
+        if (error) {
+          console.error(
+            JSON.stringify({
+              type: 'error',
+              context: 'getMerchantId',
+              message: error.message,
+            })
+          );
+          cachedSlugMerchantId = null;
+          return null;
+        }
+
+        const row = data as MerchantIdRow | null;
+        if (!row?.id) {
+          cachedSlugMerchantId = null;
+          return null;
+        }
+
+        merchantId = row.id;
+        cachedSlugMerchantId = merchantId;
+        slugCacheTime = now;
       }
 
       const { data: isVisible, error: visibilityError } = await supabase.rpc(
         'storefront_search_merchant_is_visible',
-        { p_merchant_id: row.id }
+        { p_merchant_id: merchantId }
       );
       if (visibilityError) {
         console.error(
@@ -68,17 +74,13 @@ export function createPublishedMcpMerchantResolver({
             message: visibilityError.message,
           })
         );
-        cachedMerchantId = null;
         return null;
       }
       if (isVisible !== true) {
-        cachedMerchantId = null;
         return null;
       }
 
-      cachedMerchantId = row.id;
-      merchantIdCacheTime = now;
-      return cachedMerchantId;
+      return merchantId;
     } catch (err) {
       console.error(
         JSON.stringify({
@@ -87,7 +89,7 @@ export function createPublishedMcpMerchantResolver({
           message: err instanceof Error ? err.message : 'Unknown error',
         })
       );
-      cachedMerchantId = null;
+      cachedSlugMerchantId = null;
       return null;
     }
   };

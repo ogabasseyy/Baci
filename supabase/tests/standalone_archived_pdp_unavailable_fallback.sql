@@ -25,6 +25,9 @@ DECLARE
   v_backfill_evidenced_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000917';
   v_reassigned_active_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000918';
   v_reassigned_forfeit_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000919';
+  v_late_publish_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
+  v_archived_before_publish_id constant uuid := '4d19ab10-0000-4000-8000-000000000921';
+  v_active_when_published_id constant uuid := '4d19ab10-0000-4000-8000-000000000922';
 BEGIN
   INSERT INTO public.merchants (
     id,
@@ -56,6 +59,14 @@ BEGIN
       'Reassigned Archived PDP Fixture',
       'reassigned-archived-pdp-fixture',
       true,
+      false
+    ),
+    (
+      v_late_publish_merchant_id,
+      'late-publish-archived-pdp@example.test',
+      'Late Publish Archived PDP Fixture',
+      'late-publish-archived-pdp-fixture',
+      false,
       false
     );
 
@@ -305,16 +316,80 @@ BEGIN
       3,
       'off',
       NULL
+    ),
+    (
+      v_archived_before_publish_id,
+      v_late_publish_merchant_id,
+      NULL,
+      NULL,
+      'Active Only While Unpublished Phone',
+      'archived-before-store-publish-phone',
+      305000,
+      'active',
+      false,
+      false,
+      false,
+      2,
+      2,
+      'off',
+      NULL
+    ),
+    (
+      v_active_when_published_id,
+      v_late_publish_merchant_id,
+      NULL,
+      NULL,
+      'Active When Store Published Then Archived Phone',
+      'active-when-store-published-phone',
+      310000,
+      'active',
+      false,
+      false,
+      false,
+      2,
+      2,
+      'off',
+      NULL
     );
 
-  -- Simulate pre-migration backfill against both a direct-archived row with zero
-  -- publication evidence (`v_never_published_archived_id`) and a pre-existing
-  -- archived row with storefront traffic evidence (`v_backfill_evidenced_archived_id`).
+  -- Internal preview view_count on a direct-archived SKU must NOT qualify backfill,
+  -- whereas a verified public Google feed image on a published merchant DOES qualify.
   UPDATE public.products
-  SET view_count = 14
-  WHERE id = v_backfill_evidenced_archived_id;
+  SET view_count = 25
+  WHERE id = v_never_published_archived_id;
+
+  INSERT INTO public.product_feed_images (
+    merchant_id,
+    product_id,
+    source_url,
+    verified_url,
+    verified_format,
+    status,
+    is_primary,
+    position
+  ) VALUES (
+    v_merchant_id,
+    v_backfill_evidenced_archived_id,
+    'https://cdn.example.test/evidenced-archived.jpg',
+    'https://cdn.example.test/evidenced-archived.jpg',
+    'jpeg',
+    'verified',
+    true,
+    0
+  );
 
   PERFORM private.backfill_product_publication_history();
+
+  -- Archive one SKU while `v_late_publish_merchant_id` is still unpublished, then
+  -- publish the merchant while the second SKU (`v_active_when_published_id`) is active,
+  -- and finally archive that second SKU.
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id = v_archived_before_publish_id;
+
+  UPDATE public.merchants
+  SET is_published = true
+  WHERE id = v_late_publish_merchant_id;
 
   -- Reassign an active SKU across merchants without changing `status`, then archive it.
   UPDATE public.products
@@ -330,7 +405,8 @@ BEGIN
     v_uuidv7_archived_id,
     v_draft_then_archived_id,
     v_reassigned_active_archived_id,
-    v_reassigned_forfeit_archived_id
+    v_reassigned_forfeit_archived_id,
+    v_active_when_published_id
   );
 
   -- Reassigning an already-archived SKU to another merchant clears the old owner's history.
@@ -654,6 +730,29 @@ BEGIN
   );
   IF v_core.resolution_status IS DISTINCT FROM 'not_found' THEN
     RAISE EXCEPTION 'non-active reassigned SKU unexpectedly retained recovery: %', v_core;
+  END IF;
+
+  -- 12. A SKU activated and archived before its store ever published remains hidden
+  --     after the store later publishes, whereas an active SKU present when the store
+  --     flips `is_published = true` records history and recovers once archived.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000920'::uuid,
+    'archived-before-store-publish-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found' THEN
+    RAISE EXCEPTION 'SKU archived while store was unpublished leaked after store launch: %', v_core;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000920'::uuid,
+    'active-when-store-published-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
+  THEN
+    RAISE EXCEPTION 'SKU active when store published lost archived PDP recovery: %', v_core;
   END IF;
 END;
 $assertions$;

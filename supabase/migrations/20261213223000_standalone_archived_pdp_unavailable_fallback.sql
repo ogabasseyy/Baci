@@ -10,15 +10,17 @@
 --   to `status = 'archived'` is preserved as a non-purchasable 200 OK `OutOfStock` PDP
 --   (while remaining excluded from product feeds, category grids, storefront search,
 --   and cart/checkout). At migration time, `private.backfill_product_publication_history()`
---   records pre-existing `active` catalog rows plus pre-existing `archived` rows that
---   carry independent prior-publication evidence (`view_count > 0`, `review_count > 0`,
---   `product_reviews`, merchant-matched `order_items`, published `blog_post_products`,
---   or verified `product_feed_images`), while never-public direct-archived or
---   `draft -> archived` rows with zero evidence remain excluded. An
---   `AFTER INSERT OR UPDATE OF status, merchant_id` trigger records any future
---   `status = 'active'` SKU (upserting `merchant_id` on active transfers and clearing
---   history on non-active merchant transfers), and merchants can explicitly opt out
---   any SKU by setting `status = 'draft'`.
+--   records pre-existing `active` catalog rows on currently published storefronts
+--   (`merchants.is_published = true`) plus pre-existing `archived` rows on currently
+--   published storefronts that carry public-exposure provenance (an `approved`
+--   `product_reviews` row, a `published` `blog_post_products` link, or a `verified`
+--   `product_feed_images` row), while excluding unpublished storefronts and internal-only
+--   counters (`view_count`, POS/admin `order_items`) so never-public direct-archived or
+--   `draft -> archived` rows remain hidden. Triggers on both `public.products`
+--   (`AFTER INSERT OR UPDATE OF status, merchant_id`) and `public.merchants`
+--   (`AFTER INSERT OR UPDATE OF is_published`) record SKUs only while both
+--   `products.status = 'active'` and `merchants.is_published = true`, and merchants
+--   can explicitly opt out any SKU by setting `status = 'draft'`.
 --
 -- Precedence (strictly preserved across preflight, slug-set, slug-resolution, and PDP core):
 --   1. `status = 'active'` always wins and renders an active purchasable/managed PDP.
@@ -71,25 +73,19 @@ AS $$
   INSERT INTO public.product_publication_history (product_id, merchant_id)
   SELECT p.id, p.merchant_id
   FROM public.products AS p
+  JOIN public.merchants AS m
+    ON m.id = p.merchant_id
+   AND COALESCE(m.is_published, false) = true
   WHERE p.status = 'active'
     OR (
       p.status = 'archived'
       AND (
-        COALESCE(p.view_count, 0) > 0
-        OR COALESCE(p.review_count, 0) > 0
-        OR EXISTS (
+        EXISTS (
           SELECT 1
           FROM public.product_reviews AS pr
           WHERE pr.product_id = p.id
             AND pr.merchant_id = p.merchant_id
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM public.order_items AS oi
-          JOIN public.orders AS o
-            ON o.id = oi.order_id
-          WHERE oi.product_id = p.id
-            AND o.merchant_id = p.merchant_id
+            AND pr.status = 'approved'
         )
         OR EXISTS (
           SELECT 1
@@ -125,18 +121,30 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_merchant_is_published boolean := false;
 BEGIN
   IF NEW.status = 'active' THEN
-    INSERT INTO public.product_publication_history (product_id, merchant_id)
-    VALUES (NEW.id, NEW.merchant_id)
-    ON CONFLICT (product_id) DO UPDATE
-      SET merchant_id = EXCLUDED.merchant_id,
-          first_published_at = CASE
-            WHEN public.product_publication_history.merchant_id IS DISTINCT FROM EXCLUDED.merchant_id
-              THEN pg_catalog.now()
-            ELSE public.product_publication_history.first_published_at
-          END;
-  ELSIF TG_OP = 'UPDATE'
+    SELECT COALESCE(m.is_published, false)
+    INTO v_merchant_is_published
+    FROM public.merchants AS m
+    WHERE m.id = NEW.merchant_id;
+
+    IF COALESCE(v_merchant_is_published, false) = true THEN
+      INSERT INTO public.product_publication_history (product_id, merchant_id)
+      VALUES (NEW.id, NEW.merchant_id)
+      ON CONFLICT (product_id) DO UPDATE
+        SET merchant_id = EXCLUDED.merchant_id,
+            first_published_at = CASE
+              WHEN public.product_publication_history.merchant_id IS DISTINCT FROM EXCLUDED.merchant_id
+                THEN pg_catalog.now()
+              ELSE public.product_publication_history.first_published_at
+            END;
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  IF TG_OP = 'UPDATE'
     AND OLD.merchant_id IS DISTINCT FROM NEW.merchant_id
   THEN
     DELETE FROM public.product_publication_history
@@ -154,6 +162,41 @@ CREATE TRIGGER trg_products_record_publication_history
   AFTER INSERT OR UPDATE OF status, merchant_id ON public.products
   FOR EACH ROW
   EXECUTE FUNCTION private.record_product_publication_history();
+
+CREATE OR REPLACE FUNCTION private.record_merchant_publication_history()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF COALESCE(NEW.is_published, false) = true THEN
+    INSERT INTO public.product_publication_history (product_id, merchant_id)
+    SELECT p.id, p.merchant_id
+    FROM public.products AS p
+    WHERE p.merchant_id = NEW.id
+      AND p.status = 'active'
+    ON CONFLICT (product_id) DO UPDATE
+      SET merchant_id = EXCLUDED.merchant_id,
+          first_published_at = CASE
+            WHEN public.product_publication_history.merchant_id IS DISTINCT FROM EXCLUDED.merchant_id
+              THEN pg_catalog.now()
+            ELSE public.product_publication_history.first_published_at
+          END;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.record_merchant_publication_history()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_merchants_record_publication_history ON public.merchants;
+CREATE TRIGGER trg_merchants_record_publication_history
+  AFTER INSERT OR UPDATE OF is_published ON public.merchants
+  FOR EACH ROW
+  WHEN (COALESCE(NEW.is_published, false) = true)
+  EXECUTE FUNCTION private.record_merchant_publication_history();
 
 -- ---------------------------------------------------------------------------
 -- 1. public.get_merchant_product_slug_set(uuid)

@@ -79,13 +79,15 @@ describe('blog media config', () => {
     expect(BLOG_POST_RELATED_CARD_IMAGE_HEIGHT).toBe(422);
   });
 
-  it('caps listing hero mobile sizes to 750w on 390px DPR 3 without capping desktop sharpness', () => {
+  it('caps listing hero mobile sizes to 640w at <=480px and 750w at 481-767px without capping desktop sharpness', () => {
     expect(BLOG_LISTING_FEATURED_IMAGE_SIZES).toBe(
-      '(max-width: 767px) 250px, (max-width: 1440px) calc(100vw - 3rem), 1400px'
+      '(max-width: 480px) 213px, (max-width: 767px) 250px, (max-width: 1440px) calc(100vw - 3rem), 1400px'
     );
-    expect(BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH).toBe(750);
+    expect(BLOG_LISTING_FEATURED_IMAGE_PRELOAD_WIDTH).toBe(640);
 
-    // Mobile slot capped to 250px: 3x DPR = 750px -> 750w (~2.1x effective DPR on 358px)
+    // Small phones (<=480px): 213px * 3 DPR = 639px -> 640w (~1.79x effective DPR on 358px)
+    expect(pickCandidateWidth(213 * 3)).toBe(640);
+    // Larger mobile/phablet (481-767px): 250px * 3 DPR = 750px -> 750w
     expect(pickCandidateWidth(250 * 3)).toBe(750);
     // Desktop (>1440px) preserves 1400px container width (1440w at 1x, 1920w+ at high DPR)
     expect(pickCandidateWidth(1400)).toBe(1440);

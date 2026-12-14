@@ -215,6 +215,12 @@ export async function CategoryProductPageContent({
       currency,
     }
   );
+  // Product/ProductGroup JSON-LD always renders synchronously in initial HTML.
+  // `OfferShippingDetails` is attached synchronously when `'use cache'` or
+  // merchant-zone DB rates resolve within `SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS`
+  // (150ms); slower cold external GIGL discoveries intentionally detach into
+  // `after()` so live carrier latency never regresses PDP TTFB/LCP, warming the
+  // shared `(merchant, origin, weight, price)` cache entry for subsequent crawls.
   const [productSchemaJsonLd, productPage] = await Promise.all([
     DeferredProductSchemaJsonLd({
       acceptedPaymentMethods,

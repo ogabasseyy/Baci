@@ -111,7 +111,7 @@ describe('resolveCategoryProductPageMetadata', () => {
       custom_domain: undefined,
       template_id: 'default',
     } as unknown as CachedMerchant;
-    mockGetProductRouteControl.mockResolvedValueOnce({
+    mockGetProductRouteControl.mockResolvedValue({
       result: {
         product: baseProduct,
         merchant: dynamicMerchant,
@@ -121,19 +121,25 @@ describe('resolveCategoryProductPageMetadata', () => {
       loadProductResult: vi.fn(),
     });
 
-    const metadata = await resolveCategoryProductPageMetadata({
-      params: Promise.resolve({
-        slug: 'teststore',
-        category: 'smartphones',
-        productSlug: 'iphone-17-pro-max',
-      }),
-      searchParams: Promise.resolve({ variant_id: 'var-missing' }),
-    });
+    for (const selectionQuery of [
+      { variant_id: 'var-missing' },
+      { variantId: 'var-1' },
+      { condition: 'used' },
+    ]) {
+      const metadata = await resolveCategoryProductPageMetadata({
+        params: Promise.resolve({
+          slug: 'teststore',
+          category: 'smartphones',
+          productSlug: 'iphone-17-pro-max',
+        }),
+        searchParams: Promise.resolve(selectionQuery),
+      });
 
-    expect(metadata.robots).toMatchObject({
-      index: false,
-      follow: true,
-    });
+      expect(metadata.robots).toMatchObject({
+        index: false,
+        follow: true,
+      });
+    }
   });
 
   it('returns soft-404 metadata for prerender placeholder product slugs without route lookups', async () => {

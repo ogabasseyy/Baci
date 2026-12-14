@@ -1,9 +1,9 @@
 import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
-import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
+import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
 import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
@@ -93,10 +93,7 @@ export async function DeferredProductSchemaJsonLd({
           productPrice: priceRange?.min ?? product.price,
           minProductPrice: priceRange?.min ?? product.price,
           maxProductPrice: priceRange?.max ?? product.price,
-          weightKg: productWeightToKg(
-            product.weight_value,
-            product.weight_unit
-          ),
+          weightKg: resolveUniformProductSchemaWeightKg(product),
           trustProfile,
           signal,
           ...(precheckedZoneRatesPromise ? { precheckedZoneRatesPromise } : {}),

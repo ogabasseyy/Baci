@@ -32,6 +32,8 @@ export interface ResolveProductSchemaShippingInput {
   minProductPrice?: number | null;
   maxProductPrice?: number | null;
   weightKg?: number | null;
+  minWeightKg?: number | null;
+  maxWeightKg?: number | null;
   trustProfile?: MerchantTrustProfile;
   signal?: AbortSignal;
   precheckedZoneRatesPromise?: Promise<
@@ -69,6 +71,8 @@ export async function getCachedProductSchemaShipping({
   minProductPrice,
   maxProductPrice,
   weightKg,
+  minWeightKg,
+  maxWeightKg,
   trustProfile,
   signal,
   precheckedZoneRatesPromise,
@@ -146,6 +150,11 @@ export async function getCachedProductSchemaShipping({
         if (resolvedMin !== resolvedMax) {
           return undefined;
         }
+        const resolvedMinWeight = minWeightKg ?? weightKg;
+        const resolvedMaxWeight = maxWeightKg ?? weightKg;
+        if (resolvedMinWeight !== resolvedMaxWeight) {
+          return undefined;
+        }
 
         const sender = buildMerchantSenderInfo({
           businessAddress: merchantBusinessAddress ?? null,
@@ -157,7 +166,7 @@ export async function getCachedProductSchemaShipping({
             null,
           stateCode: merchantStateCode ?? null,
         });
-        const exactWeightKg = resolveExactGiglWeightKg(weightKg);
+        const exactWeightKg = resolveExactGiglWeightKg(resolvedMaxWeight);
         const exactValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
 
         if (

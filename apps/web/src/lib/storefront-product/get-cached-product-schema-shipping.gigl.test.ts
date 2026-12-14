@@ -233,6 +233,19 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
           country: 'NG',
           currency: 'NGN',
           merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+          productPrice: 390_500,
+          minWeightKg: 0.4,
+          maxWeightKg: 2.0,
+          trustProfile: calculatedTrustProfile,
+        })
+      ).resolves.toBeUndefined();
+
+      await expect(
+        getCachedProductSchemaShipping({
+          merchantId: 'merchant-1',
+          country: 'NG',
+          currency: 'NGN',
+          merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
           productPrice: 250000,
           weightKg: 42,
           trustProfile: calculatedTrustProfile,

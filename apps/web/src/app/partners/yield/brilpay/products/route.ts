@@ -12,6 +12,7 @@ import { readBrilStashPage } from '@/lib/brilstash/read-page';
 import { resolveBrilStashFeedDeployment } from '@/lib/brilstash/resolve-feed-deployment';
 import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
+import { toBrilStashFeedItem } from '@/schemas/brilstash-feed';
 import { parseBrilStashFeedQuery } from '@/schemas/brilstash-feed-query';
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -145,6 +146,6 @@ export async function GET(request: NextRequest): Promise<Response> {
         minPrice: query.min_price,
         totalCount: page.totalCount,
       });
-      return Response.json(page.products, { headers });
+      return Response.json(page.products.map(toBrilStashFeedItem), { headers });
   }
 }

@@ -23,9 +23,9 @@ const sourceRow = z.strictObject({
   factsRevision: revision.nullable(),
   approvedFacts: z
     .strictObject({
-      specifications: z.string(),
-      boxContents: z.string(),
-      warranty: z.string(),
+      specifications: z.string().nullable(),
+      boxContents: z.string().nullable(),
+      warranty: z.string().nullable(),
     })
     .nullable(),
   verifiedImages: z.array(z.string()).max(10),

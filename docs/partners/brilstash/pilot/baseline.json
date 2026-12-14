@@ -7,10 +7,8 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_COMPUTERS",
     "price_naira": 440000,
     "stock_quantity": 1,
-    "images": [
-      {
-        "url": "https://images.example.invalid/laptop-open-box.jpg"
-      }
+    "image_urls": [
+      "https://images.example.invalid/laptop-open-box.jpg"
     ]
   },
   {
@@ -21,10 +19,8 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_ACCESSORIES",
     "price_naira": 25000,
     "stock_quantity": 6,
-    "images": [
-      {
-        "url": "https://images.example.invalid/accessory-01.jpg"
-      }
+    "image_urls": [
+      "https://images.example.invalid/accessory-01.jpg"
     ]
   },
   {
@@ -35,10 +31,8 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_COMPUTERS",
     "price_naira": 500000,
     "stock_quantity": 2,
-    "images": [
-      {
-        "url": "https://images.example.invalid/laptop-new.jpg"
-      }
+    "image_urls": [
+      "https://images.example.invalid/laptop-new.jpg"
     ]
   },
   {
@@ -49,10 +43,8 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_TABLETS",
     "price_naira": 200000,
     "stock_quantity": 0,
-    "images": [
-      {
-        "url": "https://images.example.invalid/tablet-sold-out.jpg"
-      }
+    "image_urls": [
+      "https://images.example.invalid/tablet-sold-out.jpg"
     ]
   },
   {
@@ -63,12 +55,10 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_PHONES",
     "price_naira": 350000,
     "stock_quantity": 3,
-    "images": [
-      {
-        "url": "https://images.example.invalid/phone-128-new.jpg"
-      }
-    ],
-    "brand": "FixtureBrand"
+    "brand": "FixtureBrand",
+    "image_urls": [
+      "https://images.example.invalid/phone-128-new.jpg"
+    ]
   },
   {
     "external_id": "ogabassey:pilot:variant:phone-128-used",
@@ -78,12 +68,10 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_PHONES",
     "price_naira": 270000,
     "stock_quantity": 1,
-    "images": [
-      {
-        "url": "https://images.example.invalid/phone-128-used.jpg"
-      }
-    ],
-    "brand": "FixtureBrand"
+    "brand": "FixtureBrand",
+    "image_urls": [
+      "https://images.example.invalid/phone-128-used.jpg"
+    ]
   },
   {
     "external_id": "ogabassey:pilot:variant:phone-256-new",
@@ -93,11 +81,9 @@
     "category": "REVIEW_REQUIRED_EXACT_LABEL_PHONES",
     "price_naira": 400000,
     "stock_quantity": 2,
-    "images": [
-      {
-        "url": "https://images.example.invalid/phone-256-new.jpg"
-      }
-    ],
-    "brand": "FixtureBrand"
+    "brand": "FixtureBrand",
+    "image_urls": [
+      "https://images.example.invalid/phone-256-new.jpg"
+    ]
   }
 ]

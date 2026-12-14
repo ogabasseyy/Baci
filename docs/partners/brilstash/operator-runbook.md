@@ -25,6 +25,12 @@ A candidate staged before the display revalidation migration must be staged agai
 
 Production applies the reader migration and its history row in one transaction. It revokes the temporary schema `CREATE` grant used to transfer the reader function in that transaction. The BrilStash privilege suite checks the effective schema grants after replay.
 
+## Reviewed descriptions and images
+
+Yield confirmed on 14 December 2026 that descriptions are optional. For the seven phones supply verified RAM, storage and any confirmed colour or connectivity as `p_specifications`. The builder adds the reviewed condition. Set `p_box_contents` and `p_warranty` to JSON null wherever unconfirmed. Explicit null for all three omits the description. Missing approval, missing keys and blank text still fail validation. Review the exact descriptions before activation.
+
+Snapshots store ordered `images` URL objects. The HTTP response sends the same sequence as `image_urls` strings. The probe validates the response and restores the snapshot representation before checking its digest. Require seven distinct approved items, each at or above ₦250,000 with 100 approved on-demand units for initial handoff. Do not send the key until this check passes. The partner can initiate a manual import after the dry run, so agree on the hold before releasing access.
+
 ## Verify and hand off
 
 The Host header is client-supplied routing input for the Next.js route. The hostname and deployment checks select the configured ingress. Routing reserves case and trailing-slash variants of the exact feed path so they cannot fall through to storefront slug handling. Generic API paths still use the lowercase `/api` prefix. The database RPC requires a short-lived signature from the configured feed deployment and independently authenticates the installation bearer. It also checks admission, freshness and source eligibility on every request. Direct PostgREST calls without the deployment signature are rejected before the catalogue lookup. If the database rejects the deployment proof, the feed reports a 503 and logs the request ID. A 401 indicates failed partner bearer authentication. The route accepts any casing of the Bearer scheme and sends the unchanged token to the database.

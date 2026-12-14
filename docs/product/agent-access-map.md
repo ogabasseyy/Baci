@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`d064bbcd06aa82f86f28f4f02f3d4bb55b0e3900`. Re-reviewed after extracting dashboard `ConfirmInsuranceFormFields`, sharing protective accessory selection in `@baci/shared/insurance`, preserving selected `policyId` in policy detail links, and checking assurance eligibility against effective negotiated prices; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `2ea878044b732a3ec3bd42ecfc744406f76c0685`. Re-reviewed after extracting dashboard `OrderAssuranceCard`, opening mobile assurance PDF certificates externally via `Linking.openURL`, and syncing `main`; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

@@ -96,7 +96,11 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       itemValueNgn: 390_500,
     });
 
-    expect(mockGetProviderLocations).toHaveBeenCalledWith('GIGL', 'NG');
+    expect(mockGetProviderLocations).toHaveBeenCalledWith(
+      'GIGL',
+      'NG',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
     expect(mockCacheLife).toHaveBeenCalledWith('hours');
     expect(rates).toEqual([
@@ -149,7 +153,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
 
     expect(rates).toEqual([]);
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+    expect(mockCacheLife).toHaveBeenLastCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 
   it('verifies every GIGL tariff station across 37 states in bounded waves and fails closed without quoting if directory exceeds 45 stations', async () => {
@@ -223,6 +229,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       })
     ).resolves.toEqual([]);
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 
   it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {

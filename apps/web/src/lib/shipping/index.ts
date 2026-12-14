@@ -114,15 +114,14 @@ export class ShippingService {
     return await this.aggregator.getQuotes(request, allowedProviderCodes);
   }
 
-  /**
-   * Get quotes from a specific provider
-   */
+  /** Get quotes from a specific provider */
   async getProviderQuotes(
     provider: ShippingProviderCode,
-    request: QuoteRequest
+    request: QuoteRequest,
+    options?: { signal?: AbortSignal }
   ): Promise<ShippingQuote[]> {
     const providerInstance = this.getProviderForNewShipment(provider);
-    return await providerInstance.getQuotes(request);
+    return await providerInstance.getQuotes(request, options);
   }
 
   /**
@@ -217,10 +216,13 @@ export class ShippingService {
   /** Get domestic locations for a specific provider. */
   async getProviderLocations(
     provider: ShippingProviderCode,
-    countryCode = 'NG'
+    countryCode = 'NG',
+    options?: { signal?: AbortSignal }
   ): Promise<UnifiedLocation[]> {
     return (
-      (await this.registry.get(provider)?.getLocations?.(countryCode)) ?? []
+      (await this.registry
+        .get(provider)
+        ?.getLocations?.(countryCode, options)) ?? []
     );
   }
 

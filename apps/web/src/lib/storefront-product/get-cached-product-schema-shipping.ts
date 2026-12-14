@@ -12,23 +12,42 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
+import { getActiveSchemaShippingAbortSignal } from './schema-shipping-abort-context';
 
 const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
 let activeGiglBenchmarkDiscoveries = 0;
 
-function withMerchantRatesTimeout<T>(promise: Promise<T>): Promise<T> {
+function withMerchantRatesTimeout<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (signal?.aborted) {
+    void promise.catch(() => undefined);
+    return Promise.reject(
+      new Error('Merchant schema shipping rates lookup aborted')
+    );
+  }
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(
       () => reject(new Error('Merchant schema shipping rates lookup timeout')),
       SCHEMA_MERCHANT_RATES_TIMEOUT_MS
     );
+    if (signal) {
+      onAbort = () =>
+        reject(new Error('Merchant schema shipping rates lookup aborted'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
   });
 
   return Promise.race([promise, timeoutPromise]).finally(() => {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId);
+    }
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort);
     }
   });
 }
@@ -89,6 +108,11 @@ export async function getCachedProductSchemaShipping({
     return undefined;
   }
 
+  const callerSignal = getActiveSchemaShippingAbortSignal();
+  if (callerSignal?.aborted) {
+    return undefined;
+  }
+
   try {
     const {
       rates: merchantRates,
@@ -102,7 +126,8 @@ export async function getCachedProductSchemaShipping({
         subtotal: productPrice,
         minSubtotal: minProductPrice,
         maxSubtotal: maxProductPrice,
-      })
+      }),
+      callerSignal
     );
     const merchantDetails =
       merchantRates.length > 0
@@ -149,8 +174,9 @@ export async function getCachedProductSchemaShipping({
       }
 
       if (
+        callerSignal?.aborted ||
         activeGiglBenchmarkDiscoveries >=
-        MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
+          MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
       ) {
         return undefined;
       }

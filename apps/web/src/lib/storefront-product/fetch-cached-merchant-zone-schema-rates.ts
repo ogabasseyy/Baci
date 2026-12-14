@@ -7,6 +7,7 @@ import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
 import { getMerchantShippingRatesCacheTag } from '@/lib/revalidate-merchant-shipping-rates';
 import { getMerchantShippingRatesOrThrow } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
 import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import type { StorefrontShippingRatesPayload } from '@/lib/shipping/merchant-rates/types';
 import type { ShippingProviderCode } from '@/lib/shipping/types';
 import {
@@ -208,7 +209,35 @@ export async function fetchCachedMerchantZoneSchemaRates({
 
   if (!hasCountryWideCoverage) {
     if (!supportsGoogleRegionalShippingSchema(country)) {
-      return emptyResult();
+      const allCountrySubdivisions = getSubdivisions(country);
+      if (allCountrySubdivisions.length === 0) {
+        return emptyResult();
+      }
+      let uniformSubdivisionBaseline: UniformZoneRate[] | undefined;
+      let uniformSubdivisionSig: string | undefined;
+      for (const subdivision of allCountrySubdivisions) {
+        const subRates = resolveDestination(subdivision.code);
+        if (subRates.length === 0) {
+          return emptyResult();
+        }
+        const sig = rateSignature(subRates);
+        if (uniformSubdivisionSig === undefined) {
+          uniformSubdivisionBaseline = subRates;
+          uniformSubdivisionSig = sig;
+        } else if (sig !== uniformSubdivisionSig) {
+          return emptyResult();
+        }
+      }
+      if (!uniformSubdivisionBaseline) {
+        return emptyResult();
+      }
+      return {
+        rates: uniformSubdivisionBaseline.map((entry) =>
+          toSchemaShippingRate(country, currency, entry)
+        ),
+        enabledProviderCodes: payload.enabledProviderCodes,
+        hasConfiguredMerchantRates,
+      };
     }
     const regionalRates: ProductSchemaShippingRate[] = [];
     for (const candidate of subdivisionCandidates.values()) {

@@ -35,7 +35,10 @@ export interface ShippingProvider {
    * @param request - Quote request with sender, receiver, items
    * @returns Array of available shipping quotes
    */
-  getQuotes(request: QuoteRequest): Promise<ShippingQuote[]>;
+  getQuotes(
+    request: QuoteRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<ShippingQuote[]>;
 
   /**
    * Book a shipment with the provider
@@ -71,7 +74,10 @@ export interface ShippingProvider {
    * @param countryCode - ISO country code (e.g., 'NG')
    * @returns Array of supported locations
    */
-  getLocations?(countryCode: string): Promise<UnifiedLocation[]>;
+  getLocations?(
+    countryCode: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<UnifiedLocation[]>;
 }
 
 /**
@@ -84,7 +90,10 @@ export abstract class BaseShippingProvider implements ShippingProvider {
   abstract readonly supportsInternational: boolean;
   abstract readonly supportsDomestic: boolean;
 
-  abstract getQuotes(request: QuoteRequest): Promise<ShippingQuote[]>;
+  abstract getQuotes(
+    request: QuoteRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<ShippingQuote[]>;
   abstract bookShipment(
     request: BookingRequest
   ): Promise<ShipmentBookingResult>;

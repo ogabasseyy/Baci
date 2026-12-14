@@ -103,7 +103,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
       itemValueNgn: 420_000,
     });
 
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(750);
     const rates = await ratePromise;
 
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(37);
@@ -119,12 +119,22 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
     ]);
   });
 
-  it('times out and applies the negative outage cache when a provider wave stalls past the per-wave budget', async () => {
+  it('times out, aborts in-flight GIGL quote signals, and applies the negative outage cache when a provider wave stalls', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const observedSignals: AbortSignal[] = [];
     try {
       mockGetProviderLocations.mockResolvedValue(THIRTY_SEVEN_STATIONS);
       mockGetProviderQuotes.mockImplementation(
-        () => new Promise(() => undefined)
+        (
+          _provider: string,
+          _req: unknown,
+          options?: { signal?: AbortSignal }
+        ) => {
+          if (options?.signal) {
+            observedSignals.push(options.signal);
+          }
+          return new Promise(() => undefined);
+        }
       );
 
       const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
@@ -135,8 +145,10 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
         itemValueNgn: 420_000,
       });
 
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(1_000);
       await expect(ratePromise).resolves.toEqual([]);
+      expect(observedSignals).toHaveLength(6);
+      expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
       expect(mockCacheLife).toHaveBeenLastCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );

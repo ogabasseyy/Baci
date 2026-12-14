@@ -54,20 +54,27 @@ export class GiglProvider extends BaseShippingProvider {
     findNearestGiglServiceCentres
   );
 
-  getLocations(countryCode = 'NG'): Promise<UnifiedLocation[]> {
-    return this.stationsService.getLocations(countryCode);
+  getLocations(
+    countryCode = 'NG',
+    options?: { signal?: AbortSignal }
+  ): Promise<UnifiedLocation[]> {
+    return this.stationsService.getLocations(countryCode, options?.signal);
   }
 
   getStations(timeout?: number, signal?: AbortSignal) {
     return this.stationsService.getStations(timeout, signal);
   }
 
-  getQuotes(request: QuoteRequest): Promise<ShippingQuote[]> {
+  getQuotes(
+    request: QuoteRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<ShippingQuote[]> {
     return getGiglQuotes(
       this.apiClient,
       this.stationsService,
       this.quoteIo,
-      request
+      request,
+      options?.signal
     );
   }
 

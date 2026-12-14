@@ -21,17 +21,19 @@ export function getGiglQuotes(
   apiClient: GiglApiClient,
   stationsService: GiglStationsService,
   io: GiglQuoteIo,
-  request: QuoteRequest
+  request: QuoteRequest,
+  signal?: AbortSignal
 ): Promise<ShippingQuote[]> {
   if (request.shipmentType === 'international') {
     return getGiglInternationalQuotes(apiClient, io, request);
   }
+  const timeoutSignal = AbortSignal.timeout(GIGL_QUOTE_TIMEOUT_MS);
   return getQuotesWithinTimeout(
     apiClient,
     stationsService,
     io,
     request,
-    AbortSignal.timeout(GIGL_QUOTE_TIMEOUT_MS)
+    signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
   );
 }
 async function getQuotesWithinTimeout(

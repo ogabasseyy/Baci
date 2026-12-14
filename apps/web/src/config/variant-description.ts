@@ -45,6 +45,7 @@ export const optionPatterns: readonly [string, RegExp][] = [
   ['wattage', /^\d{1,3}(?:\.\d)?W$/i],
   ['plug_type', /^(?:UK 3-Pin|EU 2-Pin)$/i],
   ['device_count', /^(?:1 Device|[2-9] Devices)$/i],
+  ['format', /^Digital code$/i],
   ['charging_case', /^(?:USB-C|Wireless) Charging Case$/i],
   ['glass', /^(?:Nano-texture|Standard) glass$/i],
   ['connector', /^(?:Lightning|USB-C)$/i],

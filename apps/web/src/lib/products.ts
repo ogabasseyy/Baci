@@ -180,6 +180,7 @@ export interface Product {
   // Anchor-derived effective policy (PDP snapshot emission; absent on
   // stale caches): strict anchors cap offer math by the unit pool.
   effective_policy?: string | null;
+  available_units?: number | null;
   // Base-unit pool for strict serialized products: hydration folds exact
   // units here while offer adds overwrite stock with the selected
   // allocation, so the cart aggregate cap reads this field.

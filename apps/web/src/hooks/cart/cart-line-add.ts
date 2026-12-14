@@ -1,5 +1,6 @@
 import { resolveAddedLineAssurance } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
+import { canAddVerifiedVariant } from './can-add-verified-variant';
 import {
   capAddedSimpleLineQuantity,
   type SimpleLineAddCaps,
@@ -47,6 +48,15 @@ export function applyStorefrontCartLineAdd({
   caps,
   assurance,
 }: StorefrontCartLineAddInput): CartItem[] {
+  // The provider serializes same-tick adds through previousCart, even across
+  // different cards. Only explicit SKU projections carry SKU-level stock.
+  const sku =
+    normalizedOptions?.verifiedVariant === true && normalizedOptions.variantId;
+  if (
+    sku &&
+    !canAddVerifiedVariant(previousCart, productForCart, sku, quantity)
+  )
+    return previousCart;
   const santaOffer = normalizedOptions?.santaOffer;
   if (
     santaOffer &&

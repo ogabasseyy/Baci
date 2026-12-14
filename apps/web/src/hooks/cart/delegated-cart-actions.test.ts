@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { SharedCartDisplayItem } from './cart-types';
-import { createDelegatedCartActions } from './delegated-cart-actions';
+import {
+  createDelegatedCartActions,
+  type PendingCartAdds,
+} from './delegated-cart-actions';
 
 function setup() {
   const cart: SharedCartDisplayItem[] = [
@@ -53,7 +56,7 @@ function setup() {
     removeFromCart: vi.fn(() => {
       calls.push('remove');
     }),
-    addToCart: vi.fn(),
+    addToCart: vi.fn((_product: unknown, quantity = 1) => quantity),
     clearCart: vi.fn(),
     toggleAssurance: vi.fn(),
   };
@@ -180,4 +183,74 @@ it('refuses an add that only a sibling tab’s preview has room for', () => {
   );
   expect(accepted).toBe(0);
   expect(s.shared.addToCart).not.toHaveBeenCalled();
+});
+it('accounts for verified SKU adds before the shared display updates', () => {
+  const { actions, shared } = setup();
+  const product = {
+    ...shared.cart[0],
+    id: 'phone-new',
+    price: 250,
+    manage_stock: true,
+    stock: 1,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(actions.addToCart(product, 1, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(1);
+});
+it('refuses a changed image or price before dispatching a shared add', () => {
+  const { actions, shared } = setup();
+  const line = shared.cart[0];
+  line.variantId = 'sku';
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(
+    actions.addToCart({ ...line, price: line.price + 1 }, 1, options)
+  ).toBe(0);
+  expect(actions.addToCart({ ...line, image: 'changed' }, 1, options)).toBe(0);
+  expect(shared.addToCart).not.toHaveBeenCalled();
+});
+
+it('retains a queued add across provider renders until this tab publishes the optimistic lines', () => {
+  const { shared, active, setActive } = setup();
+  const pending: PendingCartAdds = new WeakMap();
+  const render = () =>
+    createDelegatedCartActions({ ...shared }, active, setActive, pending);
+  const product = {
+    ...shared.cart[0],
+    id: 'phone',
+    manage_stock: true,
+    stock: 2,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(render().addToCart(product, 2, options)).toBe(2);
+  expect(render().addToCart(product, 1, options)).toBe(0);
+  shared.cart = [{ ...product, variantId: 'sku', quantity: 1 }];
+  expect(render().addToCart(product, 1, options)).toBe(1);
+  expect(render().addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(2);
+});
+it('reserves only the quantity actually enqueued and lets rejected commands retry', () => {
+  const { actions, shared } = setup();
+  const product = {
+    ...shared.cart[0],
+    id: 'phone',
+    manage_stock: true,
+    stock: 2,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  shared.addToCart
+    .mockReturnValueOnce(0)
+    .mockImplementationOnce(() => {
+      throw new Error('queue unavailable');
+    })
+    .mockReturnValueOnce(1)
+    .mockReturnValueOnce(1);
+  expect(actions.addToCart(product, 2, options)).toBe(0);
+  expect(() => actions.addToCart(product, 2, options)).toThrow(
+    'queue unavailable'
+  );
+  expect(actions.addToCart(product, 2, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(4);
 });

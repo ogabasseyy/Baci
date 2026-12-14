@@ -8,6 +8,7 @@ import {
   useChatwootOpenAvailable,
   useChatwootSupportActive,
 } from '@/components/storefront/chatwoot-widget';
+import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
@@ -59,6 +60,7 @@ export function DeferredChatWidget({
   holidayCampaignHref,
   loadChatWidget,
 }: DeferredChatWidgetProps) {
+  const hasSupportChat = useDirectChatSupport();
   const { isCartOpen } = useCart();
   const chatwootLauncherSuppressed = useChatwootLauncherSuppressed();
   const chatwootOpenAvailable = useChatwootOpenAvailable();
@@ -77,7 +79,7 @@ export function DeferredChatWidget({
   // standard/theme views keep late images off the unloaded LCP path.
   const isSanta = Boolean(campaignHref);
   const useFestiveChatwootLauncher =
-    chatwootOpenAvailable && Boolean(campaignHref);
+    !hasSupportChat && chatwootOpenAvailable && Boolean(campaignHref);
   const showLauncher =
     useFestiveChatwootLauncher || (!chatwootLauncherSuppressed && !ChatRuntime);
   const footerOffset = getMobileOffset(pathname);
@@ -147,6 +149,7 @@ export function DeferredChatWidget({
         <StorefrontChatStyleLoader>
           <div
             className={anchorClasses}
+            data-direct-support={hasSupportChat || undefined}
             data-holiday-chatwoot-launcher={
               useFestiveChatwootLauncher && !isCartOpen ? '' : undefined
             }

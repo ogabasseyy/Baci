@@ -8,6 +8,7 @@ import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import { canAddSantaOffer } from './santa-offer-add';
 import { isPinnedSantaLine } from './santa-recovery-storage';
 import {
@@ -24,7 +25,8 @@ import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
 export function createCartActions(
   context: SharedCartRuntime,
-  merchantCurrency?: string | null
+  merchantCurrency?: string | null,
+  pending: PendingCartAdds = new WeakMap()
 ) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
@@ -43,8 +45,8 @@ export function createCartActions(
     product: Product,
     quantity = 1,
     options?: AddToCartOptions
-  ): void {
-    if (!enabled) return;
+  ): number {
+    if (!enabled) return 0;
     // Mirror gateAddToCart exactly: an award id alone (no token yet)
     // exempts the reserved unit from the stock guard and pins quantity.
     const productRecord = product as unknown as Record<string, unknown>;
@@ -55,9 +57,9 @@ export function createCartActions(
         productRecord.isQuizPrize
     );
     if (product.manage_stock && product.stock <= 0 && !isVoucherProduct) {
-      return;
+      return 0;
     }
-    if (options?.variantRequired && !options?.variantId) return;
+    if (options?.variantRequired && !options?.variantId) return 0;
     const current = stateRef.current;
     const santaOffer = options?.santaOffer;
     if (
@@ -70,7 +72,7 @@ export function createCartActions(
         current.confirmed?.currency ?? merchantCurrency
       )
     )
-      return;
+      return 0;
     const key = cartLineIdentity(
       cartItemToIdentity({
         condition: options?.condition,
@@ -119,7 +121,15 @@ export function createCartActions(
       sendQuantity,
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
     );
-    if (sendQuantity <= 0) return;
+    if (sendQuantity <= 0) return 0;
+    const record = planVariantAdd(
+      pending,
+      current.display,
+      product,
+      sendQuantity,
+      options
+    );
+    if (!record) return 0;
     tempCounterRef.current += 1;
     const tempId = `t${tempCounterRef.current}-${Date.now().toString(36)}`;
     dispatch({
@@ -149,6 +159,8 @@ export function createCartActions(
           }
         : {}),
     });
+    record(sendQuantity);
+    return sendQuantity;
   }
 
   function removeFromCart(

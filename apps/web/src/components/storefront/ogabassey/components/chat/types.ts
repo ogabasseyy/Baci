@@ -48,6 +48,7 @@ export interface ChatMessage {
   merchantSlug?: string;
   /** Validated shopping context from this storefront’s last catalog reply. */
   shoppingState?: string;
+  directChoice?: {id:string;name:string;slug:string;variantId:string};
   requestFailed?: true;
   /** Validated, temporary UI requested by server-owned commerce tool results. */
   uiEvents?: StorefrontAgentUiEvent[];

@@ -1,5 +1,7 @@
 import z from 'zod';
 
+export const MAX_CHAT_MESSAGES = 50;
+
 export const agenticChatRequestSchema = z.object({
   messages: z
     .array(
@@ -9,7 +11,7 @@ export const agenticChatRequestSchema = z.object({
       })
     )
     .min(1)
-    .max(50),
+    .max(MAX_CHAT_MESSAGES),
   sessionId: z
     .string()
     .trim()

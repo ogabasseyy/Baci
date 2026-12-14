@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T12:22:08Z",
-  "source_revision": "79792388a5eb653b61458dac17ac7a04756b82ee",
-  "evidence_digest": "317fad71a5d9f8294d1ec83ead434da1bfd8dadf672ffc33bbd35feb12a929d3",
-  "claims_digest": "788eafc5dc067c3467ba51dc2a8172cd6c9717f1df1b696668581030a10d7cd1",
-  "review_scope": "Source evidence only. Rechecked saved draft recovery with tied job timestamps, read and edit tool separation, scoped preview proofs and owner ticket capacity. No change to general availability.",
+  "reviewed_at": "2026-12-14T16:06:02Z",
+  "source_revision": "47e529aaff49ffa3dcfa6a715c3a2beace7d4887",
+  "evidence_digest": "b9782fcfb6dd533e0fdb6af468bbac4074ae11a3d0e3ff0acd4c2ea94cfd8255",
+  "claims_digest": "71f1cca0b3e0aa34aca6eb04607922747bdbe0ed5124b843da7ee8bf7e1ea52d",
+  "review_scope": "Source evidence only. Rechecked draft discovery, read and edit tool separation, preview proof and launch grant checks, cookie-only status and restart expiry. No change to general availability.",
   "capabilities": [
     {
       "id": "payments",

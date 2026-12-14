@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   merchant: vi.fn(),
   rpc: vi.fn(),
   catalog: vi.fn(),
+  version: vi.fn(),
   sender: vi.fn(),
   rates: vi.fn(),
   proof: vi.fn(),
@@ -35,6 +36,9 @@ vi.mock('../partner-profiles', async (importOriginal) => {
     ],
   };
 });
+vi.mock('../catalog/catalog-version', () => ({
+  readCrossRemCatalogVersion: mocks.version,
+}));
 vi.mock('../catalog/catalog-service', () => ({
   loadCrossRemCatalog: mocks.catalog,
 }));
@@ -73,6 +77,7 @@ const request = (body: unknown = input, token = quoteToken) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.version.mockResolvedValue('stable');
   mocks.additionalProfiles.mockReturnValue([]);
   vi.stubEnv('CROSSREM_CATALOG_TOKEN', catalogToken);
   vi.stubEnv('CROSSREM_QUOTE_TOKEN', quoteToken);

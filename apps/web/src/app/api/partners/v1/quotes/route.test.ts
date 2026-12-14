@@ -130,6 +130,20 @@ describe('partner delivery quotes', () => {
     );
   });
 
+  it('rejects a quote when the catalog changes during withdrawal verification', async () => {
+    mocks.version
+      .mockResolvedValueOnce('before')
+      .mockResolvedValueOnce('after');
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'QUOTE_UNAVAILABLE' },
+    });
+    expect(mocks.catalog).toHaveBeenCalledOnce();
+    expect(mocks.rates).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it('holds quoting until settlement terms are configured', async () => {
     using warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     vi.stubEnv('CROSSREM_SETTLEMENT_BASIS', undefined);

@@ -10,17 +10,16 @@
 --   to `status = 'archived'` is preserved as a non-purchasable 200 OK `OutOfStock` PDP
 --   (while remaining excluded from product feeds, category grids, storefront search,
 --   and cart/checkout). At migration time, `private.backfill_product_publication_history()`
---   records pre-existing `active` catalog rows on currently published storefronts
---   (`merchants.is_published = true`) plus pre-existing `archived` rows on currently
---   published storefronts that carry public-exposure provenance (an `approved`
---   `product_reviews` row, a `published` `blog_post_products` link, or a `verified`
---   `product_feed_images` row), while excluding unpublished storefronts and internal-only
---   counters (`view_count`, POS/admin `order_items`) so never-public direct-archived or
---   `draft -> archived` rows remain hidden. Triggers on both `public.products`
---   (`AFTER INSERT OR UPDATE OF status, merchant_id`) and `public.merchants`
---   (`AFTER INSERT OR UPDATE OF is_published`) record SKUs only while both
---   `products.status = 'active'` and `merchants.is_published = true`, and merchants
---   can explicitly opt out any SKU by setting `status = 'draft'`.
+--   records strictly pre-existing `active` catalog rows on currently published
+--   storefronts (`merchants.is_published = true`), gating out pre-migration `archived`
+--   rows and unpublished storefronts so never-public imports, feed-prep artifacts, or
+--   `draft -> archived` rows can never be resurrected. Triggers on both
+--   `public.products` (`AFTER INSERT OR UPDATE OF status, merchant_id`) and
+--   `public.merchants` (`AFTER INSERT OR UPDATE OF is_published`) record SKUs only
+--   while both `products.status = 'active'` and `merchants.is_published = true`, and
+--   transitioning any SKU to `status = 'draft'` deletes its publication-history row so
+--   `status = 'draft'` (including `active -> draft -> archived`) serves as an explicit
+--   merchant opt-out.
 --
 -- Precedence (strictly preserved across preflight, slug-set, slug-resolution, and PDP core):
 --   1. `status = 'active'` always wins and renders an active purchasable/managed PDP.
@@ -77,34 +76,6 @@ AS $$
     ON m.id = p.merchant_id
    AND COALESCE(m.is_published, false) = true
   WHERE p.status = 'active'
-    OR (
-      p.status = 'archived'
-      AND (
-        EXISTS (
-          SELECT 1
-          FROM public.product_reviews AS pr
-          WHERE pr.product_id = p.id
-            AND pr.merchant_id = p.merchant_id
-            AND pr.status = 'approved'
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM public.blog_post_products AS bpp
-          JOIN public.blog_posts AS bp
-            ON bp.id = bpp.blog_post_id
-          WHERE bpp.product_id = p.id
-            AND bpp.merchant_id = p.merchant_id
-            AND bp.status = 'published'
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM public.product_feed_images AS pfi
-          WHERE pfi.product_id = p.id
-            AND pfi.merchant_id = p.merchant_id
-            AND pfi.status = 'verified'
-        )
-      )
-    )
   ON CONFLICT (product_id) DO NOTHING;
 $$;
 
@@ -144,8 +115,11 @@ BEGIN
     END IF;
   END IF;
 
-  IF TG_OP = 'UPDATE'
-    AND OLD.merchant_id IS DISTINCT FROM NEW.merchant_id
+  IF NEW.status = 'draft'
+    OR (
+      TG_OP = 'UPDATE'
+      AND OLD.merchant_id IS DISTINCT FROM NEW.merchant_id
+    )
   THEN
     DELETE FROM public.product_publication_history
     WHERE product_id = NEW.id;
@@ -1301,7 +1275,13 @@ AS $$
       ||
       jsonb_build_object(
         'parent_product_id', product_row.parent_product_id,
-        'has_publication_history', true,
+        'has_publication_history',
+          EXISTS (
+            SELECT 1
+            FROM public.product_publication_history AS pub
+            WHERE pub.product_id = product_row.id
+              AND pub.merchant_id = product_row.merchant_id
+          ),
         'categories',
           CASE
             WHEN canonical_category.id IS NULL THEN NULL::jsonb

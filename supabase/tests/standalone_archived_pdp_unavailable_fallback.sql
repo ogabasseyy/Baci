@@ -1,5 +1,5 @@
 -- Regression suite for standalone archived PDP unavailable fallback
--- (`20261213223000_standalone_archived_pdp_unavailable_fallback.sql`).
+-- (`20261214183000_standalone_archived_pdp_unavailable_fallback.sql`).
 
 BEGIN;
 
@@ -28,6 +28,8 @@ DECLARE
   v_late_publish_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
   v_archived_before_publish_id constant uuid := '4d19ab10-0000-4000-8000-000000000921';
   v_active_when_published_id constant uuid := '4d19ab10-0000-4000-8000-000000000922';
+  v_active_then_draft_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000923';
+  v_unpublished_admin_active_id constant uuid := '4d19ab10-0000-4000-8000-000000000924';
 BEGIN
   INSERT INTO public.merchants (
     id,
@@ -350,10 +352,44 @@ BEGIN
       2,
       'off',
       NULL
+    ),
+    (
+      v_active_then_draft_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Published Then Draft Opt-Out Then Archived Phone',
+      'active-then-draft-archived-phone',
+      315000,
+      'active',
+      false,
+      false,
+      false,
+      2,
+      2,
+      'off',
+      NULL
+    ),
+    (
+      v_unpublished_admin_active_id,
+      v_unpublished_admin_merchant_id,
+      NULL,
+      NULL,
+      'Unpublished Admin Active Preview Phone',
+      'unpublished-admin-active-phone',
+      265000,
+      'active',
+      false,
+      false,
+      false,
+      4,
+      4,
+      'off',
+      NULL
     );
 
-  -- Internal preview view_count on a direct-archived SKU must NOT qualify backfill,
-  -- whereas a verified public Google feed image on a published merchant DOES qualify.
+  -- Pre-existing archived rows (even with preview view_count or feed preparation rows)
+  -- must NOT be backfilled without live `active` status on a published merchant.
   UPDATE public.products
   SET view_count = 25
   WHERE id = v_never_published_archived_id;
@@ -380,6 +416,11 @@ BEGIN
 
   PERFORM private.backfill_product_publication_history();
 
+  -- Opt out a previously published SKU via `active -> draft` before archiving it.
+  UPDATE public.products
+  SET status = 'draft'
+  WHERE id = v_active_then_draft_archived_id;
+
   -- Archive one SKU while `v_late_publish_merchant_id` is still unpublished, then
   -- publish the merchant while the second SKU (`v_active_when_published_id`) is active,
   -- and finally archive that second SKU.
@@ -396,7 +437,7 @@ BEGIN
   SET merchant_id = v_reassigned_merchant_id
   WHERE id = v_reassigned_active_archived_id;
 
-  -- Transition previously active SKUs and the never-published draft to `archived`.
+  -- Transition previously active SKUs and the draft opt-out SKUs to `archived`.
   UPDATE public.products
   SET status = 'archived'
   WHERE id IN (
@@ -406,7 +447,8 @@ BEGIN
     v_draft_then_archived_id,
     v_reassigned_active_archived_id,
     v_reassigned_forfeit_archived_id,
-    v_active_when_published_id
+    v_active_when_published_id,
+    v_active_then_draft_archived_id
   );
 
   -- Reassigning an already-archived SKU to another merchant clears the old owner's history.
@@ -469,9 +511,10 @@ BEGIN
   --    while excluding broken blank-parent child and draft.
   v_slugs := public.get_merchant_product_slug_set(v_merchant_id);
   IF NOT ('tecno-spark-slim' = ANY(v_slugs))
-    OR NOT ('backfill-evidenced-archived-phone' = ANY(v_slugs))
     OR NOT ('active-parent-phone' = ANY(v_slugs))
     OR NOT ('archived-consolidated-child' = ANY(v_slugs))
+    OR ('backfill-evidenced-archived-phone' = ANY(v_slugs))
+    OR ('active-then-draft-archived-phone' = ANY(v_slugs))
     OR ('archived-child-blank-parent' = ANY(v_slugs))
     OR ('draft-phone' = ANY(v_slugs))
     OR ('never-published-archived-phone' = ANY(v_slugs))
@@ -690,17 +733,51 @@ BEGIN
     RAISE EXCEPTION 'draft->archived never-published SKU leaked in PDP core: %', v_core;
   END IF;
 
-  -- 10. Pre-migration backfill admits archived rows with prior-publication evidence
-  --     while keeping direct-archived zero-evidence rows hidden.
+  -- 10. Pre-migration backfill strictly gates out archived rows (even if feed-prep
+  --     images exist), admitting only proven `active` rows on published storefronts,
+  --     and `active -> draft -> archived` clears history so draft opt-out holds.
   SELECT * INTO v_core
   FROM public.get_storefront_pdp_core_v2(
     v_merchant_id,
     'backfill-evidenced-archived-phone'
   );
-  IF v_core.resolution_status IS DISTINCT FROM 'found'
-    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
   THEN
-    RAISE EXCEPTION 'evidenced archived backfill failed in PDP core: %', v_core;
+    RAISE EXCEPTION 'pre-migration archived feed-prep SKU leaked in PDP core: %', v_core;
+  END IF;
+
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    'active-then-draft-archived-phone'
+  );
+  IF v_preflight.present IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'active->draft->archived opt-out SKU leaked in preflight: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'active-then-draft-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'active->draft->archived opt-out SKU leaked in PDP core: %', v_core;
+  END IF;
+
+  -- Active product on an unpublished platform-admin store resolves for preview
+  -- with verified `has_publication_history = false` (not hardcoded true).
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000911'::uuid,
+    'unpublished-admin-active-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM false
+  THEN
+    RAISE EXCEPTION 'unpublished admin active product reported false publication history: %', v_core;
   END IF;
 
   -- 11. Active merchant reassignment updates publication history to the new owner,

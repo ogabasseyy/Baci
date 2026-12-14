@@ -1,6 +1,10 @@
 import 'server-only';
-import { z } from 'zod';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import {
+  ogabasseyVpsReplySchema,
+  vpsCardReference,
+} from '@/schemas/ogabassey-vps-reply';
 import { storefrontAgentUiContract as ui } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
@@ -14,23 +18,6 @@ import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { withTimeout } from './route-helpers';
 
-const replySchema = z.strictObject({
-  merchantId: z.guid(),
-  text: z.string().trim().min(1).max(2400),
-  products: z
-    .array(
-      z.strictObject({
-        id: z.guid(),
-        slug: z
-          .string()
-          .max(180)
-          .regex(/^[a-z0-9][a-z0-9_-]*$/),
-        variantId: z.guid().nullable(),
-        price: z.number().positive().finite().nullable(),
-      })
-    )
-    .max(3),
-});
 type Tenant = Pick<
   AgenticChatTenant,
   'merchantSlug' | 'merchantId' | 'currencyCode'
@@ -74,14 +61,23 @@ export async function tryOgabasseyVpsChat(
   const history = getOgabasseyShoppingHistory(messages);
   if (history.length !== messages.filter((m) => m.role !== 'system').length)
     return null;
-  const turns = history.slice(-12).map((m) => ({
-    role: m.role,
-    content:
-      m.role === 'assistant'
-        ? (readOgabasseyChatCardContext(m.content)?.text ?? m.content)
-        : m.content,
-  }));
-  if (turns.some((t) => t.content.length > 2400)) return null;
+  // Reconstruct prior choices by ID on the server. Never forward past free text.
+  const prior = history
+    .slice(0, -1)
+    .filter((m) => m.role === 'assistant')
+    .slice(-4);
+  const context = prior.flatMap((m) => {
+    const cards = readOgabasseyChatCardContext(m.content)?.cards;
+    if (!cards?.length) return [];
+    const group = cards.slice(0, 3).map((c) =>
+      vpsCardReference.safeParse({
+        id: c.id,
+        variantId: 'variantId' in c ? c.variantId : null,
+      })
+    );
+    return group.every((v) => v.success) ? [group.map((v) => v.data)] : [];
+  });
+  if (history.length > 1 && !context.length) return null;
   const deadline = Math.min(7500, Math.floor(remainingMs / 2));
   const signal = AbortSignal.any([
     request.signal,
@@ -101,7 +97,8 @@ export async function tryOgabasseyVpsChat(
         },
         body: JSON.stringify({
           merchantId: tenant.merchantId,
-          messages: turns,
+          messages: [{ role: 'user', content: last.content }],
+          ...(context.length ? { context } : {}),
         }),
       }
     );
@@ -111,7 +108,9 @@ export async function tryOgabasseyVpsChat(
       Number(response.headers.get('content-length')) > 16384
     )
       return null;
-    const reply = replySchema.parse(await response.json());
+    const parsed = await readBoundedJsonBody(response, 16384);
+    if (!parsed.ok) return null;
+    const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
     const cards = await withTimeout(
       Promise.all(

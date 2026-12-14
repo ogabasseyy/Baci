@@ -10,7 +10,15 @@ export function chatHistoryContent(message: ChatMessage): string {
     .flatMap((event) => {
       const parsed = storefrontAgentUiContract.eventSchema.safeParse(event);
       return parsed.success
-        ? [parsed.data.products.map(({ id, name }) => ({ id, name }))]
+        ? [
+            parsed.data.products.map(({ id, name, selection }) => ({
+              id,
+              name,
+              ...(selection?.variant_id
+                ? { variantId: selection.variant_id }
+                : {}),
+            })),
+          ]
         : [];
     });
   return appendStorefrontChatCardContext(message.text, cards);

@@ -47,6 +47,22 @@ export function applyStorefrontCartLineAdd({
   caps,
   assurance,
 }: StorefrontCartLineAddInput): CartItem[] {
+  // The provider serializes same-tick adds through previousCart, even across
+  // different cards. Only explicit SKU projections carry SKU-level stock.
+  const sku =
+    normalizedOptions?.verifiedVariant === true && normalizedOptions.variantId;
+  if (sku && productForCart.manage_stock) {
+    const units = previousCart.reduce(
+      (n, v) =>
+        v.id === productForCart.id && v.variantId === sku ? n + v.quantity : n,
+      0
+    );
+    if (
+      !Number.isSafeInteger(productForCart.stock) ||
+      units + quantity > productForCart.stock
+    )
+      return previousCart;
+  }
   const santaOffer = normalizedOptions?.santaOffer;
   if (
     santaOffer &&
@@ -69,6 +85,13 @@ export function applyStorefrontCartLineAdd({
   if (existingIndex >= 0) {
     const nextCart = [...previousCart];
     const existingItem = nextCart[existingIndex];
+    // Preserve terms on earlier units. Never silently reprice or change the image.
+    if (
+      sku &&
+      (existingItem.price !== productForCart.price ||
+        existingItem.image !== productForCart.image)
+    )
+      return previousCart;
     // The merged line may only take remaining pool headroom outside
     // its siblings.
     const capped = capAddedSimpleLineQuantity({

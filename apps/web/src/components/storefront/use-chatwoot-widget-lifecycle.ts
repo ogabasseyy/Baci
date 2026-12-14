@@ -44,6 +44,7 @@ export function useChatwootWidgetLifecycle(
   config: ChatwootWidgetConfig | null,
   options?: {
     onFallbackKeyChange?: (fallbackKey: string | null) => void;
+    onDownloadFailure?: (key: string | null) => void;
     onLoadStart?: () => void;
   }
 ): boolean {
@@ -60,6 +61,7 @@ export function useChatwootWidgetLifecycle(
   const websiteToken = config?.websiteToken;
   const storeSlug = config?.storeSlug;
   const widgetStarted = Boolean(configKey && activeWidgetKey === configKey);
+  const onDownloadFailure = options?.onDownloadFailure;
   const onFallbackKeyChange = options?.onFallbackKeyChange;
 
   useLayoutEffect(() => {
@@ -68,9 +70,7 @@ export function useChatwootWidgetLifecycle(
 
   useEffect(() => () => onFallbackKeyChange?.(null), [onFallbackKeyChange]);
 
-  // Runs only when the whole storefront wrapper unmounts (for example a
-  // navigation to an unpublished sibling store), where no replacement effect
-  // exists to contain the previous widget.
+  // Contain the previous inbox when the storefront unmounts.
   useEffect(
     () => () => containPreviousChatwootTenant(window as ChatwootWidgetWindow),
     []
@@ -192,10 +192,8 @@ export function useChatwootWidgetLifecycle(
       detachScript?.();
       detachScript = null;
       loadTriggered = false;
-      // Only retry failed downloads on another explicit support click.
       if (downloadFailed && directChatEnabled(storeSlug) && !sdkPresent()) {
-        pendingOpenKeyRef.current = null;
-        return;
+        onDownloadFailure?.(configKey);
       }
       markFallback();
     };
@@ -258,6 +256,7 @@ export function useChatwootWidgetLifecycle(
         openReadyWidget(widgetWindow.$chatwoot);
         return;
       }
+      onDownloadFailure?.(null);
       pendingOpenKeyRef.current = configKey;
       startLoading();
     };
@@ -294,6 +293,7 @@ export function useChatwootWidgetLifecycle(
     pathname,
     websiteToken,
     validConfig,
+    onDownloadFailure,
   ]);
   return widgetStarted;
 }

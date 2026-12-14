@@ -91,7 +91,9 @@ it('keeps explicit support usable after an SDK download failure without retrying
     first?.dispatchEvent(new Event('error'));
   });
   expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
-  act(() => screen.getByRole('button').click());
+  expect(screen.getByText('Contact fallback')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('could not load');
+  act(() => screen.getByRole('button', { name: 'Retry support' }).click());
   expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();
   expect(document.getElementById('baci-chatwoot-sdk')).not.toBe(first);
 });
@@ -111,6 +113,7 @@ it.each([
       <SupportAction />
     </ChatwootWidget>
   );
-  expect(screen.getByText('Contact fallback')).toBeVisible();
+  if (pending) expect(screen.queryByText('Contact fallback')).toBeNull();
+  else expect(screen.getByText('Contact fallback')).toBeVisible();
   expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent('false');
 });

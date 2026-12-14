@@ -13,6 +13,7 @@ import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-l
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
 import { directChatEnabled } from './direct-chat-enabled';
 import { DirectChatSupport } from './direct-chat-support';
+import { requestChatwootOpen } from './request-chatwoot-open';
 import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
@@ -57,7 +58,9 @@ function ChatwootWidgetRuntime({
   onWidgetStartedChange: (started: boolean) => void;
   onFallbackKeyChange: (fallbackKey: string | null) => void;
 }) {
+  const [failed, fail] = useState<string | null>(null);
   const widgetStarted = useChatwootWidgetLifecycle(config, {
+    onDownloadFailure: fail,
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
@@ -78,6 +81,35 @@ function ChatwootWidgetRuntime({
 
   return (
     <>
+      {failed &&
+      failed === getChatwootWidgetConfigKey(config) &&
+      !widgetStarted ? (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-24 z-[110] mx-auto max-w-sm rounded-xl bg-white p-4 text-sm text-black shadow-xl"
+        >
+          Support chat could not load.
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              className="min-h-11 font-semibold"
+              onClick={requestChatwootOpen}
+            >
+              Retry support
+            </button>
+            <a href="/contact" className="underline">
+              Contact us
+            </a>
+            <button
+              type="button"
+              className="min-h-11"
+              onClick={() => fail(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
       {widgetStarted && config && ChatwootActiveAddons ? (
         <ChatwootActiveAddons config={config} />
@@ -112,7 +144,7 @@ export function ChatwootWidget({
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
         <ChatwootOpenAvailableContext.Provider value={openAvailable}>
           <DirectChatSupport.Provider
-            value={direct && (openAvailable || 'contact')}
+            value={direct && !configPending && (openAvailable || 'contact')}
           >
             {children}
           </DirectChatSupport.Provider>

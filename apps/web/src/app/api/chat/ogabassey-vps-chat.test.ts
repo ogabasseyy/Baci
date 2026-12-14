@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { chatHistoryContent } from '@/components/storefront/ogabassey/components/chat/chat-history-content';
 import {
   merchantId,
   productId,
@@ -137,4 +138,56 @@ it('routes the direct guest widget through the preferred web response', async ()
   );
   expect(response?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
   expect(upstream).toHaveBeenCalledTimes(1);
+});
+it('never forwards free text from prior turns, even when no detector recognizes it', async () => {
+  const content = chatHistoryContent({
+    role: 'model',
+    text: 'Thanks Ada Lovelace',
+    uiEvents: [
+      {
+        type: 'present_products',
+        intent: 'discover',
+        title: 'Found',
+        products: [
+          {
+            id: productId,
+            name: 'iPhone 11',
+            brand: null,
+            category: null,
+            description: null,
+            imageUrl: null,
+            hasVariants: true,
+            variantModel: 'sku_matrix',
+            manageStock: false,
+            stock: null,
+            slug: 'iphone-11',
+            price: 120000,
+            selection: { variant_id: variantId },
+          },
+        ],
+      },
+    ],
+  });
+  await ask({}, input, [
+    { role: 'user', content: 'Ada Lovelace, 12 Adeola Odeku Street, Lagos' },
+    { role: 'assistant', content },
+    ...messages,
+  ]);
+  expect(upstream).toHaveBeenCalledOnce();
+  expect(JSON.parse(upstream.mock.calls[0][1].body)).toEqual({
+    merchantId,
+    messages,
+    context: [[{ id: productId, variantId }]],
+  });
+  for (const [, opts] of upstream.mock.calls)
+    expect(opts.body).not.toMatch(/Ada|Lovelace|Adeola/);
+});
+it('stops oversized responses even if Content-Length is absent', async () => {
+  upstream.mockResolvedValueOnce(
+    new Response(' '.repeat(17000) + JSON.stringify(data), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  );
+  expect(await ask()).toBeNull();
+  expect(card).not.toHaveBeenCalled();
 });

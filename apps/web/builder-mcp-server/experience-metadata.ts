@@ -6,12 +6,17 @@ export const experienceToolDescriptions: Record<
   get_experience_capabilities: {
     title: 'Read full-code capabilities',
     description:
-      'Read owner-only full React/TypeScript/CSS authoring capabilities. The fixed local Chromium qualification policy measures host and frame LCP at 390px and 1440px, with a 2s median target for one representative of every declared route family and CLS <= 0.1 on every sample. This local gate does not establish field Core Web Vitals, production performance, or release authorization. Reserve image dimensions, prioritize the real hero and avoid blocking initial content on scripts or fonts. Use read_experience_performance for exact-build diagnostics; not-measured, partial, or contaminated results do not pass publication qualification. Follow runtimeRendering from capabilities: prerender-private enables local private prerender previews; client keeps the legacy path. Baci inference is never invoked.',
+      'Read owner-only full React/TypeScript/CSS authoring capabilities. Call first for edits or previews. For read_experience use currentDraft.artifactId and entry as path. For edit_experience patch use currentDraft.version as expectedVersion and currentDraft.baseDigest as baseDigest. A null currentDraft means no saved source. Resume latestJob by jobId or preview its finalized buildId. Never ask the merchant for technical IDs. The fixed local Chromium qualification policy measures host and frame LCP at 390px and 1440px, with a 2s median target for one representative of every declared route family and CLS <= 0.1 on every sample. This local gate does not establish field Core Web Vitals, production performance, or release authorization. Reserve image dimensions, prioritize the real hero and avoid blocking initial content on scripts or fonts. Use read_experience_performance for exact-build diagnostics; not-measured, partial, or contaminated results do not pass publication qualification. Follow runtimeRendering from capabilities: prerender-private enables local private prerender previews; client keeps the legacy path. Baci inference is never invoked.',
   },
   read_experience: {
-    title: 'Read, patch or adopt uploaded source',
+    title: 'Read private storefront source',
     description:
-      'Read bounded source pages with the artifact baseDigest, submit an exact-version patch using that digest, or adopt a completed chunk upload by artifact ID and base/version. Changes affect private source only; they do not apply a build, publish, or invoke AI. Use adopt-upload for large files to preserve bounded MCP requests.',
+      'Read one bounded page of a private source file by artifactId, path and byte offset. Returns the baseDigest for edits. Requires owner authoring access. Does not change the draft.',
+  },
+  edit_experience: {
+    title: 'Edit private storefront draft',
+    description:
+      'Replace files with patch or replace the current private source with a finalized upload using adopt-upload. Requires an exact baseDigest and expectedVersion. Read the latest draft before editing. This changes saved source only. It does not publish or run a build.',
   },
   begin_experience_upload: {
     title: 'Begin bounded source upload',
@@ -26,7 +31,7 @@ export const experienceToolDescriptions: Record<
   finalize_experience_upload: {
     title: 'Finalize source upload',
     description:
-      'Validate uploaded paths, digests and quotas into an immutable private artifact.',
+      'Validate the upload and return an immutable private artifact. To save it as the editable draft, use edit_experience with adopt-upload and the current baseDigest and version. For the first draft use the returned sourceDigest and expectedVersion 0. On conflict refresh currentDraft before editing.',
   },
   build_experience: {
     title: 'Queue offline build',

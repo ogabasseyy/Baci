@@ -5,7 +5,7 @@ type BoundedJsonBodyResult =
   | { ok: false; reason: 'invalid_json' | 'read_failed' | 'too_large' };
 
 export async function readBoundedJsonBody(
-  request: Request,
+  request: Pick<Request, 'headers' | 'body'>,
   maxBytes: number
 ): Promise<BoundedJsonBodyResult> {
   const contentLength = request.headers.get('content-length');

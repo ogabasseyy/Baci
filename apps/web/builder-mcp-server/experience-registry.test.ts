@@ -49,7 +49,7 @@ it('disabled discovery is the unchanged eight legacy tools; enabled schemas/poli
       ...(enabled ? { experience: { enabled: true as const } } : {}),
     });
     const tools = (await s.list())?.tools ?? [];
-    expect(tools).toHaveLength(enabled ? 22 : 8);
+    expect(tools).toHaveLength(enabled ? 23 : 8);
     for (const name of experienceToolNames) {
       const tool = tools.find((t) => t.name === name);
       if (!enabled) {
@@ -170,6 +170,13 @@ it('rejects unknown root properties in every converted tool schema', () => {
       path,
       byteOffset: 0,
       maxBytes: 10,
+    },
+    edit_experience: {
+      operation: 'adopt-upload',
+      artifactId: id,
+      baseDigest: digest,
+      expectedVersion: 0,
+      ...retry,
     },
     begin_experience_upload: {
       manifest: {

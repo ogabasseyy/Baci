@@ -34,10 +34,20 @@ const adopt = {
   idempotencyKey: id,
 };
 it('admits each source operation and rejects mixed, unsafe and out-of-budget inputs', () => {
-  for (const valid of [read, patch, adopt])
+  expect(experienceToolInputs.read_experience.safeParse(read).success).toBe(
+    true
+  );
+  expect(experienceToolInputs.edit_experience.safeParse(read).success).toBe(
+    false
+  );
+  for (const valid of [patch, adopt]) {
     expect(experienceToolInputs.read_experience.safeParse(valid).success).toBe(
+      false
+    );
+    expect(experienceToolInputs.edit_experience.safeParse(valid).success).toBe(
       true
     );
+  }
   for (const invalid of [
     { ...read, operation: 'unknown' },
     { ...read, approved: true },
@@ -66,12 +76,16 @@ it('admits each source operation and rejects mixed, unsafe and out-of-budget inp
     },
     { ...adopt, expectedVersion: -1 },
     { ...adopt, baseDigest: 'bad' },
-  ])
+  ]) {
     expect(
       experienceToolInputs.read_experience.safeParse(invalid).success
     ).toBe(false);
+    expect(
+      experienceToolInputs.edit_experience.safeParse(invalid).success
+    ).toBe(false);
+  }
   expect(
-    experienceToolInputs.read_experience.safeParse({
+    experienceToolInputs.edit_experience.safeParse({
       ...patch,
       files: [
         { path: 'App.tsx', content: 'x'.repeat(EXPERIENCE_LIMITS.fileBytes) },

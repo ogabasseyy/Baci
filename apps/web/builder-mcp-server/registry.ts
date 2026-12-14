@@ -51,6 +51,14 @@ export function registerBuilderTools(
   const metadataUrl = deps.pilot
     ? BUILDER_PILOT_METADATA_URL
     : BUILDER_METADATA_URL;
+  const describeBuilder = (name: keyof typeof builderToolDescriptions) =>
+    name === 'list_storefronts' && deps.experience?.enabled
+      ? {
+          ...builderToolDescriptions[name],
+          description:
+            'List the linked store. For custom storefronts, pass its storefrontId to get_experience_capabilities to discover currentDraft before creating, editing or previewing. Never ask the merchant for IDs.',
+        }
+      : builderToolDescriptions[name];
   const builderTools = deps.pilot ? pilotBuilderTools : implementedBuilderTools;
   const experienceTools = deps.pilot
     ? pilotExperienceTools
@@ -60,7 +68,7 @@ export function registerBuilderTools(
     server.registerTool(
       name,
       {
-        ...builderToolDescriptions[name],
+        ...describeBuilder(name),
         inputSchema: builderWireInputs[name],
         outputSchema: builderSdkOutputSchema(name),
         annotations: policy.annotations,
@@ -157,7 +165,7 @@ export function registerBuilderTools(
     tools: [
       ...builderTools.map((name) => ({
         name,
-        ...builderToolDescriptions[name],
+        ...describeBuilder(name),
         ...listedBuilderSchemas(name),
         annotations: builderToolPolicy[name].annotations,
         securitySchemes: builderToolPolicy[name].securitySchemes,

@@ -234,12 +234,30 @@ it.each([
     getByRole: () => ({ getByRole: () => ({ all: async () => [] }) }),
     screenshot: async () => Buffer.from('image'),
   };
-  f.launch.mockResolvedValue({
-    newContext: async () => ({ newPage: async () => page }),
-    close: async () => {},
+  const closeContext = vi.fn();
+  const newContext = vi.fn(async () => ({
+    newPage: async () => page,
+    close: closeContext,
+  }));
+  f.launch.mockResolvedValue({ newContext, close: vi.fn() });
+  const run = runCheckpointB({
+    ...workerInput(),
+    verificationOnly: true,
+    pairWidths: true,
   });
-  const run = runCheckpointB({ ...workerInput(), verificationOnly: true });
-  if (decodes) await expect(run).resolves.toMatchObject({ status: 'passed' });
-  else await expect(run).rejects.toThrow('Invalid image');
-  expect(decode).toHaveBeenCalledOnce();
+  if (decodes) {
+    await expect(run).resolves.toMatchObject({
+      captures: [
+        { width: 390, engine: workerInput().engine, status: 'passed' },
+        { width: 1440, engine: workerInput().engine, status: 'passed' },
+      ],
+    });
+    expect(f.launch).toHaveBeenCalledOnce();
+    expect(newContext).toHaveBeenCalledTimes(2);
+    expect(closeContext).toHaveBeenCalledTimes(2);
+    expect(closeContext.mock.invocationCallOrder[0]).toBeLessThan(
+      newContext.mock.invocationCallOrder[1] ?? 0
+    );
+  } else await expect(run).rejects.toThrow('Invalid image');
+  expect(decode).toHaveBeenCalledTimes(decodes ? 2 : 1);
 });

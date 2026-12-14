@@ -44,7 +44,7 @@ it.each([
   }
 });
 
-it('serves all 22 builder + experience tools over Streamable HTTP when experience is enabled', async () => {
+it('serves all 23 builder + experience tools over Streamable HTTP when experience is enabled', async () => {
   const handler = createBuilderMcpHttpHandler({
     experience: { enabled: true },
     executeBuilderTool: vi.fn(),
@@ -71,12 +71,13 @@ it('serves all 22 builder + experience tools over Streamable HTTP when experienc
     const body = (await res.json()) as {
       result: { tools: Array<{ name: string }> };
     };
-    expect(body.result.tools).toHaveLength(22);
+    expect(body.result.tools).toHaveLength(23);
     expect(body.result.tools.map((t) => t.name)).toEqual(
       expect.arrayContaining([
         'build_experience',
         'preview_experience',
         'read_experience',
+        'edit_experience',
       ])
     );
   } finally {

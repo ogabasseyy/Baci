@@ -22,8 +22,9 @@ export async function resolveMcpSimpleProductAnchorPolicy<
 }): Promise<{ product: T; lookupFailed: boolean }> {
   if (
     product.has_variants ||
-    product.available_units !== undefined ||
-    product.effective_policy !== undefined
+    product.available_units != null ||
+    (typeof product.effective_policy === 'string' &&
+      product.effective_policy.trim().length > 0)
   ) {
     return { product, lookupFailed: false };
   }

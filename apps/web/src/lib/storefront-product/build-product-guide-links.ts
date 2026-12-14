@@ -207,6 +207,10 @@ export function buildProductGuideLinks(
           input.currentProduct.name
         )
     );
+    // Non-priority legacy fallback posts intentionally defer to category
+    // scoring (`build-product-guide-links.priority-validation.test.ts`),
+    // while priority legacy posts and brandless V2 `category_guide` posts
+    // enforce `hasConfiguredPostBrandMismatch`.
     const legacyFallbackPosts = legacyPosts.filter(
       (p) => !priorityGuidePostSlugs.has(p.slug)
     );

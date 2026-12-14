@@ -18,6 +18,42 @@ describe('resolveMcpSimpleProductAnchorPolicy', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('still runs the anchor RPC when effective_policy and available_units are present as null', async () => {
+    const rpc = vi.fn(async () => ({
+      data: [
+        {
+          product_id: 'p-null-cols',
+          effective_policy: 'serialized_strict',
+          available_units: 2,
+        },
+      ],
+      error: null,
+    }));
+    const res = await resolveMcpSimpleProductAnchorPolicy({
+      product: {
+        id: 'p-null-cols',
+        has_variants: false,
+        inventory_tracking_policy: 'serialized_strict',
+        effective_policy: null,
+        available_units: null,
+      },
+      supabase: { rpc: rpc as never },
+      merchantId: 'm1',
+    });
+
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(res).toEqual({
+      product: {
+        id: 'p-null-cols',
+        has_variants: false,
+        inventory_tracking_policy: 'serialized_strict',
+        effective_policy: 'serialized_strict',
+        available_units: 2,
+      },
+      lookupFailed: false,
+    });
+  });
+
   it('resolves serialized_strict anchors even when parent stored policy is off, while preserving continue when no anchor exists', async () => {
     const strictFromOff = await resolveMcpSimpleProductAnchorPolicy({
       product: {

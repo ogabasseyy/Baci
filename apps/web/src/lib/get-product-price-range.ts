@@ -122,7 +122,8 @@ export function getProductPriceRange(
   );
   const advertisedVariants = filterDefaultAdvertisedVariants(variants, product);
   const hasSelectableVariants =
-    product.has_variants === true && variants.length > 0;
+    product.has_variants === true &&
+    (variants.length > 0 || !baseAvailability.sellWhenOutOfStock);
 
   if (!hasSelectableVariants && baseAvailability.isPurchasable) {
     addPriceCandidate(
@@ -132,7 +133,13 @@ export function getProductPriceRange(
         product.base_price
     );
   }
-  if (variants.length === 0 && baseAvailability.isPurchasable) {
+  const canUseDenormalizedVariantPrices =
+    product.has_variants !== true || baseAvailability.sellWhenOutOfStock;
+  if (
+    variants.length === 0 &&
+    baseAvailability.isPurchasable &&
+    canUseDenormalizedVariantPrices
+  ) {
     addPriceCandidate(candidates, product.min_variant_price);
     addPriceCandidate(candidates, product.max_variant_price);
   }

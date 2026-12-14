@@ -7,33 +7,13 @@ import {
 } from './storefront-snapshot-window';
 import { applySearchSerializedAnchorSummaries } from './apply-search-serialized-anchor-summary';
 import { getMcpProductStockSummary } from './product-stock-summary';
-import { isPublicVariantPurchasable } from '../src/lib/is-public-variant-purchasable';
+import {
+  isSearchVariantAvailable,
+  resolveSearchRowPurchasability,
+  type SearchHydrationOffer as ProductOffer,
+  type SearchHydrationVariant as ProductVariant,
+} from './resolve-search-row-purchasability';
 import type { PublicSerializedVariantSummary } from '../src/lib/public-serialized-variant-summary';
-
-interface ProductVariant {
-  id?: string;
-  attributes: Record<string, unknown> | null;
-  condition?: string | null;
-  created_at?: string | null;
-  effective_policy?: string | null;
-  price_override?: number | null;
-  product_id: string;
-  stock_quantity?: number | null;
-}
-
-// Variant availability follows the PDP rule against the RPC-projected
-// effective policy, not the parent flag alone: an explicit
-// serialized_strict variant under an unmanaged parent is stock-gated,
-// while rows without a projected policy stay fail-open on the parent.
-function isSearchVariantAvailable(
-  product: McpSearchProductRow,
-  variant: ProductVariant,
-): boolean {
-  return isPublicVariantPurchasable(product, {
-    inventory_tracking_policy: variant.effective_policy ?? undefined,
-    stock_quantity: variant.stock_quantity,
-  });
-}
 
 // Storefront snapshot windows (pdp_core_slug_case_insensitive): the PDP
 // snapshot retains 16 offers by (condition, id) and 128 variants by
@@ -67,14 +47,6 @@ async function runOptionBatches(
       batches.slice(wave, wave + MCP_OPTION_BATCH_CONCURRENCY).map(run)
     );
   }
-}
-
-interface ProductOffer {
-  id?: string;
-  condition: string | null;
-  price: number | null;
-  compare_at_price?: number | null;
-  stock_quantity: number | null;
 }
 
 export async function hydrateSearchProductAvailability(
@@ -200,39 +172,14 @@ export async function hydrateSearchProductAvailability(
       .slice(0, STOREFRONT_SNAPSHOT_OFFER_WINDOW)
       .filter((offer) => !condition ||
         normalizeCanonicalProductCondition(offer.condition) === condition);
-    // PDP parity: both PDPs resolve the first row per canonical condition
-    // with no stock check, so the ordered first row survives hydration even
-    // when out of stock. Selection claims the condition on that row and
-    // drops it on stock, instead of advertising a later duplicate the PDP
-    // would never resolve.
-    const seenOfferConditions = new Set<string>();
-    const availableOffers = offers.filter((offer) => {
-      const canonical = normalizeCanonicalProductCondition(offer.condition);
-      const firstOfCondition = canonical !== '' && !seenOfferConditions.has(canonical);
-      if (canonical !== '') seenOfferConditions.add(canonical);
-      return product.manage_stock !== true
-        || Number(offer.stock_quantity ?? 0) > 0
-        || firstOfCondition;
-    });
-    // A null base condition sells as new on the PDP, so availability must
-    // default it before comparing instead of rejecting it as unrecognized.
-    const basePurchasable = !product.has_variants &&
-      (!condition || baseCondition === condition) &&
-      (product.manage_stock !== true || Number(product.stock_quantity ?? 0) > 0);
-    const pricedOptions = [
-      ...variants.filter((variant) => isSearchVariantAvailable(product, variant))
-        .map((variant) => ({
-          price: variant.price_override ?? product.price,
-          condition: normalizeCanonicalProductCondition(
-            variant.condition
-          ) || baseCondition,
-        })),
-      ...offers.filter((offer) => product.manage_stock !== true || Number(offer.stock_quantity ?? 0) > 0)
-        .map((offer) => ({ price: offer.price,
-          condition: normalizeCanonicalProductCondition(offer.condition) || baseCondition })),
-      ...(basePurchasable ? [{ price: product.price, condition: baseCondition }] : []),
-    ].filter((option): option is { price: number; condition: typeof baseCondition } =>
-      typeof option.price === 'number' && Number.isFinite(option.price) && option.price >= 0);
+    const { availableOffers, basePurchasable, pricedOptions } =
+      resolveSearchRowPurchasability({
+        product,
+        baseCondition,
+        condition,
+        variants,
+        offers,
+      });
     const cheapestOption = pricedOptions.reduce<(typeof pricedOptions)[number] | undefined>(
       (cheapest, option) => !cheapest || option.price < cheapest.price ? option : cheapest,
       undefined

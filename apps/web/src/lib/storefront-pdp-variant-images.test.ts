@@ -39,7 +39,8 @@ it('checks the merchant, product, active status and variant bound before request
 });
 it('fills only missing photos and skips extra reads on complete snapshots', async () => {
   const { from, client, query } = setup();
-  const result = await withPdpVariantImages(client, 'm', product);
+  const deadline = new AbortController().signal;
+  const result = await withPdpVariantImages(client, 'm', product, deadline);
   expect(result).toEqual({
     ...product,
     product_variants: [{ ...variant, primary_image: yellow }],
@@ -51,7 +52,7 @@ it('fills only missing photos and skips extra reads on complete snapshots', asyn
     ['id', 'p'],
     ['status', 'active'],
   ]);
-  expect(query.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
+  expect(query.abortSignal).toHaveBeenCalledWith(deadline);
 });
 it('retains the product when the optional gallery times out or the PDP budget is spent', async () => {
   const { from, client, query } = setup();
@@ -62,4 +63,14 @@ it('retains the product when the optional gallery times out or the PDP budget is
   query.maybeSingle.mockRejectedValueOnce(new Error('timeout'));
   expect(await withPdpVariantImages(client, 'm', product)).toEqual(product);
   expect(from).toHaveBeenCalledTimes(1);
+});
+it('allows a bounded-build gallery to use its transport budget past one second', async () => {
+  const { client, query } = setup();
+  query.maybeSingle.mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    return { data: { color_images: { Yellow: [yellow] } }, error: null };
+  });
+  const resolved = await withPdpVariantImages(client, 'm', product);
+  expect(query.abortSignal).not.toHaveBeenCalled();
+  expect(resolved.product_variants).toMatchObject([{ primary_image: yellow }]);
 });

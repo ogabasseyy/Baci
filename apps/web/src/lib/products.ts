@@ -188,7 +188,7 @@ export interface Product {
   image: string;
   imageLarge: string;
   // Only a verified selection can survive a failed cart photo refresh.
-  cartImageSelection?: { variantId: string; color?: string };
+  cartImageSelection?: { variantId?: string; color?: string };
   imageHint: string;
   brand: string;
   gtin: string;

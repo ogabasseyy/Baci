@@ -47,15 +47,18 @@ export async function withPdpVariantImages(
   });
   if (missing.size && !deadline?.aborted) {
     try {
-      const timeout = AbortSignal.timeout(1000);
-      const { data, error } = await client
+      const query = client
         .from('products')
         .select('color_images')
         .eq('merchant_id', merchantId)
         .eq('id', product.id)
-        .eq('status', 'active')
-        .abortSignal(deadline ? AbortSignal.any([deadline, timeout]) : timeout)
-        .maybeSingle();
+        .eq('status', 'active');
+      // Share the original PDP runtime deadline. Bounded builds already have
+      // a transport deadline and must not cache an artificial one-second miss.
+      const { data, error } = await (deadline
+        ? query.abortSignal(deadline)
+        : query
+      ).maybeSingle();
       if (!error && data) {
         for (const [index, color] of missing) {
           const image = catalogSelectionImage(

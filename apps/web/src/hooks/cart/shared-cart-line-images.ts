@@ -1,4 +1,7 @@
-import type { CartItemIdentity } from '@baci/shared/cart';
+import {
+  type CartItemIdentity,
+  SHARED_CART_MAX_LINES,
+} from '@baci/shared/cart';
 import {
   catalogColorKey,
   catalogSelectionImage,
@@ -31,6 +34,7 @@ export function needsCartProduct(
 
 /** One bounded public lookup for the selected variants, never the full SKU matrix. */
 export async function fetchCartVariantPhotos(items: CartItemIdentity[]) {
+  if (items.length > SHARED_CART_MAX_LINES) return null;
   const ids = new Set<string>();
   const products = new Set<string>();
   for (const item of items) {
@@ -69,14 +73,16 @@ export function cartProductForLine(
   if (!item.variantId && !color) return shell;
   const selected = lineImage(item, photos, color_images);
   // A legacy cache can contain the default black photo under a yellow line.
-  // Only reuse an image that was explicitly selected for this exact variant.
+  // Require the same colour and the same variant, including colour-only lines.
   const prior = previous?.cartImageSelection;
   const cached =
     (photos === null || product.cartImageResolved === false) &&
-    item.variantId &&
     previous?.id === product.id &&
-    typeof prior?.variantId === 'string' &&
-    prior.variantId.toLowerCase() === item.variantId.toLowerCase() &&
+    prior &&
+    (item.variantId
+      ? typeof prior.variantId === 'string' &&
+        prior.variantId.toLowerCase() === item.variantId.toLowerCase()
+      : prior.variantId === undefined && Boolean(catalogColorKey(color))) &&
     catalogColorKey(prior.color) === catalogColorKey(color)
       ? toImage(previous.image)
       : undefined;
@@ -87,10 +93,9 @@ export function cartProductForLine(
     ...shell,
     image,
     imageLarge: image,
-    cartImageSelection:
-      photo && item.variantId
-        ? { variantId: item.variantId, color }
-        : undefined,
+    cartImageSelection: photo
+      ? { variantId: item.variantId, color }
+      : undefined,
     cartImageResolved:
       (selected !== undefined || product.cartImageResolved !== false) &&
       (!item.variantId || photos !== null),
@@ -133,6 +138,13 @@ export async function fillCartGalleries(
       needed.add(id);
   }
   if (!needed.size) return;
+  if (items.length > SHARED_CART_MAX_LINES) {
+    for (const id of needed) {
+      const product = products.get(id);
+      if (product) products.set(id, { ...product, cartImageResolved: false });
+    }
+    return;
+  }
   try {
     const { createClient } = await import('@/lib/supabase/client');
     const { data, error } = await createClient()

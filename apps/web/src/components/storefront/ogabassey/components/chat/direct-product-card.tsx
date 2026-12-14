@@ -51,10 +51,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, cart });
+  const ready = useRef({ canAdd, cart, addToCart });
   useEffect(() => {
-    ready.current = { canAdd, cart };
-  }, [canAdd, cart]);
+    ready.current = { canAdd, cart, addToCart };
+  }, [canAdd, cart, addToCart]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -127,7 +127,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         return;
       }
       const line = directCartProduct(product, product.slug, chosen);
-      if (addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
+      if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
         setNotice(
           'Could not add this option. Check your cart or try another option.'
         );

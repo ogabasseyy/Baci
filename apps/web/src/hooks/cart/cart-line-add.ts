@@ -1,5 +1,6 @@
 import { resolveAddedLineAssurance } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
+import { canAddVerifiedVariant } from './can-add-verified-variant';
 import {
   capAddedSimpleLineQuantity,
   type SimpleLineAddCaps,
@@ -51,18 +52,11 @@ export function applyStorefrontCartLineAdd({
   // different cards. Only explicit SKU projections carry SKU-level stock.
   const sku =
     normalizedOptions?.verifiedVariant === true && normalizedOptions.variantId;
-  if (sku && productForCart.manage_stock) {
-    const units = previousCart.reduce(
-      (n, v) =>
-        v.id === productForCart.id && v.variantId === sku ? n + v.quantity : n,
-      0
-    );
-    if (
-      !Number.isSafeInteger(productForCart.stock) ||
-      units + quantity > productForCart.stock
-    )
-      return previousCart;
-  }
+  if (
+    sku &&
+    !canAddVerifiedVariant(previousCart, productForCart, sku, quantity)
+  )
+    return previousCart;
   const santaOffer = normalizedOptions?.santaOffer;
   if (
     santaOffer &&
@@ -85,13 +79,6 @@ export function applyStorefrontCartLineAdd({
   if (existingIndex >= 0) {
     const nextCart = [...previousCart];
     const existingItem = nextCart[existingIndex];
-    // Preserve terms on earlier units. Never silently reprice or change the image.
-    if (
-      sku &&
-      (existingItem.price !== productForCart.price ||
-        existingItem.image !== productForCart.image)
-    )
-      return previousCart;
     // The merged line may only take remaining pool headroom outside
     // its siblings.
     const capped = capAddedSimpleLineQuantity({

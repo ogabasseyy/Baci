@@ -12,9 +12,9 @@ For eligible single-unit SKU matrices, Options reads a public product snapshot s
 
 ## Data and trust
 
-The VPS is an Ogabassey-operated assistant. The current shopping question is free text and can include information a shopper volunteers. Eligibility checks keep detected personal details, contact requests and transaction turns on Baci. They cannot guarantee anonymisation. Baci sends no earlier message text. The VPS checks previous identifiers against the bound store before using them, keeps no chat transcript and requests model responses with storage disabled.
+The VPS is an Ogabassey-operated assistant. The current shopping question is free text and can include information a shopper volunteers. The initial pilot restricts outbound vocabulary to public shopping terms and common model identifiers. Messages with unfamiliar words stay on Baci. Eligibility checks keep detected personal details, contact requests and transaction turns on Baci. They cannot guarantee anonymisation. Baci sends no earlier message text. The VPS checks previous identifiers against the bound store before using them, keeps no chat transcript and requests model responses with storage disabled.
 
-Baci treats returned text as shopping advice. It rejects payment instructions, action claims, foreign currencies and prices outside the current verified options. For a selected SKU the only eligible price is that exact variant price. Stock descriptions and recommendations are model narration. Only a fresh catalogue read can authorize a selection or cart add. No model reply can directly create an order, collect money or reserve stock.
+Baci treats returned text as shopping advice. It rejects payment instructions, action claims, foreign currencies and prices outside the verified displayed cards. For a selected SKU the only eligible price is that exact variant price. Stock descriptions and recommendations are model narration. Only a fresh catalogue read can authorize a selection or cart add. No model reply can directly create an order, collect money or reserve stock.
 
 ## Verify a preview
 

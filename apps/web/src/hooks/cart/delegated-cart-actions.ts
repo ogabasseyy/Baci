@@ -3,6 +3,7 @@
 import { SHARED_CART_MAX_QUANTITY_PER_LINE } from '@baci/shared/cart';
 import type { RefObject } from 'react';
 import type { Product } from '@/lib/products';
+import { canAddVerifiedVariant } from './can-add-verified-variant';
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { planDelegatedAddQuantity } from './delegated-add-preflight';
 import {
@@ -31,6 +32,12 @@ export function createDelegatedCartActions(
   // Every decision here issues commands, so it reads this tab's own lines
   // and never a sibling tab's display-only preview.
   const commandCart = shared.ownCart ?? shared.cart;
+  // Include queued adds before React publishes this tab's next optimistic
+  // display. This reservation list belongs only to this provider render.
+  const queued: Pick<
+    SharedCartDisplayItem,
+    'id' | 'image' | 'variantId' | 'price' | 'quantity'
+  >[] = [];
   // Group-deal voiding for delegated edits (see planGroupDealVoid):
   // reprices every negotiated server line except the edit's own target.
   const voidDelegatedGroupDeal = (
@@ -168,6 +175,26 @@ export function createDelegatedCartActions(
         shared.cartCurrency
       );
       if (sendQuantity <= 0) return 0;
+      const sku = options?.variantId;
+      if (sku) {
+        if (
+          options?.verifiedVariant === true &&
+          !canAddVerifiedVariant(
+            [...commandCart, ...queued],
+            product,
+            sku,
+            sendQuantity
+          )
+        )
+          return 0;
+        queued.push({
+          id: product.id,
+          price: product.price,
+          image: product.image,
+          variantId: sku,
+          quantity: sendQuantity,
+        });
+      }
       voidDelegatedGroupDeal();
       shared.addToCart(product, sendQuantity, options);
       return sendQuantity;

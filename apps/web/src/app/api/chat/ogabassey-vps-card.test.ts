@@ -5,6 +5,7 @@ import {
   productId,
   variantId,
 } from '@/lib/chatwoot/product-card-projection.test-support';
+import { acceptsShoppingNarration } from './accepts-shopping-narration';
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 
 const read = vi.hoisted(() => vi.fn());
@@ -67,4 +68,31 @@ it('does not silently substitute a stale option or changed price', async () => {
     await ogabasseyVpsCard(merchantId, { ...ref, variantId: productId })
   ).toBeNull();
   expect(await ogabasseyVpsCard(merchantId, { ...ref, price: 1 })).toBeNull();
+});
+it('anchors narration to the displayed minimum unless a specific option was chosen', async () => {
+  setup({
+    product_variants: [
+      ...(row.product_variants as Record<string, unknown>[]),
+      {
+        ...(row.product_variants as Record<string, unknown>[])[0],
+        id: productId,
+        attributes: { color: 'Blue', storage: '256GB' },
+        price_override: 360000,
+      },
+    ],
+  });
+  const selected = await ogabasseyVpsCard(merchantId, {
+    ...ref,
+    variantId: null,
+    price: null,
+  });
+  if (!selected) throw new Error('missing card');
+  expect(selected.price).toBe(320000);
+  expect(
+    acceptsShoppingNarration(
+      'It costs ₦360,000.',
+      [selected],
+      new Set([selected.price])
+    )
+  ).toBe(false);
 });

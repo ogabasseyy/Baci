@@ -1,8 +1,4 @@
 import { z } from 'zod';
-export const vpsCardReference = z.strictObject({
-  id: z.guid(),
-  variantId: z.guid().nullable(),
-});
 export const ogabasseyVpsReplySchema = z.strictObject({
   merchantId: z.guid(),
   text: z.string().trim().min(1).max(2400),

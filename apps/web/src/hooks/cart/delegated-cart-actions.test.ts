@@ -181,3 +181,28 @@ it('refuses an add that only a sibling tab’s preview has room for', () => {
   expect(accepted).toBe(0);
   expect(s.shared.addToCart).not.toHaveBeenCalled();
 });
+it('accounts for verified SKU adds before the shared display updates', () => {
+  const { actions, shared } = setup();
+  const product = {
+    ...shared.cart[0],
+    id: 'phone-new',
+    price: 250,
+    manage_stock: true,
+    stock: 1,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(actions.addToCart(product, 1, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(1);
+});
+it('refuses a changed image or price before dispatching a shared add', () => {
+  const { actions, shared } = setup();
+  const line = shared.cart[0];
+  line.variantId = 'sku';
+  const options = { variantId: 'sku', verifiedVariant: true };
+  expect(
+    actions.addToCart({ ...line, price: line.price + 1 }, 1, options)
+  ).toBe(0);
+  expect(actions.addToCart({ ...line, image: 'changed' }, 1, options)).toBe(0);
+  expect(shared.addToCart).not.toHaveBeenCalled();
+});

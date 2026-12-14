@@ -1,23 +1,19 @@
 import 'server-only';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
-import {
-  ogabasseyVpsReplySchema,
-  vpsCardReference,
-} from '@/schemas/ogabassey-vps-reply';
+import { vpsCardReference } from '@/schemas/ogabassey-vps-card-reference';
+import { ogabasseyVpsReplySchema } from '@/schemas/ogabassey-vps-reply';
 import { storefrontAgentUiContract as ui } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
+import { acceptsShoppingNarration } from './accepts-shopping-narration';
 import { withChatTenantHeader } from './chat-tenant';
 import {
   classifyOgabasseyChatTurn,
   type OgabasseyChatTurn,
 } from './classify-ogabassey-chat-turn';
+import { eligibleShoppingQuestion } from './eligible-shopping-question';
 import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import {
-  acceptsShoppingNarration,
-  eligibleShoppingQuestion,
-} from './ogabassey-vps-boundary';
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { withTimeout } from './route-helpers';
@@ -117,12 +113,9 @@ export async function tryOgabasseyVpsChat(
     if (!parsed.ok) return null;
     const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
-    const prices = new Set<number>();
     const cards = await withTimeout(
       Promise.all(
-        reply.products.map((ref) =>
-          ogabasseyVpsCard(tenant.merchantId, ref, prices)
-        )
+        reply.products.map((ref) => ogabasseyVpsCard(tenant.merchantId, ref))
       ),
       1800,
       'Product verification timed out'
@@ -134,7 +127,7 @@ export async function tryOgabasseyVpsChat(
       new Set(products.map((p) => p.id)).size !== products.length
     )
       return null;
-    for (const p of products) if (p.selection) prices.add(p.price);
+    const prices = new Set(products.map((p) => p.price));
     if (!acceptsShoppingNarration(reply.text, products, prices)) return null;
     const events = products.length
       ? [

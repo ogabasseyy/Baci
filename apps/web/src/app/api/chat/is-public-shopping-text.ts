@@ -1,0 +1,40 @@
+// Data minimisation for the initial phone pilot. This set controls which
+// vocabulary may leave Baci. It never selects an SKU, intent or response.
+// Other language stays with Baci's full conversational assistant.
+const publicWords = new Set(
+  `
+a about actually again all also am an and any are as at be between both but by can
+could current currently do does for from get give got had has have hello hey hi how i
+if in instead into is it its just like look looking me more much my need no not now of
+on only or other please pls right same see show should so still tell than that the them
+these they this those to too want was we what when which why will with would you your
+abeg dey e na una wetin
+apple iphone iphones samsung galaxy google pixel phones phone smartphone smartphones
+ipad tablet macbook laptop airpods charger case watch plus max pro se mini ultra fold
+s fe x xr xs series version model models edition regular base exact one ones first
+second original choice last previous selected selection option options configuration
+variant change switch different vs versus compare difference differences better best
+recommend pick choose buy buying under below over budget cheapest cheaper affordable
+price prices pricing costs cost starts naira ngn stock available availability sold out
+online listed brand new used condition open box uk refurbished storage capacity space
+ram gb tb sim dual esim colour colours color colors finish black white red yellow green
+pink purple blue silver gold midnight starlight graphite titanium natural desert deep
+space gray grey light dark orange coral lavender mint camera cameras photo photos video
+battery health screen display performance gaming flags check avoid advice downsides
+`
+    .trim()
+    .split(/\s+/)
+);
+const number = /^(?:\d{1,2}|16|32|64|128|256|512|1024)(?:gb|tb|s|th)?$/;
+export function isPublicShoppingText(text: string): boolean {
+  const value = text.toLowerCase().trim();
+  if (
+    !value ||
+    /[^a-z0-9\s.,?!'-]/.test(value) ||
+    value.replace(/\D/g, '').length > 8
+  )
+    return false;
+  return value
+    .split(/[\s.,?!'-]+/)
+    .every((token) => !token || publicWords.has(token) || number.test(token));
+}

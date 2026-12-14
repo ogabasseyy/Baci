@@ -1,0 +1,22 @@
+import { expect, it } from 'vitest';
+import { isPublicShoppingText as eligible } from './is-public-shopping-text';
+
+it('limits the pilot to public product vocabulary and rejects unknown text, including personal locations', () => {
+  for (const q of [
+    'Is that exact one still available?',
+    'How much is an iPhone 11?',
+    'Compare the iPhone 12 and iPhone 13 for photos. Which should I buy?',
+    'Is the yellow 256 GB used one in stock?',
+    'What about purple 512GB?',
+    'Any red flags to look for?',
+  ])
+    expect(eligible(q), q).toBe(true);
+  for (const q of [
+    'Do you have an iPhone 11 for Ada Lovelace at 12 Adeola Odeku Lagos?',
+    'iPhone 11, Chijioke 44 Akpan',
+    'iPhone 11 x@x.ng',
+    'iPhone 11 +2348001112233',
+    'iPhone 11 for 080 234 5678',
+  ])
+    expect(eligible(q), q).toBe(false);
+});

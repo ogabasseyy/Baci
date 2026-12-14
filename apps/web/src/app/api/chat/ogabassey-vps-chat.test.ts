@@ -224,3 +224,15 @@ it('declines unsafe narration and prices outside the selected SKU, down to the k
   );
   expect((await ask())?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
 });
+it('declines personal names and locations mixed into shopping questions without contact markers', async () => {
+  expect(
+    await ask({}, input, [
+      {
+        role: 'user',
+        content:
+          'Do you have an iPhone 11 for Ada Lovelace at 12 Adeola Odeku Lagos?',
+      },
+    ])
+  ).toBeNull();
+  expect(upstream).not.toHaveBeenCalled();
+});

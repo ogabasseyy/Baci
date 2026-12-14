@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`aef42ca3a2e9897c94cef4ae48fed8905c998ab5`. Re-reviewed after extracting dashboard `OrderAssuranceCard` and opening mobile assurance PDF certificates externally via `Linking.openURL`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `87c8c932b1fd36d8051a90cf28ab105eeeb24135`. Re-reviewed after syncing `main`
 and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.
 

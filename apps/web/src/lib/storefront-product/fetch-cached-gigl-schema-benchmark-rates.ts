@@ -96,22 +96,23 @@ function selectStandardDoorQuote(
  * Verifies uniform national GIGL door tariffs before emitting country-level
  * `NG` `OfferShippingDetails` (Google Merchant Center permits
  * `DefinedRegion.addressRegion` only for US/AU/JP, never NG). Requires all 37
- * Nigerian subdivisions (`getSubdivisions('NG')`) to have verified stations
- * (`<= 45`), every station to return the identical standard door rate, and 6
- * remote non-station LGA GPS coordinate probes across all 6 geopolitical zones
- * to return that identical door rate. Timeouts/aborts rethrow without
- * `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)`.
+ * Nigerian subdivisions (`getSubdivisions('NG')`) to have verified stations,
+ * EVERY verified station (`100%` up to `MAX_VERIFIED_GIGL_STATIONS = 120`;
+ * failing closed above that cap) to return the identical standard door rate,
+ * and 6 remote non-station LGA GPS coordinate probes across all 6 geopolitical
+ * zones to return that identical door rate. Sends only coarse `(originCity,
+ * originState)` — never merchant street address, business name, or phone —
+ * because GIGL `/price/v3` resolves `SenderStationId` strictly from city/state.
+ * Timeouts/aborts rethrow without `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)`.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   merchantId,
-  originAddress,
   originCity,
   originState,
   weightKg,
   itemValueNgn,
 }: {
   merchantId: string;
-  originAddress: string;
   originCity: string;
   originState: string;
   weightKg: number;
@@ -173,7 +174,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       sender: {
         name: 'Storefront',
         phone: '08000000000',
-        address: originAddress || `${originCity}, ${originState}`,
+        address: `${originCity}, ${originState}`,
         city: originCity,
         state: originState,
         country: 'Nigeria',

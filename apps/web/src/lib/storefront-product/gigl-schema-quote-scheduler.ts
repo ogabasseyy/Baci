@@ -15,14 +15,12 @@ export function isGiglTimeoutOrAbortError(error: unknown): boolean {
 }
 
 export function buildGiglBenchmarkKey(input: {
-  originAddress: string;
   originCity: string;
   originState: string;
   weightKg: number;
   itemValueNgn: number;
 }): string {
   return [
-    input.originAddress.trim().toLowerCase(),
     input.originCity.trim().toLowerCase(),
     input.originState.trim().toLowerCase(),
     input.weightKg,

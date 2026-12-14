@@ -132,6 +132,12 @@ export async function getCachedProductSchemaShipping({
           return merchantDetails;
         }
 
+        // `enabledProviderCodes` is backed strictly by the merchant's explicit
+        // `merchant_feature_settings.shipping_providers` opt-in in
+        // `get_storefront_shipping_rates` (`[]` when unconfigured — never a
+        // platform default). Only coarse `(originCity, originState)` is passed
+        // to GIGL benchmark discovery; street addresses, merchant business
+        // names, and merchant phones are never sent to GIGL on public crawls.
         const isGiglEnabledForMerchant =
           Array.isArray(enabledProviderCodes) &&
           enabledProviderCodes.includes('GIGL');
@@ -180,9 +186,8 @@ export async function getCachedProductSchemaShipping({
 
         const benchmarkInput = {
           merchantId,
-          originAddress: sender.address,
-          originCity: sender.city,
-          originState: sender.state,
+          originCity: sender.city.trim(),
+          originState: sender.state.trim(),
           weightKg: exactWeightKg,
           itemValueNgn: exactValueNgn,
         };

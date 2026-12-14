@@ -63,7 +63,6 @@ const DEFAULT_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
 
 const BENCHMARK_INPUT = {
   merchantId: 'merchant-1',
-  originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
   originCity: 'Ikeja',
   originState: 'Lagos',
   weightKg: 0.4,
@@ -186,7 +185,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
   });
 
-  it('short-circuits in Wave 1 on regional divergence and probes a bounded 45-station covering subset when directory exceeds 45 stations', async () => {
+  it('short-circuits in Wave 1 on divergence, probes 100% of verified stations up to 120, and fails closed above 120 without truncating', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mockGetProviderQuotes.mockImplementation(
@@ -203,14 +202,16 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );
 
+      // 60 verified stations (37 subdivisions + 23 secondary stations): EVERY
+      // station (60 + 6 remote GPS probes = 66) must be probed without truncation.
       mockGetProviderQuotes.mockClear();
       mockGetProviderQuotes.mockResolvedValue([
-        makeDoorQuote('q-uniform-bounded', 6500, 1, 3),
+        makeDoorQuote('q-uniform-all', 6500, 1, 3),
       ]);
       mockGetProviderLocations.mockResolvedValue([
         ...DEFAULT_STATIONS,
-        ...Array.from({ length: 12 }, (_, index) => ({
-          city: `Overflow-${index + 1}`,
+        ...Array.from({ length: 23 }, (_, index) => ({
+          city: `Secondary-${index + 1}`,
           state: 'Lagos',
           stationId: index + 400,
         })),
@@ -226,14 +227,29 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
           transitDaysMax: 3,
         },
       ]);
-      // 45 bounded stations covering all 37 subdivisions + 6 remote GPS probes = 51
-      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(51);
+      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(66);
+
+      // > 120 stations fails closed (`[]`) rather than emitting from a subset.
+      giglMerchantProbeBudget.resetForTests();
+      mockGetProviderQuotes.mockClear();
+      mockGetProviderLocations.mockResolvedValue([
+        ...DEFAULT_STATIONS,
+        ...Array.from({ length: 85 }, (_, index) => ({
+          city: `Overflow-${index + 1}`,
+          state: 'Lagos',
+          stationId: index + 600,
+        })),
+      ]);
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
+      ).resolves.toEqual([]);
+      expect(mockGetProviderQuotes).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
-        'GIGL station directory exceeded 45 entries; probing bounded 37-subdivision covering subset',
-        { selectedStations: 45, totalStations: 49 }
+        'GIGL station directory exceeded safety cap; failing closed rather than emitting country-level NG shipping from a truncated subset',
+        { maxVerifiedStations: 120, totalStations: 122 }
       );
       expect(mockCacheLife).toHaveBeenLastCalledWith(
-        GIGL_VERIFIED_TARIFF_CACHE_LIFE
+        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );
     } finally {
       warn.mockRestore();

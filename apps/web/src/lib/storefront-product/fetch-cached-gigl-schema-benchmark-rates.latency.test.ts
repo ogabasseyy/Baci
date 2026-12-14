@@ -106,7 +106,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
 
     const firstDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
       merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
       weightKg: 0.5,
@@ -114,7 +113,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
     });
     const secondDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
       merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
       weightKg: 0.8,
@@ -157,7 +155,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
 
     const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
       merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
       weightKg: 0.5,

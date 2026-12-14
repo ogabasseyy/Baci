@@ -12,14 +12,15 @@ import type { UnifiedLocation } from '@/lib/shipping/types';
  * a Nigerian (`NG`) `OfferShippingDetails` claim is valid ONLY when:
  * 1. Every one of Nigeria's 37 canonical subdivisions (`getSubdivisions('NG')`:
  *    all 36 states + FCT Abuja) is covered by a verified GIGL station,
- * 2. Every verified GIGL station (`<= 45`) quotes the identical standard door
- *    tariff and transit window, AND
+ * 2. Every verified GIGL station (`100%` of the directory, up to the generous
+ *    `MAX_VERIFIED_GIGL_STATIONS = 120` DoS safety ceiling — never a truncated
+ *    subset) quotes the identical standard door tariff and transit window, AND
  * 3. Remote non-station out-of-town addresses with explicit distant GPS
  *    coordinates across all 6 geopolitical zones quote that identical door
  *    tariff (proving `ReceiverLocation` coordinate invariance and non-station
  *    LGA door coverage in GIGL `/price/v3`).
  */
-export const MAX_VERIFIED_GIGL_STATIONS = 45;
+export const MAX_VERIFIED_GIGL_STATIONS = 120;
 
 export interface GiglProbeDestination {
   city: string;
@@ -92,6 +93,16 @@ export function selectBoundedGiglProbeStations(
   if (stations.length === 0 || !coversAllNigerianSubdivisions(stations)) {
     return null;
   }
+  if (stations.length > MAX_VERIFIED_GIGL_STATIONS) {
+    console.warn(
+      'GIGL station directory exceeded safety cap; failing closed rather than emitting country-level NG shipping from a truncated subset',
+      {
+        maxVerifiedStations: MAX_VERIFIED_GIGL_STATIONS,
+        totalStations: stations.length,
+      }
+    );
+    return null;
+  }
 
   const benchmarkLeads: GiglProbeDestination[] = [];
   const usedIndices = new Set<number>();
@@ -139,8 +150,9 @@ export function selectBoundedGiglProbeStations(
       )
     );
 
-  // Guarantee one representative station for every uncovered Nigerian subdivision
-  // first, then fill up to MAX_VERIFIED_GIGL_STATIONS (45) total stations.
+  // Order wave 1 by geopolitical benchmark hubs, then one representative per
+  // remaining Nigerian subdivision, then ALL remaining verified secondary
+  // stations (zero truncation) plus the 6 remote non-station GPS door probes.
   const subdivisionCoverageStations: GiglProbeDestination[] = [];
   const secondaryStations: GiglProbeDestination[] = [];
 
@@ -156,27 +168,10 @@ export function selectBoundedGiglProbeStations(
     }
   }
 
-  const maxSecondary = Math.max(
-    0,
-    MAX_VERIFIED_GIGL_STATIONS -
-      benchmarkLeads.length -
-      subdivisionCoverageStations.length
-  );
-  const selectedStations = [
+  return [
     ...benchmarkLeads,
     ...subdivisionCoverageStations,
-    ...secondaryStations.slice(0, maxSecondary),
+    ...secondaryStations,
+    ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES,
   ];
-
-  if (stations.length > MAX_VERIFIED_GIGL_STATIONS) {
-    console.warn(
-      'GIGL station directory exceeded 45 entries; probing bounded 37-subdivision covering subset',
-      {
-        selectedStations: selectedStations.length,
-        totalStations: stations.length,
-      }
-    );
-  }
-
-  return [...selectedStations, ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES];
 }

@@ -183,4 +183,47 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
       rendered.unmount();
     }
   });
+
+  it('bounds total live GIGL provider quote calls per merchant during a large multi-product catalog crawl', async () => {
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const crawlProducts = Array.from({ length: 10 }, (_, idx) =>
+      makeProduct(`crawl-${idx}`, 500_000 + idx * 50_000)
+    );
+
+    const pendingNodes = Promise.all(
+      crawlProducts.map((product) => {
+        const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+          product,
+          merchant,
+          baseUrl,
+        });
+        return DeferredProductSchemaJsonLd({
+          acceptedPaymentMethods: [],
+          baseUrl,
+          currency: 'NGN',
+          derivedSpecData,
+          merchant,
+          product,
+          productUrl,
+          trustProfile,
+        });
+      })
+    );
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const nodes = await pendingNodes;
+
+    // 4 discoveries x 43 probes = 172 bounded provider calls (not 10 x 43 = 430)
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(4 * 43);
+
+    for (const node of nodes) {
+      const rendered = render(node);
+      const parsed = JSON.parse(
+        rendered.container.querySelector('script[type="application/ld+json"]')
+          ?.textContent ?? '{}'
+      ) as Record<string, unknown>;
+      expect(parsed['@type']).toBe('Product');
+      rendered.unmount();
+    }
+  });
 });

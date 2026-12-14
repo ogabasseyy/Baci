@@ -8,13 +8,19 @@ import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
 
 const {
+  mockAfter,
   mockGetMerchantShippingRates,
   mockGetProviderLocations,
   mockGetProviderQuotes,
 } = vi.hoisted(() => ({
+  mockAfter: vi.fn(),
   mockGetMerchantShippingRates: vi.fn(),
   mockGetProviderLocations: vi.fn(),
   mockGetProviderQuotes: vi.fn(),
+}));
+
+vi.mock('next/server', () => ({
+  after: (...args: unknown[]) => mockAfter(...args),
 }));
 
 vi.mock('next/cache', () => ({
@@ -154,6 +160,8 @@ describe('DeferredProductSchemaJsonLd decoupled background GIGL cache warming', 
       productUrl,
       trustProfile,
     });
+    // `after()` must be registered synchronously inside the active RSC request scope before any timer fires
+    expect(mockAfter).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(950);
     const firstNode = await firstPending;

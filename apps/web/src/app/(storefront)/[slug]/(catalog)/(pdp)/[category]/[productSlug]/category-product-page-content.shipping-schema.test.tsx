@@ -187,10 +187,19 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
     variantRender.unmount();
   });
 
-  it('always emits synchronous Product JSON-LD in initial HTML even when a cold shipping lookup exceeds the fast synchronous budget', async () => {
+  it('includes cold 600ms merchant-zone OfferShippingDetails in initial HTML without flapping and falls back to base Product JSON-LD past 900ms', async () => {
     vi.useFakeTimers();
+    const parseProductSchema = (container: HTMLElement) =>
+      Array.from(
+        container.querySelectorAll('script[type="application/ld+json"]')
+      )
+        .map(
+          (el) => JSON.parse(el.textContent ?? '{}') as Record<string, unknown>
+        )
+        .find((s) => s['@type'] === 'Product');
+
     try {
-      mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
+      mockFetchCachedMerchantZoneSchemaRates.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
             setTimeout(
@@ -213,7 +222,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
           })
       );
 
-      const pendingPage = CategoryProductPageContent({
+      const pendingColdZonePage = CategoryProductPageContent({
         slug: 'ogabassey.com',
         searchParams: Promise.resolve({}),
         productResultPromise: Promise.resolve({
@@ -224,21 +233,50 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
         }),
       });
 
-      await vi.advanceTimersByTimeAsync(300);
-      const pageNode = await pendingPage;
-      expect(mockFetchCachedMerchantZoneSchemaRates).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(650);
+      const coldRendered = render(await pendingColdZonePage);
+      expect(parseProductSchema(coldRendered.container)).toMatchObject({
+        '@type': 'Product',
+        name: 'Galaxy S24',
+        offers: {
+          '@type': 'Offer',
+          shippingDetails: {
+            '@type': 'OfferShippingDetails',
+            shippingRate: { value: 5200, currency: 'NGN' },
+          },
+        },
+      });
+      coldRendered.unmount();
 
-      // Initial synchronous render MUST contain Product JSON-LD directly (never hidden behind fallback={null})
-      const rendered = render(pageNode);
-      const scripts = Array.from(
-        rendered.container.querySelectorAll(
-          'script[type="application/ld+json"]'
-        )
-      ).map(
-        (el) => JSON.parse(el.textContent ?? '{}') as Record<string, unknown>
+      mockFetchCachedMerchantZoneSchemaRates.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(
+              () =>
+                resolve({
+                  rates: [],
+                  enabledProviderCodes: [],
+                  hasConfiguredMerchantRates: false,
+                }),
+              1500
+            );
+          })
       );
-      const productSchema = scripts.find((s) => s['@type'] === 'Product');
-      expect(productSchema).toMatchObject({
+
+      const pendingHungPage = CategoryProductPageContent({
+        slug: 'ogabassey.com',
+        searchParams: Promise.resolve({}),
+        productResultPromise: Promise.resolve({
+          merchant,
+          product: baseProduct,
+          categoryMismatch: false,
+          needsValuesRedirect: false,
+        }),
+      });
+
+      await vi.advanceTimersByTimeAsync(950);
+      const rendered = render(await pendingHungPage);
+      expect(parseProductSchema(rendered.container)).toMatchObject({
         '@type': 'Product',
         name: 'Galaxy S24',
         offers: {

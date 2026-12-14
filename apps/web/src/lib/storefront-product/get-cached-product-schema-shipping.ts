@@ -190,7 +190,11 @@ export async function getCachedProductSchemaShipping({
       const giglRates = await runGiglBenchmarkDiscovery(
         buildGiglBenchmarkKey(benchmarkInput),
         signal,
-        () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput)
+        () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput),
+        {
+          merchantId,
+          fallbackWhenBudgetExhausted: [],
+        }
       );
       if (giglRates.length > 0) {
         return buildOfferShippingDetailsFromRates(giglRates, trustProfile);

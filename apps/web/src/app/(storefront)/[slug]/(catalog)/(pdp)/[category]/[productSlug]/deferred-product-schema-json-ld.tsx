@@ -12,10 +12,15 @@ import {
   type DerivedProductSpecData,
 } from './category-product-structured-data';
 
+/**
+ * Single synchronous initial-HTML schema shipping deadline (900ms > the 800ms
+ * merchant-zone DB timeout so cold merchant-zone rates resolve without flapping,
+ * while multi-second cold GIGL probes detach cleanly and finish warming in the
+ * background via `after()` registered synchronously inside the active RSC scope).
+ */
 export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
-export const SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS = 250;
 
-function keepSchemaWarmingAlive(promise: Promise<unknown>): void {
+function registerActiveRequestWarming(promise: Promise<unknown>): void {
   try {
     after(() => promise.catch(() => undefined));
   } catch {
@@ -30,10 +35,11 @@ function withOverallSchemaDeadline<T>(
   const controller = new AbortController();
   const promise = factory(controller.signal);
   void promise.catch(() => undefined);
+  // Register `after()` synchronously during active RSC render (never inside setTimeout).
+  registerActiveRequestWarming(promise);
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const deadlinePromise = new Promise<undefined>((resolve) => {
     timeoutId = setTimeout(() => {
-      keepSchemaWarmingAlive(promise);
       controller.abort(new Error('Product schema shipping budget exceeded'));
       resolve(undefined);
     }, deadlineMs);

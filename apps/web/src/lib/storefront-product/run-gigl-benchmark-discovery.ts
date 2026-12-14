@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
 
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
@@ -18,6 +19,7 @@ const warmedBenchmarkCache = new Map<
 
 export function resetGiglBenchmarkDiscoveryCacheForTests(): void {
   warmedBenchmarkCache.clear();
+  giglMerchantProbeBudget.resetForTests();
 }
 
 function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
@@ -48,7 +50,7 @@ function storeWarmedBenchmark<T>(key: string, value: T): void {
   });
 }
 
-function keepBackgroundCacheWarmingAlive(promise: Promise<unknown>): void {
+function registerActiveRequestAfterHook(promise: Promise<unknown>): void {
   try {
     after(() => promise.catch(() => undefined));
   } catch {
@@ -119,13 +121,11 @@ function awaitWithCallerDeadline<T>(
 ): Promise<T> {
   if (!signal) return sharedPromise;
   if (signal.aborted) {
-    keepBackgroundCacheWarmingAlive(sharedPromise);
     return Promise.reject(new GiglBenchmarkTimeoutAbortError());
   }
   let onAbort: (() => void) | undefined;
   const abortPromise = new Promise<never>((_, reject) => {
     onAbort = () => {
-      keepBackgroundCacheWarmingAlive(sharedPromise);
       reject(new GiglBenchmarkTimeoutAbortError());
     };
     signal.addEventListener('abort', onAbort, { once: true });
@@ -135,16 +135,23 @@ function awaitWithCallerDeadline<T>(
   });
 }
 
+export interface GiglBenchmarkDiscoveryOptions<T> {
+  merchantId?: string;
+  fallbackWhenBudgetExhausted?: T;
+}
+
 /**
  * Deduplicates concurrent GIGL benchmark discoveries by `(origin, weight, price)`
- * key, queues distinct keys up to `2` concurrent discoveries, and decouples
- * caller render deadlines from running discoveries so a single timed-out render
- * never aborts the cache-warming benchmark.
+ * key, enforces a per-merchant sliding-window probe cap so catalog crawls cannot
+ * trigger unbounded 43x provider traffic, registers `after()` synchronously
+ * within the active RSC request scope, and decouples caller render deadlines
+ * from running cache-warming discoveries.
  */
 export async function runGiglBenchmarkDiscovery<T>(
   benchmarkKey: string,
   signal: AbortSignal | undefined,
-  runner: () => Promise<T>
+  runner: () => Promise<T>,
+  options?: GiglBenchmarkDiscoveryOptions<T>
 ): Promise<T> {
   if (signal?.aborted) {
     throw new GiglBenchmarkTimeoutAbortError();
@@ -159,6 +166,7 @@ export async function runGiglBenchmarkDiscovery<T>(
     | Promise<T>
     | undefined;
   if (existing) {
+    registerActiveRequestAfterHook(existing);
     return await awaitWithCallerDeadline(existing, signal);
   }
 
@@ -175,11 +183,20 @@ export async function runGiglBenchmarkDiscovery<T>(
     | undefined;
   if (joinedAfterWait) {
     releaseDiscoverySlot();
+    registerActiveRequestAfterHook(joinedAfterWait);
     return await awaitWithCallerDeadline(joinedAfterWait, signal);
   }
 
   if (signal?.aborted) {
     releaseDiscoverySlot();
+    throw new GiglBenchmarkTimeoutAbortError();
+  }
+
+  if (!giglMerchantProbeBudget.tryConsume(options?.merchantId)) {
+    releaseDiscoverySlot();
+    if (options && 'fallbackWhenBudgetExhausted' in options) {
+      return options.fallbackWhenBudgetExhausted as T;
+    }
     throw new GiglBenchmarkTimeoutAbortError();
   }
 
@@ -195,6 +212,7 @@ export async function runGiglBenchmarkDiscovery<T>(
   })();
   void sharedPromise.catch(() => undefined);
   inFlightDiscoveriesByKey.set(benchmarkKey, sharedPromise);
+  registerActiveRequestAfterHook(sharedPromise);
 
   return await awaitWithCallerDeadline(sharedPromise, signal);
 }

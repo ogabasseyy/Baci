@@ -27,10 +27,7 @@ import type { CategoryProductResult } from './category-product-detail-resolution
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
-import {
-  DeferredProductSchemaJsonLd,
-  SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS,
-} from './deferred-product-schema-json-ld';
+import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
 
@@ -220,7 +217,6 @@ export async function CategoryProductPageContent({
       acceptedPaymentMethods,
       baseUrl,
       currency,
-      deadlineMs: SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS,
       derivedSpecData,
       merchant,
       product: renderableProduct,

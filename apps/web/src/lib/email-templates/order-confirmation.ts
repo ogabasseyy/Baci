@@ -114,7 +114,7 @@ export function generateOrderConfirmationEmail(
     typeof data.assuranceFee === 'number' && data.assuranceFee > 0
       ? `
                   <tr>
-                    <td align="right" style="padding-top: 8px; color: #64748b; font-size: 14px;">Ogabassey Assurance</td>
+                    <td align="right" style="padding-top: 8px; color: #64748b; font-size: 14px;">Ogabassey Assurance (included)</td>
                     <td align="right" style="padding-top: 8px; width: 120px; font-weight: 600; color: #059669; font-size: 14px;">${formatEmailMoney(data.assuranceFee, data.currency)}</td>
                   </tr>`
       : '';
@@ -164,23 +164,17 @@ export function generateOrderConfirmationEmail(
   </style>
 </head>
 <body style="margin: 0; padding: 0; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f1f5f9; -webkit-font-smoothing: antialiased;">
-
-  <!-- Main Container -->
   <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f1f5f9; padding: 40px 0;">
     <tr>
       <td align="center">
         <table border="0" cellpadding="0" cellspacing="0" width="600" class="container" style="background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);">
-
-          <!-- Header -->
           <tr>
             <td style="background-color: #0f172a; padding: 40px 40px;">
               <table border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
-                  <!-- Brand Name / Logo -->
                   <td align="left" style="color: #ffffff; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">
                     ${escapeHtmlText(data.merchantName)}
                   </td>
-                  <!-- Date -->
                   <td align="right" style="color: #94a3b8; font-size: 14px;">
                     ${new Date().toLocaleDateString('en-GB')}
                   </td>

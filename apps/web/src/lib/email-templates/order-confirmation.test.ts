@@ -423,12 +423,12 @@ describe('Order confirmation email', () => {
         assuranceHubUrl: 'https://testshop.usebaci.com/account/assurance',
       });
 
-      expect(html).toContain('Ogabassey Assurance');
+      expect(html).toContain('Ogabassey Assurance (included)');
       expect(html).toContain('500');
       expect(html).toContain('How to Activate &amp; Claim');
       expect(html).toContain('iPhone 15 Pro');
       expect(html).toContain('https://testshop.usebaci.com/account/assurance');
-      expect(text).toContain('Ogabassey Assurance:');
+      expect(text).toContain('Ogabassey Assurance (included):');
       expect(text).toContain('Activate Protection');
     });
   });

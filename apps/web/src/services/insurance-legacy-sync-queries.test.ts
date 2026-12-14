@@ -1,0 +1,171 @@
+// @vitest-environment node
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  fetchAllMerchantCustomers,
+  fetchAllMerchantPoliciesWithMyCoverId,
+  indexCustomersByUniqueEmail,
+} from './insurance-legacy-sync-queries';
+
+function makePaginatedSupabase(
+  pages: { data: unknown[] | null; error: { message: string } | null }[]
+) {
+  const ranges: [number, number][] = [];
+  let pageIndex = 0;
+
+  const builder = {
+    select: () => builder,
+    eq: () => builder,
+    not: () => builder,
+    order: () => builder,
+    range: (from: number, to: number) => {
+      ranges.push([from, to]);
+      const result = pages[pageIndex] ?? { data: [], error: null };
+      pageIndex += 1;
+      return Promise.resolve(result);
+    },
+  };
+
+  return {
+    ranges,
+    supabase: {
+      from: vi.fn(() => builder),
+    } as unknown as SupabaseClient,
+  };
+}
+
+describe('insurance-legacy-sync-queries', () => {
+  describe('fetchAllMerchantPoliciesWithMyCoverId', () => {
+    it('paginates deterministically until a partial page ends the scan', async () => {
+      const { supabase, ranges } = makePaginatedSupabase([
+        {
+          data: [
+            { id: '1', mycover_policy_id: 'mc-1', customer_id: null },
+            { id: '2', mycover_policy_id: 'mc-2', customer_id: 'c-1' },
+          ],
+          error: null,
+        },
+        {
+          data: [{ id: '3', mycover_policy_id: 'mc-3', customer_id: null }],
+          error: null,
+        },
+      ]);
+
+      const result = await fetchAllMerchantPoliciesWithMyCoverId(
+        supabase,
+        'merch-1',
+        2,
+        5
+      );
+
+      expect(ranges).toEqual([
+        [0, 1],
+        [2, 3],
+      ]);
+      expect(result.truncated).toBe(false);
+      expect(result.rows).toHaveLength(3);
+    });
+
+    it('flags truncated=true when maxPages are exhausted with full pages', async () => {
+      const { supabase } = makePaginatedSupabase([
+        { data: [{ id: '1' }, { id: '2' }], error: null },
+        { data: [{ id: '3' }, { id: '4' }], error: null },
+      ]);
+
+      const result = await fetchAllMerchantPoliciesWithMyCoverId(
+        supabase,
+        'merch-1',
+        2,
+        2
+      );
+
+      expect(result.truncated).toBe(true);
+      expect(result.rows).toHaveLength(4);
+    });
+
+    it('throws when the database query fails', async () => {
+      const { supabase } = makePaginatedSupabase([
+        { data: null, error: { message: 'timeout' } },
+      ]);
+
+      await expect(
+        fetchAllMerchantPoliciesWithMyCoverId(supabase, 'merch-1', 2, 2)
+      ).rejects.toThrow('Failed to read existing policies: timeout');
+    });
+  });
+
+  describe('fetchAllMerchantCustomers', () => {
+    it('paginates merchant customers and propagates errors', async () => {
+      const { supabase } = makePaginatedSupabase([
+        {
+          data: [
+            {
+              id: 'c-1',
+              email: 'ada@example.com',
+              first_name: 'Ada',
+              last_name: 'L',
+              phone: null,
+            },
+          ],
+          error: null,
+        },
+      ]);
+
+      const ok = await fetchAllMerchantCustomers(supabase, 'merch-1', 10, 2);
+      expect(ok.truncated).toBe(false);
+      expect(ok.rows).toHaveLength(1);
+
+      const errClient = makePaginatedSupabase([
+        { data: null, error: { message: 'permission denied' } },
+      ]);
+      await expect(
+        fetchAllMerchantCustomers(errClient.supabase, 'merch-1', 10, 2)
+      ).rejects.toThrow('Failed to read merchant customers: permission denied');
+    });
+  });
+
+  describe('indexCustomersByUniqueEmail', () => {
+    it('normalizes emails and excludes duplicates belonging to distinct IDs', () => {
+      const { customerByEmail, ambiguousEmails } = indexCustomersByUniqueEmail([
+        {
+          id: 'c-1',
+          email: ' Unique@Example.com ',
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          phone: '0801',
+        },
+        {
+          id: 'c-2',
+          email: 'dup@example.com',
+          first_name: 'First',
+          last_name: null,
+          phone: null,
+        },
+        {
+          id: 'c-3',
+          email: 'DUP@example.com',
+          first_name: 'Second',
+          last_name: null,
+          phone: null,
+        },
+        {
+          id: 'c-4',
+          email: null,
+          first_name: 'NoEmail',
+          last_name: null,
+          phone: null,
+        },
+      ]);
+
+      expect(customerByEmail.get('unique@example.com')).toEqual({
+        id: 'c-1',
+        email: 'unique@example.com',
+        name: 'Ada Lovelace',
+        phone: '0801',
+      });
+      expect(customerByEmail.has('dup@example.com')).toBe(false);
+      expect(ambiguousEmails.has('dup@example.com')).toBe(true);
+    });
+  });
+});

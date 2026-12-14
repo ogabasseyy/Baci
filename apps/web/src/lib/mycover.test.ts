@@ -197,6 +197,81 @@ describe('MyCoverClient (v2)', () => {
       );
     });
 
+    it('preserves pending 202 error with request and reference identifiers when status polling throws', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseCode: 200,
+            responseText: 'Initiated',
+            data: {
+              request_id: 'req_throw_1',
+              reference_id: 'ref_throw_1',
+              status: 'processing',
+            },
+          }),
+        } as Response)
+        .mockRejectedValueOnce(new TypeError('network timeout'));
+
+      await expect(
+        client.purchaseGadgetInsurance(v2GadgetParams, {
+          pollAttempts: 2,
+          pollIntervalMs: 0,
+        })
+      ).rejects.toMatchObject({
+        name: 'MyCoverError',
+        status: 202,
+        details: expect.objectContaining({
+          pending: true,
+          requestId: 'req_throw_1',
+          referenceId: 'ref_throw_1',
+          pollError: 'network timeout',
+        }),
+      });
+    });
+
+    it('rejects with 400 when status polling reports explicit failure', async () => {
+      vi.spyOn(global, 'fetch')
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseCode: 200,
+            responseText: 'Initiated',
+            data: {
+              request_id: 'req_fail_1',
+              reference_id: 'ref_fail_1',
+              status: 'processing',
+            },
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseCode: 200,
+            responseText: 'Failed',
+            data: {
+              request_id: 'req_fail_1',
+              status: 'failed',
+              failure_reason: 'Duplicate IMEI',
+            },
+          }),
+        } as Response);
+
+      await expect(
+        client.purchaseGadgetInsurance(v2GadgetParams, {
+          pollAttempts: 2,
+          pollIntervalMs: 0,
+        })
+      ).rejects.toMatchObject({
+        name: 'MyCoverError',
+        status: 400,
+        message: 'Duplicate IMEI',
+      });
+    });
+
     it('returns v2 response shape with certificate_url, amount, is_active', async () => {
       mockFetchJson(v2PolicyResponse);
 

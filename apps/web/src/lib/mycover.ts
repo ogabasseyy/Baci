@@ -366,7 +366,22 @@ export class MyCoverClient {
         await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
       }
 
-      const statusResult = await this.getRequestStatus(requestId);
+      let statusResult: MyCoverRequestStatusResponse;
+      try {
+        statusResult = await this.getRequestStatus(requestId);
+      } catch (error) {
+        throw new MyCoverError(
+          'MyCover policy issuance status check failed while processing',
+          202,
+          {
+            requestId,
+            referenceId: initiated.reference_id,
+            pending: true,
+            pollError:
+              error instanceof Error ? error.message : 'Status check failed',
+          }
+        );
+      }
       const resolvedPolicy =
         statusResult.policy ?? statusResult.data?.policy ?? undefined;
 

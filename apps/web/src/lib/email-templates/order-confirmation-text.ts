@@ -26,7 +26,7 @@ export function generateOrderConfirmationText(
   const textBalanceDue = isBalanceDueConfirmation(data, proforma);
   const assuranceLine =
     typeof data.assuranceFee === 'number' && data.assuranceFee > 0
-      ? `\nOgabassey Assurance: ${formatEmailMoney(data.assuranceFee, data.currency)}`
+      ? `\nOgabassey Assurance (included): ${formatEmailMoney(data.assuranceFee, data.currency)}`
       : '';
   const showAssurance = Boolean(
     data.hasAssurance ||

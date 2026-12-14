@@ -311,3 +311,36 @@ describe('applyStorefrontCartLineAdd', () => {
     });
   });
 });
+
+it('serializes exact variant limits and refuses to silently reprice existing units', () => {
+  const selected = { ...product, stock: 1, price: 300, image: 'yellow' };
+  const input = {
+    product: selected,
+    productForCart: selected,
+    normalizedOptions: { variantId: 'sku', verifiedVariant: true },
+    quantity: 1,
+    caps: openCaps,
+    assurance,
+  };
+  const first = applyStorefrontCartLineAdd({ ...input, previousCart: [] });
+  expect(first).toHaveLength(1);
+  expect(applyStorefrontCartLineAdd({ ...input, previousCart: first })).toBe(
+    first
+  );
+  for (const change of [{ price: 310 }, { image: 'replacement' }]) {
+    expect(
+      applyStorefrontCartLineAdd({
+        ...input,
+        productForCart: { ...selected, stock: 2, ...change },
+        previousCart: first,
+      })
+    ).toBe(first);
+  }
+  expect(
+    applyStorefrontCartLineAdd({
+      ...input,
+      previousCart: first,
+      productForCart: { ...selected, manage_stock: false },
+    })[0].quantity
+  ).toBe(2);
+});

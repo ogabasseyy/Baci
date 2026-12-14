@@ -8,6 +8,8 @@ import {
 } from './chatwoot-widget-config';
 import { clearPreviousChatwootTenant } from './clear-previous-chatwoot-tenant';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
+import { directChatEnabled } from './direct-chat-enabled';
+import { isCartOrCheckoutPath } from './is-cart-or-checkout-path';
 import {
   CHATWOOT_SCRIPT_ID,
   loadChatwootSdkScript,
@@ -23,26 +25,12 @@ import { scheduleChatwootLoad } from './schedule-chatwoot-load';
 export type { ChatwootWidgetConfig };
 export { getChatwootWidgetConfigKey };
 
-function isCartOrCheckoutPath(
-  pathname: string | null,
-  storeSlug: string | undefined
-): boolean {
-  const segments = pathname?.split('/').filter(Boolean);
-  if (!segments?.length) return false;
-  const route = segments[segments[0] === storeSlug ? 1 : 0];
-  return route === 'cart' || route === 'checkout';
-}
-
-/**
- * Owns the Chatwoot widget lifecycle: deferred SDK loading, explicit open
- * triggers, readiness validation, tenant resets, cart/checkout deferral and
- * cleanup. Returns true once the widget for the current tenant configuration
- * is ready.
- */
+/** Bind the SDK and its readiness checks to the active storefront. */
 export function useChatwootWidgetLifecycle(
   config: ChatwootWidgetConfig | null,
   options?: {
     onFallbackKeyChange?: (fallbackKey: string | null) => void;
+    onSupportFailure?: (key: string | null) => void;
     onLoadStart?: () => void;
   }
 ): boolean {
@@ -53,12 +41,12 @@ export function useChatwootWidgetLifecycle(
   const onLoadStartRef = useRef(options?.onLoadStart);
   onLoadStartRef.current = options?.onLoadStart;
   const configKey = getChatwootWidgetConfigKey(config);
-  const validConfig = Boolean(configKey);
   const platformOrigin = config?.platformOrigin;
   const storefrontOrigin = config?.storefrontOrigin;
   const websiteToken = config?.websiteToken;
   const storeSlug = config?.storeSlug;
   const widgetStarted = Boolean(configKey && activeWidgetKey === configKey);
+  const onSupportFailure = options?.onSupportFailure;
   const onFallbackKeyChange = options?.onFallbackKeyChange;
 
   useLayoutEffect(() => {
@@ -67,9 +55,7 @@ export function useChatwootWidgetLifecycle(
 
   useEffect(() => () => onFallbackKeyChange?.(null), [onFallbackKeyChange]);
 
-  // Runs only when the whole storefront wrapper unmounts (for example a
-  // navigation to an unpublished sibling store), where no replacement effect
-  // exists to contain the previous widget.
+  // Contain the previous inbox when the storefront unmounts.
   useEffect(
     () => () => containPreviousChatwootTenant(window as ChatwootWidgetWindow),
     []
@@ -87,10 +73,12 @@ export function useChatwootWidgetLifecycle(
     };
     const openReadyWidget = (widget: ChatwootSdkInstance | undefined) => {
       try {
-        widget?.toggle?.('open');
+        if (!widget?.toggle) throw new Error('Support is not ready');
+        widget.toggle('open');
+        onSupportFailure?.(null);
         pendingOpenKeyRef.current = null;
       } catch {
-        // Keep pending open queued if the SDK throws before its iframe mounts.
+        if (directChatEnabled(storeSlug)) onSupportFailure?.(configKey);
       }
     };
 
@@ -115,11 +103,11 @@ export function useChatwootWidgetLifecycle(
     }
 
     if (
+      !configKey ||
       !platformOrigin ||
       !storefrontOrigin ||
       !websiteToken ||
       !storeSlug ||
-      !validConfig ||
       window.location.origin !== storefrontOrigin
     ) {
       pendingOpenKeyRef.current = null;
@@ -133,11 +121,18 @@ export function useChatwootWidgetLifecycle(
       pendingOpenKeyRef.current = null;
     }
 
-    const markFallback = () => {
+    let readyTimeout: number | undefined;
+    const markFallback = (retryable = false) => {
       if (!active) return;
+      window.clearTimeout(readyTimeout);
+      if (
+        directChatEnabled(storeSlug) &&
+        pendingOpenKeyRef.current === configKey
+      )
+        onSupportFailure?.(configKey);
       pendingOpenKeyRef.current = null;
       setActiveWidgetKey(null);
-      setFallbackKey(configKey);
+      setFallbackKey(retryable ? null : configKey);
     };
     const isMatchingWidget = (widget: ChatwootSdkInstance | undefined) =>
       widget?.websiteToken === websiteToken &&
@@ -181,12 +176,19 @@ export function useChatwootWidgetLifecycle(
     let detachScript: (() => void) | null = null;
     let loadTriggered = false;
 
-    const resetAttemptAndFallback = () => {
+    const sdkPresent = () =>
+      Boolean(
+        document.getElementById(CHATWOOT_SCRIPT_ID) ||
+          widgetWindow.__baciChatwootRunStarted
+      );
+    const resetAttemptAndFallback = (downloadFailed = false) => {
       if (!active) return;
       detachScript?.();
       detachScript = null;
       loadTriggered = false;
-      markFallback();
+      const retryable =
+        downloadFailed && directChatEnabled(storeSlug) && !sdkPresent();
+      markFallback(retryable);
     };
     const runOrFallback = () => {
       if (!active) return;
@@ -208,13 +210,15 @@ export function useChatwootWidgetLifecycle(
       }
       const readyWidget = widgetWindow.$chatwoot;
       if (!readyWidget || !isMatchingWidget(readyWidget)) {
-        readyWidget?.toggleBubbleVisibility?.('hide');
+        safeHide();
         widgetWindow.__baciChatwootRunStarted = false;
         widgetWindow.__baciChatwootConfigKey = undefined;
         widgetWindow.__baciChatwootReadyKey = undefined;
         resetAttemptAndFallback();
         return;
       }
+      window.clearTimeout(readyTimeout);
+      onSupportFailure?.(null);
       widgetWindow.__baciChatwootReadyKey = configKey;
       // A navigation between run() and ready hid the bubble in cleanup and the
       // replacement effect could not restore it yet, so show it here.
@@ -230,6 +234,12 @@ export function useChatwootWidgetLifecycle(
     const startLoading = () => {
       if (!active || loadTriggered) return;
       loadTriggered = true;
+      if (directChatEnabled(storeSlug)) {
+        readyTimeout = window.setTimeout(() => {
+          if (pendingOpenKeyRef.current === configKey && !isReadyTenant())
+            resetAttemptAndFallback();
+        }, 12_000);
+      }
       onLoadStartRef.current?.();
       cancelScheduledLoad?.();
       cancelScheduledLoad = null;
@@ -238,7 +248,7 @@ export function useChatwootWidgetLifecycle(
         hasSdk: () => Boolean(widgetWindow.chatwootSDK),
         hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
         onLoad: runOrFallback,
-        onError: resetAttemptAndFallback,
+        onError: () => resetAttemptAndFallback(true),
       });
     };
     const handleExplicitOpen = () => {
@@ -247,25 +257,27 @@ export function useChatwootWidgetLifecycle(
         openReadyWidget(widgetWindow.$chatwoot);
         return;
       }
+      onSupportFailure?.(null);
       pendingOpenKeyRef.current = configKey;
       startLoading();
     };
 
     const detachOpenTriggers = bindChatwootOpenTriggers(handleExplicitOpen);
-    const alreadyInjected =
-      Boolean(document.getElementById(CHATWOOT_SCRIPT_ID)) ||
-      Boolean(widgetWindow.__baciChatwootRunStarted);
 
-    if (alreadyInjected) {
+    if (directChatEnabled(storeSlug)) {
+      // A preloaded script alone is not a request to start a support session.
+      if (pendingOpenKeyRef.current === configKey && !isReadyTenant()) {
+        startLoading();
+      }
+    } else if (sdkPresent()) {
       startLoading();
     } else {
-      cancelScheduledLoad = scheduleChatwootLoad(() => {
-        startLoading();
-      });
+      cancelScheduledLoad = scheduleChatwootLoad(startLoading);
     }
 
     return () => {
       active = false;
+      window.clearTimeout(readyTimeout);
       cancelScheduledLoad?.();
       detachOpenTriggers();
       window.removeEventListener('chatwoot:ready', onReady);
@@ -280,7 +292,7 @@ export function useChatwootWidgetLifecycle(
     storeSlug,
     pathname,
     websiteToken,
-    validConfig,
+    onSupportFailure,
   ]);
   return widgetStarted;
 }

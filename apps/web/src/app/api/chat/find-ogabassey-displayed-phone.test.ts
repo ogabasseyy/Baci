@@ -27,3 +27,23 @@ it('uses product card positions after a courtesy exchange', () => {
     name: 'Galaxy S22 Ultra',
   });
 });
+
+it('uses a manual focus without changing positional references', () => {
+  const cards = [
+    { id: 'a', name: 'iPhone 11' },
+    { id: 'b', name: 'iPhone 12', focused: true },
+  ];
+  const messages = [
+    {
+      role: 'assistant' as const,
+      content: appendStorefrontChatCardContext('Phones', [cards]),
+    },
+    { role: 'user' as const, content: 'Is it available?' },
+  ];
+  expect(
+    findOgabasseyDisplayedPhone(messages, undefined, () => false)
+  ).toMatchObject({ name: 'iPhone 12' });
+  expect(findOgabasseyDisplayedPhone(messages, 0, () => false)).toMatchObject({
+    name: 'iPhone 11',
+  });
+});

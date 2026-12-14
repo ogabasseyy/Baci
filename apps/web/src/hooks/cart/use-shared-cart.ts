@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { applyCartPeerPreview } from './cart-peer-preview';
 import { createDeferredCartProvisioning } from './deferred-cart-provisioning';
+import type { PendingCartAdds } from './plan-variant-add';
 import { resolveSantaMerchantCurrency } from './santa-offer-add';
 import { createCartActions } from './shared-cart-actions';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
@@ -116,7 +117,8 @@ export function useSharedCart(
   // Actions always work from this tab's own state. A sibling's preview is
   // a display hint only: commands and capacity checks built on it could be
   // rejected or reordered against the save it anticipates.
-  const actions = createCartActions(runtime, merchantCurrency);
+  const [pending] = useState<PendingCartAdds>(() => new WeakMap());
+  const actions = createCartActions(runtime, merchantCurrency, pending);
   const recovery = createCartRecovery({
     ...runtime,
     ...snapshots,
@@ -170,7 +172,7 @@ export function useSharedCart(
 
   if (!enabled || bindingPending) {
     return {
-      addToCart: noop,
+      addToCart: () => 0,
       cart: [],
       cartCount: 0,
       cartId: null,

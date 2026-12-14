@@ -10,6 +10,7 @@ import { projectAttributes } from './product-card-project-attributes';
 import { toImage } from './product-card-to-image';
 import { toPrice } from './product-card-to-price';
 import { UUID_PATTERN } from './product-card-uuid-pattern';
+import { skuInventory } from './sku-inventory';
 
 export type ChatwootProductCard = {
   slug: string;
@@ -100,36 +101,41 @@ export function projectChatwootProductCard(input: {
       if (attributes === null || variantPrice === null) {
         return { ok: false, code: 'product_unavailable' };
       }
-      const available = isProductVariantPurchasable(
-        typeof product.manage_stock === 'boolean' ? product.manage_stock : true,
-        {
-          in_stock:
-            typeof candidate.in_stock === 'boolean'
-              ? candidate.in_stock
-              : undefined,
-          is_purchasable:
-            typeof candidate.is_purchasable === 'boolean'
-              ? candidate.is_purchasable
-              : undefined,
-          available_units:
-            typeof candidate.available_units === 'number'
-              ? candidate.available_units
-              : undefined,
-          effective_policy:
-            typeof candidate.effective_policy === 'string'
-              ? candidate.effective_policy
-              : undefined,
-          inventory_tracking_policy:
-            typeof candidate.inventory_tracking_policy === 'string'
-              ? candidate.inventory_tracking_policy
-              : undefined,
-          stock_quantity:
-            numericStock(candidate.stock_quantity) ??
-            (typeof candidate.in_stock === 'boolean'
-              ? undefined
-              : parentEffectiveStock(product)),
-        }
-      );
+      const available =
+        product.variant_model === 'sku_matrix'
+          ? skuInventory(product, candidate).available
+          : isProductVariantPurchasable(
+              typeof product.manage_stock === 'boolean'
+                ? product.manage_stock
+                : true,
+              {
+                in_stock:
+                  typeof candidate.in_stock === 'boolean'
+                    ? candidate.in_stock
+                    : undefined,
+                is_purchasable:
+                  typeof candidate.is_purchasable === 'boolean'
+                    ? candidate.is_purchasable
+                    : undefined,
+                available_units:
+                  typeof candidate.available_units === 'number'
+                    ? candidate.available_units
+                    : undefined,
+                effective_policy:
+                  typeof candidate.effective_policy === 'string'
+                    ? candidate.effective_policy
+                    : undefined,
+                inventory_tracking_policy:
+                  typeof candidate.inventory_tracking_policy === 'string'
+                    ? candidate.inventory_tracking_policy
+                    : undefined,
+                stock_quantity:
+                  numericStock(candidate.stock_quantity) ??
+                  (typeof candidate.in_stock === 'boolean'
+                    ? undefined
+                    : parentEffectiveStock(product)),
+              }
+            );
       const rawVariantCondition =
         typeof candidate.condition === 'string'
           ? candidate.condition.trim()

@@ -768,4 +768,94 @@ describe('activateOrderInsuranceForCustomer', () => {
     expect(res.status).toBe('active');
     expect(res.policyNumber).toBe('MCA-POL-001');
   });
+
+  it('preserves processing state and reference when initiateGadgetPurchase fails with a 5xx/ambiguous error', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    const { MyCoverError } = await import('@/lib/mycover');
+    mockInitiateGadgetPurchase.mockRejectedValueOnce(
+      new MyCoverError('Upstream timeout', 502)
+    );
+
+    const res = await activateOrderInsuranceForCustomer({
+      supabase,
+      input: {
+        orderId: ORDER_ID,
+        orderItemId: ITEM_ID,
+        gender: 'Male',
+        dateOfBirth: '1995-05-10',
+      },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
+    });
+
+    expect(res).toMatchObject({
+      policyId: POLICY_ID,
+      status: 'processing',
+      alreadyExisted: false,
+    });
+    expect(rpcMock).not.toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({ p_status: 'failed' })
+    );
+  });
+
+  it('marks policy failed when initiateGadgetPurchase returns a 4xx provider rejection', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    const { MyCoverError } = await import('@/lib/mycover');
+    mockInitiateGadgetPurchase.mockRejectedValueOnce(
+      new MyCoverError('Invalid serial number', 400)
+    );
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+        },
+        uploadedPhoto: {
+          blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+          filename: 'phone.jpg',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: 'ACTIVATION_FAILED',
+      status: 400,
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({
+        p_policy_id: POLICY_ID,
+        p_status: 'failed',
+        p_failure_reason: 'Invalid serial number',
+      })
+    );
+  });
 });

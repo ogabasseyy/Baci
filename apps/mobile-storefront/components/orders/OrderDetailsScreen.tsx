@@ -141,7 +141,7 @@ export function OrderDetailsScreen() {
   const insuranceFlows = createInsuranceFlowActions(handleContactSupport, {
     onOpenInAppUrl: (url, title) => setWebFlow({ url, title }),
     onOpenSdkClaim: () => {
-      void openOrderSdkClaimWebFlow(order.id, setWebFlow);
+      void openOrderSdkClaimWebFlow(order.id, setWebFlow, insurancePolicy?.id);
     },
   });
 

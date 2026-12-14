@@ -6,6 +6,7 @@ import {
   buildPolicyUpdatedPayload,
   getCurrentPolicyInspectionState,
   getHostedFlowLinks,
+  isAdvancingRenewalExpiry,
   isPastPolicyExpiryDate,
   isTerminalPolicyStatus,
   notifyActivateProtectionIfDelivered,
@@ -51,9 +52,7 @@ export async function handlePolicyPurchased(
       supabase,
       candidate
     );
-    if (!currentState) {
-      continue;
-    }
+    if (!currentState) continue;
 
     if (isTerminalPolicyStatus(currentState.status)) {
       console.warn(
@@ -131,7 +130,13 @@ export async function handlePolicyRenewed(
     throw new Error('MyCover renewal webhook did not match a stored policy');
   }
 
-  if (isTerminalPolicyStatus(currentState.status)) {
+  const normalizedStatus = currentState.status?.trim().toLowerCase();
+  const renewalExpiry = getPolicyExpiryDate(data);
+  if (
+    normalizedStatus === 'cancelled' ||
+    (normalizedStatus === 'expired' &&
+      !isAdvancingRenewalExpiry(currentState.policy_expiry_date, renewalExpiry))
+  ) {
     console.warn(
       '[MyCover Webhook] Ignoring out-of-order renewal webhook for terminal policy:',
       lookup.value.replace(/[\r\n]/g, '')
@@ -139,7 +144,6 @@ export async function handlePolicyRenewed(
     return;
   }
 
-  const renewalExpiry = getPolicyExpiryDate(data);
   const nextStatus = isPastPolicyExpiryDate(renewalExpiry)
     ? 'expired'
     : 'active';
@@ -154,7 +158,6 @@ export async function handlePolicyRenewed(
       )
     )
     .eq(lookup.column, lookup.value)
-    .neq('status', 'expired')
     .neq('status', 'cancelled')
     .select('id, order_id')
     .maybeSingle<MyCoverUpdatedPolicy>();

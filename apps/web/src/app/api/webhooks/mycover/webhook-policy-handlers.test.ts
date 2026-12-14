@@ -256,20 +256,54 @@ describe('MyCover policy webhook handlers', () => {
       expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
     });
 
-    it('ignores renewal webhooks when policy is already cancelled or expired', async () => {
+    it('ignores renewal webhooks when policy is already cancelled', async () => {
       const warnSpy = vi
         .spyOn(console, 'warn')
         .mockImplementation(() => undefined);
 
-      for (const status of ['cancelled', 'expired']) {
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'cancelled', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyRenewed(
+        supabase,
+        { policy_id: 'pol-1', expiration_date: '2028-06-30' },
+        'purchase.renewed',
+        'cfg-secret'
+      );
+
+      expect(calls.update).toBeUndefined();
+      warnSpy.mockRestore();
+    });
+
+    it('ignores non-advancing renewals on expired policies', async () => {
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+
+      for (const expiry of [
+        '2024-01-01T00:00:00.000Z',
+        '2028-06-01T00:00:00.000Z',
+      ]) {
         const { supabase, calls } = makePolicyChain(
           { data: { id: 'row-1', order_id: 'order-1' }, error: null },
-          { data: { status, inspection_status: 'completed' }, error: null }
+          {
+            data: {
+              status: 'expired',
+              inspection_status: 'completed',
+              policy_expiry_date: '2028-06-01T00:00:00.000Z',
+            },
+            error: null,
+          }
         );
 
         await handlePolicyRenewed(
           supabase,
-          { policy_id: 'pol-1', expiration_date: '2028-06-30' },
+          { policy_id: 'pol-1', expiration_date: expiry },
           'purchase.renewed',
           'cfg-secret'
         );
@@ -277,6 +311,33 @@ describe('MyCover policy webhook handlers', () => {
         expect(calls.update).toBeUndefined();
       }
       warnSpy.mockRestore();
+    });
+
+    it('reactivates an expired policy when renewal carries a strictly advancing future expiry', async () => {
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: {
+            status: 'expired',
+            inspection_status: 'completed',
+            policy_expiry_date: '2025-01-01T00:00:00.000Z',
+          },
+          error: null,
+        }
+      );
+
+      await handlePolicyRenewed(
+        supabase,
+        { policy_id: 'pol-1', expiration_date: '2029-06-30T00:00:00.000Z' },
+        'policy.renewed',
+        'cfg-secret'
+      );
+
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        policy_expiry_date: '2029-06-30T00:00:00.000Z',
+        expiry_reminder_sent_at: null,
+      });
     });
 
     it('throws when the renewal matches no stored policy or identifier', async () => {

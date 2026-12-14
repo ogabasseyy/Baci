@@ -11,11 +11,14 @@ import { resolveOrderActivatableItem } from './order-details-data';
 
 export async function openOrderSdkClaimWebFlow(
   orderId: string,
-  onOpen: (flow: { url: string; title: string }) => void
+  onOpen: (flow: { url: string; title: string }) => void,
+  preferredPolicyId?: string | null
 ) {
   try {
     const summary = await fetchOrderAssuranceSummary(orderId);
-    const policy = summary.policies?.[0];
+    const policy = preferredPolicyId
+      ? summary.policies?.find((entry) => entry.id === preferredPolicyId)
+      : summary.policies?.[0];
     const url =
       policy?.claimLink?.trim() ||
       buildSdkClaimBridgeUrl(policy?.sdkClaimToken);

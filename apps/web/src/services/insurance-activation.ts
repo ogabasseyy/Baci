@@ -122,6 +122,7 @@ export async function activateOrderInsuranceForCustomer(options: {
 
   const referenceId = claim.mycover_reference_id || deterministicRef;
   let initiatedRequestId: string | null = null;
+  let initiationAttempted = false;
 
   try {
     const imageUploadId = await resolveMyCoverDeviceImage({
@@ -137,6 +138,7 @@ export async function activateOrderInsuranceForCustomer(options: {
       new Date().toISOString()
     ).slice(0, 10);
 
+    initiationAttempted = true;
     const initiated = await myCover.initiateGadgetPurchase(
       {
         product_id: ctx.productId,
@@ -247,7 +249,7 @@ export async function activateOrderInsuranceForCustomer(options: {
       error instanceof Error ? error.message : 'Activation request failed';
 
     const isExplicitRejection =
-      !initiatedRequestId ||
+      !initiationAttempted ||
       (error instanceof MyCoverError &&
         error.status >= 400 &&
         error.status < 500);
@@ -269,7 +271,8 @@ export async function activateOrderInsuranceForCustomer(options: {
     }
 
     logger.warn({
-      message: 'MyCover activation timed out after initiate; awaiting webhook',
+      message:
+        'MyCover activation failed or timed out ambiguously during/after initiate; preserving processing reference',
       error,
       policyId: claim.policy_id,
       requestId: initiatedRequestId,

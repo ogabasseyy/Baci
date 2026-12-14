@@ -79,6 +79,28 @@ export function isTerminalPolicyStatus(
   return normalized === 'expired' || normalized === 'cancelled';
 }
 
+export function isAdvancingRenewalExpiry(
+  currentExpiry: string | null | undefined,
+  nextExpiry: string | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!nextExpiry || isPastPolicyExpiryDate(nextExpiry, nowMs)) {
+    return false;
+  }
+  const nextMs = Date.parse(nextExpiry);
+  if (Number.isNaN(nextMs)) {
+    return false;
+  }
+  if (!currentExpiry) {
+    return true;
+  }
+  const currentMs = Date.parse(currentExpiry);
+  if (Number.isNaN(currentMs)) {
+    return true;
+  }
+  return nextMs > currentMs;
+}
+
 export async function notifyActivateProtectionIfDelivered(orderId: string) {
   try {
     await maybeNotifyActivateProtection(orderId);

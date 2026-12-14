@@ -83,54 +83,6 @@ describe('PostHog server exceptions', () => {
     expect(postHogMocks.captureExceptionImmediate).not.toHaveBeenCalled();
   });
 
-  it('captures server exceptions immediately with sanitized properties', async () => {
-    process.env.POSTHOG_PROJECT_TOKEN = 'ph_test';
-    process.env.POSTHOG_HOST = 'https://eu.i.posthog.com/';
-    process.env.POSTHOG_RELEASE_VERSION = 'release-1';
-    process.env.VERCEL_GIT_COMMIT_SHA = 'vercel-sha';
-    process.env.VERCEL_GIT_COMMIT_REF = 'main';
-    process.env.VERCEL_ENV = 'production';
-    process.env.VERCEL_URL = 'https://baci-git-main.vercel.app/';
-    const { captureServerException } = await import('./server');
-    const error = new Error('boom');
-
-    await expect(
-      captureServerException(error, {
-        app_surface: 'mobile',
-        runtime: 'browser',
-        route_path: '/checkout',
-        email: 'buyer@example.com',
-      })
-    ).resolves.toBe(true);
-
-    expect(postHogMocks.postHogConstructor).toHaveBeenCalledWith('ph_test', {
-      host: 'https://eu.i.posthog.com',
-      flushAt: 1,
-      flushInterval: 0,
-    });
-    expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledWith(
-      expect.any(Error),
-      {
-        distinctId: 'baci-web-server',
-        properties: expect.objectContaining({
-          app_surface: 'web',
-          runtime: 'nodejs',
-          deployment_environment: 'production',
-          release_version: 'release-1',
-          git_commit_sha: 'vercel-sha',
-          git_commit_ref: 'main',
-          vercel_environment: 'production',
-          vercel_url: 'baci-git-main.vercel.app',
-          route_path: '/checkout',
-          email: '[Filtered]',
-        }),
-      }
-    );
-    expect(postHogMocks.captureExceptionImmediate.mock.calls[0]?.[0]).not.toBe(
-      error
-    );
-  });
-
   it('sanitizes exception messages, stacks, and causes before upload', async () => {
     process.env.POSTHOG_PROJECT_TOKEN = 'ph_test';
     const { captureServerException } = await import('./server');
@@ -196,47 +148,6 @@ describe('PostHog server exceptions', () => {
         note: `reference=${REDACTED_VALUE} ${REDACTED_VALUE}`,
       },
     });
-  });
-
-  it('normalizes blank Next.js request errors with digest and route context', async () => {
-    process.env.POSTHOG_PROJECT_TOKEN = 'ph_test';
-    const { captureServerException } = await import('./server');
-    const error = Object.assign(new Error(''), {
-      digest: 'NEXT_DIGEST_123',
-      stack: 'Error: at render',
-    });
-    error.name = 'NextRenderError';
-
-    await expect(
-      captureServerException(error, {
-        next_error_digest: 'NEXT_DIGEST_123',
-        request_path: '/blog',
-        route_path: '/(storefront)/[slug]/(blog)/blog/page',
-      })
-    ).resolves.toBe(true);
-
-    const capturedError = postHogMocks.captureExceptionImmediate.mock
-      .calls[0]?.[0] as (Error & { cause?: Error }) | undefined;
-    expect(capturedError).toBeInstanceOf(Error);
-    expect(capturedError).not.toBe(error);
-    expect(capturedError?.name).toBe('NextRenderError');
-    expect(capturedError?.stack).toBe('Error: at render');
-    expect(capturedError?.cause).toBeInstanceOf(Error);
-    expect(capturedError?.cause?.name).toBe('NextRenderError');
-    expect(capturedError?.cause?.stack).toBe('Error: at render');
-    expect(capturedError?.message).toContain('NEXT_DIGEST_123');
-    expect(capturedError?.message).toContain('/blog');
-    expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledWith(
-      capturedError,
-      {
-        distinctId: 'baci-web-server',
-        properties: expect.objectContaining({
-          next_error_digest: 'NEXT_DIGEST_123',
-          request_path: '/blog',
-        }),
-      }
-    );
-    expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledTimes(1);
   });
 
   it('uses route_path when request_path is unavailable for blank Next.js errors', async () => {

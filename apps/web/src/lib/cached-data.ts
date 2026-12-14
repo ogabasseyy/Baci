@@ -82,6 +82,7 @@ import {
 import type { MerchantAboutPage } from '@/types/about-page';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { MerchantTrustProfileDraft } from '../../../../packages/shared/src/contracts/merchant-trust-profile';
+import { pdpMediaRecoveryProfile } from './pdp-media-recovery-profile';
 import { sanitizePublicProduct } from './public-fulfillment-sanitizer';
 
 export { getCachedCategoryPageShellData } from '@/lib/cached-category-page-shell';
@@ -976,7 +977,11 @@ type CachedStorefrontPdpCore = Omit<
   [key: string]: unknown;
 };
 type CachedStorefrontPdpSnapshot =
-  | { kind: 'product'; product: CachedStorefrontPdpCore }
+  | {
+      kind: 'product';
+      product: CachedStorefrontPdpCore;
+      mediaIncomplete?: true;
+    }
   | { kind: 'redirect'; target: CachedLegacyProductRedirectTarget };
 
 function normalizeCachedStorefrontPdpCore(
@@ -1072,7 +1077,6 @@ async function getCachedStorefrontPdpCore(
   productSlug: string
 ): Promise<CachedStorefrontPdpSnapshot | null> {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildStorefrontPdpCoreCacheTags(merchantId, productSlug));
 
   const snapshot = unwrapStorefrontReadResultForCache(
@@ -1082,6 +1086,9 @@ async function getCachedStorefrontPdpCore(
     })
   );
 
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   if (!snapshot) return null;
   if (snapshot.kind === 'redirect') {
     return {
@@ -1102,6 +1109,7 @@ async function getCachedStorefrontPdpCore(
   return {
     kind: 'product',
     product: sanitizePublicProduct(product),
+    ...(snapshot.mediaIncomplete ? { mediaIncomplete: true as const } : {}),
   };
 }
 
@@ -1116,10 +1124,12 @@ export async function getCachedProductLcpHint(
   options: CachedProductLcpHintOptions = {}
 ): Promise<CachedProductLcpHint | null> {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildProductLcpHintCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   if (snapshot?.kind !== 'product') return null;
 
   const product = withLegacyPriceFields(snapshot.product);
@@ -1142,10 +1152,12 @@ export async function getCachedProductWithDetails(
   productSlug: string
 ) {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildProductDetailsCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   return snapshot?.kind === 'product' ? snapshot.product : null;
 }
 

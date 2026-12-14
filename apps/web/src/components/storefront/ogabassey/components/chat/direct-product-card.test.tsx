@@ -1,3 +1,4 @@
+import { id, phone, red, yellow } from './direct-product-card.test-support';
 import { useState } from 'react';
 import { DirectChoiceContext } from './direct-choice-context';
 import { render, screen } from '@testing-library/react';
@@ -35,38 +36,6 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     <span role="img" aria-label={alt} data-src={src} />
   ),
 }));
-const id = 'ba315cea-8ef7-46af-91c3-68e82a285d00';
-const phone = {
-  brand: 'Apple',
-  category: 'Phones',
-  description: null,
-  hasVariants: true,
-  variantModel: 'sku_matrix',
-  id,
-  slug: 'iphone-11',
-  name: 'iPhone 11',
-  imageUrl: null,
-  manageStock: true,
-  stock: null,
-  price: 10,
-};
-const red = {
-  id: 'ba315cea-8ef7-46af-91c3-68e82a285d01',
-  price: 250000,
-  availability: 'in_stock',
-  condition: 'used',
-  attributes: { storage: '256 GB', color: 'Red' },
-  image: 'https://cdn.example/red',
-  stock: 3,
-  managed: true,
-};
-const yellow = {
-  ...red,
-  id: 'ba315cea-8ef7-46af-91c3-68e82a285d02',
-  attributes: { ...red.attributes, color: 'Yellow' },
-  price: 306818.19,
-  image: 'https://cdn.example/yellow',
-};
 afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
@@ -81,6 +50,11 @@ function showCard(product: Omit<typeof phone,'imageUrl'> & { imageUrl:string|nul
   render(<AgentUiEventRenderer events={[{
     type: 'present_products', intent: 'discover', title: 'Phones', products:[product],
   }]} />);
+}
+function deferOptions() {
+  const load = Promise.withResolvers<typeof red[]>();
+  mocks.load.mockReturnValue(load.promise);
+  return load;
 }
 async function start(choose = vi.fn(), preset = true) {
   const user = userEvent.setup();
@@ -99,10 +73,10 @@ async function start(choose = vi.fn(), preset = true) {
   const view = render(<Conversation />);
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
-  if (preset) expect(await screen.findByRole('button', { name: 'Yellow' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  if (preset) {
+    const chosen = await screen.findByRole('button', { name: 'Yellow' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+  }
   return Object.assign(user, { refreshCart: () => view.rerender(<Conversation />) });
 }
 it('restores the exact option and preserves its image, price and identity through cart', async () => {
@@ -171,10 +145,7 @@ it('asks the shopper to review a replacement image before adding', async () => {
   expect(await screen.findByText(/image changed/i)).toBeVisible();
 });
 it('leaves quantity checks to the cart owner even if a peer preview fills the limit', async () => {
-  mocks.cart.push(
-    { id, variantId: yellow.id, quantity: 1 },
-    { id, variantId: yellow.id, quantity: 2 }
-  );
+  for (const quantity of [1, 2]) mocks.cart.push({ id, variantId: yellow.id, quantity });
   const user = await start();
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   expect(mocks.addToCart).toHaveBeenCalledOnce();
@@ -205,8 +176,7 @@ it('shows unverifiable stock without suggesting the selection was removed', asyn
 it('reloads the selected variant price whenever Options reopens', async () => {
   const user = await start();
   await user.click(screen.getByRole('button', { name: 'Options' }));
-  const reload = Promise.withResolvers<typeof red[]>();
-  mocks.load.mockReturnValue(reload.promise);
+  const reload = deferOptions();
   await user.click(screen.getByRole('button', { name: 'Options' }));
   expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
   expect(screen.getByText(/306,818/)).toBeVisible();
@@ -223,9 +193,15 @@ it.each([
   [false, 'ogabassey', /Loading your cart/i],
   [true, 'elsewhere', /cart is unavailable/i],
 ] as const)('explains a blocked cart when ready is %s', async (hydrated, slug, message) => {
+  const user = await start();
+  const load = deferOptions();
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   mocks.hydrated = hydrated;
   mocks.slug = slug;
-  await start();
+  user.refreshCart();
+  load.resolve([red, yellow]);
+  expect(await screen.findByText(/nothing was added/i)).toBeVisible();
+  expect(mocks.addToCart).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Add to cart' })).toBeDisabled();
   expect(screen.getByText(message)).toBeVisible();
 });
@@ -271,8 +247,7 @@ it('waits for an explicit selection on a general card before publishing a choice
 
 it('retains the matching card image during a failed initial options check', async () => {
   const user = userEvent.setup();
-  const load = Promise.withResolvers<typeof red[]>();
-  mocks.load.mockReturnValue(load.promise);
+  const load = deferOptions();
   showCard({ ...phone, imageUrl: yellow.image, selection: { variant_id: yellow.id } });
   await user.click(screen.getByRole('button', { name: 'Options' }));
   expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
@@ -283,8 +258,7 @@ it('retains the matching card image during a failed initial options check', asyn
 });
 it('keeps the card open with a clear notice when the cart rejects a verified add', async () => {
   const user = await start();
-  const load = Promise.withResolvers<typeof red[]>();
-  mocks.load.mockReturnValue(load.promise);
+  const load = deferOptions();
   mocks.addToCart.mockReturnValue('rejected');
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   mocks.cart = [{ id, variantId: yellow.id, price: yellow.price - 1, quantity: 1 }];

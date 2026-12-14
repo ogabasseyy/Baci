@@ -104,7 +104,11 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         return;
       }
       if (!add) choose(chosen.id, started);
-      if (!add || !current || !ready.current.canAdd) return;
+      if (!add) return;
+      if (!current || !ready.current.canAdd) {
+        setNotice('Nothing was added. Check your cart and try again.');
+        return;
+      }
       if (chosen.mediaIncomplete) {
         setNotice(
           'Could not verify the colour image. Try again or view the product.'

@@ -21,7 +21,7 @@ export function cartProductForLine(
   const { color_images, ...shell } = product;
   const color = item.options?.color ?? item.options?.colour;
   if (!item.variantId && !color) return shell;
-  const selected = lineImage(item, photos, color_images);
+  const selected = lineImage(item, photos, color_images, product.image);
   const missingVariant = Boolean(
     item.variantId && !selected && !photos?.has(item.variantId.toLowerCase())
   );

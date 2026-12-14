@@ -6,7 +6,11 @@ export type VariantPhoto = {
   primary_image: unknown;
   images: unknown;
 };
-/** One bounded public lookup for the selected variants, never the full SKU matrix. */
+/**
+ * One public request for at most 20 lines, filtered to selected IDs on the wire.
+ * The existing RPC computes availability across each requested product before
+ * PostgREST filters its output. Do not use this for arbitrary catalogue scans.
+ */
 export async function fetchCartVariantPhotos(items: CartItemIdentity[]) {
   if (items.length > SHARED_CART_MAX_LINES) return null;
   const ids = new Set<string>();

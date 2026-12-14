@@ -173,3 +173,36 @@ it('backs off failed lookups for thirty seconds and then retries', () => {
     vi.useRealTimers();
   }
 });
+
+it('shares the product photo only for a verified non-colour variant', () => {
+  const item = {
+    productId: 'prod-1',
+    variantId: 'v',
+    options: { storage: '128GB' },
+  };
+  const parent = cartItem({ image: black, imageLarge: black });
+  const variant = {
+    product_id: 'prod-1',
+    attributes: { storage: '128GB' },
+    primary_image: null,
+    images: [],
+  };
+  const result = cartProductForLine(item, parent, new Map([['v', variant]]));
+  expect(result).toMatchObject({
+    image: black,
+    imageLarge: black,
+    cartImageResolved: true,
+  });
+  for (const row of [
+    { ...variant, product_id: 'other' },
+    { ...variant, attributes: { Colour: 'Yellow' } },
+    { ...variant, attributes: null },
+  ]) {
+    expect(cartProductForLine(item, parent, new Map([['v', row]])).image).toBe(
+      '/placeholder.png'
+    );
+  }
+  expect(cartProductForLine(item, parent, new Map()).image).toBe(
+    '/placeholder.png'
+  );
+});

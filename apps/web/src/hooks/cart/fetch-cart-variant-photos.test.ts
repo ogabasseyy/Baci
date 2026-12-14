@@ -22,3 +22,35 @@ it('avoids calling the RPC when there are no variants', async () => {
   expect(await fetchCartVariantPhotos([{ productId: 'p' }])).toEqual(new Map());
   expect(rpc).not.toHaveBeenCalled();
 });
+
+it('requests a single filtered batch for a full cart across twenty 128-variant products', async () => {
+  const items = Array.from({ length: 20 }, (_, i) => ({
+    productId: `p-${i}`,
+    variantId: `v-${i}-127`,
+  }));
+  const variants = items.flatMap(({ productId }, i) =>
+    Array.from({ length: 128 }, (_, j) => ({
+      id: `v-${i}-${j}`,
+      product_id: productId,
+    }))
+  );
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
+    in: vi.fn((_column: string, ids: string[]) => ({
+      data: variants.filter((row) => ids.includes(row.id)),
+      error: null,
+    })),
+  };
+  const rpc = vi.fn(() => query);
+  vi.mocked(createClient).mockReturnValue({ rpc } as never);
+  const photos = await fetchCartVariantPhotos(items);
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(query.in).toHaveBeenCalledWith(
+    'id',
+    items.map((item) => item.variantId)
+  );
+  expect(photos?.size).toBe(20);
+  expect(query.retry).toHaveBeenCalledWith(false);
+});

@@ -49,5 +49,48 @@ BEGIN
   IF fixture.read_brilstash_page('verify_' || repeat('b',64), 1, 100, 250000)->>'status'
     IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'revoked verification served'; END IF;
 END $$;
-ROLLBACK TO verification_drift;
 RELEASE SAVEPOINT verification_drift;
+
+-- Use a different grant to isolate the credential and activation checks.
+INSERT INTO private.brilstash_internal_verifications (installation_id, approval_id, token_hash)
+SELECT installation_id, id, sha256(convert_to('brilstash:verify:v1:verify_' || repeat('c', 64), 'UTF8'))
+FROM private.brilstash_candidate_approvals WHERE candidate_id = '71000000-0000-4000-8000-000000000003';
+
+SAVEPOINT policy_change;
+UPDATE private.brilstash_drain_policies SET protected_until = statement_timestamp() + interval '27 hours'
+WHERE installation_id = '30000000-0000-4000-8000-000000000003';
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification ignored protected horizon'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+DELETE FROM private.brilstash_drain_policies WHERE installation_id = '30000000-0000-4000-8000-000000000003';
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'verification required a partner drain policy'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+-- Age the immutable fixture in a rolled-back savepoint only.
+ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
+UPDATE private.brilstash_generations SET source_read_at = statement_timestamp() - interval '26 hours'
+WHERE id = '71000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_generations ENABLE TRIGGER protect_brilstash_generation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'expired snapshot served'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+INSERT INTO private.brilstash_credentials(installation_id, bearer_digest)
+VALUES ('30000000-0000-4000-8000-000000000003', sha256(convert_to('verify_' || repeat('d',64), 'UTF8')));
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification allowed alongside credentials'; END IF;
+  IF fixture.read_brilstash_page('verify_' || repeat('d',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'partner credential shadowed'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+RELEASE SAVEPOINT policy_change;

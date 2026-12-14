@@ -238,17 +238,15 @@ BEGIN
     RAISE EXCEPTION 'first activation repeated';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  IF current_setting('fixture.on_demand_feed')::boolean AND
+    fixture.read_brilstash_page('verify_' || repeat('c', 64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification survived activation'; END IF;
   PERFORM public.rotate_brilstash_credential(
     installation, 0, encode(sha256(convert_to(repeat('p', 43), 'UTF8')), 'hex'), 0
   );
 END $$;
 RESET ROLE;
 \if :brilstash_on_demand
-DO $$
-BEGIN
-  IF fixture.read_brilstash_page('verify_' || repeat('b', 64), 1, 100, 250000)->>'status'
-    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification survived activation'; END IF;
-END $$;
 \ir on-demand-withdrawal-hold.inc.sql
 \ir paged-reader-on-demand.inc.sql
 \else

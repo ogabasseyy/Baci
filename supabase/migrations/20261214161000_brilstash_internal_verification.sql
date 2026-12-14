@@ -10,6 +10,8 @@ CREATE TABLE private.brilstash_internal_verifications (
     REFERENCES private.brilstash_candidate_approvals(installation_id, id)
 );
 ALTER TABLE private.brilstash_internal_verifications ENABLE ROW LEVEL SECURITY;
+CREATE POLICY brilstash_no_direct_access ON private.brilstash_internal_verifications
+  AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 REVOKE ALL ON private.brilstash_internal_verifications
   FROM PUBLIC, anon, authenticated, service_role, baci_brilstash_reader;
 
@@ -33,6 +35,10 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM private.brilstash_credentials c WHERE c.installation_id = i.id)
     AND a.catalogue_revision = i.catalogue_revision AND g.catalogue_revision = i.catalogue_revision
     AND a.payload_digest = g.payload_digest
+    -- No partner pulls exist before configuration. Once configured, also
+    -- enforce the live reader's scheduled-pull and protected-until horizon.
+    AND (NOT EXISTS (SELECT 1 FROM private.brilstash_drain_policies d WHERE d.installation_id = i.id)
+      OR private.brilstash_read_is_fresh(i.id, g.source_read_at, statement_timestamp()))
     AND g.source_read_at <= statement_timestamp()
     AND g.source_read_at + interval '26 hours' > statement_timestamp() + interval '10 seconds';
   IF NOT FOUND THEN RETURN denied; END IF;
@@ -70,13 +76,6 @@ BEGIN
   IF NOT private.brilstash_ingress_is_authorized(p_bearer) THEN
     RETURN jsonb_build_object('status', 'ingress_unavailable');
   END IF;
-  -- Reserved internal namespace. Always require the same signed web ingress.
-  IF p_bearer ~ '^verify_[0-9a-f]{64}$' THEN
-    IF p_page = 1 AND p_limit = 100 AND p_min_price = 250000 THEN
-      RETURN private.brilstash_verify_approved_page(p_bearer);
-    END IF;
-    RETURN jsonb_build_object('status', 'unauthorized');
-  END IF;
   SELECT i.id AS installation_id, i.admission, i.retired_at, i.single_page_only, i.source_on_demand,
     c.id AS credential_id, g.id AS generation_id, g.source_read_at, g.payload, g.payload_digest
   INTO access_claim
@@ -85,7 +84,13 @@ BEGIN
   LEFT JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = i.active_generation_id
   WHERE c.bearer_digest = sha256(convert_to(p_bearer, 'UTF8'))
     AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp());
-  IF NOT FOUND THEN RETURN jsonb_build_object('status', 'unauthorized'); END IF;
+  IF NOT FOUND THEN
+    -- Existing partner bearers take precedence regardless of their format.
+    IF p_bearer ~ '^verify_[0-9a-f]{64}$' AND p_page = 1 AND p_limit = 100 AND p_min_price = 250000 THEN
+      RETURN private.brilstash_verify_approved_page(p_bearer);
+    END IF;
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
 
   IF p_page IS NULL OR p_page < 1 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
     OR p_min_price IS NULL OR p_min_price NOT BETWEEN 0 AND 9007199254740991

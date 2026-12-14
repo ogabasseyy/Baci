@@ -8,7 +8,7 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
-unset PGSERVICE PGHOSTADDR PGOPTIONS
+unset PGSERVICE PGHOSTADDR PGOPTIONS PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
 initdb -D "$tmp/db" -A trust --locale=C -E UTF8 >/dev/null
 pg_ctl -D "$tmp/db" -o "-k $tmp -c listen_addresses=''" -l "$tmp/log" start >/dev/null
 sql=(psql -XqAt -v ON_ERROR_STOP=1 -h "$tmp" -U "$(id -un)" -d postgres)

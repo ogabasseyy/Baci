@@ -3,6 +3,8 @@ INSERT INTO private.brilstash_internal_verifications (installation_id, approval_
 SELECT installation_id, id, sha256(convert_to('brilstash:verify:v1:verify_' || repeat('b', 64), 'UTF8'))
 FROM private.brilstash_candidate_approvals WHERE candidate_id = '71000000-0000-4000-8000-000000000003';
 
+SELECT set_config('fixture.verification_id', id::text, true)
+FROM private.brilstash_internal_verifications WHERE installation_id = '30000000-0000-4000-8000-000000000003';
 DO $$
 DECLARE api_role text;
 BEGIN
@@ -18,6 +20,9 @@ DECLARE page jsonb := fixture.read_brilstash_page(token, 1, 100, 250000);
 BEGIN
   IF page->>'status' IS DISTINCT FROM 'ok' OR page->>'totalCount' IS DISTINCT FROM '7'
     OR page->>'totalPages' IS DISTINCT FROM '1'
+    OR page->>'generationId' IS DISTINCT FROM '71000000-0000-4000-8000-000000000003'
+    OR page->>'payloadDigest' IS DISTINCT FROM current_setting('fixture.paged_digest')
+    OR page->>'credentialId' IS DISTINCT FROM current_setting('fixture.verification_id')
     OR page->'products' IS DISTINCT FROM current_setting('fixture.paged_input')::jsonb->'payload'
   THEN RAISE EXCEPTION 'internal verification did not serve the exact approved snapshot'; END IF;
   IF fixture.read_brilstash_page(token, 1, 100, 250000, repeat('x',43))->>'status' IS DISTINCT FROM 'ingress_unavailable'

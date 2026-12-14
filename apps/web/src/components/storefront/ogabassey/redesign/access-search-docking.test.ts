@@ -142,14 +142,21 @@ describe('search docking', () => {
     cleanup?.();
   });
 
-  it('batches DOM layout reads before style writes on initial mount and resize refresh', () => {
+  it('batches DOM layout reads before style, observer, and dataset writes on mount and resize refresh', () => {
     const events: string[] = [];
     let notifyResize: ResizeObserverCallback | undefined;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
-        observe() {}
-        disconnect() {}
+        constructor() {
+          events.push('observer:construct');
+        }
+        observe() {
+          events.push('observer:observe');
+        }
+        disconnect() {
+          events.push('observer:disconnect');
+        }
       }
     );
     vi.stubGlobal(
@@ -167,6 +174,7 @@ describe('search docking', () => {
     const header = document.createElement('header');
     document.body.append(header, slot);
     let headerHeight = 120;
+    let bottom = 450;
     Object.defineProperty(header, 'offsetHeight', {
       get: () => {
         events.push('read:headerHeight');
@@ -175,29 +183,51 @@ describe('search docking', () => {
     });
     vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(() => {
       events.push('read:slotRect');
-      return { bottom: 450, height: 126, top: 324 } as DOMRect;
+      return { bottom, height: 126, top: bottom - 126 } as DOMRect;
     });
     const originalSetProperty = slot.style.setProperty.bind(slot.style);
     vi.spyOn(slot.style, 'setProperty').mockImplementation((prop, value) => {
       events.push(`write:${prop}`);
       originalSetProperty(prop, value);
     });
+    const nativeDataset = slot.dataset;
+    Object.defineProperty(slot, 'dataset', {
+      configurable: true,
+      value: new Proxy(nativeDataset, {
+        set(target, prop, value) {
+          events.push(`write:dataset.${String(prop)}`);
+          return Reflect.set(target, prop, value);
+        },
+        deleteProperty(target, prop) {
+          events.push(`delete:dataset.${String(prop)}`);
+          return Reflect.deleteProperty(target, prop);
+        },
+      }),
+    });
 
     const cleanup = attachSearchDocking(slot, header);
-    expect(events.slice(0, 4)).toEqual([
+    expect(events).toEqual([
       'read:headerHeight',
       'read:slotRect',
       'write:--oa-search-top',
+      'observer:construct',
+      'observer:observe',
       'write:--oa-search-slot-height',
+      'write:dataset.docked',
     ]);
 
     events.length = 0;
     headerHeight = 96;
+    bottom = 50;
     notifyResize?.([], {} as ResizeObserver);
     expect(events).toEqual([
       'read:headerHeight',
       'read:slotRect',
       'write:--oa-search-top',
+      'observer:disconnect',
+      'observer:construct',
+      'observer:observe',
+      'write:dataset.docked',
     ]);
 
     cleanup?.();

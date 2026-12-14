@@ -42,8 +42,13 @@ export const SEARCH_RESULTS_CARD_IMAGE_SIZES =
 /**
  * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px
  * container width x `lg:h-64`), and upper `srcSet` width cap for the category
- * launch carousel product slide image (`<=480px` caps to `32vw` -> `384w` AVIF
- * on 390px DPR=3 Slow-4G phones; `1920w` preserves high-DPR desktop sharpness).
+ * launch carousel product slide image.
+ *
+ * Intentional mobile Slow-4G underspec (`<=480px`): the real `col-span-2`
+ * slot is ~40vw (~156px on a 390px phone -> ~468px at 3x DPR). Declaring `32vw`
+ * (`~125px * 3 = ~375px`) selects the prewarmed `384w` AVIF (~2.46x effective
+ * DPR on `object-contain`) instead of `640w`, saving mobile LCP bytes while
+ * preserving `40vw` above 480px and `560px` (`1920w` Retina) at `>=1400px`.
  */
 export const CATEGORY_CAROUSEL_IMAGE_SIZES =
   '(max-width: 480px) 32vw, (min-width: 1400px) 560px, 40vw';

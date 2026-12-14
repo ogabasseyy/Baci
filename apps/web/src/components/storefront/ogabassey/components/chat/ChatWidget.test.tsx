@@ -143,10 +143,10 @@ describe('ChatWidget - chat window when open', () => {
   });
 
   it('focuses the open panel and returns focus to the launcher on Escape', async () => {
-    const defaultState = vi.mocked(useOgabasseyChat).getMockImplementation();
-    vi.mocked(useOgabasseyChat).mockImplementation((options) => {
+    const defaultState = makeChatState();
+    vi.mocked(useOgabasseyChat).mockImplementation(() => {
       const [isOpen, setIsOpen] = useState(false);
-      return { ...defaultState!(options), isOpen, setIsOpen };
+      return { ...defaultState, isOpen, setIsOpen };
     });
 
     try {
@@ -163,7 +163,7 @@ describe('ChatWidget - chat window when open', () => {
         'false'
       );
     } finally {
-      vi.mocked(useOgabasseyChat).mockImplementation(defaultState!);
+      vi.mocked(useOgabasseyChat).mockReset();
     }
   });
 

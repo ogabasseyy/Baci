@@ -29,9 +29,13 @@ vi.mock('@/lib/supabase/server', () => ({
           return this;
         },
         maybeSingle() {
-          if (filters.get('merchant_id') !== merchantId) return { data: null };
+          const store = filters.get('merchant_id');
           const id = filters.get('id');
-          if (table === 'experience_builds' && id === buildId)
+          if (
+            table === 'experience_builds' &&
+            ((store === merchantId && (id === buildId || id === actor)) ||
+              (store === buildId && id === buildId))
+          )
             return {
               data: {
                 build_digest: 'a'.repeat(64),
@@ -41,6 +45,7 @@ vi.mock('@/lib/supabase/server', () => ({
                 },
               },
             };
+          if (store !== merchantId) return { data: null };
           const bindingOwner =
             id === buildId ? actor : id === actor ? buildId : null;
           if (

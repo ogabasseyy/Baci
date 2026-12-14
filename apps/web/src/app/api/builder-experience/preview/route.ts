@@ -19,6 +19,8 @@ const headers = {
 };
 export async function GET(request?: NextRequest) {
   try {
+    // Status is cookie-only. Never let mixed credentials silently select a
+    // different account. A preview ticket is valid only for the launch POST.
     if (request?.headers.has('authorization')) throw Error('UNAUTHORIZED');
     const supabase = await createClient();
     const { data, error } = await supabase.auth.getUser();

@@ -114,6 +114,10 @@ it('cannot replay across a restart when the issuing clock is ahead of the pilot'
   await expect(next.redeem(ticket, selection)).rejects.toThrow(
     'PREVIEW_WARMING'
   );
+  vi.setSystemTime(pilotTime + 38002);
+  await expect(next.redeem(ticket, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
   expect(next.readConnection).not.toHaveBeenCalled();
 });
 it('keeps the restart fence with a slow issuer and admits a fresh retry once clocks clear it', async () => {

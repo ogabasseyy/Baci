@@ -108,40 +108,28 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
         { headers: cors }
       );
     }
-    {
-      const previous = req.cookies.get(csrfCookie)?.value;
-      const issued =
-        previous && /^\d{13}\.[0-9a-f-]{36}$/.test(previous)
-          ? Number(previous.slice(0, 13))
-          : 0;
-      const age = Date.now() - issued;
-      const valid = previous && age >= 0 && age < 600000;
-      if (method === 'POST' && !valid) return unavailable(403);
-      const nonce = valid ? previous : `${Date.now()}.${crypto.randomUUID()}`;
-      const csrf = createHmac('sha256', enrollment.key)
-        .update(
-          JSON.stringify([
-            'baci/preview-csrf/v2',
-            nonce,
-            data.user.id,
-            merchantId,
-            operation.buildId,
-            operation.routeId ?? null,
-          ])
-        )
-        .digest('hex');
-      if (method === 'GET') {
-        const response = NextResponse.json({ csrf }, { headers: cors });
-        if (!valid)
-          response.cookies.set(csrfCookie, nonce, {
-            httpOnly: true,
-            secure: true,
-            path: '/',
-            sameSite: 'strict',
-            maxAge: 600,
-          });
-        return response;
-      }
+    const previous = req.cookies.get(csrfCookie)?.value;
+    const issued =
+      previous && /^\d{13}\.[0-9a-f-]{36}$/.test(previous)
+        ? Number(previous.slice(0, 13))
+        : 0;
+    const age = Date.now() - issued;
+    const valid = previous && age >= 0 && age < 600000;
+    if (method === 'POST' && !valid) return unavailable(403);
+    const nonce = valid ? previous : `${Date.now()}.${crypto.randomUUID()}`;
+    const csrf = createHmac('sha256', enrollment.key)
+      .update(
+        JSON.stringify([
+          'baci/preview-csrf/v2',
+          nonce,
+          data.user.id,
+          merchantId,
+          operation.buildId,
+          operation.routeId ?? null,
+        ])
+      )
+      .digest('hex');
+    if (method === 'POST') {
       const proof = req.headers.get('x-preview-csrf') ?? '';
       if (
         !/^[0-9a-f]{64}$/.test(proof) ||
@@ -166,6 +154,18 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
       p_version: job.grant_version,
     });
     if (grant.error || grant.data !== true) return unavailable(403);
+    if (method === 'GET') {
+      const response = NextResponse.json({ csrf }, { headers: cors });
+      if (!valid)
+        response.cookies.set(csrfCookie, nonce, {
+          httpOnly: true,
+          secure: true,
+          path: '/',
+          sameSite: 'strict',
+          maxAge: 600,
+        });
+      return response;
+    }
     const ticket = issuePreviewTicket(
       enrollment.key,
       {

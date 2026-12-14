@@ -177,14 +177,16 @@ it('rejects another actor’s binding and a build from a different merchant', as
   const probe = await GET(
     req('GET', `?merchantId=${actor}&buildId=${buildId}`)
   );
+  expect(probe.status).toBe(403);
+  expect(probe.headers.has('set-cookie')).toBe(false);
+  const valid = await probeHeaders();
   const response = await POST(
     new NextRequest(endpoint, {
       method: 'POST',
       headers: {
         origin,
         'content-type': 'application/json',
-        cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
-        'x-preview-csrf': (await probe.json()).csrf,
+        ...valid,
       },
       body: JSON.stringify({ merchantId: actor, buildId }),
     })
@@ -257,8 +259,11 @@ it('rejects a confirmed address reassigned to an owner without the original link
     },
   });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  grantCheck.mockResolvedValue({ data: null, error: { code: '42501' } });
   const headers = await probeHeaders();
+  grantCheck.mockResolvedValue({ data: null, error: { code: '42501' } });
+  const denied = await GET(req('GET', probeQuery));
+  expect(denied.status).toBe(403);
+  expect(denied.headers.has('set-cookie')).toBe(false);
   expect((await POST(req('POST', '', headers))).status).toBe(403);
   expect(grantCheck).toHaveBeenCalledWith({
     p_merchant: merchantId,

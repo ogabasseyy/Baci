@@ -162,6 +162,10 @@ it('verifies the redeemed session with Supabase and rejects bearer status reques
     for (const request of [launch, status])
       request.headers.set('Authorization', 'Bearer synthetic');
     expect((await POST(launch)).status).toBe(200);
+    const mixed = statusRequest();
+    mixed.headers.set('cookie', 'session=synthetic');
+    mixed.headers.set('authorization', 'Bearer unrelated');
+    expect((await GET(mixed)).status).toBe(403);
     const response = await GET(status);
     expect(response.status).toBe(403);
     expect(requests.filter((path) => path === '/auth/v1/user').length).toBe(1);

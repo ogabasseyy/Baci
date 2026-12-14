@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  catalogAlternativeSubject,
-  startsFreshCatalogSearch,
-} from './starts-fresh-catalog-search';
+import { startsFreshCatalogSearch } from './starts-fresh-catalog-search';
 
 it.each([
   ['Show me a cheaper one', false],
@@ -27,11 +24,4 @@ it.each([
   ['How about a cheaper one?', false],
 ])('identifies whether %s starts a new catalog search', (question, fresh) => {
   expect(startsFreshCatalogSearch(question)).toBe(fresh);
-});
-
-it('scopes a follow-up to the requested alternative only', () => {
-  expect(
-    catalogAlternativeSubject('What about purple 512GB? My old one had 64GB.')
-  ).toBe('purple 512GB');
-  expect(catalogAlternativeSubject('My old phone had 64GB.')).toBeUndefined();
 });

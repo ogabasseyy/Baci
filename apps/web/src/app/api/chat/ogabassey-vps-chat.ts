@@ -1,8 +1,10 @@
 import 'server-only';
+import type { NextRequest } from 'next/server';
 import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { admitPaidPhoneShopping } from '@/lib/ekaette-shopping/admit-paid-phone-shopping';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { getTrustedClientIdentifier } from '@/lib/rate-limit-client';
 import { vpsCardReference } from '@/schemas/ogabassey-vps-card-reference';
 import { ogabasseyVpsReplySchema } from '@/schemas/ogabassey-vps-reply';
 import { storefrontAgentUiContract as ui } from '@/schemas/storefront-agent-ui-contract';
@@ -18,7 +20,7 @@ import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
-import { withTimeout } from './route-helpers';
+import { generateChatSessionId, withTimeout } from './route-helpers';
 import { verifyVpsCardContext } from './verify-vps-card-context';
 
 type Tenant = Pick<
@@ -98,10 +100,25 @@ export async function tryOgabasseyVpsChat(
   // Reserve time for both catalogue reads and the storefront fallback.
   // Do not start an attempt that cannot get a useful provider window.
   const lookupMs = 1800;
-  const reserveMs = 2000 + 900 + lookupMs * (hints.length ? 2 : 1);
+  const reserveMs = 2000 + 2 * 900 + lookupMs * (hints.length ? 2 : 1);
   const fetchMs = Math.min(7500, remainingMs - reserveMs);
   if (fetchMs < 2000) return null;
   try {
+    // Reject over-budget visitors before charging the store or reading
+    // client-supplied catalogue references. Never persist a raw address.
+    const visitor = generateChatSessionId(
+      getTrustedClientIdentifier(request as NextRequest)
+    );
+    if (
+      !(await admitPaidPhoneShopping(
+        `${tenant.merchantId}:${visitor}`,
+        'visitor'
+      )) ||
+      request.signal.aborted ||
+      !(await admitPaidPhoneShopping(tenant.merchantId, 'vps')) ||
+      request.signal.aborted
+    )
+      return null;
     const historySignal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(lookupMs),
@@ -112,13 +129,6 @@ export async function tryOgabasseyVpsChat(
       'History verification timed out'
     );
     if (!context || historySignal.aborted) return null;
-    // The storefront is public. All clients share the pilot's distributed
-    // limits regardless of origin, IP, Vercel instance or model credential.
-    if (
-      !(await admitPaidPhoneShopping(tenant.merchantId, 'vps')) ||
-      request.signal.aborted
-    )
-      return null;
     const signal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(Math.floor(fetchMs)),

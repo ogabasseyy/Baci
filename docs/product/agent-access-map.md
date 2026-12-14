@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`5d6103423cd9ddb46323bca20efabd902452e4f5`. Re-reviewed after reclaiming failed merchant insurance attempts with distinct retry references, extracting `resumeExistingMerchantPurchase`, and syncing `main` (`98af8f281a`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `6f1990d3949d73af3c739ddc5dd01a7cdc08e274`. Re-reviewed after merging `main` (`4c07da5861`) and completing assurance negotiation, `/insurance/sdk-claim` proxy passthrough, and activation error test fixes; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

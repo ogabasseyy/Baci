@@ -23,8 +23,8 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     return <img {...rest} alt={String(props.alt ?? '')} />;
   },
 }));
-vi.mock('./AdUnit', () => ({
-  AdUnit: ({ placementKey }: { placementKey: string }) => (
+vi.mock('./deferred-ad-unit', () => ({
+  DeferredAdUnit: ({ placementKey }: { placementKey: string }) => (
     <span data-placement={placementKey} data-testid="ad-unit" />
   ),
 }));

@@ -24,18 +24,27 @@ vi.mock('../components/ProductCard', () => ({
     <article>{product.name}</article>
   ),
 }));
-vi.mock('../components/AdUnit', () => ({
-  AdUnit: ({
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: ({
     placementKey,
     slotInstance,
+    activateOnInteraction,
+    activateOnScroll,
+    timeoutMs,
   }: {
     placementKey: string;
     slotInstance?: string;
+    activateOnInteraction?: boolean;
+    activateOnScroll?: boolean;
+    timeoutMs?: number;
   }) => (
     <div
+      data-activate-on-interaction={String(Boolean(activateOnInteraction))}
+      data-activate-on-scroll={String(Boolean(activateOnScroll))}
       data-placement={placementKey}
       data-slot-instance={slotInstance}
       data-testid="preview-category-ad-unit"
+      data-timeout-ms={String(timeoutMs)}
     />
   ),
 }));
@@ -47,17 +56,19 @@ describe('OgabasseyV2CategoryPage', () => {
     window.scrollTo = vi.fn();
   });
 
-  it('renders SIDEBAR_HALF_PAGE when matching products are visible', () => {
+  it('defers SIDEBAR_HALF_PAGE until interaction or scroll when matching products are visible', () => {
     render(<OgabasseyV2CategoryPage categoryName="All" />);
 
     const ads = screen.getAllByTestId('preview-category-ad-unit');
-    expect(
-      ads.some(
-        (ad) =>
-          ad.getAttribute('data-placement') === 'SIDEBAR_HALF_PAGE' &&
-          ad.getAttribute('data-slot-instance') === 'category-sidebar'
-      )
-    ).toBe(true);
+    const sidebarAd = ads.find(
+      (ad) =>
+        ad.getAttribute('data-placement') === 'SIDEBAR_HALF_PAGE' &&
+        ad.getAttribute('data-slot-instance') === 'category-sidebar'
+    );
+    expect(sidebarAd).toBeDefined();
+    expect(sidebarAd).toHaveAttribute('data-activate-on-interaction', 'true');
+    expect(sidebarAd).toHaveAttribute('data-activate-on-scroll', 'true');
+    expect(sidebarAd).toHaveAttribute('data-timeout-ms', '0');
   });
 
   it('omits SIDEBAR_HALF_PAGE when no products match the category', () => {

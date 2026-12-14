@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types';
 
 vi.mock('@/lib/routes', () => ({ asRoute: (p: string) => p }));
-vi.mock('../components/AdUnit', () => ({ AdUnit: () => null }));
+vi.mock('../components/deferred-ad-unit', () => ({ DeferredAdUnit: () => null }));
 vi.mock('../components/CategoryFiltersSidebar', () => ({
   CategoryFiltersSidebar: () => null,
 }));

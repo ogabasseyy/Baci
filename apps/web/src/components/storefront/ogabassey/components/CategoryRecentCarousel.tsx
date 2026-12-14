@@ -16,7 +16,7 @@ import {
   CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS,
 } from '../config/ads';
 import type { Product } from '../types';
-import { AdUnit } from './AdUnit';
+import { DeferredAdUnit } from './deferred-ad-unit';
 import { cleanUsableImage, usableImageUrl } from './category-recent-carousel-images';
 import {
   LaunchCarousel,
@@ -135,17 +135,20 @@ export function CategoryRecentCarousel({
 
   // Surface the in-feed banner ad as the second slide (right after the lead
   // product), but only when the placement is configured so it can render. It
-  // loads immediately (with a short delay) because the carousel rotates it into
-  // view at ~6s — a viewport/long-delay load would still be a placeholder then.
+  // stays behind DeferredAdUnit interaction/scroll gating so initial Slow-4G
+  // category loads never boot GPT before shopper engagement.
   const adSlide: LaunchSlide | null = AD_CONFIG[AD_PLACEMENT]
     ? {
         kind: 'ad',
         id: 'category-recent-ad',
         content: (
-          <AdUnit
+          <DeferredAdUnit
+            activateOnInteraction
+            activateOnScroll
             bootDelayMs={CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS}
             loadStrategy="immediate"
             placementKey={AD_PLACEMENT}
+            timeoutMs={0}
           />
         ),
       }

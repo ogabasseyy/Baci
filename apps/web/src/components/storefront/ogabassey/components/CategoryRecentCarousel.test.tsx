@@ -23,21 +23,30 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     return <img {...rest} alt={String(props.alt ?? '')} />;
   },
 }));
-vi.mock('./AdUnit', () => ({
-  AdUnit: ({
+vi.mock('./deferred-ad-unit', () => ({
+  DeferredAdUnit: ({
     placementKey,
     bootDelayMs,
     loadStrategy,
+    activateOnInteraction,
+    activateOnScroll,
+    timeoutMs,
   }: {
     placementKey: string;
     bootDelayMs?: number;
     loadStrategy?: string;
+    activateOnInteraction?: boolean;
+    activateOnScroll?: boolean;
+    timeoutMs?: number;
   }) => (
     <span
+      data-activate-on-interaction={String(Boolean(activateOnInteraction))}
+      data-activate-on-scroll={String(Boolean(activateOnScroll))}
       data-boot-delay={String(bootDelayMs)}
       data-load-strategy={loadStrategy}
       data-placement={placementKey}
       data-testid="ad-unit"
+      data-timeout-ms={String(timeoutMs)}
     />
   ),
 }));
@@ -128,10 +137,13 @@ describe('CategoryRecentCarousel', () => {
     expect(adSlide).toHaveAttribute('data-index', '1');
     const adUnit = screen.getByTestId('ad-unit');
     expect(adUnit).toHaveAttribute('data-placement', 'CATEGORY_CAROUSEL_BANNER');
-    // Loads immediately with a short delay so it's filled before the carousel
-    // rotates it into view (~6s), rather than showing a late placeholder.
+    // Gated on real interaction/scroll so initial Slow-4G category loads never
+    // boot GPT prematurely, then loads immediately once activated.
     expect(adUnit).toHaveAttribute('data-load-strategy', 'immediate');
-    expect(adUnit).toHaveAttribute('data-boot-delay', '3000');
+    expect(adUnit).toHaveAttribute('data-boot-delay', '0');
+    expect(adUnit).toHaveAttribute('data-activate-on-interaction', 'true');
+    expect(adUnit).toHaveAttribute('data-activate-on-scroll', 'true');
+    expect(adUnit).toHaveAttribute('data-timeout-ms', '0');
   });
 
   it('skips products without a usable image', () => {

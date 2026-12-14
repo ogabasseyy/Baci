@@ -5,9 +5,12 @@
  * before and after the gate swaps in the interactive card — one fetch,
  * shared cache key (the fallback is AVIF-free; swapped-in cards keep its
  * JPEG tier via matchFallbackImageTier). Change all consumers together.
+ *
+ * Calibrated at `<=480px` to `32vw` (~125px * 3 DPR = ~375px on 390px phones)
+ * to select the lightweight `384w` candidate over `640w` on Slow-4G mobile.
  */
 export const HOME_PRODUCT_GRID_CARD_IMAGE_SIZES =
-  '(max-width: 480px) 40vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw';
+  '(max-width: 480px) 32vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw';
 export const HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH = 640;
 export const HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT = 640;
 export const HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH = 128;

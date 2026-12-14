@@ -26,10 +26,10 @@ export const DEFERRED_SHELL_MOUNT_DELAY_MS = 1;
 // shopper scrolls or taps, boot immediately while the strip is still in view.
 export const HOMEPAGE_STRIP_AD_BOOT_DELAY_MS = 0;
 export const SPONSORED_SLIDE_AD_BOOT_DELAY_MS = 4000;
-// The category carousel auto-advances every 6s with the ad in the second slot,
-// so the ad must boot well before it rotates into view (~6s). Keep it past the
-// initial paint but with enough lead time to fill before it's shown.
-export const CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS = 3000;
+// `CATEGORY_CAROUSEL_BANNER` is gated on real shopper interaction/scroll with
+// `DeferredAdUnit` (`timeoutMs={0}`), matching `HOMEPAGE_STRIP` so zero-interaction
+// Lighthouse runs never boot GPT. Once a shopper interacts or scrolls, boot immediately.
+export const CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS = 0;
 
 // Closed set of placements: `satisfies` keeps the literal keys, so a
 // placement key that is not listed here fails to compile instead of

@@ -3,18 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types';
 
 vi.mock('@/lib/routes', () => ({ asRoute: (p: string) => p }));
-vi.mock('../components/AdUnit', () => ({
-  AdUnit: ({
-    placementKey,
-    slotInstance,
-  }: {
-    placementKey: string;
-    slotInstance?: string;
-  }) => (
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: (props: Record<string, unknown>) => (
     <div
-      data-placement={placementKey}
-      data-slot-instance={slotInstance}
+      data-activate-on-interaction={String(Boolean(props.activateOnInteraction))}
+      data-activate-on-scroll={String(Boolean(props.activateOnScroll))}
+      data-placement={String(props.placementKey ?? '')}
+      data-slot-instance={String(props.slotInstance ?? '')}
       data-testid="category-ad-unit"
+      data-timeout-ms={String(props.timeoutMs)}
     />
   ),
 }));
@@ -249,7 +246,12 @@ describe('CategoryPageResults', () => {
       (ad) => ad.dataset.slotInstance === 'category-sidebar'
     );
     expect(sidebarAd).toBeDefined();
-    expect(sidebarAd?.dataset.placement).toBe('SIDEBAR_HALF_PAGE');
+    expect(sidebarAd?.dataset).toMatchObject({
+      placement: 'SIDEBAR_HALF_PAGE',
+      activateOnInteraction: 'true',
+      activateOnScroll: 'true',
+      timeoutMs: '0',
+    });
     expect(sidebarAd?.parentElement).toHaveClass(
       'hidden',
       'xl:block',
@@ -259,6 +261,24 @@ describe('CategoryPageResults', () => {
     expect(
       screen.getByLabelText('Filters sidebar').parentElement
     ).not.toHaveClass('sticky');
+  });
+
+  it('defers in-feed PRODUCT_GRID_MPU ads until interaction or scroll', () => {
+    renderResults({
+      visibleProducts: Array.from({ length: 6 }, (_, i) =>
+        buildProduct({ id: String(i + 1), name: `Phone ${i + 1}` })
+      ),
+    });
+
+    const inFeedAd = screen
+      .getAllByTestId('category-ad-unit')
+      .find((ad) => ad.dataset.slotInstance === 'category-6');
+    expect(inFeedAd?.dataset).toMatchObject({
+      placement: 'PRODUCT_GRID_MPU',
+      activateOnInteraction: 'true',
+      activateOnScroll: 'true',
+      timeoutMs: '0',
+    });
   });
 
   it('omits SIDEBAR_HALF_PAGE when no visible products remain on the screen', () => {

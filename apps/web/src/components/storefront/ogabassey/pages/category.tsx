@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useCart } from '@/hooks/cart';
-import { AdUnit } from '../components/AdUnit';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { BannerCarousel } from '../components/BannerCarousel';
 import {
   CategoryFiltersSidebar,
@@ -159,7 +159,9 @@ export const OgabasseyV2CategoryPage: React.FC<
             />
             {filteredProducts.length > 0 && (
               <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
-                <AdUnit
+                <DeferredAdUnit
+                  activateOnInteraction
+                  activateOnScroll
                   placementKey="SIDEBAR_HALF_PAGE"
                   refreshKey={serializeCategoryAdRefreshKey(
                     filters,
@@ -167,6 +169,7 @@ export const OgabasseyV2CategoryPage: React.FC<
                     viewMode
                   )}
                   slotInstance="category-sidebar"
+                  timeoutMs={0}
                 />
               </div>
             )}
@@ -217,17 +220,23 @@ export const OgabasseyV2CategoryPage: React.FC<
                       {/* Ad insertion logic */}
                       {viewMode === 'grid' && (index === 5 || index === 11) && (
                         <div className="col-span-2 md:col-span-3 my-4">
-                          <AdUnit
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
                             placementKey="PRODUCT_GRID_MPU"
                             slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
                           />
                         </div>
                       )}
                       {viewMode === 'list' && (index === 3 || index === 7) && (
                         <div className="w-full my-4">
-                          <AdUnit
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
                             placementKey="PRODUCT_GRID_MPU"
                             slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
                           />
                         </div>
                       )}

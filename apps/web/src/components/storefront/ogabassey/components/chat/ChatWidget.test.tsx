@@ -44,6 +44,7 @@ vi.mock('./use-ogabassey-chat', () => ({
     messagesEndRef: { current: null },
     handleSend: vi.fn(),
     handleSubmit: vi.fn(),
+    choose: vi.fn(),
     handleAddSantaWishToCart: vi.fn(),
   })),
 }));
@@ -88,6 +89,7 @@ describe('ChatWidget - toggle button', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
   });
@@ -122,6 +124,7 @@ describe('ChatWidget - toggle button', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -146,6 +149,7 @@ describe('ChatWidget - toggle button', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -229,6 +233,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend,
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -256,6 +261,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend,
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -281,6 +287,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -301,6 +308,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -323,6 +331,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -349,6 +358,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -370,6 +380,7 @@ describe('ChatWidget - chat window when open', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -411,6 +422,7 @@ describe('ChatWidget - proactive nudge bubble', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -431,6 +443,7 @@ describe('ChatWidget - proactive nudge bubble', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 
@@ -452,6 +465,7 @@ describe('ChatWidget - proactive nudge bubble', () => {
       messagesEndRef: { current: null },
       handleSend: vi.fn(),
       handleSubmit: vi.fn(),
+      choose: vi.fn(),
       handleAddSantaWishToCart: vi.fn(),
     });
 

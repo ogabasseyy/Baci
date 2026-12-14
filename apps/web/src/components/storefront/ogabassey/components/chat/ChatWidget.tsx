@@ -188,18 +188,17 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
               <ChatCartReview />
 
               <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
-                <DirectChoiceContext.Provider value={choose}>
-                  {messages.map((msg, idx) => (
+                {messages.map((msg, idx) => (
+                  <DirectChoiceContext.Provider key={idx} value={(choice) => choose(idx, choice)}>
                     <ChatMessageBubble
-                      key={idx}
                       message={msg}
                       index={idx}
                       festive={showSantaLauncher}
                       isSanta={isSanta}
                       onAddToCart={handleAddSantaWishToCart}
                     />
-                  ))}
-                </DirectChoiceContext.Provider>
+                  </DirectChoiceContext.Provider>
+                ))}
                 {isLoading && (
                   <div className="flex justify-start animate-in fade-in zoom-in duration-300">
                     <div

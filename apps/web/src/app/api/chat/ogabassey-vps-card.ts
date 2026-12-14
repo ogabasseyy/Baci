@@ -16,7 +16,7 @@ export async function ogabasseyVpsCard(
   merchantId: string,
   ref: Reference,
   mode: 'history' | 'reply' = 'reply'
-): Promise<StorefrontAgentUiProduct | null> {
+): Promise<(StorefrontAgentUiProduct & { verifiedOffer?: string }) | null> {
   const result = await readStorefrontPdpCoreSnapshot(createAnonClient(), {
     merchantId,
     productSlug: ref.slug,
@@ -49,7 +49,22 @@ export async function ogabasseyVpsCard(
   )
     return null;
   if (!ref.variantId && ref.price !== null) return null;
+  let verifiedOffer: string | undefined;
+  if (selected) {
+    const condition = (selected.condition ?? p.condition)?.replaceAll('_', ' ');
+    const attributes = Object.entries(selected.attributes)
+      .filter(([key]) => !/hex/i.test(key))
+      .map(([, value]) => value)
+      .join(', ');
+    const subject = [condition, p.name].filter(Boolean).join(' ');
+    const amount = selected.price.toLocaleString('en-NG', {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: Number.isInteger(selected.price) ? 0 : 2,
+    });
+    verifiedOffer = `The ${subject}${attributes ? ` in ${attributes}` : ''} is available to order online for ₦${amount}.`;
+  }
   return {
+    verifiedOffer,
     id: ref.id,
     slug: p.slug,
     name: p.name,

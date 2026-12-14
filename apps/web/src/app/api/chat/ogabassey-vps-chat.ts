@@ -130,7 +130,10 @@ export async function tryOgabasseyVpsChat(
       1800,
       'Product verification timed out'
     );
-    const products = cards.filter((p) => p !== null);
+    const verified = cards.filter((p) => p !== null);
+    const products = verified.map(
+      ({ verifiedOffer: _offer, ...product }) => product
+    );
     if (
       signal.aborted ||
       products.length !== cards.length ||
@@ -139,6 +142,18 @@ export async function tryOgabasseyVpsChat(
       return null;
     const prices = new Set(products.map((p) => p.price));
     if (!acceptsShoppingNarration(reply.text, products, prices)) return null;
+    // Stock wording is never sourced from model prose. A complete SKU is
+    // needed before Baci can attest to a particular configuration.
+    const stockClaim =
+      /\b(?:stocks?|stocked|availability|available|unavailable|orderable|sold out|ready to (?:order|buy)|can (?:order|buy)|we have)\b/i.test(
+        reply.text
+      );
+    const text = stockClaim
+      ? verified.length === 1
+        ? verified[0]?.verifiedOffer
+        : null
+      : reply.text;
+    if (!text) return null;
     const events = products.length
       ? [
           {
@@ -151,7 +166,7 @@ export async function tryOgabasseyVpsChat(
       : [];
     const res = await negotiateChatAgentUiResponse(
       request,
-      new Response(reply.text, {
+      new Response(text, {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',

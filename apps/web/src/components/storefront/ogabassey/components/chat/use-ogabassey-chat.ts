@@ -16,6 +16,7 @@ import {
   resolveChatErrorFallback,
   resolveChatGreeting,
 } from './types';
+import { useDirectChatChoices } from './use-direct-chat-choices';
 import { requestOgabasseyChatReply } from './request-ogabassey-chat-reply';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 
@@ -23,7 +24,7 @@ interface UseOgabasseyChat {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   messages: ChatMessage[];
-  choose: (choice: NonNullable<ChatMessage['directChoice']>) => void;
+  choose: (index: number, choice: NonNullable<ChatMessage['directChoice']>) => void;
   input: string;
   setInput: (value: string) => void;
   isLoading: boolean;
@@ -50,6 +51,7 @@ export function useOgabasseyChat({
 
   const [isOpen, setIsOpenState] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { choose, takeHistory } = useDirectChatChoices(setMessages);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [proactiveMsg, setProactiveMsg] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function useOgabasseyChat({
     if (!messageText.trim() || isLoading) return;
 
     const newMessage: ChatMessage = { role: 'user', text: messageText };
-    const history = messagesRef.current;
+    const history = takeHistory(messagesRef.current);
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
     setIsLoading(true);
@@ -282,10 +284,7 @@ export function useOgabasseyChat({
     isOpen,
     setIsOpen,
     messages,
-    choose: (directChoice) => setMessages((prev) => {
-      const idx = prev.findLastIndex((m) => m.role === 'model' && !m.requestFailed);
-      return idx < 0 ? prev : prev.with(idx, { ...prev[idx], directChoice });
-    }),
+    choose,
     input,
     setInput,
     isLoading,

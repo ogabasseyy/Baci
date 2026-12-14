@@ -40,7 +40,7 @@ function ask(
 }
 const data = {
   merchantId,
-  text: 'Yes, available online.',
+  text: 'Here is the phone.',
   products: [{ id: productId, slug: 'iphone-11', variantId, price: 120000 }],
 };
 beforeEach(() => {
@@ -49,6 +49,8 @@ beforeEach(() => {
   vi.stubEnv('OGABASSEY_VPS_CHAT_TOKEN', 'x'.repeat(64));
   upstream.mockResolvedValue(Response.json(data));
   card.mockResolvedValue({
+    verifiedOffer:
+      'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.',
     id: productId,
     name: 'iPhone 11',
     slug: 'iphone-11',
@@ -247,4 +249,22 @@ it('uses the pilot for the first product after the widget greeting without forwa
     merchantId,
     messages,
   });
+});
+it('uses Baci option facts for stock and refuses delivery, branch and scarcity promises', async () => {
+  for (const text of [
+    'Only two left in stock!',
+    'Free delivery tomorrow',
+    'Includes a one-year warranty',
+    'Ready for pickup at the branch',
+  ]) {
+    upstream.mockResolvedValueOnce(Response.json({ ...data, text }));
+    expect(await ask()).toBeNull();
+  }
+  upstream.mockResolvedValueOnce(
+    Response.json({ ...data, text: 'The red 512GB option is available.' })
+  );
+  const verified = await ask();
+  expect((await verified?.json())?.text).toBe(
+    'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.'
+  );
 });

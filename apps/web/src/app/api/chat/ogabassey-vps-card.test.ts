@@ -114,3 +114,8 @@ it('does not return a general card with no buyable SKU', async () => {
     await ogabasseyVpsCard(merchantId, { ...ref, variantId: null, price: null })
   ).toBeNull();
 });
+it('builds the only allowed stock description from the current option', async () => {
+  setup();
+  const card = await ogabasseyVpsCard(merchantId, ref);
+  expect(card?.verifiedOffer).toMatch(/Yellow.*256GB.*₦320,000/);
+});

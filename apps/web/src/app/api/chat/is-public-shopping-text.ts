@@ -9,6 +9,7 @@ if in instead into is it its just like look looking me more much my need no not 
 on only or other please pls right same see show should so still tell than that the them
 these they this those to too want was we what when which why will with would you your
 abeg dey e na una wetin
+tecno infinix xiaomi redmi oppo huawei nokia laptops tablets smartphones android want
 apple iphone iphones samsung galaxy google pixel phones phone smartphone smartphones
 ipad tablet macbook laptop airpods charger case watch plus max pro se mini ultra fold
 s fe x xr xs series version model models edition regular base exact one ones first
@@ -27,7 +28,14 @@ battery health screen display performance gaming flags check avoid advice downsi
 );
 const number = /^(?:\d{1,2}|16|32|64|128|256|512|1024)(?:gb|tb|s|th)?$/;
 export function isPublicShoppingText(text: string): boolean {
-  const value = text.toLowerCase().trim();
+  const value = text
+    .toLowerCase()
+    .trim()
+    .replace(/[’]/g, "'")
+    .replace(/\bi'm\b/g, 'i am')
+    .replace(/\b(don't|doesn't|can't|isn't|aren't)\b/g, 'not')
+    .replace(/\b(what|it|that|how|which|there)'s\b/g, '$1 is')
+    .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
     /[^a-z0-9\s.,?!'-]/.test(value) ||

@@ -20,3 +20,12 @@ it('limits the pilot to public product vocabulary and rejects unknown text, incl
   ])
     expect(eligible(q), q).toBe(false);
 });
+it('handles natural contractions and public catalogue categories', () => {
+  for (const text of [
+    "I'm looking for an iPhone",
+    'I don’t want a used phone',
+    "What's the price of Tecno phones?",
+    'Do you have Infinix, Xiaomi or laptops?',
+  ])
+    expect(eligible(text), text).toBe(true);
+});

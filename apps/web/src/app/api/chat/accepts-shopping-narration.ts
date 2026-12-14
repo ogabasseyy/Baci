@@ -6,7 +6,7 @@ import {
 import { OGABASSEY_UNVERIFIED_MUTATION_ACTION } from './ogabassey-model-providers';
 
 const forbidden =
-  /@|https?:|www\.|\b(?:bank|pay|payments?|account|deposit|transfer|refund|otp|pin|checkout|whatsapp|password|send money|card details)\b|(?:\d[ .-]*){10}/iu;
+  /@|https?:|www\.|\b(?:deliver\w*|shipping|shipped|warrant\w*|pickup|pick up|reserved?|guarantee\w*|tomorrow|scarce|limited stock|left|bank|pay|payments?|account|deposit|transfer|refund|otp|pin|checkout|whatsapp|password|send money|card details)\b|(?:\d[ .-]*){10}/iu;
 
 export function acceptsShoppingNarration(
   text: string,

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T22:30:08Z",
-  "source_revision": "8c4df98a7ec0777b439a2922459c1fd1fff1fdf7",
-  "evidence_digest": "725c7933853ff3043caeda6b7e123b8b9e670e909620b32055dd7680463a768f",
-  "claims_digest": "ec044021f0c57eca47a6bbbf82feeb778a4f57b6490559ef08c488d553017719",
-  "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
+  "reviewed_at": "2026-12-14T01:35:29Z",
+  "source_revision": "102328daa4fa030cda9d7a679f33d7f3b3b19266",
+  "evidence_digest": "cf963c546623efc1839f493a18f5b438f1aef5508d430ee2be6cf6c051687afc",
+  "claims_digest": "6d37ba51f9805255713eb38209ca572b4379ab10c9237d02ca6014102ef4518f",
+  "review_scope": "Source evidence only. Rechecked builder pilot tool discovery, owner access, source adoption, draft recovery and preview session reuse. No change to availability or hosted verification.",
   "capabilities": [
     {
       "id": "payments",
@@ -269,11 +269,15 @@
       "id": "custom-storefront-mcp",
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
-      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
-      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
+      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping.",
+      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Only adopted source is discoverable as the current draft. Clients must refresh tool discovery to edit. Preview sign-in reuse requires a valid same-browser Baci session for an allowed owner. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",
+        "apps/web/src/lib/experience/current-draft.ts",
+        "apps/web/src/lib/experience/tool-policy.ts",
+        "apps/web/src/app/auth/builder-oauth/preview-session/route.ts",
+        "apps/web/src/app/api/builder-experience/preview/route.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
         "apps/web/src/lib/experience/production-private-experience.ts",
         "apps/web/src/lib/experience/pilot-build-lease.ts",

@@ -20,6 +20,7 @@ import {
   input,
   messages,
   samplePhone,
+  unverifiedOffers,
 } from './ogabassey-vps-chat.test-support';
 
 const upstream = vi.fn();
@@ -63,7 +64,7 @@ it('passes only shopping turns to a pinned service and returns a verified card',
   ]);
   expect(result?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
   expect(await result?.json()).toMatchObject({
-    text: data.text,
+    text: expect.stringContaining('Yellow, 256GB'),
     events: [
       {
         type: 'present_products',
@@ -240,13 +241,13 @@ it('uses Baci option facts for stock and refuses delivery, branch and scarcity p
     upstream.mockResolvedValueOnce(Response.json({ ...data, text }));
     expect(await ask()).toBeNull();
   }
-  upstream.mockResolvedValueOnce(
-    Response.json({ ...data, text: 'The red 512GB option is available.' })
-  );
-  const verified = await ask();
-  expect((await verified?.json())?.text).toBe(
-    'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.'
-  );
+  for (const text of unverifiedOffers) {
+    upstream.mockResolvedValueOnce(Response.json({ ...data, text }));
+    const verified = await ask();
+    expect((await verified?.json())?.text).toBe(
+      'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.'
+    );
+  }
 });
 it('uses the verified minimum without assigning it to an invented configuration', async () => {
   const verifiedOffer =

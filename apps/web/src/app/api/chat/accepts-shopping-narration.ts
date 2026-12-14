@@ -1,10 +1,9 @@
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
-import { hasGroundedSpecAndPolicyClaims } from './ogabassey-catalog-agent-attributes';
+import { hasGroundedCatalogResultText } from './ogabassey-catalog-agent-grounding';
 import {
   hasForeignCurrencyMention,
   validatePriceSpans,
 } from './ogabassey-catalog-agent-prices';
-import { hasGroundedProductMentions } from './ogabassey-catalog-agent-product-matching';
 import { OGABASSEY_UNVERIFIED_MUTATION_ACTION } from './ogabassey-model-providers';
 
 const forbidden =
@@ -21,7 +20,9 @@ export function acceptsShoppingNarration(
     /\b(?:hundred|thousand|million|billion|naira|kobo|NGN)\b/iu.test(text) ||
     (!replacementOffer &&
       (/\b(?:new|used|preowned|renewed|secondhand|sealed)\b/iu.test(text) ||
-        !hasGroundedSpecAndPolicyClaims(text, products))) ||
+        /\b(?:remaining|units?|selling\s+(?:out|fast|quickly)|almost\s+(?:sold|gone)|running\s+(?:low|out)|last\s+(?:few|one)|low\s+stock|limited\s+(?:supply|quantities)|going\s+fast)\b/iu.test(
+          text
+        ))) ||
     OGABASSEY_UNVERIFIED_MUTATION_ACTION.test(text) ||
     hasForeignCurrencyMention(text, 'NGN')
   )
@@ -32,14 +33,18 @@ export function acceptsShoppingNarration(
   if (
     !replacementOffer &&
     !(products.length === 1 && /^₦[\d,.]+$/u.test(text)) &&
-    !hasGroundedProductMentions(text, [
-      {
-        type: 'present_products',
-        intent: 'discover',
-        title: 'Products I found',
-        products,
-      },
-    ])
+    !hasGroundedCatalogResultText(
+      text,
+      [
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Products I found',
+          products,
+        },
+      ],
+      'NGN'
+    )
   )
     return false;
   // Require canonical naira amounts, preserving fractions even when two SKUs

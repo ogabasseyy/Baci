@@ -45,3 +45,10 @@ export const historyEvent = {
     { ...samplePhone, slug: null, selection: { variant_id: variantId } },
   ],
 };
+export const unverifiedOffers = [
+  'The red 512GB option is available.',
+  'The iPhone 11 has only 3 remaining.',
+  'The iPhone 11 is selling fast.',
+  'The iPhone 11 is almost gone.',
+  'The iPhone 11 is new.',
+];

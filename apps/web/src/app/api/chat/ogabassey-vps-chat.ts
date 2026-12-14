@@ -157,14 +157,12 @@ export async function tryOgabasseyVpsChat(
       );
     // A list of individually valid prices can still be attributed to the
     // wrong phone. Render every monetary claim from its own verified card.
+    // Even a neutral-sounding description of a specific SKU can contain
+    // unsupported claims. Baci owns the entire offer for any exact choice.
     const needsOffer =
       stockClaim ||
       reply.text.includes('₦') ||
-      (verified.length === 1 &&
-        !!verified[0].selection &&
-        /\b(?:new|used|refurbished|preowned|renewed|secondhand|sealed)\b/i.test(
-          reply.text
-        ));
+      verified.some((card) => !!card.selection);
     if (needsOffer && verified.some((card) => !card.verifiedOffer)) return null;
     const offer = needsOffer
       ? verified.map((card) => card.verifiedOffer).join('\n')

@@ -42,6 +42,8 @@ export function isPublicShoppingText(text: string): boolean {
     .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
+    // An introduction can contain a name even if typed entirely in lowercase.
+    /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
     // Preserve case for this check. Consecutive capitalised words can be
     // names even when every word is also a catalogue term.
     /\b[A-Z][a-z]+[\s.,?!'-]+[A-Z][a-z]+\b/u.test(withoutBrands) ||

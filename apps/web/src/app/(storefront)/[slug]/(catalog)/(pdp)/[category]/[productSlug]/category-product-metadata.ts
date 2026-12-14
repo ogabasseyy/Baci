@@ -91,15 +91,20 @@ export function buildCategoryProductMetadata({
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;
+  const hasStartingPriceRangePrefix = Boolean(
+    priceSeoCopy.range?.hasRange && ogabasseyStartingPrice
+  );
   const alreadyMentionsPrice = Boolean(
     productMetaDescription &&
-      ogabasseyPriceInfo &&
-      (productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
-        textMentionsCurrencyAmount(
-          productMetaDescription,
-          ogabasseyPriceInfo.amount,
-          currency
-        ))
+      ((hasStartingPriceRangePrefix &&
+        ogabasseyStartingPrice &&
+        productMetaDescription.includes(ogabasseyStartingPrice)) ||
+        (ogabasseyPriceInfo &&
+          textMentionsCurrencyAmount(
+            productMetaDescription,
+            ogabasseyPriceInfo.amount,
+            currency
+          )))
   );
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
@@ -131,15 +136,15 @@ export function buildCategoryProductMetadata({
     normalizedProductMetaTitle || normalizedGeneratedTitle;
   const baseTitleAlreadyMentionsPrice = Boolean(
     baseTitleSource &&
-      ((ogabasseyStartingPrice &&
+      ((hasStartingPriceRangePrefix &&
+        ogabasseyStartingPrice &&
         baseTitleSource.includes(ogabasseyStartingPrice)) ||
         (ogabasseyPriceInfo &&
-          (baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount) ||
-            textMentionsCurrencyAmount(
-              baseTitleSource,
-              ogabasseyPriceInfo.amount,
-              currency
-            ))))
+          textMentionsCurrencyAmount(
+            baseTitleSource,
+            ogabasseyPriceInfo.amount,
+            currency
+          )))
   );
   const titleWithPrice =
     ogabasseyStartingPrice && baseTitleSource && !baseTitleAlreadyMentionsPrice

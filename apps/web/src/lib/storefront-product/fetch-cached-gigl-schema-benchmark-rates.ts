@@ -155,10 +155,6 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       return [];
     }
-    if (verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS) {
-      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-      return [];
-    }
 
     const probeStations = selectBoundedGiglProbeStations(verifiedStations);
     if (!probeStations) {

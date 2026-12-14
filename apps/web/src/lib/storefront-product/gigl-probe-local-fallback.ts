@@ -21,11 +21,83 @@ function pruneExpiredBuckets(cutoff: number): void {
  * updates, and fails closed instead of evicting an active bucket (so a live
  * merchant's probe budget can never be reset by map eviction).
  */
+export interface LocalBucketSpec {
+  bucketKey: string;
+  limit: number;
+  warnOnExhausted: () => void;
+}
+
 export const giglProbeLocalFallback = {
   MAX_TRACKED_BUCKETS,
 
   resetForTests(): void {
     fallbackWindows.clear();
+  },
+
+  tryConsumeBuckets({
+    buckets,
+    windowMs,
+    now = Date.now(),
+  }: {
+    buckets: readonly LocalBucketSpec[];
+    windowMs: number;
+    now?: number;
+  }): boolean {
+    const cutoff = now - windowMs;
+    const prepared: Array<{
+      spec: LocalBucketSpec;
+      existing: LocalProbeWindow | undefined;
+      activeTimestamps: number[];
+    }> = [];
+    let newBucketsNeeded = 0;
+
+    for (const spec of buckets) {
+      const existing = fallbackWindows.get(spec.bucketKey);
+      const activeTimestamps = (existing?.timestamps ?? []).filter(
+        (timestamp) => timestamp > cutoff
+      );
+      if (activeTimestamps.length >= spec.limit) {
+        const oldestActive = activeTimestamps[0] ?? now;
+        const alreadyAlerted =
+          existing !== undefined &&
+          existing.alertedForWindowCutoff >= oldestActive;
+        fallbackWindows.delete(spec.bucketKey);
+        fallbackWindows.set(spec.bucketKey, {
+          timestamps: activeTimestamps,
+          alertedForWindowCutoff: alreadyAlerted
+            ? existing.alertedForWindowCutoff
+            : oldestActive,
+        });
+        if (!alreadyAlerted) {
+          spec.warnOnExhausted();
+        }
+        return false;
+      }
+      if (!existing) {
+        newBucketsNeeded += 1;
+      }
+      prepared.push({ spec, existing, activeTimestamps });
+    }
+
+    if (
+      newBucketsNeeded > 0 &&
+      fallbackWindows.size + newBucketsNeeded > MAX_TRACKED_BUCKETS
+    ) {
+      pruneExpiredBuckets(cutoff);
+      if (fallbackWindows.size + newBucketsNeeded > MAX_TRACKED_BUCKETS) {
+        return false;
+      }
+    }
+
+    for (const { spec, existing, activeTimestamps } of prepared) {
+      activeTimestamps.push(now);
+      fallbackWindows.delete(spec.bucketKey);
+      fallbackWindows.set(spec.bucketKey, {
+        timestamps: activeTimestamps,
+        alertedForWindowCutoff: existing?.alertedForWindowCutoff ?? 0,
+      });
+    }
+    return true;
   },
 
   tryConsumeBucket({
@@ -41,43 +113,10 @@ export const giglProbeLocalFallback = {
     now?: number;
     warnOnExhausted: () => void;
   }): boolean {
-    const cutoff = now - windowMs;
-    const existing = fallbackWindows.get(bucketKey);
-    const activeTimestamps = (existing?.timestamps ?? []).filter(
-      (timestamp) => timestamp > cutoff
-    );
-
-    if (activeTimestamps.length >= limit) {
-      const oldestActive = activeTimestamps[0] ?? now;
-      const alreadyAlerted =
-        existing !== undefined &&
-        existing.alertedForWindowCutoff >= oldestActive;
-      fallbackWindows.delete(bucketKey);
-      fallbackWindows.set(bucketKey, {
-        timestamps: activeTimestamps,
-        alertedForWindowCutoff: alreadyAlerted
-          ? existing.alertedForWindowCutoff
-          : oldestActive,
-      });
-      if (!alreadyAlerted) {
-        warnOnExhausted();
-      }
-      return false;
-    }
-
-    if (!existing && fallbackWindows.size >= MAX_TRACKED_BUCKETS) {
-      pruneExpiredBuckets(cutoff);
-      if (fallbackWindows.size >= MAX_TRACKED_BUCKETS) {
-        return false;
-      }
-    }
-
-    activeTimestamps.push(now);
-    fallbackWindows.delete(bucketKey);
-    fallbackWindows.set(bucketKey, {
-      timestamps: activeTimestamps,
-      alertedForWindowCutoff: existing?.alertedForWindowCutoff ?? 0,
+    return giglProbeLocalFallback.tryConsumeBuckets({
+      buckets: [{ bucketKey, limit, warnOnExhausted }],
+      windowMs,
+      now,
     });
-    return true;
   },
 };

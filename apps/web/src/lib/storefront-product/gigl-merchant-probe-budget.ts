@@ -43,33 +43,33 @@ async function tryConsume(
       return false;
     }
 
-    const merchantAllowed = giglProbeLocalFallback.tryConsumeBucket({
-      bucketKey: `merchant:${normalizedMerchantId}`,
-      limit: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+    return giglProbeLocalFallback.tryConsumeBuckets({
+      buckets: [
+        {
+          bucketKey: `merchant:${normalizedMerchantId}`,
+          limit: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+          warnOnExhausted: () =>
+            console.warn('GIGL schema probe merchant budget exhausted', {
+              merchantId: normalizedMerchantId,
+              maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+              scope: 'local-dev-in-memory',
+              windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+            }),
+        },
+        {
+          bucketKey: PLATFORM_GLOBAL_BUCKET_KEY,
+          limit: MAX_DISCOVERIES_GLOBAL_WINDOW,
+          warnOnExhausted: () =>
+            console.warn('GIGL schema probe global budget exhausted', {
+              merchantId: normalizedMerchantId,
+              maxDiscoveriesGlobalWindow: MAX_DISCOVERIES_GLOBAL_WINDOW,
+              scope: 'local-dev-in-memory',
+              windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+            }),
+        },
+      ],
       windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
       now,
-      warnOnExhausted: () =>
-        console.warn('GIGL schema probe merchant budget exhausted', {
-          merchantId: normalizedMerchantId,
-          maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
-          scope: 'local-dev-in-memory',
-          windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
-        }),
-    });
-    if (!merchantAllowed) return false;
-
-    return giglProbeLocalFallback.tryConsumeBucket({
-      bucketKey: PLATFORM_GLOBAL_BUCKET_KEY,
-      limit: MAX_DISCOVERIES_GLOBAL_WINDOW,
-      windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
-      now,
-      warnOnExhausted: () =>
-        console.warn('GIGL schema probe global budget exhausted', {
-          merchantId: normalizedMerchantId,
-          maxDiscoveriesGlobalWindow: MAX_DISCOVERIES_GLOBAL_WINDOW,
-          scope: 'local-dev-in-memory',
-          windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
-        }),
     });
   }
 

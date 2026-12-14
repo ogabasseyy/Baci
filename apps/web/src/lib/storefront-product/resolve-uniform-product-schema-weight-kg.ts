@@ -92,6 +92,12 @@ export function resolveUniformProductSchemaWeightKg(
     product.weight_value,
     product.weight_unit
   );
+  // Checkout (`hydrateQuoteItemFromCatalog`) always quotes shipping from the
+  // parent catalog weight, so benchmark shipping must either match that exact
+  // parent weight across all variants or be omitted.
+  if (parentWeightKg === null) {
+    return null;
+  }
   const allVariants = (product.variants ?? []) as VariantWeightCandidate[];
   if (allVariants.length === 0) {
     return parentWeightKg;
@@ -103,9 +109,8 @@ export function resolveUniformProductSchemaWeightKg(
   const relevantVariants =
     purchasableVariants.length > 0 ? purchasableVariants : allVariants;
 
+  const roundedParentWeight = Math.round(parentWeightKg * 10_000);
   const packSignatureValues = new Set<string>();
-  let uniformRoundedWeight: number | undefined;
-  let uniformWeightKg: number | null = null;
 
   for (const variant of relevantVariants) {
     for (const [rawKey, rawValue] of Object.entries(variant.attributes ?? {})) {
@@ -127,14 +132,10 @@ export function resolveUniformProductSchemaWeightKg(
     }
 
     const { weightKg } = resolveSingleVariantWeightKg(variant, parentWeightKg);
-    if (weightKg === null) {
-      return null;
-    }
-    const rounded = Math.round(weightKg * 10_000);
-    if (uniformRoundedWeight === undefined) {
-      uniformRoundedWeight = rounded;
-      uniformWeightKg = weightKg;
-    } else if (rounded !== uniformRoundedWeight) {
+    if (
+      weightKg === null ||
+      Math.round(weightKg * 10_000) !== roundedParentWeight
+    ) {
       return null;
     }
   }
@@ -143,5 +144,5 @@ export function resolveUniformProductSchemaWeightKg(
     return null;
   }
 
-  return uniformWeightKg;
+  return parentWeightKg;
 }

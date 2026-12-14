@@ -1,3 +1,4 @@
+import { isClearlyNonRetailSeoAmount } from '@/lib/classify-durable-product-seo-non-retail';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { getProductSeoMoneyCandidates } from '@/lib/get-product-seo-money-candidates';
 
@@ -19,6 +20,25 @@ export function formatOgabasseySerpStartingPrice(
   };
 }
 
+const NON_PRODUCT_PRICE_TRAILING_PATTERN =
+  /^\s*(?:[-–—:]\s*)?(?:delivery|shipping|freight|courier|warranty|protection|insurance|care(?:\s+plan)?|plan|fee|charge|surcharge|deposit|down\s*payment|discount|cashback|rebate|voucher|coupon|credit|bonus|off\b|installment|per\s+month|monthly)\b/i;
+
+const NON_PRODUCT_PRICE_LEADING_PATTERN =
+  /\b(?:delivery|shipping|freight|courier|warranty|protection|insurance|fee|charge|surcharge|deposit|down\s*payment|discount|cashback|rebate|voucher|coupon|save|saving|saves|off|installment|monthly)(?:\s+(?:of|fee|cost|plan|charge|worth|value|at|for|is|:))?\s*$/i;
+
+function isUnrelatedChargeContext(
+  text: string,
+  start: number,
+  end: number
+): boolean {
+  const before = text.slice(Math.max(0, start - 36), start);
+  const after = text.slice(end, Math.min(text.length, end + 36));
+  return (
+    NON_PRODUCT_PRICE_TRAILING_PATTERN.test(after) ||
+    NON_PRODUCT_PRICE_LEADING_PATTERN.test(before)
+  );
+}
+
 export function textMentionsCurrencyAmount(
   text: string,
   targetAmount: number,
@@ -32,7 +52,9 @@ export function textMentionsCurrencyAmount(
       candidate.currencies.includes(normalizedCurrency) &&
       (isNgn
         ? Math.round(candidate.amount) === Math.round(targetAmount)
-        : Math.abs(candidate.amount - targetAmount) < 0.005)
+        : Math.abs(candidate.amount - targetAmount) < 0.005) &&
+      !isClearlyNonRetailSeoAmount(candidate, text) &&
+      !isUnrelatedChargeContext(text, candidate.start, candidate.end)
   );
 }
 

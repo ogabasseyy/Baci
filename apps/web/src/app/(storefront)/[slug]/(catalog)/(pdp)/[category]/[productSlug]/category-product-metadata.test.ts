@@ -240,6 +240,7 @@ describe('buildCategoryProductMetadata', () => {
         category: 'Smartphones',
         categories: { name: 'Smartphones', slug: 'smartphones' },
         price: 437_500,
+        stock: 5,
         status: 'active',
         images: ['https://cdn.example.com/iphone-13.jpg'],
       } as never,
@@ -247,5 +248,37 @@ describe('buildCategoryProductMetadata', () => {
     });
 
     expect(metadata.description).not.toMatch(/₦437,500.*₦437,500/);
+
+    const sameAmountNonRetailMetadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant: {
+        business_name: 'Ogabassey',
+        country: 'NG',
+        is_published: true,
+        slug: 'ogabassey',
+      } as never,
+      product: {
+        name: 'USB-C Hub',
+        slug: 'usb-c-hub',
+        description: 'Multiport USB-C adapter.',
+        meta_description:
+          'Includes ₦25,000 cashback reward and fast nationwide delivery across Nigeria for laptops and tablets.',
+        meta_title: 'USB-C Hub with ₦25,000 Cashback',
+        category: 'Accessories',
+        categories: { name: 'Accessories', slug: 'accessories' },
+        price: 25_000,
+        stock: 5,
+        status: 'active',
+        images: ['https://cdn.example.com/hub.jpg'],
+      } as never,
+      storeSlug: 'ogabassey.com',
+    });
+
+    expect(sameAmountNonRetailMetadata.description).toMatch(
+      /^₦25,000 on Ogabassey\. Includes ₦25,000 cashback reward/
+    );
+    expect(sameAmountNonRetailMetadata.title).toEqual({
+      absolute: 'USB-C Hub with ₦25,000 Cashback (₦25,000) | Ogabassey',
+    });
   });
 });

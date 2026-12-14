@@ -181,7 +181,15 @@ describe('giglMerchantProbeBudget', () => {
   it('enforces both merchant (2/10m) and platform-global (24/10m) caps in local dev fallback and does not let 4 products starve a 5th merchant', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      for (let idx = 1; idx <= 12; idx += 1) {
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-1')
+      ).resolves.toBe(true);
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-1')
+      ).resolves.toBe(true);
+
+      vi.advanceTimersByTime(1_000);
+      for (let idx = 2; idx <= 12; idx += 1) {
         await expect(
           giglMerchantProbeBudget.tryConsume(`merchant-${idx}`)
         ).resolves.toBe(true);
@@ -192,15 +200,23 @@ describe('giglMerchantProbeBudget', () => {
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-1')
       ).resolves.toBe(false);
+      // Global exhaustion must NOT consume merchant-13's per-merchant tokens
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-13')
+      ).resolves.toBe(false);
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-13')
       ).resolves.toBe(false);
 
+      // Expire only merchant-1's 2 earlier tokens; merchant-13 still has full 2-token merchant quota
       vi.advanceTimersByTime(
-        giglMerchantProbeBudget.MERCHANT_DISCOVERY_WINDOW_MS + 1
+        giglMerchantProbeBudget.MERCHANT_DISCOVERY_WINDOW_MS - 1_000 + 1
       );
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-1')
+        giglMerchantProbeBudget.tryConsume('merchant-13')
+      ).resolves.toBe(true);
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-13')
       ).resolves.toBe(true);
     } finally {
       warnSpy.mockRestore();

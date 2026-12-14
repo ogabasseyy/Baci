@@ -117,8 +117,10 @@ describe('resolveUniformProductSchemaWeightKg', () => {
     expect(resolveUniformProductSchemaWeightKg(differingPackSizes)).toBeNull();
   });
 
-  it('ignores sold-out heavier variants when only one weight is purchasable', () => {
+  it('ignores sold-out heavier variants when in-stock variant matches parent weight, and returns null when variant weight conflicts with parent checkout weight', () => {
     const product = makeBaseProduct({
+      weight_value: 0.4,
+      weight_unit: 'kg',
       variants: [
         {
           id: 'v-in-stock',
@@ -138,5 +140,22 @@ describe('resolveUniformProductSchemaWeightKg', () => {
     });
 
     expect(resolveUniformProductSchemaWeightKg(product)).toBeCloseTo(0.4, 5);
+
+    const conflictingWithCheckoutParent = makeBaseProduct({
+      weight_value: 2,
+      weight_unit: 'kg',
+      variants: [
+        {
+          id: 'v-in-stock-500g',
+          product_id: 'prod-1',
+          merchant_id: 'm-1',
+          attributes: { weight: '500g' },
+          stock_quantity: 4,
+        },
+      ],
+    });
+    expect(
+      resolveUniformProductSchemaWeightKg(conflictingWithCheckoutParent)
+    ).toBeNull();
   });
 });

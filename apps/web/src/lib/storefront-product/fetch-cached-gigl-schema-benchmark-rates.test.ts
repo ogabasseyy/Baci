@@ -186,37 +186,58 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
   });
 
-  it('short-circuits in Wave 1 on regional divergence and fails closed without quoting if directory exceeds 45 stations', async () => {
-    mockGetProviderQuotes.mockImplementation(
-      async (_provider: string, req: { receiver: { city: string } }) =>
-        req.receiver.city === 'Maiduguri'
-          ? [makeDoorQuote('q-maiduguri', 9200, 2, 4)]
-          : [makeDoorQuote('q-hub', 6500, 1, 3)]
-    );
-    await expect(
-      fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
-    ).resolves.toEqual([]);
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
-    expect(mockCacheLife).toHaveBeenLastCalledWith(
-      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-    );
+  it('short-circuits in Wave 1 on regional divergence and probes a bounded 45-station covering subset when directory exceeds 45 stations', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetProviderQuotes.mockImplementation(
+        async (_provider: string, req: { receiver: { city: string } }) =>
+          req.receiver.city === 'Maiduguri'
+            ? [makeDoorQuote('q-maiduguri', 9200, 2, 4)]
+            : [makeDoorQuote('q-hub', 6500, 1, 3)]
+      );
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
+      ).resolves.toEqual([]);
+      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+      expect(mockCacheLife).toHaveBeenLastCalledWith(
+        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+      );
 
-    mockGetProviderQuotes.mockClear();
-    mockGetProviderLocations.mockResolvedValue([
-      ...DEFAULT_STATIONS,
-      ...Array.from({ length: 12 }, (_, index) => ({
-        city: `Overflow-${index + 1}`,
-        state: 'Lagos',
-        stationId: index + 400,
-      })),
-    ]);
-    await expect(
-      fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
-    ).resolves.toEqual([]);
-    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-    expect(mockCacheLife).toHaveBeenLastCalledWith(
-      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-    );
+      mockGetProviderQuotes.mockClear();
+      mockGetProviderQuotes.mockResolvedValue([
+        makeDoorQuote('q-uniform-bounded', 6500, 1, 3),
+      ]);
+      mockGetProviderLocations.mockResolvedValue([
+        ...DEFAULT_STATIONS,
+        ...Array.from({ length: 12 }, (_, index) => ({
+          city: `Overflow-${index + 1}`,
+          state: 'Lagos',
+          stationId: index + 400,
+        })),
+      ]);
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
+      ).resolves.toEqual([
+        {
+          addressCountry: 'NG',
+          price: 6500,
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 3,
+        },
+      ]);
+      // 45 bounded stations covering all 37 subdivisions + 6 remote GPS probes = 51
+      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(51);
+      expect(warn).toHaveBeenCalledWith(
+        'GIGL station directory exceeded 45 entries; probing bounded 37-subdivision covering subset',
+        { selectedStations: 45, totalStations: 49 }
+      );
+      expect(mockCacheLife).toHaveBeenLastCalledWith(
+        GIGL_VERIFIED_TARIFF_CACHE_LIFE
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {

@@ -89,16 +89,13 @@ function coversAllNigerianSubdivisions(
 export function selectBoundedGiglProbeStations(
   stations: readonly { city: string; state: string }[]
 ): GiglProbeDestination[] | null {
-  if (
-    stations.length === 0 ||
-    stations.length > MAX_VERIFIED_GIGL_STATIONS ||
-    !coversAllNigerianSubdivisions(stations)
-  ) {
+  if (stations.length === 0 || !coversAllNigerianSubdivisions(stations)) {
     return null;
   }
 
   const benchmarkLeads: GiglProbeDestination[] = [];
   const usedIndices = new Set<number>();
+  const coveredSubdivisions = new Set<string>();
 
   for (const benchmark of GIGL_NIGERIA_BENCHMARK_DESTINATIONS) {
     const targetCode = resolveSubdivisionCode('NG', benchmark.state);
@@ -120,21 +117,66 @@ export function selectBoundedGiglProbeStations(
       return null;
     }
     usedIndices.add(matchIndex);
+    if (targetCode) {
+      coveredSubdivisions.add(targetCode);
+    }
     const matched = stations[matchIndex];
     if (matched) {
       benchmarkLeads.push(matched);
     }
   }
 
-  const remaining = stations
-    .filter((_, idx) => !usedIndices.has(idx))
+  const remainingEntries = stations
+    .map((station, idx) => ({
+      idx,
+      station,
+      subdivisionCode: resolveSubdivisionCode('NG', station.state),
+    }))
+    .filter((entry) => !usedIndices.has(entry.idx))
     .sort((a, b) =>
-      `${a.state}:${a.city}`.localeCompare(`${b.state}:${b.city}`)
+      `${a.station.state}:${a.station.city}`.localeCompare(
+        `${b.station.state}:${b.station.city}`
+      )
     );
 
-  return [
+  // Guarantee one representative station for every uncovered Nigerian subdivision
+  // first, then fill up to MAX_VERIFIED_GIGL_STATIONS (45) total stations.
+  const subdivisionCoverageStations: GiglProbeDestination[] = [];
+  const secondaryStations: GiglProbeDestination[] = [];
+
+  for (const entry of remainingEntries) {
+    if (
+      entry.subdivisionCode &&
+      !coveredSubdivisions.has(entry.subdivisionCode)
+    ) {
+      coveredSubdivisions.add(entry.subdivisionCode);
+      subdivisionCoverageStations.push(entry.station);
+    } else {
+      secondaryStations.push(entry.station);
+    }
+  }
+
+  const maxSecondary = Math.max(
+    0,
+    MAX_VERIFIED_GIGL_STATIONS -
+      benchmarkLeads.length -
+      subdivisionCoverageStations.length
+  );
+  const selectedStations = [
     ...benchmarkLeads,
-    ...remaining,
-    ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES,
+    ...subdivisionCoverageStations,
+    ...secondaryStations.slice(0, maxSecondary),
   ];
+
+  if (stations.length > MAX_VERIFIED_GIGL_STATIONS) {
+    console.warn(
+      'GIGL station directory exceeded 45 entries; probing bounded 37-subdivision covering subset',
+      {
+        selectedStations: selectedStations.length,
+        totalStations: stations.length,
+      }
+    );
+  }
+
+  return [...selectedStations, ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES];
 }

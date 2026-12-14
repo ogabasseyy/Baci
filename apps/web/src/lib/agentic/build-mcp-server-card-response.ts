@@ -55,6 +55,7 @@ export async function createMcpServerCardResponse(
     {
       $schema:
         'https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json',
+      name: 'com.ogabassey/store',
       version: '1.0',
       protocolVersion: '2025-06-18',
       serverInfo: {

@@ -3,6 +3,7 @@ import {
   buildOpenApiResponseHeaders,
   buildStorefrontOpenApiSecuritySchemes,
   OPENAPI_DEPRECATION_POLICY,
+  OPENAPI_IDEMPOTENCY_KEY_PARAMETER,
 } from './openapi-policy';
 
 describe('openapi-policy', () => {
@@ -10,11 +11,24 @@ describe('openapi-policy', () => {
     vi.unstubAllEnvs();
   });
 
-  it('builds OpenAPI response headers and deprecation policy', () => {
+  it('builds OpenAPI response headers, deprecation policy, and Idempotency-Key schema', () => {
     const headers = buildOpenApiResponseHeaders();
 
     expect(headers['Api-Version']).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(OPENAPI_DEPRECATION_POLICY.minimum_notice_days).toBe(90);
+    expect(OPENAPI_IDEMPOTENCY_KEY_PARAMETER).toMatchObject({
+      name: 'Idempotency-Key',
+      in: 'header',
+      required: true,
+      schema: {
+        type: 'string',
+        minLength: 1,
+        pattern: '\\S',
+      },
+    });
+    expect(OPENAPI_IDEMPOTENCY_KEY_PARAMETER.schema).not.toHaveProperty(
+      'maxLength'
+    );
   });
 
   it('uses configured NEXT_PUBLIC_SUPABASE_URL for exact OAuth 2.0 endpoint origins', () => {

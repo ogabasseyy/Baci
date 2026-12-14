@@ -8,6 +8,7 @@ export interface GiftCardWorkerOrder {
   id: string;
   productId: string;
   amountKobo: number;
+  supplierUsdCents?: number;
   status: string;
   providerOrderId?: string;
 }

@@ -9,9 +9,11 @@ import { runPilotWalletAction } from './pilot-wallet-action';
 export function PilotWalletForm({
   productId,
   reviewOnly = false,
+  retail = false,
 }: {
   productId: string;
   reviewOnly?: boolean;
+  retail?: boolean;
 }) {
   const [state, action, pending] = useActionState(runPilotWalletAction, {
     status: 'idle',
@@ -43,6 +45,7 @@ export function PilotWalletForm({
           : 'Pay with your Ogabassey wallet'}
       </h2>
       <input type="hidden" name="productId" value={productId} />
+      {retail && <input type="hidden" name="checkoutScope" value="retail" />}
       {(state.status === 'quote' || state.status === 'review') && (
         <p role="status" className="text-2xl font-bold tabular-nums">
           {new Intl.NumberFormat('en-NG', {
@@ -70,13 +73,16 @@ export function PilotWalletForm({
           </p>
           <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" name="region" value="US" required />
-            My PlayStation account region is United States.
+            {retail
+              ? 'My account can redeem codes for the United States.'
+              : 'My PlayStation account region is United States.'}
           </label>
           <input type="hidden" name="token" value={state.token} />
           <input type="hidden" name="expiresAt" value={state.expiresAt} />
         </>
       )}
-      {state.status === 'error' && <p role="alert">{state.message}</p>}
+      {(state.status === 'error' || state.status === 'quote') &&
+        state.message && <p role="alert">{state.message}</p>}
       <button
         type="submit"
         name="intent"

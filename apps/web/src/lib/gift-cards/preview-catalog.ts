@@ -1,13 +1,4 @@
-const cards = [
-  { id: '3007', brand: 'Amazon', denomination: 5 },
-  { id: '3006', brand: 'Amazon', denomination: 10 },
-  { id: '2376', brand: 'Google Play', denomination: 5 },
-  { id: '2379', brand: 'Google Play', denomination: 10 },
-  { id: '2067', brand: 'Xbox Live', denomination: 5 },
-  { id: '2068', brand: 'Xbox Live', denomination: 10 },
-  { id: '2844', brand: 'PlayStation Store', denomination: 10 },
-  { id: '3633', brand: 'PlayStation Store', denomination: 4 },
-] as const;
+import { petrockRetailProducts } from './petrock-retail-products';
 
 const giftCardSearch = /\bgift\s*-?\s*cards?\b/i;
 const brandSearch = /\b(?:amazon|google\s+play|xbox|playstation|psn)\b/i;
@@ -50,8 +41,8 @@ export function getGiftCardPreviewCatalog() {
       process.env.OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS || '{}'
     );
     if (costs === null || typeof costs !== 'object') return [];
-    return cards.flatMap((card) => {
-      const usdCents = (costs as Record<string, unknown>)[card.id];
+    return petrockRetailProducts.flatMap(({ id, brand, denomination }) => {
+      const usdCents = (costs as Record<string, unknown>)[id];
       if (
         typeof usdCents !== 'number' ||
         !Number.isSafeInteger(usdCents) ||
@@ -59,7 +50,7 @@ export function getGiftCardPreviewCatalog() {
       ) {
         return [];
       }
-      return [{ ...card, usdCents }];
+      return [{ id, brand, denomination, usdCents }];
     });
   } catch {
     return [];

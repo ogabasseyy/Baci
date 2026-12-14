@@ -6,7 +6,9 @@ export const petrockGiftCardProductSchema = z.object({
     product: z.object({
       name: z.string(),
       price: z.union([z.number(), z.string()]),
-      fields: z.tuple([z.object({ name: z.literal('Quantity') })]),
+      fields: z.tuple([
+        z.object({ name: z.literal('Quantity'), type: z.literal('quantity') }),
+      ]),
     }),
   }),
 });

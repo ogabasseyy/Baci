@@ -21,6 +21,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/process-retail-gift-cards",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/gigl-tracking-notifications",
       "schedule": "*/10 * * * *"
     },

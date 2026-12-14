@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { Suspense } from 'react';
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { petrockRetailProducts } from '@/lib/gift-cards/petrock-retail-products';
 import { GiftCardPreview } from './gift-card-preview';
 import type { GiftCardPageProps } from './gift-card-view';
 
@@ -40,6 +41,8 @@ vi.mock('@/lib/gift-cards/pilot-wallet-review-config', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser } }),
 }));
+const isRetailWalletEnabled = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/gift-cards/retail-wallet', () => ({ isRetailWalletEnabled }));
 vi.mock('./pilot-wallet-form', () => ({
   PilotWalletForm: ({
     productId,
@@ -217,4 +220,36 @@ it('lists only configured digital cards with region and redemption details', asy
   expect(html).not.toContain('Game Pass Ultimate');
   expect(html).not.toContain('Google Play');
   expect(getGiftCardPreviewQuote).not.toHaveBeenCalled();
+});
+
+it.each(
+  petrockRetailProducts
+)('shows wallet checkout for a signed-in $brand $denomination buyer', async ({
+  id,
+}) => {
+  isRetailWalletEnabled.mockReturnValue(true);
+  vi.stubEnv(
+    'OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS',
+    JSON.stringify({ [id]: 500 })
+  );
+  getGiftCardPilotConfig.mockReturnValue(null);
+  getUser.mockResolvedValue({
+    data: { user: { email_confirmed_at: 'verified' } },
+    error: null,
+  });
+  const html = await renderView({ selection: id });
+  expect(html).toContain(`Wallet checkout for ${id}`);
+  expect(getGiftCardPreviewQuote).not.toHaveBeenCalled();
+});
+
+it('links an anonymous retail buyer back to the selected card after sign-in', async () => {
+  isRetailWalletEnabled.mockReturnValue(true);
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"2376":535}');
+  getUser.mockResolvedValue({ data: { user: null }, error: null });
+  const html = await renderView({ selection: '2376' });
+  expect(html).toContain('Sign in to pay with your wallet');
+  expect(html).toContain(
+    'redirect=%2Fogabassey%2Fgift-cards%3Fselection%3D2376'
+  );
+  expect(html).not.toContain('Wallet checkout for');
 });

@@ -12,6 +12,11 @@ import {
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
 import { getGiftCardPilotReviewConfig } from '@/lib/gift-cards/pilot-wallet-review-config';
 import { getGiftCardQuote } from '@/lib/gift-cards/quote';
+import {
+  confirmRetailWalletQuote,
+  isRetailWalletEnabled,
+  issueRetailWalletQuote,
+} from '@/lib/gift-cards/retail-wallet';
 import { createClient } from '@/lib/supabase/server';
 import { giftCardWalletReviewSchema } from '@/schemas/gift-card-wallet-review';
 
@@ -19,7 +24,13 @@ type PilotWalletState =
   | { status: 'idle' }
   | { status: 'error'; message: string }
   | { status: 'review'; totalKobo: number }
-  | { status: 'quote'; totalKobo: number; expiresAt: number; token: string }
+  | {
+      status: 'quote';
+      totalKobo: number;
+      expiresAt: number;
+      token: string;
+      message?: string;
+    }
   | { status: 'confirmed' | 'refunded'; orderId: string };
 
 const customerMessages = new Set([
@@ -37,11 +48,70 @@ const customerMessages = new Set([
 ]);
 
 export async function runPilotWalletAction(
-  _previous: PilotWalletState,
+  previous: PilotWalletState,
   form: FormData
 ): Promise<PilotWalletState> {
   const unavailable = 'The gift card pilot is currently unavailable.';
   const intent = form.get('intent');
+  if (form.get('checkoutScope') === 'retail') {
+    const productId = form.get('productId');
+    if (!isRetailWalletEnabled() || typeof productId !== 'string') {
+      return {
+        status: 'error',
+        message: 'Gift card checkout is temporarily unavailable.',
+      };
+    }
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user?.email_confirmed_at || data.user.is_anonymous) {
+        return {
+          status: 'error',
+          message: 'Sign in with a verified email to use your wallet.',
+        };
+      }
+      if (intent === 'quote') {
+        return {
+          status: 'quote',
+          ...(await issueRetailWalletQuote(productId)),
+        };
+      }
+      if (intent === 'confirm' && form.get('region') === 'US') {
+        const order = await confirmRetailWalletQuote({
+          token: form.get('token'),
+          productId,
+          userId: data.user.id,
+        });
+        return {
+          status: order.order_status === 'refunded' ? 'refunded' : 'confirmed',
+          orderId: order.order_id,
+        };
+      }
+      return {
+        status: 'error',
+        message: 'Confirm that your account region is United States.',
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (
+        customerMessages.has(message) &&
+        message !== 'Gift card payment could not be confirmed'
+      ) {
+        return { status: 'error', message };
+      }
+      if (intent === 'confirm' && previous.status === 'quote') {
+        return {
+          ...previous,
+          message:
+            'We could not confirm the payment yet. Try confirming this same quote again to check its status.',
+        };
+      }
+      return {
+        status: 'error',
+        message: 'Gift card checkout is temporarily unavailable.',
+      };
+    }
+  }
   if (intent === 'review') {
     const input = giftCardWalletReviewSchema.safeParse({
       productId: form.get('productId'),

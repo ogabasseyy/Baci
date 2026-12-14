@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { createClient } from '@/lib/supabase/server';
@@ -20,7 +20,8 @@ const proofSchema = z.object({
 // A fixed order ID is supplied by server-side pilot config only.
 export async function issueAuthenticatedGiftCardQuote(
   input: unknown,
-  orderId?: string
+  orderId?: string,
+  retail = false
 ) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
@@ -69,6 +70,10 @@ export async function issueAuthenticatedGiftCardQuote(
     userId: data.user.id,
     cardId,
     totalKobo,
+    ...(retail && {
+      checkoutScope: 'retail',
+      supplierUsdCents: card.usdCents,
+    }),
     // Leave five seconds of headroom under PostgreSQL’s 60-second limit.
     expiresAt: Date.now() + 55_000,
   };
@@ -82,6 +87,30 @@ export async function issueAuthenticatedGiftCardQuote(
     expiresAt: quote.expiresAt,
     proof: { payload, signature },
   };
+}
+
+export function verifyRetailWalletQuote(input: unknown) {
+  const proof = proofSchema.safeParse(input);
+  const key = process.env.GIFT_CARD_WALLET_QUOTE_HMAC;
+  if (!proof.success || !key || key.length < 32) return null;
+  const { payload, signature } = proof.data;
+  const expected = createHmac('sha256', key)
+    .update(signatureDomain + payload)
+    .digest();
+  if (!timingSafeEqual(Buffer.from(signature, 'hex'), expected)) return null;
+
+  const quote = z
+    .object({
+      id: z.uuid(),
+      userId: z.uuid(),
+      cardId: z.string().regex(/^\d{1,16}$/),
+      checkoutScope: z.literal('retail'),
+      supplierUsdCents: z.number().int().min(1).max(1_000_000),
+      totalKobo: z.number().int().min(1).max(9_999_999_999),
+      expiresAt: z.number().int(),
+    })
+    .safeParse(JSON.parse(payload));
+  return quote.success ? { ...quote.data, proof: proof.data } : null;
 }
 
 export async function confirmAuthenticatedGiftCardQuote(input: unknown) {

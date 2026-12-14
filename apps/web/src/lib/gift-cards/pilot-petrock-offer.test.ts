@@ -65,7 +65,7 @@ it('checks the supplier product ID, cost and denomination for the US $4 card', a
         product: {
           name: 'PlayStation Gift Card [PSN] USA $4',
           price: '4.4200',
-          fields: [{ name: 'Quantity' }],
+          fields: [{ name: 'Quantity', type: 'quantity' }],
         },
       },
     })

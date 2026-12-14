@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import {
-  type GiftCardWorkerOrder,
   runGiftCardWorker,
 } from '../lib/gift-cards/petrock-worker';
 import { createGiftCardWorkerStore } from '../lib/gift-cards/petrock-worker-store';
 import { readGiftCardPetrockStatus } from '../lib/gift-cards/read-gift-card-petrock-status';
 import { giftCardWorkerCommandSchema } from '../schemas/gift-card-worker-command';
-import { readPilotPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
+import { readPilotPetrockOffer, readRetailPetrockOffer } from '../lib/gift-cards/pilot-petrock-offer';
 import { createPetrockClient } from '../lib/imei-providers/petrock/petrock-client';
 
 async function main() {
@@ -25,20 +24,10 @@ async function main() {
   try {
     const result = await runGiftCardWorker(options, {
       ...store,
-      async claim(order: GiftCardWorkerOrder) {
-        const [row] = await sql<{ ok: boolean }[]>`
-          select public.claim_gift_card_petrock_attempt(${order.id}::uuid, ${order.productId}, ${order.amountKobo}::bigint) as ok
-        `;
-        return row?.ok ? order : null;
-      },
-      async recordSubmission(id, providerOrderId) {
-        const [row] = await sql<{ ok: boolean }[]>`
-          select public.record_gift_card_petrock_submission(${id}::uuid, ${providerOrderId}) as ok
-        `;
-        if (!row?.ok) throw new Error('Submission receipt was not persisted');
-      },
       async verifySupplierPrice(order) {
-        return readPilotPetrockOffer(order.productId, petrockUrl, options.petrockToken);
+        return order.supplierUsdCents
+          ? readRetailPetrockOffer(order.productId, order.supplierUsdCents, petrockUrl, options.petrockToken)
+          : readPilotPetrockOffer(order.productId, petrockUrl, options.petrockToken);
       },
       submit: (order) => provider.submitGiftCardOrder({
         productId: order.productId,

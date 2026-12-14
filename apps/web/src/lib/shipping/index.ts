@@ -117,11 +117,10 @@ export class ShippingService {
   /** Get quotes from a specific provider */
   async getProviderQuotes(
     provider: ShippingProviderCode,
-    request: QuoteRequest,
-    options?: { signal?: AbortSignal }
+    request: QuoteRequest
   ): Promise<ShippingQuote[]> {
     const providerInstance = this.getProviderForNewShipment(provider);
-    return await providerInstance.getQuotes(request, options);
+    return await providerInstance.getQuotes(request);
   }
 
   /**

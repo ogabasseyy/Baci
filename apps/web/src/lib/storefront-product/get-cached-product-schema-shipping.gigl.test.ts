@@ -180,8 +180,8 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       'GIGL',
       expect.objectContaining({
         items: [expect.objectContaining({ weight: 0.4, value: 390_500 })],
-      }),
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+        signal: expect.any(AbortSignal),
+      })
     );
     expect(result).toMatchObject({
       '@type': 'OfferShippingDetails',

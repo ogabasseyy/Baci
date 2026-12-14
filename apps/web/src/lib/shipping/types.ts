@@ -110,6 +110,8 @@ export interface QuoteRequest {
   deliveryPreference?: 'door' | 'pickup_station';
   /** Server-attested provenance for owner-scoped Admin order quotes. */
   admin_order_provenance?: 'server_gigl_v1';
+  /** Optional caller cancellation signal for aborting in-flight provider HTTP work. */
+  signal?: AbortSignal;
 }
 
 export interface ShippingQuote {

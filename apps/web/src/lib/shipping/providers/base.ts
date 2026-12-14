@@ -35,10 +35,7 @@ export interface ShippingProvider {
    * @param request - Quote request with sender, receiver, items
    * @returns Array of available shipping quotes
    */
-  getQuotes(
-    request: QuoteRequest,
-    options?: { signal?: AbortSignal }
-  ): Promise<ShippingQuote[]>;
+  getQuotes(request: QuoteRequest): Promise<ShippingQuote[]>;
 
   /**
    * Book a shipment with the provider
@@ -90,10 +87,7 @@ export abstract class BaseShippingProvider implements ShippingProvider {
   abstract readonly supportsInternational: boolean;
   abstract readonly supportsDomestic: boolean;
 
-  abstract getQuotes(
-    request: QuoteRequest,
-    options?: { signal?: AbortSignal }
-  ): Promise<ShippingQuote[]>;
+  abstract getQuotes(request: QuoteRequest): Promise<ShippingQuote[]>;
   abstract bookShipment(
     request: BookingRequest
   ): Promise<ShipmentBookingResult>;

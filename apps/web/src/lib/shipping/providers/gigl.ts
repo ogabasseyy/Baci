@@ -65,16 +65,12 @@ export class GiglProvider extends BaseShippingProvider {
     return this.stationsService.getStations(timeout, signal);
   }
 
-  getQuotes(
-    request: QuoteRequest,
-    options?: { signal?: AbortSignal }
-  ): Promise<ShippingQuote[]> {
+  getQuotes(request: QuoteRequest): Promise<ShippingQuote[]> {
     return getGiglQuotes(
       this.apiClient,
       this.stationsService,
       this.quoteIo,
-      request,
-      options?.signal
+      request
     );
   }
 

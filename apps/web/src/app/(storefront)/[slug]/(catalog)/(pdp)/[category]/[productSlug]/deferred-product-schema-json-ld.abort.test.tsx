@@ -120,13 +120,9 @@ describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
         }))
       );
       mockGetProviderQuotes.mockImplementation(
-        (
-          _provider: string,
-          _req: unknown,
-          options?: { signal?: AbortSignal }
-        ) => {
-          if (options?.signal) {
-            quoteSignals.push(options.signal);
+        (_provider: string, req: { signal?: AbortSignal }) => {
+          if (req.signal) {
+            quoteSignals.push(req.signal);
           }
           return new Promise(() => undefined);
         }

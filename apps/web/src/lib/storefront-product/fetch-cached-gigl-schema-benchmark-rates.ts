@@ -14,8 +14,6 @@ import {
 
 export { GIGL_NIGERIA_BENCHMARK_DESTINATIONS, MAX_VERIFIED_GIGL_STATIONS };
 
-const GIGL_LOCATIONS_TIMEOUT_MS = 850;
-const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 850;
 const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 850;
 const GIGL_INITIAL_HUB_CONCURRENCY = 6;
 const GIGL_REMAINING_WAVE_CONCURRENCY = 39;
@@ -116,13 +114,7 @@ function withQuoteTimeout<T>(
   });
 }
 
-/**
- * Verifies domestic GIGL door tariffs across every deduplicated Nigerian GIGL
- * station (`<= MAX_VERIFIED_GIGL_STATIONS`, `850ms` budget with real
- * `AbortSignal` cancellation propagated to GIGL HTTP calls). Stage 1 probes the
- * 6 geopolitical hubs first; Stage 2 verifies all remaining stations in one
- * parallel wave.
- */
+/** Verifies uniform domestic GIGL door tariffs across all `<= 45` Nigerian stations (`850ms` budget with `AbortSignal` cancellation). */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
   originCity,
@@ -162,7 +154,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       const locations = await withQuoteTimeout(
         (signal) =>
           shippingService.getProviderLocations('GIGL', 'NG', { signal }),
-        Math.min(GIGL_LOCATIONS_TIMEOUT_MS, deadlineAt - Date.now()),
+        deadlineAt - Date.now(),
         benchmarkSignal
       );
       verifiedStations = dedupeVerifiedGiglStations(locations);
@@ -187,10 +179,15 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       return [];
     }
 
-    const buildRequest = (receiverCity: string, receiverState: string) => ({
+    const buildRequest = (
+      receiverCity: string,
+      receiverState: string,
+      signal: AbortSignal
+    ) => ({
       sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
       shipmentType: 'domestic' as const,
       deliveryPreference: 'door' as const,
+      signal,
       sender: {
         name: 'Storefront',
         phone: '08000000000',
@@ -228,18 +225,14 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
           : GIGL_REMAINING_WAVE_CONCURRENCY;
       const wave = probeStations.slice(offset, offset + waveSize);
       offset += wave.length;
-      const waveTimeoutMs = Math.min(
-        GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
-        deadlineAt - Date.now()
-      );
+      const waveTimeoutMs = deadlineAt - Date.now();
       const waveResults = await Promise.allSettled(
         wave.map((destination) =>
           withQuoteTimeout(
             (signal) =>
               shippingService.getProviderQuotes(
                 'GIGL',
-                buildRequest(destination.city, destination.state),
-                { signal }
+                buildRequest(destination.city, destination.state, signal)
               ),
             waveTimeoutMs,
             benchmarkSignal

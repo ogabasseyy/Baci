@@ -125,13 +125,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic multi-station latency',
     try {
       mockGetProviderLocations.mockResolvedValue(THIRTY_SEVEN_STATIONS);
       mockGetProviderQuotes.mockImplementation(
-        (
-          _provider: string,
-          _req: unknown,
-          options?: { signal?: AbortSignal }
-        ) => {
-          if (options?.signal) {
-            observedSignals.push(options.signal);
+        (_provider: string, req: { signal?: AbortSignal }) => {
+          if (req.signal) {
+            observedSignals.push(req.signal);
           }
           return new Promise(() => undefined);
         }

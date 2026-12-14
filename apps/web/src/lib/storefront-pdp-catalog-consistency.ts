@@ -57,8 +57,7 @@ function reconcileOptions(source: Json, variants: Json[], productId: string) {
       typeof axis !== 'string' ||
       ambiguous.has(axis) ||
       complete.get(axis) !== variants.length ||
-      !Array.isArray(declared) ||
-      !declared.every((v) => typeof v === 'string')
+      !Array.isArray(declared)
     )
       return values;
     const options = live.get(axis);

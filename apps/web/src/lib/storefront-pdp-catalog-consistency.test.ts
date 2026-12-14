@@ -182,3 +182,12 @@ it('keeps non-offer graph data while removing embedded and standalone offers', a
   });
   expect(schema_markup['@graph']).toHaveLength(4);
 });
+it('drops phantom labels from mixed option lists just as the storefront ignores non-text entries', async () => {
+  const actual = await snapshot({
+    ...product,
+    variant_attributes: [{ param: 'RAM', options: [8, '12GB'] }],
+  });
+  expect(actual.variant_attributes).toEqual([
+    { param: 'RAM', options: ['16GB RAM'] },
+  ]);
+});

@@ -262,3 +262,39 @@ describe('shared cart selected images', () => {
     await waitFor(() => expect(result.current.cart[0]?.image).toBe(yellow));
   });
 });
+
+it('backs off a missing variant across immediate polls, then recovers its photo', async () => {
+  const watch = vi.spyOn(Date, 'now').mockReturnValue(100000);
+  try {
+    const { rpc, filter } = catalog([]);
+    const current = line('Yellow', 'y');
+    const products = {};
+    const { hydrateMissing } = createCartSnapshotActions({
+      generationRef: { current: 1 },
+      linkRunRef: { current: 1 },
+      latestSnapshotRef: { current: null },
+      pendingHydrationRef: { current: new Set() },
+      hydratingRef: { current: false },
+      stateRef: { current: { products } },
+      optionsRef: { current: { merchantId: MERCHANT_ID } },
+      dispatch: (action: { products: object }) =>
+        Object.assign(products, action.products),
+    } as unknown as SharedCartRuntime);
+    const state = snapshot({ lines: [current] });
+    await hydrateMissing(state);
+    await hydrateMissing(state);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    watch.mockReturnValue(130001);
+    filter.mockResolvedValueOnce({
+      data: [{ id: 'y', product_id: 'prod-1', primary_image: yellow }],
+      error: null,
+    });
+    await hydrateMissing(state);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(products).toMatchObject({
+      [cartLineIdentity(current.item)]: { image: yellow },
+    });
+  } finally {
+    watch.mockRestore();
+  }
+});

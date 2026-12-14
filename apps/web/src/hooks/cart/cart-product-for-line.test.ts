@@ -1,18 +1,8 @@
-import { expect, it, vi } from 'vitest';
-import { createClient } from '@/lib/supabase/client';
-import {
-  cartProductForLine,
-  fetchCartVariantPhotos,
-  fillCartGalleries,
-  needsCartProduct,
-} from './shared-cart-line-images';
-import {
-  cartItem,
-  cartLine,
-  MERCHANT_ID,
-} from './shared-cart-provisioning.test-support';
+import { expect, it } from 'vitest';
+import { cartProductForLine } from './cart-product-for-line';
+import { needsCartProduct } from './needs-cart-product';
+import { cartItem, cartLine } from './shared-cart-provisioning.test-support';
 
-vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }));
 const black = 'https://cdn.example.test/black.avif';
 const yellow = 'https://cdn.example.test/yellow.avif';
 
@@ -84,38 +74,6 @@ it('never borrows the parent photo for variant-only lines when lookup fails', ()
   });
   expect(needsCartProduct(item, offline)).toBe(true);
 });
-it('retries only omitted galleries in a successful partial batch', async () => {
-  const query = {
-    select: vi.fn().mockReturnThis(),
-    in: vi.fn().mockReturnThis(),
-    retry: vi.fn().mockReturnThis(),
-    abortSignal: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-  };
-  query.eq.mockReturnValueOnce(query).mockResolvedValueOnce({
-    data: [{ id: 'prod-1', color_images: { Yellow: [yellow] } }],
-    error: null,
-  });
-  vi.mocked(createClient).mockReturnValue({ from: () => query } as never);
-  const one = line('Yellow').item;
-  const two = { ...one, productId: 'prod-2' };
-  const products = new Map([
-    ['prod-1', cartItem({ id: 'prod-1' })],
-    ['prod-2', cartItem({ id: 'prod-2' })],
-  ]);
-  await fillCartGalleries(products, new Map(), [one, two], MERCHANT_ID);
-  const a = products.get('prod-1');
-  const b = products.get('prod-2');
-  if (!a || !b) throw Error('missing product');
-  const first = cartProductForLine(one, a, new Map());
-  const second = cartProductForLine(two, b, new Map());
-  expect(query.retry).toHaveBeenCalledWith(false);
-  expect(first.image).toBe(yellow);
-  expect(needsCartProduct(one, first)).toBe(false);
-  expect(second.image).toBe('/placeholder.png');
-  expect(needsCartProduct(two, second)).toBe(true);
-});
-
 it('retains a verified colour-only gallery during an outage and retries it', () => {
   const item = line('Yellow').item;
   const parent = cartItem({ image: black });
@@ -135,43 +93,6 @@ it('retains a verified colour-only gallery during an outage and retries it', () 
     cartProductForLine(line('Yellow', 'id').item, unavailable, null, good).image
   ).toBe('/placeholder.png');
 });
-it('rejects an oversized snapshot before making a variant request', async () => {
-  const rpc = vi.fn();
-  vi.mocked(createClient).mockReturnValue({ rpc } as never);
-  const lines = Array.from({ length: 21 }, (_, i) => ({
-    productId: `prod-${i}`,
-    variantId: `v-${i}`,
-  }));
-  expect(await fetchCartVariantPhotos(lines)).toBeNull();
-  expect(rpc).not.toHaveBeenCalled();
-});
-
-it('retries an omitted variant until the next snapshot supplies its photo', () => {
-  const item = line('Yellow', 'y').item;
-  const parent = cartItem({ image: black });
-  const waiting = cartProductForLine(item, parent, new Map());
-  expect(waiting.image).toBe('/placeholder.png');
-  expect(needsCartProduct(item, waiting)).toBe(true);
-  const fresh = cartProductForLine(
-    item,
-    parent,
-    new Map([
-      [
-        'y',
-        {
-          product_id: parent.id,
-          attributes: { color: 'Yellow' },
-          primary_image: yellow,
-          images: [],
-        },
-      ],
-    ]),
-    waiting
-  );
-  expect(fresh.image).toBe(yellow);
-  expect(needsCartProduct(item, fresh)).toBe(false);
-});
-
 it('finishes hydration when a matching gallery covers a missing variant row', () => {
   const item = line('Yellow', 'y').item;
   const parent = {

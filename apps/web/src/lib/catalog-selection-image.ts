@@ -1,4 +1,5 @@
 import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
+import { catalogColorKey } from './catalog-color-key';
 import { isRecord } from './chatwoot/product-card-is-record';
 import { toImage } from './chatwoot/product-card-to-image';
 
@@ -22,10 +23,6 @@ function unquote(value: unknown) {
 
 function catalogImage(value: unknown) {
   return toImage(unquote(isRecord(value) ? value.url : value));
-}
-
-export function catalogColorKey(value: unknown) {
-  return unquote(value).replace(/\s+/g, ' ').toLowerCase();
 }
 
 function matchesColor(attributes: unknown, selected: string) {

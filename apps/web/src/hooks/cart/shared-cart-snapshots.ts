@@ -5,19 +5,17 @@ import { type CartSnapshot, cartLineIdentity } from '@baci/shared/cart';
 import type { Product } from '@/lib/products';
 
 import { shouldSkipEmptyGuestCartFetch } from './cart-hydration-gate';
+import { cartProductForLine } from './cart-product-for-line';
 import { writeCartSessionHint } from './cart-session-hint';
+import { fetchCartVariantPhotos } from './fetch-cart-variant-photos';
+import { fillCartGalleries } from './fill-cart-galleries';
+import { needsCartProduct } from './needs-cart-product';
 import { reconcilePersistedWebSantaRecoveries } from './reconcile-persisted-santa-recovery';
 import {
   fetchSharedCartProducts,
   fetchSharedCartSnapshot,
 } from './shared-cart-client';
 import { FETCH_COALESCE_MS } from './shared-cart-hook-support';
-import {
-  cartProductForLine,
-  fetchCartVariantPhotos,
-  fillCartGalleries,
-  needsCartProduct,
-} from './shared-cart-line-images';
 import { isTerminalCart } from './shared-cart-queue';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 

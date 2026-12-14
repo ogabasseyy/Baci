@@ -1,5 +1,6 @@
 import type { CartItemIdentity } from '@baci/shared/cart';
 import { catalogSelectionImage } from '@/lib/catalog-selection-image';
+import { toImage } from '@/lib/chatwoot/product-card-to-image';
 import { PRODUCT_IMAGE_PLACEHOLDER_URL } from '@/lib/product-image';
 import type { Product } from '@/lib/products';
 
@@ -73,13 +74,30 @@ export function cartProductForLine(
     color_images,
     color
   );
+  // A legacy cache can contain the default black photo under a yellow line.
+  // Only reuse an image that was explicitly selected for this exact variant.
+  const prior = previous?.cartImageSelection;
+  const cached =
+    photos === null &&
+    item.variantId &&
+    previous?.id === product.id &&
+    typeof prior?.variantId === 'string' &&
+    prior.variantId.toLowerCase() === item.variantId.toLowerCase() &&
+    prior.color === color
+      ? toImage(previous.image)
+      : undefined;
+  const photo = selected ?? cached;
   const image =
-    selected ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : product.image);
+    photo ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : product.image);
   return {
     ...previous,
     ...shell,
     image,
     imageLarge: image,
+    cartImageSelection:
+      photo && item.variantId
+        ? { variantId: item.variantId, color }
+        : undefined,
     cartImageResolved: !item.variantId || photos !== null,
   };
 }

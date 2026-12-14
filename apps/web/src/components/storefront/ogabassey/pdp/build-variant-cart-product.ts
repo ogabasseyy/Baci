@@ -1,3 +1,4 @@
+import { catalogSelectionImage } from '@/lib/catalog-selection-image';
 import type { Product as CartProduct, ProductVariant } from '@/lib/products';
 import { resolveVariantInventory } from '@/lib/resolve-variant-inventory';
 import type { CriticalCartProductInput } from './critical-cart-product';
@@ -48,8 +49,9 @@ export function buildVariantCartProduct(
   }
 
   const { variants: _variants, ...productWithoutVariants } = cartProduct;
-  const variantImage =
-    selection.variant.primary_image || selection.variant.images?.[0];
+  const color =
+    selection.color ?? selection.attributes.color ?? selection.attributes.colour;
+  const variantImage = catalogSelectionImage(selection.variant, undefined, color);
   const inventory = resolveVariantInventory(cartProduct, selection.variant);
 
   return {
@@ -58,6 +60,9 @@ export function buildVariantCartProduct(
     condition:
       (selection.condition as CartProduct['condition'] | undefined) ??
       cartProduct.condition,
+    cartImageSelection: variantImage
+      ? { variantId: selection.variant.id, color }
+      : undefined,
     image: variantImage ?? cartProduct.image,
     imageLarge: variantImage ?? cartProduct.imageLarge,
     manage_stock: inventory.manageStock,

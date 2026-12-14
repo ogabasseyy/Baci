@@ -15,6 +15,7 @@ export async function projectChatwootProductCardWithImages(
     !isRecord(product) ||
     typeof product.id !== 'string' ||
     product.merchant_id !== merchantId ||
+    isRecord(product.color_images) ||
     !projected.product.variants.some((v) => !v.image && v.attributes.color)
   )
     return projected;

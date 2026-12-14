@@ -117,6 +117,7 @@ describe('buildVariantCartProduct', () => {
     const result = buildVariantCartProduct(baseProduct, selection);
 
     expect(result).not.toHaveProperty('variants');
+    expect(result).toMatchObject({ cartImageSelection: { variantId: 'var-1' } });
     expect(result.price).toBe(1700000);
     expect(result.compare_at_price).toBe(1850000);
     expect(result.condition).toBe('used');

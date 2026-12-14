@@ -45,8 +45,13 @@ vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
 import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const yellow = 'https://cdn.example.test/yellow.avif';
-function prepare(image?: string, fail = false) {
+function prepare(
+  image?: string,
+  fail = false,
+  gallery?: Record<string, string[]>
+) {
   const row = product({
+    ...(gallery ? { color_images: gallery } : {}),
     has_variants: true,
     product_variants: [
       {
@@ -117,4 +122,13 @@ it('preserves the card if the optional photo read fails', async () => {
     id: variantId,
     price: 300000,
   });
+});
+
+it('does not refetch an existing gallery without the requested colour', async () => {
+  const { from, read } = prepare(undefined, false, {
+    Black: ['https://cdn.example.test/black.avif'],
+  });
+  const [card] = await read();
+  expect(from).not.toHaveBeenCalled();
+  expect(card.initialProduct?.variants[0]).not.toHaveProperty('image');
 });

@@ -47,8 +47,16 @@ export function resolveCatalogVariantAvailability(
   const parentStock = computeParentStock(parent);
   const fallbackParentStock =
     options?.missingVariantStockPolicy === 'zero' ? 0 : parentStock;
+  const policy = resolveEffectiveTrackingPolicy(
+    variant.effective_policy ?? variant.inventory_tracking_policy,
+    parent.effective_policy ?? parent.inventory_tracking_policy
+  );
+  const usesSerializedUnits =
+    policy === 'serialized_strict' || policy === 'serialized_then_unlimited';
   const variantScalar = toOptionalNonNegativeInteger(variant.stock_quantity);
-  const serializedUnits = toOptionalNonNegativeInteger(variant.available_units);
+  const serializedUnits = usesSerializedUnits
+    ? toOptionalNonNegativeInteger(variant.available_units)
+    : null;
   const onHand = serializedUnits ?? variantScalar ?? fallbackParentStock;
 
   if (isInactiveProductStatus(parent.status)) {
@@ -59,15 +67,10 @@ export function resolveCatalogVariantAvailability(
     if (!variant.is_purchasable) {
       return buildTrackedStrictAvailability(0, false);
     }
-    const policy = resolveEffectiveTrackingPolicy(
-      variant.effective_policy ?? variant.inventory_tracking_policy,
-      parent.effective_policy ?? parent.inventory_tracking_policy
-    );
     if (
+      policy === 'serialized_strict' &&
       serializedUnits !== null &&
-      serializedUnits <= 0 &&
-      policy !== 'serialized_then_unlimited' &&
-      policy !== 'continue'
+      serializedUnits <= 0
     ) {
       return buildTrackedStrictAvailability(0, false);
     }
@@ -91,11 +94,6 @@ export function resolveCatalogVariantAvailability(
     // or contradicting `isPurchasable: true` with `publicQuantity: 0`.
     return buildTrackedUnlimitedAvailability(0, true);
   }
-
-  const policy = resolveEffectiveTrackingPolicy(
-    variant.effective_policy ?? variant.inventory_tracking_policy,
-    parent.effective_policy ?? parent.inventory_tracking_policy
-  );
 
   if (policy === 'serialized_then_unlimited' || policy === 'continue') {
     return buildTrackedUnlimitedAvailability(onHand, true);
@@ -128,12 +126,6 @@ export function resolveCatalogVariantAvailability(
 
   if (options?.missingVariantStockPolicy === 'zero') {
     return buildTrackedStrictAvailability(0);
-  }
-
-  const hasParentQuantitySignal =
-    parent.stock !== undefined || parent.stock_quantity !== undefined;
-  if (!hasParentQuantitySignal) {
-    return buildTrackedStrictAvailability(1, true);
   }
 
   return buildTrackedStrictAvailability(parentStock);

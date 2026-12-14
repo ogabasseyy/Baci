@@ -3785,7 +3785,7 @@ describe('generateProductSchema - condition mapping', () => {
     expect(secondOffer.itemCondition).toBe('https://schema.org/NewCondition');
   });
 
-  it('keeps condition offers as InStock when manage_stock is disabled', () => {
+  it('binds finite zero condition-offer stock even when manage_stock is disabled', () => {
     const schema = generateProductSchema(
       makeProduct({
         manage_stock: false,
@@ -3808,7 +3808,7 @@ describe('generateProductSchema - condition mapping', () => {
       (schema.offers as Record<string, unknown>[])[0] as Record<string, unknown>
     ).availability;
 
-    expect(availability).toBe('https://schema.org/InStock');
+    expect(availability).toBe('https://schema.org/OutOfStock');
   });
 
   it('keeps variant offers as InStock when manage_stock is disabled', () => {

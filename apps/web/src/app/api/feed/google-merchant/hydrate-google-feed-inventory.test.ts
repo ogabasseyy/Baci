@@ -144,7 +144,7 @@ describe('hydrate-google-feed-inventory', () => {
     ).toBe(0);
   });
 
-  it('scopes targeted delta hydration by product IDs and fails closed to zero stock when a product or serialized variant is absent from the overlay', async () => {
+  it('scopes targeted delta hydration by product IDs and drops missing or non-active products from the feed', async () => {
     const mockIn = vi.fn(async () => ({
       data: [
         {
@@ -152,6 +152,12 @@ describe('hydrate-google-feed-inventory', () => {
           status: 'active',
           has_variants: false,
           inventory_tracking_policy: 'continue',
+        },
+        {
+          id: 'prod-draft',
+          status: 'draft',
+          has_variants: false,
+          inventory_tracking_policy: 'off',
         },
       ],
       error: null,
@@ -170,9 +176,9 @@ describe('hydrate-google-feed-inventory', () => {
     const targetedOverlay = await buildGoogleFeedInventoryOverlay(
       supabase,
       'merchant-1',
-      ['prod-targeted']
+      ['prod-targeted', 'prod-draft']
     );
-    expect(mockIn).toHaveBeenCalledWith('id', ['prod-targeted']);
+    expect(mockIn).toHaveBeenCalledWith('id', ['prod-targeted', 'prod-draft']);
 
     const hydrated = applyGoogleFeedInventoryOverlay(
       [
@@ -184,6 +190,15 @@ describe('hydrate-google-feed-inventory', () => {
           stock: 0,
           stock_quantity: 0,
           manage_stock: true,
+        },
+        {
+          id: 'prod-draft',
+          name: 'Draft Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 8,
+          stock_quantity: 8,
+          manage_stock: false,
         },
         {
           id: 'prod-unhydrated',
@@ -198,13 +213,9 @@ describe('hydrate-google-feed-inventory', () => {
       targetedOverlay
     );
 
-    const [targeted, missing] = hydrated;
-    if (!targeted || !missing) {
-      throw new Error('Expected 2 hydrated products');
-    }
-    expect(getFeedStockCount(targeted)).toBe(
+    expect(hydrated.map((product) => product.id)).toEqual(['prod-targeted']);
+    expect(getFeedStockCount(hydrated[0] as FeedProduct)).toBe(
       FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
     );
-    expect(getFeedStockCount(missing)).toBe(0);
   });
 });

@@ -203,37 +203,64 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
     });
   });
 
-  it('degrades simple product availability to unconfirmed when anchor policy lookup fails', async () => {
+  it('degrades serialized simple product availability to unconfirmed on anchor RPC errors while preserving stored policy for non-serialized parents', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failingSupabase = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { message: 'anchor rpc unavailable' },
+      })),
+    } as unknown as SupabaseClient;
+
     try {
-      const result = await buildMcpProductDetail({
+      const serializedResult = await buildMcpProductDetail({
         product: {
           ...product,
           description: 'Simple flagship',
           has_variants: false,
-          manage_stock: false,
-          stock_quantity: 0,
-          inventory_tracking_policy: 'off',
+          manage_stock: true,
+          stock_quantity: 5,
+          inventory_tracking_policy: 'serialized_strict',
         },
-        supabase: {
-          rpc: vi.fn(async () => ({
-            data: null,
-            error: { message: 'anchor rpc unavailable' },
-          })),
-        } as unknown as SupabaseClient,
+        supabase: failingSupabase,
         formatPrice: String,
         getSafeCatalogImageUrl: () => undefined,
         merchantId: 'merchant-1',
       });
 
-      expect(result.content[0].text).toContain('Simple flagship');
-      expect(result.structuredContent).toMatchObject({
+      expect(serializedResult.content[0].text).toContain('Simple flagship');
+      expect(serializedResult.structuredContent).toMatchObject({
         products: [
           {
             in_stock: null,
             base_in_stock: false,
             stock_confidence: 'unconfirmed',
             stock_level: 'Temporarily unverified',
+          },
+        ],
+      });
+
+      const nonSerializedResult = await buildMcpProductDetail({
+        product: {
+          ...product,
+          has_variants: false,
+          manage_stock: false,
+          stock_quantity: 0,
+          inventory_tracking_policy: 'off',
+        },
+        supabase: failingSupabase,
+        formatPrice: String,
+        getSafeCatalogImageUrl: () => undefined,
+        merchantId: 'merchant-1',
+      });
+
+      expect(nonSerializedResult.structuredContent).toMatchObject({
+        products: [
+          {
+            in_stock: true,
+            base_in_stock: true,
+            stock_confidence: 'high',
+            stock_level: 'In Stock',
           },
         ],
       });

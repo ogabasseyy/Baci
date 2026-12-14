@@ -1,11 +1,5 @@
 import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
-import {
-  getEffectiveProductStock,
-  type ProductInventoryLike,
-  resolveCatalogProductAvailability,
-  resolveCatalogVariantAvailability,
-  type VariantInventoryLike,
-} from '@baci/shared/lib/product-inventory';
+import { getEffectiveProductStock } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
 import { PRODUCT_SCHEMA_DESCRIPTION_MAX_LENGTH } from '@/config/product-schema';
@@ -31,6 +25,11 @@ import {
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
+import {
+  getConditionOfferSchemaAvailability,
+  getProductSchemaAvailability,
+  getVariantSchemaAvailability,
+} from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
@@ -74,19 +73,6 @@ function getSchemaItemCondition(condition?: string | null) {
   }
 
   return toSchemaItemConditionUri(condition);
-}
-
-function getSchemaAvailability(product: ProductInventoryLike) {
-  return resolveCatalogProductAvailability(product).schemaAvailability;
-}
-
-function getVariantSchemaAvailability(
-  product: ProductInventoryLike,
-  variant: VariantInventoryLike
-) {
-  return resolveCatalogVariantAvailability(product, variant, {
-    missingVariantStockPolicy: 'zero',
-  }).schemaAvailability;
 }
 
 /**
@@ -539,9 +525,7 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getVariantSchemaAvailability(product, {
-              stock_quantity: offer.stock_quantity,
-            }),
+            availability: getConditionOfferSchemaAvailability(product, offer),
             itemCondition: getSchemaItemCondition(offer.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
@@ -555,7 +539,7 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability(product),
+            availability: getProductSchemaAvailability(product),
             itemCondition: getSchemaItemCondition(product.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),

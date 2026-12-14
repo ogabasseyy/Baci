@@ -50,4 +50,12 @@ describe('resolveVariantInventory', () => {
       )
     ).toMatchObject({ stock: Number.POSITIVE_INFINITY, purchasable: true });
   });
+  it('fails closed when parent manages stock and neither parent nor variant carries a quantity', () => {
+    expect(resolveVariantInventory({ manage_stock: true }, {})).toEqual({
+      manageStock: true,
+      stock: 0,
+      stockQuantity: 0,
+      purchasable: false,
+    });
+  });
 });

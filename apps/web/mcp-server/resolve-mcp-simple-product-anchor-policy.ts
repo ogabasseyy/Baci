@@ -28,20 +28,21 @@ export async function resolveMcpSimpleProductAnchorPolicy<
     return { product, lookupFailed: false };
   }
 
+  const hadSerializedParentPolicy =
+    product.inventory_tracking_policy === 'serialized_strict' ||
+    product.inventory_tracking_policy === 'serialized_then_unlimited';
+
   const anchors = await resolveSerializedAnchorStock({
     supabase,
     merchantId,
     productIds: [product.id],
   });
   if (anchors.failed) {
-    return { product, lookupFailed: true };
+    return { product, lookupFailed: hadSerializedParentPolicy };
   }
 
   const projection = anchors.projections.get(product.id.toLowerCase());
   if (!projection) {
-    const hadSerializedParentPolicy =
-      product.inventory_tracking_policy === 'serialized_strict' ||
-      product.inventory_tracking_policy === 'serialized_then_unlimited';
     return {
       product: hadSerializedParentPolicy
         ? { ...product, effective_policy: 'off' }

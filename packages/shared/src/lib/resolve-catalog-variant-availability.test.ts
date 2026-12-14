@@ -148,4 +148,32 @@ describe('resolveCatalogVariantAvailability', () => {
       publicQuantity: null,
     });
   });
+
+  it('ignores zero available_units on non-serialized variants with scalar stock and fails closed when managed stock signals are missing', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true },
+        {
+          is_purchasable: true,
+          effective_policy: 'off',
+          stock_quantity: 5,
+          available_units: 0,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: true,
+      onHandQuantity: 5,
+      publicQuantity: 5,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability({ manage_stock: true }, {})
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: false,
+      onHandQuantity: 0,
+      publicQuantity: 0,
+    });
+  });
 });

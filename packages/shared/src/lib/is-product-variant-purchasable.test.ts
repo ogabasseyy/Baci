@@ -84,4 +84,15 @@ describe('isProductVariantPurchasable', () => {
       })
     ).toBe(true);
   });
+
+  it('keeps non-serialized RPC variants purchasable when available_units is 0 and scalar stock is positive', () => {
+    expect(
+      isProductVariantPurchasable(true, {
+        is_purchasable: true,
+        effective_policy: 'off',
+        stock_quantity: 5,
+        available_units: 0,
+      })
+    ).toBe(true);
+  });
 });

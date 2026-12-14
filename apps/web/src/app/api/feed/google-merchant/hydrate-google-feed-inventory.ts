@@ -67,6 +67,10 @@ async function runConcurrentBatches(
   }
 }
 
+const POLICY_SELECT = 'id, status, has_variants, inventory_tracking_policy';
+const POLICY_ERR = 'Failed to fetch feed product inventory policies';
+const VARIANT_ERR = 'Failed to fetch feed variant serialized inventory';
+
 async function fetchProductPolicyRows(
   supabase: SupabaseClient,
   merchantId: string,
@@ -80,11 +84,10 @@ async function fetchProductPolicyRows(
       async (batch) => {
         const { data, error } = await supabase
           .from('products')
-          .select('id, status, has_variants, inventory_tracking_policy')
+          .select(POLICY_SELECT)
           .eq('merchant_id', merchantId)
           .in('id', batch);
-        if (error)
-          throw new Error('Failed to fetch feed product inventory policies');
+        if (error) throw new Error(POLICY_ERR);
         rows.push(...((data ?? []) as ProductPolicyRow[]));
       }
     );
@@ -95,13 +98,12 @@ async function fetchProductPolicyRows(
   for (let offset = 0; ; offset += PRODUCTS_PAGE_SIZE) {
     const { data, error } = await supabase
       .from('products')
-      .select('id, status, has_variants, inventory_tracking_policy')
+      .select(POLICY_SELECT)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
       .order('id', { ascending: true })
       .range(offset, offset + PRODUCTS_PAGE_SIZE - 1);
-    if (error)
-      throw new Error('Failed to fetch feed product inventory policies');
+    if (error) throw new Error(POLICY_ERR);
     const page = (data ?? []) as ProductPolicyRow[];
     productRows.push(...page);
     if (page.length < PRODUCTS_PAGE_SIZE) break;
@@ -132,11 +134,8 @@ export async function buildGoogleFeedInventoryOverlay(
       hasVariants: row.has_variants,
       inventoryTrackingPolicy: row.inventory_tracking_policy,
     };
-    if (row.has_variants === true) {
-      variantProductIds.push(row.id);
-    } else {
-      simpleIds.push(row.id);
-    }
+    if (row.has_variants === true) variantProductIds.push(row.id);
+    else simpleIds.push(row.id);
   }
 
   const resolvedSimpleIds = new Set<string>();
@@ -176,11 +175,7 @@ export async function buildGoogleFeedInventoryOverlay(
             .rpc('get_storefront_product_variants', { p_product_ids: batch })
             .order('id', { ascending: true })
             .range(offset, offset + PRODUCTS_PAGE_SIZE - 1);
-          if (error) {
-            throw new Error(
-              'Failed to fetch feed variant serialized inventory'
-            );
-          }
+          if (error) throw new Error(VARIANT_ERR);
           const page = (data ?? []) as StorefrontVariantPolicyRow[];
           for (const row of page) {
             variants[
@@ -218,10 +213,12 @@ export function applyGoogleFeedInventoryOverlay(
   products: FeedProduct[],
   overlay: GoogleFeedInventoryOverlay
 ): FeedProduct[] {
-  return products.map((product) => {
+  return products.flatMap((product) => {
     const productKey = product.id.toLowerCase();
     const productEntry = overlay.products[productKey];
-    if (!productEntry) return { ...product, status: 'archived' };
+    const isActive =
+      (productEntry?.status ?? 'active').trim().toLowerCase() === 'active';
+    if (!productEntry || !isActive) return [];
 
     const nextVariants = product.variants?.map((variant) => {
       const variantEntry =
@@ -246,21 +243,23 @@ export function applyGoogleFeedInventoryOverlay(
       };
     });
 
-    return {
-      ...product,
-      status: productEntry.status ?? product.status,
-      has_variants: productEntry.hasVariants ?? product.has_variants,
-      inventory_tracking_policy:
-        productEntry.inventoryTrackingPolicy ??
-        product.inventory_tracking_policy,
-      ...(productEntry.effectivePolicy !== undefined
-        ? { effective_policy: productEntry.effectivePolicy }
-        : {}),
-      ...(productEntry.availableUnits !== undefined
-        ? { available_units: productEntry.availableUnits }
-        : {}),
-      ...(nextVariants ? { variants: nextVariants } : {}),
-    };
+    return [
+      {
+        ...product,
+        status: productEntry.status ?? product.status,
+        has_variants: productEntry.hasVariants ?? product.has_variants,
+        inventory_tracking_policy:
+          productEntry.inventoryTrackingPolicy ??
+          product.inventory_tracking_policy,
+        ...(productEntry.effectivePolicy !== undefined
+          ? { effective_policy: productEntry.effectivePolicy }
+          : {}),
+        ...(productEntry.availableUnits !== undefined
+          ? { available_units: productEntry.availableUnits }
+          : {}),
+        ...(nextVariants ? { variants: nextVariants } : {}),
+      },
+    ];
   });
 }
 

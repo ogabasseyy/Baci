@@ -91,4 +91,40 @@ describe('resolveMcpSimpleProductAnchorPolicy', () => {
       lookupFailed: false,
     });
   });
+
+  it('fails closed on anchor RPC errors only for serialized parent policies while preserving stored policy for non-serialized parents', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failingSupabase = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { message: 'rpc timeout' },
+      })) as never,
+    };
+
+    try {
+      const nonSerialized = await resolveMcpSimpleProductAnchorPolicy({
+        product: {
+          id: 'p-off',
+          has_variants: false,
+          inventory_tracking_policy: 'off',
+        },
+        supabase: failingSupabase,
+        merchantId: 'm1',
+      });
+      expect(nonSerialized.lookupFailed).toBe(false);
+
+      const serialized = await resolveMcpSimpleProductAnchorPolicy({
+        product: {
+          id: 'p-strict',
+          has_variants: false,
+          inventory_tracking_policy: 'serialized_strict',
+        },
+        supabase: failingSupabase,
+        merchantId: 'm1',
+      });
+      expect(serialized.lookupFailed).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
+  });
 });

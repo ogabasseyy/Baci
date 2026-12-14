@@ -31,4 +31,17 @@ describe('ogabassey-pdp-serp-price-copy', () => {
       'From ₦390,500'
     );
   });
+
+  it('compares fractional non-NGN prices without integer rounding false positives', () => {
+    expect(
+      textMentionsCurrencyAmount('Available from £391 in London.', 390.5, 'GBP')
+    ).toBe(false);
+    expect(
+      textMentionsCurrencyAmount(
+        'Available from £390.50 in London.',
+        390.5,
+        'GBP'
+      )
+    ).toBe(true);
+  });
 });

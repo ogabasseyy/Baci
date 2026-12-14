@@ -25,11 +25,14 @@ export function textMentionsCurrencyAmount(
   currency: string
 ): boolean {
   const normalizedCurrency = currency.trim().toUpperCase();
+  const isNgn = normalizedCurrency === 'NGN';
   return getProductSeoMoneyCandidates(text).some(
     (candidate) =>
       candidate.amount !== null &&
       candidate.currencies.includes(normalizedCurrency) &&
-      Math.round(candidate.amount) === Math.round(targetAmount)
+      (isNgn
+        ? Math.round(candidate.amount) === Math.round(targetAmount)
+        : Math.abs(candidate.amount - targetAmount) < 0.005)
   );
 }
 

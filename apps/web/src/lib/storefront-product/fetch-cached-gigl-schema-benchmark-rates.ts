@@ -74,12 +74,19 @@ function selectStandardDoorQuote(
   );
 }
 
-function withQuoteTimeout<T>(promise: Promise<T>): Promise<T> {
+function withQuoteTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS
+): Promise<T> {
+  if (timeoutMs <= 0) {
+    void promise.catch(() => undefined);
+    return Promise.reject(new Error('GIGL schema shipping quote timeout'));
+  }
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(
       () => reject(new Error('GIGL schema shipping quote timeout')),
-      SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS
+      timeoutMs
     );
   });
 
@@ -119,10 +126,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
+  const deadlineAt = Date.now() + SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS;
   let verifiedStations: { city: string; state: string }[];
   try {
     const locations = await withQuoteTimeout(
-      shippingService.getProviderLocations('GIGL', 'NG')
+      shippingService.getProviderLocations('GIGL', 'NG'),
+      deadlineAt - Date.now()
     );
     verifiedStations = dedupeVerifiedGiglStations(locations);
   } catch {
@@ -181,13 +190,15 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     offset += GIGL_QUOTE_CONCURRENCY
   ) {
     const wave = probeStations.slice(offset, offset + GIGL_QUOTE_CONCURRENCY);
+    const remainingMs = deadlineAt - Date.now();
     const waveResults = await Promise.allSettled(
       wave.map((destination) =>
         withQuoteTimeout(
           shippingService.getProviderQuotes(
             'GIGL',
             buildRequest(destination.city, destination.state)
-          )
+          ),
+          remainingMs
         )
       )
     );

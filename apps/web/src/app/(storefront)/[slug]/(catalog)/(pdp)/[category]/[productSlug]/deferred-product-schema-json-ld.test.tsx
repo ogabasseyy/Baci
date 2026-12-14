@@ -256,4 +256,45 @@ describe('DeferredProductSchemaJsonLd', () => {
     expect(parsed['@type']).toBe('Product');
     expect(parsed.name).toBe('iPhone 15');
   });
+
+  it('enforces the single 900ms overall deadline and streams fallback Product JSON-LD when multi-wave shipping hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+      const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+        product,
+        merchant,
+        baseUrl,
+      });
+      mockGetCachedProductSchemaShipping.mockImplementation(
+        () => new Promise<never>(() => {})
+      );
+
+      const pendingNode = DeferredProductSchemaJsonLd({
+        acceptedPaymentMethods: [],
+        baseUrl,
+        currency: 'NGN',
+        derivedSpecData,
+        merchant,
+        product,
+        productUrl,
+        trustProfile,
+      });
+      await vi.advanceTimersByTimeAsync(950);
+      const node = await pendingNode;
+      const { container } = render(node);
+      const script = container.querySelector(
+        'script[type="application/ld+json"]'
+      );
+      const parsed = JSON.parse(script?.textContent ?? '{}') as {
+        '@type': string;
+        offers: { price: number; shippingDetails?: unknown };
+      };
+      expect(parsed['@type']).toBe('Product');
+      expect(parsed.offers.price).toBe(950000);
+      expect(parsed.offers.shippingDetails).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

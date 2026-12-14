@@ -10,6 +10,25 @@ import {
   type DerivedProductSpecData,
 } from './category-product-structured-data';
 
+export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
+
+function withOverallSchemaDeadline<T>(
+  promise: Promise<T>,
+  deadlineMs = DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS
+): Promise<T | undefined> {
+  void promise.catch(() => undefined);
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const deadlinePromise = new Promise<undefined>((resolve) => {
+    timeoutId = setTimeout(() => resolve(undefined), deadlineMs);
+  });
+
+  return Promise.race([promise, deadlinePromise]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  });
+}
+
 export interface DeferredProductSchemaJsonLdProps {
   acceptedPaymentMethods: readonly string[];
   baseUrl: string;
@@ -36,24 +55,26 @@ export async function DeferredProductSchemaJsonLd({
     ReturnType<typeof getCachedProductSchemaShipping>
   >;
   try {
-    resolvedSchemaShipping = await getCachedProductSchemaShipping({
-      merchantId: merchant.id,
-      country: merchant.country || 'NG',
-      currency,
-      merchantBusinessAddress: merchant.business_address,
-      merchantBusinessName: merchant.business_name,
-      merchantPhone: merchant.phone,
-      merchantRegisteredAddress:
-        merchant.registered_address ?? trustProfile.registeredAddress ?? null,
-      merchantStateCode:
-        (merchant as CachedMerchant & { state_code?: string | null })
-          .state_code ?? null,
-      productPrice: priceRange?.min ?? product.price,
-      minProductPrice: priceRange?.min ?? product.price,
-      maxProductPrice: priceRange?.max ?? product.price,
-      weightKg: productWeightToKg(product.weight_value, product.weight_unit),
-      trustProfile,
-    });
+    resolvedSchemaShipping = await withOverallSchemaDeadline(
+      getCachedProductSchemaShipping({
+        merchantId: merchant.id,
+        country: merchant.country || 'NG',
+        currency,
+        merchantBusinessAddress: merchant.business_address,
+        merchantBusinessName: merchant.business_name,
+        merchantPhone: merchant.phone,
+        merchantRegisteredAddress:
+          merchant.registered_address ?? trustProfile.registeredAddress ?? null,
+        merchantStateCode:
+          (merchant as CachedMerchant & { state_code?: string | null })
+            .state_code ?? null,
+        productPrice: priceRange?.min ?? product.price,
+        minProductPrice: priceRange?.min ?? product.price,
+        maxProductPrice: priceRange?.max ?? product.price,
+        weightKg: productWeightToKg(product.weight_value, product.weight_unit),
+        trustProfile,
+      })
+    );
   } catch {
     resolvedSchemaShipping = undefined;
   }

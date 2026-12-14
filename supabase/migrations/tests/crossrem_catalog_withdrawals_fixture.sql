@@ -1,6 +1,7 @@
--- Manual only: psql -X -v ON_ERROR_STOP=1 -d <empty_disposable_db> -f supabase/migrations/tests/crossrem_catalog_withdrawals_fixture.sql
--- CI uses supabase/tests/crossrem_catalog_withdrawals.sql against the migrated schema.
+-- Empty disposable database only: psql -X -v ON_ERROR_STOP=1 -d <empty_disposable_db> -f supabase/migrations/tests/crossrem_catalog_withdrawals_fixture.sql
+-- The disposable CI job runs this first. DB replay separately tests the migrated schema.
 -- Disposable database only. Reuse the actual generation triggers and policies.
+BEGIN;
 \ir crossrem_catalog_generations_fixture.sql
 TRUNCATE public.products, public.product_variants, public.product_offers;
 -- Use the production proof verifier with an isolated dummy Vault.
@@ -22,17 +23,17 @@ SELECT '91c5141c-f533-4502-8f82-20a6514dc251',id,'archived' FROM public.merchant
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition)
 SELECT 'a49c70f5-ba08-4ee5-8d22-008a105e31d1',merchant_id,id,'used' FROM public.products;
 -- A failed rollout must not leave a readable table, function or trigger.
-BEGIN;
+SAVEPOINT failed_install;
 \ir ../20261214063000_crossrem_catalog_withdrawals.sql
-ROLLBACK;
+ROLLBACK TO SAVEPOINT failed_install;
 DO $$ BEGIN
   ASSERT to_regclass('public.crossrem_catalog_withdrawals') IS NULL;
   ASSERT to_regprocedure('public.track_crossrem_catalog_withdrawal()') IS NULL;
   ASSERT to_regprocedure('public.read_crossrem_catalog_withdrawals(uuid,jsonb)') IS NULL;
 END $$;
-BEGIN;
+SAVEPOINT install;
 \ir ../20261214063000_crossrem_catalog_withdrawals.sql
-COMMIT;
+RELEASE SAVEPOINT install;
 
 CREATE FUNCTION pg_temp.lookup_proof(merchant uuid, candidates text[]) RETURNS jsonb
 LANGUAGE sql AS $$
@@ -116,7 +117,7 @@ SELECT id,id,'active' FROM public.merchants;
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition)
 SELECT id,id,id,'new' FROM public.products;
 -- Inserting an archived product and moving an identity do not prove withdrawal.
-BEGIN;
+SAVEPOINT reassignment;
 INSERT INTO public.products(id,merchant_id,status)
 SELECT gen_random_uuid(),merchant_id,'archived' FROM public.crossrem_catalog_generations;
 UPDATE public.product_variants SET product_id=gen_random_uuid();
@@ -124,11 +125,11 @@ UPDATE public.products SET merchant_id='00000000-0000-0000-0000-000000000002';
 DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT FROM public.crossrem_catalog_withdrawals);
 END $$;
-ROLLBACK;
+ROLLBACK TO SAVEPOINT reassignment;
 CREATE TEMP TABLE initial AS SELECT * FROM public.crossrem_catalog_generations;
-BEGIN;
+SAVEPOINT deletion;
 DELETE FROM public.product_variants;
-ROLLBACK;
+ROLLBACK TO SAVEPOINT deletion;
 DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT FROM public.crossrem_catalog_withdrawals);
 END $$;
@@ -201,3 +202,4 @@ DELETE FROM public.product_offers WHERE product_id IS NULL;
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM public.crossrem_catalog_withdrawals)=2;
 END $$;
+ROLLBACK;

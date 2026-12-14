@@ -75,4 +75,44 @@ describe('resolveCatalogVariantAvailability', () => {
       publicQuantity: 0,
     });
   });
+
+  it('preserves variant onHandQuantity under an unmanaged parent when variant and parent quantities differ', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 10 },
+        { stock_quantity: 3 }
+      )
+    ).toMatchObject({
+      mode: 'unmanaged',
+      isPurchasable: true,
+      onHandQuantity: 3,
+      publicQuantity: null,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 10 },
+        {},
+        { missingVariantStockPolicy: 'inherit_parent' }
+      )
+    ).toMatchObject({
+      mode: 'unmanaged',
+      isPurchasable: true,
+      onHandQuantity: 10,
+      publicQuantity: null,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 10 },
+        {},
+        { missingVariantStockPolicy: 'zero' }
+      )
+    ).toMatchObject({
+      mode: 'unmanaged',
+      isPurchasable: true,
+      onHandQuantity: 0,
+      publicQuantity: null,
+    });
+  });
 });

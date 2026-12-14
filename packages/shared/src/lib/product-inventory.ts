@@ -66,7 +66,7 @@ export function getProductStockBucket(
     status: 'active',
   });
 
-  if (resolved.sellWhenOutOfStock) {
+  if (!resolved.tracksOnHand) {
     return 'unmanaged';
   }
 

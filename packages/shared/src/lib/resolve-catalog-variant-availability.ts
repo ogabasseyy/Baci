@@ -96,7 +96,7 @@ export function resolveCatalogVariantAvailability(
   }
 
   if (!isManagedFlag(parent.manage_stock, options)) {
-    return buildUnmanagedAvailability(parentStock);
+    return buildUnmanagedAvailability(onHand);
   }
 
   if (variantScalar !== null) {

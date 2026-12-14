@@ -176,7 +176,7 @@ export async function GET(
     .select('slug, title, category, published_at, updated_at')
     .eq('merchant_id', merchant.id)
     .eq('status', 'published')
-    .ilike('category', 'news')
+    .ilike('category', '%news%')
     .not('published_at', 'is', null)
     .gte('published_at', cutoffIso)
     .order('published_at', { ascending: false })

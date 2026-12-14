@@ -50,7 +50,31 @@ describe('product inventory helpers (single source of truth)', () => {
         inventory_tracking_policy: 'continue',
         stock_quantity: 0,
       })
-    ).toBe('unmanaged');
+    ).toBe('out_of_stock');
+    expect(
+      getProductStockBucket({
+        manage_stock: true,
+        inventory_tracking_policy: 'continue',
+        stock_quantity: 2,
+        low_stock_threshold: 3,
+      })
+    ).toBe('low_stock');
+    expect(
+      getProductStockBucket({
+        manage_stock: false,
+        inventory_tracking_policy: 'serialized_then_unlimited',
+        available_units: 0,
+        stock_quantity: 0,
+      })
+    ).toBe('out_of_stock');
+    expect(
+      getProductStockBucket({
+        manage_stock: false,
+        inventory_tracking_policy: 'serialized_then_unlimited',
+        available_units: 8,
+        stock_quantity: 0,
+      })
+    ).toBe('in_stock');
     expect(
       getProductStockBucket({
         manage_stock: false,

@@ -12,6 +12,13 @@ const rootFiles = [
   'chatgpt-ads/unusual-format.avif',
 ];
 
+const mirroredFiles = [
+  'partners/v1/openapi.json',
+  'partners/v1/commerce-stack.svg',
+  'social/ogabassey-home-v1.jpg',
+  'social/santa-savings-2026-v1.jpg',
+];
+
 function createFixture(files = rootFiles) {
   const root = mkdtempSync(join(tmpdir(), 'guide-prebuilt-'));
   for (const file of files) {
@@ -25,9 +32,9 @@ function createFixture(files = rootFiles) {
       writeFileSync(path, `bytes for ${file}`);
     }
   }
-  for (const file of ['openapi.json', 'commerce-stack.svg']) {
+  for (const file of mirroredFiles) {
     for (const prefix of ['apps/web/public', 'public', '.vercel/output/static']) {
-      const path = join(root, prefix, 'partners/v1', file);
+      const path = join(root, prefix, file);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, `bytes for ${file}`);
     }
@@ -159,25 +166,27 @@ test('fails closed when a required guide directory is absent or empty', () => {
   }
 });
 
-for (const file of ['openapi.json', 'commerce-stack.svg']) {
+for (const file of mirroredFiles) {
   test(`the production public folder ships the web app's ${file}`, () => {
-    const asset = `public/partners/v1/${file}`;
+    const asset = `public/${file}`;
     const app = readFileSync(new URL(`../../apps/web/${asset}`, import.meta.url));
     const production = readFileSync(new URL(`../../${asset}`, import.meta.url));
     assert.ok(app.length > 0);
     assert.ok(production.equals(app));
-    if (file === 'openapi.json') {
+    if (file === 'partners/v1/openapi.json') {
       assert.equal(JSON.parse(production.toString()).openapi, '3.1.0');
+    } else if (file.endsWith('.jpg')) {
+      assert.deepEqual(production.subarray(0, 3), Buffer.from([0xff, 0xd8, 0xff]));
     } else {
       assert.match(production.toString(), /^<svg\s/);
     }
   });
 
-  test(`rejects missing or mismatched developer assets for ${file}`, (t) => {
+  test(`rejects missing or mismatched mirrored assets for ${file}`, (t) => {
     const root = createFixture();
     t.after(() => rmSync(root, { recursive: true, force: true }));
     for (const prefix of ['public', '.vercel/output/static']) {
-      const path = join(root, prefix, 'partners/v1', file);
+      const path = join(root, prefix, file);
       rmSync(path);
       assert.throws(() => assertGuidePrebuilt(root), (error) => error.message.includes(file));
       writeFileSync(path, '<html>Store Not Found</html>');

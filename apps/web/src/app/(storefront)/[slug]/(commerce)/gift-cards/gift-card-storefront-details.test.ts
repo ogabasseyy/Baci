@@ -1,10 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { giftCardReplacementSlugs } from '@/lib/gift-cards/gift-card-replacement-slugs';
+import { giftCardReplacementListings } from '@/lib/gift-cards/gift-card-replacement-slugs';
 import { getGiftCardPreviewCatalog } from '@/lib/gift-cards/preview-catalog';
-import {
-  giftCardRedemption,
-  giftCardReplacementImages,
-} from './gift-card-storefront-details';
+import { giftCardRedemption } from './gift-card-storefront-details';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -33,13 +30,12 @@ it('specifies the US account and HTTPS issuer for each configured brand', () => 
 });
 
 it('keeps a distinct CDN image for every dedicated digital listing', () => {
-  expect(new Set(giftCardReplacementImages.keys())).toEqual(
-    new Set(giftCardReplacementSlugs.values())
+  const images = Array.from(
+    giftCardReplacementListings.values(),
+    ({ image }) => image
   );
-  expect(new Set(giftCardReplacementImages.values()).size).toBe(
-    giftCardReplacementImages.size
-  );
-  for (const image of giftCardReplacementImages.values()) {
+  expect(new Set(images).size).toBe(giftCardReplacementListings.size);
+  for (const image of images) {
     expect(new URL(image).origin).toBe('https://cdn.ogabassey.com');
   }
 });

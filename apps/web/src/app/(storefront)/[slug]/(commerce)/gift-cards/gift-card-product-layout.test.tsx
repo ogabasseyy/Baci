@@ -45,7 +45,7 @@ it('keeps checkout usable when the catalog has no artwork', () => {
   );
   expect(screen.queryByRole('img')).toBeNull();
   expect(
-    screen.getByRole('link', { name: 'Xbox Live redemption instructions' })
+    screen.getByRole('link', { name: /Xbox Live redemption instructions/ })
   ).toHaveAttribute('href', 'https://redeem.microsoft.com/');
   expect(
     screen.getByRole('button', { name: 'Get current price' })

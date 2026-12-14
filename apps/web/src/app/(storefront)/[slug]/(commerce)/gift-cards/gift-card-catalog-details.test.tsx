@@ -32,6 +32,9 @@ it('groups denominations by brand and links to the correct digital quote', () =>
   expect(screen.getAllByRole('heading', { name: 'Xbox Live' })).toHaveLength(1);
   expect(screen.getByText('US Microsoft or Xbox account')).toBeInTheDocument();
   expect(
+    screen.getByRole('link', { name: /Redeem Xbox Live code/ })
+  ).toHaveAttribute('target', '_blank');
+  expect(
     screen
       .getAllByRole('link', { name: /US \$.+ Xbox Live/ })
       .map((link) => link.textContent)

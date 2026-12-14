@@ -77,8 +77,14 @@ export function GiftCardProductLayout({
             </p>
             <p>
               Use your {redemption.account} to redeem.{' '}
-              <a className="underline" href={redemption.link}>
-                {brand} redemption instructions
+              <a
+                className="underline"
+                href={redemption.link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {brand} redemption instructions{' '}
+                <span className="sr-only">(opens in a new tab)</span>
               </a>
             </p>
           </div>

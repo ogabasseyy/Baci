@@ -29,15 +29,3 @@ export const giftCardRedemption: Record<
     use: 'Adds PlayStation Store wallet funds.',
   },
 };
-
-// Digital listings keep their artwork when the old storefront products are archived.
-export const giftCardReplacementImages = new Map([
-  [
-    '2844',
-    'https://cdn.ogabassey.com/core-assets/products/migrated/psn-us-10-08d444cceec8.webp',
-  ],
-  [
-    '3633',
-    'https://cdn.ogabassey.com/core-assets/products/migrated/playstation-gift-card-official-4a60cb194c3d.webp',
-  ],
-]);

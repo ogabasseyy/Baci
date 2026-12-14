@@ -17,7 +17,6 @@ import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { createClient } from '@/lib/supabase/server';
 import { GiftCardCatalogDetails } from './gift-card-catalog-details';
 import { GiftCardProductLayout } from './gift-card-product-layout';
-import { giftCardReplacementImages } from './gift-card-storefront-details';
 import type { GiftCardPageProps } from './gift-card-view';
 import { MockGiftCardConfirmation } from './mock-gift-card-confirmation';
 import { PilotWalletForm } from './pilot-wallet-form';
@@ -217,7 +216,7 @@ export async function GiftCardPreview({
     <GiftCardProductLayout
       brand={replacement.brand}
       denomination={replacement.denomination}
-      image={giftCardReplacementImages.get(replacement.id) ?? null}
+      image={replacement.image}
       catalogHref={`${prefix}/gift-cards`}
     >
       {checkout}

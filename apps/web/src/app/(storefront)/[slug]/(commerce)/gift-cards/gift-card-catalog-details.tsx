@@ -36,8 +36,11 @@ export function GiftCardCatalogDetails({
             <a
               className="text-sm underline"
               href={giftCardRedemption[brand].link}
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              Redeem {brand} code
+              Redeem {brand} code{' '}
+              <span className="sr-only">(opens in a new tab)</span>
             </a>
             <ul className="flex flex-wrap gap-2">
               {cards

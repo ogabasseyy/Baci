@@ -187,7 +187,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
     variantRender.unmount();
   });
 
-  it('includes cold 600ms merchant-zone OfferShippingDetails in initial HTML without flapping and falls back to base Product JSON-LD past 900ms', async () => {
+  it('includes fast (<150ms) merchant-zone OfferShippingDetails in initial HTML and caps cold PDP TTFB wait at 150ms while keeping synchronous Product JSON-LD', async () => {
     vi.useFakeTimers();
     const parseProductSchema = (container: HTMLElement) =>
       Array.from(
@@ -217,12 +217,12 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
                   enabledProviderCodes: [],
                   hasConfiguredMerchantRates: true,
                 }),
-              600
+              80
             );
           })
       );
 
-      const pendingColdZonePage = CategoryProductPageContent({
+      const pendingFastZonePage = CategoryProductPageContent({
         slug: 'ogabassey.com',
         searchParams: Promise.resolve({}),
         productResultPromise: Promise.resolve({
@@ -233,9 +233,9 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
         }),
       });
 
-      await vi.advanceTimersByTimeAsync(650);
-      const coldRendered = render(await pendingColdZonePage);
-      expect(parseProductSchema(coldRendered.container)).toMatchObject({
+      await vi.advanceTimersByTimeAsync(100);
+      const fastRendered = render(await pendingFastZonePage);
+      expect(parseProductSchema(fastRendered.container)).toMatchObject({
         '@type': 'Product',
         name: 'Galaxy S24',
         offers: {
@@ -246,7 +246,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
           },
         },
       });
-      coldRendered.unmount();
+      fastRendered.unmount();
 
       mockFetchCachedMerchantZoneSchemaRates.mockImplementationOnce(
         () =>
@@ -274,7 +274,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
         }),
       });
 
-      await vi.advanceTimersByTimeAsync(950);
+      await vi.advanceTimersByTimeAsync(160);
       const rendered = render(await pendingHungPage);
       expect(parseProductSchema(rendered.container)).toMatchObject({
         '@type': 'Product',

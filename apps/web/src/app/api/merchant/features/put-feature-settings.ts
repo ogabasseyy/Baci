@@ -104,7 +104,7 @@ export function createPutFeatureSettings(
       const { data: existingSettings, error: existingSettingsError } =
         await auth.supabase
           .from('merchant_feature_settings')
-          .select('custom_settings')
+          .select('custom_settings, shipping_providers')
           .eq('merchant_id', access.merchantId)
           .maybeSingle();
       if (existingSettingsError) {
@@ -180,8 +180,22 @@ export function createPutFeatureSettings(
           );
         }
       }
+      const previousProviders = Array.isArray(
+        existingSettings?.shipping_providers
+      )
+        ? existingSettings.shipping_providers
+        : null;
+      const nextProviders = Array.isArray(completeSettings.shipping_providers)
+        ? completeSettings.shipping_providers
+        : [];
+      const shippingProvidersChanged =
+        'shipping_providers' in sanitizedSettings ||
+        (previousProviders !== null &&
+          JSON.stringify(previousProviders) !== JSON.stringify(nextProviders));
       revalidateMerchantFeatureCaches(access.merchantId, {
-        shipping_providers: completeSettings.shipping_providers,
+        ...(shippingProvidersChanged
+          ? { shipping_providers: completeSettings.shipping_providers }
+          : {}),
         ...sanitizedSettings,
       });
       const withPresence = await attachIntegrationSecretPresence(

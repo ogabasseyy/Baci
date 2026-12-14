@@ -239,6 +239,16 @@ describe('merchant feature settings audited mutation paths', () => {
     );
 
     routeMocks.revalidateMerchantShippingRates.mockClear();
+    const unrelatedPut = await PUT(
+      makeRequest('PUT', { paystack_enabled: true })
+    );
+    expect(unrelatedPut.status).toBe(200);
+    expect(routeMocks.revalidateMerchantShippingRates).not.toHaveBeenCalled();
+
+    routeMocks.selectMaybeSingle.mockResolvedValueOnce({
+      data: { custom_settings: {}, shipping_providers: ['gigl'] },
+      error: null,
+    });
     const putReset = await PUT(makeRequest('PUT', { paystack_enabled: true }));
     expect(putReset.status).toBe(200);
     expect(routeMocks.revalidateMerchantShippingRates).toHaveBeenCalledWith(

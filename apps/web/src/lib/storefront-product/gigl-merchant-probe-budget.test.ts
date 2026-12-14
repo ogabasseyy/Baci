@@ -11,21 +11,36 @@ describe('giglMerchantProbeBudget', () => {
     vi.useRealTimers();
   });
 
-  it('caps cold GIGL benchmark discoveries per merchant within a 10-minute window and replenishes after expiry', () => {
-    for (
-      let i = 0;
-      i < giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW;
-      i += 1
-    ) {
-      expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(true);
-    }
-    expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(false);
-    // Independent merchants maintain separate budgets
-    expect(giglMerchantProbeBudget.tryConsume('merchant-2')).toBe(true);
+  it('caps per-instance cold GIGL discoveries per merchant, emits one structured alert warning per exhausted window, and replenishes after expiry', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (
+        let i = 0;
+        i < giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW;
+        i += 1
+      ) {
+        expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(true);
+      }
+      expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(false);
+      expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(false);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'GIGL schema probe per-instance budget exhausted',
+        expect.objectContaining({
+          merchantId: 'merchant-1',
+          maxDiscoveriesPerWindow:
+            giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+        })
+      );
 
-    vi.advanceTimersByTime(
-      giglMerchantProbeBudget.MERCHANT_DISCOVERY_WINDOW_MS + 1
-    );
-    expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(true);
+      expect(giglMerchantProbeBudget.tryConsume('merchant-2')).toBe(true);
+
+      vi.advanceTimersByTime(
+        giglMerchantProbeBudget.MERCHANT_DISCOVERY_WINDOW_MS + 1
+      );
+      expect(giglMerchantProbeBudget.tryConsume('merchant-1')).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

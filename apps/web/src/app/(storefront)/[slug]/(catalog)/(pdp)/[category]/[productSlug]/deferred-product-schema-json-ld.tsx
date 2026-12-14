@@ -12,13 +12,14 @@ import {
   type DerivedProductSpecData,
 } from './category-product-structured-data';
 
-/**
- * Single synchronous initial-HTML schema shipping deadline (900ms > the 800ms
- * merchant-zone DB timeout so cold merchant-zone rates resolve without flapping,
- * while multi-second cold GIGL probes detach cleanly and finish warming in the
- * background via `after()` registered synchronously inside the active RSC scope).
- */
 export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
+/**
+ * Tight 150ms synchronous initial-HTML deadline for PDP renders: warm `'use cache'`
+ * hits (<5ms) and normal merchant-zone DB lookups (<100ms) resolve in initial HTML,
+ * while slow cold lookups detach at 150ms without blocking PDP TTFB and finish
+ * warming `'use cache'` in the background via `after()`.
+ */
+export const SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS = 150;
 
 function registerActiveRequestWarming(promise: Promise<unknown>): void {
   try {

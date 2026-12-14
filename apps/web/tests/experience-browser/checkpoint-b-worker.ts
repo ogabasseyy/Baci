@@ -280,7 +280,11 @@ export async function runCheckpointB(input: {
     );
     const captures = [];
     for (const width of [390, 1440]) {
-      captures.push({ ...(await capture(browser, width)), width });
+      captures.push({
+        ...(await capture(browser, width)),
+        engine: input.engine,
+        width,
+      });
     }
     return { captures };
   } finally {

@@ -332,3 +332,18 @@ it('rejects a confirmed address reassigned to an owner without the original link
   });
   expect(upstream).not.toHaveBeenCalled();
 });
+it('preserves retryable pilot failures without leaking response bodies', async () => {
+  user.mockResolvedValue({ data: { user: { id: actor } } });
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const headers = {
+    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+    'x-preview-csrf': (await probe.json()).csrf,
+  };
+  for (const status of [503, 429, 403, 401]) {
+    vi.stubGlobal('fetch', async () => new Response('private', { status }));
+    const response = await POST(req('POST', '', headers));
+    expect(response.status).toBe(status);
+    expect(await response.text()).not.toContain('private');
+  }
+});

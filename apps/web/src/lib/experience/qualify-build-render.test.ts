@@ -131,6 +131,7 @@ it('rejects duplicate, missing or corrupt desktop proof in a pair', async () => 
   for (const captures of [
     [mobile],
     [mobile, mobile],
+    [mobile, { ...mobile, width: 1440, engine: 'webkit' }],
     [mobile, { ...mobile, width: 1440, screenshot: '' }],
   ]) {
     const execute = async () => ({ ...single, output: { captures } });

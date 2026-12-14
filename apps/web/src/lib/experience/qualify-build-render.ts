@@ -66,6 +66,7 @@ export async function qualifyBuildRender(input: {
         for (const [index, item] of frames.entries()) {
           const width = paired ? (index === 0 ? 390 : 1440) : initialWidth;
           const render = item as {
+            engine?: string;
             width?: number;
             status?: string;
             buildDigest?: string;
@@ -73,7 +74,9 @@ export async function qualifyBuildRender(input: {
           };
           if (
             !render ||
-            (paired && render.width !== width) ||
+            (render.engine !== undefined && render.engine !== engine) ||
+            ((paired || render.width !== undefined) &&
+              render.width !== width) ||
             typeof render.screenshot !== 'string'
           )
             throw Error('BUILD_FAILED');

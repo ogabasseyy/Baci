@@ -248,8 +248,8 @@ it.each([
   if (decodes) {
     await expect(run).resolves.toMatchObject({
       captures: [
-        { width: 390, status: 'passed' },
-        { width: 1440, status: 'passed' },
+        { width: 390, engine: workerInput().engine, status: 'passed' },
+        { width: 1440, engine: workerInput().engine, status: 'passed' },
       ],
     });
     expect(f.launch).toHaveBeenCalledOnce();

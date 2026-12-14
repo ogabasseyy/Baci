@@ -181,7 +181,13 @@ async function ownerRequest(
       },
       body: JSON.stringify(operation),
     });
-    if (!upstream.ok) return unavailable(upstream.status === 401 ? 401 : 403);
+    if (!upstream.ok) {
+      if (upstream.status >= 500 || upstream.status === 408)
+        return unavailable(503);
+      if (upstream.status === 429 || upstream.status === 401)
+        return unavailable(upstream.status);
+      return unavailable(403);
+    }
     return Response.json(await upstream.json(), { headers: cors });
   } catch {
     return unavailable(503);

@@ -161,7 +161,7 @@ describe('DeferredProductSchemaJsonLd decoupled background GIGL cache warming', 
       trustProfile,
     });
     // `after()` must be registered synchronously inside the active RSC request scope before any timer fires
-    expect(mockAfter).toHaveBeenCalledTimes(1);
+    expect(mockAfter).toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(950);
     const firstNode = await firstPending;

@@ -156,7 +156,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     });
 
     expect(rates).toEqual([]);
-    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+    expect(mockCacheLife).toHaveBeenLastCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 
   it('omits country-level NG rate without quoting when the station directory only covers 6 hubs instead of all 37 Nigerian subdivisions', async () => {
@@ -200,6 +202,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       })
     ).resolves.toEqual([]);
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+    expect(mockCacheLife).toHaveBeenLastCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
 
     mockGetProviderQuotes.mockClear();
     mockGetProviderLocations.mockResolvedValue([
@@ -220,7 +225,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       })
     ).resolves.toEqual([]);
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+    expect(mockCacheLife).toHaveBeenLastCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 
   it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {

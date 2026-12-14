@@ -79,8 +79,8 @@ function selectStandardDoorQuote(
   const standardQuotes = doorQuotes.filter(
     (quote) => !/gofaster|express/i.test(quote.serviceTier)
   );
-  const pool = standardQuotes.length > 0 ? standardQuotes : doorQuotes;
-  return pool.reduce((lowest, current) =>
+  if (standardQuotes.length === 0) return undefined;
+  return standardQuotes.reduce((lowest, current) =>
     current.price < lowest.price ? current : lowest
   );
 }
@@ -141,7 +141,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       return [];
     }
     if (verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS) {
-      cacheLife('hours');
+      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       return [];
     }
 
@@ -195,6 +195,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     });
 
     let reference: ShippingQuote | undefined;
+    let divergentStandardCount = 0;
     let offset = 0;
     while (offset < probeStations.length) {
       const waveSize =
@@ -247,9 +248,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
           quote.minDays !== reference.minDays ||
           quote.maxDays !== reference.maxDays
         ) {
-          cacheLife('hours');
-          return [];
+          divergentStandardCount += 1;
         }
+      }
+      if (divergentStandardCount > 0) {
+        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+        return [];
       }
     }
 

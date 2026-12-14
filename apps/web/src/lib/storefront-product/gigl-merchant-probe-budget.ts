@@ -1,28 +1,44 @@
+import { Ratelimit } from '@upstash/ratelimit';
+import type { Redis } from '@upstash/redis';
+import { getRedis } from '@/lib/redis';
+
 const MAX_DISCOVERIES_PER_MERCHANT_WINDOW = 4;
 const MERCHANT_DISCOVERY_WINDOW_MS = 10 * 60_000;
+const REDIS_LIMIT_TIMEOUT_MS = 350;
 const MAX_TRACKED_MERCHANTS = 512;
 
-/**
- * Per-serverless-instance sliding-window cap on cold GIGL schema benchmark
- * discoveries. Completed benchmark tariffs share across Vercel instances via
- * Next.js `'use cache'` (`cacheLife('hours')` in
- * `fetchCachedGiglNigeriaBenchmarkRates`), while this in-memory cap bounds
- * cold stampedes per instance and emits a structured rate-exhaustion warning
- * once per window for log/Sentry alerting.
- */
-const merchantDiscoveryWindows = new Map<
+let cachedRedisClient: Redis | null = null;
+let cachedLimiter: Ratelimit | null = null;
+
+const fallbackWindows = new Map<
   string,
   { timestamps: number[]; alertedForWindowCutoff: number }
 >();
 
-function tryConsume(merchantId: string | undefined, now = Date.now()): boolean {
-  const normalizedMerchantId = merchantId?.trim();
-  if (!normalizedMerchantId) {
-    return true;
+function getDistributedLimiter(): Ratelimit | null {
+  const redis = getRedis();
+  if (!redis) return null;
+  if (cachedLimiter && cachedRedisClient === redis) {
+    return cachedLimiter;
   }
+  cachedRedisClient = redis;
+  cachedLimiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(
+      MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+      '10 m'
+    ),
+    prefix: 'baci:gigl-schema-probe',
+  });
+  return cachedLimiter;
+}
 
+function tryConsumeInMemoryFallback(
+  normalizedMerchantId: string,
+  now = Date.now()
+): boolean {
   const cutoff = now - MERCHANT_DISCOVERY_WINDOW_MS;
-  const existing = merchantDiscoveryWindows.get(normalizedMerchantId);
+  const existing = fallbackWindows.get(normalizedMerchantId);
   const activeTimestamps = (existing?.timestamps ?? []).filter(
     (timestamp) => timestamp > cutoff
   );
@@ -31,16 +47,17 @@ function tryConsume(merchantId: string | undefined, now = Date.now()): boolean {
     const oldestActive = activeTimestamps[0] ?? now;
     const alreadyAlerted =
       existing !== undefined && existing.alertedForWindowCutoff >= oldestActive;
-    merchantDiscoveryWindows.set(normalizedMerchantId, {
+    fallbackWindows.set(normalizedMerchantId, {
       timestamps: activeTimestamps,
       alertedForWindowCutoff: alreadyAlerted
         ? existing.alertedForWindowCutoff
         : oldestActive,
     });
     if (!alreadyAlerted) {
-      console.warn('GIGL schema probe per-instance budget exhausted', {
+      console.warn('GIGL schema probe merchant budget exhausted', {
         merchantId: normalizedMerchantId,
         maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+        scope: 'in-memory-fallback',
         windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
       });
     }
@@ -48,25 +65,68 @@ function tryConsume(merchantId: string | undefined, now = Date.now()): boolean {
   }
 
   if (
-    !merchantDiscoveryWindows.has(normalizedMerchantId) &&
-    merchantDiscoveryWindows.size >= MAX_TRACKED_MERCHANTS
+    !fallbackWindows.has(normalizedMerchantId) &&
+    fallbackWindows.size >= MAX_TRACKED_MERCHANTS
   ) {
-    const oldestMerchant = merchantDiscoveryWindows.keys().next().value;
+    const oldestMerchant = fallbackWindows.keys().next().value;
     if (oldestMerchant !== undefined) {
-      merchantDiscoveryWindows.delete(oldestMerchant);
+      fallbackWindows.delete(oldestMerchant);
     }
   }
 
   activeTimestamps.push(now);
-  merchantDiscoveryWindows.set(normalizedMerchantId, {
+  fallbackWindows.set(normalizedMerchantId, {
     timestamps: activeTimestamps,
     alertedForWindowCutoff: existing?.alertedForWindowCutoff ?? 0,
   });
   return true;
 }
 
+async function tryConsume(
+  merchantId: string | undefined,
+  now = Date.now()
+): Promise<boolean> {
+  const normalizedMerchantId = merchantId?.trim();
+  if (!normalizedMerchantId) {
+    return true;
+  }
+
+  const limiter = getDistributedLimiter();
+  if (!limiter) {
+    return tryConsumeInMemoryFallback(normalizedMerchantId, now);
+  }
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      limiter.limit(normalizedMerchantId),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error('Redis GIGL probe limiter timeout')),
+          REDIS_LIMIT_TIMEOUT_MS
+        );
+      }),
+    ]);
+    if (!result.success) {
+      console.warn('GIGL schema probe merchant budget exhausted', {
+        merchantId: normalizedMerchantId,
+        maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+        scope: 'redis-global',
+        windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+      });
+    }
+    return result.success;
+  } catch {
+    return tryConsumeInMemoryFallback(normalizedMerchantId, now);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
 function resetForTests(): void {
-  merchantDiscoveryWindows.clear();
+  fallbackWindows.clear();
+  cachedLimiter = null;
+  cachedRedisClient = null;
 }
 
 export const giglMerchantProbeBudget = {

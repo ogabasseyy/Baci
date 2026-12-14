@@ -192,7 +192,7 @@ export async function runGiglBenchmarkDiscovery<T>(
     throw new GiglBenchmarkTimeoutAbortError();
   }
 
-  if (!giglMerchantProbeBudget.tryConsume(options?.merchantId)) {
+  if (!(await giglMerchantProbeBudget.tryConsume(options?.merchantId))) {
     releaseDiscoverySlot();
     if (options && 'fallbackWhenBudgetExhausted' in options) {
       return options.fallbackWhenBudgetExhausted as T;

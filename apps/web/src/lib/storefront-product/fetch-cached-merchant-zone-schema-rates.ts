@@ -1,8 +1,10 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import type { ProductSchemaShippingRate } from '@/lib/product-schema-shipping';
 import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
+import { computeMerchantRates } from '@/lib/shipping/merchant-rates/compute-rates';
 import { getMerchantShippingRates } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
 import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
+import type { StorefrontShippingRatesPayload } from '@/lib/shipping/merchant-rates/types';
 import type { ShippingProviderCode } from '@/lib/shipping/types';
 
 export interface MerchantZoneSchemaRatesResult {
@@ -15,23 +17,28 @@ interface CandidateDestination {
   regionSuffix?: string;
 }
 
-export async function fetchCachedMerchantZoneSchemaRates({
-  merchantId,
-  country,
-  currency,
-}: {
-  merchantId: string;
-  country: string;
-  currency: string;
-}): Promise<MerchantZoneSchemaRatesResult> {
+async function loadCachedMerchantShippingRatesPayload(
+  merchantId: string
+): Promise<StorefrontShippingRatesPayload> {
   'use cache';
   cacheLife('hours');
   cacheTag('product-schema-shipping', `merchant-shipping-rates-${merchantId}`);
 
-  const payload = await getMerchantShippingRates(
-    getPublicSupabaseClient(),
-    merchantId
-  );
+  return await getMerchantShippingRates(getPublicSupabaseClient(), merchantId);
+}
+
+export async function fetchCachedMerchantZoneSchemaRates({
+  merchantId,
+  country,
+  currency,
+  subtotal,
+}: {
+  merchantId: string;
+  country: string;
+  currency: string;
+  subtotal?: number | null;
+}): Promise<MerchantZoneSchemaRatesResult> {
+  const payload = await loadCachedMerchantShippingRatesPayload(merchantId);
   if (!payload.rates.length || !payload.zones.length) {
     return {
       rates: [],
@@ -80,6 +87,16 @@ export async function fetchCachedMerchantZoneSchemaRates({
     });
   }
 
+  const hasKnownSubtotal =
+    typeof subtotal === 'number' && Number.isFinite(subtotal) && subtotal >= 0;
+  const eligibleShipRates = payload.rates.filter(
+    (rate) =>
+      rate.active &&
+      rate.kind === 'ship' &&
+      rate.currency.toUpperCase() === currency &&
+      (hasKnownSubtotal || rate.conditionType === 'always')
+  );
+
   const resolved: ProductSchemaShippingRate[] = [];
 
   for (const candidate of candidateDestinations.values()) {
@@ -91,34 +108,31 @@ export async function fetchCachedMerchantZoneSchemaRates({
       continue;
     }
 
-    const matchingRates = payload.rates
-      .filter(
-        (rate) =>
-          rate.active &&
-          rate.zoneId === winningZone.id &&
-          rate.kind === 'ship' &&
-          rate.conditionType === 'always' &&
-          rate.currency.toUpperCase() === currency
-      )
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.baseAmount - b.baseAmount);
-
-    const selectedRate = matchingRates[0];
-    if (!selectedRate) {
+    const computedRates = computeMerchantRates(eligibleShipRates, {
+      zoneId: winningZone.id,
+      subtotal: hasKnownSubtotal ? subtotal : 0,
+    });
+    const selected = computedRates[0];
+    if (!selected) {
       continue;
     }
+
+    const resolvedAmount = hasKnownSubtotal
+      ? selected.amount
+      : selected.rate.baseAmount;
 
     resolved.push({
       addressCountry: country,
       ...(candidate.regionSuffix
         ? { addressRegion: candidate.regionSuffix }
         : {}),
-      price: selectedRate.baseAmount,
+      price: resolvedAmount,
       currency,
-      ...(selectedRate.deliveryMinDays !== null &&
-      selectedRate.deliveryMaxDays !== null
+      ...(selected.rate.deliveryMinDays !== null &&
+      selected.rate.deliveryMaxDays !== null
         ? {
-            transitDaysMin: selectedRate.deliveryMinDays,
-            transitDaysMax: selectedRate.deliveryMaxDays,
+            transitDaysMin: selected.rate.deliveryMinDays,
+            transitDaysMax: selected.rate.deliveryMaxDays,
           }
         : {}),
     });

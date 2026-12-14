@@ -1,8 +1,6 @@
-import { JsonLd } from '@/components/seo/json-ld';
 import { ProductSemanticSections } from '@/components/storefront/ogabassey/seo/product-semantic-sections';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { generateFAQSchema } from '@/lib/seo-utils';
 import type { EligibleHubProductInput } from '@/lib/storefront-content/eligible-hub-destinations';
 import {
   loadPriceBandDestinationPoolSafely,
@@ -160,31 +158,26 @@ export async function OgabasseyPdpSemanticSections({
     country: merchant.country,
     trustProfile,
   });
-  const pdpFaqSchema =
-    faqContent.faqs.length > 0 ? generateFAQSchema(faqContent.faqs) : null;
 
   return (
-    <>
-      {pdpFaqSchema ? <JsonLd data={pdpFaqSchema} /> : null}
-      <ProductSemanticSections
-        model={{
-          ...semanticModel,
-          priceRows: faqContent.priceRows,
-          faqs: faqContent.faqs,
-          contextParagraphs: buildProductContextParagraphs({
-            categoryName,
-            categorySlug,
-            currentProduct,
-            displayPriceText: priceSeoCopy.priceText,
-            merchantBusinessName: merchant.business_name || 'Baci Store',
-            semanticModel,
-          }),
-        }}
-        productCompareLinks={productCompareLinks}
-        productComparePathPrefix={productComparePathPrefix}
-        merchantName={merchant.business_name || 'Baci Store'}
-        productName={product.name}
-      />
-    </>
+    <ProductSemanticSections
+      model={{
+        ...semanticModel,
+        priceRows: faqContent.priceRows,
+        faqs: faqContent.faqs,
+        contextParagraphs: buildProductContextParagraphs({
+          categoryName,
+          categorySlug,
+          currentProduct,
+          displayPriceText: priceSeoCopy.priceText,
+          merchantBusinessName: merchant.business_name || 'Baci Store',
+          semanticModel,
+        }),
+      }}
+      productCompareLinks={productCompareLinks}
+      productComparePathPrefix={productComparePathPrefix}
+      merchantName={merchant.business_name || 'Baci Store'}
+      productName={product.name}
+    />
   );
 }

@@ -30,18 +30,38 @@ const MAX_PRICE_MATRIX_ROWS = 12;
 
 const CONDITION_DISPLAY: Record<string, string> = {
   new: 'Brand New',
-  used: 'UK Used',
+  used: 'Used',
+  uk_used: 'UK Used',
+  foreign_used: 'Foreign Used',
+  pre_owned: 'Pre-Owned',
+  like_new: 'Like New',
   open_box: 'Open Box',
   refurbished: 'Refurbished',
 };
 
-function formatConditionLabel(condition?: string | null): string | undefined {
-  if (!condition) return undefined;
-  const normalized = condition
+function normalizeConditionToken(condition?: string | null): string {
+  if (!condition) return '';
+  return condition
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
-  return CONDITION_DISPLAY[normalized] ?? undefined;
+}
+
+function formatConditionLabel(condition?: string | null): string | undefined {
+  const normalized = normalizeConditionToken(condition);
+  if (!normalized) return undefined;
+  const mapped = CONDITION_DISPLAY[normalized];
+  if (mapped) return mapped;
+
+  return normalized
+    .split('_')
+    .filter(Boolean)
+    .map((word) =>
+      word.length <= 2
+        ? word.toUpperCase()
+        : `${word[0]?.toUpperCase() ?? ''}${word.slice(1)}`
+    )
+    .join(' ');
 }
 
 function formatWholeCurrency(price: number, currency: string): string {
@@ -111,9 +131,9 @@ function buildVariantRows(
       'sim_type',
       'sim type',
     ]);
-    const condition = formatConditionLabel(
-      variant.condition ?? product.condition
-    );
+    const rawCondition = variant.condition ?? product.condition;
+    const condition = formatConditionLabel(rawCondition);
+    const conditionKey = normalizeConditionToken(rawCondition);
 
     const specParts = [ram, storage, sim].filter(Boolean);
     const label =
@@ -121,7 +141,7 @@ function buildVariantRows(
         ? specParts.join(' / ')
         : condition || getSeoProductName(product);
 
-    const key = `${label.toLowerCase()}::${(condition ?? '').toLowerCase()}`;
+    const key = `${label.toLowerCase()}::${conditionKey}`;
     const existing = rowMap.get(key);
     if (!existing || rawPrice < existing.price) {
       rowMap.set(key, {
@@ -154,8 +174,9 @@ function buildVariantRows(
     if (!inStock) continue;
 
     const condition = formatConditionLabel(offer.condition);
+    const conditionKey = normalizeConditionToken(offer.condition);
     const label = condition || 'Standard Option';
-    const key = `${label.toLowerCase()}::${(condition ?? '').toLowerCase()}`;
+    const key = `${label.toLowerCase()}::${conditionKey}`;
     const existing = rowMap.get(key);
     if (!existing || offer.price < existing.price) {
       rowMap.set(key, {
@@ -181,7 +202,6 @@ function buildVariantRows(
 /**
  * Builds factual, non-fabricated PDP FAQ items and a scannable variant/condition
  * price matrix from live catalog offers and the merchant trust profile.
- * Visible HTML and FAQPage JSON-LD must both render from this exact output.
  */
 export function buildProductPdpFaqContent({
   product,

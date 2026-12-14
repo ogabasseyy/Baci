@@ -79,13 +79,13 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.priceRows).toEqual([
       {
         label: '128GB',
-        condition: 'UK Used',
+        condition: 'Used',
         priceText: '₦397,727',
         inStock: true,
       },
       {
         label: '256GB',
-        condition: 'UK Used',
+        condition: 'Used',
         priceText: '₦437,500',
         inStock: true,
       },
@@ -101,7 +101,7 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.faqs[0]?.question).toBe('How much is iPhone 13 in Nigeria?');
     expect(result.faqs[0]?.answer).toContain('₦397,727');
     expect(result.faqs[0]?.answer).toContain('₦500,000');
-    expect(result.faqs[1]?.answer).toContain('128GB (UK Used)');
+    expect(result.faqs[1]?.answer).toContain('128GB (Used)');
     expect(result.faqs[2]?.answer).toContain('GIG Logistics');
     expect(result.faqs[2]?.answer).toContain('14-day return window');
   });
@@ -169,5 +169,53 @@ describe('buildProductPdpFaqContent', () => {
       '256GB',
     ]);
     expect(result.faqs[1]?.answer).not.toContain('512GB');
+  });
+
+  it('preserves distinct unmapped conditions without fabricating UK Used provenance', () => {
+    const result = buildProductPdpFaqContent({
+      product: {
+        ...sampleProduct,
+        variants: [
+          {
+            id: 'v-pre-owned',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'pre_owned' as unknown as 'used',
+            price_override: 410000,
+            stock_quantity: 2,
+            attributes: { storage: '256GB' },
+          },
+          {
+            id: 'v-like-new',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'like_new' as unknown as 'used',
+            price_override: 460000,
+            stock_quantity: 2,
+            attributes: { storage: '256GB' },
+          },
+          {
+            id: 'v-grade-a',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'grade_a' as unknown as 'used',
+            price_override: 475000,
+            stock_quantity: 2,
+            attributes: { storage: '256GB' },
+          },
+        ],
+      },
+      merchantDisplayName: 'US Store',
+      categoryName: 'Smartphones',
+      currency: 'USD',
+      country: 'US',
+    });
+
+    expect(result.priceRows).toEqual([
+      expect.objectContaining({ label: '256GB', condition: 'Pre-Owned' }),
+      expect.objectContaining({ label: '256GB', condition: 'Like New' }),
+      expect.objectContaining({ label: '256GB', condition: 'Grade A' }),
+    ]);
+    expect(JSON.stringify(result)).not.toContain('UK Used');
   });
 });

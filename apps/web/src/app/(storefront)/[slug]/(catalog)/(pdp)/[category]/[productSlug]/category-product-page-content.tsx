@@ -9,17 +9,11 @@ import { SemanticSectionsErrorBoundary } from '@/components/storefront/ogabassey
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { MerchantData } from '@/hooks/merchant/types';
 import type { CurrencyConfig } from '@/lib/currency';
-import { isKorapayConfigured } from '@/lib/korapay';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
-import { isPaystackConfigured } from '@/lib/paystack';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import {
-  buildStorefrontAcceptedPaymentMethods,
-  generateSlug,
-} from '@/lib/seo-utils';
+import { generateSlug } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
@@ -28,6 +22,7 @@ import type { CategoryProductResult } from './category-product-detail-resolution
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
 import { buildCategoryProductStructuredData } from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
+import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
 
@@ -198,39 +193,14 @@ export async function CategoryProductPageContent({
       </Suspense>
     </SemanticSectionsErrorBoundary>
   );
-  const productWeightKg =
-    renderableProduct.weight_value && renderableProduct.weight_value > 0
-      ? renderableProduct.weight_unit === 'g'
-        ? renderableProduct.weight_value / 1000
-        : renderableProduct.weight_unit === 'lb'
-          ? renderableProduct.weight_value * 0.453592
-          : renderableProduct.weight_unit === 'oz'
-            ? renderableProduct.weight_value * 0.0283495
-            : renderableProduct.weight_value
-      : undefined;
-  const resolvedSchemaShipping = await getCachedProductSchemaShipping({
-    merchantId: merchant.id,
-    country: merchant.country || 'NG',
-    currency,
-    merchantCity: merchant.registered_address?.city,
-    merchantState: merchant.registered_address?.state,
-    productPrice: renderableProduct.price,
-    weightKg: productWeightKg,
-    trustProfile,
-  });
-  const { derivedSpecData, productSchema, breadcrumbSchema } =
+  const { derivedSpecData, breadcrumbSchema } =
     buildCategoryProductStructuredData({
       product: renderableProduct,
       merchant,
       baseUrl,
       currency,
       trustProfile,
-      acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
-        korapayConfigured: isKorapayConfigured(),
-        paystackConfigured: isPaystackConfigured(),
-        currency,
-      }),
-      shippingDetails: resolvedSchemaShipping,
+      acceptedPaymentMethods: [],
     });
   const productPage = await renderTemplateProductPage({
     derivedSpecData,
@@ -251,7 +221,15 @@ export async function CategoryProductPageContent({
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      <JsonLd data={productSchema} />
+      <Suspense fallback={null}>
+        <DeferredProductSchemaJsonLd
+          baseUrl={baseUrl}
+          currency={currency}
+          merchant={merchant}
+          product={renderableProduct}
+          trustProfile={trustProfile}
+        />
+      </Suspense>
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

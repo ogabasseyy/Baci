@@ -131,6 +131,9 @@ export function buildOfferShippingDetailsFromRates(
     const hasDeliveryTime =
       isValidShippingDayRange(handlingMin, handlingMax) &&
       isValidShippingDayRange(transitMin, transitMax);
+    if (!hasDeliveryTime) {
+      continue;
+    }
 
     const normalizedRegion = rate.addressRegion?.trim().toUpperCase();
     const roundedPrice = Math.round(rate.price * 100) / 100;
@@ -147,25 +150,21 @@ export function buildOfferShippingDetailsFromRates(
         addressCountry: normalizedCountry,
         ...(normalizedRegion ? { addressRegion: normalizedRegion } : {}),
       },
-      ...(hasDeliveryTime
-        ? {
-            deliveryTime: {
-              '@type': 'ShippingDeliveryTime',
-              handlingTime: {
-                '@type': 'QuantitativeValue',
-                minValue: handlingMin,
-                maxValue: handlingMax,
-                unitCode: 'DAY',
-              },
-              transitTime: {
-                '@type': 'QuantitativeValue',
-                minValue: transitMin,
-                maxValue: transitMax,
-                unitCode: 'DAY',
-              },
-            },
-          }
-        : {}),
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: handlingMin,
+          maxValue: handlingMax,
+          unitCode: 'DAY',
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: transitMin,
+          maxValue: transitMax,
+          unitCode: 'DAY',
+        },
+      },
     });
   }
 

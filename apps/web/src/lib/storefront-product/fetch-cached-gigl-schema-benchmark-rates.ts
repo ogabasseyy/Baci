@@ -4,29 +4,51 @@ import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
 import type { ShippingQuote } from '@/lib/shipping/types';
 
-const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 3500;
+const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 1500;
 const VALUE_TIER_STEP_NGN = 100_000;
 const MIN_VALUE_TIER_NGN = 50_000;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 
-export function bucketWeightKg(weightKg: number | null | undefined): number {
+const BENCHMARK_DESTINATIONS = [
+  { city: 'Lagos', state: 'Lagos', addressRegion: 'LA' },
+  { city: 'Abuja', state: 'Abuja', addressRegion: 'FC' },
+  { city: 'Kano', state: 'Kano', addressRegion: 'KN' },
+] as const;
+
+export function bucketWeightKg(
+  weightKg: number | null | undefined
+): number | null {
+  if (weightKg === null || weightKg === undefined) {
+    return 1;
+  }
   if (
     typeof weightKg !== 'number' ||
     !Number.isFinite(weightKg) ||
-    weightKg <= 0
+    weightKg <= 0 ||
+    weightKg > MAX_SCHEMA_WEIGHT_KG
   ) {
-    return 1;
+    return null;
   }
-  return Math.min(MAX_SCHEMA_WEIGHT_KG, Math.max(1, Math.ceil(weightKg)));
+  return Math.max(1, Math.ceil(weightKg));
 }
 
-export function bucketItemValueNgn(price: number | null | undefined): number {
-  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+export function bucketItemValueNgn(
+  price: number | null | undefined
+): number | null {
+  if (price === null || price === undefined) {
     return MIN_VALUE_TIER_NGN;
   }
+  if (
+    typeof price !== 'number' ||
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    price > MAX_VALUE_TIER_NGN
+  ) {
+    return null;
+  }
   const ceiled = Math.ceil(price / VALUE_TIER_STEP_NGN) * VALUE_TIER_STEP_NGN;
-  return Math.min(MAX_VALUE_TIER_NGN, Math.max(MIN_VALUE_TIER_NGN, ceiled));
+  return Math.max(MIN_VALUE_TIER_NGN, ceiled);
 }
 
 function selectConservativeDoorQuote(
@@ -45,7 +67,7 @@ function selectConservativeDoorQuote(
 
   // Prefer standard door delivery so we do not inflate with express surcharges,
   // but pick the highest standard rate so Google Merchant Listings never sees a
-  // schema rate lower than checkout.
+  // schema rate lower than checkout for the quoted subdivision.
   const standardQuotes = doorQuotes.filter(
     (quote) => !/gofaster|express/i.test(quote.serviceTier)
   );
@@ -72,11 +94,13 @@ function withQuoteTimeout<T>(promise: Promise<T>): Promise<T> {
 }
 
 export async function fetchCachedGiglNigeriaBenchmarkRates({
+  originAddress,
   originCity,
   originState,
   weightBucketKg,
   valueBucketNgn,
 }: {
+  originAddress: string;
   originCity: string;
   originState: string;
   weightBucketKg: number;
@@ -97,7 +121,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     sender: {
       name: 'Storefront',
       phone: '08000000000',
-      address: `${originCity}, ${originState}`,
+      address: originAddress || `${originCity}, ${originState}`,
       city: originCity,
       state: originState,
       country: 'Nigeria',
@@ -122,42 +146,39 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     ],
   });
 
-  const [lagosResult, interstateResult] = await Promise.allSettled([
-    withQuoteTimeout(
-      shippingService.getProviderQuotes('GIGL', buildRequest('Lagos', 'Lagos'))
-    ),
-    withQuoteTimeout(
-      shippingService.getProviderQuotes('GIGL', buildRequest('Kano', 'Kano'))
-    ),
-  ]);
+  const results = await Promise.allSettled(
+    BENCHMARK_DESTINATIONS.map((destination) =>
+      withQuoteTimeout(
+        shippingService.getProviderQuotes(
+          'GIGL',
+          buildRequest(destination.city, destination.state)
+        )
+      )
+    )
+  );
 
   const rates: ProductSchemaShippingRate[] = [];
 
-  if (lagosResult.status === 'fulfilled') {
-    const lagosQuote = selectConservativeDoorQuote(lagosResult.value);
-    if (lagosQuote) {
-      rates.push({
-        addressCountry: 'NG',
-        addressRegion: 'LA',
-        price: lagosQuote.price,
-        currency: 'NGN',
-        transitDaysMin: lagosQuote.minDays,
-        transitDaysMax: lagosQuote.maxDays,
-      });
+  for (let index = 0; index < BENCHMARK_DESTINATIONS.length; index++) {
+    const destination = BENCHMARK_DESTINATIONS[index];
+    const settled = results[index];
+    if (!destination || settled?.status !== 'fulfilled') {
+      continue;
     }
-  }
 
-  if (interstateResult.status === 'fulfilled') {
-    const nationwideQuote = selectConservativeDoorQuote(interstateResult.value);
-    if (nationwideQuote) {
-      rates.push({
-        addressCountry: 'NG',
-        price: nationwideQuote.price,
-        currency: 'NGN',
-        transitDaysMin: nationwideQuote.minDays,
-        transitDaysMax: nationwideQuote.maxDays,
-      });
+    const quote = selectConservativeDoorQuote(settled.value);
+    if (!quote) {
+      continue;
     }
+
+    rates.push({
+      addressCountry: 'NG',
+      addressRegion: destination.addressRegion,
+      price: quote.price,
+      currency: 'NGN',
+      transitDaysMin: quote.minDays,
+      transitDaysMax: quote.maxDays,
+    });
   }
 
   return rates;

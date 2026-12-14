@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockGetMerchantShippingRates = vi.fn();
+
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
+
+vi.mock('@/lib/public-supabase-client', () => ({
+  getPublicSupabaseClient: () => ({}),
+}));
+
+vi.mock('@/lib/shipping/merchant-rates/get-merchant-shipping-rates', () => ({
+  getMerchantShippingRates: (...args: unknown[]) =>
+    mockGetMerchantShippingRates(...args),
+}));
+
+import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
+
+describe('fetchCachedMerchantZoneSchemaRates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('preserves enabledProviderCodes even when merchant has no custom zones', async () => {
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [],
+      locations: [],
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
+
+    const result = await fetchCachedMerchantZoneSchemaRates({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      subtotal: 250000,
+    });
+
+    expect(result).toEqual({
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
+  });
+
+  it('applies freeOverAmount and price_tier rules matching checkout fee computation', async () => {
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [
+        { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
+        {
+          id: 'zone-ng',
+          name: 'Nigeria',
+          isRestOfWorld: false,
+          active: true,
+        },
+      ],
+      locations: [
+        { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
+        { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
+      ],
+      rates: [
+        {
+          id: 'rate-la-free-over',
+          zoneId: 'zone-la',
+          name: 'Lagos Delivery',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 4000,
+          conditionType: 'always',
+          minSubtotal: null,
+          maxSubtotal: null,
+          freeOverAmount: 500000,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
+        {
+          id: 'rate-ng-tier-low',
+          zoneId: 'zone-ng',
+          name: 'Tier Under 500k',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 6500,
+          conditionType: 'price_tier',
+          minSubtotal: 0,
+          maxSubtotal: 500000,
+          freeOverAmount: null,
+          deliveryMinDays: 2,
+          deliveryMaxDays: 4,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
+        {
+          id: 'rate-ng-tier-high',
+          zoneId: 'zone-ng',
+          name: 'Tier 500k+',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 9500,
+          conditionType: 'price_tier',
+          minSubtotal: 500000,
+          maxSubtotal: null,
+          freeOverAmount: null,
+          deliveryMinDays: 2,
+          deliveryMaxDays: 5,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
+      ],
+    });
+
+    const highSubtotal = await fetchCachedMerchantZoneSchemaRates({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      subtotal: 600000,
+    });
+    expect(highSubtotal.rates).toEqual([
+      {
+        addressCountry: 'NG',
+        addressRegion: 'LA',
+        price: 0,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 2,
+      },
+      {
+        addressCountry: 'NG',
+        price: 9500,
+        currency: 'NGN',
+        transitDaysMin: 2,
+        transitDaysMax: 5,
+      },
+    ]);
+
+    const lowSubtotal = await fetchCachedMerchantZoneSchemaRates({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      subtotal: 300000,
+    });
+    expect(lowSubtotal.rates).toEqual([
+      {
+        addressCountry: 'NG',
+        addressRegion: 'LA',
+        price: 4000,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 2,
+      },
+      {
+        addressCountry: 'NG',
+        price: 6500,
+        currency: 'NGN',
+        transitDaysMin: 2,
+        transitDaysMax: 4,
+      },
+    ]);
+  });
+});

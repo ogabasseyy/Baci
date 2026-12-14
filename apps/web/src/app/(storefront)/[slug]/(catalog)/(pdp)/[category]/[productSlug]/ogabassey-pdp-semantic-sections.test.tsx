@@ -123,15 +123,16 @@ describe('OgabasseyPdpSemanticSections', () => {
     expect(screen.getByLabelText('semantic sections')).not.toHaveTextContent(
       '₦3,500,000'
     );
-    const faqJsonLd = container.querySelector(
-      'script[type="application/ld+json"]'
-    );
-    expect(faqJsonLd?.textContent).toContain('"@type":"FAQPage"');
-    expect(faqJsonLd?.textContent).toContain(
-      'How much is Lenovo Legion in Nigeria?'
-    );
+    expect(
+      container.querySelector('script[type="application/ld+json"]')
+    ).toBeNull();
     expect(mockProductSemanticSections).toHaveBeenCalledWith({
       model: expect.objectContaining({
+        faqs: expect.arrayContaining([
+          expect.objectContaining({
+            question: 'How much is Lenovo Legion in Nigeria?',
+          }),
+        ]),
         contextParagraphs: expect.arrayContaining([
           expect.stringContaining(
             'Lenovo Legion is listed by OgaBassey in Laptops'

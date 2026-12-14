@@ -194,5 +194,11 @@ describe('shipping', () => {
         calculatedProfile
       )
     ).toBeUndefined();
+
+    expect(
+      buildOfferShippingDetailsFromRates([
+        { addressCountry: 'NG', price: 4500, currency: 'NGN' },
+      ])
+    ).toBeUndefined();
   });
 });

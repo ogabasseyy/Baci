@@ -77,6 +77,7 @@ export function generateFacebookCatalogFeed(
       const manifestEntries = imageManifest[product.id] || [];
       if (product.variant_model === 'sku_matrix') {
         return buildVariantFeedItems({
+          merchantId: merchant.id,
           product,
           variants: product.variants || [],
           manifest: manifestEntries,

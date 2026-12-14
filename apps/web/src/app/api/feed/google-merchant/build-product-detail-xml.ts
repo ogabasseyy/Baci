@@ -76,7 +76,7 @@ function formatGb(value: number) {
   return `${value}GB`;
 }
 
-function formatPositiveGb(value: number) {
+export function formatPositiveGb(value: number) {
   return value > 0 ? formatGb(value) : '';
 }
 

@@ -142,7 +142,8 @@ describe('cached-data cache directives', () => {
       const source = getFunctionSource(functionName);
       expect(source, functionName).toContain("'use cache';");
       expect(source, functionName).not.toContain("'use cache: remote';");
-      expect(source, functionName).toContain('applyPdpCacheLife(snapshot);');
+      expect(source, functionName).toContain("cacheLife('products');");
+      expect(source, functionName).toContain('cacheLife(recovery);');
       expect(source, functionName).toContain('cacheTag(');
     }
   });

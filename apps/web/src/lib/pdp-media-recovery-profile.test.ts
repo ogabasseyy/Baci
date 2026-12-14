@@ -9,7 +9,7 @@ import {
   type CachedDataTestHarness,
   resetMockCreateClient,
 } from '@/lib/cached-data.test-utils';
-import { applyPdpCacheLife } from './apply-pdp-cache-life';
+import { pdpMediaRecoveryProfile } from './pdp-media-recovery-profile';
 
 vi.mock('@/env', () => ({
   getSupabaseUrl: vi.fn(() => 'https://test.supabase.co'),
@@ -65,9 +65,7 @@ it('keeps the normal profile for complete products, redirects and missing produc
     { kind: 'product' as const },
     { kind: 'redirect' as const },
   ]) {
-    vi.mocked(cacheLife).mockClear();
-    applyPdpCacheLife(row);
-    expect(cacheLife).toHaveBeenCalledWith('products');
+    expect(pdpMediaRecoveryProfile(row)).toBeUndefined();
   }
 });
 const singleProduct = { id: 'product-123', slug: 'iphone-16' };

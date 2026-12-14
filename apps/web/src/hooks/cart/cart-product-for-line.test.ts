@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { cartProductForLine } from './cart-product-for-line';
 import { needsCartProduct } from './needs-cart-product';
 import { cartItem, cartLine } from './shared-cart-provisioning.test-support';
@@ -102,4 +102,42 @@ it('finishes hydration when a matching gallery covers a missing variant row', ()
   const result = cartProductForLine(item, parent, new Map());
   expect(result.image).toBe(yellow);
   expect(needsCartProduct(item, result)).toBe(false);
+});
+
+it('backs off and retries a colour without a usable photo even if its variant exists', () => {
+  vi.useFakeTimers();
+  try {
+    const parent = {
+      ...cartItem({ image: black }),
+      color_images: { Black: [black] },
+    };
+    const rows = new Map([
+      [
+        'y',
+        {
+          product_id: parent.id,
+          attributes: { color: 'Yellow' },
+          primary_image: 'javascript:bad',
+          images: [],
+        },
+      ],
+    ]);
+    for (const item of [line('Yellow', 'y').item, line('Yellow').item]) {
+      const waiting = cartProductForLine(item, parent, rows);
+      expect(waiting.image).toBe('/placeholder.png');
+      expect(needsCartProduct(item, waiting)).toBe(false);
+      vi.advanceTimersByTime(30000);
+      expect(needsCartProduct(item, waiting)).toBe(true);
+      const fixed = cartProductForLine(
+        item,
+        { ...parent, color_images: { Yellow: [yellow] } },
+        rows,
+        waiting
+      );
+      expect(fixed.image).toBe(yellow);
+      expect(needsCartProduct(item, fixed)).toBe(false);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });

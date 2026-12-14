@@ -54,12 +54,10 @@ export function cartProductForLine(
     // A real outage can retry on the next snapshot. Back off a successful
     // negative lookup so a deleted SKU cannot trigger reads on every poll.
     cartImageRetryAt:
-      missingVariant && photos !== null && product.cartImageResolved !== false
+      !selected && photos !== null && product.cartImageResolved !== false
         ? Date.now() + 30_000
         : undefined,
     cartImageResolved:
-      !missingVariant &&
-      (selected !== undefined || product.cartImageResolved !== false) &&
-      (!item.variantId || photos !== null),
+      Boolean(selected) && (!item.variantId || photos !== null),
   };
 }

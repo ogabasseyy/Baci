@@ -82,7 +82,7 @@ import {
 import type { MerchantAboutPage } from '@/types/about-page';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { MerchantTrustProfileDraft } from '../../../../packages/shared/src/contracts/merchant-trust-profile';
-import { applyPdpCacheLife } from './apply-pdp-cache-life';
+import { pdpMediaRecoveryProfile } from './pdp-media-recovery-profile';
 import { sanitizePublicProduct } from './public-fulfillment-sanitizer';
 
 export { getCachedCategoryPageShellData } from '@/lib/cached-category-page-shell';
@@ -1086,7 +1086,9 @@ async function getCachedStorefrontPdpCore(
     })
   );
 
-  applyPdpCacheLife(snapshot);
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   if (!snapshot) return null;
   if (snapshot.kind === 'redirect') {
     return {
@@ -1125,7 +1127,9 @@ export async function getCachedProductLcpHint(
   cacheTag(...buildProductLcpHintCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
-  applyPdpCacheLife(snapshot);
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   if (snapshot?.kind !== 'product') return null;
 
   const product = withLegacyPriceFields(snapshot.product);
@@ -1151,7 +1155,9 @@ export async function getCachedProductWithDetails(
   cacheTag(...buildProductDetailsCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
-  applyPdpCacheLife(snapshot);
+  const recovery = pdpMediaRecoveryProfile(snapshot);
+  if (recovery) cacheLife(recovery);
+  else cacheLife('products');
   return snapshot?.kind === 'product' ? snapshot.product : null;
 }
 

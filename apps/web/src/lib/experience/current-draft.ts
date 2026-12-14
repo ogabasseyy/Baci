@@ -36,7 +36,8 @@ export async function currentDraft(ctx: ExperienceContext) {
     .maybeSingle();
   // Job hints are optional. An invalid hint must never hide a valid source head
   // or cause an older build to be substituted for the latest one.
-  const job = latest.error ? null : latestDraftJob.safeParse(latest.data).data;
+  if (latest.error) throw Error('UNAVAILABLE');
+  const job = latestDraftJob.safeParse(latest.data).data;
   let buildId: string | null = null;
   if (job?.status === 'finalized') {
     const build = await supabase
@@ -45,8 +46,8 @@ export async function currentDraft(ctx: ExperienceContext) {
       .eq('merchant_id', merchantId)
       .eq('job_id', job.id)
       .maybeSingle();
-    if (!build.error)
-      buildId = draftBuildRef.safeParse(build.data).data?.id ?? null;
+    if (build.error) throw Error('UNAVAILABLE');
+    buildId = draftBuildRef.safeParse(build.data).data?.id ?? null;
   }
   return {
     artifactId,

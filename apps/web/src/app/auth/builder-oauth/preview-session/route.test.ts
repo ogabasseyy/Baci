@@ -1,97 +1,22 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createPreviewRedeemer } from '@/lib/experience/preview-ticket';
+import {
+  actor,
+  buildId,
+  connectionId,
+  endpoint,
+  grantCheck,
+  launchBody,
+  merchantId,
+  origin,
+  owner,
+  req,
+  user,
+} from './preview-session.test-support';
 import { GET, OPTIONS, POST } from './route';
 
-vi.mock('server-only', () => ({}));
-const connectionId = '44444444-4444-4444-8444-444444444444';
-const actor = '33333333-3333-4333-8333-333333333333';
-beforeEach(() => {
-  grantCheck.mockResolvedValue({ data: true });
-  vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
-  vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
-  vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', buildId);
-  vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID', actor);
-});
-const grantCheck = vi.hoisted(() => vi.fn());
-const owner = vi.hoisted(() => vi.fn());
-const user = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/get-merchant-for-api-request', () => ({
-  getMerchantForApiRequest: owner,
-}));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({
-    from: (table: string) => {
-      const filters = new Map<string, string>();
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq(field: string, value: string) {
-          filters.set(field, value);
-          return this;
-        },
-        async maybeSingle() {
-          if (filters.get('merchant_id') !== merchantId) return { data: null };
-          const id = filters.get('id');
-          if (table === 'experience_builds' && id === buildId)
-            return {
-              data: {
-                experience_jobs: {
-                  connection_id: connectionId,
-                  grant_version: 1,
-                },
-              },
-            };
-          const bindingOwner =
-            id === buildId ? actor : id === actor ? buildId : null;
-          if (
-            table === 'experience_preview_bindings' &&
-            bindingOwner &&
-            filters.get('actor_user_id') === bindingOwner
-          )
-            return { data: { id } };
-          return { data: null };
-        },
-      };
-    },
-    rpc: async (name: string, args: unknown) =>
-      name === 'experience_require_owner' ? grantCheck(args) : { data: true },
-    auth: {
-      getUser: user,
-      getSession: async () => ({
-        data: {
-          session: {
-            user: { id: actor },
-            access_token: 'synthetic-rls',
-            refresh_token: 'never-forward',
-          },
-        },
-      }),
-    },
-  }),
-}));
-const merchantId = '11111111-1111-4111-8111-111111111111';
-const buildId = '22222222-2222-4222-8222-222222222222';
-const origin = 'https://builder-mcp.usebaci.com';
-const endpoint = 'https://usebaci.com/auth/builder-oauth/preview-session';
-const req = (
-  method: string,
-  params = '',
-  headers: Record<string, string> = {}
-) =>
-  new NextRequest(endpoint + params, {
-    method,
-    headers: { origin, 'content-type': 'application/json', ...headers },
-    ...(method === 'POST'
-      ? { body: JSON.stringify({ merchantId, buildId }) }
-      : {}),
-  });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  vi.useRealTimers();
-  vi.resetAllMocks();
-});
 it('allows only the dedicated pilot origin on the platform and rejects missing proof', async () => {
   expect(
     OPTIONS(req('OPTIONS')).headers.get('access-control-allow-origin')
@@ -118,9 +43,7 @@ it('allows only the dedicated pilot origin on the platform and rejects missing p
   expect(user).not.toHaveBeenCalled();
 });
 it('keeps owner auth server side, rechecks ownership, and forwards only a scoped launch ticket and checks status locally', async () => {
-  const upstream = vi.fn(async () =>
-    Response.json({ bindingId: buildId, active: true })
-  );
+  const upstream = vi.fn(async () => Response.json(launchBody));
   vi.stubGlobal('fetch', upstream);
   user.mockResolvedValue({ data: { user: { id: actor } } });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
@@ -285,7 +208,8 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
     try {
       const result = await redeem(ticket, JSON.parse(String(init.body)));
       return Response.json({
-        active: result.identity.actorUserId === enrolled,
+        ...launchBody,
+        bindingId: result.identity.actorUserId === enrolled ? buildId : null,
       });
     } catch {
       return new Response(null, { status: 403 });
@@ -298,7 +222,7 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
     'x-preview-csrf': (await probe.json()).csrf,
   };
   const launch = () => POST(req('POST', '', headers));
-  expect(await (await launch()).json()).toEqual({ active: true });
+  expect(await (await launch()).json()).toEqual(launchBody);
   expect(readConnection).toHaveBeenCalledWith(connectionId);
   readConnection.mockResolvedValueOnce({ ...grant, actorUserId: actor });
   expect((await launch()).status).toBe(403);
@@ -345,5 +269,22 @@ it('preserves retryable pilot failures without leaking response bodies', async (
     const response = await POST(req('POST', '', headers));
     expect(response.status).toBe(status);
     expect(await response.text()).not.toContain('private');
+  }
+});
+
+it('denies malformed or oversized pilot success bodies', async () => {
+  user.mockResolvedValue({ data: { user: { id: actor } } });
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const headers = {
+    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+    'x-preview-csrf': (await probe.json()).csrf,
+  };
+  for (const payload of [
+    { bindingId: buildId },
+    { ...launchBody, extra: 'x'.repeat(2100000) },
+  ]) {
+    vi.stubGlobal('fetch', async () => Response.json(payload));
+    expect((await POST(req('POST', '', headers))).status).toBe(502);
   }
 });

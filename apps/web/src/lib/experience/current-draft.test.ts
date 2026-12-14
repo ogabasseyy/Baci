@@ -14,7 +14,7 @@ const head = {
     routes: [{ path: '/', view: 'home' }],
   },
 };
-function fixture(row: unknown, status = 'finalized') {
+function fixture(row: unknown, status = 'finalized', failure = '') {
   const tables: Record<string, unknown> = {
     merchants: { id, user_id: id },
     experience_source_heads: row,
@@ -30,7 +30,10 @@ function fixture(row: unknown, status = 'finalized') {
       eq,
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
-      maybeSingle: async () => ({ data: tables[table], error: null }),
+      maybeSingle: async () => ({
+        data: tables[table],
+        error: table === failure ? { code: 'offline' } : null,
+      }),
     };
   });
   const client = {
@@ -119,6 +122,14 @@ it('retains the draft when optional job metadata is unknown or its build is miss
           latestJob: { jobId: id, status: 'finalized', buildId: null },
         },
       },
+    });
+  }
+});
+
+it('reports lookup outages instead of claiming there is no build', async () => {
+  for (const table of ['experience_jobs', 'experience_builds']) {
+    expect(await fixture(head, 'finalized', table).call()).toMatchObject({
+      status: 'error',
     });
   }
 });

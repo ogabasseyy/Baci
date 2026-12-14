@@ -13,7 +13,10 @@ import {
   experiencePreviewInput,
   experiencePreviewStatusInput,
 } from '@/schemas/experience-preview';
-import { previewGrantRow } from '@/schemas/experience-preview-ticket';
+import {
+  previewGrantRow,
+  previewLaunchResponse,
+} from '@/schemas/experience-preview-ticket';
 import { getBuilderOnboardingConfig } from '../onboarding-config';
 
 const csrfCookie = '__Host-baci-preview-csrf';
@@ -188,7 +191,12 @@ async function ownerRequest(
         return unavailable(upstream.status);
       return unavailable(403);
     }
-    return Response.json(await upstream.json(), { headers: cors });
+    const payload = await readBoundedJsonBody(upstream, 2 * 1024 * 1024);
+    const launch = payload.ok
+      ? previewLaunchResponse.safeParse(payload.body).data
+      : null;
+    if (!launch || launch.merchantId !== merchantId) return unavailable(502);
+    return Response.json(launch, { headers: cors });
   } catch {
     return unavailable(503);
   }

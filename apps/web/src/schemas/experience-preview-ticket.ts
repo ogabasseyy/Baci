@@ -22,3 +22,20 @@ export const previewConnection = z.object({
   revokedAt: z.null(),
   expiresAt: z.iso.datetime({ offset: true }),
 });
+
+export const previewLaunchResponse = z.object({
+  merchantId: z.uuid(),
+  bindingId: z.uuid(),
+  instanceId: z.uuid(),
+  nonce: z.uuid(),
+  buildDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: z.int().positive(),
+  src: z.url({ protocol: /^https$/ }),
+  canonicalBase: z.url({ protocol: /^https$/ }),
+  routes: z.array(z.object({ path: z.string(), view: z.string() })).min(1),
+  bootstrap: z.looseObject({
+    route: z.record(z.string(), z.unknown()),
+    catalog: z.looseObject({ products: z.array(z.unknown()) }),
+    capabilities: z.array(z.string()),
+  }),
+});

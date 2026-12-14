@@ -320,14 +320,22 @@ AS $$
       FROM public.products AS p
       CROSS JOIN normalized_input AS input
       JOIN published_merchant AS pm ON p.merchant_id = pm.id
-      WHERE NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
-        AND pg_catalog.lower(p.slug) = input.slug
+      WHERE (
+          (
+            NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+            AND pg_catalog.lower(p.slug) = input.slug
+          )
+          OR (input.product_uuid IS NOT NULL AND p.id = input.product_uuid)
+        )
         AND (
           p.status = 'active'
           OR (
             p.status = 'archived'
             AND (
-              p.parent_product_id IS NULL
+              (
+                p.parent_product_id IS NULL
+                AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+              )
               OR EXISTS (
                 SELECT 1
                 FROM public.products AS parent

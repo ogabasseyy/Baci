@@ -34,7 +34,7 @@ describe('resolveCatalogVariantAvailability', () => {
     });
   });
 
-  it('keeps serialized_then_unlimited variants purchasable at zero units', () => {
+  it('keeps serialized_then_unlimited and continue variants in tracked_unlimited mode even when is_purchasable=true is projected', () => {
     expect(
       resolveCatalogVariantAvailability(
         { manage_stock: true, stock_quantity: 0 },
@@ -46,9 +46,49 @@ describe('resolveCatalogVariantAvailability', () => {
       )
     ).toMatchObject({
       mode: 'tracked_unlimited',
+      tracksOnHand: true,
       isPurchasable: true,
       sellWhenOutOfStock: true,
       publicQuantity: null,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 0 },
+        {
+          is_purchasable: true,
+          effective_policy: 'serialized_then_unlimited',
+          stock_quantity: 0,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_unlimited',
+      tracksOnHand: true,
+      isPurchasable: true,
+      sellWhenOutOfStock: true,
+      publicQuantity: null,
+      stock: Number.POSITIVE_INFINITY,
+      stockQuantity: Number.POSITIVE_INFINITY,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 0 },
+        {
+          is_purchasable: true,
+          inventory_tracking_policy: 'continue',
+          stock_quantity: 2,
+        }
+      )
+    ).toMatchObject({
+      mode: 'tracked_unlimited',
+      tracksOnHand: true,
+      onHandQuantity: 2,
+      isPurchasable: true,
+      sellWhenOutOfStock: true,
+      publicQuantity: null,
+      stock: Number.POSITIVE_INFINITY,
+      stockQuantity: Number.POSITIVE_INFINITY,
     });
   });
 

@@ -186,12 +186,13 @@ describe('hydrate-google-feed-inventory', () => {
     const targetedOverlay = await buildGoogleFeedInventoryOverlay(
       supabase,
       'merchant-1',
-      ['prod-targeted', 'prod-unlimited-variants', 'prod-draft']
+      ['prod-targeted', 'prod-unlimited-variants', 'prod-draft', 'prod-deleted']
     );
     expect(mockIn).toHaveBeenCalledWith('id', [
       'prod-targeted',
       'prod-unlimited-variants',
       'prod-draft',
+      'prod-deleted',
     ]);
 
     const hydrated = applyGoogleFeedInventoryOverlay(
@@ -225,8 +226,8 @@ describe('hydrate-google-feed-inventory', () => {
           manage_stock: false,
         },
         {
-          id: 'prod-unhydrated',
-          name: 'Missing Overlay Phone',
+          id: 'prod-deleted',
+          name: 'Deleted Targeted Phone',
           description: 'Phone',
           price: 500_000,
           stock: 8,

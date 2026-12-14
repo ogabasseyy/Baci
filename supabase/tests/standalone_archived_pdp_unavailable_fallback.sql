@@ -191,7 +191,8 @@ BEGIN
     RAISE EXCEPTION 'unexpected slug set contents: %', v_slugs;
   END IF;
 
-  -- 2. Preflight resolves standalone archived product as present + active route match.
+  -- 2. Preflight resolves standalone archived product as present + active route match
+  --    for both canonical slug and direct UUID lookups.
   SELECT * INTO v_preflight
   FROM public.get_storefront_pdp_preflight(
     'standalone-archived-pdp-fixture',
@@ -204,6 +205,19 @@ BEGIN
     OR v_preflight.category_slug IS DISTINCT FROM 'smartphones'
   THEN
     RAISE EXCEPTION 'standalone archived preflight mismatch: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    '4d19ab10-0000-4000-8000-000000000905'
+  );
+  IF v_preflight.storefront_status IS DISTINCT FROM 'published'
+    OR v_preflight.present IS DISTINCT FROM true
+    OR v_preflight.match_kind IS DISTINCT FROM 'active'
+    OR v_preflight.product_slug IS DISTINCT FROM 'tecno-spark-slim'
+  THEN
+    RAISE EXCEPTION 'standalone archived UUID preflight mismatch: %', v_preflight;
   END IF;
 
   -- 3. Slug resolution marks standalone archived present with no redirect target.

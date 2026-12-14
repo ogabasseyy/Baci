@@ -75,13 +75,14 @@ export function resolveCatalogVariantAvailability(
     ) {
       return buildTrackedStrictAvailability(0, false);
     }
+    if (policy === 'serialized_then_unlimited' || policy === 'continue') {
+      return buildTrackedUnlimitedAvailability(onHand, true);
+    }
     if (
-      policy === 'serialized_then_unlimited' ||
-      policy === 'continue' ||
-      (!isManagedFlag(parent.manage_stock, options) &&
-        policy !== 'serialized_strict' &&
-        policy !== 'deny' &&
-        policy !== 'standard')
+      !isManagedFlag(parent.manage_stock, options) &&
+      policy !== 'serialized_strict' &&
+      policy !== 'deny' &&
+      policy !== 'standard'
     ) {
       return buildUnmanagedAvailability(onHand);
     }

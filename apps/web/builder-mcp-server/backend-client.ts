@@ -11,7 +11,7 @@ const EXPERIENCE_SOURCE_REQUEST_BYTES = 26 * 1024 * 1024;
 const EXPERIENCE_CHUNK_REQUEST_BYTES = 131072;
 
 function resolveBackendRequestBudget(tool: ConnectorToolName): number {
-  if (tool === 'begin_experience_upload' || tool === 'read_experience') {
+  if (tool === 'begin_experience_upload' || tool === 'edit_experience') {
     return EXPERIENCE_SOURCE_REQUEST_BYTES;
   }
   if (tool === 'write_experience_chunk') {
@@ -61,7 +61,7 @@ export function createBuilderBackendClient(
           AbortSignal.timeout(
             tool === 'finalize_experience_build'
               ? 300000
-              : tool === 'begin_experience_upload' || tool === 'read_experience'
+              : tool === 'begin_experience_upload' || tool === 'edit_experience'
                 ? 60000
                 : 25000
           ),

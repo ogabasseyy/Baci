@@ -197,3 +197,57 @@ it('keeps the demo limit visible when the launch card becomes the preview toolba
   expect(screen.getByText(/no real orders or payments/i)).toBeVisible();
   expect(screen.getByTestId('frame')).toBeVisible();
 });
+
+it('opens an owner preview with the Baci session and offers sign-in only if unavailable', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ csrf: 'one' }))
+    .mockResolvedValueOnce(Response.json(launch))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', request);
+  render(
+    <PreviewClient
+      merchantId="merchant-1"
+      buildId="build-1"
+      signInFallback="/login?redirect=test"
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect(await screen.findByTestId('frame')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(request).toHaveBeenLastCalledWith(
+    'https://usebaci.com/auth/builder-oauth/preview-session',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+      headers: expect.objectContaining({ 'x-preview-csrf': 'one' }),
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen preview' }));
+  expect(
+    (await screen.findByRole('link', { name: 'Sign in to Baci' })).getAttribute(
+      'href'
+    )
+  ).toBe('/login?redirect=test');
+  expect(screen.queryByTestId('frame')).toBeNull();
+  expect(apiPost).not.toHaveBeenCalled();
+});
+it('offers a retry instead of sign-in when the pilot is warming up', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ csrf: 'one' }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  );
+  render(
+    <PreviewClient
+      merchantId="merchant-1"
+      buildId="build-1"
+      signInFallback="/login"
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Try again');
+  expect(screen.queryByRole('link')).toBeNull();
+});

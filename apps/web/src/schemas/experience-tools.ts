@@ -20,15 +20,15 @@ const lifecycle = {
 };
 export const experienceToolInputs = {
   get_experience_capabilities: z.strictObject(store),
-  read_experience: z.discriminatedUnion('operation', [
-    z.strictObject({
-      ...store,
-      operation: z.literal('read'),
-      artifactId: z.uuid(),
-      path: experienceSourcePath,
-      byteOffset: version,
-      maxBytes: z.number().int().min(1).max(EXPERIENCE_LIMITS.chunkBytes),
-    }),
+  read_experience: z.strictObject({
+    ...store,
+    operation: z.literal('read'),
+    artifactId: z.uuid(),
+    path: experienceSourcePath,
+    byteOffset: version,
+    maxBytes: z.number().int().min(1).max(EXPERIENCE_LIMITS.chunkBytes),
+  }),
+  edit_experience: z.discriminatedUnion('operation', [
     z.strictObject({
       ...store,
       operation: z.literal('patch'),

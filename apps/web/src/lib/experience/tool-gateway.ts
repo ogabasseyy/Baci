@@ -61,7 +61,7 @@ export function createExperienceGateway(deps: {
     if (!limit(identity)) return send(experienceError('RATE_LIMITED'), 429);
     // Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope = 26 MiB.
     const maxBodyBytes =
-      name === 'begin_experience_upload' || name === 'read_experience'
+      name === 'begin_experience_upload' || name === 'edit_experience'
         ? 26 * 1024 * 1024
         : name === 'write_experience_chunk'
           ? 131072

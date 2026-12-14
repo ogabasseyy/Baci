@@ -183,7 +183,7 @@ it('normal-auth HTTP upload -> real offline build -> private preview -> owner ap
     const artifact = await call('finalize_experience_upload', {
       uploadId: upload.uploadId,
     });
-    const sourceHead = await call('read_experience', {
+    const sourceHead = await call('edit_experience', {
       operation: 'adopt-upload',
       artifactId: artifact.artifactId,
       baseDigest: artifact.sourceDigest,

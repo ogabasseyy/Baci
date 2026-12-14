@@ -1,7 +1,11 @@
 import type { BuilderScope } from '@/schemas/builder-tool-names';
 import type { ExperienceToolName } from '@/schemas/experience-tools';
 
-function policy(scope: BuilderScope, mutation: boolean) {
+function policy(
+  scope: BuilderScope,
+  mutation: boolean,
+  destructiveHint = false
+) {
   const scopes: BuilderScope[] =
     scope === 'storefront.read' ? [scope] : ['storefront.read', scope];
   return {
@@ -9,7 +13,7 @@ function policy(scope: BuilderScope, mutation: boolean) {
     securitySchemes: [{ type: 'oauth2' as const, scopes }],
     annotations: {
       readOnlyHint: !mutation,
-      destructiveHint: false,
+      destructiveHint,
       idempotentHint: !mutation,
       openWorldHint: false,
     },
@@ -17,7 +21,9 @@ function policy(scope: BuilderScope, mutation: boolean) {
 }
 export const experienceToolPolicy = {
   get_experience_capabilities: policy('storefront.read', false),
-  read_experience: policy('storefront.write', true),
+  // Source text stays restricted to grants with authoring access even for reads.
+  read_experience: policy('storefront.write', false),
+  edit_experience: policy('storefront.write', true, true),
   begin_experience_upload: policy('storefront.write', true),
   write_experience_chunk: policy('storefront.write', true),
   finalize_experience_upload: policy('storefront.write', true),

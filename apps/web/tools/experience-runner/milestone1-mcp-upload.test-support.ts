@@ -93,7 +93,7 @@ export async function uploadAndAdoptManifestViaMcp(params: {
     artifactId: finalVal.artifactId,
     sourceDigest: finalVal.sourceDigest,
   };
-  const adopted = await callMcpTool(bearerToken, 'read_experience', {
+  const adopted = await callMcpTool(bearerToken, 'edit_experience', {
     storefrontId,
     operation: 'adopt-upload',
     artifactId: artifact.artifactId,

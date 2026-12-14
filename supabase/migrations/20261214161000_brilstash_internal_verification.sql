@@ -31,21 +31,21 @@ REVOKE ALL ON FUNCTION private.brilstash_purge_expired_verifications()
 CREATE TRIGGER purge_expired_verifications BEFORE INSERT ON private.brilstash_internal_verifications
   FOR EACH STATEMENT EXECUTE FUNCTION private.brilstash_purge_expired_verifications();
 
-CREATE FUNCTION private.brilstash_verify_approved_page(p_bearer text)
-RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+CREATE FUNCTION private.brilstash_internal_snapshot(p_bearer text, p_now timestamptz)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = '' AS $$
 DECLARE claim record;
 DECLARE sources jsonb;
 DECLARE current_manifest jsonb;
 DECLARE denied constant jsonb := '{"status":"unauthorized"}';
 BEGIN
-  SELECT v.id AS verification_id, v.approval_id, i.catalogue_revision, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest, g.source_manifest
+  SELECT v.id AS verification_id, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest, g.source_manifest
   INTO claim
   FROM private.brilstash_internal_verifications v
   JOIN private.brilstash_installations i ON i.id = v.installation_id
   JOIN private.brilstash_candidate_approvals a ON a.installation_id = i.id AND a.id = v.approval_id
   JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = a.candidate_id
   WHERE v.token_hash = sha256(convert_to('brilstash:verify:v1:' || p_bearer, 'UTF8'))
-    AND v.issued_at <= statement_timestamp() AND v.issued_at + interval '2 minutes' > statement_timestamp()
+    AND v.issued_at <= p_now AND v.issued_at + interval '2 minutes' > p_now
     AND i.admission = 'unactivated' AND i.retired_at IS NULL AND i.activated_at IS NULL
     AND i.active_generation_id IS NULL AND i.intended_credential_id IS NULL
     AND i.single_page_only AND i.source_on_demand
@@ -55,9 +55,9 @@ BEGIN
     -- No partner pulls exist before configuration. Once configured, also
     -- enforce the live reader's scheduled-pull and protected-until horizon.
     AND (NOT EXISTS (SELECT 1 FROM private.brilstash_drain_policies d WHERE d.installation_id = i.id)
-      OR private.brilstash_read_is_fresh(i.id, g.source_read_at, statement_timestamp()))
-    AND g.source_read_at <= statement_timestamp()
-    AND g.source_read_at + interval '26 hours' > statement_timestamp() + interval '10 seconds';
+      OR private.brilstash_read_is_fresh(i.id, g.source_read_at, p_now))
+    AND g.source_read_at <= p_now
+    AND g.source_read_at + interval '26 hours' > p_now + interval '10 seconds';
   IF NOT FOUND THEN RETURN denied; END IF;
 
   SELECT jsonb_agg(s.row) INTO sources FROM private.brilstash_source_rows(claim.id, claim.merchant_id) s(row);
@@ -88,24 +88,43 @@ BEGIN
         OR ((item->>'price_naira')::numeric >= 250000) IS NOT TRUE)
   THEN RETURN denied; END IF;
 
-  -- VOLATILE obtains a fresh READ COMMITTED snapshot for this last SELECT.
-  -- Keep the reader read-only, including in a PostgREST read-only transaction.
-  IF NOT EXISTS (
+  -- Correlate only to the temporary grant, never to a partner credential.
+  RETURN jsonb_build_object('status', 'ok', 'products', claim.payload, 'totalCount', 7, 'totalPages', 1,
+    'generationId', claim.generation_id, 'credentialId', claim.verification_id, 'payloadDigest', claim.payload_digest);
+END;
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_internal_snapshot(text, timestamptz)
+  FROM PUBLIC, anon, authenticated, service_role, baci_brilstash_reader;
+
+-- Each complete validation uses one coherent snapshot. The two SELECTs in
+-- this VOLATILE function see separate READ COMMITTED snapshots even under
+-- the STABLE public reader (see verification-concurrency.sh).
+CREATE FUNCTION private.brilstash_verify_approved_page(p_bearer text)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE first_read jsonb;
+DECLARE confirmed jsonb;
+BEGIN
+  SELECT private.brilstash_internal_snapshot(p_bearer, clock_timestamp()) INTO first_read;
+  IF first_read->>'status' IS DISTINCT FROM 'ok' THEN RETURN '{"status":"unauthorized"}'; END IF;
+  SELECT private.brilstash_internal_snapshot(p_bearer, clock_timestamp()) INTO confirmed;
+  IF confirmed IS DISTINCT FROM first_read OR NOT EXISTS (
     SELECT 1 FROM private.brilstash_internal_verifications v
     JOIN private.brilstash_installations i ON i.id = v.installation_id
-    WHERE v.id = claim.verification_id AND v.approval_id = claim.approval_id
+    JOIN private.brilstash_candidate_approvals a ON a.installation_id = i.id AND a.id = v.approval_id
+    JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = a.candidate_id
+    WHERE v.id = (confirmed->>'credentialId')::uuid
       AND v.token_hash = sha256(convert_to('brilstash:verify:v1:' || p_bearer, 'UTF8'))
-      AND v.issued_at <= clock_timestamp() AND v.issued_at + interval '2 minutes' > clock_timestamp()
-      AND i.id = claim.id AND i.catalogue_revision = claim.catalogue_revision
+      AND v.issued_at + interval '2 minutes' > clock_timestamp()
+      AND g.id = (confirmed->>'generationId')::uuid AND g.catalogue_revision = i.catalogue_revision
+      AND g.source_read_at + interval '26 hours' > clock_timestamp() + interval '10 seconds'
+      AND (NOT EXISTS (SELECT 1 FROM private.brilstash_drain_policies d WHERE d.installation_id = i.id)
+        OR private.brilstash_read_is_fresh(i.id, g.source_read_at, clock_timestamp()))
       AND i.admission = 'unactivated' AND i.retired_at IS NULL AND i.activated_at IS NULL
       AND i.active_generation_id IS NULL AND i.intended_credential_id IS NULL
       AND i.single_page_only AND i.source_on_demand
       AND NOT EXISTS (SELECT 1 FROM private.brilstash_credentials c WHERE c.installation_id = i.id)
-  ) THEN RETURN denied; END IF;
-
-  -- Correlate only to the temporary grant, never to a partner credential.
-  RETURN jsonb_build_object('status', 'ok', 'products', claim.payload, 'totalCount', 7, 'totalPages', 1,
-    'generationId', claim.generation_id, 'credentialId', claim.verification_id, 'payloadDigest', claim.payload_digest);
+  ) THEN RETURN '{"status":"unauthorized"}'; END IF;
+  RETURN confirmed;
 END;
 $$;
 REVOKE ALL ON FUNCTION private.brilstash_verify_approved_page(text) FROM PUBLIC, anon, authenticated, service_role;

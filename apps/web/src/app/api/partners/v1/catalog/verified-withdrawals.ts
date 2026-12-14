@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
+import { createShippingQuoteRouteProof } from '@/lib/shipping/shipping-quote-route-proof';
 import { createAnonClient } from '@/lib/supabase/anon';
 import type { CrossRemListingBinding } from '@/schemas/crossrem-listing-binding';
 
-// Match the database withdrawal trigger. Hashes avoid publishing the removed
-// product and SKU identifiers through the public, read-only evidence table.
+// Match the database trigger. A server proof authorizes the exact candidate set.
 function fingerprints(merchantId: string, binding: CrossRemListingBinding) {
   const { productId, variantId, offerId, condition } = binding;
   const sources = [`product-v2:${productId}`];
@@ -20,17 +20,23 @@ export async function allWithdrawalsVerified(
 ) {
   if (!missing.length) return false;
   const client = createAnonClient();
-  // At most 80 SHA-256 values per PostgREST URL. Stop on the first gap.
+  // At most 80 SHA-256 values per signed lookup. Stop on the first gap.
   for (let i = 0; i < missing.length; i += 40) {
     const groups = missing
       .slice(i, i + 40)
       .map((binding) => fingerprints(merchantId, binding));
-    const { data, error } = await client
-      .from('crossrem_catalog_withdrawals')
-      .select('fingerprint')
-      .eq('merchant_id', merchantId)
-      .in('fingerprint', [...new Set(groups.flat())]);
-    if (error || !data)
+    const action = 'read_crossrem_catalog_withdrawals';
+    const proof = createShippingQuoteRouteProof({
+      action,
+      merchantId,
+      subjectId: merchantId,
+      payload: { fingerprints: [...new Set(groups.flat())] },
+    });
+    const { data, error } = await client.rpc(action, {
+      p_merchant_id: merchantId,
+      p_route_proof: proof,
+    });
+    if (error || !Array.isArray(data))
       throw new Error('CrossRem withdrawal evidence unavailable');
     const confirmed = new Set(data.map((row) => row.fingerprint));
     if (!groups.every((keys) => keys.some((key) => confirmed.has(key))))

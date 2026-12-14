@@ -2,16 +2,15 @@ import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { allWithdrawalsVerified } from './verified-withdrawals';
 
-const { lookup, merchant } = vi.hoisted(() => ({
+const { lookup, sign } = vi.hoisted(() => ({
   lookup: vi.fn(),
-  merchant: vi.fn(),
+  sign: vi.fn(() => ({ signature: 'synthetic' })),
+}));
+vi.mock('@/lib/shipping/shipping-quote-route-proof', () => ({
+  createShippingQuoteRouteProof: sign,
 }));
 vi.mock('@/lib/supabase/anon', () => ({
-  createAnonClient: () => ({
-    from: () => ({
-      select: () => ({ eq: merchant.mockReturnValue({ in: lookup }) }),
-    }),
-  }),
+  createAnonClient: () => ({ rpc: lookup }),
 }));
 const binding = {
   productId: 'p',
@@ -26,7 +25,21 @@ const key = (id: string) => ({
 it('requires exact merchant and variant or parent evidence for every missing binding', async () => {
   lookup.mockResolvedValue({ data: [key('variant:p:v:new')], error: null });
   expect(await allWithdrawalsVerified('m', [binding])).toBe(true);
-  expect(merchant).toHaveBeenCalledWith('merchant_id', 'm');
+  expect(sign).toHaveBeenCalledWith({
+    merchantId: 'm',
+    subjectId: 'm',
+    action: 'read_crossrem_catalog_withdrawals',
+    payload: {
+      fingerprints: [
+        key('product-v2:p').fingerprint,
+        key('variant:p:v:new').fingerprint,
+      ],
+    },
+  });
+  expect(lookup).toHaveBeenCalledWith('read_crossrem_catalog_withdrawals', {
+    p_merchant_id: 'm',
+    p_route_proof: { signature: 'synthetic' },
+  });
   expect(
     await allWithdrawalsVerified('m', [
       binding,

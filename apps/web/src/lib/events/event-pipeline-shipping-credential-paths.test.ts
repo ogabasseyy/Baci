@@ -12,7 +12,7 @@ const partnerProofRoutes = [
 
 describe('eventPipelineShippingCredentialPaths', () => {
   it('allows only the audited shipping quote proof credential paths', () => {
-    expect(eventPipelineShippingCredentialPaths).toHaveLength(39);
+    expect(eventPipelineShippingCredentialPaths).toHaveLength(40);
     expect(eventPipelineShippingCredentialPaths).toContainEqual([
       'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
       'apps/web/src/env.ts',
@@ -20,6 +20,17 @@ describe('eventPipelineShippingCredentialPaths', () => {
     expect(eventPipelineShippingCredentialPaths).toContainEqual([
       'apps/web/src/app/api/orders/[id]/shipping/gigl-waybill/route.ts',
       'apps/web/src/lib/shipping/persist-external-gigl-waybill.ts',
+      'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+      'apps/web/src/env.ts',
+    ]);
+  });
+
+  it('pins the signed CrossRem withdrawal lookup', () => {
+    expect(eventPipelineShippingCredentialPaths).toContainEqual([
+      'apps/web/src/app/api/partners/v1/catalog/route.ts',
+      'apps/web/src/app/api/partners/v1/partner-profiles.ts',
+      'apps/web/src/app/api/partners/v1/catalog/catalog-service.ts',
+      'apps/web/src/app/api/partners/v1/catalog/verified-withdrawals.ts',
       'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
       'apps/web/src/env.ts',
     ]);

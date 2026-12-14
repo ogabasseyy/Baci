@@ -3,16 +3,18 @@
 import { usePathname } from 'next/navigation';
 import type React from 'react';
 import { lazy, Suspense, useRef, useState } from 'react';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { useCartOpen } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
+import { AppStoreBadges } from './components/AppStoreBadges';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
 import { OfflineNotice } from './components/OfflineNotice';
-import type { SemanticFooterLink } from './storefront-semantic-footer-links';
 import {
   type OgabasseyChromeSection,
   shouldHideOgabasseyNavigation,
 } from './storefront-layout-utils';
+import type { SemanticFooterLink } from './storefront-semantic-footer-links';
 
 // The existing header Suspense boundary streams the server-rendered navbar.
 // Footer and overlay slots need no navigation code to hydrate.
@@ -51,10 +53,12 @@ export type OgabasseyLayoutChromeSection = OgabasseyChromeSection;
 
 function StorefrontSemanticFooterFallback({
   basePath,
+  showAppBadges,
   footerRef,
   links,
 }: {
   basePath: string;
+  showAppBadges: boolean;
   footerRef?: React.RefObject<HTMLElement | null>;
   links: SemanticFooterLink[];
 }) {
@@ -91,6 +95,11 @@ function StorefrontSemanticFooterFallback({
             </a>
           ))}
         </nav>
+        {showAppBadges && (
+          <div className="mx-auto mt-6 max-w-[1400px]">
+            <AppStoreBadges />
+          </div>
+        )}
       </footer>
     </>
   );
@@ -100,7 +109,10 @@ function DeferredFooter({
   basePath,
   merchant,
   semanticFooterLinks = [],
-}: Pick<OgabasseyLayoutChromeProps, 'basePath' | 'merchant' | 'semanticFooterLinks'>) {
+}: Pick<
+  OgabasseyLayoutChromeProps,
+  'basePath' | 'merchant' | 'semanticFooterLinks'
+>) {
   const isCartOpen = useCartOpen();
   const footerFallbackRef = useRef<HTMLElement | null>(null);
 
@@ -110,6 +122,7 @@ function DeferredFooter({
         <StorefrontSemanticFooterFallback
           basePath={basePath}
           footerRef={footerFallbackRef}
+          showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
           links={semanticFooterLinks}
         />
       }
@@ -127,6 +140,7 @@ function DeferredFooter({
           <>
             <StorefrontSemanticFooterFallback
               basePath={basePath}
+              showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
               links={semanticFooterLinks}
             />
             {isCartOpen && (

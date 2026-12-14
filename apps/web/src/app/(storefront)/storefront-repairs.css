@@ -26,6 +26,7 @@
 @source "../../components/storefront/ogabassey/storefront-loading-ui.tsx";
 @source "../../components/storefront/ogabassey/layout";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/AppStoreBadges.tsx";
 @source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/Logo.tsx";

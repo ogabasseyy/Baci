@@ -29,9 +29,11 @@ describe('STOREFRONT_EDGE_PUBLIC_ASSET_ROWS', () => {
         '/placeholder.png',
         '/placeholder.svg',
         '/template-previews/ogabassey-v2.png',
+        '/social/ogabassey-home-v1.jpg',
+        '/social/santa-savings-2026-v1.jpg',
       ])
     );
-    expect(STOREFRONT_EDGE_PUBLIC_ASSET_ROWS).toHaveLength(18);
+    expect(STOREFRONT_EDGE_PUBLIC_ASSET_ROWS).toHaveLength(20);
     expect(byPattern.size).toBe(STOREFRONT_EDGE_PUBLIC_ASSET_ROWS.length);
     expect(
       STOREFRONT_EDGE_PUBLIC_ASSET_ROWS.every(

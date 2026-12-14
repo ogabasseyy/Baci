@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import { storefrontMeasurement } from '@/services/storefront-measurement';
 import '../global.css';
 import {
   Inter_400Regular,
@@ -21,6 +22,7 @@ import { usePushRegistrationRetry } from '@/hooks/use-push-registration-retry';
 import { useSavingsReminderActivation } from '@/hooks/use-savings-reminder-activation';
 import { useStartupAdTrackingInitialization } from '@/hooks/use-startup-ad-tracking-initialization';
 import { useStartupTelemetryVerification } from '@/hooks/use-startup-telemetry-verification';
+import { CONFIG } from '@/lib/config';
 import {
   installCrashDiagnostics,
   recordCrashBreadcrumb,
@@ -168,7 +170,12 @@ export default function RootLayout() {
       recordCrashBreadcrumb('root_layout:auth_initialized', {
         hasUser: Boolean(useAuthStore.getState().user?.id),
       });
-      await initAnalytics();
+      // SDK hydration must not hold up offline orders or app startup.
+      void initAnalytics(
+        CONFIG.MERCHANT_SLUG === 'ogabassey'
+          ? (release) => storefrontMeasurement.start(useAuthStore, release)
+          : undefined
+      );
       await offlineQueue.initialize();
       recordCrashBreadcrumb('root_layout:offline_queue_initialized');
       registerQueuedCreateOrderHandler();

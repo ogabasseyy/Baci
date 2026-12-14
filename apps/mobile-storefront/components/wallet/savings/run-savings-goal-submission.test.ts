@@ -6,6 +6,19 @@ import {
   validation,
 } from './run-savings-goal-submission.test-support';
 
+const mockEnrolled = jest.fn();
+let mockAccount = { id: 'user-1' };
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockEnrolled(...args),
+}));
+jest.mock('@/services/storefront-measurement', () => ({
+  storefrontMeasurement: {
+    get account() {
+      return mockAccount;
+    },
+  },
+}));
+
 const mockCreateSavingsGoal =
   jest.fn<
     (...args: unknown[]) => Promise<{ goalId: string; success: boolean }>
@@ -33,6 +46,7 @@ jest.mock('@/services/savings-reminder-notifications', () => ({
 
 describe('runSavingsGoalSubmission', () => {
   beforeEach(() => {
+    mockAccount = { id: 'user-1' };
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockRandomUUID.mockReturnValue('initial-key-1');
@@ -92,6 +106,7 @@ describe('runSavingsGoalSubmission', () => {
   it.each([
     'success',
     'failure',
+    'account switch',
   ])('does not overlay a changed context after late %s', async (outcome) => {
     let finish: (value: { goalId: string; success: boolean }) => void = () =>
       undefined;
@@ -103,7 +118,10 @@ describe('runSavingsGoalSubmission', () => {
       }
     );
     mockCreateSavingsGoal.mockReturnValueOnce(pending);
-    const input = createInput();
+    const input = createInput({
+      santaTargetPercent: 80,
+      submittingUserId: 'user-1',
+    });
     let current = true;
     const submission = runSavingsGoalSubmission(
       input,
@@ -111,9 +129,17 @@ describe('runSavingsGoalSubmission', () => {
       () => current
     );
     current = false;
-    if (outcome === 'success') finish({ goalId: 'goal-1', success: true });
+    if (outcome === 'account switch') mockAccount = { id: 'user-2' };
+    if (outcome !== 'failure') finish({ goalId: 'goal-1', success: true });
     else fail(new Error('Late failure'));
     await submission;
+    if (outcome === 'success')
+      expect(mockEnrolled).toHaveBeenCalledWith(
+        'santa_savings_enrolled',
+        { surface: 'savings' },
+        { flush: true }
+      );
+    else expect(mockEnrolled).not.toHaveBeenCalled();
     expect(input.setShowSuccessModal).not.toHaveBeenCalled();
     expect(input.setShowTransferModal).not.toHaveBeenCalled();
     expect(input.setFormError).not.toHaveBeenCalled();
@@ -125,6 +151,7 @@ describe('runSavingsGoalSubmission', () => {
 
     await runSavingsGoalSubmission(input, validation);
 
+    expect(mockEnrolled).not.toHaveBeenCalled();
     expect(input.setInitialContributionIdempotencyKey).toHaveBeenCalledWith(
       'initial-key-1'
     );

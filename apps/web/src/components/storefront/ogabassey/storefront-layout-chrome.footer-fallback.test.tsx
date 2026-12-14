@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import type { MerchantData } from '@/hooks/merchant/types';
 
 vi.mock('next/dynamic', () => ({
@@ -104,4 +106,23 @@ describe('StorefrontChromeRuntime footer fallback reservation', () => {
       screen.queryByRole('link', { name: /warranty/i })
     ).not.toBeInTheDocument();
   });
+});
+
+it('includes both store destinations in the initial Ogabassey footer HTML only', () => {
+  const footer = (id: string) =>
+    renderToStaticMarkup(
+      <StorefrontChromeRuntime
+        basePath=""
+        section="footer"
+        merchant={{ ...merchantWithoutPublishableWarranty, id }}
+      />
+    );
+  const html = footer(OGABASSEY_MERCHANT_ID);
+  for (const url of [
+    'https://apps.apple.com/app/id6472735367',
+    'https://play.google.com/store/apps/details?id=com.ogabassey.store',
+  ]) {
+    expect(html).toContain(`href="${url}"`);
+    expect(footer('another-store')).not.toContain(url);
+  }
 });

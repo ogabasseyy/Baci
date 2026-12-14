@@ -98,9 +98,29 @@ it.each([
   expect(
     screen.getByRole('link', { name: 'Santa campaign enquiries' })
   ).toHaveAttribute('href', enquiriesLink);
+  const title = 'Santa Savings Challenge | Ogabassey';
+  const image = {
+    url: 'https://ogabassey.com/social/santa-savings-2026-v1.jpg',
+    alt: 'Santa Savings Challenge, 7–25 December 2026, in the Ogabassey app',
+  };
+  const description = expect.stringContaining('7–25 December 2026');
   expect(await generateMetadata(props)).toMatchObject({
-    title: 'Santa Savings Challenge | Ogabassey',
+    title: { absolute: title },
+    description,
     alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      siteName: 'Ogabassey',
+      images: [{ ...image, width: 1200, height: 630, type: 'image/jpeg' }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [image],
+    },
   });
   expect(mocks.category).not.toHaveBeenCalled();
   expect(mocks.categoryMetadata).not.toHaveBeenCalled();
@@ -137,4 +157,27 @@ it.each([
   const categoryMetadataProps = mocks.categoryMetadata.mock.calls[0]?.[0];
   await expect(categoryMetadataProps.params).resolves.toEqual(expectedParams);
   expect(categoryMetadataProps.searchParams).toBe(props.searchParams);
+});
+
+it.each([
+  [
+    '1a_02c0b105',
+    '?utm_source=ogabassey&utm_medium=email&utm_campaign=santa_2026&utm_content=1a_02c0b105',
+  ],
+  ['anything-private', ''],
+])('forwards only validated email attribution %s', async (tag, expected) => {
+  await renderPage({
+    ...makePageProps('ogabassey'),
+    searchParams: Promise.resolve({
+      filter: 'example',
+      utm_source: 'ogabassey',
+      utm_medium: 'email',
+      utm_campaign: 'santa_2026',
+      utm_content: tag,
+      token: 'secret',
+    }),
+  });
+  expect(
+    screen.getByRole('link', { name: 'Open challenge in the app' })
+  ).toHaveAttribute('href', `ogabassey://wallet/savings/santa${expected}`);
 });

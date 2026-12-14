@@ -51,3 +51,12 @@ it.each([
     reason: 'request_state_or_origin_action_required',
   });
 });
+
+it('keeps the device-dependent app download redirect on the origin', () => {
+  expect(
+    STOREFRONT_EDGE_ENTRYPOINT_CLASSIFICATIONS.get('app/page.tsx')
+  ).toEqual({
+    decision: 'origin_dynamic',
+    reason: 'request_state_or_origin_action_required',
+  });
+});

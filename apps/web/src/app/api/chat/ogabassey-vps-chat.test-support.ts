@@ -1,3 +1,5 @@
+import { chatHistoryContent } from '@/components/storefront/ogabassey/components/chat/chat-history-content';
+import { DEFAULT_OGABASSEY_CHAT_GREETING } from '@/components/storefront/ogabassey/components/chat/types';
 import {
   merchantId,
   productId,
@@ -51,4 +53,31 @@ export const unverifiedOffers = [
   'The iPhone 11 is selling fast.',
   'The iPhone 11 is almost gone.',
   'The iPhone 11 is new.',
+];
+
+export const shoppingStarts = [
+  {
+    label: 'a greeting',
+    turns: [
+      { role: 'assistant' as const, content: DEFAULT_OGABASSEY_CHAT_GREETING },
+    ],
+  },
+  {
+    label: 'checkout',
+    turns: [
+      { role: 'user' as const, content: 'iPhone 11' },
+      {
+        role: 'assistant' as const,
+        content: chatHistoryContent({
+          role: 'model',
+          text: 'Here you go',
+          uiEvents: [historyEvent],
+        }),
+      },
+      { role: 'user' as const, content: 'Proceed to checkout' },
+      { role: 'assistant' as const, content: 'What is your email address?' },
+      { role: 'user' as const, content: 'shopper@example.org' },
+      { role: 'assistant' as const, content: 'Thank you.' },
+    ],
+  },
 ];

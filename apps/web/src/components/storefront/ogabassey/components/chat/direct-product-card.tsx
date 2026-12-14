@@ -31,7 +31,7 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { addToCart, setIsCartOpen, isHydrated, merchantSlug, cart } =
+  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } =
     useCart();
   const onChoice = useContext(DirectChoiceContext);
   function choose(variantId: string, started = performance.now()) {
@@ -59,10 +59,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, cart, addToCart });
+  const ready = useRef({ canAdd, addToCart });
   useEffect(() => {
-    ready.current = { canAdd, cart, addToCart };
-  }, [canAdd, cart, addToCart]);
+    ready.current = { canAdd, addToCart };
+  }, [canAdd, addToCart]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -121,19 +121,8 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
-      const inCart = ready.current.cart.reduce(
-        (n, item) =>
-          item.id === product.id && item.variantId === chosen.id
-            ? n + item.quantity
-            : n,
-        0
-      );
-      if (chosen.managed && inCart >= chosen.stock) {
-        setNotice(
-          'All available units of this configuration are already in your cart.'
-        );
-        return;
-      }
+      // The cart owner checks this tab's accepted lines and queued adds.
+      // A sibling tab's optimistic preview is display-only.
       const line = directCartProduct(product, product.slug, chosen);
       if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
         setNotice(

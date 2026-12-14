@@ -67,8 +67,15 @@ export async function tryOgabasseyVpsChat(
   // It may mention payment plans, but contributes no shopping history.
   const start = messages.findIndex((m) => m.role === 'user');
   const conversation = messages.slice(start).filter((m) => m.role !== 'system');
-  const history = getOgabasseyShoppingHistory(conversation);
-  if (history.length !== conversation.length) return null;
+  const shopping = getOgabasseyShoppingHistory(conversation);
+  // Resume with the first new shopper question after a private boundary.
+  // Ignore even product references in a checkout acknowledgement.
+  const history = shopping.slice(
+    shopping.findIndex((turn) => turn.role === 'user')
+  );
+  const previous = conversation.at(-2);
+  if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
+    return null;
   // Reconstruct prior choices by ID on the server. Never forward past free text.
   const prior = history
     .slice(0, -1)

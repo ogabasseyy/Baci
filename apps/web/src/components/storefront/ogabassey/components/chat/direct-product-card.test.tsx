@@ -176,15 +176,15 @@ it('asks the shopper to review a replacement image before adding', async () => {
   );
   expect(await screen.findByText(/image changed/i)).toBeVisible();
 });
-it('counts existing units of the same managed SKU across cart lines', async () => {
+it('leaves quantity checks to the cart owner even if a peer preview fills the limit', async () => {
   mocks.cart.push(
     { id, variantId: yellow.id, quantity: 1 },
     { id, variantId: yellow.id, quantity: 2 }
   );
   const user = await start();
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
-  expect(mocks.addToCart).not.toHaveBeenCalled();
-  expect(await screen.findByText(/already in your cart/i)).toBeVisible();
+  expect(mocks.addToCart).toHaveBeenCalledOnce();
+  expect(mocks.open).toHaveBeenCalledWith(true);
 });
 it('keeps other colours independent and accepts equivalent reordered attributes', async () => {
   mocks.cart.push({ id, variantId: red.id, quantity: 3 });

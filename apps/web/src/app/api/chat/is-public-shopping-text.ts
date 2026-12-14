@@ -26,6 +26,7 @@ battery health screen display performance gaming flags check avoid advice downsi
     .trim()
     .split(/\s+/)
 );
+const galaxyModel = /^(?:s|a|m|f)\d{1,2}(?:s|e|fe)?$/;
 const number = /^(?:\d{1,2}|16|32|64|128|256|512|1024)(?:gb|tb|s|th)?$/;
 const catalogueNames = new Set(
   'Apple Samsung Galaxy Google Pixel Infinix Xiaomi Redmi Oppo Huawei Nokia Tecno Watch'.split(
@@ -66,7 +67,14 @@ export function isPublicShoppingText(text: string): boolean {
     value.replace(/\D/g, '').length > 8
   )
     return false;
+  const galaxy = /\b(?:samsung|galaxy)\b/u.test(value);
   return value
     .split(/[\s.,?!'-]+/)
-    .every((token) => !token || publicWords.has(token) || number.test(token));
+    .every(
+      (token) =>
+        !token ||
+        publicWords.has(token) ||
+        number.test(token) ||
+        (galaxy && galaxyModel.test(token))
+    );
 }

@@ -3,6 +3,9 @@ import { eligibleShoppingQuestion as eligible } from './eligible-shopping-questi
 
 it('routes catalogue lookups and contextual follow-ups without accepting arbitrary names', () => {
   expect(eligible('iPhone 11', false)).toBe(true);
+  expect(eligible('Samsung Galaxy S25 Ultra', false)).toBe(true);
+  expect(eligible('Galaxy A55', false)).toBe(true);
+  expect(eligible('Galaxy S25441220', false)).toBe(false);
   for (const question of [
     'Is that exact one in stock?',
     'Yellow 256 GB',

@@ -8,12 +8,14 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
+import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -92,7 +94,7 @@ export async function orchestrateShoppingTurn(input: {
       ? undefined
       : legacy;
   if (signal.aborted) return null;
-  const prior =
+  const focused =
     !isolated &&
     input.conversationId === undefined &&
     previous?.role === 'assistant'
@@ -104,15 +106,7 @@ export async function orchestrateShoppingTurn(input: {
         )
       : saved;
   if (signal.aborted) return null;
-  if (prior === null)
-    return {
-      reply: {
-        events: [],
-        text: 'I couldn’t verify the selected option. Please reopen Options to check the current choices.',
-      },
-      state: saved,
-      checkpoint: input.checkpoint,
-    };
+  const prior = focused ?? saved;
   const santaPhase =
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
@@ -174,6 +168,25 @@ export async function orchestrateShoppingTurn(input: {
     });
     return reply && !reply.unavailable ? { reply } : null;
   }
+  // A failed SKU lookup affects references to that choice only. Let the
+  // planner route a new search, advice or service turn independently.
+  if (
+    focused === null &&
+    plan?.intent !== 'advice' &&
+    (plan?.intent === 'recheck' ||
+      plan?.targets.some((target) => target.reference !== undefined) ||
+      (!matchOgabasseyPhoneModels(last.content).length &&
+        (plan?.targets.length ||
+          (!plan && hasPhoneShoppingFollowUp(last.content)))))
+  )
+    return {
+      reply: {
+        events: [],
+        text: 'I couldn’t verify the selected option. Please reopen Options to check the current choices.',
+      },
+      state: saved,
+      checkpoint: input.checkpoint,
+    };
   let result: ShoppingReply | null;
   if (plan?.intent === 'advice') {
     if (!plan.checks?.length) return null;

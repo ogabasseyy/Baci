@@ -65,33 +65,11 @@ describe('giglRedisProbeWindow', () => {
 
   it('releases tokens even when Lua eval resolves in the exact same timer tick right after the 2s deadline fires', async () => {
     const sharedSets = new Map<string, Set<string>>();
+    let resolveInSameTick!: () => void;
 
     const redis = {
-      eval: vi.fn((_script: string, keys: string[], args: string[]) => {
-        const tokenId = args[4] ?? '';
-        return new Promise<string>((resolve) => {
-          setTimeout(() => {
-            for (const key of keys) {
-              const set = sharedSets.get(key) ?? new Set<string>();
-              set.add(tokenId);
-              sharedSets.set(key, set);
-            }
-            resolve('ok');
-          }, giglRedisProbeWindow.REDIS_CONSUME_TIMEOUT_MS);
-        });
-      }),
-      zrem: vi.fn(async (key: string, member: string) => {
-        sharedSets.get(key)?.delete(member);
-        return 1;
-      }),
-    } as unknown as Redis;
-
-    // `eval` registered its 2000ms timer BEFORE `withRedisDeadline` registered its 2000ms timer;
-    // try one where `eval` resolves at 2000ms right AFTER `withRedisDeadline` fires in the same tick:
-    let resolveInSameTick!: () => void;
-    vi.mocked(redis.eval).mockImplementationOnce(
-      (_script: string, keys: string[], args: string[]) => {
-        const tokenId = args[4] ?? '';
+      eval: vi.fn((_script: string, keys: string[], args: unknown[]) => {
+        const tokenId = String(args[4] ?? '');
         return new Promise<string>((resolve) => {
           resolveInSameTick = () => {
             for (const key of keys) {
@@ -102,8 +80,12 @@ describe('giglRedisProbeWindow', () => {
             resolve('ok');
           };
         });
-      }
-    );
+      }),
+      zrem: vi.fn(async (key: string, member: string) => {
+        sharedSets.get(key)?.delete(member);
+        return 1;
+      }),
+    } as unknown as Redis;
 
     const attempt = giglRedisProbeWindow.tryConsumeAtomicMultiBucket({
       redis,

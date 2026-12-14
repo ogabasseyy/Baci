@@ -1,10 +1,11 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`fd0d5bdcd327b7e5739b8dbee98efbdfa020bea0`. The private storefront builder can recover the saved draft and its latest job.
+`465ed40b82f09709c0caa0fbb1a949969710a715`. The private storefront builder can recover the saved draft and its latest job.
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
-owner's Baci session in the same browser. This review covers source only.
+owner's Baci session in the same browser when the original build grant is live.
+The pilot redeems a short-lived ticket against that grant. This review covers source only.
 Additional builder references include `apps/web/src/lib/experience/current-draft.ts`, `apps/web/src/lib/experience/tool-policy.ts`, `apps/web/src/app/auth/builder-oauth/preview-session/route.ts`, `apps/web/src/app/api/builder-experience/preview/route.ts`.
 
 Previously reviewed 13 December 2026 against source revision

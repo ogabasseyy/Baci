@@ -203,4 +203,83 @@ describe('getGiglQuotes standardDoorOnly mode', () => {
     ]);
     expect(stationsService.resolveStationForLocation).not.toHaveBeenCalled();
   });
+
+  it('does not retry transient 502/503/504 responses in standardDoorOnly mode so quote-volume reservations remain 1-to-1 with HTTP calls', async () => {
+    const apiClient = {
+      baseUrl: 'https://gigl.example.test',
+      currentToken: {
+        token: 'tok',
+        userId: 'u1',
+        expiresAt: Date.now() + 60_000,
+      },
+      getApiToken: vi.fn(async () => ({
+        token: 'tok',
+        userId: 'u1',
+        expiresAt: Date.now() + 60_000,
+      })),
+      safeFetchEnvelopeWithAccessToken: vi.fn(async () => ({
+        response: new Response('Service Unavailable', { status: 503 }),
+        envelope: null,
+      })),
+      parseEnvelopeData: vi.fn(),
+    } as unknown as GiglApiClient;
+
+    const station = {
+      StationId: 10,
+      StationName: 'IKEJA',
+      StationCode: 'IKJ',
+      StateName: 'Lagos',
+      Latitude: 6.6,
+      Longitude: 3.35,
+    };
+    const stationsService = {
+      findStationForCity: vi.fn(async () => station),
+      findStationById: vi.fn(async () => station),
+      resolveStationForLocation: vi.fn(async () => ({
+        station,
+        serviceCentres: [],
+      })),
+      getServiceCentres: vi.fn(),
+    } as unknown as GiglStationsService;
+
+    const quotes = await getGiglQuotes(
+      apiClient,
+      stationsService,
+      {
+        generateQuoteId: () => 'q-1',
+        getQuoteExpiry: () => new Date(),
+        log: vi.fn(),
+        safeFetch: vi.fn(),
+      },
+      {
+        sessionId: 'schema-503-no-retry',
+        shipmentType: 'domestic',
+        deliveryPreference: 'door',
+        standardDoorOnly: true,
+        sender: {
+          name: '',
+          phone: '',
+          address: '',
+          city: 'Ikeja',
+          state: 'Lagos',
+          country: 'Nigeria',
+          countryCode: 'NG',
+        },
+        receiver: {
+          name: '',
+          phone: '',
+          address: '',
+          city: 'Ikeja',
+          state: 'Lagos',
+          country: 'Nigeria',
+          countryCode: 'NG',
+          stationId: 10,
+        },
+        items: [{ name: 'Item', quantity: 1, weight: 0.5, value: 100_000 }],
+      }
+    );
+
+    expect(quotes).toEqual([]);
+    expect(apiClient.safeFetchEnvelopeWithAccessToken).toHaveBeenCalledTimes(1);
+  });
 });

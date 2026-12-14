@@ -30,20 +30,33 @@ const mockPurchaseGadgetInsurance = vi.fn();
 const mockUploadFile = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
 
-vi.mock('@/lib/mycover', () => ({
-  createMyCoverClient: () => mockCreateMyCoverClient(),
-  normalizeMyCoverDeviceColor: (color?: string | null) => color || 'Black',
-  MYCOVER_PRODUCTS: {
-    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
-      providerName: 'Sovereign Trust Insurance Plc',
-      category: 'gadget',
+vi.mock('@/lib/mycover', () => {
+  class MockMyCoverError extends Error {
+    status: number;
+    details?: unknown;
+    constructor(message: string, status: number, details?: unknown) {
+      super(message);
+      this.name = 'MyCoverError';
+      this.status = status;
+      this.details = details;
+    }
+  }
+  return {
+    createMyCoverClient: () => mockCreateMyCoverClient(),
+    MyCoverError: MockMyCoverError,
+    normalizeMyCoverDeviceColor: (color?: string | null) => color || 'Black',
+    MYCOVER_PRODUCTS: {
+      'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
+        providerName: 'Sovereign Trust Insurance Plc',
+        category: 'gadget',
+      },
+      '5776bfc5-a387-4980-8ca4-708c0f083314': {
+        providerName: 'Sovereign Trust Insurance Plc',
+        category: 'laptop',
+      },
     },
-    '5776bfc5-a387-4980-8ca4-708c0f083314': {
-      providerName: 'Sovereign Trust Insurance Plc',
-      category: 'laptop',
-    },
-  },
-}));
+  };
+});
 
 // Import after mocks
 import { purchaseOrderInsurance } from './insurance';
@@ -188,7 +201,10 @@ describe('purchaseOrderInsurance', () => {
     it('passes "value" instead of "device_value"', async () => {
       await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: mockDeviceDetails.deviceValue })
+        expect.objectContaining({ value: mockDeviceDetails.deviceValue }),
+        expect.objectContaining({
+          idempotencyKey: expect.stringContaining('baci-merch-'),
+        })
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_value');
@@ -202,7 +218,8 @@ describe('purchaseOrderInsurance', () => {
       // The first insured order item's price is 500,000 — a tampered client
       // deviceValue must not change the insured/coverage amount.
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: 500000 })
+        expect.objectContaining({ value: 500000 }),
+        expect.any(Object)
       );
     });
 
@@ -211,7 +228,8 @@ describe('purchaseOrderInsurance', () => {
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
           serial_number: mockDeviceDetails.serialNumber,
-        })
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_serial_number');
@@ -222,7 +240,8 @@ describe('purchaseOrderInsurance', () => {
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
           device_purchase_date: mockDeviceDetails.purchaseDate,
-        })
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('date_of_purchase');
@@ -236,7 +255,8 @@ describe('purchaseOrderInsurance', () => {
           image_url: 'upload-123',
           imei: mockDeviceDetails.imei,
           bought_for_self: true,
-        })
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_about_image_url');
@@ -270,7 +290,8 @@ describe('purchaseOrderInsurance', () => {
         expect.objectContaining({
           first_name: 'Emeka',
           last_name: 'Emeka',
-        })
+        }),
+        expect.any(Object)
       );
     });
   });
@@ -287,7 +308,10 @@ describe('purchaseOrderInsurance', () => {
       // item-2 (MacBook, 1,200,000) is insured even though item-1 is listed
       // first; item-1 is the one flagged as an uninsured extra.
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: 1200000 })
+        expect.objectContaining({ value: 1200000 }),
+        expect.objectContaining({
+          idempotencyKey: `baci-merch-${VALID_ORDER_ID}-item-2`,
+        })
       );
       expect(result.results).toEqual(
         expect.arrayContaining([
@@ -396,6 +420,45 @@ describe('purchaseOrderInsurance', () => {
       // v2: "25000.0000" -> 25000, NOT item.assurance_fee (5000)
       expect(spy).toHaveBeenCalledWith(
         expect.objectContaining({ premium_amount: 25000 })
+      );
+    });
+
+    it('persists a processing policy row when MyCover initiation remains pending after polling', async () => {
+      const { MyCoverError } = await import('@/lib/mycover');
+      const referenceId = `baci-merch-${VALID_ORDER_ID}-item-1`;
+      mockPurchaseGadgetInsurance.mockRejectedValueOnce(
+        new MyCoverError('MyCover policy issuance is still processing', 202, {
+          pending: true,
+          requestId: 'req-pend-1',
+          referenceId,
+        })
+      );
+      const insertSpy = vi.fn().mockResolvedValue({ data: {}, error: null });
+      orderSupabaseMock(mockOrderWithInsurance, insertSpy);
+
+      const result = await purchaseOrderInsurance(
+        VALID_ORDER_ID,
+        mockDeviceDetails
+      );
+
+      expect(insertSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'processing',
+          mycover_policy_id: null,
+          mycover_request_id: 'req-pend-1',
+          mycover_reference_id: referenceId,
+          source: 'merchant_confirm',
+        })
+      );
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          {
+            success: true,
+            status: 'processing',
+            requestId: 'req-pend-1',
+            itemId: 'item-1',
+          },
+        ])
       );
     });
 

@@ -10,6 +10,7 @@ import { logger } from '@/lib/logger';
 import {
   createMyCoverClient,
   MYCOVER_PRODUCTS,
+  MyCoverError,
   normalizeMyCoverDeviceColor,
 } from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
@@ -203,34 +204,67 @@ export async function purchaseOrderInsurance(
       deviceDetails.deviceColor
     );
 
+    const referenceId = `baci-merch-${typedOrder.id}-${item.id}`;
+    const basePolicyRow = {
+      order_id: typedOrder.id,
+      order_item_id: item.id,
+      customer_id: typedOrder.customer_id ?? null,
+      merchant_id: typedOrder.merchant_id,
+      mycover_product_id: productId,
+      mycover_reference_id: referenceId,
+      coverage_amount: insuredValue,
+      policy_type: isLaptop ? 'laptop' : 'gadget',
+      provider_name:
+        productConfig?.providerName || 'Sovereign Trust Insurance Plc',
+      customer_name: typedOrder.customer_name,
+      customer_email: typedOrder.customer_email,
+      customer_phone: typedOrder.customer_phone,
+      items_insured: {
+        item_id: item.id,
+        product_id: item.product_id ?? null,
+        product_name: item.name,
+        serial_number: deviceDetails.serialNumber,
+        imei: deviceDetails.imei || null,
+        device_type: resolvedDeviceType,
+        device_make: deviceDetails.deviceMake,
+        device_model: deviceDetails.deviceModel,
+        device_color: normalizedColor,
+      },
+      source: 'merchant_confirm',
+    };
+
     try {
       const resolvedImageId = await resolveMyCoverDeviceImage({
         myCover,
         imageUrlOrUploadId: deviceDetails.devicePhotos.about,
       });
 
-      const policy = await myCover.purchaseGadgetInsurance({
-        product_id: productId,
-        first_name: firstName,
-        last_name: lastName,
-        email: typedOrder.customer_email,
-        phone_number: formatPhoneForMyCover(typedOrder.customer_phone),
-        address: typedOrder.shipping_address?.address || 'Lagos, Nigeria',
-        gender,
-        date_of_birth: dateOfBirth,
-        device_type: resolvedDeviceType,
-        device_make: deviceDetails.deviceMake,
-        device_model: deviceDetails.deviceModel,
-        device_color: normalizedColor,
-        serial_number: deviceDetails.serialNumber,
-        ...(resolvedDeviceType !== 'Laptop' && deviceDetails.imei?.trim()
-          ? { imei: deviceDetails.imei.trim() }
-          : {}),
-        bought_for_self: true,
-        device_purchase_date: deviceDetails.purchaseDate,
-        image_url: resolvedImageId,
-        value: insuredValue,
-      });
+      const policy = await myCover.purchaseGadgetInsurance(
+        {
+          product_id: productId,
+          first_name: firstName,
+          last_name: lastName,
+          email: typedOrder.customer_email,
+          phone_number: formatPhoneForMyCover(typedOrder.customer_phone),
+          address: typedOrder.shipping_address?.address || 'Lagos, Nigeria',
+          gender,
+          date_of_birth: dateOfBirth,
+          device_type: resolvedDeviceType,
+          device_make: deviceDetails.deviceMake,
+          device_model: deviceDetails.deviceModel,
+          device_color: normalizedColor,
+          serial_number: deviceDetails.serialNumber,
+          ...(resolvedDeviceType !== 'Laptop' && deviceDetails.imei?.trim()
+            ? { imei: deviceDetails.imei.trim() }
+            : {}),
+          bought_for_self: true,
+          reference_id: referenceId,
+          device_purchase_date: deviceDetails.purchaseDate,
+          image_url: resolvedImageId,
+          value: insuredValue,
+        },
+        { idempotencyKey: referenceId }
+      );
 
       // 5. Save Policy to Database — premium from MyCover response (source of truth)
       const premiumAmount = Number.parseFloat(policy.amount) || 0;
@@ -238,37 +272,14 @@ export async function purchaseOrderInsurance(
       const { error: dbError } = await supabase
         .from('order_insurance_policies')
         .insert({
-          order_id: typedOrder.id,
-          order_item_id: item.id,
-          customer_id: typedOrder.customer_id ?? null,
-          merchant_id: typedOrder.merchant_id,
+          ...basePolicyRow,
           mycover_policy_id: policy.id,
           mycover_policy_number: policy.policy_number,
           mycover_purchase_id: policy.purchase_id,
-          mycover_product_id: productId,
           mycover_customer_id: policy.customer_id,
-          coverage_amount: insuredValue,
           premium_amount: premiumAmount,
           status: 'active',
-          policy_type: isLaptop ? 'laptop' : 'gadget',
-          provider_name:
-            productConfig?.providerName || 'Sovereign Trust Insurance Plc',
           certificate_url: policy.certificate_url,
-          customer_name: typedOrder.customer_name,
-          customer_email: typedOrder.customer_email,
-          customer_phone: typedOrder.customer_phone,
-          items_insured: {
-            item_id: item.id,
-            product_id: item.product_id ?? null,
-            product_name: item.name,
-            serial_number: deviceDetails.serialNumber,
-            imei: deviceDetails.imei || null,
-            device_type: resolvedDeviceType,
-            device_make: deviceDetails.deviceMake,
-            device_model: deviceDetails.deviceModel,
-            device_color: normalizedColor,
-          },
-          source: 'merchant_confirm',
           policy_start_date: policy.start_date,
           policy_expiry_date: policy.expiration_date,
         });
@@ -301,14 +312,62 @@ export async function purchaseOrderInsurance(
         itemId: item.id,
       });
     } catch (error: unknown) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      logger.error({
-        message: 'MyCover Purchase Failed',
-        error,
-        itemId: item.id,
-      });
-      results.push({ success: false, error: errorMessage, itemId: item.id });
+      const pendingDetails =
+        error instanceof MyCoverError && error.status === 202
+          ? (error.details as
+              | {
+                  pending?: boolean;
+                  requestId?: string;
+                  referenceId?: string;
+                }
+              | undefined)
+          : undefined;
+      if (pendingDetails?.pending) {
+        const persistedRef = pendingDetails.referenceId || referenceId;
+        const { error: pendingDbError } = await supabase
+          .from('order_insurance_policies')
+          .insert({
+            ...basePolicyRow,
+            mycover_policy_id: null,
+            mycover_reference_id: persistedRef,
+            mycover_request_id: pendingDetails.requestId ?? null,
+            premium_amount: Math.round(insuredValue * 0.05 * 100) / 100,
+            status: 'processing',
+            inspection_status: 'pending',
+          });
+        if (pendingDbError) {
+          logger.error({
+            message: 'Failed to save pending MyCover purchase to DB',
+            error: pendingDbError,
+            orderId: typedOrder.id,
+            itemId: item.id,
+            requestId: pendingDetails.requestId,
+            referenceId: persistedRef,
+          });
+          results.push({
+            success: false,
+            error:
+              'Policy purchase is processing at MyCover but could not be saved locally. Manual reconciliation is required.',
+            itemId: item.id,
+          });
+        } else {
+          results.push({
+            success: true,
+            status: 'processing',
+            requestId: pendingDetails.requestId ?? null,
+            itemId: item.id,
+          });
+        }
+      } else {
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
+        logger.error({
+          message: 'MyCover Purchase Failed',
+          error,
+          itemId: item.id,
+        });
+        results.push({ success: false, error: errorMessage, itemId: item.id });
+      }
     }
 
     // A single assured line can carry quantity > 1 (assurance_fee is charged per

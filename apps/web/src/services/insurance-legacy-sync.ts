@@ -12,9 +12,7 @@ import {
   notifyLegacyPolicyholders,
 } from './insurance-legacy-notify';
 import {
-  fetchAllMerchantCustomers,
   fetchAllMerchantPoliciesWithMyCoverId,
-  indexCustomersByUniqueEmail,
   MAX_LEGACY_SYNC_DB_PAGES,
 } from './insurance-legacy-sync-queries';
 
@@ -79,21 +77,15 @@ export async function syncLegacyMyCoverPolicies(
     );
   }
 
-  const [
-    { rows: existingRows, truncated: policiesDbTruncated },
-    { rows: customerRows, truncated: customersDbTruncated },
-  ] = await Promise.all([
-    fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId),
-    fetchAllMerchantCustomers(supabase, merchantId),
-  ]);
+  const { rows: existingRows, truncated: policiesDbTruncated } =
+    await fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId);
 
-  if (policiesDbTruncated || customersDbTruncated) {
+  if (policiesDbTruncated) {
     logger.warn({
       message: 'MyCover legacy sync reached database pagination safety cap',
       merchantId,
       maxDbPages: MAX_LEGACY_SYNC_DB_PAGES,
       policiesCount: existingRows.length,
-      customersCount: customerRows.length,
     });
   }
 
@@ -101,7 +93,6 @@ export async function syncLegacyMyCoverPolicies(
     string,
     {
       id: string;
-      customer_id: string | null;
       status: string | null;
       policy_expiry_date: string | null;
     }
@@ -110,22 +101,10 @@ export async function syncLegacyMyCoverPolicies(
     if (row.mycover_policy_id) {
       existingByMyCoverId.set(row.mycover_policy_id, {
         id: row.id,
-        customer_id: row.customer_id ?? null,
         status: row.status ?? null,
         policy_expiry_date: row.policy_expiry_date ?? null,
       });
     }
-  }
-
-  const { customerByEmail, ambiguousEmails } =
-    indexCustomersByUniqueEmail(customerRows);
-  if (ambiguousEmails.size > 0) {
-    logger.warn({
-      message:
-        'Skipped automatic customer linking for duplicate merchant customer emails during MyCover legacy sync',
-      merchantId,
-      ambiguousEmailCount: ambiguousEmails.size,
-    });
   }
 
   const allPolicies: RawPolicyRecord[] = [];
@@ -162,8 +141,7 @@ export async function syncLegacyMyCoverPolicies(
       merchantId,
     });
   }
-  const truncated =
-    providerTruncated || policiesDbTruncated || customersDbTruncated;
+  const truncated = providerTruncated || policiesDbTruncated;
 
   const summary: LegacySyncSummary = {
     fetched: allPolicies.length,
@@ -179,9 +157,6 @@ export async function syncLegacyMyCoverPolicies(
     if (!policy.id) continue;
 
     const policyCustomer = readCustomerFromPolicy(policy);
-    const matchedCustomer = policyCustomer.email
-      ? customerByEmail.get(policyCustomer.email)
-      : undefined;
 
     const existing = existingByMyCoverId.get(policy.id);
     if (existing) {
@@ -223,9 +198,6 @@ export async function syncLegacyMyCoverPolicies(
           updatePatch.certificate_url = trimmedCert;
         }
       }
-      if (!existing.customer_id && matchedCustomer) {
-        updatePatch.customer_id = matchedCustomer.id;
-      }
       if (Object.keys(updatePatch).length === 0) {
         continue;
       }
@@ -247,11 +219,15 @@ export async function syncLegacyMyCoverPolicies(
       continue;
     }
 
+    // Leave customer_id null on import; policyholders claim matching policies
+    // through link_customer_legacy_insurance_policies after verified auth email
+    // confirmation so an attacker cannot pre-create an unverified customer row
+    // with the victim's email and hijack policy access.
     const insertRow = buildLegacyPolicyInsertRow(
       policy,
       merchantId,
       policyCustomer,
-      matchedCustomer
+      undefined
     );
     const { error: insErr } = await supabase
       .from('order_insurance_policies')
@@ -267,11 +243,7 @@ export async function syncLegacyMyCoverPolicies(
     }
 
     summary.imported++;
-    if (matchedCustomer) {
-      summary.matchedCustomers++;
-    } else {
-      summary.unmatched++;
-    }
+    summary.unmatched++;
   }
 
   return summary;

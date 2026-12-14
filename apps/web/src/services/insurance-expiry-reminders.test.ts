@@ -23,6 +23,39 @@ import {
   sendExpiringAssuranceReminders,
 } from './insurance-expiry-reminders';
 
+function makeCandidateSelectChain(data: unknown[]) {
+  return {
+    eq: () => ({
+      eq: () => ({
+        gte: () => ({
+          lte: () => ({
+            is: () => ({
+              not: (col: string, op: string, val: unknown) => {
+                expect([col, op, val]).toEqual(['customer_email', 'is', null]);
+                return {
+                  neq: (nCol: string, nVal: unknown) => {
+                    expect([nCol, nVal]).toEqual(['customer_email', '']);
+                    return {
+                      order: () => ({
+                        order: () => ({
+                          limit: async (limitCount: number) => {
+                            expect(limitCount).toBe(50);
+                            return { data, error: null };
+                          },
+                        }),
+                      }),
+                    };
+                  },
+                };
+              },
+            }),
+          }),
+        }),
+      }),
+    }),
+  };
+}
+
 describe('insurance-expiry-reminders service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,35 +94,20 @@ describe('insurance-expiry-reminders service', () => {
       from: (table: string) => {
         if (table === 'order_insurance_policies') {
           return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  gte: () => ({
-                    lte: () => ({
-                      is: () => ({
-                        limit: async () => ({
-                          data: [
-                            {
-                              id: 'pol-1',
-                              customer_id: 'cust-1',
-                              customer_name: 'Tunde Bello',
-                              customer_email: 'tunde@example.com',
-                              mycover_policy_number:
-                                'TESTACC/AR/12/2026/HQ/3793',
-                              policy_expiry_date: tenDaysFromNow,
-                              items_insured: {
-                                product_name: 'Samsung Galaxy S24 Ultra',
-                              },
-                            },
-                          ],
-                          error: null,
-                        }),
-                      }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
+            select: () =>
+              makeCandidateSelectChain([
+                {
+                  id: 'pol-1',
+                  customer_id: 'cust-1',
+                  customer_name: 'Tunde Bello',
+                  customer_email: 'tunde@example.com',
+                  mycover_policy_number: 'TESTACC/AR/12/2026/HQ/3793',
+                  policy_expiry_date: tenDaysFromNow,
+                  items_insured: {
+                    product_name: 'Samsung Galaxy S24 Ultra',
+                  },
+                },
+              ]),
             update: (patch: Record<string, unknown>) => ({
               eq: (_col: string, id: string) => ({
                 eq: () => ({
@@ -193,41 +211,27 @@ describe('insurance-expiry-reminders service', () => {
       from: (table: string) => {
         if (table === 'order_insurance_policies') {
           return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  gte: () => ({
-                    lte: () => ({
-                      is: () => ({
-                        limit: async () => ({
-                          data: [
-                            {
-                              id: 'pol-already-claimed',
-                              customer_id: 'cust-1',
-                              customer_name: 'Ada',
-                              customer_email: 'ada@example.com',
-                              mycover_policy_number: 'MCA-1',
-                              policy_expiry_date: tenDaysFromNow,
-                              items_insured: { product_name: 'iPhone 15' },
-                            },
-                            {
-                              id: 'pol-email-fails',
-                              customer_id: 'cust-2',
-                              customer_name: 'Tunde',
-                              customer_email: 'tunde@example.com',
-                              mycover_policy_number: 'MCA-2',
-                              policy_expiry_date: tenDaysFromNow,
-                              items_insured: { product_name: 'MacBook Pro' },
-                            },
-                          ],
-                          error: null,
-                        }),
-                      }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
+            select: () =>
+              makeCandidateSelectChain([
+                {
+                  id: 'pol-already-claimed',
+                  customer_id: 'cust-1',
+                  customer_name: 'Ada',
+                  customer_email: 'ada@example.com',
+                  mycover_policy_number: 'MCA-1',
+                  policy_expiry_date: tenDaysFromNow,
+                  items_insured: { product_name: 'iPhone 15' },
+                },
+                {
+                  id: 'pol-email-fails',
+                  customer_id: 'cust-2',
+                  customer_name: 'Tunde',
+                  customer_email: 'tunde@example.com',
+                  mycover_policy_number: 'MCA-2',
+                  policy_expiry_date: tenDaysFromNow,
+                  items_insured: { product_name: 'MacBook Pro' },
+                },
+              ]),
             update: (patch: Record<string, unknown>) => ({
               eq: (_col: string, id: string) => ({
                 eq: () => ({
@@ -315,41 +319,27 @@ describe('insurance-expiry-reminders service', () => {
       from: (table: string) => {
         if (table === 'order_insurance_policies') {
           return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  gte: () => ({
-                    lte: () => ({
-                      is: () => ({
-                        limit: async () => ({
-                          data: [
-                            {
-                              id: 'pol-throws',
-                              customer_id: null,
-                              customer_name: 'Ada',
-                              customer_email: 'ada@example.com',
-                              mycover_policy_number: 'MCA-ERR',
-                              policy_expiry_date: tenDaysFromNow,
-                              items_insured: { product_name: 'iPhone 15' },
-                            },
-                            {
-                              id: 'pol-succeeds',
-                              customer_id: null,
-                              customer_name: 'Bola',
-                              customer_email: 'bola@example.com',
-                              mycover_policy_number: 'MCA-OK',
-                              policy_expiry_date: tenDaysFromNow,
-                              items_insured: { product_name: 'MacBook Pro' },
-                            },
-                          ],
-                          error: null,
-                        }),
-                      }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
+            select: () =>
+              makeCandidateSelectChain([
+                {
+                  id: 'pol-throws',
+                  customer_id: null,
+                  customer_name: 'Ada',
+                  customer_email: 'ada@example.com',
+                  mycover_policy_number: 'MCA-ERR',
+                  policy_expiry_date: tenDaysFromNow,
+                  items_insured: { product_name: 'iPhone 15' },
+                },
+                {
+                  id: 'pol-succeeds',
+                  customer_id: null,
+                  customer_name: 'Bola',
+                  customer_email: 'bola@example.com',
+                  mycover_policy_number: 'MCA-OK',
+                  policy_expiry_date: tenDaysFromNow,
+                  items_insured: { product_name: 'MacBook Pro' },
+                },
+              ]),
             update: (patch: Record<string, unknown>) => {
               const isRelease = patch.expiry_reminder_sent_at === null;
               let targetId = '';

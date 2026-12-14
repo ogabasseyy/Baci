@@ -178,4 +178,41 @@ describe('InsurancePolicyClient', () => {
 
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps remaining activatable items visible alongside an existing policy', () => {
+    render(
+      <InsurancePolicyClient
+        initialResult={{
+          error: '',
+          policy: basePolicy,
+          activatableItems: [
+            {
+              orderId: 'order-1',
+              orderNumber: 'ORD-1',
+              orderItemId: 'item-2',
+              productId: 'prod-2',
+              name: 'MacBook Air M3',
+              price: 1800000,
+              assuranceFee: 90000,
+              deviceType: 'Laptop',
+              deviceMake: 'Apple',
+              deviceModel: 'MacBook Air M3',
+              deviceColor: 'Silver',
+              imei: null,
+              serialNumber: 'C02XYZ123456',
+              imageUrl: null,
+              deliveredAt: '2026-12-01T00:00:00Z',
+              mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('MC-2048')).toBeInTheDocument();
+    expect(screen.getByText('MacBook Air M3')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /activate protection/i })
+    ).toBeInTheDocument();
+  });
 });

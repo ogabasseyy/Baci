@@ -137,6 +137,49 @@ export function InsurancePolicyClient({
     });
   };
 
+  const activationDialog = activatingItem ? (
+    <AssuranceActivationDialog
+      key={activatingItem.orderItemId}
+      item={activatingItem}
+      open={Boolean(activatingItem)}
+      onOpenChange={(open) => {
+        if (!open) setActivatingItem(null);
+      }}
+      onActivated={() => {
+        setActivatingItem(null);
+        router.refresh();
+      }}
+    />
+  ) : null;
+
+  const renderActivatableCards = () => (
+    <div className="grid gap-4">
+      {activatableItems.map((item) => (
+        <Card key={item.orderItemId}>
+          <CardHeader>
+            <CardTitle className="text-base">{item.name}</CardTitle>
+            <CardDescription>
+              Coverage Amount: ₦{item.price.toLocaleString(POLICY_LOCALE)}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">
+              {item.imei
+                ? `IMEI: ${item.imei}`
+                : item.serialNumber
+                  ? `S/N: ${item.serialNumber}`
+                  : 'Complete your device KYC & photo to activate'}
+            </span>
+            <Button onClick={() => setActivatingItem(item)}>
+              <ShieldCheck className="mr-2 size-4" />
+              Activate Protection
+            </Button>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+
   if (!policy && activatableItems.length > 0) {
     return (
       <div className="oga-insurance container max-w-3xl py-8 space-y-6">
@@ -150,45 +193,8 @@ export function InsurancePolicyClient({
           </p>
         </div>
 
-        <div className="grid gap-4">
-          {activatableItems.map((item) => (
-            <Card key={item.orderItemId}>
-              <CardHeader>
-                <CardTitle className="text-base">{item.name}</CardTitle>
-                <CardDescription>
-                  Coverage Amount: ₦{item.price.toLocaleString(POLICY_LOCALE)}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-muted-foreground">
-                  {item.imei
-                    ? `IMEI: ${item.imei}`
-                    : item.serialNumber
-                      ? `S/N: ${item.serialNumber}`
-                      : 'Complete your device KYC & photo to activate'}
-                </span>
-                <Button onClick={() => setActivatingItem(item)}>
-                  <ShieldCheck className="mr-2 size-4" />
-                  Activate Protection
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {activatingItem && (
-          <AssuranceActivationDialog
-            key={activatingItem.orderItemId}
-            item={activatingItem}
-            open={Boolean(activatingItem)}
-            onOpenChange={(open) => {
-              if (!open) setActivatingItem(null);
-            }}
-            onActivated={() => {
-              router.refresh();
-            }}
-          />
-        )}
+        {renderActivatableCards()}
+        {activationDialog}
       </div>
     );
   }
@@ -343,6 +349,17 @@ export function InsurancePolicyClient({
           onFileClaim={handleFileClaim}
         />
       </Card>
+
+      {activatableItems.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold">
+            Remaining Items Ready to Activate
+          </h2>
+          {renderActivatableCards()}
+        </div>
+      )}
+
+      {activationDialog}
 
       <div className="oga-insurance-notes rounded-lg border p-4 bg-muted/20">
         <h2 className="font-semibold mb-2 flex items-center gap-2">

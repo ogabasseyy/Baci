@@ -60,7 +60,7 @@ describe('insurance-legacy-sync service', () => {
     });
   });
 
-  it('imports active MyCover policies, links matching customer emails, and preserves existing rows', async () => {
+  it('imports active MyCover policies unlinked (deferring customer_id to verified-email claim RPC) and preserves existing rows', async () => {
     const insertedRows: unknown[] = [];
     const updatedRows: Array<{ id: string; patch: unknown }> = [];
 
@@ -168,15 +168,16 @@ describe('insurance-legacy-sync service', () => {
       fetched: 2,
       imported: 1,
       updated: 1,
-      matchedCustomers: 1,
-      unmatched: 0,
+      matchedCustomers: 0,
+      unmatched: 1,
       totalAvailable: 2,
       truncated: false,
     });
     expect(insertedRows).toHaveLength(1);
     expect(insertedRows[0]).toMatchObject({
       order_id: null,
-      customer_id: 'cust-ada',
+      customer_id: null,
+      customer_email: 'ada@example.com',
       source: 'mycover_import',
       mycover_policy_id: 'mc-pol-new',
     });
@@ -267,13 +268,13 @@ describe('insurance-legacy-sync service', () => {
       fetched: 1,
       imported: 1,
       updated: 0,
-      matchedCustomers: 1,
-      unmatched: 0,
+      matchedCustomers: 0,
+      unmatched: 1,
       totalAvailable: 1,
       truncated: false,
     });
     expect(insertedRows[0]).toMatchObject({
-      customer_id: 'cust-ada',
+      customer_id: null,
       customer_email: 'ada@example.com',
       coverage_amount: 150000,
       items_insured: {
@@ -496,14 +497,15 @@ describe('insurance-legacy-sync service', () => {
       {
         id: 'db-pol-page2',
         patch: expect.objectContaining({
-          customer_id: 'cust-page2',
           status: 'active',
         }),
       },
     ]);
+    expect(updatedRows[0]?.patch).not.toHaveProperty('customer_id');
     expect(summary.updated).toBe(1);
     expect(summary.imported).toBe(1);
-    expect(summary.matchedCustomers).toBe(1);
+    expect(summary.matchedCustomers).toBe(0);
+    expect(summary.unmatched).toBe(1);
   });
 
   it('leaves policies unmatched when merchant customers share a duplicate email', async () => {
@@ -825,7 +827,7 @@ describe('insurance-legacy-sync service', () => {
     const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
 
     expect(policyPagesRead).toBe(MAX_LEGACY_SYNC_DB_PAGES);
-    expect(customerPagesRead).toBe(1);
+    expect(customerPagesRead).toBe(0);
     expect(summary.truncated).toBe(true);
   });
 });

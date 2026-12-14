@@ -80,6 +80,10 @@ export async function sendExpiringAssuranceReminders(options: {
     .gte('policy_expiry_date', nowIso)
     .lte('policy_expiry_date', cutoffIso)
     .is('expiry_reminder_sent_at', null)
+    .not('customer_email', 'is', null)
+    .neq('customer_email', '')
+    .order('policy_expiry_date', { ascending: true })
+    .order('id', { ascending: true })
     .limit(50);
 
   if (fetchError) {

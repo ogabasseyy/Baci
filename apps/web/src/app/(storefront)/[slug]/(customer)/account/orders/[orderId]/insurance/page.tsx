@@ -16,6 +16,9 @@ interface InsurancePolicyPageProps {
 
 interface PolicyRow {
   id: string;
+  order_item_id: string | null;
+  mycover_request_id: string | null;
+  updated_at: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
   status: Policy['status'];
@@ -119,14 +122,12 @@ async function fetchPolicyForOrder(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, mycover_policy_number, mycover_product_id, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
+          'id, order_item_id, mycover_request_id, updated_at, mycover_policy_number, mycover_product_id, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
         )
         .eq('order_id', scopedOrderId)
-        // Deterministically pick the most recent policy — an order can
-        // accumulate multiple rows (e.g. a voided policy alongside a new one),
-        // and `policies[0]` would otherwise depend on default DB ordering.
-        .order('created_at', { ascending: false })
-        .limit(1),
+        // Deterministically pick the most recent policy first — an order can
+        // accumulate multiple rows (e.g. multiple items or a voided row).
+        .order('created_at', { ascending: false }),
     ]);
 
     if (customerError) {
@@ -141,11 +142,16 @@ async function fetchPolicyForOrder(
 
     const { data: order, error: orderError } = await supabase
       .from('orders')
-      .select('shipping_status')
+      .select(`
+        id, order_number, payment_status, shipping_status, delivered_at, created_at, fulfillment_details,
+        order_items (
+          id, product_id, name, variant_name, price, has_assurance, assurance_fee, image_url, fulfillment_data
+        )
+      `)
       .eq('id', scopedOrderId)
       .eq('merchant_id', merchant.id)
       .eq('customer_id', customer.id)
-      .maybeSingle<{ shipping_status: string | null }>();
+      .maybeSingle();
 
     if (orderError) {
       return { policy: null, error: 'Failed to fetch order delivery status' };
@@ -160,27 +166,34 @@ async function fetchPolicyForOrder(
     if (policyError) {
       return { policy: null, error: 'Failed to fetch policies' };
     }
-    if (!policies || policies.length === 0) {
-      const { data: orderForActivation } = await supabase
-        .from('orders')
-        .select(`
-          id, order_number, payment_status, shipping_status, delivered_at, created_at, fulfillment_details,
-          order_items (
-            id, product_id, name, variant_name, price, has_assurance, assurance_fee, image_url, fulfillment_data
-          )
-        `)
-        .eq('id', scopedOrderId)
-        .maybeSingle();
 
-      const typedOrder =
-        orderForActivation as unknown as EligibleOrderForActivation | null;
-      const productMetaById = typedOrder
-        ? await loadProductAssuranceMetadata(supabase, [typedOrder])
-        : undefined;
-      const activatableItems = typedOrder
-        ? buildActivatableAssuranceItems([typedOrder], [], productMetaById)
-        : [];
+    const typedOrder = order as unknown as EligibleOrderForActivation & {
+      order_items?: unknown[];
+    };
+    const existingPolicies = (policies ?? []) as unknown as PolicyRow[];
+    let activatableItems: ReturnType<typeof buildActivatableAssuranceItems> =
+      [];
+    if (
+      Array.isArray(typedOrder.order_items) &&
+      typedOrder.order_items.length > 0
+    ) {
+      const productMetaById = await loadProductAssuranceMetadata(supabase, [
+        typedOrder,
+      ]);
+      activatableItems = buildActivatableAssuranceItems(
+        [typedOrder],
+        existingPolicies.map((p) => ({
+          order_id: scopedOrderId,
+          order_item_id: p.order_item_id,
+          status: p.status,
+          mycover_request_id: p.mycover_request_id,
+          updated_at: p.updated_at,
+        })),
+        productMetaById
+      );
+    }
 
+    if (existingPolicies.length === 0) {
       if (activatableItems.length > 0) {
         return {
           policy: null,
@@ -204,9 +217,10 @@ async function fetchPolicyForOrder(
       // The viewer is the authenticated owner of this order, so their account
       // email is the right value to pre-fill the SDK claim fallback with.
       policy: {
-        ...mapPolicy(policies[0] as PolicyRow, orderDelivered),
+        ...mapPolicy(existingPolicies[0], orderDelivered),
         customer_email: user.email ?? undefined,
       },
+      activatableItems,
       mycoverPublicKey: getMyCoverPublicKey() ?? null,
       error: '',
     };

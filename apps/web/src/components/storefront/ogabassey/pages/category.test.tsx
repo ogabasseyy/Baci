@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +69,35 @@ describe('OgabasseyV2CategoryPage', () => {
     expect(sidebarAd).toHaveAttribute('data-activate-on-interaction', 'true');
     expect(sidebarAd).toHaveAttribute('data-activate-on-scroll', 'true');
     expect(sidebarAd).toHaveAttribute('data-timeout-ms', '0');
+
+    const gridMpu = ads.find(
+      (ad) =>
+        ad.getAttribute('data-placement') === 'PRODUCT_GRID_MPU' &&
+        ad.getAttribute('data-slot-instance') === 'category-6'
+    );
+    expect(gridMpu).toBeDefined();
+    expect(gridMpu).toHaveAttribute('data-activate-on-interaction', 'true');
+    expect(gridMpu).toHaveAttribute('data-activate-on-scroll', 'true');
+    expect(gridMpu).toHaveAttribute('data-timeout-ms', '0');
+  });
+
+  it('defers in-feed PRODUCT_GRID_MPU placements in list mode', () => {
+    render(<OgabasseyV2CategoryPage categoryName="All" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+
+    const ads = screen.getAllByTestId('preview-category-ad-unit');
+    for (const slotInstance of ['category-4', 'category-8']) {
+      const listMpu = ads.find(
+        (ad) =>
+          ad.getAttribute('data-placement') === 'PRODUCT_GRID_MPU' &&
+          ad.getAttribute('data-slot-instance') === slotInstance
+      );
+      expect(listMpu).toBeDefined();
+      expect(listMpu).toHaveAttribute('data-activate-on-interaction', 'true');
+      expect(listMpu).toHaveAttribute('data-activate-on-scroll', 'true');
+      expect(listMpu).toHaveAttribute('data-timeout-ms', '0');
+    }
   });
 
   it('omits SIDEBAR_HALF_PAGE when no products match the category', () => {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -128,22 +128,45 @@ describe('CategoryRecentCarousel', () => {
     );
   });
 
-  it('inserts the banner ad as the second slide', () => {
+  it('omits the banner ad slide before interaction and inserts it on scroll', () => {
     render(
       <CategoryRecentCarousel categoryName="Smartphones" products={PRODUCTS} />
     );
+
+    expect(screen.queryByTestId('ad-slide')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-unit')).not.toBeInTheDocument();
+
+    fireEvent.scroll(window);
 
     const adSlide = screen.getByTestId('ad-slide');
     expect(adSlide).toHaveAttribute('data-index', '1');
     const adUnit = screen.getByTestId('ad-unit');
     expect(adUnit).toHaveAttribute('data-placement', 'CATEGORY_CAROUSEL_BANNER');
-    // Gated on real interaction/scroll so initial Slow-4G category loads never
-    // boot GPT prematurely, then loads immediately once activated.
+    // Omitted from slides until scroll/interaction so passive autoplay never
+    // rotates onto a blank ad placeholder, then loaded immediately once mounted.
     expect(adUnit).toHaveAttribute('data-load-strategy', 'immediate');
     expect(adUnit).toHaveAttribute('data-boot-delay', '0');
-    expect(adUnit).toHaveAttribute('data-activate-on-interaction', 'true');
-    expect(adUnit).toHaveAttribute('data-activate-on-scroll', 'true');
-    expect(adUnit).toHaveAttribute('data-timeout-ms', '0');
+    expect(adUnit).toHaveAttribute('data-activate-on-interaction', 'false');
+    expect(adUnit).toHaveAttribute('data-activate-on-scroll', 'false');
+    expect(adUnit).toHaveAttribute('data-timeout-ms', '1');
+  });
+
+  it('inserts the banner ad slide after pointer interaction', () => {
+    render(
+      <CategoryRecentCarousel categoryName="Smartphones" products={PRODUCTS} />
+    );
+
+    const initialLinks = screen.getAllByRole('link');
+    expect(initialLinks).toHaveLength(2);
+    expect(screen.queryByTestId('ad-slide')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(window);
+
+    expect(screen.getByTestId('ad-slide')).toHaveAttribute('data-index', '1');
+    expect(screen.getByTestId('ad-unit')).toHaveAttribute(
+      'data-placement',
+      'CATEGORY_CAROUSEL_BANNER'
+    );
   });
 
   it('skips products without a usable image', () => {

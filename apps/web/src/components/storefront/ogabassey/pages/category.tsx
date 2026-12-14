@@ -123,13 +123,17 @@ export const OgabasseyV2CategoryPage: React.FC<
           {/* View Mode & Mobile Filter Toggle */}
           <div className="flex items-center gap-2">
             <div className="hidden md:flex items-center bg-white rounded-lg p-1 border border-gray-200">
-              <button type="button"
+              <button
+                type="button"
+                aria-label="Grid view"
                 onClick={() => setViewMode('grid')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
                 <LayoutGrid size={18} />
               </button>
-              <button type="button"
+              <button
+                type="button"
+                aria-label="List view"
                 onClick={() => setViewMode('list')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'list' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >

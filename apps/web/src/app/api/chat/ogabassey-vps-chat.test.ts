@@ -90,6 +90,7 @@ it('leaves native, non-pilot, checkout and private turns on Baci', async () => {
   ).toBeNull();
   const cases: Record<string, string>[] = [
     { origin: '' },
+    { 'x-baci-shopping-state': 'ek1.22222222-2222-4222-8222-222222222222' },
     { origin: 'https://other.example' },
     { host: 'other.example' },
     { [ui.santaLetterHeader]: '1' },

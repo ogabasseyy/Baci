@@ -41,6 +41,9 @@ export async function tryOgabasseyVpsChat(
   const host = h.get('host')?.toLowerCase();
   const last = messages.at(-1);
   if (
+    // A checkpoint can hold a partial configuration, comparison, or budget
+    // that cannot be represented by a product and variant ID alone.
+    h.has('x-baci-shopping-state') ||
     !token ||
     token.length < 32 ||
     remainingMs < 2000 ||

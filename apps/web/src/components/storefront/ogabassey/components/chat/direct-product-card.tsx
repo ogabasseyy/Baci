@@ -1,4 +1,5 @@
 'use client';
+import {useConfirmedChatAdd} from './use-confirmed-chat-add';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -32,7 +33,8 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } = useCart();
+  const cartContext=useCart();
+  const { addToCart, isHydrated, merchantSlug } = cartContext;
   const onChoice = useContext(DirectChoiceContext);
   function choose(option: Pick<DirectOption,'id'|'image'|'price'> | undefined, started = performance.now()) {
     if (!option) return;
@@ -45,8 +47,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const [loaded, setVariants] = useState<DirectOption[]>();
   const variants = loaded ?? [];
   const [selectedId, select] = useState(product.selection?.variant_id);
-  const [busy, setBusy] = useState(false);
+  const [checking, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const {saving,track}=useConfirmedChatAdd(cartContext,setNotice);
+  const busy=checking||saving;
   const active = useRef(false);
   const pending = useRef(false);
   useEffect(() => {
@@ -130,8 +134,6 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
-      // The cart owner checks this tab's accepted lines and queued adds.
-      // A sibling tab's optimistic preview is display-only.
       const line = directCartProduct(product, product.slug, chosen);
       if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
         // Displayed lines can include previews from other tabs. Only the cart
@@ -142,7 +144,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         return;
       }
       choose(chosen, started);
-      setIsCartOpen(true);
+      track(line.id,chosen.id);
     } catch {
       if (active.current && !add) setVariants(undefined);
       if (active.current)
@@ -287,7 +289,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
               disabled={busy || !canAdd}
               onClick={() => void refresh(true)}
             >
-              Add to cart
+              {saving?'Saving to cart…':'Add to cart'}
             </button>
           )}
         </div>

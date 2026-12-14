@@ -12,6 +12,7 @@ export interface FastCatalogReply {
   text: string;
   events: StorefrontAgentUiEvent[];
   unavailable?: boolean;
+  unavailableConfiguration?: boolean;
   catalogChecked?: boolean;
   verifiedSources?: string[];
   targetProductIds?: string[];

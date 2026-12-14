@@ -99,14 +99,69 @@ export function summarizePhoneFacts(
       : available.length
         ? 'over_budget'
         : 'out_of_stock';
+    // Relax one dimension at a time, retaining condition, stock and budget.
+    // The alternatives are evidence for the shopper, never a selected SKU.
+    const alternatives = variants.filter(
+      (v) =>
+        v.availability === 'in_stock' &&
+        !isWifiOnlyConnectivity(v.attributes) &&
+        (!selection.conditions.length ||
+          selection.conditions.includes(conditionOf(v) ?? '')) &&
+        (!budget ||
+          (budget.exclusive
+            ? v.price < budget.amount
+            : v.price <= budget.amount))
+    );
+    const sizes = [
+      ...new Set(
+        alternatives
+          .filter(
+            (v) =>
+              !selection.colors.length ||
+              selection.colors.some((c) => matchesPhoneFinish(colorOf(v), c))
+          )
+          .map(storageOf)
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a - b);
+    const colors = [
+      ...new Set(
+        alternatives
+          .filter(
+            (v) =>
+              !selection.storage.length ||
+              selection.storage.includes(storageOf(v))
+          )
+          .map(colorOf)
+          .filter(Boolean)
+      ),
+    ];
+    const other =
+      selection.storage.length && sizes.length
+        ? `Available storage: ${sizes.map(formatPhoneStorage).join(', ')}.`
+        : selection.colors.length && colors.length
+          ? `Available colours: ${colors.slice(0, 8).join(', ')}.`
+          : '';
+    const known =
+      card.variants.length > 0 &&
+      variants.every(
+        (v) =>
+          (!selection.storage.length || storageOf(v)) &&
+          (!selection.colors.length || colorOf(v)) &&
+          (!selection.conditions.length || conditionOf(v))
+      );
     const reason = !candidates.length
-      ? 'I couldn’t verify that configuration in the catalog.'
+      ? known
+        ? 'This combination isn’t listed.'
+        : 'I couldn’t verify that configuration in the catalog.'
       : available.length && budget
         ? `In stock, but no matching option meets your ${money.format(budget.amount)} budget.`
         : 'Out of stock for the requested options.';
     return {
       name,
-      line: `${name} — ${reason}`,
+      line: [`${name}.`, reason, !available.length && other]
+        .filter(Boolean)
+        .join(' '),
       storage: [],
       ...(failure ? { failure } : {}),
     };

@@ -6,7 +6,6 @@ import {
 } from '@baci/shared/cart';
 import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
-
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import { canAddSantaOffer } from './santa-offer-add';
@@ -22,11 +21,13 @@ import {
   type SharedCartIntent,
 } from './shared-cart-reducer';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
+import { verifiedCartJournal } from './verified-cart-journal';
 
 export function createCartActions(
   context: SharedCartRuntime,
   merchantCurrency?: string | null,
-  pending: PendingCartAdds = new WeakMap()
+  pending: PendingCartAdds = new WeakMap(),
+  recoveryOperationId?: string
 ) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
@@ -34,8 +35,24 @@ export function createCartActions(
   function enqueueIntent(intent: SharedCartIntent): void {
     if (!enabled) return;
     const generation = generationRef.current;
+    const operationId = recoveryOperationId ?? crypto.randomUUID();
+    const current = stateRef.current;
+    if (
+      !recoveryOperationId &&
+      intent.kind === 'add' &&
+      intent.options?.verifiedVariant === true &&
+      !current.queue.length &&
+      !current.display.length &&
+      !current.confirmed?.lines.length
+    ) {
+      verifiedCartJournal(context).start(
+        operationId,
+        intent,
+        current.confirmed
+      );
+    }
     dispatch({
-      entry: { intent, operationId: crypto.randomUUID() },
+      entry: { intent, operationId },
       generation,
       type: 'command/enqueue',
     });

@@ -64,9 +64,28 @@ function groundedColors(text: string, parsed: string[], proposed: string[]) {
 
 function groundedPhoneOptions(
   clause: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  referenced = false
 ) {
   const options = parseRequestedPhoneOptions(clause);
+  // For a single resolved reference the planner supplies the attachment
+  // to the phone. Verify each proposed value occurs in this turn, without
+  // demanding that the shopper name the phone again.
+  if (referenced) {
+    const evidence = parsePhoneOptions(clause);
+    if (!options.storage.length)
+      options.storage = target.storage.filter((size) =>
+        evidence.storage.includes(size)
+      );
+    if (!options.colors.length)
+      options.colors = target.colors.filter((color) =>
+        evidence.colors.includes(color)
+      );
+    if (!options.conditions.length)
+      options.conditions = target.conditions.filter((condition) =>
+        evidence.conditions.includes(condition)
+      );
+  }
   const evidenced = readPhoneOptionEvidence(clause, target);
   const colors = groundedColors(clause, options.colors, target.colors);
   return {
@@ -227,7 +246,15 @@ export function groundPhoneShoppingPlan({
           historySelection)
         : undefined;
       const options = fillMissingOptions(
-        groundedPhoneOptions(clauseFor(index), target),
+        groundedPhoneOptions(
+          clauseFor(index),
+          target,
+          !named.length &&
+            plan.intent === 'lookup' &&
+            models.length === 1 &&
+            previous.length === 1 &&
+            target.reference === 0
+        ),
         groundedPhoneOptions(shared, target)
       );
       const storage = targetFields.storage.safeParse(

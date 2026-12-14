@@ -27,6 +27,7 @@ import { isTerminalCart, settleDroppedImportOps } from './shared-cart-queue';
 import type { createCartSnapshotActions } from './shared-cart-snapshots';
 import { useCartDisplayCache } from './use-cart-display-cache';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
+import { verifiedCartJournal } from './verified-cart-journal';
 
 export function useCartSendQueue(
   context: SharedCartRuntime &
@@ -38,7 +39,6 @@ export function useCartSendQueue(
 ) {
   const {
     bindingPending,
-    sessionGeneration,
     enabled,
     state,
     dispatch,
@@ -54,8 +54,7 @@ export function useCartSendQueue(
   // biome-ignore lint/correctness/useExhaustiveDependencies: ensureCart and finishImportOp close over refs and stable dispatch only; the queue state drives re-runs.
   useEffect(() => {
     if (!enabled || bindingPending || linkPhase !== 'ready') return;
-    const generation = sessionGeneration;
-    // Settle import operations already removed by the reducer.
+    const generation = context.sessionGeneration;
     settleDroppedImportOps(importOpIdsRef.current, state, generation, dispatch);
     const head = state.queue[0];
     if (head?.state !== 'queued' || head?.blockedOnTempId) return;
@@ -106,6 +105,7 @@ export function useCartSendQueue(
           type: 'command/failed',
         });
         if (!retryable) {
+          verifiedCartJournal(context).clear(pending.operationId);
           santa.reject(recovery);
           finishImportOp(pending.operationId, { code, ok: false });
         }
@@ -137,6 +137,7 @@ export function useCartSendQueue(
         if (generationRef.current !== generation || ensured === null) return;
         if (!ensured.ok) {
           if (!ensured.retryable) {
+            verifiedCartJournal(context).clear(pending.operationId);
             experience?.deny();
             santa.reject();
           }
@@ -209,6 +210,9 @@ export function useCartSendQueue(
               : current.confirmed.version,
           operationId: pending.operationId,
         };
+      const journal =
+        pending.intent.kind === 'add' ? verifiedCartJournal(context) : null;
+      journal?.bind(pending.operationId, before);
       santa.beforeSend(before, envelope, Boolean(experience));
       const result = await (experience
         ? sendSharedCartCommand(
@@ -217,6 +221,7 @@ export function useCartSendQueue(
             experience.policy
           )
         : sendSharedCartCommand(envelope, optionsRef.current.merchantSlug));
+      if (result.ok) journal?.clear(pending.operationId);
       if (!observer.finish(result)) return;
       if (generationRef.current !== generation) return;
       if (result.ok) {
@@ -265,13 +270,10 @@ export function useCartSendQueue(
       );
     }
     void send();
-  }, [bindingPending, enabled, linkPhase, sessionGeneration, state]);
-
-  // Retry loop: the first failed entry requeues after backoff, capped so
-  // a poisoned queue parks for an explicit retry instead of hammering.
+  }, [bindingPending, enabled, linkPhase, context.sessionGeneration, state]);
   useEffect(() => {
     if (!enabled || bindingPending) return;
-    const generation = sessionGeneration;
+    const generation = context.sessionGeneration;
     const failed = state.queue.find((entry) => entry.state === 'failed');
     if (!failed || failed.attempts >= MAX_AUTO_RETRIES) return;
     const timer = setTimeout(
@@ -289,11 +291,10 @@ export function useCartSendQueue(
   }, [
     bindingPending,
     enabled,
-    sessionGeneration,
+    context.sessionGeneration,
     state.queue,
     generationRef.current,
     dispatch,
   ]);
-
   useCartDisplayCache(context);
 }

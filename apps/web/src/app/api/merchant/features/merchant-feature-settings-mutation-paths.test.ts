@@ -12,6 +12,7 @@ const routeMocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   revalidateFeatures: vi.fn(),
   revalidateMerchant: vi.fn(),
+  revalidateMerchantShippingRates: vi.fn(),
   revalidateRepairsCatalog: vi.fn(),
   writeSelect: vi.fn(),
   writeSingle: vi.fn(),
@@ -45,6 +46,10 @@ vi.mock('@/lib/cache-revalidation', () => ({
   revalidateFeatures: routeMocks.revalidateFeatures,
   revalidateMerchant: routeMocks.revalidateMerchant,
   revalidateRepairsCatalog: routeMocks.revalidateRepairsCatalog,
+}));
+
+vi.mock('@/lib/revalidate-merchant-shipping-rates', () => ({
+  revalidateMerchantShippingRates: routeMocks.revalidateMerchantShippingRates,
 }));
 
 vi.mock('@/lib/csrf', () => ({
@@ -212,6 +217,42 @@ describe('merchant feature settings audited mutation paths', () => {
     });
     expect(routeMocks.revalidateFeatures).not.toHaveBeenCalled();
     expect(routeMocks.revalidateMerchant).not.toHaveBeenCalled();
+    expect(routeMocks.revalidateMerchantShippingRates).not.toHaveBeenCalled();
     expect(routeMocks.revalidateRepairsCatalog).not.toHaveBeenCalled();
+  });
+
+  it('invalidates cached merchant shipping rates when shipping_providers changes via PATCH or PUT', async () => {
+    const { PATCH, PUT } = await import('./route');
+
+    const unrelatedPatch = await PATCH(
+      makeRequest('PATCH', { paystack_enabled: false })
+    );
+    expect(unrelatedPatch.status).toBe(200);
+    expect(routeMocks.revalidateMerchantShippingRates).not.toHaveBeenCalled();
+
+    const shippingPatch = await PATCH(
+      makeRequest('PATCH', { shipping_providers: ['gigl'] })
+    );
+    expect(shippingPatch.status).toBe(200);
+    expect(routeMocks.revalidateMerchantShippingRates).toHaveBeenCalledWith(
+      merchantId
+    );
+
+    routeMocks.revalidateMerchantShippingRates.mockClear();
+    const unrelatedPut = await PUT(
+      makeRequest('PUT', { paystack_enabled: true })
+    );
+    expect(unrelatedPut.status).toBe(200);
+    expect(routeMocks.revalidateMerchantShippingRates).not.toHaveBeenCalled();
+
+    routeMocks.selectMaybeSingle.mockResolvedValueOnce({
+      data: { custom_settings: {}, shipping_providers: ['gigl'] },
+      error: null,
+    });
+    const putReset = await PUT(makeRequest('PUT', { paystack_enabled: true }));
+    expect(putReset.status).toBe(200);
+    expect(routeMocks.revalidateMerchantShippingRates).toHaveBeenCalledWith(
+      merchantId
+    );
   });
 });

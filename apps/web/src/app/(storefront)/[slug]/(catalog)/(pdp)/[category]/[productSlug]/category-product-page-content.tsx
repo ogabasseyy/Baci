@@ -25,8 +25,12 @@ import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant
 import { isDomainIdentifier } from '@/lib/validation';
 import type { CategoryProductResult } from './category-product-detail-resolution';
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
-import { buildCategoryProductStructuredData } from './category-product-structured-data';
+import { buildCategoryProductPageFacts } from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
+import {
+  DeferredProductSchemaJsonLd,
+  SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS,
+} from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
 
@@ -46,7 +50,7 @@ async function renderTemplateProductPage({
 }: {
   currency: CurrencyConfig;
   derivedSpecData: ReturnType<
-    typeof buildCategoryProductStructuredData
+    typeof buildCategoryProductPageFacts
   >['derivedSpecData'];
   merchant?: MerchantData;
   product: Product;
@@ -192,23 +196,30 @@ export async function CategoryProductPageContent({
           product={renderableProduct}
           storeSlug={slug}
           storeUrl={baseUrl}
+          trustProfile={trustProfile}
         />
       </Suspense>
     </SemanticSectionsErrorBoundary>
   );
-  const { derivedSpecData, productSchema, breadcrumbSchema } =
-    buildCategoryProductStructuredData({
+  const { derivedSpecData, breadcrumbSchema, productUrl } =
+    buildCategoryProductPageFacts({
       product: renderableProduct,
       merchant,
       baseUrl,
-      currency,
-      trustProfile,
-      acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
-        korapayConfigured: isKorapayConfigured(),
-        paystackConfigured: isPaystackConfigured(),
-        currency,
-      }),
     });
+  const acceptedPaymentMethods = buildStorefrontAcceptedPaymentMethods(
+    merchant,
+    {
+      korapayConfigured: isKorapayConfigured(),
+      paystackConfigured: isPaystackConfigured(),
+      currency,
+    }
+  );
+  // Product/ProductGroup JSON-LD streams behind its own `<Suspense>` boundary
+  // so initial PDP HTML/TTFB never waits on shipping rate lookups across any
+  // merchant or template. Within the streamed chunk, `'use cache'` hits and
+  // fast merchant-zone DB lookups (<150ms) attach `OfferShippingDetails`, while
+  // slower cold discoveries detach into `after()` to warm the shared cache.
   const productPage = await renderTemplateProductPage({
     derivedSpecData,
     currency: currencyConfig,
@@ -228,7 +239,19 @@ export async function CategoryProductPageContent({
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      <JsonLd data={productSchema} />
+      <Suspense fallback={null}>
+        <DeferredProductSchemaJsonLd
+          acceptedPaymentMethods={acceptedPaymentMethods}
+          baseUrl={baseUrl}
+          currency={currency}
+          deadlineMs={SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS}
+          derivedSpecData={derivedSpecData}
+          merchant={merchant}
+          product={renderableProduct}
+          productUrl={productUrl}
+          trustProfile={trustProfile}
+        />
+      </Suspense>
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useMerchant } from '@/hooks/use-merchant-client';
+import { fetchWithCsrf } from '@/lib/api-client';
 import type {
   ActivatableAssuranceItemDto,
   CustomerInsurancePolicyDto,
@@ -114,9 +115,8 @@ export function AssuranceHubClient() {
     setCheckingPolicyId(policy.id);
     setError(null);
     try {
-      const res = await fetch('/api/insurance/reconcile', {
+      const res = await fetchWithCsrf('/api/insurance/reconcile', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ policyId: policy.id }),
       });
       if (!res.ok) {

@@ -3,6 +3,11 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockMycoverSdk = vi.fn();
+const mockFetchWithCsrf = vi.fn();
+
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (...args: unknown[]) => mockFetchWithCsrf(...args),
+}));
 
 vi.mock('@mycoverai/mca-javascript-sdk', () => ({
   default: (...args: unknown[]) => mockMycoverSdk(...args),
@@ -40,6 +45,7 @@ describe('AssuranceHubClient', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockMycoverSdk.mockReset();
+    mockFetchWithCsrf.mockReset();
   });
 
   it('renders activatable items, expiring warning, inspection CTA, and claim actions', async () => {
@@ -286,8 +292,7 @@ describe('AssuranceHubClient', () => {
   });
 
   it('reconciles a processing customer activation via Check Status without creating a new activation', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
+    vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -323,17 +328,6 @@ describe('AssuranceHubClient', () => {
             activatableItems: [],
             mycoverPublicKey: 'mc_pk_test_1',
             isTestMode: true,
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            policyId: 'pol-proc-1',
-            status: 'active',
-            policyNumber: 'MCA-RECON-9',
-            alreadyExisted: true,
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         )
@@ -378,6 +372,18 @@ describe('AssuranceHubClient', () => {
         )
       );
 
+    mockFetchWithCsrf.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          policyId: 'pol-proc-1',
+          status: 'active',
+          policyNumber: 'MCA-RECON-9',
+          alreadyExisted: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
     render(<AssuranceHubClient />);
 
     const checkBtn = await screen.findByRole('button', {
@@ -386,7 +392,7 @@ describe('AssuranceHubClient', () => {
     fireEvent.click(checkBtn);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
+      expect(mockFetchWithCsrf).toHaveBeenCalledWith(
         '/api/insurance/reconcile',
         expect.objectContaining({
           method: 'POST',

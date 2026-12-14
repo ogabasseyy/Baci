@@ -6,6 +6,11 @@ import type { Policy } from './insurance-policy-types';
 
 const mockBack = vi.fn();
 const mockRefresh = vi.fn();
+const mockFetchWithCsrf = vi.fn();
+
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (...args: unknown[]) => mockFetchWithCsrf(...args),
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: mockBack, refresh: mockRefresh }),
@@ -218,7 +223,7 @@ describe('InsurancePolicyClient', () => {
   });
 
   it('checks status for processing customer activation policies and refreshes', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    mockFetchWithCsrf.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           policyId: 'policy-proc',
@@ -252,7 +257,7 @@ describe('InsurancePolicyClient', () => {
     );
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(mockFetchWithCsrf).toHaveBeenCalledWith(
         '/api/insurance/reconcile',
         expect.objectContaining({
           method: 'POST',

@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { create } from 'zustand';
 import type { CartState } from './cart-store-state';
 
+const mockForwardSharedCartWrite = jest.fn(
+  (_action: unknown) => null as Promise<void> | null
+);
+
 jest.mock('./shared-cart-writer', () => ({
-  forwardSharedCartWrite: () => false,
+  forwardSharedCartWrite: (action: unknown) =>
+    mockForwardSharedCartWrite(action),
 }));
 
 jest.mock('./cart-assurance-config', () => ({
@@ -20,6 +25,7 @@ import { createCartNegotiationActions } from './cart-store-negotiation-actions';
 describe('createCartNegotiationActions assurance revalidation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockForwardSharedCartWrite.mockReturnValue(null);
   });
 
   function makeStore(items: CartState['items']) {
@@ -161,5 +167,92 @@ describe('createCartNegotiationActions assurance revalidation', () => {
 
     store.getState().reconcilePendingAssuranceLines(true);
     expect(store.getState().items[0]?.hasAssurance).toBe(false);
+  });
+
+  it('forwards assurance removal after shared-cart single negotiation drops below minimum eligibility', () => {
+    mockForwardSharedCartWrite.mockReturnValue(Promise.resolve());
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 100_000,
+        quantity: 1,
+        hasAssurance: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyNegotiatedPrice('line-1', 98_000);
+
+    expect(mockForwardSharedCartWrite).toHaveBeenNthCalledWith(1, {
+      type: 'negotiate',
+      id: 'line-1',
+      price: 98_000,
+    });
+    expect(mockForwardSharedCartWrite).toHaveBeenNthCalledWith(2, {
+      type: 'assurance',
+      id: 'line-1',
+      hasAssurance: false,
+      expectedNegotiatedUnitPriceMinor: 9_800_000,
+    });
+  });
+
+  it('forwards only negotiate when shared-cart negotiated price remains assurance-eligible', () => {
+    mockForwardSharedCartWrite.mockReturnValue(Promise.resolve());
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 120_000,
+        quantity: 1,
+        hasAssurance: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyNegotiatedPrice('line-1', 105_000);
+
+    expect(mockForwardSharedCartWrite).toHaveBeenCalledTimes(1);
+    expect(mockForwardSharedCartWrite).toHaveBeenCalledWith({
+      type: 'negotiate',
+      id: 'line-1',
+      price: 105_000,
+    });
+  });
+
+  it('forwards lineAssuranceMeta on shared-cart group negotiation', () => {
+    mockForwardSharedCartWrite.mockReturnValue(Promise.resolve());
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'macbook-air',
+        name: 'MacBook Air M3',
+        brand: 'Apple',
+        category: 'Laptops',
+        category_slug: 'laptops',
+        price: 150_000,
+        quantity: 1,
+        hasAssurance: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyCartWideNegotiation(80_000);
+
+    expect(mockForwardSharedCartWrite).toHaveBeenCalledTimes(1);
+    expect(mockForwardSharedCartWrite).toHaveBeenCalledWith({
+      type: 'negotiate_group',
+      total: 80_000,
+      lineAssuranceMeta: {
+        'line-1': {
+          brand: 'Apple',
+          category: 'Laptops',
+          category_slug: 'laptops',
+          name: 'MacBook Air M3',
+        },
+      },
+    });
   });
 });

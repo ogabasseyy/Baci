@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { fetchWithCsrf } from '@/lib/api-client';
 import {
   resolveClaimUrl,
   resolveInspectionUrl,
@@ -129,9 +130,8 @@ export function InsurancePolicyClient({
     setClaimFallbackError(null);
     setCheckingStatus(true);
     try {
-      const res = await fetch('/api/insurance/reconcile', {
+      const res = await fetchWithCsrf('/api/insurance/reconcile', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ policyId: policy.id }),
       });
       if (!res.ok) {

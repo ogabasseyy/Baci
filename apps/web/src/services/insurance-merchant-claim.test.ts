@@ -1,14 +1,33 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { createMyCoverClient, MyCoverPolicy } from '@/lib/mycover';
 import {
   claimMerchantInsuranceSlot,
   markMerchantClaimFailed,
+  resumeExistingMerchantPurchase,
 } from './insurance-merchant-claim';
 import type { BaseMerchantPolicyRow } from './insurance-purchase-persistence';
+
+const mockPollRequest = vi.fn();
+const mockPersistActive = vi.fn();
 
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
+
+vi.mock('./insurance-activation-provider', () => ({
+  pollRequestOnceOrTwice: (...args: unknown[]) => mockPollRequest(...args),
+}));
+
+vi.mock('./insurance-purchase-persistence', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./insurance-purchase-persistence')>();
+  return {
+    ...actual,
+    persistActiveMerchantPolicy: (...args: unknown[]) =>
+      mockPersistActive(...args),
+  };
+});
 
 const basePolicyRow: BaseMerchantPolicyRow = {
   order_id: 'order-1',
@@ -27,12 +46,25 @@ const basePolicyRow: BaseMerchantPolicyRow = {
   source: 'merchant_confirm',
 };
 
+const issuedPolicy: MyCoverPolicy = {
+  id: 'mc-pol-1',
+  policy_number: 'MC-POL-100',
+  purchase_id: 'mc-pur-1',
+  customer_id: 'mc-cust-1',
+  amount: '25000',
+  is_active: true,
+  certificate_url: 'https://mycover.ai/cert.pdf',
+  start_date: '2026-01-01T00:00:00Z',
+  expiration_date: '2027-01-01T00:00:00Z',
+  product_id: 'prod-mc-1',
+  provider_id: 'prov-1',
+};
+
 function makeClaimSupabase(options: {
   legacyRows?: unknown[];
   insertError?: { code?: string; message: string } | null;
   conflictRows?: unknown[];
 }) {
-  let selectCall = 0;
   const insert = vi
     .fn()
     .mockResolvedValue({ error: options.insertError ?? null });
@@ -61,7 +93,7 @@ function makeClaimSupabase(options: {
             eq: () => ({
               in: () => ({
                 limit: vi.fn().mockResolvedValue({
-                  data: selectCall++ >= 0 ? (options.conflictRows ?? []) : [],
+                  data: options.conflictRows ?? [],
                   error: null,
                 }),
               }),
@@ -76,6 +108,10 @@ function makeClaimSupabase(options: {
 }
 
 describe('insurance-merchant-claim', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('claims a new processing slot atomically when no existing policy exists', async () => {
     const { supabase, insert } = makeClaimSupabase({});
 
@@ -127,14 +163,17 @@ describe('insurance-merchant-claim', () => {
     });
   });
 
-  it('blocks claim on 23505 when a customer-activated active policy owns the item', async () => {
+  it('returns resume details on 23505 when a merchant processing attempt already has a requestId', async () => {
     const { supabase } = makeClaimSupabase({
       insertError: { code: '23505', message: 'duplicate' },
       conflictRows: [
         {
-          status: 'active',
-          mycover_policy_number: 'MC-ACT-1',
-          mycover_request_id: null,
+          source: 'merchant_confirm',
+          status: 'processing',
+          mycover_policy_id: null,
+          mycover_policy_number: null,
+          mycover_request_id: 'req-merch-9',
+          mycover_reference_id: 'baci-merch-prev-ref',
         },
       ],
     });
@@ -148,6 +187,35 @@ describe('insurance-merchant-claim', () => {
     });
 
     expect(res).toEqual({
+      claimed: false,
+      resumeRequestId: 'req-merch-9',
+      existingReferenceId: 'baci-merch-prev-ref',
+    });
+  });
+
+  it('blocks claim on 23505 when a customer-activated processing or active row owns the item', async () => {
+    const activeCustomer = makeClaimSupabase({
+      insertError: { code: '23505', message: 'duplicate' },
+      conflictRows: [
+        {
+          source: 'customer_activation',
+          status: 'active',
+          mycover_policy_id: 'mc-pol-cust',
+          mycover_policy_number: 'MC-ACT-1',
+          mycover_request_id: 'req-cust-1',
+        },
+      ],
+    });
+
+    expect(
+      await claimMerchantInsuranceSlot({
+        supabase: activeCustomer.supabase,
+        basePolicyRow,
+        orderId: 'order-1',
+        itemId: 'item-1',
+        insuredValue: 500_000,
+      })
+    ).toEqual({
       claimed: false,
       result: {
         success: false,
@@ -156,38 +224,115 @@ describe('insurance-merchant-claim', () => {
         itemId: 'item-1',
       },
     });
-  });
 
-  it('blocks claim on 23505 when another processing attempt owns the item', async () => {
-    const { supabase } = makeClaimSupabase({
+    const processingCustomer = makeClaimSupabase({
       insertError: { code: '23505', message: 'duplicate' },
       conflictRows: [
         {
+          source: 'customer_activation',
           status: 'processing',
+          mycover_policy_id: null,
           mycover_policy_number: null,
-          mycover_request_id: 'req-77',
+          mycover_request_id: 'req-cust-77',
         },
       ],
     });
 
-    const res = await claimMerchantInsuranceSlot({
-      supabase,
-      basePolicyRow,
-      orderId: 'order-1',
-      itemId: 'item-1',
-      insuredValue: 500_000,
-    });
-
-    expect(res).toEqual({
+    expect(
+      await claimMerchantInsuranceSlot({
+        supabase: processingCustomer.supabase,
+        basePolicyRow,
+        orderId: 'order-1',
+        itemId: 'item-1',
+        insuredValue: 500_000,
+      })
+    ).toEqual({
       claimed: false,
       result: {
         success: false,
         status: 'processing',
-        requestId: 'req-77',
+        requestId: 'req-cust-77',
         error:
           'Insurance activation or purchase is already in progress for this item.',
         itemId: 'item-1',
       },
+    });
+  });
+
+  it('resumes an existing merchant attempt to active, failed, or processing without repurchasing', async () => {
+    const myCover = {} as NonNullable<ReturnType<typeof createMyCoverClient>>;
+
+    mockPollRequest.mockResolvedValueOnce({
+      state: 'completed',
+      policy: issuedPolicy,
+    });
+    mockPersistActive.mockResolvedValueOnce({
+      success: true,
+      policyNumber: 'MC-POL-100',
+      itemId: 'item-1',
+    });
+
+    const completed = await resumeExistingMerchantPurchase({
+      supabase: makeClaimSupabase({}).supabase,
+      myCover,
+      basePolicyRow,
+      existingReferenceId: 'baci-merch-prev',
+      requestId: 'req-merch-9',
+      orderId: 'order-1',
+      itemId: 'item-1',
+    });
+
+    expect(completed).toEqual({
+      success: true,
+      policyNumber: 'MC-POL-100',
+      itemId: 'item-1',
+    });
+    expect(mockPersistActive).toHaveBeenCalledWith(
+      expect.objectContaining({
+        basePolicyRow: expect.objectContaining({
+          mycover_reference_id: 'baci-merch-prev',
+        }),
+        policy: issuedPolicy,
+      })
+    );
+
+    const failedSup = makeClaimSupabase({});
+    mockPollRequest.mockResolvedValueOnce({
+      state: 'failed',
+      reason: 'Provider declined',
+    });
+    expect(
+      await resumeExistingMerchantPurchase({
+        supabase: failedSup.supabase,
+        myCover,
+        basePolicyRow,
+        existingReferenceId: 'baci-merch-prev',
+        requestId: 'req-merch-9',
+        orderId: 'order-1',
+        itemId: 'item-1',
+      })
+    ).toEqual({ success: false, error: 'Provider declined', itemId: 'item-1' });
+    expect(failedSup.update).toHaveBeenCalledWith({
+      status: 'failed',
+      activation_failure_reason: 'Provider declined',
+    });
+
+    mockPollRequest.mockResolvedValueOnce({ state: 'processing' });
+    expect(
+      await resumeExistingMerchantPurchase({
+        supabase: makeClaimSupabase({}).supabase,
+        myCover,
+        basePolicyRow,
+        existingReferenceId: 'baci-merch-prev',
+        requestId: 'req-merch-9',
+        orderId: 'order-1',
+        itemId: 'item-1',
+      })
+    ).toEqual({
+      success: true,
+      status: 'processing',
+      requestId: 'req-merch-9',
+      itemId: 'item-1',
     });
   });
 

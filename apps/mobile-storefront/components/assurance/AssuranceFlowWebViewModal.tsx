@@ -63,6 +63,19 @@ export function normalizeAssuranceWebViewUrl(
   return null;
 }
 
+/**
+ * Re-validates subsequent in-WebView navigations so redirects or links inside
+ * hosted pages cannot navigate the trusted assurance modal to arbitrary URLs.
+ */
+export function shouldAllowAssuranceWebViewNavigation(
+  url: string | null | undefined
+): boolean {
+  if (typeof url === 'string' && url.trim().toLowerCase() === 'about:blank') {
+    return true;
+  }
+  return Boolean(normalizeAssuranceWebViewUrl(url));
+}
+
 interface AssuranceFlowWebViewModalProps {
   visible: boolean;
   url: string | null;
@@ -128,6 +141,9 @@ export function AssuranceFlowWebViewModal({
         <View style={styles.webWrap}>
           <WebView
             source={{ uri: safeUrl }}
+            onShouldStartLoadWithRequest={(request) =>
+              shouldAllowAssuranceWebViewNavigation(request.url)
+            }
             onLoadStart={() => setLoading(true)}
             onLoadEnd={() => setLoading(false)}
             onMessage={handleMessage}

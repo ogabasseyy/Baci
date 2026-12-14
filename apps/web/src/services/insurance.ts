@@ -16,7 +16,10 @@ import {
 } from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
 import { createClient } from '@/lib/supabase/server';
-import { claimMerchantInsuranceSlot } from './insurance-merchant-claim';
+import {
+  claimMerchantInsuranceSlot,
+  resumeExistingMerchantPurchase,
+} from './insurance-merchant-claim';
 import {
   buildBaseMerchantPolicyRow,
   type DatabaseOrder,
@@ -198,7 +201,21 @@ export async function purchaseOrderInsurance(
       insuredValue,
     });
     if (!claim.claimed) {
-      results.push(claim.result);
+      if ('resumeRequestId' in claim) {
+        results.push(
+          await resumeExistingMerchantPurchase({
+            supabase,
+            myCover,
+            basePolicyRow,
+            existingReferenceId: claim.existingReferenceId,
+            requestId: claim.resumeRequestId,
+            orderId: typedOrder.id,
+            itemId: item.id,
+          })
+        );
+      } else {
+        results.push(claim.result);
+      }
       continue;
     }
 

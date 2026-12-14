@@ -49,6 +49,7 @@ import { scheduleCheckoutProductBlogPurge } from '@/lib/checkout/schedule-checko
 import { selectIdempotencyShippingAddress } from '@/lib/checkout/select-idempotency-shipping-address';
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
 import { validateLocalAirportDeliveryFee } from '@/lib/checkout/validate-local-airport-delivery-fee';
+import { validateOrderAssuranceItems } from '@/lib/checkout/validate-order-assurance';
 import { validateRedvaultRequest } from '@/lib/checkout/validate-redvault-request';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { recordPlatformOrderCreatedEvent } from '@/lib/events/record-platform-order-created-event';
@@ -1061,19 +1062,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Direct/legacy checkouts must submit one item row per assured unit. Shared-cart
-    // bound checkouts preserve the 1:1 cart_line_id + quantity representation here so
-    // create_storefront_order_with_cart_binding can verify the snapshot before expanding
-    // multi-unit assured items into per-device quantity=1 order_items rows.
-    if (
-      !shared_cart &&
-      orderItemsPayload.some((item) => item.has_assurance && item.quantity > 1)
-    ) {
+    const assuranceValidationError = validateOrderAssuranceItems(
+      orderItemsPayload,
+      Boolean(shared_cart)
+    );
+    if (assuranceValidationError) {
       return NextResponse.json(
-        {
-          error:
-            'Ogabassey Assurance covers one device per order item. Please set quantity to 1 per insured item or add each insured device as a separate item.',
-        },
+        { error: assuranceValidationError },
         { status: 400 }
       );
     }

@@ -6,6 +6,7 @@ const mockWebViewProps: Array<{
   source?: { uri?: string };
   allowsInlineMediaPlayback?: boolean;
   mediaCapturePermissionGrantType?: string;
+  onShouldStartLoadWithRequest?: (request: { url: string }) => boolean;
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
 }> = [];
 
@@ -26,6 +27,7 @@ jest.mock('react-native-webview', () => ({
     source?: { uri?: string };
     allowsInlineMediaPlayback?: boolean;
     mediaCapturePermissionGrantType?: string;
+    onShouldStartLoadWithRequest?: (request: { url: string }) => boolean;
     onMessage?: (event: { nativeEvent: { data: string } }) => void;
   }) => {
     mockWebViewProps.push(props);
@@ -36,6 +38,7 @@ jest.mock('react-native-webview', () => ({
 import {
   AssuranceFlowWebViewModal,
   normalizeAssuranceWebViewUrl,
+  shouldAllowAssuranceWebViewNavigation,
 } from './AssuranceFlowWebViewModal';
 import { buildSdkClaimBridgeUrl } from './assurance-api';
 
@@ -122,5 +125,30 @@ describe('AssuranceFlowWebViewModal', () => {
 
     expect(mockWebViewProps).toHaveLength(0);
     expect(screen.queryByText('Ogabassey Assurance')).toBeNull();
+  });
+
+  it('guards subsequent in-WebView navigations against non-allowlisted URLs', () => {
+    mockWebViewProps.length = 0;
+
+    render(
+      <AssuranceFlowWebViewModal
+        visible
+        url="https://claim.mycover.ai/session-1"
+        onClose={jest.fn()}
+      />
+    );
+
+    const guard = mockWebViewProps[0]?.onShouldStartLoadWithRequest;
+    expect(guard).toBeDefined();
+    expect(guard?.({ url: 'about:blank' })).toBe(true);
+    expect(guard?.({ url: 'https://claim.mycover.ai/next-step' })).toBe(true);
+    expect(
+      guard?.({ url: 'https://usebaci.com/insurance/sdk-claim?token=abc' })
+    ).toBe(true);
+    expect(guard?.({ url: 'https://evil.example.com/phish' })).toBe(false);
+    expect(guard?.({ url: 'javascript:alert(1)' })).toBe(false);
+    expect(shouldAllowAssuranceWebViewNavigation('https://usebaci.com/')).toBe(
+      false
+    );
   });
 });

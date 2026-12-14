@@ -1,12 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
-import type {
-  BaseMerchantPolicyRow,
-  MerchantPurchaseItemResult,
+import type { createMyCoverClient } from '@/lib/mycover';
+import { pollRequestOnceOrTwice } from './insurance-activation-provider';
+import {
+  type BaseMerchantPolicyRow,
+  type MerchantPurchaseItemResult,
+  persistActiveMerchantPolicy,
 } from './insurance-purchase-persistence';
 
 export type MerchantClaimSlotResult =
   | { claimed: true }
+  | {
+      claimed: false;
+      resumeRequestId: string;
+      existingReferenceId: string;
+    }
   | { claimed: false; result: MerchantPurchaseItemResult };
 
 /**
@@ -80,7 +88,9 @@ export async function claimMerchantInsuranceSlot(params: {
   if (claimError.code === '23505') {
     const { data: existingRows } = await supabase
       .from('order_insurance_policies')
-      .select('status, mycover_policy_number, mycover_request_id')
+      .select(
+        'source, status, mycover_policy_id, mycover_policy_number, mycover_request_id, mycover_reference_id'
+      )
       .eq('order_id', orderId)
       .eq('order_item_id', itemId)
       .eq('merchant_id', basePolicyRow.merchant_id)
@@ -88,6 +98,22 @@ export async function claimMerchantInsuranceSlot(params: {
       .limit(1);
 
     const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+    const resumableRequestId = existing?.mycover_request_id?.trim();
+    if (
+      existing?.source === 'merchant_confirm' &&
+      resumableRequestId &&
+      (existing.status === 'processing' ||
+        (existing.status === 'active' && !existing.mycover_policy_id))
+    ) {
+      return {
+        claimed: false,
+        resumeRequestId: resumableRequestId,
+        existingReferenceId:
+          existing.mycover_reference_id?.trim() ||
+          basePolicyRow.mycover_reference_id,
+      };
+    }
+
     if (existing?.status === 'active') {
       return {
         claimed: false,
@@ -105,7 +131,7 @@ export async function claimMerchantInsuranceSlot(params: {
       result: {
         success: false,
         status: 'processing',
-        requestId: existing?.mycover_request_id ?? null,
+        requestId: resumableRequestId ?? null,
         error:
           'Insurance activation or purchase is already in progress for this item.',
         itemId,
@@ -127,6 +153,73 @@ export async function claimMerchantInsuranceSlot(params: {
       itemId,
     },
   };
+}
+
+/**
+ * Resumes an existing merchant-owned processing (or metadata-incomplete active)
+ * attempt by polling its stored request ID instead of issuing another purchase.
+ */
+export async function resumeExistingMerchantPurchase(params: {
+  supabase: SupabaseClient;
+  myCover: NonNullable<ReturnType<typeof createMyCoverClient>>;
+  basePolicyRow: BaseMerchantPolicyRow;
+  existingReferenceId: string;
+  requestId: string;
+  orderId: string;
+  itemId: string;
+}): Promise<MerchantPurchaseItemResult> {
+  const {
+    supabase,
+    myCover,
+    basePolicyRow,
+    existingReferenceId,
+    requestId,
+    orderId,
+    itemId,
+  } = params;
+
+  try {
+    const polled = await pollRequestOnceOrTwice(myCover, requestId);
+    if (polled.state === 'completed') {
+      return await persistActiveMerchantPolicy({
+        supabase,
+        basePolicyRow: {
+          ...basePolicyRow,
+          mycover_reference_id: existingReferenceId,
+        },
+        policy: polled.policy,
+        orderId,
+        itemId,
+      });
+    }
+    if (polled.state === 'failed') {
+      await markMerchantClaimFailed({
+        supabase,
+        referenceId: existingReferenceId,
+        orderId,
+        merchantId: basePolicyRow.merchant_id,
+        errorMessage: polled.reason,
+      });
+      return { success: false, error: polled.reason, itemId };
+    }
+    return { success: true, status: 'processing', requestId, itemId };
+  } catch (error) {
+    logger.warn({
+      message: 'Failed polling existing MyCover merchant purchase request',
+      error,
+      orderId,
+      itemId,
+      requestId,
+    });
+    return {
+      success: false,
+      status: 'processing',
+      requestId,
+      error:
+        'Insurance purchase is still processing at MyCover. Please check again shortly.',
+      itemId,
+    };
+  }
 }
 
 /** Releases a reserved merchant processing claim row after a hard provider error. */

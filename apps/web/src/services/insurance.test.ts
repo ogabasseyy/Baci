@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 const mockPurchaseGadgetInsurance = vi.fn();
+const mockGetRequestStatus = vi.fn();
 const mockUploadFile = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
 
@@ -226,6 +227,7 @@ describe('purchaseOrderInsurance', () => {
         ]).buffer,
     } as Response);
     mockCreateMyCoverClient.mockReturnValue({
+      getRequestStatus: mockGetRequestStatus,
       purchaseGadgetInsurance: mockPurchaseGadgetInsurance,
       uploadFile: mockUploadFile,
     });
@@ -526,6 +528,47 @@ describe('purchaseOrderInsurance', () => {
             itemId: 'item-1',
             policyNumber: 'MC-CUST-1',
             error: 'Insurance is already active for this item.',
+          }),
+        ])
+      );
+    });
+
+    it('resumes an existing merchant processing attempt via requestId without repurchasing at MyCover', async () => {
+      const spy = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '23505', message: 'duplicate' },
+      });
+      orderSupabaseMock(mockOrderWithInsurance, spy, {
+        conflictRows: [
+          {
+            source: 'merchant_confirm',
+            status: 'processing',
+            mycover_policy_id: null,
+            mycover_policy_number: null,
+            mycover_request_id: 'req-existing-9',
+            mycover_reference_id: `baci-merch-${VALID_ORDER_ID}-item-1`,
+          },
+        ],
+      });
+      mockGetRequestStatus.mockResolvedValueOnce({
+        status: 'completed',
+        policy: mockMyCoverGadgetPolicy,
+      });
+
+      const result = await purchaseOrderInsurance(
+        VALID_ORDER_ID,
+        mockDeviceDetails
+      );
+
+      expect(mockPurchaseGadgetInsurance).not.toHaveBeenCalled();
+      expect(mockUploadFile).not.toHaveBeenCalled();
+      expect(mockGetRequestStatus).toHaveBeenCalledWith('req-existing-9');
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: true,
+            itemId: 'item-1',
+            policyNumber: 'POL-GADGET-2024-001',
           }),
         ])
       );

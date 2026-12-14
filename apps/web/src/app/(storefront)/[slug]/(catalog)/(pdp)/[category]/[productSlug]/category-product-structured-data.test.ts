@@ -115,7 +115,6 @@ describe('category PDP structured data assembly', () => {
       expect.objectContaining({
         color: 'Black',
         offers: expect.objectContaining({
-          '@id': `${baseUrl}/phones/test-product#variant-offer-1`,
           price: 80,
           priceCurrency: 'NGN',
           availability: 'https://schema.org/OutOfStock',
@@ -125,7 +124,6 @@ describe('category PDP structured data assembly', () => {
       expect.objectContaining({
         color: 'White',
         offers: expect.objectContaining({
-          '@id': `${baseUrl}/phones/test-product#variant-offer-2`,
           price: 120,
           availability: 'https://schema.org/InStock',
           itemCondition: 'https://schema.org/NewCondition',
@@ -134,25 +132,44 @@ describe('category PDP structured data assembly', () => {
     ]);
   });
 
-  it('preserves existing merchant-authored Offer @id values in offerIds so deferred shipping patches target the same Offer node', () => {
-    const { productSchema, offerIds } = build({
-      schema_markup: {
-        '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: 'Test Product',
-        offers: {
-          '@type': 'Offer',
-          '@id': 'https://shop.example.com/custom#offer-main',
-          availability: 'https://schema.org/InStock',
-          price: 100,
-          priceCurrency: 'NGN',
+  it('nests shippingDetails directly inside Offer nodes of the single Product JSON-LD graph', () => {
+    const { productSchema } = buildCategoryProductStructuredData({
+      product: makeSeoProduct({
+        slug: 'test-product',
+        category: 'Phones',
+        category_slug: 'phones',
+      }),
+      merchant,
+      baseUrl,
+      currency: 'NGN',
+      trustProfile: buildMerchantTrustProfile({}, baseUrl),
+      acceptedPaymentMethods: ['Bank transfer'],
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 4500,
+          currency: 'NGN',
         },
-      } as Product['schema_markup'],
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+        },
+      },
     });
 
-    expect(offerIds).toEqual(['https://shop.example.com/custom#offer-main']);
     expect(productSchema.offers).toMatchObject({
-      '@id': 'https://shop.example.com/custom#offer-main',
+      '@type': 'Offer',
+      price: 100,
+      priceCurrency: 'NGN',
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 4500,
+          currency: 'NGN',
+        },
+      },
     });
   });
 });

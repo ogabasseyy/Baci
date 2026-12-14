@@ -71,17 +71,15 @@ function formatOgabasseySerpStartingPrice(
   };
 }
 
-function textMentionsCurrencyAmount(
+function textMentionsSameCurrencyAmount(
   text: string,
-  targetAmount: number,
   currency: string
 ): boolean {
   const normalizedCurrency = currency.trim().toUpperCase();
   return getProductSeoMoneyCandidates(text).some(
     (candidate) =>
       candidate.amount !== null &&
-      candidate.currencies.includes(normalizedCurrency) &&
-      Math.round(candidate.amount) === Math.round(targetAmount)
+      candidate.currencies.includes(normalizedCurrency)
   );
 }
 
@@ -170,11 +168,7 @@ export function buildCategoryProductMetadata({
     productMetaDescription &&
       ogabasseyPriceInfo &&
       (productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount) ||
-        textMentionsCurrencyAmount(
-          productMetaDescription,
-          ogabasseyPriceInfo.amount,
-          currency
-        ))
+        textMentionsSameCurrencyAmount(productMetaDescription, currency))
   );
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
@@ -210,11 +204,7 @@ export function buildCategoryProductMetadata({
         baseTitleSource.includes(ogabasseyStartingPrice)) ||
         (ogabasseyPriceInfo &&
           (baseTitleSource.includes(ogabasseyPriceInfo.formattedAmount) ||
-            textMentionsCurrencyAmount(
-              baseTitleSource,
-              ogabasseyPriceInfo.amount,
-              currency
-            ))))
+            textMentionsSameCurrencyAmount(baseTitleSource, currency))))
   );
   const titleWithPrice =
     ogabasseyStartingPrice && baseTitleSource && !baseTitleAlreadyMentionsPrice

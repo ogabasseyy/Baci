@@ -5,47 +5,65 @@ import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
 import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
-import { buildDeferredOfferShippingJsonLdPatch } from './category-product-structured-data';
+import {
+  buildCategoryProductJsonLd,
+  type DerivedProductSpecData,
+} from './category-product-structured-data';
 
 export interface DeferredProductSchemaJsonLdProps {
+  acceptedPaymentMethods: readonly string[];
+  baseUrl: string;
   currency: string;
+  derivedSpecData: DerivedProductSpecData;
   merchant: CachedMerchant;
-  offerIds: readonly string[];
   product: Product;
   productUrl: string;
   trustProfile: MerchantTrustProfile;
 }
 
 export async function DeferredProductSchemaJsonLd({
+  acceptedPaymentMethods,
+  baseUrl,
   currency,
+  derivedSpecData,
   merchant,
-  offerIds,
   product,
   productUrl,
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
   const priceRange = getProductPriceRange(product);
-  const resolvedSchemaShipping = await getCachedProductSchemaShipping({
-    merchantId: merchant.id,
-    country: merchant.country || 'NG',
-    currency,
-    merchantBusinessAddress: merchant.business_address,
-    merchantBusinessName: merchant.business_name,
-    merchantPhone: merchant.phone,
-    productPrice: priceRange?.min ?? product.price,
-    minProductPrice: priceRange?.min ?? product.price,
-    maxProductPrice: priceRange?.max ?? product.price,
-    weightKg: productWeightToKg(product.weight_value, product.weight_unit),
-    trustProfile,
-  });
-  const shippingPatch = buildDeferredOfferShippingJsonLdPatch({
-    offerIds,
-    productUrl,
-    shippingDetails: resolvedSchemaShipping,
-  });
-  if (!shippingPatch) {
-    return null;
+  let resolvedSchemaShipping: Awaited<
+    ReturnType<typeof getCachedProductSchemaShipping>
+  >;
+  try {
+    resolvedSchemaShipping = await getCachedProductSchemaShipping({
+      merchantId: merchant.id,
+      country: merchant.country || 'NG',
+      currency,
+      merchantBusinessAddress: merchant.business_address,
+      merchantBusinessName: merchant.business_name,
+      merchantPhone: merchant.phone,
+      productPrice: priceRange?.min ?? product.price,
+      minProductPrice: priceRange?.min ?? product.price,
+      maxProductPrice: priceRange?.max ?? product.price,
+      weightKg: productWeightToKg(product.weight_value, product.weight_unit),
+      trustProfile,
+    });
+  } catch {
+    resolvedSchemaShipping = undefined;
   }
 
-  return <JsonLd data={shippingPatch} />;
+  const productSchema = buildCategoryProductJsonLd({
+    product,
+    derivedSpecData,
+    productUrl,
+    merchant,
+    baseUrl,
+    currency,
+    trustProfile,
+    acceptedPaymentMethods,
+    shippingDetails: resolvedSchemaShipping,
+  });
+
+  return <JsonLd data={productSchema} />;
 }

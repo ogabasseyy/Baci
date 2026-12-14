@@ -1,10 +1,9 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
-import { buildCategoryProductStructuredData } from './category-product-structured-data';
+import { buildCategoryProductPageFacts } from './category-product-structured-data';
 
 const mockGetCachedProductSchemaShipping = vi.fn();
 
@@ -14,6 +13,8 @@ vi.mock('@/lib/storefront-product/get-cached-product-schema-shipping', () => ({
 }));
 
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
+
+const baseUrl = 'https://ogabassey.com';
 
 const merchant = {
   id: 'merchant-1',
@@ -46,56 +47,54 @@ const product = {
   weight_unit: 'g',
 } as Product;
 
+const sampleShippingDetails = {
+  '@type': 'OfferShippingDetails' as const,
+  shippingRate: {
+    '@type': 'MonetaryAmount' as const,
+    value: 4900,
+    currency: 'NGN',
+  },
+  shippingDestination: {
+    '@type': 'DefinedRegion' as const,
+    addressCountry: 'NG',
+  },
+  deliveryTime: {
+    '@type': 'ShippingDeliveryTime' as const,
+    handlingTime: {
+      '@type': 'QuantitativeValue' as const,
+      minValue: 0,
+      maxValue: 1,
+      unitCode: 'DAY' as const,
+    },
+    transitTime: {
+      '@type': 'QuantitativeValue' as const,
+      minValue: 1,
+      maxValue: 2,
+      unitCode: 'DAY' as const,
+    },
+  },
+};
+
 describe('DeferredProductSchemaJsonLd', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('passes checkout business_address origin and converted kg weight and emits @id-merged OfferShippingDetails patch', async () => {
-    const trustProfile = buildMerchantTrustProfile(
-      merchant,
-      'https://ogabassey.com'
-    );
-    const { offerIds, productUrl } = buildCategoryProductStructuredData({
+  it('nests OfferShippingDetails directly inside the single Product Offer JSON-LD', async () => {
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
       product,
       merchant,
-      baseUrl: 'https://ogabassey.com',
-      currency: 'NGN',
-      trustProfile,
-      acceptedPaymentMethods: [],
+      baseUrl,
     });
-    mockGetCachedProductSchemaShipping.mockResolvedValue({
-      '@type': 'OfferShippingDetails',
-      shippingRate: {
-        '@type': 'MonetaryAmount',
-        value: 4900,
-        currency: 'NGN',
-      },
-      shippingDestination: {
-        '@type': 'DefinedRegion',
-        addressCountry: 'NG',
-      },
-      deliveryTime: {
-        '@type': 'ShippingDeliveryTime',
-        handlingTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 0,
-          maxValue: 1,
-          unitCode: 'DAY',
-        },
-        transitTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 1,
-          maxValue: 2,
-          unitCode: 'DAY',
-        },
-      },
-    });
+    mockGetCachedProductSchemaShipping.mockResolvedValue(sampleShippingDetails);
 
     const node = await DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods: ['Card'],
+      baseUrl,
       currency: 'NGN',
+      derivedSpecData,
       merchant,
-      offerIds,
       product,
       productUrl,
       trustProfile,
@@ -115,33 +114,35 @@ describe('DeferredProductSchemaJsonLd', () => {
       weightKg: 0.4,
       trustProfile,
     });
-    const script = container.querySelector(
+    const scripts = container.querySelectorAll(
       'script[type="application/ld+json"]'
     );
-    expect(script?.textContent).toContain(
-      '"@id":"https://ogabassey.com/smartphones/iphone-15#offer"'
-    );
-    expect(script?.textContent).toContain('"@type":"OfferShippingDetails"');
+    expect(scripts).toHaveLength(1);
+    const parsed = JSON.parse(scripts[0]?.textContent ?? '{}') as {
+      '@type': string;
+      offers: { '@type': string; shippingDetails: { '@type': string } };
+    };
+    expect(parsed['@type']).toBe('Product');
+    expect(parsed.offers['@type']).toBe('Offer');
+    expect(parsed.offers.shippingDetails).toMatchObject({
+      '@type': 'OfferShippingDetails',
+      shippingRate: { value: 4900, currency: 'NGN' },
+    });
   });
 
-  it('emits full Product JSON-LD synchronously in the initial SSR shell without waiting on deferred shipping enrichment', async () => {
-    const trustProfile = buildMerchantTrustProfile(
+  it('flushes the PDP shell immediately onShellReady and streams a single combined Product JSON-LD before stream end', async () => {
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+      product,
       merchant,
-      'https://ogabassey.com'
-    );
-    const { productSchema, offerIds, productUrl } =
-      buildCategoryProductStructuredData({
-        product,
-        merchant,
-        baseUrl: 'https://ogabassey.com',
-        currency: 'NGN',
-        trustProfile,
-        acceptedPaymentMethods: [],
-      });
-    let resolveShipping: ((value: undefined) => void) | undefined;
+      baseUrl,
+    });
+    let resolveShipping:
+      | ((value: typeof sampleShippingDetails) => void)
+      | undefined;
     mockGetCachedProductSchemaShipping.mockImplementation(
       () =>
-        new Promise<undefined>((resolve) => {
+        new Promise<typeof sampleShippingDetails>((resolve) => {
           resolveShipping = resolve;
         })
     );
@@ -149,46 +150,96 @@ describe('DeferredProductSchemaJsonLd', () => {
     const { renderToPipeableStream } = await import('react-dom/server');
     const { PassThrough } = await import('node:stream');
 
-    const firstShellChunk = await new Promise<string>((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      const passThrough = new PassThrough();
+    const chunks: Buffer[] = [];
+    const passThrough = new PassThrough();
+    let resolveFirstShell: ((html: string) => void) | undefined;
+    const firstShellPromise = new Promise<string>((resolve) => {
+      resolveFirstShell = resolve;
+    });
+    const fullHtmlPromise = new Promise<string>((resolve, reject) => {
       passThrough.on('data', (chunk: Buffer) => {
         chunks.push(chunk);
         const htmlSoFar = Buffer.concat(chunks).toString('utf8');
         if (htmlSoFar.includes('PDP Shell')) {
-          resolve(htmlSoFar);
+          resolveFirstShell?.(htmlSoFar);
         }
       });
+      passThrough.on('end', () => {
+        resolve(Buffer.concat(chunks).toString('utf8'));
+      });
       passThrough.on('error', reject);
-      const { pipe } = renderToPipeableStream(
-        <div>
-          <JsonLd data={productSchema} />
-          <main data-testid="pdp-shell">PDP Shell</main>
-          <Suspense fallback={null}>
-            <DeferredProductSchemaJsonLd
-              currency="NGN"
-              merchant={merchant}
-              offerIds={offerIds}
-              product={product}
-              productUrl={productUrl}
-              trustProfile={trustProfile}
-            />
-          </Suspense>
-        </div>,
-        {
-          onShellReady() {
-            pipe(passThrough);
-          },
-          onError: reject,
-        }
-      );
     });
 
-    expect(firstShellChunk).toContain('PDP Shell');
-    expect(firstShellChunk).toContain('"@type":"Product"');
-    expect(firstShellChunk).toContain(
-      '"@id":"https://ogabassey.com/smartphones/iphone-15#offer"'
+    const { pipe } = renderToPipeableStream(
+      <div>
+        <main data-testid="pdp-shell">PDP Shell</main>
+        <Suspense fallback={null}>
+          <DeferredProductSchemaJsonLd
+            acceptedPaymentMethods={[]}
+            baseUrl={baseUrl}
+            currency="NGN"
+            derivedSpecData={derivedSpecData}
+            merchant={merchant}
+            product={product}
+            productUrl={productUrl}
+            trustProfile={trustProfile}
+          />
+        </Suspense>
+      </div>,
+      {
+        onShellReady() {
+          pipe(passThrough);
+        },
+      }
     );
-    resolveShipping?.(undefined);
+
+    const firstShellChunk = await firstShellPromise;
+    expect(firstShellChunk).toContain('PDP Shell');
+    expect(firstShellChunk).not.toContain('OfferShippingDetails');
+
+    resolveShipping?.(sampleShippingDetails);
+    const fullHtml = await fullHtmlPromise;
+    const doc = new DOMParser().parseFromString(fullHtml, 'text/html');
+    const scripts = doc.querySelectorAll('script[type="application/ld+json"]');
+    expect(scripts).toHaveLength(1);
+    const parsed = JSON.parse(scripts[0]?.textContent ?? '{}') as {
+      '@type': string;
+      offers: { shippingDetails: { '@type': string } };
+    };
+    expect(parsed['@type']).toBe('Product');
+    expect(parsed.offers.shippingDetails['@type']).toBe('OfferShippingDetails');
+  });
+
+  it('still emits valid Product JSON-LD when shipping rate lookup rejects', async () => {
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+      product,
+      merchant,
+      baseUrl,
+    });
+    mockGetCachedProductSchemaShipping.mockRejectedValue(
+      new Error('GIGL timeout')
+    );
+
+    const node = await DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods: [],
+      baseUrl,
+      currency: 'NGN',
+      derivedSpecData,
+      merchant,
+      product,
+      productUrl,
+      trustProfile,
+    });
+    const { container } = render(node);
+    const script = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    const parsed = JSON.parse(script?.textContent ?? '{}') as {
+      '@type': string;
+      name: string;
+    };
+    expect(parsed['@type']).toBe('Product');
+    expect(parsed.name).toBe('iPhone 15');
   });
 });

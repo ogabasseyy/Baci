@@ -25,7 +25,10 @@ import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant
 import { isDomainIdentifier } from '@/lib/validation';
 import type { CategoryProductResult } from './category-product-detail-resolution';
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
-import { buildCategoryProductStructuredData } from './category-product-structured-data';
+import {
+  buildCategoryProductJsonLd,
+  buildCategoryProductPageFacts,
+} from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
@@ -47,7 +50,7 @@ async function renderTemplateProductPage({
 }: {
   currency: CurrencyConfig;
   derivedSpecData: ReturnType<
-    typeof buildCategoryProductStructuredData
+    typeof buildCategoryProductPageFacts
   >['derivedSpecData'];
   merchant?: MerchantData;
   product: Product;
@@ -198,28 +201,35 @@ export async function CategoryProductPageContent({
       </Suspense>
     </SemanticSectionsErrorBoundary>
   );
-  const {
-    derivedSpecData,
-    productSchema,
-    breadcrumbSchema,
-    productUrl,
-    offerIds,
-  } = buildCategoryProductStructuredData({
-    product: renderableProduct,
+  const { derivedSpecData, breadcrumbSchema, productUrl } =
+    buildCategoryProductPageFacts({
+      product: renderableProduct,
+      merchant,
+      baseUrl,
+    });
+  const acceptedPaymentMethods = buildStorefrontAcceptedPaymentMethods(
     merchant,
-    baseUrl,
-    currency,
-    trustProfile,
-    acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
+    {
       korapayConfigured: isKorapayConfigured(),
       paystackConfigured: isPaystackConfigured(),
       currency,
-    }),
-  });
+    }
+  );
   const needsDeferredShippingEnrichment =
     Boolean(trustProfile.shippingPolicy) &&
-    trustProfile.shippingPolicy?.shippingFeeType !== 'free' &&
-    offerIds.length > 0;
+    trustProfile.shippingPolicy?.shippingFeeType !== 'free';
+  const synchronousProductSchema = needsDeferredShippingEnrichment
+    ? null
+    : buildCategoryProductJsonLd({
+        product: renderableProduct,
+        derivedSpecData,
+        productUrl,
+        merchant,
+        baseUrl,
+        currency,
+        trustProfile,
+        acceptedPaymentMethods,
+      });
   const productPage = await renderTemplateProductPage({
     derivedSpecData,
     currency: currencyConfig,
@@ -239,19 +249,22 @@ export async function CategoryProductPageContent({
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      <JsonLd data={productSchema} />
-      {needsDeferredShippingEnrichment ? (
+      {synchronousProductSchema ? (
+        <JsonLd data={synchronousProductSchema} />
+      ) : (
         <Suspense fallback={null}>
           <DeferredProductSchemaJsonLd
+            acceptedPaymentMethods={acceptedPaymentMethods}
+            baseUrl={baseUrl}
             currency={currency}
+            derivedSpecData={derivedSpecData}
             merchant={merchant}
-            offerIds={offerIds}
             product={renderableProduct}
             productUrl={productUrl}
             trustProfile={trustProfile}
           />
         </Suspense>
-      ) : null}
+      )}
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

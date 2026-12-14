@@ -203,7 +203,7 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
     });
   });
 
-  it('degrades serialized simple product availability to unconfirmed on anchor RPC errors while preserving stored policy for non-serialized parents', async () => {
+  it('degrades simple product availability to unconfirmed on anchor RPC errors for both serialized and off parents', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failingSupabase = {
       rpc: vi.fn(async () => ({
@@ -248,7 +248,14 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
         merchantId: 'merchant-1',
       });
       expect(nonSerializedResult.structuredContent).toMatchObject({
-        products: [{ in_stock: true, base_in_stock: true, stock_confidence: 'high', stock_level: 'In Stock' }],
+        products: [
+          {
+            in_stock: null,
+            base_in_stock: false,
+            stock_confidence: 'unconfirmed',
+            stock_level: 'Temporarily unverified',
+          },
+        ],
       });
     } finally {
       error.mockRestore();

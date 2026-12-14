@@ -248,9 +248,11 @@ export function selectStructuredDiscoveryOffer(
   const match = matches[0];
   if (!match) return undefined;
 
-  const selectedPolicy = match.kind === 'variant' ? record(match.sourceOption).effective_policy
+  const selectedPolicy = match.kind === 'variant'
+    ? (record(match.sourceOption).effective_policy ?? record(match.sourceOption).inventory_tracking_policy)
     : match.kind === 'offer' && match.pairedVariant !== undefined
-      ? record(match.pairedVariant).effective_policy : undefined;
+      ? (record(match.pairedVariant).effective_policy ?? record(match.pairedVariant).inventory_tracking_policy)
+      : undefined;
   const stockSummary = getStructuredDiscoveryStockSummary({
     product,
     parentStock,

@@ -261,4 +261,34 @@ describe('hydrateOpenAIFeedSerializedInventory', () => {
     expect(product.variants?.[0]?.available_units).toBe(1);
     expect(product.variants?.[1]?.available_units).toBe(4);
   });
+
+  it('preserves parent continue policy on variants with zero scalar stock instead of collapsing to off', async () => {
+    const supabase = { rpc: vi.fn() } as unknown as SupabaseClient;
+    const product = createSimpleProduct({
+      id: 'prod-continue-variants',
+      has_variants: true,
+      manage_stock: true,
+      inventory_tracking_policy: 'continue',
+      variants: [
+        { id: 'var-cont-0', sku: 'C0', attributes: {}, stock_quantity: 0 },
+      ],
+    });
+
+    await hydrateOpenAIFeedSerializedInventory(supabase, 'merchant-1', [
+      product,
+    ]);
+
+    expect(product.variants?.[0]?.effective_policy).toBeUndefined();
+    const [line] = generateCurrentOpenAIProductFeed(
+      [product],
+      merchant,
+      'https://ogabassey.com'
+    );
+    const parsed = JSON.parse(line ?? '{}') as CurrentOpenAIFeedItem;
+    expect(parsed.variants[0]?.availability).toEqual({
+      available: true,
+      status: 'in_stock',
+      quantity: null,
+    });
+  });
 });

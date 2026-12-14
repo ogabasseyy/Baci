@@ -231,4 +231,40 @@ describe('product inventory helpers (single source of truth)', () => {
       publicQuantity: 0,
     });
   });
+
+  it('distinguishes omitted stock projections from authoritative stock_quantity=0 on standard/deny variants with is_purchasable=true', () => {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, inventory_tracking_policy: 'standard' },
+        { stock_quantity: 0, is_purchasable: true }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: false,
+      stockQuantity: 0,
+      publicQuantity: 0,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, inventory_tracking_policy: 'deny' },
+        { stock_quantity: 0, is_purchasable: true }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: false,
+      stockQuantity: 0,
+    });
+
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, inventory_tracking_policy: 'standard' },
+        { is_purchasable: true }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: true,
+      stockQuantity: 1,
+    });
+  });
 });

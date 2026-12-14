@@ -8,11 +8,28 @@ function hasStoredSerializedPolicy(policy: string | null | undefined): boolean {
   );
 }
 
+function isActiveSearchProductRow(status: unknown): boolean {
+  if (status === undefined || status === null) {
+    return true;
+  }
+  return typeof status === 'string' && status.trim().toLowerCase() === 'active';
+}
+
 /**
  * Propagates anchor-resolved serialized inventory policies and available units
- * onto simple MCP search product rows so downstream `getMcpProductStockSummary`
- * and `basePurchasable` evaluate the anchor's effective policy rather than a
- * stale parent `inventory_tracking_policy`.
+ * onto simple MCP search product rows.
+ *
+ * SQL invariant (`public.get_mcp_search_serialized_anchor_policies` in
+ * `20261001140000_bounded_mcp_search_options.sql`):
+ * - The RPC `LEFT JOIN`s `anchors` (`is_inventory_anchor = true`) onto active
+ *   non-variant products (`p.status = 'active' AND p.has_variants IS NOT TRUE`).
+ * - When NO anchor row exists in `product_variants`, `COALESCE(anchor.policy, 'inherit')`
+ *   falls back to `product_row.inventory_tracking_policy` and the RPC DOES
+ *   return `(product_id, product.inventory_tracking_policy, 0)`.
+ * - Therefore, when the RPC succeeds for an `active` non-variant product and
+ *   omits its `product_id`, an anchor row explicitly overrode
+ *   `inventory_tracking_policy = 'off'`, so clearing `effective_policy: 'off'`
+ *   matches both the SQL RPC and PDP core anchor resolution.
  */
 export function applySearchSerializedAnchorSummaries(
   products: readonly McpSearchProductRow[],
@@ -28,6 +45,9 @@ export function applySearchSerializedAnchorSummaries(
     if (!summary) {
       if (
         !serializedLookupFailedIds.has(product.id) &&
+        isActiveSearchProductRow(
+          (product as { status?: unknown }).status
+        ) &&
         hasStoredSerializedPolicy(product.inventory_tracking_policy)
       ) {
         return {

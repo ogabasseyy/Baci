@@ -33,6 +33,7 @@ import {
 import type { ComparableProductKeySpecs } from '@/lib/storefront-specs/spec-taxonomy';
 import { buildBrandComparisonRows } from './build-brand-comparison-rows';
 import { buildCompareGuideContexts } from './build-compare-guide-contexts';
+import { buildCompareValueFaqAnswer } from './build-compare-value-faq-answer';
 import { extractComparableKeySpecs } from './comparable-key-specs';
 import {
   buildBrandCompareCandidate,
@@ -47,10 +48,7 @@ import {
   includeClickedCompareProducts,
   loadCompareGraphProducts,
 } from './compare-page-link-helpers';
-import {
-  areCompareProductsEligible,
-  buildCompareValueFaqAnswer,
-} from './compare-product-eligibility';
+import { areCompareProductsEligible } from './compare-product-eligibility';
 import { parseCompareSlug } from './compare-slugs';
 import {
   type CompareCategoryInventoryProduct,

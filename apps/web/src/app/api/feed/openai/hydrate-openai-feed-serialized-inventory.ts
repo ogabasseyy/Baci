@@ -120,9 +120,14 @@ async function hydrateVariantSerializedCounts(
         product.inventory_tracking_policy ?? 'off',
         variant.inventory_tracking_policy
       );
-      variant.effective_policy = effectivePolicy;
       if (isSerializedPolicy(effectivePolicy)) {
+        variant.effective_policy = effectivePolicy;
         hasSerializedVariant = true;
+      } else if (
+        typeof variant.inventory_tracking_policy === 'string' &&
+        variant.inventory_tracking_policy.trim().toLowerCase() === 'off'
+      ) {
+        variant.effective_policy = 'off';
       }
     }
     if (hasSerializedVariant) {

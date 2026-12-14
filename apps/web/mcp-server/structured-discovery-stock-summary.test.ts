@@ -23,4 +23,23 @@ describe('getStructuredDiscoveryStockSummary', () => {
     });
     expect(summary).toMatchObject({ inStock: false, level: 'Out of Stock' });
   });
+
+  it('preserves a selected variant off policy override when the unmanaged parent stores serialized_strict', () => {
+    const summary = getStructuredDiscoveryStockSummary({
+      product: {
+        manage_stock: false,
+        inventory_tracking_policy: 'serialized_strict',
+        stock_quantity: 0,
+      },
+      parentStock: { manage_stock: false, stock_quantity: 0 },
+      kind: 'variant',
+      selectedPolicy: 'off',
+      selectedStockQuantity: 0,
+    });
+    expect(summary).toMatchObject({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
+  });
 });

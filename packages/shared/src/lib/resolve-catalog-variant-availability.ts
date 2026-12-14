@@ -66,6 +66,11 @@ export function resolveCatalogVariantAvailability(
     if (onHand > 0) {
       return buildTrackedStrictAvailability(onHand, true);
     }
+    const hasAuthoritativeZeroTrackedScalar =
+      !usesSerializedUnits && policy !== null && variantScalar === 0;
+    if (hasAuthoritativeZeroTrackedScalar) {
+      return buildTrackedStrictAvailability(0, false);
+    }
     // Lightweight projections (e.g. LCP / catalog cards) can emit
     // `is_purchasable: true` with legacy `stock_quantity: 0` when positive
     // serialized units exist in SQL without projecting `available_units`.

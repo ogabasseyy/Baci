@@ -41,26 +41,69 @@ describe('applySearchSerializedAnchorSummaries', () => {
     });
   });
 
-  it('clears stored serialized parent policy to off when anchor RPC succeeds with no serialized row', () => {
-    const [projected] = applySearchSerializedAnchorSummaries(
+  it('keeps anchorless serialized_then_unlimited simple products In Stock via the RPC LEFT JOIN row while honoring explicit anchor off overrides on active rows only', () => {
+    const [anchorlessProjected] = applySearchSerializedAnchorSummaries(
       [
         {
-          id: 'prod-2',
+          id: 'prod-anchorless',
           has_variants: false,
           manage_stock: true,
           stock_quantity: 0,
           inventory_tracking_policy: 'serialized_then_unlimited',
         },
       ],
-      new Map(),
+      new Map([
+        [
+          'prod-anchorless',
+          {
+            productId: 'prod-anchorless',
+            variantId: null,
+            publicAvailableUnits: 0,
+            inventoryTrackingPolicy: 'serialized_then_unlimited',
+          },
+        ],
+      ]),
       new Set()
     );
+    expect(anchorlessProjected.effective_policy).toBe(
+      'serialized_then_unlimited'
+    );
+    expect(getMcpProductStockSummary(anchorlessProjected)).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
 
-    expect(projected.effective_policy).toBe('off');
-    expect(getMcpProductStockSummary(projected)).toEqual({
+    const [anchorOffProjected, nonActiveProjected] =
+      applySearchSerializedAnchorSummaries(
+        [
+          {
+            id: 'prod-anchor-off',
+            status: 'active',
+            has_variants: false,
+            manage_stock: true,
+            stock_quantity: 0,
+            inventory_tracking_policy: 'serialized_then_unlimited',
+          } as never,
+          {
+            id: 'prod-draft',
+            status: 'draft',
+            has_variants: false,
+            manage_stock: true,
+            stock_quantity: 0,
+            inventory_tracking_policy: 'serialized_then_unlimited',
+          } as never,
+        ],
+        new Map(),
+        new Set()
+      );
+
+    expect(anchorOffProjected?.effective_policy).toBe('off');
+    expect(getMcpProductStockSummary(anchorOffProjected)).toEqual({
       confidence: 'none',
       inStock: false,
       level: 'Out of Stock',
     });
+    expect(nonActiveProjected?.effective_policy).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  findVariantSelectionMatches,
   normalizeCanonicalProductCondition,
   type ProductWithSelectionAxesLike,
   resolveVariantSelectionParamResolution,
@@ -44,7 +45,7 @@ function hasRecognizedConditionParamValue(
     Boolean(normalizeCanonicalProductCondition(value))
   );
 }
-function canonicalizeSelectionSearchParams(
+export function canonicalizeSelectionSearchParams(
   searchParams: CategoryProductRouteSearchParams
 ): CategoryProductRouteSearchParams {
   const normalized: CategoryProductRouteSearchParams = {};
@@ -100,8 +101,23 @@ export function hasExplicitPdpSelectionQueryParams(
       : {}),
   };
 
-  return resolveVariantSelectionParamResolution(
-    normalizedProduct as unknown as ProductWithSelectionAxesLike<ProductVariant>,
+  const typedProduct =
+    normalizedProduct as unknown as ProductWithSelectionAxesLike<ProductVariant>;
+  const resolution = resolveVariantSelectionParamResolution(
+    typedProduct,
     canonicalizeSelectionSearchParams(searchParams)
-  ).extracted.hasRecognizedSelectionParams;
+  );
+  if (!resolution.extracted.hasRecognizedSelectionParams) {
+    return false;
+  }
+  if (resolution.extracted.hasAttributeParams) {
+    return (
+      findVariantSelectionMatches(
+        typedProduct,
+        { attributes: resolution.extracted.attributes },
+        { includeOutOfStock: true }
+      ).length > 0
+    );
+  }
+  return resolution.matches.length > 0;
 }

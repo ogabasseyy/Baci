@@ -39,10 +39,11 @@ export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
   revalidate: 60,
   expire: 180,
 } as const;
+// 5m revalidate / 10m hard-expire bounds external carrier drift; merchant edits expire via tag.
 export const GIGL_VERIFIED_TARIFF_CACHE_LIFE = {
-  stale: 300,
-  revalidate: 900,
-  expire: 1800,
+  stale: 120,
+  revalidate: 300,
+  expire: 600,
 } as const;
 
 export function resolveExactGiglWeightKg(
@@ -212,10 +213,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       ],
     });
 
-    // Wave 1 probes the 6 geopolitical hubs first to fail fast on regional
-    // divergence; Phase 2 streams all remaining verified stations + GPS probes
-    // continuously through the 16-slot global semaphore without per-batch
-    // barrier stalls, applying per-quote HTTP timeouts after slot acquisition.
+    // Wave 1 probes 6 hubs to fail fast on divergence; Phase 2 streams remaining quotes via the 16-slot semaphore.
     const phases = [
       probeStations.slice(0, GIGL_INITIAL_HUB_CONCURRENCY),
       probeStations.slice(GIGL_INITIAL_HUB_CONCURRENCY),

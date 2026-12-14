@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { RouteSelectionProductInput } from './critical-variant-selection';
+import {
+  type RouteSelectionProductInput,
+  resolveServerPdpRouteSelectionStatus,
+  shouldRedirectVariantSelectionParams,
+} from './critical-variant-selection';
 import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 
 const sampleProduct: RouteSelectionProductInput = {
@@ -89,5 +93,22 @@ describe('hasExplicitPdpSelectionQueryParams', () => {
         color: 'Hazel',
       })
     ).toBe(true);
+  });
+
+  it('returns false for unmatched declared-axis values so invalid-selection redirect/missing-selection handling owns them', () => {
+    for (const unmatched of [{ storage: '999TB' }, { colour: 'NeonPink' }]) {
+      expect(hasExplicitPdpSelectionQueryParams(sampleProduct, unmatched)).toBe(
+        false
+      );
+      expect(
+        shouldRedirectVariantSelectionParams(sampleProduct, unmatched)
+      ).toBe(true);
+      expect(
+        resolveServerPdpRouteSelectionStatus({
+          product: sampleProduct,
+          searchParams: unmatched,
+        }).hasMissingRouteSelection
+      ).toBe(true);
+    }
   });
 });

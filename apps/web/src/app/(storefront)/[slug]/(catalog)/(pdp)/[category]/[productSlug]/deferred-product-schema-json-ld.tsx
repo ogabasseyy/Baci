@@ -57,6 +57,47 @@ export interface DeferredProductSchemaJsonLdProps {
   trustProfile: MerchantTrustProfile;
 }
 
+function resolveEmittedSchemaPriceBounds(
+  product: Product,
+  priceRange: ReturnType<typeof getProductPriceRange>
+): { min: number | null; max: number | null } {
+  const candidates: number[] = [];
+  const pushValidPrice = (value: unknown) => {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      candidates.push(value);
+    }
+  };
+
+  pushValidPrice(priceRange?.min);
+  pushValidPrice(priceRange?.max);
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    for (const variant of product.variants) {
+      pushValidPrice(
+        variant.price_override ??
+          (variant as { price?: number | null }).price ??
+          product.price
+      );
+    }
+  } else {
+    pushValidPrice(product.price);
+  }
+  if (Array.isArray(product.offers)) {
+    for (const offer of product.offers) {
+      if ((offer.status ?? 'active') === 'active') {
+        pushValidPrice(offer.price);
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    return { min: product.price ?? null, max: product.price ?? null };
+  }
+  return {
+    min: Math.min(...candidates),
+    max: Math.max(...candidates),
+  };
+}
+
 export async function DeferredProductSchemaJsonLd({
   acceptedPaymentMethods,
   baseUrl,
@@ -70,6 +111,10 @@ export async function DeferredProductSchemaJsonLd({
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
   const priceRange = getProductPriceRange(product);
+  const emittedPriceBounds = resolveEmittedSchemaPriceBounds(
+    product,
+    priceRange
+  );
   let resolvedSchemaShipping: Awaited<
     ReturnType<typeof getCachedProductSchemaShipping>
   >;
@@ -90,9 +135,9 @@ export async function DeferredProductSchemaJsonLd({
           merchantStateCode:
             (merchant as CachedMerchant & { state_code?: string | null })
               .state_code ?? null,
-          productPrice: priceRange?.min ?? product.price,
-          minProductPrice: priceRange?.min ?? product.price,
-          maxProductPrice: priceRange?.max ?? product.price,
+          productPrice: emittedPriceBounds.min ?? product.price,
+          minProductPrice: emittedPriceBounds.min,
+          maxProductPrice: emittedPriceBounds.max,
           weightKg: resolveUniformProductSchemaWeightKg(product),
           trustProfile,
           signal,

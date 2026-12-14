@@ -72,11 +72,16 @@ export function cartProductForLine(
   const color = item.options?.color ?? item.options?.colour;
   if (!item.variantId && !color) return shell;
   const selected = lineImage(item, photos, color_images);
+  const missingVariant = Boolean(
+    item.variantId && !selected && !photos?.has(item.variantId.toLowerCase())
+  );
   // A legacy cache can contain the default black photo under a yellow line.
   // Require the same colour and the same variant, including colour-only lines.
   const prior = previous?.cartImageSelection;
   const cached =
-    (photos === null || product.cartImageResolved === false) &&
+    (missingVariant ||
+      photos === null ||
+      product.cartImageResolved === false) &&
     previous?.id === product.id &&
     prior &&
     (item.variantId
@@ -97,6 +102,7 @@ export function cartProductForLine(
       ? { variantId: item.variantId, color }
       : undefined,
     cartImageResolved:
+      !missingVariant &&
       (selected !== undefined || product.cartImageResolved !== false) &&
       (!item.variantId || photos !== null),
   };

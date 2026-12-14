@@ -22,7 +22,7 @@ export async function withPdpVariantImages(
   merchantId: string,
   product: Record<string, Json>,
   deadline?: AbortSignal
-) {
+): Promise<{ product: Record<string, Json>; mediaIncomplete?: true }> {
   const variants = product.product_variants;
   if (
     product.merchant_id !== merchantId ||
@@ -32,7 +32,7 @@ export async function withPdpVariantImages(
     !variants.length ||
     variants.length > 128
   )
-    return product;
+    return { product };
   const missing = new Map<number, string>();
   const resolved = variants.map((v, index) => {
     if (!isRecord(v) || (v.product_id != null && v.product_id !== product.id))
@@ -45,6 +45,7 @@ export async function withPdpVariantImages(
       ? { ...v, primary_image: image }
       : v;
   });
+  let mediaIncomplete = missing.size > 0;
   if (missing.size && !deadline?.aborted) {
     try {
       const query = client
@@ -53,13 +54,16 @@ export async function withPdpVariantImages(
         .eq('merchant_id', merchantId)
         .eq('id', product.id)
         .eq('status', 'active');
-      // Share the original PDP runtime deadline. Bounded builds already have
-      // a transport deadline and must not cache an artificial one-second miss.
+      // Budget decorative media within the remaining runtime deadline. During
+      // bounded builds the public transport owns cancellation instead.
       const { data, error } = await (deadline
-        ? query.abortSignal(deadline)
+        ? query.abortSignal(
+            AbortSignal.any([deadline, AbortSignal.timeout(1500)])
+          )
         : query
       ).maybeSingle();
       if (!error && data) {
+        mediaIncomplete = false;
         for (const [index, color] of missing) {
           const image = catalogSelectionImage(
             undefined,
@@ -75,5 +79,8 @@ export async function withPdpVariantImages(
       // A gallery outage cannot invalidate the merchant's price or availability.
     }
   }
-  return { ...product, product_variants: resolved };
+  return {
+    product: { ...product, product_variants: resolved },
+    ...(mediaIncomplete ? { mediaIncomplete: true as const } : {}),
+  };
 }

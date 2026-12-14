@@ -28,7 +28,7 @@ function isJsonObject(value: Json | null): value is Record<string, Json> {
 }
 
 export type StorefrontPdpCoreSnapshot =
-  | { kind: 'product'; product: Record<string, Json> }
+  | { kind: 'product'; product: Record<string, Json>; mediaIncomplete?: true }
   | { kind: 'redirect'; target: Record<string, Json> };
 
 export async function readStorefrontPdpCoreSnapshot(
@@ -162,12 +162,12 @@ export async function readStorefrontPdpCoreSnapshot(
       status: 'found',
       value: {
         kind: 'product',
-        product: await withPdpVariantImages(
+        ...(await withPdpVariantImages(
           client,
           merchantId,
           row.product_data,
           runtimeDeadline
-        ),
+        )),
       },
     };
   }

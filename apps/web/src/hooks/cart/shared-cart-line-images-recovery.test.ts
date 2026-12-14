@@ -143,3 +143,29 @@ it('rejects an oversized snapshot before making a variant request', async () => 
   expect(await fetchCartVariantPhotos(lines)).toBeNull();
   expect(rpc).not.toHaveBeenCalled();
 });
+
+it('retries an omitted variant until the next snapshot supplies its photo', () => {
+  const item = line('Yellow', 'y').item;
+  const parent = cartItem({ image: black });
+  const waiting = cartProductForLine(item, parent, new Map());
+  expect(waiting.image).toBe('/placeholder.png');
+  expect(needsCartProduct(item, waiting)).toBe(true);
+  const fresh = cartProductForLine(
+    item,
+    parent,
+    new Map([
+      [
+        'y',
+        {
+          product_id: parent.id,
+          attributes: { color: 'Yellow' },
+          primary_image: yellow,
+          images: [],
+        },
+      ],
+    ]),
+    waiting
+  );
+  expect(fresh.image).toBe(yellow);
+  expect(needsCartProduct(item, fresh)).toBe(false);
+});

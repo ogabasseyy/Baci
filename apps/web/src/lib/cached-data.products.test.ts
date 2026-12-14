@@ -1,4 +1,4 @@
-import { cacheTag } from 'next/cache';
+import { cacheLife, cacheTag } from 'next/cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getCachedCategoryPageData,
@@ -130,6 +130,56 @@ describe('cached-data product query projections', () => {
     error: null,
     status: 200,
   };
+
+  it('shortens both product caches after a gallery failure and recovers on revalidation', async () => {
+    vi.stubEnv('BACI_STOREFRONT_BUILD_READS', 'bounded');
+    try {
+      const snapshot = resolvedPdpSnapshot({
+        ...singleProduct,
+        status: 'active',
+        product_variants: [
+          {
+            id: 'v',
+            product_id: singleProduct.id,
+            attributes: { color: 'Yellow' },
+          },
+        ],
+      });
+      harness.mockRpc.mockResolvedValue(snapshot);
+      const url = 'https://cdn.example.test/yellow.avif';
+      harness.mockMaybeSingle
+        .mockResolvedValueOnce(productQueryError)
+        .mockResolvedValueOnce({
+          data: { color_images: { Yellow: [url] } },
+          error: null,
+        });
+      vi.mocked(cacheLife).mockClear();
+      const first = await getCachedProductLcpHint(
+        'merchant-123',
+        singleProduct.slug
+      );
+      expect(first?.id).toBe(singleProduct.id);
+      expect(vi.mocked(cacheLife).mock.calls).toEqual([
+        [{ stale: 30, revalidate: 30, expire: 600 }],
+        [{ stale: 30, revalidate: 30, expire: 600 }],
+      ]);
+      vi.mocked(cacheLife).mockClear();
+      const recovered = await getCachedProductWithDetails(
+        'merchant-123',
+        singleProduct.slug
+      );
+      expect(recovered?.product_variants).toMatchObject([
+        { primary_image: url },
+      ]);
+      expect(vi.mocked(cacheLife).mock.calls).toEqual([
+        ['products'],
+        ['products'],
+      ]);
+      expect(recovered).not.toHaveProperty('mediaIncomplete');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('getCachedProductLcpHint preserves serialized public stock from the snapshot', async () => {
     harness.mockRpc.mockResolvedValueOnce(

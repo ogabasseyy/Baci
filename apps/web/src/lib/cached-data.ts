@@ -975,8 +975,18 @@ type CachedStorefrontPdpCore = Omit<
   variant_model?: 'legacy' | 'sku_matrix' | null;
   [key: string]: unknown;
 };
+const INCOMPLETE_PDP_MEDIA_LIFE = {
+  stale: 30,
+  revalidate: 30,
+  expire: 600,
+} as const;
+
 type CachedStorefrontPdpSnapshot =
-  | { kind: 'product'; product: CachedStorefrontPdpCore }
+  | {
+      kind: 'product';
+      product: CachedStorefrontPdpCore;
+      mediaIncomplete?: true;
+    }
   | { kind: 'redirect'; target: CachedLegacyProductRedirectTarget };
 
 function normalizeCachedStorefrontPdpCore(
@@ -1072,7 +1082,6 @@ async function getCachedStorefrontPdpCore(
   productSlug: string
 ): Promise<CachedStorefrontPdpSnapshot | null> {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildStorefrontPdpCoreCacheTags(merchantId, productSlug));
 
   const snapshot = unwrapStorefrontReadResultForCache(
@@ -1082,6 +1091,9 @@ async function getCachedStorefrontPdpCore(
     })
   );
 
+  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
+    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
+  else cacheLife('products');
   if (!snapshot) return null;
   if (snapshot.kind === 'redirect') {
     return {
@@ -1102,6 +1114,7 @@ async function getCachedStorefrontPdpCore(
   return {
     kind: 'product',
     product: sanitizePublicProduct(product),
+    ...(snapshot.mediaIncomplete ? { mediaIncomplete: true as const } : {}),
   };
 }
 
@@ -1116,10 +1129,12 @@ export async function getCachedProductLcpHint(
   options: CachedProductLcpHintOptions = {}
 ): Promise<CachedProductLcpHint | null> {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildProductLcpHintCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
+  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
+    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
+  else cacheLife('products');
   if (snapshot?.kind !== 'product') return null;
 
   const product = withLegacyPriceFields(snapshot.product);
@@ -1142,10 +1157,12 @@ export async function getCachedProductWithDetails(
   productSlug: string
 ) {
   'use cache';
-  cacheLife('products');
   cacheTag(...buildProductDetailsCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
+  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
+    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
+  else cacheLife('products');
   return snapshot?.kind === 'product' ? snapshot.product : null;
 }
 

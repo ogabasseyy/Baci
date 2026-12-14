@@ -33,35 +33,46 @@ it('checks the merchant, product, active status and variant bound before request
       product_variants: Array.from({ length: 129 }, () => variant),
     },
   ]) {
-    expect(await withPdpVariantImages(client, 'm', row)).toEqual(row);
+    expect(await withPdpVariantImages(client, 'm', row)).toEqual({
+      product: row,
+    });
   }
   expect(from).not.toHaveBeenCalled();
 });
 it('fills only missing photos and skips extra reads on complete snapshots', async () => {
   const { from, client, query } = setup();
-  const deadline = new AbortController().signal;
+  const controller = new AbortController();
+  const deadline = controller.signal;
   const result = await withPdpVariantImages(client, 'm', product, deadline);
-  expect(result).toEqual({
+  expect(result.product).toEqual({
     ...product,
     product_variants: [{ ...variant, primary_image: yellow }],
   });
-  expect(await withPdpVariantImages(client, 'm', result)).toEqual(result);
+  expect(await withPdpVariantImages(client, 'm', result.product)).toEqual(
+    result
+  );
   expect(from).toHaveBeenCalledTimes(1);
   expect(query.eq.mock.calls).toEqual([
     ['merchant_id', 'm'],
     ['id', 'p'],
     ['status', 'active'],
   ]);
-  expect(query.abortSignal).toHaveBeenCalledWith(deadline);
+  const mediaSignal = query.abortSignal.mock.calls[0][0];
+  expect(mediaSignal).not.toBe(deadline);
+  controller.abort();
+  expect(mediaSignal.aborted).toBe(true);
 });
 it('retains the product when the optional gallery times out or the PDP budget is spent', async () => {
   const { from, client, query } = setup();
   expect(
     await withPdpVariantImages(client, 'm', product, AbortSignal.abort())
-  ).toEqual(product);
+  ).toEqual({ product, mediaIncomplete: true });
   expect(from).not.toHaveBeenCalled();
   query.maybeSingle.mockRejectedValueOnce(new Error('timeout'));
-  expect(await withPdpVariantImages(client, 'm', product)).toEqual(product);
+  expect(await withPdpVariantImages(client, 'm', product)).toEqual({
+    product,
+    mediaIncomplete: true,
+  });
   expect(from).toHaveBeenCalledTimes(1);
 });
 it('allows a bounded-build gallery to use its transport budget past one second', async () => {
@@ -83,7 +94,7 @@ it('allows a bounded-build gallery to use its transport budget past one second',
     const resolved = await result;
 
     expect(query.abortSignal).not.toHaveBeenCalled();
-    expect(resolved.product_variants).toMatchObject([
+    expect(resolved.product.product_variants).toMatchObject([
       { primary_image: yellow },
     ]);
   } finally {

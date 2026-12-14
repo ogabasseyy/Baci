@@ -61,6 +61,15 @@ const DEFAULT_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
   stationId: index + 1,
 }));
 
+const BENCHMARK_INPUT = {
+  merchantId: 'merchant-1',
+  originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+  originCity: 'Ikeja',
+  originState: 'Lagos',
+  weightKg: 0.4,
+  itemValueNgn: 390_500,
+} as const;
+
 function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
   return {
     id,
@@ -104,14 +113,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       makeDoorQuote('q-uniform', 6500, 1, 3),
     ]);
 
-    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
-      merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      originCity: 'Ikeja',
-      originState: 'Lagos',
-      weightKg: 0.4,
-      itemValueNgn: 390_500,
-    });
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT);
 
     expect(mockGetProviderLocations).toHaveBeenCalledWith(
       'GIGL',
@@ -158,14 +160,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
           : [makeDoorQuote('q-station', 6500, 1, 3)]
     );
 
-    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
-      merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      originCity: 'Ikeja',
-      originState: 'Lagos',
-      weightKg: 0.4,
-      itemValueNgn: 390_500,
-    });
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT);
 
     expect(rates).toEqual([]);
     expect(mockCacheLife).toHaveBeenLastCalledWith(
@@ -182,14 +177,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       }))
     );
 
-    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
-      merchantId: 'merchant-1',
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      originCity: 'Ikeja',
-      originState: 'Lagos',
-      weightKg: 0.4,
-      itemValueNgn: 390_500,
-    });
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT);
 
     expect(rates).toEqual([]);
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
@@ -206,14 +194,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
           : [makeDoorQuote('q-hub', 6500, 1, 3)]
     );
     await expect(
-      fetchCachedGiglNigeriaBenchmarkRates({
-        merchantId: 'merchant-1',
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightKg: 0.4,
-        itemValueNgn: 390_500,
-      })
+      fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
     ).resolves.toEqual([]);
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
     expect(mockCacheLife).toHaveBeenLastCalledWith(
@@ -230,14 +211,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       })),
     ]);
     await expect(
-      fetchCachedGiglNigeriaBenchmarkRates({
-        merchantId: 'merchant-1',
-        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-        originCity: 'Ikeja',
-        originState: 'Lagos',
-        weightKg: 0.4,
-        itemValueNgn: 390_500,
-      })
+      fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
     ).resolves.toEqual([]);
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
     expect(mockCacheLife).toHaveBeenLastCalledWith(
@@ -256,14 +230,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       );
 
       await expect(
-        fetchCachedGiglNigeriaBenchmarkRates({
-          merchantId: 'merchant-1',
-          originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-          originCity: 'Ikeja',
-          originState: 'Lagos',
-          weightKg: 0.4,
-          itemValueNgn: 390_500,
-        })
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
       ).resolves.toEqual([]);
       expect(mockCacheLife).toHaveBeenLastCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
@@ -274,14 +241,16 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         quoteProviderFailure.mark([], new Error('login unavailable'))
       );
       await expect(
-        fetchCachedGiglNigeriaBenchmarkRates({
-          merchantId: 'merchant-1',
-          originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-          originCity: 'Ikeja',
-          originState: 'Lagos',
-          weightKg: 0.4,
-          itemValueNgn: 390_500,
-        })
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
+      ).resolves.toEqual([]);
+      expect(mockCacheLife).toHaveBeenLastCalledWith(
+        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+      );
+
+      mockCacheLife.mockClear();
+      mockIsGiglRuntimeConfigured.mockReturnValue(false);
+      await expect(
+        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
       ).resolves.toEqual([]);
       expect(mockCacheLife).toHaveBeenLastCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE

@@ -121,7 +121,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   cacheTag('product-schema-shipping', GIGL_SCHEMA_BENCHMARK_CACHE_TAG);
 
   if (!isGiglRuntimeConfigured()) {
-    cacheLife(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
+    cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
     return [];
   }
 

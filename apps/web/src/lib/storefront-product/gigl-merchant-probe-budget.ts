@@ -2,8 +2,15 @@ import { getRedis } from '@/lib/redis';
 import { giglProbeLocalFallback } from './gigl-probe-local-fallback';
 import { giglRedisProbeWindow } from './gigl-redis-probe-window';
 
+// Threat model for unauthenticated PDP traffic:
+// - Per-merchant sliding cap (2 discoveries / 10m -> <= ~86 GIGL quotes / 10m)
+//   prevents crawling one store's long-tail price/weight combinations from
+//   amplifying carrier traffic.
+// - Platform-global circuit breaker (24 discoveries / 10m across all tenants)
+//   bounds multi-tenant crawler surges while ensuring 4+ unrelated products
+//   across a handful of merchants never starve another merchant's cold PDPs.
 const MAX_DISCOVERIES_PER_MERCHANT_WINDOW = 2;
-const MAX_DISCOVERIES_GLOBAL_WINDOW = 4;
+const MAX_DISCOVERIES_GLOBAL_WINDOW = 24;
 const MERCHANT_DISCOVERY_WINDOW_MS = 10 * 60_000;
 const PLATFORM_GLOBAL_BUCKET_KEY = '__platform_global__';
 

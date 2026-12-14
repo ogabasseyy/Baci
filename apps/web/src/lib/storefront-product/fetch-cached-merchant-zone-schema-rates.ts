@@ -10,6 +10,7 @@ import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
 import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import type { StorefrontShippingRatesPayload } from '@/lib/shipping/merchant-rates/types';
 import type { ShippingProviderCode } from '@/lib/shipping/types';
+import { resolveGoogleRegionalShippingSubdivisionSuffixes } from './google-regional-shipping-subdivisions';
 import {
   selectUniformZoneRates,
   type UniformZoneRate,
@@ -104,16 +105,8 @@ export async function fetchCachedMerchantZoneSchemaRates({
   maxSubtotal?: number | null;
 }): Promise<MerchantZoneSchemaRatesResult> {
   const payload = await loadCachedMerchantShippingRatesPayload(merchantId);
-  if (!payload.rates.length || !payload.zones.length) {
-    return {
-      rates: [],
-      enabledProviderCodes: payload.enabledProviderCodes,
-      hasConfiguredMerchantRates: false,
-    };
-  }
-
   const activeZones = payload.zones.filter((zone) => zone.active);
-  if (activeZones.length === 0) {
+  if (!payload.rates.length || activeZones.length === 0) {
     return {
       rates: [],
       enabledProviderCodes: payload.enabledProviderCodes,
@@ -174,11 +167,14 @@ export async function fetchCachedMerchantZoneSchemaRates({
   const hasConfiguredMerchantRates = eligibleShipRates.some((rate) =>
     destinationMatchedZoneIds.has(rate.zoneId)
   );
-  const emptyResult = (): MerchantZoneSchemaRatesResult => ({
-    rates: [],
+  const withRates = (
+    rates: ProductSchemaShippingRate[]
+  ): MerchantZoneSchemaRatesResult => ({
+    rates,
     enabledProviderCodes: payload.enabledProviderCodes,
     hasConfiguredMerchantRates,
   });
+  const emptyResult = () => withRates([]);
 
   const resolveDestination = (subdivisionCode: string | null) => {
     const winningZone = matchShippingZone(payload.zones, payload.locations, {
@@ -195,31 +191,23 @@ export async function fetchCachedMerchantZoneSchemaRates({
   };
 
   if (subdivisionCandidates.size === 0) {
-    if (!hasCountryWideCoverage) {
-      return emptyResult();
-    }
-    return {
-      rates: resolveDestination(null).map((entry) =>
+    if (!hasCountryWideCoverage) return emptyResult();
+    return withRates(
+      resolveDestination(null).map((entry) =>
         toSchemaShippingRate(country, currency, entry)
-      ),
-      enabledProviderCodes: payload.enabledProviderCodes,
-      hasConfiguredMerchantRates,
-    };
+      )
+    );
   }
 
   if (!hasCountryWideCoverage) {
     if (!supportsGoogleRegionalShippingSchema(country)) {
       const allCountrySubdivisions = getSubdivisions(country);
-      if (allCountrySubdivisions.length === 0) {
-        return emptyResult();
-      }
+      if (allCountrySubdivisions.length === 0) return emptyResult();
       let uniformSubdivisionBaseline: UniformZoneRate[] | undefined;
       let uniformSubdivisionSig: string | undefined;
       for (const subdivision of allCountrySubdivisions) {
         const subRates = resolveDestination(subdivision.code);
-        if (subRates.length === 0) {
-          return emptyResult();
-        }
+        if (subRates.length === 0) return emptyResult();
         const sig = rateSignature(subRates);
         if (uniformSubdivisionSig === undefined) {
           uniformSubdivisionBaseline = subRates;
@@ -228,16 +216,20 @@ export async function fetchCachedMerchantZoneSchemaRates({
           return emptyResult();
         }
       }
-      if (!uniformSubdivisionBaseline) {
-        return emptyResult();
-      }
-      return {
-        rates: uniformSubdivisionBaseline.map((entry) =>
+      if (!uniformSubdivisionBaseline) return emptyResult();
+      return withRates(
+        uniformSubdivisionBaseline.map((entry) =>
           toSchemaShippingRate(country, currency, entry)
-        ),
-        enabledProviderCodes: payload.enabledProviderCodes,
-        hasConfiguredMerchantRates,
-      };
+        )
+      );
+    }
+    if (
+      !resolveGoogleRegionalShippingSubdivisionSuffixes(
+        country,
+        subdivisionCandidates.keys()
+      )
+    ) {
+      return emptyResult();
     }
     const regionalRates: ProductSchemaShippingRate[] = [];
     for (const candidate of subdivisionCandidates.values()) {
@@ -247,48 +239,48 @@ export async function fetchCachedMerchantZoneSchemaRates({
         );
       }
     }
-    return {
-      rates: regionalRates,
-      enabledProviderCodes: payload.enabledProviderCodes,
-      hasConfiguredMerchantRates,
-    };
+    return withRates(regionalRates);
   }
 
-  // Country-wide + subdivision overrides: US/AU/JP apply `addressRegion`
-  // specificity over the country baseline; non-regional countries require
-  // strict uniformity across all destinations. Unshippable overrides fail closed.
+  // Country-wide + subdivision overrides: non-regional countries require strict
+  // uniformity across all destinations. For US/AU/JP, differing overrides expand
+  // all subdivisions into explicit non-overlapping `addressRegion` entries.
   const baseline = resolveDestination(null);
-  if (baseline.length === 0) {
-    return emptyResult();
-  }
+  if (baseline.length === 0) return emptyResult();
   const baselineSig = rateSignature(baseline);
-  const differingRegionalRates: ProductSchemaShippingRate[] = [];
+  let hasDifferingRegionalOverride = false;
 
   for (const candidate of subdivisionCandidates.values()) {
     const subUniform = resolveDestination(candidate.subdivisionCode);
-    if (subUniform.length === 0) {
-      return emptyResult();
-    }
+    if (subUniform.length === 0) return emptyResult();
     if (rateSignature(subUniform) !== baselineSig) {
-      if (!supportsGoogleRegionalShippingSchema(country)) {
-        return emptyResult();
-      }
-      for (const entry of subUniform) {
-        differingRegionalRates.push(
-          toSchemaShippingRate(country, currency, entry, candidate.regionSuffix)
-        );
-      }
+      if (!supportsGoogleRegionalShippingSchema(country)) return emptyResult();
+      hasDifferingRegionalOverride = true;
     }
   }
 
-  return {
-    rates: [
-      ...baseline.map((entry) =>
-        toSchemaShippingRate(country, currency, entry)
-      ),
-      ...differingRegionalRates,
-    ],
-    enabledProviderCodes: payload.enabledProviderCodes,
-    hasConfiguredMerchantRates,
-  };
+  if (hasDifferingRegionalOverride) {
+    const regionalSuffixes = resolveGoogleRegionalShippingSubdivisionSuffixes(
+      country,
+      subdivisionCandidates.keys()
+    );
+    if (!regionalSuffixes || regionalSuffixes.length === 0) {
+      return emptyResult();
+    }
+    const nonOverlappingRegionalRates: ProductSchemaShippingRate[] = [];
+    for (const regionSuffix of regionalSuffixes) {
+      const subRates = resolveDestination(`${country}-${regionSuffix}`);
+      if (subRates.length === 0) return emptyResult();
+      for (const entry of subRates) {
+        nonOverlappingRegionalRates.push(
+          toSchemaShippingRate(country, currency, entry, regionSuffix)
+        );
+      }
+    }
+    return withRates(nonOverlappingRegionalRates);
+  }
+
+  return withRates(
+    baseline.map((entry) => toSchemaShippingRate(country, currency, entry))
+  );
 }

@@ -18,6 +18,7 @@ vi.mock('@/lib/shipping/merchant-rates/get-merchant-shipping-rates', () => ({
 }));
 
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
+import { resolveGoogleRegionalShippingSubdivisionSuffixes } from './google-regional-shipping-subdivisions';
 
 function makeShipRate(
   overrides: Record<string, unknown> & { id: string; zoneId: string }
@@ -125,7 +126,10 @@ describe('fetchCachedMerchantZoneSchemaRates — NG state-level subdivision cove
     expect(result.rates).toEqual([]);
   });
 
-  it('emits country-wide US rate plus differing US-CA regional override for Google-supported regional countries (US/AU/JP)', async () => {
+  it('expands country-wide US coverage plus a differing US-CA override into non-overlapping regional rates across all US subdivisions', async () => {
+    const usSuffixes =
+      resolveGoogleRegionalShippingSubdivisionSuffixes('US') ?? [];
+    expect(usSuffixes).toHaveLength(51);
     mockGetMerchantShippingRatesOrThrow.mockResolvedValueOnce({
       zones: [
         { id: 'zone-us', name: 'US', isRestOfWorld: false, active: true },
@@ -163,22 +167,26 @@ describe('fetchCachedMerchantZoneSchemaRates — NG state-level subdivision cove
     });
 
     expect(result.hasConfiguredMerchantRates).toBe(true);
-    expect(result.rates).toEqual([
-      {
-        addressCountry: 'US',
-        price: 10,
-        currency: 'USD',
-        transitDaysMin: 2,
-        transitDaysMax: 5,
-      },
-      {
-        addressCountry: 'US',
-        addressRegion: 'CA',
-        price: 5,
-        currency: 'USD',
-        transitDaysMin: 1,
-        transitDaysMax: 2,
-      },
-    ]);
+    expect(result.rates).toHaveLength(usSuffixes.length);
+    // No country-wide entry without addressRegion overlaps with regional entries
+    expect(result.rates.every((rate) => Boolean(rate.addressRegion))).toBe(
+      true
+    );
+    expect(result.rates.find((rate) => rate.addressRegion === 'CA')).toEqual({
+      addressCountry: 'US',
+      addressRegion: 'CA',
+      price: 5,
+      currency: 'USD',
+      transitDaysMin: 1,
+      transitDaysMax: 2,
+    });
+    expect(result.rates.find((rate) => rate.addressRegion === 'NY')).toEqual({
+      addressCountry: 'US',
+      addressRegion: 'NY',
+      price: 10,
+      currency: 'USD',
+      transitDaysMin: 2,
+      transitDaysMax: 5,
+    });
   });
 });

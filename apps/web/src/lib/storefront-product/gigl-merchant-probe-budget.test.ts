@@ -70,32 +70,36 @@ describe('giglMerchantProbeBudget', () => {
       const sharedRedis = createFakeSharedRedis();
       mockGetRedis.mockReturnValue(sharedRedis);
 
-      // Instance A: merchant-a consumes its 2 allowed tokens (global = 2/4)
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-a')
-      ).resolves.toBe(true);
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-a')
-      ).resolves.toBe(true);
-      // 3rd attempt on merchant-a rejects atomically in Lua WITHOUT consuming a global token
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-a')
-      ).resolves.toBe(false);
+      // Instance A: merchant-1..4 consume 8 tokens (4 unrelated products across 2 merchants do NOT starve a 5th merchant!)
+      for (const id of ['m-1', 'm-2', 'm-3', 'm-4', 'm-5']) {
+        await expect(giglMerchantProbeBudget.tryConsume(id)).resolves.toBe(
+          true
+        );
+        await expect(giglMerchantProbeBudget.tryConsume(id)).resolves.toBe(
+          true
+        );
+      }
+      // 3rd attempt on m-1 rejects atomically in Lua WITHOUT consuming a global token (global remains 10/24)
+      await expect(giglMerchantProbeBudget.tryConsume('m-1')).resolves.toBe(
+        false
+      );
 
       // Simulate fresh serverless Instance B (fresh module state sharing only Redis)
       vi.resetModules();
       const instanceB = await import('./gigl-merchant-probe-budget');
 
-      // Instance B still gets both remaining global tokens (3/4 and 4/4) — zero global tokens stranded!
+      // Exhaust remaining 14 global slots across m-6..m-12 (7 merchants x 2 = 14 -> 24/24 global)
+      for (let idx = 6; idx <= 12; idx += 1) {
+        await expect(
+          instanceB.giglMerchantProbeBudget.tryConsume(`m-${idx}`)
+        ).resolves.toBe(true);
+        await expect(
+          instanceB.giglMerchantProbeBudget.tryConsume(`m-${idx}`)
+        ).resolves.toBe(true);
+      }
+      // 25th global probe across the fleet is rejected by global_exhausted
       await expect(
-        instanceB.giglMerchantProbeBudget.tryConsume('merchant-b')
-      ).resolves.toBe(true);
-      await expect(
-        instanceB.giglMerchantProbeBudget.tryConsume('merchant-b')
-      ).resolves.toBe(true);
-      // 5th global probe across the fleet is rejected by global_exhausted
-      await expect(
-        instanceB.giglMerchantProbeBudget.tryConsume('merchant-c')
+        instanceB.giglMerchantProbeBudget.tryConsume('m-13')
       ).resolves.toBe(false);
     } finally {
       warnSpy.mockRestore();
@@ -110,13 +114,15 @@ describe('giglMerchantProbeBudget', () => {
       if (!realEval) throw new Error('Expected eval mock implementation');
       let releaseDelayedEval!: () => void;
 
-      // Consume 3 of 4 global tokens first (merchant-a x2, merchant-b x1)
+      // Consume 23 of 24 global tokens first across m-1..m-12
       mockGetRedis.mockReturnValue(sharedRedis);
-      await giglMerchantProbeBudget.tryConsume('merchant-a');
-      await giglMerchantProbeBudget.tryConsume('merchant-a');
-      await giglMerchantProbeBudget.tryConsume('merchant-b');
+      for (let idx = 1; idx <= 11; idx += 1) {
+        await giglMerchantProbeBudget.tryConsume(`m-${idx}`);
+        await giglMerchantProbeBudget.tryConsume(`m-${idx}`);
+      }
+      await giglMerchantProbeBudget.tryConsume('m-12');
 
-      // 4th global token on Instance A stalls past 2s local deadline
+      // 24th global token on Instance A stalls past 2s local deadline
       sharedRedis.eval.mockImplementationOnce(
         (_script: string, keys: string[], args: string[]) =>
           new Promise<'ok' | 'merchant_exhausted' | 'global_exhausted'>(
@@ -128,8 +134,7 @@ describe('giglMerchantProbeBudget', () => {
           )
       );
 
-      const stalledOnInstanceA =
-        giglMerchantProbeBudget.tryConsume('merchant-b');
+      const stalledOnInstanceA = giglMerchantProbeBudget.tryConsume('m-12');
       await vi.advanceTimersByTimeAsync(2_050);
       await expect(stalledOnInstanceA).resolves.toBe(false);
 
@@ -173,26 +178,22 @@ describe('giglMerchantProbeBudget', () => {
     }
   });
 
-  it('enforces both merchant (2/10m) and platform-global (4/10m) caps in local dev fallback and replenishes after expiry', async () => {
+  it('enforces both merchant (2/10m) and platform-global (24/10m) caps in local dev fallback and does not let 4 products starve a 5th merchant', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-1')
-      ).resolves.toBe(true);
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-1')
-      ).resolves.toBe(true);
+      for (let idx = 1; idx <= 12; idx += 1) {
+        await expect(
+          giglMerchantProbeBudget.tryConsume(`merchant-${idx}`)
+        ).resolves.toBe(true);
+        await expect(
+          giglMerchantProbeBudget.tryConsume(`merchant-${idx}`)
+        ).resolves.toBe(true);
+      }
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-1')
       ).resolves.toBe(false);
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-2')
-      ).resolves.toBe(true);
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-2')
-      ).resolves.toBe(true);
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-3')
+        giglMerchantProbeBudget.tryConsume('merchant-13')
       ).resolves.toBe(false);
 
       vi.advanceTimersByTime(

@@ -44,3 +44,30 @@ it.each([
   });
   expect(turn?.state?.budget).toBeFalsy();
 });
+
+it('binds an obsolete comparison index to the sole remaining matching model', async () => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'recommend',
+    priority: 'storage',
+    targets: [{ ...plan.targets[0], reference: 1 }],
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    legacyFallback: true,
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget,
+    },
+    messages: [
+      user('Compare iPhone 13 and iPhone 15.'),
+      user('Show the second model.'),
+      user('Which storage would you recommend for family pictures?'),
+    ],
+  });
+  expect(turn?.state?.targets.map((t) => t.model)).toEqual(['iphone 15']);
+  expect(turn?.state?.budget).toEqual(budget);
+  expect(turn?.reply.text).not.toContain('iPhone 13');
+  expect(turn?.reply.events).toEqual([]);
+});

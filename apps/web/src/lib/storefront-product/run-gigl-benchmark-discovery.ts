@@ -156,10 +156,7 @@ export async function runGiglBenchmarkDiscovery<T>(
       }
 
       try {
-        const value = await giglMerchantProbeBudget.runWithMerchantContext(
-          options?.merchantId,
-          runner
-        );
+        const value = await runner();
         storeWarmedBenchmark(benchmarkKey, value);
         return value;
       } catch (error) {

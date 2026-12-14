@@ -42,6 +42,7 @@ import {
   resolveExactGiglItemValueNgn,
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
+import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 
 const BENCHMARK_CAPITAL_BY_STATE = new Map(
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest) => [
@@ -82,6 +83,7 @@ function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
 describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    giglMerchantProbeBudget.resetForTests();
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
     mockGetProviderLocations.mockResolvedValue(DEFAULT_STATIONS);
   });
@@ -103,6 +105,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     ]);
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
@@ -156,6 +159,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
@@ -179,6 +183,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
@@ -202,6 +207,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
     await expect(
       fetchCachedGiglNigeriaBenchmarkRates({
+        merchantId: 'merchant-1',
         originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
         originCity: 'Ikeja',
         originState: 'Lagos',
@@ -225,6 +231,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     ]);
     await expect(
       fetchCachedGiglNigeriaBenchmarkRates({
+        merchantId: 'merchant-1',
         originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
         originCity: 'Ikeja',
         originState: 'Lagos',
@@ -250,6 +257,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
 
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates({
+          merchantId: 'merchant-1',
           originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
           originCity: 'Ikeja',
           originState: 'Lagos',
@@ -267,6 +275,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       );
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates({
+          merchantId: 'merchant-1',
           originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
           originCity: 'Ikeja',
           originState: 'Lagos',

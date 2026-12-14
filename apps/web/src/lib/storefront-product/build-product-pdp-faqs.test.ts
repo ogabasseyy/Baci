@@ -124,41 +124,29 @@ describe('buildProductPdpFaqContent', () => {
   });
 
   it('excludes serialized_strict variants with zero available_units even when parent manage_stock is false', () => {
+    const mk = (id: string, storage: string, price: number, extra = {}) => ({
+      id,
+      product_id: 'iphone-13',
+      merchant_id: 'm1',
+      condition: 'used' as const,
+      price_override: price,
+      stock_quantity: 0,
+      attributes: { storage },
+      ...extra,
+    });
     const result = buildProductPdpFaqContent({
       product: {
         ...sampleProduct,
         manage_stock: false,
         variants: [
-          {
-            id: 'v-128-unlimited',
-            product_id: 'iphone-13',
-            merchant_id: 'm1',
-            condition: 'used',
-            price_override: 400000,
-            stock_quantity: 0,
-            attributes: { storage: '128GB' },
-          },
-          {
-            id: 'v-256-unlimited',
-            product_id: 'iphone-13',
-            merchant_id: 'm1',
-            condition: 'used',
-            price_override: 450000,
-            stock_quantity: 0,
-            attributes: { storage: '256GB' },
-          },
-          {
-            id: 'v-512-serialized-oos',
-            product_id: 'iphone-13',
-            merchant_id: 'm1',
-            condition: 'new',
-            price_override: 350000,
-            stock_quantity: 0,
+          mk('v-128-unlimited', '128GB', 400000),
+          mk('v-256-unlimited', '256GB', 450000),
+          mk('v-512-serialized-oos', '512GB', 350000, {
+            condition: 'new' as const,
             available_units: 0,
             effective_policy: 'serialized_strict',
             inventory_tracking_policy: 'serialized_strict',
-            attributes: { storage: '512GB' },
-          },
+          }),
         ],
       },
       merchantDisplayName: 'Ogabassey',
@@ -259,7 +247,7 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.faqs[0]?.answer).not.toContain('storage');
   });
 
-  it('attributes both storage and color when price varies across both axes even when color is omitted from spec-grouped row labels', () => {
+  it('attributes both storage and color when each axis independently drives price and rejects confounded colour-in-storage axes', () => {
     const dualDriverResult = buildProductPdpFaqContent({
       product: {
         ...sampleProduct,
@@ -274,13 +262,22 @@ describe('buildProductPdpFaqContent', () => {
             attributes: { storage: '128GB', color: 'Midnight' },
           },
           {
-            id: 'v-256-green',
+            id: 'v-128-gold',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 475000,
+            stock_quantity: 2,
+            attributes: { storage: '128GB', color: 'Gold' },
+          },
+          {
+            id: 'v-256-black',
             product_id: 'iphone-13',
             merchant_id: 'm1',
             condition: 'new',
             price_override: 520000,
             stock_quantity: 2,
-            attributes: { storage: '256GB', color: 'Alpine Green' },
+            attributes: { storage: '256GB', color: 'Midnight' },
           },
         ],
       },
@@ -289,10 +286,6 @@ describe('buildProductPdpFaqContent', () => {
       currency: 'NGN',
       country: 'NG',
     });
-    expect(dualDriverResult.priceRows.map((row) => row.label)).toEqual([
-      '128GB',
-      '256GB',
-    ]);
     expect(dualDriverResult.faqs[0]?.answer).toContain(
       'depending on storage and color.'
     );

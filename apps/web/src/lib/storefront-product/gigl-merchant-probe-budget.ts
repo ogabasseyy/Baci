@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { Ratelimit } from '@upstash/ratelimit';
 import type { Redis } from '@upstash/redis';
 import { getRedis } from '@/lib/redis';
@@ -16,10 +15,6 @@ class GiglProbeBudgetExhaustedError extends Error {
   }
 }
 
-const probeMerchantStorage = new AsyncLocalStorage<{
-  merchantId?: string;
-}>();
-
 let cachedRedisClient: Redis | null = null;
 let cachedLimiter: Ratelimit | null = null;
 
@@ -27,6 +22,13 @@ const fallbackWindows = new Map<
   string,
   { timestamps: number[]; alertedForWindowCutoff: number }
 >();
+
+function isProductionServerlessRuntime(): boolean {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.VERCEL && process.env.VERCEL !== '0')
+  );
+}
 
 function getDistributedLimiter(): Ratelimit | null {
   const redis = getRedis();
@@ -66,7 +68,7 @@ function withRedisDeadline<T>(
   });
 }
 
-function tryConsumeInMemoryFallback(
+function tryConsumeLocalDevFallback(
   normalizedMerchantId: string,
   now = Date.now()
 ): boolean {
@@ -90,7 +92,7 @@ function tryConsumeInMemoryFallback(
       console.warn('GIGL schema probe merchant budget exhausted', {
         merchantId: normalizedMerchantId,
         maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
-        scope: 'in-memory-fallback',
+        scope: 'local-dev-in-memory',
         windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
       });
     }
@@ -115,18 +117,37 @@ function tryConsumeInMemoryFallback(
   return true;
 }
 
+/**
+ * Enforces a merchant-global sliding-window probe cap across serverless
+ * instances via Upstash Redis.
+ *
+ * Fails closed when `merchantId` is missing, when Upstash Redis is unconfigured
+ * in production/Vercel runtimes (preventing per-instance budget multiplication),
+ * or when Redis errors/times out. Bounded in-memory fallback is permitted only
+ * in non-production local/test environments.
+ */
 async function tryConsume(
   merchantId: string | undefined,
   now = Date.now()
 ): Promise<boolean> {
   const normalizedMerchantId = merchantId?.trim();
   if (!normalizedMerchantId) {
-    return true;
+    return false;
   }
 
   const limiter = getDistributedLimiter();
   if (!limiter) {
-    return tryConsumeInMemoryFallback(normalizedMerchantId, now);
+    if (isProductionServerlessRuntime()) {
+      console.warn(
+        'GIGL schema probe Redis unconfigured in production; failing closed',
+        {
+          merchantId: normalizedMerchantId,
+          scope: 'redis-global',
+        }
+      );
+      return false;
+    }
+    return tryConsumeLocalDevFallback(normalizedMerchantId, now);
   }
 
   try {
@@ -182,19 +203,10 @@ async function tryConsume(
   }
 }
 
-function runWithMerchantContext<T>(
-  merchantId: string | undefined,
-  fn: () => Promise<T>
-): Promise<T> {
-  return probeMerchantStorage.run({ merchantId }, fn);
-}
-
-async function consumeLiveProbeOrThrow(): Promise<void> {
-  const store = probeMerchantStorage.getStore();
-  if (!store) {
-    return;
-  }
-  if (!(await giglMerchantProbeBudget.tryConsume(store.merchantId))) {
+async function consumeLiveProbeOrThrow(
+  merchantId: string | undefined
+): Promise<void> {
+  if (!(await giglMerchantProbeBudget.tryConsume(merchantId))) {
     throw new GiglProbeBudgetExhaustedError();
   }
 }
@@ -215,6 +227,5 @@ export const giglMerchantProbeBudget = {
   consumeLiveProbeOrThrow,
   isBudgetExhaustedError,
   resetForTests,
-  runWithMerchantContext,
   tryConsume,
 };

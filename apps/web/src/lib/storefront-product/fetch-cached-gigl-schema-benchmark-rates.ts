@@ -103,12 +103,14 @@ function selectStandardDoorQuote(
  * `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)`.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
+  merchantId,
   originAddress,
   originCity,
   originState,
   weightKg,
   itemValueNgn,
 }: {
+  merchantId: string;
   originAddress: string;
   originCity: string;
   originState: string;
@@ -123,9 +125,11 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  // Consumed inside `'use cache'` so Next.js cache hits bypass budget checks
-  // entirely; throwing before `cacheLife(...)` prevents caching throttled misses.
-  await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+  // Explicit `merchantId` argument avoids AsyncLocalStorage loss across Next.js
+  // `'use cache'` boundaries while ensuring Next.js cache hits skip the body
+  // without burning live-probe tokens; missing/exhausted budgets throw before
+  // `cacheLife(...)` so throttled misses are never cached.
+  await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
 
   const benchmarkController = new AbortController();
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;

@@ -90,7 +90,24 @@ describe('giglMerchantProbeBudget', () => {
         giglMerchantProbeBudget.tryConsume('merchant-redis-down')
       ).resolves.toBe(false);
       expect(mockLimit).toHaveBeenCalledTimes(1);
+
+      // Missing merchantId fails closed
+      await expect(giglMerchantProbeBudget.tryConsume('')).resolves.toBe(false);
     } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('fails closed in production or Vercel runtimes when Upstash Redis is unconfigured so per-instance fallbacks cannot multiply carrier probes', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      mockGetRedis.mockReturnValue(null);
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-prod-no-redis')
+      ).resolves.toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
       warnSpy.mockRestore();
     }
   });

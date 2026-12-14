@@ -35,6 +35,7 @@ import {
   GIGL_OUTAGE_NEGATIVE_CACHE_LIFE,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
 } from './fetch-cached-gigl-schema-benchmark-rates';
+import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 
 const THIRTY_SEVEN_STATIONS = getSubdivisions('NG').map(
   (subdivision, index) => ({
@@ -76,6 +77,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    giglMerchantProbeBudget.resetForTests();
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
   });
 
@@ -103,6 +105,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
     });
 
     const firstDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
@@ -110,6 +113,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
       itemValueNgn: 420_000,
     });
     const secondDiscovery = fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',
@@ -152,6 +156,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
     );
 
     const ratePromise = fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-1',
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       originCity: 'Ikeja',
       originState: 'Lagos',

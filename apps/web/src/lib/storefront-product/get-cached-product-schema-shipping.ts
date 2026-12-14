@@ -167,6 +167,7 @@ export async function getCachedProductSchemaShipping({
         }
 
         const benchmarkInput = {
+          merchantId,
           originAddress: sender.address,
           originCity: sender.city,
           originState: sender.state,
@@ -174,7 +175,7 @@ export async function getCachedProductSchemaShipping({
           itemValueNgn: exactValueNgn,
         };
         const giglRates = await runGiglBenchmarkDiscovery(
-          buildGiglBenchmarkKey(benchmarkInput),
+          `${merchantId}|${buildGiglBenchmarkKey(benchmarkInput)}`,
           undefined,
           () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput),
           {

@@ -1,4 +1,3 @@
-import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
 import type { Product } from '@/lib/products';
 import type { FAQItem } from '@/lib/seo-utils';
 import {
@@ -10,134 +9,12 @@ import { getSeoProductName } from '@/lib/storefront-product-slug-disambiguation'
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   buildProductVariantPriceRows,
-  formatWholeCurrency,
-  isVariantRowPurchasable,
   type ProductVariantPriceRow,
 } from './build-product-variant-price-rows';
+import { formatWholeCurrency } from './format-whole-currency';
+import { resolvePriceRangeDriversPhrase } from './resolve-price-range-drivers-phrase';
 
 export type { ProductVariantPriceRow } from './build-product-variant-price-rows';
-
-const IDENTIFIER_ATTRIBUTE_KEYS = new Set([
-  'gtin',
-  'mpn',
-  'ean',
-  'upc',
-  'isbn',
-  'barcode',
-  'sku',
-]);
-
-const ACRONYM_DRIVER_TOKENS: Record<string, string> = {
-  cpu: 'CPU',
-  gpu: 'GPU',
-  ram: 'RAM',
-  sim: 'SIM',
-  ssd: 'SSD',
-};
-
-const PRIORITY_DRIVER_ORDER = ['storage', 'RAM', 'SIM type'];
-
-function formatDriverAxisLabel(normalizedKey: string): string {
-  if (normalizedKey === 'colour') {
-    return 'color';
-  }
-  return normalizedKey
-    .replace(/[_-]+/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((token) => ACRONYM_DRIVER_TOKENS[token] ?? token)
-    .join(' ');
-}
-
-function formatDriverList(drivers: readonly string[]): string {
-  if (drivers.length === 0) {
-    return 'the selected configuration';
-  }
-  if (drivers.length === 1) {
-    return drivers[0] ?? 'the selected configuration';
-  }
-  if (drivers.length === 2) {
-    return `${drivers[0]} and ${drivers[1]}`;
-  }
-  return `${drivers.slice(0, -1).join(', ')}, and ${drivers.at(-1)}`;
-}
-
-function resolvePriceRangeDriversPhrase(
-  product: Product,
-  priceRows: readonly ProductVariantPriceRow[],
-  currency: string
-): string {
-  const pricesByAxisValue = new Map<string, Map<string, Set<string>>>();
-  const advertisedVariants = filterDefaultAdvertisedVariants(
-    product.variants ?? [],
-    product
-  );
-
-  for (const variant of advertisedVariants) {
-    const rawPrice = variant.price_override ?? product.price;
-    if (
-      typeof rawPrice !== 'number' ||
-      !Number.isFinite(rawPrice) ||
-      rawPrice <= 0 ||
-      !isVariantRowPurchasable(product, variant)
-    ) {
-      continue;
-    }
-    const priceKey = formatWholeCurrency(rawPrice, currency);
-
-    for (const [rawKey, rawValue] of Object.entries(variant.attributes ?? {})) {
-      const normalizedKey = rawKey.trim().toLowerCase();
-      if (
-        !normalizedKey ||
-        IDENTIFIER_ATTRIBUTE_KEYS.has(normalizedKey) ||
-        typeof rawValue !== 'string' ||
-        rawValue.trim().length === 0
-      ) {
-        continue;
-      }
-      const axisLabel = formatDriverAxisLabel(normalizedKey);
-      const axisValues =
-        pricesByAxisValue.get(axisLabel) ?? new Map<string, Set<string>>();
-      const valueKey = rawValue.trim().toLowerCase();
-      const valuePrices = axisValues.get(valueKey) ?? new Set<string>();
-      valuePrices.add(priceKey);
-      axisValues.set(valueKey, valuePrices);
-      pricesByAxisValue.set(axisLabel, axisValues);
-    }
-  }
-
-  const attributeDrivers = [...pricesByAxisValue.entries()]
-    .filter(([, axisValues]) => {
-      if (axisValues.size < 2) {
-        return false;
-      }
-      const distinctPriceSignatures = new Set(
-        [...axisValues.values()].map((prices) => [...prices].sort().join('|'))
-      );
-      return distinctPriceSignatures.size >= 2;
-    })
-    .map(([axis]) => axis)
-    .sort((left, right) => {
-      const leftRank = PRIORITY_DRIVER_ORDER.indexOf(left);
-      const rightRank = PRIORITY_DRIVER_ORDER.indexOf(right);
-      if (leftRank !== -1 || rightRank !== -1) {
-        return (
-          (leftRank === -1 ? Number.MAX_SAFE_INTEGER : leftRank) -
-          (rightRank === -1 ? Number.MAX_SAFE_INTEGER : rightRank)
-        );
-      }
-      return left.localeCompare(right);
-    });
-
-  const distinctConditions = new Set(
-    priceRows.map((row) => row.condition?.toLowerCase()).filter(Boolean)
-  );
-  if (distinctConditions.size >= 2) {
-    attributeDrivers.push('condition');
-  }
-
-  return formatDriverList(attributeDrivers);
-}
 
 export interface ProductPdpFaqContent {
   priceRows: ProductVariantPriceRow[];

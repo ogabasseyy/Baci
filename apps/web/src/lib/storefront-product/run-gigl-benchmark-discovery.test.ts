@@ -22,7 +22,9 @@ describe('runGiglBenchmarkDiscovery', () => {
       const runnerCalls: string[] = [];
       const makeRunner = (key: string, value: number) =>
         vi.fn(async () => {
-          await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+          await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
+            'merchant-dedup'
+          );
           return await new Promise<number>((resolve) => {
             runnerCalls.push(key);
             setTimeout(() => resolve(value), 20);
@@ -148,7 +150,9 @@ describe('runGiglBenchmarkDiscovery', () => {
             `miss-${i}`,
             undefined,
             async () => {
-              await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+              await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
+                'merchant-long-tail'
+              );
               return [7000 + i];
             },
             {
@@ -165,7 +169,9 @@ describe('runGiglBenchmarkDiscovery', () => {
           'miss-throttled',
           undefined,
           async () => {
-            await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+            await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
+              'merchant-long-tail'
+            );
             return [9999];
           },
           {

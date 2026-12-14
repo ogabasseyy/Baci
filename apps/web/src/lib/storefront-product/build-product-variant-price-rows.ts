@@ -1,11 +1,9 @@
 import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
-import { formatDisplayCurrency } from '@/lib/format-display-currency';
-import { isExplicitlyTrackedVariantStock } from '@/lib/is-explicitly-tracked-variant-stock';
-import { isPublicVariantPurchasable } from '@/lib/is-public-variant-purchasable';
 import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
-import { getEffectiveStock } from '@/lib/product-stock';
 import type { Product } from '@/lib/products';
 import { getSeoProductName } from '@/lib/storefront-product-slug-disambiguation';
+import { formatWholeCurrency } from './format-whole-currency';
+import { isVariantRowPurchasable } from './is-variant-row-purchasable';
 
 export interface ProductVariantPriceRow {
   label: string;
@@ -40,16 +38,15 @@ const NON_DISPLAY_ATTRIBUTE_KEYS = new Set([
 ]);
 
 function normalizeConditionToken(condition?: string | null): string {
-  if (!condition) return '';
   return condition
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, '_');
+    ? condition
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+    : '';
 }
 
-export function formatConditionLabel(
-  condition?: string | null
-): string | undefined {
+function formatConditionLabel(condition?: string | null): string | undefined {
   const normalized = normalizeConditionToken(condition);
   if (!normalized) return undefined;
   const mapped = CONDITION_DISPLAY[normalized];
@@ -64,39 +61,6 @@ export function formatConditionLabel(
         : `${word[0]?.toUpperCase() ?? ''}${word.slice(1)}`
     )
     .join(' ');
-}
-
-export function formatWholeCurrency(price: number, currency: string): string {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  const isNgn = normalizedCurrency === 'NGN';
-  const amount = isNgn ? Math.round(price) : price;
-  return formatDisplayCurrency(amount, normalizedCurrency, {
-    ...(isNgn ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-  });
-}
-
-function hasPurchasableChildStock(
-  product: Product,
-  stockQuantity: number | null | undefined
-): boolean {
-  if (product.manage_stock === false || stockQuantity === undefined) {
-    return true;
-  }
-  if (stockQuantity === null) {
-    const parentStock = product.stock_quantity ?? product.stock;
-    return parentStock == null || getEffectiveStock(product) > 0;
-  }
-  return stockQuantity > 0;
-}
-
-export function isVariantRowPurchasable(
-  product: Product,
-  variant: NonNullable<Product['variants']>[number]
-): boolean {
-  if (isExplicitlyTrackedVariantStock(variant)) {
-    return isPublicVariantPurchasable(product, variant);
-  }
-  return hasPurchasableChildStock(product, variant.stock_quantity);
 }
 
 function extractExtraAttributeLabel(
@@ -202,6 +166,10 @@ export function buildProductVariantPriceRows(
     });
   }
 
+  const variantConditionPriceKeys = new Set(
+    candidates.map((item) => `${item.conditionKey}::${item.priceText}`)
+  );
+
   for (const offer of product.offers ?? []) {
     const offerStatus =
       'status' in offer && typeof offer.status === 'string'
@@ -215,10 +183,14 @@ export function buildProductVariantPriceRows(
     ) {
       continue;
     }
-    if (!hasPurchasableChildStock(product, offer.stock_quantity)) continue;
+    if (!isVariantRowPurchasable(product, offer)) continue;
 
     const condition = formatConditionLabel(offer.condition);
     const conditionKey = normalizeConditionToken(offer.condition);
+    const priceText = formatWholeCurrency(offer.price, currency);
+    if (variantConditionPriceKeys.has(`${conditionKey}::${priceText}`)) {
+      continue;
+    }
     candidates.push({
       baseLabel: condition || 'Standard Option',
       hasSpecParts: false,
@@ -226,7 +198,7 @@ export function buildProductVariantPriceRows(
       condition,
       conditionKey,
       price: offer.price,
-      priceText: formatWholeCurrency(offer.price, currency),
+      priceText,
     });
   }
 
@@ -238,20 +210,17 @@ export function buildProductVariantPriceRows(
     baseGroups.set(key, list);
   }
 
-  const resolvedRows: Array<{
+  const resolvedRows: {
     label: string;
     condition?: string;
     minPrice: number;
     priceText: string;
-  }> = [];
+  }[] = [];
 
   for (const group of baseGroups.values()) {
     const first = group[0];
     if (!first) continue;
-    const hasUniformPrice = group.every(
-      (item) => item.priceText === first.priceText
-    );
-    if (hasUniformPrice) {
+    if (group.every((item) => item.priceText === first.priceText)) {
       resolvedRows.push(
         summarizePriceGroup(first.baseLabel, first.condition, group, currency)
       );
@@ -260,23 +229,28 @@ export function buildProductVariantPriceRows(
 
     const subGroups = new Map<string, RawPriceCandidate[]>();
     for (const item of group) {
-      const disambiguatedLabel = item.extraLabel
+      const label = item.extraLabel
         ? item.hasSpecParts
           ? `${item.baseLabel} / ${item.extraLabel}`
           : item.extraLabel
         : item.baseLabel;
-      const subKey = `${disambiguatedLabel.toLowerCase()}::${item.conditionKey}`;
-      const subList = subGroups.get(subKey) ?? [];
-      subList.push({ ...item, baseLabel: disambiguatedLabel });
-      subGroups.set(subKey, subList);
+      const subKey = `${label.toLowerCase()}::${item.conditionKey}`;
+      subGroups.set(subKey, [
+        ...(subGroups.get(subKey) ?? []),
+        { ...item, baseLabel: label },
+      ]);
     }
-
     for (const subGroup of subGroups.values()) {
-      const head = subGroup[0];
-      if (!head) continue;
-      resolvedRows.push(
-        summarizePriceGroup(head.baseLabel, head.condition, subGroup, currency)
-      );
+      if (subGroup[0]) {
+        resolvedRows.push(
+          summarizePriceGroup(
+            subGroup[0].baseLabel,
+            subGroup[0].condition,
+            subGroup,
+            currency
+          )
+        );
+      }
     }
   }
 

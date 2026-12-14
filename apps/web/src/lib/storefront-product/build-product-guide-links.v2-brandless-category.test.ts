@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type BuildProductGuideLinksInput,
-  buildProductGuideLinks,
-} from './build-product-guide-links';
+import { buildProductGuideLinks } from './build-product-guide-links';
 
 describe('buildProductGuideLinks — brandless v2 category_guide guard', () => {
   it('excludes misclassified brandless v2 category_guide posts and priority legacy posts naming a competing brand', () => {
@@ -29,10 +26,12 @@ describe('buildProductGuideLinks — brandless v2 category_guide guard', () => {
       metadata_source_revision: 'rev-1',
     };
 
-    const input: BuildProductGuideLinksInput = {
+    const input: Parameters<typeof buildProductGuideLinks>[0] = {
       storeUrl: 'https://ogabassey.com',
+      merchantBusinessName: 'Ogabassey',
       categorySlug: 'smartphones',
       categoryName: 'Smartphones',
+      inventory: [],
       currentProduct: {
         id: 'iphone-13-id',
         slug: 'iphone-13',

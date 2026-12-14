@@ -51,6 +51,7 @@ function catalog(variants: unknown[], colors: unknown = {}, failed = false) {
   ];
   const query = {
     select: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(),
     eq: vi.fn(),
     in: vi.fn().mockReturnThis(),
@@ -71,7 +72,11 @@ function catalog(variants: unknown[], colors: unknown = {}, failed = false) {
     return { data: variants, error: null };
   });
   const rpc = vi.fn(() => ({
-    select: () => ({ abortSignal: vi.fn().mockReturnThis(), in: filter }),
+    select: () => ({
+      retry: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(),
+      in: filter,
+    }),
   }));
   vi.mocked(createClient).mockReturnValue({ from: () => query, rpc } as never);
   return { rpc, filter, query };

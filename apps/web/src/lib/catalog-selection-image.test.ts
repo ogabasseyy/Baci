@@ -69,3 +69,29 @@ describe('catalogSelectionImage', () => {
     expect(catalogSelectionImage(undefined, null, undefined)).toBeUndefined();
   });
 });
+
+it('unwraps stored URLs before validating the scheme, credentials and gallery entries', () => {
+  const wrapped = `  "${yellow}"  `;
+  expect(
+    catalogSelectionImage({ primary_image: wrapped }, null, 'Yellow')
+  ).toBe(yellow);
+  expect(
+    catalogSelectionImage({ images: [{ url: wrapped }] }, null, 'Yellow')
+  ).toBe(yellow);
+  expect(
+    catalogSelectionImage(
+      undefined,
+      {
+        Yellow: [
+          '"javascript:bad"',
+          '"https://user:pass@example.test/"',
+          wrapped,
+        ],
+      },
+      'Yellow'
+    )
+  ).toBe(yellow);
+  expect(
+    catalogSelectionImage({ primary_image: '"javascript:alert(1)"' }, null)
+  ).toBeUndefined();
+});

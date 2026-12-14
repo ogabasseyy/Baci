@@ -51,6 +51,7 @@ export async function fetchCartVariantPhotos(items: CartItemIdentity[]) {
         p_product_ids: [...products],
       })
       .select('id,product_id,attributes,primary_image,images')
+      .retry(false)
       .abortSignal(AbortSignal.timeout(4000))
       .in('id', [...ids]);
     if (error || !Array.isArray(data)) return null;
@@ -158,6 +159,7 @@ export async function fillCartGalleries(
       .select('id,color_images')
       .eq('merchant_id', merchantId)
       .in('id', [...needed])
+      .retry(false)
       .abortSignal(AbortSignal.timeout(1500))
       .eq('status', 'active');
     if (!error && Array.isArray(data)) {

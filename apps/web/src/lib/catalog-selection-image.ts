@@ -5,21 +5,27 @@ import { toImage } from './chatwoot/product-card-to-image';
 function firstImage(images: unknown): string | undefined {
   if (!Array.isArray(images)) return;
   for (const value of images) {
-    const image = toImage(value);
+    const image = catalogImage(value);
     if (image) return image;
   }
 }
 
-// Use the same outer-quote normalization as shared product variant media.
-export function catalogColorKey(value: unknown) {
+// Match the outer-quote normalization in shared product-variant-media-normalize.
+function unquote(value: unknown) {
   return typeof value === 'string'
     ? value
         .trim()
         .replace(/^["']+|["']+$/g, '')
         .trim()
-        .replace(/\s+/g, ' ')
-        .toLowerCase()
     : '';
+}
+
+function catalogImage(value: unknown) {
+  return toImage(unquote(isRecord(value) ? value.url : value));
+}
+
+export function catalogColorKey(value: unknown) {
+  return unquote(value).replace(/\s+/g, ' ').toLowerCase();
 }
 
 function matchesColor(attributes: unknown, selected: string) {
@@ -42,7 +48,8 @@ export function catalogSelectionImage(
 ): string | undefined {
   const key = catalogColorKey(color);
   if (variant && matchesColor(variant.attributes, key)) {
-    const image = toImage(variant.primary_image) ?? firstImage(variant.images);
+    const image =
+      catalogImage(variant.primary_image) ?? firstImage(variant.images);
     if (image) return image;
   }
   if (!key || !isRecord(colorImages)) return;

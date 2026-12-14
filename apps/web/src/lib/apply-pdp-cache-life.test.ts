@@ -47,6 +47,8 @@ let harness: CachedDataTestHarness;
 
 beforeEach(() => {
   harness = buildCachedDataTestHarness();
+  const builder = harness.mockSelect();
+  Object.assign(builder, { retry: vi.fn().mockReturnThis() });
 });
 
 afterEach(() => {

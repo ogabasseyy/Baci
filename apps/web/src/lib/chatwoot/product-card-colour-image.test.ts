@@ -72,6 +72,7 @@ function prepare(
   const lookup = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(),
     maybeSingle: vi
       .fn()

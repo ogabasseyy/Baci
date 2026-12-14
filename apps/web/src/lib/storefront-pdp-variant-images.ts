@@ -35,8 +35,7 @@ export async function withPdpVariantImages(
     return { product };
   const missing = new Map<number, string>();
   const resolved = variants.map((v, index) => {
-    if (!isRecord(v) || (v.product_id != null && v.product_id !== product.id))
-      return v;
+    if (!isRecord(v) || v.product_id !== product.id) return v;
     const color = variantColour(v.attributes);
     if (!color) return v;
     const image = catalogSelectionImage(v, product.color_images, color);
@@ -52,7 +51,8 @@ export async function withPdpVariantImages(
         .select('color_images')
         .eq('merchant_id', merchantId)
         .eq('id', product.id)
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .retry(false);
       // Budget decorative media within the remaining runtime deadline. During
       // bounded builds the public transport owns cancellation instead.
       const { data, error } = await (deadline

@@ -88,6 +88,7 @@ it('retries only omitted galleries in a successful partial batch', async () => {
   const query = {
     select: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
   };
@@ -108,6 +109,7 @@ it('retries only omitted galleries in a successful partial batch', async () => {
   if (!a || !b) throw Error('missing product');
   const first = cartProductForLine(one, a, new Map());
   const second = cartProductForLine(two, b, new Map());
+  expect(query.retry).toHaveBeenCalledWith(false);
   expect(first.image).toBe(yellow);
   expect(needsCartProduct(one, first)).toBe(false);
   expect(second.image).toBe('/placeholder.png');

@@ -13,6 +13,7 @@ function setup() {
   const query = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    retry: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({
       data: { color_images: { Yellow: [yellow] } },
@@ -28,6 +29,11 @@ it('checks the merchant, product, active status and variant bound before request
     { ...product, merchant_id: 'other' },
     { ...product, status: 'archived' },
     { ...product, product_variants: [{ ...variant, product_id: 'other' }] },
+    { ...product, product_variants: [{ ...variant, product_id: null }] },
+    {
+      ...product,
+      product_variants: [{ id: 'v', attributes: variant.attributes }],
+    },
     {
       ...product,
       product_variants: Array.from({ length: 129 }, () => variant),
@@ -57,6 +63,7 @@ it('fills only missing photos and skips extra reads on complete snapshots', asyn
     ['id', 'p'],
     ['status', 'active'],
   ]);
+  expect(query.retry).toHaveBeenCalledWith(false);
   const mediaSignal = query.abortSignal.mock.calls[0][0];
   expect(mediaSignal).not.toBe(deadline);
   controller.abort();

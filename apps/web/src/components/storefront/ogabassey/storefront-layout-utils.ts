@@ -9,6 +9,7 @@ import {
   hexToHslComponents,
   hexToRgba,
 } from '@/lib/color-utils';
+import { isDomainIdentifier } from '@/lib/validation';
 
 const DEFAULT_PRIMARY_COLOR = '#d62027';
 // Content controls use light surfaces; the header/footer have separate chrome tokens.
@@ -96,11 +97,16 @@ export function shouldHideOgabasseyFooterAd(
       relativePath.startsWith(`${normalizedBase}/`))
   ) {
     relativePath = relativePath.slice(normalizedBase.length);
-  } else if (!normalizedBase) {
-    relativePath = relativePath.replace(/^\/ogabassey(?=\/|$)/, '');
   }
 
-  const firstSegment = relativePath.split('/').filter(Boolean)[0];
+  const segments = relativePath.split('/').filter(Boolean);
+  const firstSegment =
+    !normalizedBase &&
+    segments[0] &&
+    (segments[0] === 'ogabassey' || isDomainIdentifier(segments[0]))
+      ? segments[1]
+      : segments[0];
+
   return firstSegment ? PRIVATE_FOOTER_AD_SEGMENTS.has(firstSegment) : false;
 }
 

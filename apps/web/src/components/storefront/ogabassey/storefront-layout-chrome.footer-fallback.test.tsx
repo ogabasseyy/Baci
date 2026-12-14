@@ -110,6 +110,7 @@ describe('StorefrontChromeRuntime footer fallback reservation', () => {
   it.each([
     { basePath: '/ogabassey', pathname: '/ogabassey/cart', expectedHref: '/ogabassey/about' },
     { basePath: '', pathname: '/cart', expectedHref: '/about' },
+    { basePath: '', pathname: '/ogabassey.com/cart', expectedHref: '/about' },
   ])('omits the pre-footer ad reserve on private route $pathname while keeping semantic footer links', ({
     basePath,
     pathname,

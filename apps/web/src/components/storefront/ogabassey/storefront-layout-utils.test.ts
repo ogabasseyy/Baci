@@ -63,6 +63,16 @@ describe('storefront-layout-utils', () => {
     expect(
       shouldHideOgabasseyFooterAd('/other-store/cart', '/other-store')
     ).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/ogabassey.com/cart', '')).toBe(true);
+    expect(
+      shouldHideOgabasseyFooterAd(
+        '/Ogabassey.COM/Account/Orders?tab=open',
+        ''
+      )
+    ).toBe(true);
+    expect(shouldHideOgabasseyFooterAd('/shop.example.com/checkout', '')).toBe(
+      true
+    );
     expect(shouldHideOgabasseyFooterAd('/account')).toBe(true);
     expect(shouldHideOgabasseyFooterAd('/orders/123')).toBe(true);
     expect(shouldHideOgabasseyFooterAd('/wallet')).toBe(true);
@@ -72,6 +82,13 @@ describe('storefront-layout-utils', () => {
     expect(shouldHideOgabasseyFooterAd('/auth/login')).toBe(true);
 
     expect(shouldHideOgabasseyFooterAd('/')).toBe(false);
+    expect(shouldHideOgabasseyFooterAd('/ogabassey.com', '')).toBe(false);
+    expect(
+      shouldHideOgabasseyFooterAd('/ogabassey.com/products/cart-organizer', '')
+    ).toBe(false);
+    expect(
+      shouldHideOgabasseyFooterAd('/ogabassey.com/smartphones/iphone-16', '')
+    ).toBe(false);
     expect(shouldHideOgabasseyFooterAd('/smartphones')).toBe(false);
     expect(shouldHideOgabasseyFooterAd('/smartphones/wallet-case')).toBe(
       false

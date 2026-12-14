@@ -5,11 +5,14 @@ import type { RefObject } from 'react';
 import type { Product } from '@/lib/products';
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { planDelegatedAddQuantity } from './delegated-add-preflight';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import {
   delegatedLineTarget,
   planGroupDealVoid,
 } from './storefront-cart-delegation';
 import type { useSharedCart } from './use-shared-cart';
+
+export type { PendingCartAdds } from './plan-variant-add';
 
 /** Routes canonical edits and invalidates proportional group deals in queue order. */
 export function createDelegatedCartActions(
@@ -26,7 +29,8 @@ export function createDelegatedCartActions(
     | 'toggleAssurance'
   >,
   cartWideNegotiationActiveRef: RefObject<boolean>,
-  setCartWideNegotiationActive: (active: boolean) => void
+  setCartWideNegotiationActive: (active: boolean) => void,
+  pending: PendingCartAdds = new WeakMap()
 ) {
   // Every decision here issues commands, so it reads this tab's own lines
   // and never a sibling tab's display-only preview.
@@ -168,9 +172,21 @@ export function createDelegatedCartActions(
         shared.cartCurrency
       );
       if (sendQuantity <= 0) return 0;
+      const record = planVariantAdd(
+        pending,
+        commandCart,
+        product,
+        sendQuantity,
+        options
+      );
+      if (!record) return 0;
       voidDelegatedGroupDeal();
-      shared.addToCart(product, sendQuantity, options);
-      return sendQuantity;
+      // Reserve only after dispatch returns. Disabled, capped or throwing
+      // commands must never consume headroom.
+      const sent = shared.addToCart(product, sendQuantity, options);
+      if (!Number.isSafeInteger(sent) || sent <= 0) return 0;
+      record(sent);
+      return sent;
     },
     clearCart() {
       setCartWideNegotiationActive(false);

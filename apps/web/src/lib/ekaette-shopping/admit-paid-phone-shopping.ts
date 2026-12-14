@@ -1,15 +1,23 @@
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { checkTenantRateLimit } from '@/lib/tenant-rate-limit';
 
-export function admitPaidPhoneShopping(merchantId: string): Promise<boolean> {
+export function admitPaidPhoneShopping(
+  budgetKey: string,
+  route: 'local' | 'vps' | 'visitor' = 'local'
+): Promise<boolean> {
+  const namespace = {
+    local: 'ekaette-phone-shopping',
+    vps: 'ekaette-web-pilot',
+    visitor: 'ekaette-web-visitor',
+  }[route];
   return withTimeout(
     Promise.all([
-      checkTenantRateLimit('ekaette-phone-shopping:minute', merchantId, {
-        maxRequests: 30,
+      checkTenantRateLimit(`${namespace}:minute`, budgetKey, {
+        maxRequests: route === 'visitor' ? 15 : 30,
         windowMs: 60_000,
       }),
-      checkTenantRateLimit('ekaette-phone-shopping:hour', merchantId, {
-        maxRequests: 240,
+      checkTenantRateLimit(`${namespace}:hour`, budgetKey, {
+        maxRequests: route === 'visitor' ? 60 : 240,
         windowMs: 3_600_000,
       }),
     ]),

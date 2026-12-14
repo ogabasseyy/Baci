@@ -15,7 +15,7 @@ it('recovers the original response and the card order across groups', () => {
     readOgabasseyChatCardContext(
       appendStorefrontChatCardContext(text, [[cards[0]], [cards[1]]])
     )
-  ).toEqual({ text, cards });
+  ).toEqual({ text, cards, groups: [[cards[0]], [cards[1]]] });
 });
 
 it.each([

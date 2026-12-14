@@ -43,3 +43,20 @@ it('disables paid shopping when the limiter stalls', async () => {
   await vi.advanceTimersByTimeAsync(900);
   await expect(result).resolves.toBe(false);
 });
+
+it('meters the web pilot separately from local shopping fallback', async () => {
+  check.mockResolvedValue('allowed');
+  expect(await admitPaidPhoneShopping(merchantId, 'vps')).toBe(true);
+  expect(check.mock.calls).toEqual([
+    [
+      'ekaette-web-pilot:minute',
+      merchantId,
+      { maxRequests: 30, windowMs: 60000 },
+    ],
+    [
+      'ekaette-web-pilot:hour',
+      merchantId,
+      { maxRequests: 240, windowMs: 3600000 },
+    ],
+  ]);
+});

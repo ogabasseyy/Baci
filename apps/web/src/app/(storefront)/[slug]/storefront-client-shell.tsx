@@ -109,6 +109,7 @@ export function StorefrontClientShell({
           >
             <OgabasseyLayoutProviders enabled={enableOgabasseyProviders}>
               <ChatwootWidget
+                storefrontSlug={merchantSlug ?? undefined}
                 config={readyState?.chatwootConfig ?? null}
                 configPending={bridgeState === null}
               >

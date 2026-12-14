@@ -9,8 +9,13 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
+import { useMerchantSafe } from '@/hooks/merchant';
+import { joinRouteBasePath } from '@/lib/routes';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
+import { directChatEnabled } from './direct-chat-enabled';
+import { DirectChatSupport } from './direct-chat-support';
+import { requestChatwootOpen } from './request-chatwoot-open';
 import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
@@ -55,7 +60,10 @@ function ChatwootWidgetRuntime({
   onWidgetStartedChange: (started: boolean) => void;
   onFallbackKeyChange: (fallbackKey: string | null) => void;
 }) {
+  const merchant = useMerchantSafe();
+  const [failed, fail] = useState<string | null>(null);
   const widgetStarted = useChatwootWidgetLifecycle(config, {
+    onSupportFailure: fail,
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
@@ -76,6 +84,36 @@ function ChatwootWidgetRuntime({
 
   return (
     <>
+      {failed && failed === getChatwootWidgetConfigKey(config) ? (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-24 z-[110] mx-auto max-w-sm rounded-xl bg-store-background p-4 text-sm text-store-background-text shadow-xl"
+        >
+          Support chat could not load.
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              className="min-h-11 font-semibold"
+              onClick={requestChatwootOpen}
+            >
+              Retry support
+            </button>
+            <a
+              href={joinRouteBasePath(merchant?.basePath ?? '', '/contact')}
+              className="underline"
+            >
+              Contact us
+            </a>
+            <button
+              type="button"
+              className="min-h-11"
+              onClick={() => fail(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
       {widgetStarted && config && ChatwootActiveAddons ? (
         <ChatwootActiveAddons config={config} />
@@ -87,28 +125,37 @@ function ChatwootWidgetRuntime({
 export function ChatwootWidget({
   config,
   configPending = false,
+  storefrontSlug,
   children,
 }: {
   config: ChatwootWidgetConfig | null;
   configPending?: boolean;
+  storefrontSlug?: string;
   children: ReactNode;
 }) {
   const [widgetStarted, setWidgetStarted] = useState(false);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
-  const configKey = getChatwootWidgetConfigKey(config);
+  const scopedConfig =
+    storefrontSlug && config?.storeSlug !== storefrontSlug ? null : config;
+  const configKey = getChatwootWidgetConfigKey(scopedConfig);
   const openAvailable =
     !configPending && Boolean(configKey) && fallbackKey !== configKey;
-  const launcherSuppressed = configPending || openAvailable;
+  const direct = directChatEnabled(storefrontSlug ?? scopedConfig?.storeSlug);
+  const launcherSuppressed = !direct && (configPending || openAvailable);
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
         <ChatwootOpenAvailableContext.Provider value={openAvailable}>
-          {children}
+          <DirectChatSupport.Provider
+            value={direct && !configPending && (openAvailable || 'contact')}
+          >
+            {children}
+          </DirectChatSupport.Provider>
         </ChatwootOpenAvailableContext.Provider>
         <Suspense fallback={null}>
           <ChatwootWidgetRuntime
-            config={config}
+            config={scopedConfig}
             onWidgetStartedChange={setWidgetStarted}
             onFallbackKeyChange={setFallbackKey}
           />

@@ -3,12 +3,15 @@ import '@/app/(storefront)/storefront-chat.css';
 import { X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { type FC, useEffect, useId, useRef } from 'react';
+import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
+import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
-import { asRoute } from '@/lib/routes';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
+import { DirectChoiceContext } from './direct-choice-context';
 import { ChatInput } from './chat-input';
 import { ChatCartReview } from './chat-cart-review';
 import { ChatLauncherButton } from './chat-launcher-button';
@@ -34,7 +37,8 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   holidayCampaignHref,
   holidayPhase = 'off',
 }) => {
-  const { isCartOpen } = useCart();
+  const hasSupportChat = useDirectChatSupport();
+  const { isCartOpen, setIsCartOpen } = useCart();
   const { theme } = useV2Theme();
   const pathname = usePathname();
   const router = useRouter();
@@ -48,6 +52,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     isOpen,
     setIsOpen,
     messages,
+    choose,
     input,
     setInput,
     isLoading,
@@ -79,7 +84,20 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     launcherRef.current?.focus({ preventScroll: true });
   }
 
+  function openSupport() {
+    closeChat();
+    if (hasSupportChat === 'contact') {
+      router.push(asRoute(joinRouteBasePath(merchant?.basePath ?? '', '/contact')));
+      return;
+    }
+    requestChatwootOpen();
+  }
+
   const handleSuggestionClick = (label: string) => {
+    if (hasSupportChat && label === 'Contact support') {
+      openSupport();
+      return;
+    }
     const suggestion = SUGGESTIONS.find((entry) => entry.label === label);
     const navigationPath = suggestion
       ? resolveSuggestionNavigationPath(suggestion, merchant?.basePath ?? '')
@@ -123,6 +141,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   return (
     <div
       className={anchorClasses}
+      data-direct-support={hasSupportChat || undefined}
       data-chat-expanded={isPanelVisible || undefined}
       data-mobile-offset={mobileOffset}
       {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
@@ -143,6 +162,8 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
           className={`ogabassey-chat-panel shadow-2xl ${isSanta ? 'border-store-primary/20' : 'border-store-border'} animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
         >
           <ChatPanelHeader
+            onCart={hasSupportChat ? () => setIsCartOpen(true) : undefined}
+            onSupport={hasSupportChat ? openSupport : undefined}
             assistantName={chatBrand.assistantName}
             closeButtonRef={closeButtonRef}
             isSanta={showSantaLauncher}
@@ -168,16 +189,16 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
 
               <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
                 {messages.map((msg, idx) => (
-                  <ChatMessageBubble
-                    key={idx}
-                    message={msg}
-                    index={idx}
-                    festive={showSantaLauncher}
-                    isSanta={isSanta}
-                    onAddToCart={handleAddSantaWishToCart}
-                  />
+                  <DirectChoiceContext.Provider key={idx} value={(choice, started) => choose(idx, choice, started)}>
+                    <ChatMessageBubble
+                      message={msg}
+                      index={idx}
+                      festive={showSantaLauncher}
+                      isSanta={isSanta}
+                      onAddToCart={handleAddSantaWishToCart}
+                    />
+                  </DirectChoiceContext.Provider>
                 ))}
-
                 {isLoading && (
                   <div className="flex justify-start animate-in fade-in zoom-in duration-300">
                     <div

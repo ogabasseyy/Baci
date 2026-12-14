@@ -63,7 +63,7 @@ export interface UseSharedCartResult {
     product: Product,
     quantity?: number,
     options?: AddToCartOptions
-  ) => void;
+  ) => number;
   removeFromCart: (cartItemIdOrProductId: string, variantId?: string) => void;
   updateQuantity: (
     cartItemIdOrProductId: string,

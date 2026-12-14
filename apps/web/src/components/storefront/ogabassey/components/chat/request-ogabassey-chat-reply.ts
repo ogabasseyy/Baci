@@ -1,6 +1,8 @@
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
+import { MAX_CHAT_MESSAGES } from '@/schemas/agentic-chat-request';
 import { checkpointSchema } from '@/schemas/ekaette-shopping-state';
 import {
   storefrontAgentUiContract,
@@ -78,11 +80,22 @@ export async function requestOgabasseyChatReply(
       preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
   }) : undefined;
   const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const validHistory = history.filter((message) => !message.requestFailed);
+  // The route validates the request before choosing a backend. Reserve one slot for this question.
+  const turns = !isSanta && useShoppingState
+    ? validHistory.slice(1 - MAX_CHAT_MESSAGES)
+    : validHistory;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       ...(!isSanta
-        ? { Accept: storefrontAgentUiContract.mediaType, 'x-baci-chat-order-actions': '1' }
+        ? {
+            Accept: storefrontAgentUiContract.mediaType,
+            'x-baci-chat-order-actions': '1',
+            ...(directChatEnabled(expectedSlug)
+              ? { [storefrontAgentUiContract.productSelectionHeader]: '1' }
+              : {}),
+          }
         : {}),
       'Content-Type': 'application/json',
       ...(expectedSlug
@@ -93,7 +106,7 @@ export async function requestOgabasseyChatReply(
     body: JSON.stringify({
       ...(!isSanta ? { sessionId: getOrCreateChatSessionId() } : {}),
       messages: [
-        ...history.filter((message) => !message.requestFailed).map((message) => ({
+        ...turns.map((message) => ({
           role: message.role === 'model' ? 'assistant' : 'user',
           content: isSanta ? message.text : chatHistoryContent(message),
         })),

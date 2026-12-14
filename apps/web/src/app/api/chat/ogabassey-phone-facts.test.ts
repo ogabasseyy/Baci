@@ -285,3 +285,16 @@ it('uses the catalog variant for a named Samsung finish', () => {
   expect(facts.min).toBe(350000);
   expect(facts.line).toContain('(onyx black)');
 });
+
+it.each([
+  ['128GB', { color: 'Red', storage: '128 GB' }],
+  ['blue', { color: 'Blue', storage: '256 GB' }],
+] as const)('does not choose an unrequested option for %s', (query, attributes) => {
+  const blue = phone.variants[0];
+  const variants = [blue, { ...blue, id: 'other', attributes }];
+  const parsed = parsePhoneOptions(query);
+  const card = { ...phone, variants };
+  const facts = summarizePhoneFacts(card, parsed, undefined, money);
+  expect(facts.min).toBe(350000);
+  expect(facts.selection).toBeUndefined();
+});

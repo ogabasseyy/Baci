@@ -8,6 +8,7 @@ import {
 } from './chatwoot-widget-config';
 import { clearPreviousChatwootTenant } from './clear-previous-chatwoot-tenant';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
+import { directChatEnabled } from './direct-chat-support';
 import {
   CHATWOOT_SCRIPT_ID,
   loadChatwootSdkScript,
@@ -258,7 +259,7 @@ export function useChatwootWidgetLifecycle(
 
     if (alreadyInjected) {
       startLoading();
-    } else {
+    } else if (!directChatEnabled(storeSlug)) {
       cancelScheduledLoad = scheduleChatwootLoad(() => {
         startLoading();
       });

@@ -3,6 +3,8 @@ import '@/app/(storefront)/storefront-chat.css';
 import { X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { type FC, useEffect, useId, useRef } from 'react';
+import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
+import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { asRoute } from '@/lib/routes';
@@ -34,7 +36,8 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   holidayCampaignHref,
   holidayPhase = 'off',
 }) => {
-  const { isCartOpen } = useCart();
+  const hasSupportChat = useDirectChatSupport();
+  const { isCartOpen, setIsCartOpen } = useCart();
   const { theme } = useV2Theme();
   const pathname = usePathname();
   const router = useRouter();
@@ -79,7 +82,16 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     launcherRef.current?.focus({ preventScroll: true });
   }
 
+  function openSupport() {
+    closeChat();
+    requestChatwootOpen();
+  }
+
   const handleSuggestionClick = (label: string) => {
+    if (hasSupportChat && label === 'Contact support') {
+      openSupport();
+      return;
+    }
     const suggestion = SUGGESTIONS.find((entry) => entry.label === label);
     const navigationPath = suggestion
       ? resolveSuggestionNavigationPath(suggestion, merchant?.basePath ?? '')
@@ -123,6 +135,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   return (
     <div
       className={anchorClasses}
+      data-direct-support={hasSupportChat || undefined}
       data-chat-expanded={isPanelVisible || undefined}
       data-mobile-offset={mobileOffset}
       {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
@@ -143,6 +156,8 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
           className={`ogabassey-chat-panel shadow-2xl ${isSanta ? 'border-store-primary/20' : 'border-store-border'} animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
         >
           <ChatPanelHeader
+            onCart={hasSupportChat ? () => setIsCartOpen(true) : undefined}
+            onSupport={hasSupportChat ? openSupport : undefined}
             assistantName={chatBrand.assistantName}
             closeButtonRef={closeButtonRef}
             isSanta={showSantaLauncher}

@@ -234,3 +234,29 @@
     }
   }
 }
+
+/* A support session may outlive the panel. Keep a single shopping launcher. */
+:root:has([data-direct-support])
+  .woot--bubble-holder
+  .woot-widget-bubble:not(.woot--close) {
+  visibility: hidden;
+}
+
+@media (max-width: 667px) {
+  .ogabassey-chat-anchor[data-direct-support][data-mobile-offset]:not(
+    [data-chat-expanded]
+  ) {
+    bottom: max(
+      calc(20px + var(--cw-bubble-bottom-clearance, 0px)),
+      calc(env(safe-area-inset-bottom, 0px) + 1rem)
+    );
+  }
+  .ogabassey-chat-anchor[data-direct-support][data-mobile-offset="cart"]:not(
+    [data-chat-expanded]
+  ) {
+    bottom: max(
+      calc(20px + var(--cw-bubble-bottom-clearance, 0px)),
+      calc(env(safe-area-inset-bottom, 0px) + 6.75rem)
+    );
+  }
+}

@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
+import { DirectChatSupport, directChatEnabled } from './direct-chat-support';
 import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
@@ -98,13 +99,16 @@ export function ChatwootWidget({
   const configKey = getChatwootWidgetConfigKey(config);
   const openAvailable =
     !configPending && Boolean(configKey) && fallbackKey !== configKey;
-  const launcherSuppressed = configPending || openAvailable;
+  const direct = directChatEnabled(config?.storeSlug);
+  const launcherSuppressed = configPending || (openAvailable && !direct);
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
-        <ChatwootOpenAvailableContext.Provider value={openAvailable}>
-          {children}
+        <ChatwootOpenAvailableContext.Provider value={openAvailable && !direct}>
+          <DirectChatSupport.Provider value={direct && openAvailable}>
+            {children}
+          </DirectChatSupport.Provider>
         </ChatwootOpenAvailableContext.Provider>
         <Suspense fallback={null}>
           <ChatwootWidgetRuntime

@@ -42,3 +42,27 @@ describe('ChatPanelHeader', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Santa');
   });
 });
+
+it('keeps cart review and separate support behind distinct explicit actions', () => {
+  const cart = vi.fn();
+  const support = vi.fn();
+  render(
+    <ChatPanelHeader
+      closeButtonRef={createRef()}
+      isSanta
+      onClose={vi.fn()}
+      onCart={cart}
+      onSupport={support}
+      panelId="shopping"
+    />
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Review cart and checkout' })
+  );
+  expect(cart).toHaveBeenCalledTimes(1);
+  expect(support).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Open separate support chat' })
+  );
+  expect(support).toHaveBeenCalledTimes(1);
+});

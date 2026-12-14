@@ -1,4 +1,5 @@
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import { directChatEnabled } from '@/components/storefront/direct-chat-support';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { checkpointSchema } from '@/schemas/ekaette-shopping-state';
@@ -82,7 +83,13 @@ export async function requestOgabasseyChatReply(
     method: 'POST',
     headers: {
       ...(!isSanta
-        ? { Accept: storefrontAgentUiContract.mediaType, 'x-baci-chat-order-actions': '1' }
+        ? {
+            Accept: storefrontAgentUiContract.mediaType,
+            'x-baci-chat-order-actions': '1',
+            ...(directChatEnabled(expectedSlug)
+              ? { [storefrontAgentUiContract.productSelectionHeader]: '1' }
+              : {}),
+          }
         : {}),
       'Content-Type': 'application/json',
       ...(expectedSlug
@@ -93,7 +100,7 @@ export async function requestOgabasseyChatReply(
     body: JSON.stringify({
       ...(!isSanta ? { sessionId: getOrCreateChatSessionId() } : {}),
       messages: [
-        ...history.filter((message) => !message.requestFailed).map((message) => ({
+        ...history.filter((message) => !message.requestFailed).slice(-49).map((message) => ({
           role: message.role === 'model' ? 'assistant' : 'user',
           content: isSanta ? message.text : chatHistoryContent(message),
         })),

@@ -1,0 +1,151 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AgentUiEventRenderer } from './agent-ui-event-renderer';
+
+vi.mock('next/link', () => ({ default: 'a' }));
+const mocks = vi.hoisted(() => ({
+  load: vi.fn(),
+  addToCart: vi.fn(),
+  open: vi.fn(),
+}));
+vi.mock('./read-direct-options', () => ({ readDirectOptions: mocks.load }));
+vi.mock('@/hooks/cart', () => ({
+  useCart: () => ({
+    addToCart: mocks.addToCart,
+    merchantSlug: 'ogabassey',
+    isHydrated: true,
+    cart: [],
+    setIsCartOpen: mocks.open,
+  }),
+}));
+vi.mock('@/hooks/merchant', () => ({
+  useMerchantSafe: () => ({
+    basePath: '',
+    merchant: { id: 'store', slug: 'ogabassey', payout_currency: 'NGN' },
+  }),
+}));
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({ src, alt }: { src: string; alt: string }) => (
+    <span role="img" aria-label={alt} data-src={src} />
+  ),
+}));
+const id = 'ba315cea-8ef7-46af-91c3-68e82a285d00';
+const phone = {
+  brand: 'Apple',
+  category: 'Phones',
+  description: null,
+  hasVariants: true,
+  id,
+  slug: 'iphone-11',
+  name: 'iPhone 11',
+  imageUrl: null,
+  manageStock: true,
+  stock: null,
+  price: 10,
+};
+const red = {
+  id: 'ba315cea-8ef7-46af-91c3-68e82a285d01',
+  price: 250000,
+  availability: 'in_stock',
+  condition: 'used',
+  attributes: { storage: '256 GB', color: 'Red' },
+  image: 'https://cdn.example/red',
+  stock: 3,
+  managed: true,
+};
+const yellow = {
+  ...red,
+  id: 'ba315cea-8ef7-46af-91c3-68e82a285d02',
+  attributes: { ...red.attributes, color: 'Yellow' },
+  price: 306818.19,
+  image: 'https://cdn.example/yellow',
+};
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  vi.clearAllMocks();
+  mocks.load.mockResolvedValue([red, yellow]);
+  mocks.addToCart.mockReturnValue('applied');
+});
+async function start() {
+  const user = userEvent.setup();
+  render(
+    <AgentUiEventRenderer
+      events={[
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Phones',
+          products: [{ ...phone, selection: { variant_id: yellow.id } }],
+        },
+      ]}
+    />
+  );
+  expect(mocks.load).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  expect(await screen.findByRole('button', { name: 'Yellow' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  return user;
+}
+it('restores the exact option and preserves its image, price and identity through cart', async () => {
+  const user = await start();
+  await user.click(screen.getByRole('button', { name: 'Red' }));
+  expect(screen.getByRole('img')).toHaveAttribute('data-src', red.image);
+  await user.click(screen.getByRole('button', { name: 'Yellow' }));
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id,
+      price: yellow.price,
+      image: yellow.image,
+      stock: 3,
+    }),
+    1,
+    expect.objectContaining({
+      variantId: yellow.id,
+      color: 'Yellow',
+      storage: '256 GB',
+      condition: 'used',
+    })
+  );
+  expect(mocks.open).toHaveBeenCalledWith(true);
+});
+it('requires a second confirmation after a price change', async () => {
+  const user = await start();
+  mocks.load.mockResolvedValue([red, { ...yellow, price: 400000 }]);
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  expect(await screen.findByText(/price changed/i)).toBeVisible();
+});
+it('does not substitute a different variant when the selection disappears', async () => {
+  const user = await start();
+  mocks.load.mockResolvedValue([red]);
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  expect(await screen.findByText(/no longer available/i)).toBeVisible();
+});
+
+it('keeps the old product path when the pilot is off', () => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'false');
+  render(
+    <AgentUiEventRenderer
+      events={[
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Phones',
+          products: [phone],
+        },
+      ]}
+    />
+  );
+  expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'View product' })).toBeVisible();
+});

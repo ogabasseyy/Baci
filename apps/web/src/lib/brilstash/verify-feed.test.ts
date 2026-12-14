@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  brilStashFeedResponseSchema,
+  toBrilStashFeedItem,
+} from '../../schemas/brilstash-feed';
 import { digestBrilStashPayload } from './catalogue-snapshot';
 import { createBrilStashPageCorrelation } from './page-correlation';
 import { verifyBrilStashFeed } from './verify-feed';
@@ -135,5 +139,34 @@ describe('full BrilStash feed verification', () => {
     await expect(
       verifyBrilStashFeed(target, bearer, fixture(change))
     ).rejects.toThrow('BrilStash feed verification failed');
+  });
+});
+
+describe('Yield image projection', () => {
+  const first = payload[0].images[0].url;
+  const second = 'https://media.example.invalid/second.jpg';
+  const snapshot = [
+    { ...payload[0], images: [{ url: first }, { url: second }] },
+  ];
+  const item = toBrilStashFeedItem(snapshot[0]);
+  it('binds every URL and its position to the approved digest', () => {
+    expect(item.image_urls).toEqual([first, second]);
+    expect(brilStashFeedResponseSchema.parse([item])).toEqual(snapshot);
+    const reversed = brilStashFeedResponseSchema.parse([
+      { ...item, image_urls: [second, first] },
+    ]);
+    expect(digestBrilStashPayload(reversed)).not.toBe(
+      digestBrilStashPayload(snapshot)
+    );
+  });
+  it.each([
+    { images: snapshot[0].images },
+    { image_urls: [first, first] },
+    { image_urls: [first, `${second}#crop`] },
+    { image_urls: ['http://media.example.invalid/a.jpg'] },
+  ])('rejects invalid image projections %j', (change) => {
+    expect(
+      brilStashFeedResponseSchema.safeParse([{ ...item, ...change }]).success
+    ).toBe(false);
   });
 });

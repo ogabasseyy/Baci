@@ -47,7 +47,15 @@ export const brilStashFeedResponseSchema = z.array(
   brilstashProductSchema
     .omit({ images: true })
     .extend({
-      image_urls: z.array(z.string()).min(1).max(10),
+      image_urls: z
+        .array(z.string())
+        .min(1)
+        .max(10)
+        .refine(
+          (urls) =>
+            new Set(urls.map((url) => brilStashImageUrlKey(url))).size ===
+            urls.length
+        ),
     })
     .transform(({ image_urls, ...item }) => ({
       ...item,

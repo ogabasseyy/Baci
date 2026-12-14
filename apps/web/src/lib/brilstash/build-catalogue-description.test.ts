@@ -4,7 +4,11 @@ import { catalogueFixture } from './build-catalogue.test-fixture';
 
 const { base, context } = catalogueFixture;
 
-function project(specifications: string | null) {
+function project(
+  specifications: string | null,
+  boxContents: string | null = null,
+  warranty: string | null = null
+) {
   return buildBrilStashCatalogue(
     context,
     [
@@ -14,7 +18,7 @@ function project(specifications: string | null) {
         id: 'phone',
         condition: 'new',
         productUrl: 'https://shop.example.invalid/products/phone',
-        approvedFacts: { specifications, boxContents: null, warranty: null },
+        approvedFacts: { specifications, boxContents, warranty },
         inventory: { kind: 'on-demand', units: 100 },
       },
     ],
@@ -33,4 +37,17 @@ it('omits the description when all sections are explicitly withheld', () => {
   const { products } = project(null);
   expect(products).toHaveLength(1);
   expect(products[0]).not.toHaveProperty('description');
+});
+
+it.each([
+  [
+    '128GB',
+    null,
+    '30 days',
+    'Condition: New. Specifications: 128GB. Warranty: 30 days.',
+  ],
+  [null, 'Cable', null, 'Condition: New. Box contents: Cable.'],
+  [null, null, '30 days', 'Condition: New. Warranty: 30 days.'],
+] as const)('renders the approved sections in order for %s, %s, %s', (spec, box, warranty, expected) => {
+  expect(project(spec, box, warranty).products[0]?.description).toBe(expected);
 });

@@ -30,7 +30,7 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
     });
   });
 
-  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and confirms checkout availability copy', async () => {
+  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and omits stock prompts', async () => {
     const unmanagedProduct = {
       ...product,
       manage_stock: false,
@@ -67,7 +67,7 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
         model: expect.objectContaining({
           contextParagraphs: expect.arrayContaining([
             expect.stringContaining(
-              'Live stock, selected options and delivery timing should still be confirmed at checkout.'
+              'Review your selected options and delivery timing at checkout.'
             ),
           ]),
         }),
@@ -76,7 +76,7 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
 
     const callArgs = mockProductSemanticSections.mock.calls[0]?.[0];
     const firstParagraph = callArgs?.model?.contextParagraphs?.[0] ?? '';
-    expect(firstParagraph).not.toContain('out of stock');
+    expect(firstParagraph).not.toMatch(/stock|availability/i);
   });
 
   it('resolves positive stock when base pool stock_quantity is positive even if legacy stock is zero', async () => {

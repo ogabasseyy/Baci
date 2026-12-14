@@ -137,7 +137,7 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
     loadPublishedClusterPostsSafely.mockResolvedValue([]);
   });
 
-  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and renders checkout confirmation copy', async () => {
+  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and omits stock prompts', async () => {
     const unmanagedProduct = {
       ...(product as ProductPageBelowFoldProduct),
       manage_stock: false,
@@ -169,9 +169,9 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
     ).model;
 
     expect(model?.contextParagraphs?.[0]).toContain(
-      'Live stock, selected options and delivery timing should still be confirmed at checkout.'
+      'Review your selected options and delivery timing at checkout.'
     );
-    expect(model?.contextParagraphs?.[0]).not.toContain('out of stock');
+    expect(model?.contextParagraphs?.[0]).not.toMatch(/stock|availability/i);
   });
 
   it('resolves tracked sold-out product (manage_stock: true, stock: 0) as stock: 0 and renders out-of-stock copy', async () => {

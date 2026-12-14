@@ -60,7 +60,11 @@ function buildAvailabilitySentence(
   stock: number | null | undefined,
   manageStock?: boolean | null
 ) {
-  if (manageStock !== false && stock != null && stock <= 0) {
+  if (manageStock === false) {
+    return 'Review your selected options and delivery timing at checkout.';
+  }
+
+  if (stock != null && stock <= 0) {
     return 'Availability should be rechecked because this item may currently be out of stock.';
   }
 
@@ -166,7 +170,7 @@ export function buildProductContextParagraphs({
 
   if (specFacts.length > 0) {
     paragraphs.push(
-      `The structured product details currently highlight ${specFacts.join(', ')}. Use these facts together with the product images, selected variant and checkout availability to confirm that this is the correct configuration for your device, console, workspace or entertainment setup.`
+      `The structured product details currently highlight ${specFacts.join(', ')}. Use these facts together with the product images and selected variant to confirm that this is the correct configuration for your device, console, workspace or entertainment setup.`
     );
   }
 

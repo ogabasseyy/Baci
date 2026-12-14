@@ -94,7 +94,7 @@ async function start(choose = vi.fn(), preset = true) {
   render(<Conversation />);
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
-  expect(await screen.findByRole('button', { name: preset ? 'Yellow' : 'Red' })).toHaveAttribute(
+  if (preset) expect(await screen.findByRole('button', { name: 'Yellow' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
@@ -286,8 +286,13 @@ it('publishes both button and dropdown selections for the next question', async 
     expect.objectContaining({ id, variantId: yellow.id }), expect.any(Number)
   );
 });
-it('reports the default option for follow-ups before any edits', async () => {
+it('waits for an explicit selection on a general card before publishing a choice', async () => {
   const choose = vi.fn();
-  await start(choose, false);
-  expect(choose.mock.calls[0]?.[0]).toMatchObject({ id, variantId: red.id });
+  const user = await start(choose, false);
+  const menu = await screen.findByRole('combobox');
+  expect(menu).toHaveValue('');
+  expect(choose).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
+  await user.selectOptions(menu, yellow.id);
+  expect(choose.mock.calls[0]?.[0]).toMatchObject({ id, variantId: yellow.id });
 });

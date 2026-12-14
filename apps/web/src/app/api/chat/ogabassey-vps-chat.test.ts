@@ -65,7 +65,7 @@ it('passes only shopping turns to a pinned service and returns a verified card',
   ]);
   expect(result?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
   expect(await result?.json()).toMatchObject({
-    text: expect.stringContaining('Yellow, 256GB'),
+    text: expect.stringMatching(/test both cameras.*Yellow, 256GB/s),
     events: [
       {
         type: 'present_products',

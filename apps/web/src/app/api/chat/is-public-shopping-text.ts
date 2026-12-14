@@ -67,14 +67,22 @@ export function isPublicShoppingText(text: string): boolean {
     value.replace(/\D/g, '').length > 8
   )
     return false;
+  // A model suffix outside a model reference can be a personal name.
+  // Keep ambiguous fragments local even if their component terms are public.
+  const tokens = value.split(/[\s.,?!'-]+/).filter(Boolean);
+  if (
+    tokens.some(
+      (token, index) =>
+        token === 'max' && !/^(?:pro|xs|\d{1,2})$/.test(tokens[index - 1] ?? '')
+    )
+  )
+    return false;
   const galaxy = /\b(?:samsung|galaxy)\b/u.test(value);
-  return value
-    .split(/[\s.,?!'-]+/)
-    .every(
-      (token) =>
-        !token ||
-        publicWords.has(token) ||
-        number.test(token) ||
-        (galaxy && galaxyModel.test(token))
-    );
+  return tokens.every(
+    (token) =>
+      !token ||
+      publicWords.has(token) ||
+      number.test(token) ||
+      (galaxy && galaxyModel.test(token))
+  );
 }

@@ -81,9 +81,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       );
       if (!active.current) return;
       setVariants(options);
-      const chosen = selectedId
-        ? options.find((v) => v.id === selectedId)
-        : options.find((v) => v.availability === 'in_stock');
+      // Opening a general card is not a purchase choice. Let the shopper
+      // pick a complete combination before enabling individual edits.
+      if (!selectedId && options.some((v) => v.availability === 'in_stock')) return;
+      const chosen = options.find((v) => v.id === selectedId);
       if (
         chosen?.unverified ||
         (!selectedId && !chosen && options.some((v) => v.unverified))
@@ -195,7 +196,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       {expanded && (
         <div className="space-y-2">
           {busy && <p role="status">Checking availability…</p>}
-          {variantChoices(variants).map(({ label, values }) => (
+          {(selectedId || !available.length ? variantChoices(variants) : []).map(({ label, values }) => (
             <fieldset key={label} disabled={busy}>
               <legend className="mb-1 text-xs font-semibold capitalize">
                 {label}

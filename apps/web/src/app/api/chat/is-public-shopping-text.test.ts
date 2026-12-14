@@ -4,6 +4,7 @@ import { isPublicShoppingText as eligible } from './is-public-shopping-text';
 it('limits the pilot to public product vocabulary and rejects unknown text, including personal locations', () => {
   for (const q of [
     'Is that exact one still available?',
+    'iPhone 15 pro max white',
     'How much is an iPhone 11?',
     'Compare the iPhone 12 and iPhone 13 for photos. Which should I buy?',
     'Is the yellow 256 GB used one in stock?',
@@ -18,6 +19,7 @@ it('limits the pilot to public product vocabulary and rejects unknown text, incl
     'iPhone 11 Apple White',
     'Apple White iPhone 11',
     'will green iphone 11',
+    'max white iphone 11',
     'iphone 11 will green',
     'i am will green looking for iphone',
     "i'm max white i want an iphone",

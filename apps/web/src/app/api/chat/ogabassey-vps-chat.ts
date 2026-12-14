@@ -188,7 +188,16 @@ export async function tryOgabasseyVpsChat(
       : undefined;
     if (!acceptsShoppingNarration(reply.text, products, prices, offer))
       return null;
-    const text = offer ?? reply.text;
+    // Check the prose separately before keeping it alongside the live offer.
+    // A selected card alone says nothing about whether the shopper asked for advice.
+    const advice =
+      offer &&
+      !stockClaim &&
+      !reply.text.includes('₦') &&
+      acceptsShoppingNarration(reply.text, products, prices);
+    const text = advice
+      ? [reply.text, offer].join('\n\n')
+      : (offer ?? reply.text);
     const events = products.length
       ? [
           {

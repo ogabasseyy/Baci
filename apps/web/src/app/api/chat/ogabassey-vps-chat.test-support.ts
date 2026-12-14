@@ -22,7 +22,7 @@ export const input = {
 };
 export const data = {
   merchantId,
-  text: 'Here is the iPhone 11.',
+  text: 'For the iPhone 11, test both cameras before you buy.',
   products: [{ id: productId, slug: 'iphone-11', variantId, price: 120000 }],
 };
 export const samplePhone = {

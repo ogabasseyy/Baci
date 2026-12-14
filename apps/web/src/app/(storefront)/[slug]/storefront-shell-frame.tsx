@@ -83,6 +83,7 @@ export function StorefrontShellFrame({
           - Prevents header flashing/re-rendering
         */}
         <ChatwootWidget
+          storefrontSlug={merchantSlug ?? undefined}
           config={
             chatwootConfig && merchantSlug
               ? { ...chatwootConfig, storeSlug: merchantSlug }

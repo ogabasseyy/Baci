@@ -6,7 +6,7 @@ import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projecti
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createClient } from '@/lib/supabase/client';
 import { chatwootProductCardSchema } from '@/schemas/chatwoot-product-card';
-import type { Option } from './direct-options';
+import type { Option } from './direct-option';
 
 export type DirectOption = Option & {
   stock: number;
@@ -31,6 +31,7 @@ export async function readDirectOptions(
   const product = snapshot.value.product;
   if (
     product.id !== id ||
+    product.variant_model !== 'sku_matrix' ||
     !Array.isArray(product.product_variants) ||
     Number(product.minimum_order_quantity ?? 1) > 1
   )

@@ -12,14 +12,12 @@ import {
   resolveMerchantCurrencyConfig,
 } from '@/lib/resolve-merchant-currency';
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
-import {
-  attribute,
-  sameConfiguration,
-  selectVariant,
-  toCartSelection,
-  variantChoices,
-} from './direct-options';
+import { toCartSelection } from './direct-cart-selection';
+import { attribute } from './direct-option-attribute';
+import { variantChoices } from './direct-variant-choices';
 import type { DirectOption } from './read-direct-options';
+import { sameConfiguration } from './same-direct-configuration';
+import { selectVariant } from './select-direct-variant';
 
 type Props = {
   product: StorefrontAgentUiProduct;
@@ -208,44 +206,40 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       {expanded && (
         <div className="space-y-2">
           {busy && <p role="status">Checking availability…</p>}
-          {current &&
-            axes.map(({ label, values }) => (
-              <fieldset key={label} disabled={busy}>
-                <legend className="mb-1 text-xs font-semibold capitalize">
-                  {label}
-                </legend>
-                <div className="flex flex-wrap gap-1">
-                  {values.map((value) => {
-                    const match = selectVariant(
-                      variants,
-                      current,
-                      label,
-                      value
-                    );
-                    return (
-                      <button
-                        type="button"
-                        key={value}
-                        disabled={!match}
-                        aria-pressed={attribute(current, label) === value}
-                        className={
-                          button +
-                          ' capitalize aria-pressed:border-store-primary aria-pressed:bg-store-primary/10'
+          {axes.map(({ label, values }) => (
+            <fieldset key={label} disabled={busy}>
+              <legend className="mb-1 text-xs font-semibold capitalize">
+                {label}
+              </legend>
+              <div className="flex flex-wrap gap-1">
+                {values.map((value) => {
+                  const match = selectVariant(variants, current, label, value);
+                  return (
+                    <button
+                      type="button"
+                      key={value}
+                      disabled={!match}
+                      aria-pressed={
+                        !!current && attribute(current, label) === value
+                      }
+                      className={
+                        button +
+                        ' capitalize aria-pressed:border-store-primary aria-pressed:bg-store-primary/10'
+                      }
+                      onClick={() => {
+                        if (match) {
+                          select(match.id);
+                          setNotice('');
                         }
-                        onClick={() => {
-                          if (match) {
-                            select(match.id);
-                            setNotice('');
-                          }
-                        }}
-                      >
-                        {value.replaceAll('_', ' ')}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            ))}
+                      }}
+                    >
+                      {value.replaceAll('_', ' ')}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
           {available.length > 0 && (
             <label className="block text-xs">
               Available configurations

@@ -8,7 +8,7 @@ import {
 } from './chatwoot-widget-config';
 import { clearPreviousChatwootTenant } from './clear-previous-chatwoot-tenant';
 import { containPreviousChatwootTenant } from './contain-chatwoot-previous-tenant';
-import { directChatEnabled } from './direct-chat-support';
+import { directChatEnabled } from './direct-chat-enabled';
 import {
   CHATWOOT_SCRIPT_ID,
   loadChatwootSdkScript,

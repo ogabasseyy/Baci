@@ -1,5 +1,5 @@
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
-import { directChatEnabled } from '@/components/storefront/direct-chat-support';
+import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { checkpointSchema } from '@/schemas/ekaette-shopping-state';

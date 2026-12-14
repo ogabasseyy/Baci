@@ -31,6 +31,7 @@ function setup(
       kind: 'product',
       product: product({
         has_variants: true,
+        variant_model: 'sku_matrix',
         product_variants: [row],
         ...overrides,
       }),
@@ -116,4 +117,9 @@ it('uses the current product photo for storage-only variants without substitutin
   expect((await load())[0].image).toBe('https://cdn.example.test/phone.jpg');
   setup({ stock_quantity: 1, attributes: { color: 'Yellow' } });
   expect((await load())[0].image).toBeUndefined();
+});
+
+it('rejects a snapshot that changed to legacy variants', async () => {
+  setup({ stock_quantity: 2, price: 210000 }, { variant_model: 'legacy' });
+  await expect(load()).rejects.toThrow();
 });

@@ -11,7 +11,8 @@ import {
 } from 'react';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { DirectChatSupport, directChatEnabled } from './direct-chat-support';
+import { directChatEnabled } from './direct-chat-enabled';
+import { DirectChatSupport } from './direct-chat-support';
 import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
@@ -88,38 +89,37 @@ function ChatwootWidgetRuntime({
 export function ChatwootWidget({
   config,
   configPending = false,
+  storefrontSlug,
   children,
 }: {
   config: ChatwootWidgetConfig | null;
   configPending?: boolean;
+  storefrontSlug?: string;
   children: ReactNode;
 }) {
   const [widgetStarted, setWidgetStarted] = useState(false);
   const [fallbackKey, setFallbackKey] = useState<string | null>(null);
-  const configKey = getChatwootWidgetConfigKey(config);
+  const scopedConfig =
+    storefrontSlug && config?.storeSlug !== storefrontSlug ? null : config;
+  const configKey = getChatwootWidgetConfigKey(scopedConfig);
   const openAvailable =
     !configPending && Boolean(configKey) && fallbackKey !== configKey;
-  const direct = directChatEnabled(config?.storeSlug);
-  const launcherSuppressed = configPending || (openAvailable && !direct);
+  const direct = directChatEnabled(storefrontSlug ?? scopedConfig?.storeSlug);
+  const launcherSuppressed = !direct && (configPending || openAvailable);
 
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
         <ChatwootOpenAvailableContext.Provider value={openAvailable && !direct}>
           <DirectChatSupport.Provider
-            value={
-              direct &&
-              !configPending &&
-              Boolean(configKey) &&
-              (openAvailable || 'contact')
-            }
+            value={direct && (openAvailable || 'contact')}
           >
             {children}
           </DirectChatSupport.Provider>
         </ChatwootOpenAvailableContext.Provider>
         <Suspense fallback={null}>
           <ChatwootWidgetRuntime
-            config={config}
+            config={scopedConfig}
             onWidgetStartedChange={setWidgetStarted}
             onFallbackKeyChange={setFallbackKey}
           />

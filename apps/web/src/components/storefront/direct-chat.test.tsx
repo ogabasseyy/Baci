@@ -72,6 +72,8 @@ function SupportAction() {
     <button type="button" onClick={requestChatwootOpen}>
       Support
     </button>
+  ) : support === 'contact' ? (
+    <span>Contact fallback</span>
   ) : null;
 }
 
@@ -92,4 +94,23 @@ it('keeps explicit support usable after an SDK download failure without retrying
   act(() => screen.getByRole('button').click());
   expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();
   expect(document.getElementById('baci-chatwoot-sdk')).not.toBe(first);
+});
+
+it.each([
+  true,
+  false,
+])('offers contact without an inbox, pending %s', (pending) => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  render(
+    <ChatwootWidget
+      config={null}
+      configPending={pending}
+      storefrontSlug="ogabassey"
+    >
+      <SupportStatus />
+      <SupportAction />
+    </ChatwootWidget>
+  );
+  expect(screen.getByText('Contact fallback')).toBeVisible();
+  expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent('false');
 });

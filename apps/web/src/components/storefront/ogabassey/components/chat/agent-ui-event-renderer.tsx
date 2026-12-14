@@ -5,7 +5,7 @@ import { Check, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
-import { directChatEnabled } from '@/components/storefront/direct-chat-support';
+import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
 import type { Product } from '@/lib/products';
@@ -138,7 +138,7 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
               const merchant = merchantContext?.merchant;
               if (
                 merchant?.id && merchant.slug && directChatEnabled(merchant.slug) &&
-                product.slug && (product.hasVariants || product.variantModel === 'sku_matrix') &&
+                product.slug && product.variantModel === 'sku_matrix' &&
                 !product.hasConditionOffers && (product.minimumOrderQuantity ?? 1) === 1 &&
                 (product.quantity ?? 1) === 1
               ) {

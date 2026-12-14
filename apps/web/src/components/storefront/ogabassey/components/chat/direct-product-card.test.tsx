@@ -37,6 +37,7 @@ const phone = {
   category: 'Phones',
   description: null,
   hasVariants: true,
+  variantModel: 'sku_matrix',
   id,
   slug: 'iphone-11',
   name: 'iPhone 11',
@@ -132,6 +133,12 @@ it('does not substitute a different variant when the selection disappears', asyn
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
   expect(mocks.addToCart).not.toHaveBeenCalled();
   expect(await screen.findByText(/no longer available/i)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
+  const alternative = screen.getByRole('button', { name: 'Red' });
+  expect(alternative).toHaveAttribute('aria-pressed', 'false');
+  await user.click(alternative);
+  expect(screen.getByRole('button', { name: 'Add to cart' })).toBeEnabled();
+  expect(mocks.addToCart).not.toHaveBeenCalled();
 });
 
 it('keeps the old product path when the pilot is off', () => {
@@ -218,4 +225,20 @@ it('reloads the selected variant price whenever Options reopens', async () => {
   await user.click(screen.getByRole('button', { name: 'Options' }));
   expect(await screen.findByText(/345,678/)).toBeVisible();
   expect(mocks.load).toHaveBeenCalledTimes(2);
+});
+
+it('keeps legacy options on the product page', () => {
+  render(
+    <AgentUiEventRenderer
+      events={[
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Phones',
+          products: [{ ...phone, variantModel: 'legacy' }],
+        },
+      ]}
+    />
+  );
+  expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
 });

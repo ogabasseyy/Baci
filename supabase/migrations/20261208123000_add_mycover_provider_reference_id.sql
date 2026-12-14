@@ -528,7 +528,18 @@ BEGIN
     AND p.customer_id = c.id
     AND c.user_id = v_user_id
     AND p.source = 'customer_activation'
-    AND p.status = 'processing'
+    AND (
+      p.status = 'processing'
+      OR (
+        p.status = 'active'
+        AND p_status = 'active'
+        AND (
+          p.mycover_policy_id IS NULL
+          OR NULLIF(pg_catalog.btrim(p_mycover_policy_id), '') IS NULL
+          OR p.mycover_policy_id = pg_catalog.btrim(p_mycover_policy_id)
+        )
+      )
+    )
     AND p.mycover_reference_id = pg_catalog.btrim(p_reference_id)
   RETURNING p.id INTO v_updated_id;
 

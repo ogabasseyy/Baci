@@ -455,4 +455,108 @@ BEGIN
 END;
 $$;
 
+-- 5. Verify attested finalizer enriches webhook-activated policies (active with NULL mycover_policy_id)
+--    without permitting status regression back to failed.
+DO $$
+DECLARE
+  v_secret text;
+  v_owner_id uuid := gen_random_uuid();
+  v_buyer_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
+  v_item_id uuid := gen_random_uuid();
+  v_policy_id uuid := gen_random_uuid();
+  v_ref text := 'baci-act-' || v_order_id::text || '-' || v_item_id::text;
+  v_issued_at text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  v_canonical text;
+  v_sig text;
+  v_enriched boolean;
+  v_regressed boolean;
+  v_policy_row RECORD;
+BEGIN
+  RESET ROLE;
+
+  SELECT decrypted_secret INTO v_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'service_role_key'
+  LIMIT 1;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES
+    (v_owner_id, 'owner-enrich@example.com', 'x', now(), now(), now()),
+    (v_buyer_id, 'buyer-enrich@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_owner_id, 'Enrich Merchant', 'enrich-' || substr(v_merchant_id::text, 1, 8), 'owner-enrich@example.com');
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-enrich@example.com', 'Chidi', 'Obi');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES (v_order_id, v_merchant_id, v_customer_id, 'Chidi Obi', 'buyer-enrich@example.com', 'paid', 'delivered', 500000, 500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES (v_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Plus', 500000, 1, true, 25000);
+
+  -- Webhook marked row active via request_id before polling received mycover_policy_id
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_request_id, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_policy_id, v_order_id, v_item_id, v_customer_id, v_merchant_id,
+    NULL, 'req_webhook_first_1', 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', v_ref,
+    500000, 25000, 'active', '{"product_name":"iPhone 16 Plus"}'::jsonb, 'customer_activation'
+  );
+
+  PERFORM set_config('request.jwt.claim.sub', v_buyer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'active'
+    || E'\n' || v_ref
+    || E'\n' || 'req_webhook_first_1'
+    || E'\n' || 'mc_pol_enrich_1'
+    || E'\n' || 'MCA-ENRICH-1'
+    || E'\n\n\n' || '25000.00'
+    || E'\n\n\n\n\n'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_enriched := public.finalize_customer_insurance_activation(
+    v_policy_id, 'active', v_ref, 'req_webhook_first_1', 'mc_pol_enrich_1', 'MCA-ENRICH-1',
+    NULL, NULL, 25000, NULL, NULL, NULL, NULL, NULL,
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+    NULL
+  );
+  ASSERT v_enriched = true, 'attested finalizer should enrich webhook-activated policy with missing mycover_policy_id';
+
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'failed'
+    || E'\n' || v_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'late failure'
+    || E'\n\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_regressed := public.finalize_customer_insurance_activation(
+    v_policy_id, 'failed', v_ref, NULL, NULL, NULL,
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'late failure',
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+    NULL
+  );
+  ASSERT v_regressed = false, 'attested finalizer must not regress an active policy back to failed';
+
+  RESET ROLE;
+  SELECT status, mycover_policy_id, mycover_policy_number
+  INTO v_policy_row
+  FROM public.order_insurance_policies
+  WHERE id = v_policy_id;
+  ASSERT v_policy_row.status = 'active', 'policy status must remain active';
+  ASSERT v_policy_row.mycover_policy_id = 'mc_pol_enrich_1', 'enriched policy must store mycover_policy_id';
+  ASSERT v_policy_row.mycover_policy_number = 'MCA-ENRICH-1', 'enriched policy must store mycover_policy_number';
+END;
+$$;
+
 ROLLBACK;

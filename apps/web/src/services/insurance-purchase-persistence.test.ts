@@ -203,4 +203,155 @@ describe('insurance-purchase-persistence', () => {
       itemId: 'item-1',
     });
   });
+
+  it('reconciles an existing processing merchant attempt when active insert hits 23505', async () => {
+    const select = vi
+      .fn()
+      .mockResolvedValue({ data: [{ id: 'pol-row-1' }], error: null });
+    const inFn = vi.fn(() => ({ select }));
+    const eqSource = vi.fn(() => ({ in: inFn }));
+    const eqMerchant = vi.fn(() => ({ eq: eqSource }));
+    const eqOrder = vi.fn(() => ({ eq: eqMerchant }));
+    const eqRef = vi.fn(() => ({ eq: eqOrder }));
+    const update = vi.fn(() => ({ eq: eqRef }));
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ error: { code: '23505', message: 'duplicate' } });
+    const supabase = {
+      from: vi.fn(() => ({ insert, update })),
+    } as unknown as SupabaseClient;
+
+    const res = await persistActiveMerchantPolicy({
+      supabase,
+      basePolicyRow,
+      policy: activePolicy,
+      orderId: 'order-1',
+      itemId: 'item-1',
+    });
+
+    expect(res).toEqual({
+      success: true,
+      policyNumber: 'MC-100',
+      itemId: 'item-1',
+    });
+    expect(eqRef).toHaveBeenCalledWith(
+      'mycover_reference_id',
+      basePolicyRow.mycover_reference_id
+    );
+    expect(inFn).toHaveBeenCalledWith('status', ['processing', 'active']);
+  });
+
+  it('refuses to overwrite a terminal row when 23505 update matches zero rows', async () => {
+    const select = vi.fn().mockResolvedValue({ data: [], error: null });
+    const inFn = vi.fn(() => ({ select }));
+    const eqSource = vi.fn(() => ({ in: inFn }));
+    const eqMerchant = vi.fn(() => ({ eq: eqSource }));
+    const eqOrder = vi.fn(() => ({ eq: eqMerchant }));
+    const eqRef = vi.fn(() => ({ eq: eqOrder }));
+    const update = vi.fn(() => ({ eq: eqRef }));
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ error: { code: '23505', message: 'duplicate' } });
+    const supabase = {
+      from: vi.fn(() => ({ insert, update })),
+    } as unknown as SupabaseClient;
+
+    const res = await persistActiveMerchantPolicy({
+      supabase,
+      basePolicyRow,
+      policy: activePolicy,
+      orderId: 'order-1',
+      itemId: 'item-1',
+    });
+
+    expect(res).toMatchObject({
+      success: false,
+      itemId: 'item-1',
+      error: expect.stringContaining('could not be saved locally'),
+    });
+  });
+
+  it('reconciles an existing processing attempt when 202 retry insert hits 23505', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+    const select = vi
+      .fn()
+      .mockResolvedValue({ data: [{ id: 'pol-row-1' }], error: null });
+    const inFn = vi.fn(() => ({ select }));
+    const eqSource = vi.fn(() => ({ in: inFn }));
+    const eqMerchant = vi.fn(() => ({ eq: eqSource }));
+    const eqOrder = vi.fn(() => ({ eq: eqMerchant }));
+    const eqRef = vi.fn(() => ({ eq: eqOrder }));
+    const update = vi.fn(() => ({ eq: eqRef }));
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ error: { code: '23505', message: 'duplicate' } });
+    const supabase = {
+      from: vi.fn(() => ({ insert, update })),
+    } as unknown as SupabaseClient;
+
+    const res = await handleMerchantPurchaseError({
+      supabase,
+      error: new MyCoverError('Still processing', 202, {
+        pending: true,
+        requestId: 'req-retry-2',
+        referenceId: 'ref-retry-2',
+      }),
+      basePolicyRow,
+      referenceId: basePolicyRow.mycover_reference_id,
+      insuredValue: 500_000,
+      orderId: 'order-1',
+      itemId: 'item-1',
+    });
+
+    expect(res).toEqual({
+      success: true,
+      status: 'processing',
+      requestId: 'req-retry-2',
+      itemId: 'item-1',
+    });
+    expect(inFn).toHaveBeenCalledWith('status', ['processing']);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'processing',
+        mycover_request_id: 'req-retry-2',
+        mycover_provider_reference_id: 'ref-retry-2',
+      })
+    );
+  });
+
+  it('fails closed when 202 retry insert hits 23505 on a non-processing row', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+    const select = vi.fn().mockResolvedValue({ data: [], error: null });
+    const inFn = vi.fn(() => ({ select }));
+    const eqSource = vi.fn(() => ({ in: inFn }));
+    const eqMerchant = vi.fn(() => ({ eq: eqSource }));
+    const eqOrder = vi.fn(() => ({ eq: eqMerchant }));
+    const eqRef = vi.fn(() => ({ eq: eqOrder }));
+    const update = vi.fn(() => ({ eq: eqRef }));
+    const insert = vi
+      .fn()
+      .mockResolvedValue({ error: { code: '23505', message: 'duplicate' } });
+    const supabase = {
+      from: vi.fn(() => ({ insert, update })),
+    } as unknown as SupabaseClient;
+
+    const res = await handleMerchantPurchaseError({
+      supabase,
+      error: new MyCoverError('Still processing', 202, {
+        pending: true,
+        requestId: 'req-retry-3',
+      }),
+      basePolicyRow,
+      referenceId: basePolicyRow.mycover_reference_id,
+      insuredValue: 500_000,
+      orderId: 'order-1',
+      itemId: 'item-1',
+    });
+
+    expect(res).toMatchObject({
+      success: false,
+      itemId: 'item-1',
+      error: expect.stringContaining('could not be saved locally'),
+    });
+  });
 });

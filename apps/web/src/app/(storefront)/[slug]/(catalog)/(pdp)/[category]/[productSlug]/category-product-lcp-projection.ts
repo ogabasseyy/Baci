@@ -38,6 +38,7 @@ export interface LcpRouteProduct {
   description: string;
   effective_policy?: string | null;
   gtin: string;
+  has_publication_history?: boolean | null;
   has_variant_matrix?: boolean;
   has_variants?: boolean;
   id: string;
@@ -76,6 +77,7 @@ export interface LcpRouteProduct {
 type CategorizedPdpLcpHint = CachedProductLcpHint & {
   available_units?: number | null;
   effective_policy?: string | null;
+  has_publication_history?: boolean | null;
   parent_product_id?: string | null;
   status?: string | null;
 };
@@ -208,13 +210,10 @@ export function mapCachedProductLcpHintToRouteProduct(
     typeof rawSchema === 'object' &&
     !Array.isArray(rawSchema) &&
     'offers' in rawSchema
-      ? (() => {
-          const { offers: _omitted, ...rest } = rawSchema as Record<
-            string,
-            unknown
-          >;
-          return rest as Product['schema_markup'];
-        })()
+      ? (({ offers: _o, ...rest }: Record<string, unknown>) =>
+          rest as Product['schema_markup'])(
+          rawSchema as Record<string, unknown>
+        )
       : (rawSchema as Product['schema_markup']);
 
   return {
@@ -237,6 +236,9 @@ export function mapCachedProductLcpHintToRouteProduct(
       ? 'off'
       : (cachedProduct.effective_policy ?? undefined),
     gtin: '',
+    has_publication_history:
+      cachedProduct.has_publication_history === true &&
+      Boolean(cachedProduct.slug?.trim()),
     has_variants: Boolean(cachedProduct.has_variants) || variants.length > 0,
     has_variant_matrix: hasVariantMatrix,
     id: cachedProduct.id,

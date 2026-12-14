@@ -76,30 +76,59 @@ describe('mapCachedProductLcpHintToRouteProduct effective_policy & archived pari
     });
     expect(childMetadata.robots).toMatchObject({ index: false, follow: true });
 
-    const standaloneArchivedRouteProduct = buildCriticalCommerceRouteProduct(
-      mapCachedProductLcpHintToRouteProduct({
-        id: 'standalone-1',
-        merchant_id: 'merchant-1',
-        parent_product_id: null,
-        name: 'Tecno Spark Slim',
-        slug: 'tecno-spark-slim',
-        status: 'archived',
-        price: 215_000,
-        manage_stock: false,
-        stock: 8,
-        stock_quantity: 8,
-        schema_markup: {
-          brand: { name: 'Tecno' },
-          offers: {
-            '@type': 'Offer',
-            availability: 'https://schema.org/InStock',
-            price: 215_000,
-          },
+    const standaloneArchivedLcpProduct = mapCachedProductLcpHintToRouteProduct({
+      id: 'standalone-1',
+      merchant_id: 'merchant-1',
+      parent_product_id: null,
+      has_publication_history: true,
+      name: 'Tecno Spark Slim',
+      slug: 'tecno-spark-slim',
+      status: 'archived',
+      price: 215_000,
+      manage_stock: false,
+      stock: 8,
+      stock_quantity: 8,
+      schema_markup: {
+        brand: { name: 'Tecno' },
+        offers: {
+          '@type': 'Offer',
+          availability: 'https://schema.org/InStock',
+          price: 215_000,
         },
-      } as unknown as CachedProductLcpHint & {
-        parent_product_id: null;
-        status: string;
-      })
+      },
+    } as unknown as CachedProductLcpHint & {
+      has_publication_history: boolean;
+      parent_product_id: null;
+      status: string;
+    });
+
+    const everPublishedMetadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant,
+      product: standaloneArchivedLcpProduct,
+      storeSlug: 'ogabassey',
+    });
+    expect(everPublishedMetadata.robots).toMatchObject({
+      index: true,
+      follow: true,
+    });
+
+    const neverPublishedMetadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant,
+      product: {
+        ...standaloneArchivedLcpProduct,
+        has_publication_history: false,
+      },
+      storeSlug: 'ogabassey',
+    });
+    expect(neverPublishedMetadata.robots).toMatchObject({
+      index: false,
+      follow: true,
+    });
+
+    const standaloneArchivedRouteProduct = buildCriticalCommerceRouteProduct(
+      standaloneArchivedLcpProduct
     );
 
     expect(standaloneArchivedRouteProduct.schema_markup).toEqual({

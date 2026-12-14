@@ -5,38 +5,14 @@ import { buildMcpProductDetail } from './product-detail';
 const MCP_PRODUCT_DETAIL_PROJECTION = `
   id, name, slug, status, price, compare_at_price, images, description, stock_quantity, manage_stock,
   inventory_tracking_policy, condition, condition_detail, brand, category, has_variants, has_condition_offers,
-  color, color_images, weight_value, weight_unit, dimensions, schema_markup,
-  merchants(is_published, is_platform_admin)
+  color, color_images, weight_value, weight_unit, dimensions, schema_markup
 `;
-
-interface EmbeddedMerchantPublication {
-  is_published?: boolean | null;
-  is_platform_admin?: boolean | null;
-}
-
-function resolveMerchantPublicationState(rawMerchants: unknown): {
-  explicitlyUnpublished: boolean;
-  verifiedPublishedMerchant: boolean;
-} {
-  const relation = Array.isArray(rawMerchants) ? rawMerchants[0] : rawMerchants;
-  if (!relation || typeof relation !== 'object') {
-    return {
-      explicitlyUnpublished: false,
-      verifiedPublishedMerchant: false,
-    };
-  }
-  const row = relation as EmbeddedMerchantPublication;
-  const verifiedPublishedMerchant =
-    row.is_published === true || row.is_platform_admin === true;
-  const explicitlyUnpublished =
-    row.is_published === false && row.is_platform_admin !== true;
-  return { explicitlyUnpublished, verifiedPublishedMerchant };
-}
 
 /**
  * Loads one active published-storefront product by ID or name and builds the
- * MCP `get_product` tool payload, verifying `is_published || is_platform_admin`
- * before asserting published-merchant provenance or serving catalog details.
+ * MCP `get_product` tool payload, verifying `storefront_search_merchant_is_visible`
+ * via the anon-safe SECURITY DEFINER RPC (`merchants.is_platform_admin` is
+ * revoked from `anon`) before serving catalog details.
  */
 export async function loadMcpProductDetail({
   args,
@@ -92,6 +68,23 @@ export async function loadMcpProductDetail({
     };
   }
 
+  const { data: isMerchantVisible, error: visibilityError } =
+    await supabase.rpc('storefront_search_merchant_is_visible', {
+      p_merchant_id: merchantId,
+    });
+  if (visibilityError || isMerchantVisible !== true) {
+    if (visibilityError) {
+      console.error(
+        JSON.stringify({
+          type: 'error',
+          context: 'get_product_merchant_visibility',
+          message: visibilityError.message,
+        })
+      );
+    }
+    return unavailableResponse();
+  }
+
   const escapedIlikeName = sanitizedName.replace(/([\\%_])/g, '\\$1');
   let productQuery = supabase
     .from('products')
@@ -137,20 +130,12 @@ export async function loadMcpProductDetail({
     };
   }
 
-  const { explicitlyUnpublished, verifiedPublishedMerchant } =
-    resolveMerchantPublicationState(
-      (product as { merchants?: unknown }).merchants
-    );
-  if (explicitlyUnpublished) {
-    return unavailableResponse();
-  }
-
   return buildMcpProductDetail({
     product,
     supabase,
     formatPrice,
     getSafeCatalogImageUrl,
     merchantId,
-    verifiedPublishedMerchant,
+    verifiedPublishedMerchant: true,
   });
 }

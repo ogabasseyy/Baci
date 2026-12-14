@@ -6,17 +6,25 @@ function makeSupabaseMock({
   product = null,
   productError = null,
   anchorData = [],
+  merchantVisible = true,
+  visibilityError = null,
 }: {
   product?: Record<string, unknown> | null;
   productError?: { code?: string; message: string } | null;
   anchorData?: unknown[];
+  merchantVisible?: boolean | null;
+  visibilityError?: { message: string } | null;
 }) {
   const single = vi.fn(async () => ({ data: product, error: productError }));
   const limit = vi.fn(() => ({ single }));
   const eqOrIlike = vi.fn(() => ({ limit, eq: eqOrIlike, ilike: eqOrIlike }));
   const select = vi.fn(() => ({ eq: eqOrIlike }));
   const from = vi.fn(() => ({ select }));
-  const rpc = vi.fn(async () => ({ data: anchorData, error: null }));
+  const rpc = vi.fn(async (fnName: string) =>
+    fnName === 'storefront_search_merchant_is_visible'
+      ? { data: merchantVisible, error: visibilityError }
+      : { data: anchorData, error: null }
+  );
   return {
     supabase: { from, rpc } as unknown as SupabaseClient,
     eqOrIlike,
@@ -147,64 +155,71 @@ describe('loadMcpProductDetail', () => {
     }
   });
 
-  it('verifies merchant publication before inferring anchor-off overrides and blocks unpublished merchants fail-closed', async () => {
-    const publishedMock = makeSupabaseMock({
-      product: {
-        ...baseStrictOffProduct,
-        merchants: { is_published: true, is_platform_admin: false },
-      },
-      anchorData: [],
-    });
-    const publishedRes = await loadMcpProductDetail({
-      args: { product_id: 'p-strict-off' },
-      getMerchantId: async () => 'merchant-1',
-      supabase: publishedMock.supabase,
-      sanitizeString,
-      formatPrice: (price) => `NGN ${price}`,
-      getSafeCatalogImageUrl: () => undefined,
-    });
-    expect(publishedMock.select.mock.calls[0]?.[0]).toContain(
-      'merchants(is_published, is_platform_admin)'
-    );
-    expect(publishedRes.structuredContent).toMatchObject({
-      products: [{ id: 'p-strict-off', in_stock: true, base_in_stock: true }],
-    });
+  it('verifies merchant visibility via storefront_search_merchant_is_visible without selecting revoked is_platform_admin and blocks hidden merchants fail-closed', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const publishedMock = makeSupabaseMock({
+        product: baseStrictOffProduct,
+        anchorData: [],
+        merchantVisible: true,
+      });
+      const publishedRes = await loadMcpProductDetail({
+        args: { product_id: 'p-strict-off' },
+        getMerchantId: async () => 'merchant-1',
+        supabase: publishedMock.supabase,
+        sanitizeString,
+        formatPrice: (price) => `NGN ${price}`,
+        getSafeCatalogImageUrl: () => undefined,
+      });
+      expect(publishedMock.select.mock.calls[0]?.[0]).not.toContain(
+        'is_platform_admin'
+      );
+      expect(publishedMock.rpc).toHaveBeenCalledWith(
+        'storefront_search_merchant_is_visible',
+        { p_merchant_id: 'merchant-1' }
+      );
+      expect(publishedRes.structuredContent).toMatchObject({
+        products: [{ id: 'p-strict-off', in_stock: true, base_in_stock: true }],
+      });
 
-    const unpublishedMock = makeSupabaseMock({
-      product: {
-        ...baseStrictOffProduct,
-        merchants: { is_published: false, is_platform_admin: false },
-      },
-      anchorData: [],
-    });
-    const unpublishedRes = await loadMcpProductDetail({
-      args: { product_id: 'p-strict-off' },
-      getMerchantId: async () => 'merchant-1',
-      supabase: unpublishedMock.supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
-    expect(unpublishedRes.structuredContent).toMatchObject({
-      status: 'unavailable',
-      products: [],
-    });
+      const unpublishedMock = makeSupabaseMock({
+        product: baseStrictOffProduct,
+        anchorData: [],
+        merchantVisible: false,
+      });
+      const unpublishedRes = await loadMcpProductDetail({
+        args: { product_id: 'p-strict-off' },
+        getMerchantId: async () => 'merchant-1',
+        supabase: unpublishedMock.supabase,
+        sanitizeString,
+        formatPrice: String,
+        getSafeCatalogImageUrl: () => undefined,
+      });
+      expect(unpublishedRes.structuredContent).toMatchObject({
+        status: 'unavailable',
+        products: [],
+      });
+      expect(unpublishedMock.select).not.toHaveBeenCalled();
 
-    // Missing/unverified merchant relation keeps verifiedPublishedMerchant=false (no anchor-off promotion)
-    const unverifiedMock = makeSupabaseMock({
-      product: baseStrictOffProduct,
-      anchorData: [],
-    });
-    const unverifiedRes = await loadMcpProductDetail({
-      args: { product_id: 'p-strict-off' },
-      getMerchantId: async () => 'merchant-1',
-      supabase: unverifiedMock.supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
-    expect(unverifiedRes.structuredContent).toMatchObject({
-      products: [{ id: 'p-strict-off', in_stock: false, base_in_stock: false }],
-    });
+      const rpcErrorMock = makeSupabaseMock({
+        product: baseStrictOffProduct,
+        merchantVisible: null,
+        visibilityError: { message: 'visibility rpc failed' },
+      });
+      const rpcErrorRes = await loadMcpProductDetail({
+        args: { product_id: 'p-strict-off' },
+        getMerchantId: async () => 'merchant-1',
+        supabase: rpcErrorMock.supabase,
+        sanitizeString,
+        formatPrice: String,
+        getSafeCatalogImageUrl: () => undefined,
+      });
+      expect(rpcErrorRes.structuredContent).toMatchObject({
+        status: 'unavailable',
+        products: [],
+      });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

@@ -21,6 +21,10 @@ DECLARE
   v_uuidv7_archived_id constant uuid := '0193c4d0-0000-7000-8000-000000000913';
   v_never_published_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000914';
   v_draft_then_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000915';
+  v_reassigned_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000916';
+  v_backfill_evidenced_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000917';
+  v_reassigned_active_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000918';
+  v_reassigned_forfeit_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000919';
 BEGIN
   INSERT INTO public.merchants (
     id,
@@ -45,6 +49,14 @@ BEGIN
       'unpublished-admin-archived-fixture',
       false,
       true
+    ),
+    (
+      v_reassigned_merchant_id,
+      'reassigned-archived-pdp@example.test',
+      'Reassigned Archived PDP Fixture',
+      'reassigned-archived-pdp-fixture',
+      true,
+      false
     );
 
   INSERT INTO public.categories (id, merchant_id, name, slug, is_active)
@@ -242,7 +254,72 @@ BEGIN
       4,
       'off',
       NULL
+    ),
+    (
+      v_backfill_evidenced_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Pre-Migration Evidenced Archived Phone',
+      'backfill-evidenced-archived-phone',
+      280000,
+      'archived',
+      false,
+      false,
+      false,
+      2,
+      2,
+      'off',
+      NULL
+    ),
+    (
+      v_reassigned_active_archived_id,
+      v_merchant_id,
+      NULL,
+      NULL,
+      'Reassigned While Active Then Archived Phone',
+      'reassigned-active-archived-phone',
+      290000,
+      'active',
+      false,
+      false,
+      false,
+      3,
+      3,
+      'off',
+      NULL
+    ),
+    (
+      v_reassigned_forfeit_archived_id,
+      v_merchant_id,
+      NULL,
+      NULL,
+      'Archived Then Reassigned Forfeit Phone',
+      'reassigned-forfeit-archived-phone',
+      295000,
+      'active',
+      false,
+      false,
+      false,
+      3,
+      3,
+      'off',
+      NULL
     );
+
+  -- Simulate pre-migration backfill against both a direct-archived row with zero
+  -- publication evidence (`v_never_published_archived_id`) and a pre-existing
+  -- archived row with storefront traffic evidence (`v_backfill_evidenced_archived_id`).
+  UPDATE public.products
+  SET view_count = 14
+  WHERE id = v_backfill_evidenced_archived_id;
+
+  PERFORM private.backfill_product_publication_history();
+
+  -- Reassign an active SKU across merchants without changing `status`, then archive it.
+  UPDATE public.products
+  SET merchant_id = v_reassigned_merchant_id
+  WHERE id = v_reassigned_active_archived_id;
 
   -- Transition previously active SKUs and the never-published draft to `archived`.
   UPDATE public.products
@@ -251,8 +328,15 @@ BEGIN
     v_standalone_archived_id,
     v_unpublished_admin_archived_id,
     v_uuidv7_archived_id,
-    v_draft_then_archived_id
+    v_draft_then_archived_id,
+    v_reassigned_active_archived_id,
+    v_reassigned_forfeit_archived_id
   );
+
+  -- Reassigning an already-archived SKU to another merchant clears the old owner's history.
+  UPDATE public.products
+  SET merchant_id = v_reassigned_merchant_id
+  WHERE id = v_reassigned_forfeit_archived_id;
 
   INSERT INTO public.product_variants (
     id,
@@ -309,6 +393,7 @@ BEGIN
   --    while excluding broken blank-parent child and draft.
   v_slugs := public.get_merchant_product_slug_set(v_merchant_id);
   IF NOT ('tecno-spark-slim' = ANY(v_slugs))
+    OR NOT ('backfill-evidenced-archived-phone' = ANY(v_slugs))
     OR NOT ('active-parent-phone' = ANY(v_slugs))
     OR NOT ('archived-consolidated-child' = ANY(v_slugs))
     OR ('archived-child-blank-parent' = ANY(v_slugs))
@@ -370,6 +455,7 @@ BEGIN
   IF v_core.resolution_status IS DISTINCT FROM 'found'
     OR v_core.product_data->>'status' IS DISTINCT FROM 'archived'
     OR (v_core.product_data->>'manage_stock')::boolean IS DISTINCT FROM true
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
     OR (v_core.product_data->>'stock')::integer IS DISTINCT FROM 0
     OR (v_core.product_data->>'stock_quantity')::integer IS DISTINCT FROM 0
     OR v_core.product_data->>'effective_policy' IS DISTINCT FROM 'off'
@@ -526,6 +612,48 @@ BEGIN
     OR v_core.product_data IS NOT NULL
   THEN
     RAISE EXCEPTION 'draft->archived never-published SKU leaked in PDP core: %', v_core;
+  END IF;
+
+  -- 10. Pre-migration backfill admits archived rows with prior-publication evidence
+  --     while keeping direct-archived zero-evidence rows hidden.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'backfill-evidenced-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
+  THEN
+    RAISE EXCEPTION 'evidenced archived backfill failed in PDP core: %', v_core;
+  END IF;
+
+  -- 11. Active merchant reassignment updates publication history to the new owner,
+  --     while non-active merchant reassignment forfeits recovery until published.
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000916'::uuid,
+    'reassigned-active-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found' THEN
+    RAISE EXCEPTION 'active merchant reassignment lost archived PDP recovery: %', v_core;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'reassigned-active-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found' THEN
+    RAISE EXCEPTION 'reassigned SKU unexpectedly resolved under old merchant: %', v_core;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    '4d19ab10-0000-4000-8000-000000000916'::uuid,
+    'reassigned-forfeit-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found' THEN
+    RAISE EXCEPTION 'non-active reassigned SKU unexpectedly retained recovery: %', v_core;
   END IF;
 END;
 $assertions$;

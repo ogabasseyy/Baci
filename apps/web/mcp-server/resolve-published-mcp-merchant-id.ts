@@ -2,16 +2,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 const DEFAULT_MERCHANT_CACHE_TTL_MS = 5 * 60 * 1000;
 
-interface MerchantPublicationRow {
+interface MerchantIdRow {
   id?: string | null;
-  is_published?: boolean | null;
-  is_platform_admin?: boolean | null;
 }
 
 /**
  * Resolves and caches a storefront merchant ID by slug for public MCP tools,
- * failing closed (`null`) unless the merchant row is explicitly published or a
- * platform admin (`is_published === true || is_platform_admin === true`).
+ * failing closed (`null`) unless `storefront_search_merchant_is_visible`
+ * confirms the merchant is published or an exempt platform-admin store
+ * (`merchants.is_platform_admin` is revoked from `anon`, so direct column
+ * selection would fail with `42501`).
  */
 export function createPublishedMcpMerchantResolver({
   supabase,
@@ -34,7 +34,7 @@ export function createPublishedMcpMerchantResolver({
     try {
       const { data, error } = await supabase
         .from('merchants')
-        .select('id, is_published, is_platform_admin')
+        .select('id')
         .eq('slug', slug)
         .single();
 
@@ -50,10 +50,28 @@ export function createPublishedMcpMerchantResolver({
         return null;
       }
 
-      const row = data as MerchantPublicationRow | null;
-      const isPublishedOrAdmin =
-        row?.is_published === true || row?.is_platform_admin === true;
-      if (!row?.id || !isPublishedOrAdmin) {
+      const row = data as MerchantIdRow | null;
+      if (!row?.id) {
+        cachedMerchantId = null;
+        return null;
+      }
+
+      const { data: isVisible, error: visibilityError } = await supabase.rpc(
+        'storefront_search_merchant_is_visible',
+        { p_merchant_id: row.id }
+      );
+      if (visibilityError) {
+        console.error(
+          JSON.stringify({
+            type: 'error',
+            context: 'getMerchantIdVisibility',
+            message: visibilityError.message,
+          })
+        );
+        cachedMerchantId = null;
+        return null;
+      }
+      if (isVisible !== true) {
         cachedMerchantId = null;
         return null;
       }

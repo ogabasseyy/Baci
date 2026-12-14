@@ -173,6 +173,8 @@ export interface Product {
   name: string;
   description: string;
   status: 'draft' | 'active' | 'archived'; // Updated from published/draft/archived
+  parent_product_id?: string | null;
+  has_publication_history?: boolean | null;
   price: number;
   manage_stock: boolean;
   stock: number;

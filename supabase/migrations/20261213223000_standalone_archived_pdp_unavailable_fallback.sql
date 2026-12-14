@@ -9,12 +9,16 @@
 --   live outside PostgreSQL, so any previously active standalone SKU that transitions
 --   to `status = 'archived'` is preserved as a non-purchasable 200 OK `OutOfStock` PDP
 --   (while remaining excluded from product feeds, category grids, storefront search,
---   and cart/checkout). Pre-existing `active`/`archived` catalog rows are backfilled
---   at migration time, and an `AFTER INSERT OR UPDATE OF status` trigger records any
---   future `status = 'active'` SKU. Products created/imported directly as `archived`
---   or transitioned `draft -> archived` without ever reaching `active` have no
---   publication history and remain hidden (`not_found`), and merchants can explicitly
---   opt out any SKU by setting `status = 'draft'`.
+--   and cart/checkout). At migration time, `private.backfill_product_publication_history()`
+--   records pre-existing `active` catalog rows plus pre-existing `archived` rows that
+--   carry independent prior-publication evidence (`view_count > 0`, `review_count > 0`,
+--   `product_reviews`, merchant-matched `order_items`, published `blog_post_products`,
+--   or verified `product_feed_images`), while never-public direct-archived or
+--   `draft -> archived` rows with zero evidence remain excluded. An
+--   `AFTER INSERT OR UPDATE OF status, merchant_id` trigger records any future
+--   `status = 'active'` SKU (upserting `merchant_id` on active transfers and clearing
+--   history on non-active merchant transfers), and merchants can explicitly opt out
+--   any SKU by setting `status = 'draft'`.
 --
 -- Precedence (strictly preserved across preflight, slug-set, slug-resolution, and PDP core):
 --   1. `status = 'active'` always wins and renders an active purchasable/managed PDP.
@@ -58,11 +62,62 @@ CREATE POLICY service_role_product_publication_history
   USING (true)
   WITH CHECK (true);
 
-INSERT INTO public.product_publication_history (product_id, merchant_id)
-SELECT p.id, p.merchant_id
-FROM public.products AS p
-WHERE p.status IN ('active', 'archived')
-ON CONFLICT (product_id) DO NOTHING;
+CREATE OR REPLACE FUNCTION private.backfill_product_publication_history()
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  INSERT INTO public.product_publication_history (product_id, merchant_id)
+  SELECT p.id, p.merchant_id
+  FROM public.products AS p
+  WHERE p.status = 'active'
+    OR (
+      p.status = 'archived'
+      AND (
+        COALESCE(p.view_count, 0) > 0
+        OR COALESCE(p.review_count, 0) > 0
+        OR EXISTS (
+          SELECT 1
+          FROM public.product_reviews AS pr
+          WHERE pr.product_id = p.id
+            AND pr.merchant_id = p.merchant_id
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM public.order_items AS oi
+          JOIN public.orders AS o
+            ON o.id = oi.order_id
+          WHERE oi.product_id = p.id
+            AND o.merchant_id = p.merchant_id
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM public.blog_post_products AS bpp
+          JOIN public.blog_posts AS bp
+            ON bp.id = bpp.blog_post_id
+          WHERE bpp.product_id = p.id
+            AND bpp.merchant_id = p.merchant_id
+            AND bp.status = 'published'
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM public.product_feed_images AS pfi
+          WHERE pfi.product_id = p.id
+            AND pfi.merchant_id = p.merchant_id
+            AND pfi.status = 'verified'
+        )
+      )
+    )
+  ON CONFLICT (product_id) DO NOTHING;
+$$;
+
+REVOKE ALL ON FUNCTION private.backfill_product_publication_history()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.backfill_product_publication_history()
+  TO service_role;
+
+SELECT private.backfill_product_publication_history();
 
 CREATE OR REPLACE FUNCTION private.record_product_publication_history()
 RETURNS trigger
@@ -74,7 +129,18 @@ BEGIN
   IF NEW.status = 'active' THEN
     INSERT INTO public.product_publication_history (product_id, merchant_id)
     VALUES (NEW.id, NEW.merchant_id)
-    ON CONFLICT (product_id) DO NOTHING;
+    ON CONFLICT (product_id) DO UPDATE
+      SET merchant_id = EXCLUDED.merchant_id,
+          first_published_at = CASE
+            WHEN public.product_publication_history.merchant_id IS DISTINCT FROM EXCLUDED.merchant_id
+              THEN pg_catalog.now()
+            ELSE public.product_publication_history.first_published_at
+          END;
+  ELSIF TG_OP = 'UPDATE'
+    AND OLD.merchant_id IS DISTINCT FROM NEW.merchant_id
+  THEN
+    DELETE FROM public.product_publication_history
+    WHERE product_id = NEW.id;
   END IF;
   RETURN NEW;
 END;
@@ -85,9 +151,8 @@ REVOKE ALL ON FUNCTION private.record_product_publication_history()
 
 DROP TRIGGER IF EXISTS trg_products_record_publication_history ON public.products;
 CREATE TRIGGER trg_products_record_publication_history
-  AFTER INSERT OR UPDATE OF status ON public.products
+  AFTER INSERT OR UPDATE OF status, merchant_id ON public.products
   FOR EACH ROW
-  WHEN (NEW.status = 'active')
   EXECUTE FUNCTION private.record_product_publication_history();
 
 -- ---------------------------------------------------------------------------
@@ -1193,6 +1258,7 @@ AS $$
       ||
       jsonb_build_object(
         'parent_product_id', product_row.parent_product_id,
+        'has_publication_history', true,
         'categories',
           CASE
             WHEN canonical_category.id IS NULL THEN NULL::jsonb

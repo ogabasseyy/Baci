@@ -92,3 +92,32 @@ it.each([
     expect.any(Object)
   );
 });
+it('verifies complete comparisons in order across events in one reply', async () => {
+  check.mockResolvedValue('allowed');
+  const events = [
+    [1, 2],
+    [3, 4],
+  ].map((pair) => ({
+    ...historyEvent,
+    products: pair.map((i) => ({
+      ...historyEvent.products[0],
+      id: `10000000-0000-4000-8000-00000000000${i}`,
+    })),
+  }));
+  const content = chatHistoryContent({
+    role: 'model',
+    text: 'Here they are',
+    uiEvents: events,
+  });
+  await tryOgabasseyVpsChat(
+    new Request('https://ogabassey.com/api/chat', { method: 'POST', headers }),
+    [...messages, { role: 'assistant', content }, ...messages],
+    input,
+    24000
+  );
+  expect(
+    vi
+      .mocked(verifyVpsCardContext)
+      .mock.calls[0]?.[1].map((group) => group.map((card) => card.id))
+  ).toEqual(events.map((event) => event.products.map((product) => product.id)));
+});

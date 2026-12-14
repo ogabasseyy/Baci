@@ -48,3 +48,7 @@ it('does not count explicit storage capacities as contact digits across a compar
   expect(eligible('iPhone 11 256GB 08 01 23 45 67 8')).toBe(false);
   expect(eligible('iPhone 08 01 23 45 128 GB')).toBe(false);
 });
+it('treats a colour as public product vocabulary even when it can also be a name', () => {
+  expect(eligible('coral iphone 11')).toBe(true);
+  expect(eligible('iphone 11 for coral')).toBe(false);
+});

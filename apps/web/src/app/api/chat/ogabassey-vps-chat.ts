@@ -84,10 +84,14 @@ export async function tryOgabasseyVpsChat(
     .slice(0, -1)
     .filter((m) => m.role === 'assistant')
     .slice(-4);
-  const hints = prior.flatMap((m) => {
-    const cards = readOgabasseyChatCardContext(m.content)?.cards;
-    if (!cards?.length) return [];
-    const group = cards.slice(0, 3).map((c) =>
+  const groups = prior
+    .flatMap((m) => readOgabasseyChatCardContext(m.content)?.groups ?? [])
+    .filter((group) => group.length > 0)
+    .slice(-4);
+  // Keep complete UI events. A partial comparison could change what "the last one" means.
+  if (groups.some((group) => group.length > 3)) return null;
+  const hints = groups.flatMap((cards) => {
+    const group = cards.map((c) =>
       vpsCardReference.safeParse({
         id: c.id,
         slug: 'slug' in c ? c.slug : null,
@@ -96,6 +100,7 @@ export async function tryOgabasseyVpsChat(
     );
     return group.every((v) => v.success) ? [group.map((v) => v.data)] : [];
   });
+  if (groups.length !== hints.length) return null;
   if (!eligibleShoppingQuestion(last.content, hints.length > 0)) return null;
   // Reserve time for both catalogue reads and the storefront fallback.
   // Do not start an attempt that cannot get a useful provider window.

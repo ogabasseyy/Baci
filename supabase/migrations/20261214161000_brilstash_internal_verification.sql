@@ -106,16 +106,21 @@ DECLARE confirmed jsonb;
 BEGIN
   SELECT private.brilstash_internal_snapshot(p_bearer, clock_timestamp()) INTO first_read;
   IF first_read->>'status' IS DISTINCT FROM 'ok' THEN RETURN '{"status":"unauthorized"}'; END IF;
-  SELECT private.brilstash_internal_snapshot(p_bearer, clock_timestamp()) INTO confirmed;
-  IF confirmed IS DISTINCT FROM first_read OR NOT EXISTS (
+  -- Couple the entire second validation and the final liveness check in
+  -- one statement, with the same snapshot for sources and authorization.
+  WITH checked AS MATERIALIZED (
+    SELECT private.brilstash_internal_snapshot(p_bearer, clock_timestamp()) AS page
+  )
+  SELECT checked.page INTO confirmed FROM checked
+  WHERE checked.page = first_read AND EXISTS (
     SELECT 1 FROM private.brilstash_internal_verifications v
     JOIN private.brilstash_installations i ON i.id = v.installation_id
     JOIN private.brilstash_candidate_approvals a ON a.installation_id = i.id AND a.id = v.approval_id
     JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = a.candidate_id
-    WHERE v.id = (confirmed->>'credentialId')::uuid
+    WHERE v.id = (checked.page->>'credentialId')::uuid
       AND v.token_hash = sha256(convert_to('brilstash:verify:v1:' || p_bearer, 'UTF8'))
       AND v.issued_at + interval '2 minutes' > clock_timestamp()
-      AND g.id = (confirmed->>'generationId')::uuid AND g.catalogue_revision = i.catalogue_revision
+      AND g.id = (checked.page->>'generationId')::uuid AND g.catalogue_revision = i.catalogue_revision
       AND g.source_read_at + interval '26 hours' > clock_timestamp() + interval '10 seconds'
       AND (NOT EXISTS (SELECT 1 FROM private.brilstash_drain_policies d WHERE d.installation_id = i.id)
         OR private.brilstash_read_is_fresh(i.id, g.source_read_at, clock_timestamp()))
@@ -123,7 +128,8 @@ BEGIN
       AND i.active_generation_id IS NULL AND i.intended_credential_id IS NULL
       AND i.single_page_only AND i.source_on_demand
       AND NOT EXISTS (SELECT 1 FROM private.brilstash_credentials c WHERE c.installation_id = i.id)
-  ) THEN RETURN '{"status":"unauthorized"}'; END IF;
+  );
+  IF NOT FOUND THEN RETURN '{"status":"unauthorized"}'; END IF;
   RETURN confirmed;
 END;
 $$;

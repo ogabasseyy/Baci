@@ -29,25 +29,21 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import {
   fetchCachedGiglNigeriaBenchmarkRates,
-  GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
   GIGL_OUTAGE_NEGATIVE_CACHE_LIFE,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 
-const THIRTY_SEVEN_STATIONS = [
-  ...GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, index) => ({
-    city: dest.city,
-    state: dest.state,
+const THIRTY_SEVEN_STATIONS = getSubdivisions('NG').map(
+  (subdivision, index) => ({
+    city:
+      subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+    state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
     stationId: index + 1,
-  })),
-  ...Array.from({ length: 31 }, (_, index) => ({
-    city: `StationCity-${index + 1}`,
-    state: `StationState-${index + 1}`,
-    stationId: index + 100,
-  })),
-];
+  })
+);
 
 function makeDelayedDoorQuote(delayMs: number, price = 6500) {
   return new Promise((resolve) => {
@@ -127,7 +123,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
       secondDiscovery,
     ]);
 
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(74);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(86);
     expect(peakInFlightQuotes).toBeLessThanOrEqual(
       MAX_CONCURRENT_SCHEMA_GIGL_QUOTES
     );

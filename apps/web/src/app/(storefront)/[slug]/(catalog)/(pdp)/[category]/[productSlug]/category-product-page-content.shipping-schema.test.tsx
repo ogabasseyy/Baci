@@ -188,7 +188,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
     variantRender.unmount();
   });
 
-  it('defers to DeferredProductSchemaJsonLd and preserves OfferShippingDetails when a cold merchant-zone lookup takes >300ms', async () => {
+  it('hands the in-flight ~500ms merchant-zone precheck promise to DeferredProductSchemaJsonLd without duplicate calls and preserves OfferShippingDetails', async () => {
     mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -207,7 +207,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
                 enabledProviderCodes: [],
                 hasConfiguredMerchantRates: true,
               }),
-            340
+            500
           );
         })
     );
@@ -224,7 +224,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
       }),
     });
     const pageElapsedMs = Date.now() - pageStart;
-    // Page shell must flush via fast precheck deferral rather than blocking 300ms+
+    // Page shell must flush via fast precheck deferral rather than blocking 500ms
     expect(pageElapsedMs).toBeLessThan(280);
 
     // Find the deferred schema element inside <Suspense> and resolve it
@@ -257,6 +257,7 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
     const deferredJsonLdNode = await DeferredProductSchemaJsonLd(
       suspenseEl.props.children.props
     );
+    expect(mockFetchCachedMerchantZoneSchemaRates).toHaveBeenCalledTimes(1);
     const deferredRender = render(deferredJsonLdNode);
     const scriptEl = deferredRender.container.querySelector(
       'script[type="application/ld+json"]'

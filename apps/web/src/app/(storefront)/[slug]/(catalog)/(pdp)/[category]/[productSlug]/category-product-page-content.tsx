@@ -267,6 +267,11 @@ export async function CategoryProductPageContent({
             currency={currency}
             derivedSpecData={derivedSpecData}
             merchant={merchant}
+            precheckedZoneRatesPromise={
+              schemaMode.mode === 'deferred'
+                ? schemaMode.precheckedZoneRatesPromise
+                : undefined
+            }
             product={renderableProduct}
             productUrl={productUrl}
             trustProfile={trustProfile}

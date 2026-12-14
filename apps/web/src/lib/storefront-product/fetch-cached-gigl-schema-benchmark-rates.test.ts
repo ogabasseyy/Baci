@@ -29,6 +29,7 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import {
   fetchCachedGiglNigeriaBenchmarkRates,
@@ -38,13 +39,22 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 
-const DEFAULT_STATIONS = GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map(
-  (dest, index) => ({
-    city: dest.city,
-    state: dest.state,
-    stationId: index + 1,
-  })
+const BENCHMARK_CAPITAL_BY_STATE = new Map(
+  GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest) => [
+    dest.state.toLowerCase(),
+    dest.city,
+  ])
 );
+
+const DEFAULT_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
+  city:
+    subdivision.code === 'NG-FC'
+      ? 'Abuja'
+      : (BENCHMARK_CAPITAL_BY_STATE.get(subdivision.name.toLowerCase()) ??
+        `${subdivision.name} Central`),
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
+  stationId: index + 1,
+}));
 
 function makeDoorQuote(id: string, price: number, minDays = 1, maxDays = 3) {
   return {
@@ -83,7 +93,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(resolveExactGiglItemValueNgn(5_500_000)).toBeNull();
   });
 
-  it('verifies every GIGL station and emits country-level NG rate only when all stations match', async () => {
+  it('verifies all 37 Nigerian subdivisions plus remote non-station GPS door probes before emitting country-level NG rate', async () => {
     mockGetProviderQuotes.mockResolvedValue([
       makeDoorQuote('q-uniform', 6500, 1, 3),
     ]);
@@ -101,7 +111,19 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       'NG',
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+    // 37 state/FCT stations + 6 remote non-station LGA GPS coordinate probes = 43
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+    expect(mockGetProviderQuotes).toHaveBeenCalledWith(
+      'GIGL',
+      expect.objectContaining({
+        receiver: expect.objectContaining({
+          city: 'Epe',
+          state: 'Lagos',
+          latitude: expect.any(Number),
+          longitude: expect.any(Number),
+        }),
+      })
+    );
     expect(mockCacheLife).toHaveBeenCalledWith('hours');
     expect(rates).toEqual([
       {
@@ -114,16 +136,15 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     ]);
   });
 
-  it('omits country-level NG rate when the six regional hubs agree but a non-hub GIGL station diverges', async () => {
-    mockGetProviderLocations.mockResolvedValue([
-      ...DEFAULT_STATIONS,
-      { city: 'Ilorin', state: 'Kwara', stationId: 37 },
-    ]);
+  it('omits country-level NG rate when station cities match but a remote non-station GPS door address incurs a surcharge', async () => {
     mockGetProviderQuotes.mockImplementation(
-      async (_provider: string, req: { receiver: { city: string } }) =>
-        req.receiver.city === 'Ilorin'
-          ? [makeDoorQuote('q-ilorin', 7900, 2, 4)]
-          : [makeDoorQuote('q-hub', 6500, 1, 3)]
+      async (
+        _provider: string,
+        req: { receiver: { city: string; latitude?: number } }
+      ) =>
+        req.receiver.latitude !== undefined
+          ? [makeDoorQuote('q-remote-surcharge', 8900, 2, 4)]
+          : [makeDoorQuote('q-station', 6500, 1, 3)]
     );
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
@@ -138,10 +159,14 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 
-  it('omits country-level NG rate without quoting when the station directory only returns a single station or lacks six-region coverage', async () => {
-    mockGetProviderLocations.mockResolvedValue([
-      { city: 'Ikeja', state: 'Lagos', stationId: 1 },
-    ]);
+  it('omits country-level NG rate without quoting when the station directory only covers 6 hubs instead of all 37 Nigerian subdivisions', async () => {
+    mockGetProviderLocations.mockResolvedValue(
+      GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, index) => ({
+        city: dest.city,
+        state: dest.state,
+        stationId: index + 1,
+      }))
+    );
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates({
       originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
@@ -158,41 +183,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
   });
 
-  it('verifies every GIGL tariff station across 37 states in bounded waves and fails closed without quoting if directory exceeds 45 stations', async () => {
-    const allThirtySevenStates = [
-      ...DEFAULT_STATIONS,
-      ...Array.from({ length: 31 }, (_, index) => ({
-        city: `City-${index + 1}`,
-        state: `State-${index + 1}`,
-        stationId: index + 100,
-      })),
-    ];
-    mockGetProviderLocations.mockResolvedValue(allThirtySevenStates);
-    mockGetProviderQuotes.mockResolvedValue([
-      makeDoorQuote('q-uniform-large-dir', 6500, 1, 3),
-    ]);
-
-    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
-      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      originCity: 'Ikeja',
-      originState: 'Lagos',
-      weightKg: 0.4,
-      itemValueNgn: 390_500,
-    });
-
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(37);
-    expect(rates).toEqual([
-      {
-        addressCountry: 'NG',
-        price: 6500,
-        currency: 'NGN',
-        transitDaysMin: 1,
-        transitDaysMax: 3,
-      },
-    ]);
-    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
-
-    mockGetProviderQuotes.mockClear();
+  it('short-circuits in Wave 1 on regional divergence and fails closed without quoting if directory exceeds 45 stations', async () => {
     mockGetProviderQuotes.mockImplementation(
       async (_provider: string, req: { receiver: { city: string } }) =>
         req.receiver.city === 'Maiduguri'
@@ -212,10 +203,10 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
 
     mockGetProviderQuotes.mockClear();
     mockGetProviderLocations.mockResolvedValue([
-      ...allThirtySevenStates,
+      ...DEFAULT_STATIONS,
       ...Array.from({ length: 12 }, (_, index) => ({
         city: `Overflow-${index + 1}`,
-        state: `Overflow-${index + 1}`,
+        state: 'Lagos',
         stationId: index + 400,
       })),
     ]);

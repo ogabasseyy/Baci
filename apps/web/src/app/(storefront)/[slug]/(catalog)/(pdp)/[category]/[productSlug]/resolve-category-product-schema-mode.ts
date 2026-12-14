@@ -32,6 +32,9 @@ export type CategoryProductSchemaMode =
     }
   | {
       mode: 'deferred';
+      precheckedZoneRatesPromise?: Promise<
+        Awaited<ReturnType<typeof fetchCachedMerchantZoneSchemaRates>>
+      >;
     };
 
 function withFastZoneTimeout<T>(promise: Promise<T>): Promise<T> {
@@ -84,21 +87,21 @@ export async function resolveCategoryProductSchemaMode({
   const minProductPrice = priceRange?.min ?? product.price;
   const maxProductPrice = priceRange?.max ?? product.price;
 
+  const zoneRatesPromise = fetchCachedMerchantZoneSchemaRates({
+    merchantId: merchant.id,
+    country: normalizedCountry,
+    currency: normalizedCurrency,
+    subtotal: minProductPrice,
+    minSubtotal: minProductPrice,
+    maxSubtotal: maxProductPrice,
+  });
+
   try {
     const {
       rates: merchantRates,
       enabledProviderCodes,
       hasConfiguredMerchantRates,
-    } = await withFastZoneTimeout(
-      fetchCachedMerchantZoneSchemaRates({
-        merchantId: merchant.id,
-        country: normalizedCountry,
-        currency: normalizedCurrency,
-        subtotal: minProductPrice,
-        minSubtotal: minProductPrice,
-        maxSubtotal: maxProductPrice,
-      })
-    );
+    } = await withFastZoneTimeout(zoneRatesPromise);
 
     if (merchantRates.length > 0) {
       return {
@@ -151,10 +154,10 @@ export async function resolveCategoryProductSchemaMode({
       return { mode: 'synchronous', shippingDetails: undefined };
     }
 
-    return { mode: 'deferred' };
+    return { mode: 'deferred', precheckedZoneRatesPromise: zoneRatesPromise };
   } catch (error) {
     if (error instanceof SynchronousMerchantZonePrecheckTimeoutError) {
-      return { mode: 'deferred' };
+      return { mode: 'deferred', precheckedZoneRatesPromise: zoneRatesPromise };
     }
     return { mode: 'synchronous', shippingDetails: undefined };
   }

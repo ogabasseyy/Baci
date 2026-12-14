@@ -39,7 +39,14 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import { getCachedProductSchemaShipping } from './get-cached-product-schema-shipping';
+
+const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
+  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
+  stationId: index + 1,
+}));
 
 const calculatedTrustProfile: MerchantTrustProfile = {
   socialLinks: {},
@@ -78,14 +85,7 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
-    mockGetProviderLocations.mockResolvedValue([
-      { city: 'Lagos', state: 'Lagos', stationId: 1 },
-      { city: 'Abuja', state: 'Abuja', stationId: 2 },
-      { city: 'Kano', state: 'Kano', stationId: 3 },
-      { city: 'Port Harcourt', state: 'Rivers', stationId: 4 },
-      { city: 'Enugu', state: 'Enugu', stationId: 5 },
-      { city: 'Maiduguri', state: 'Borno', stationId: 6 },
-    ]);
+    mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
   });
 
   it('does not call GIGL API when merchant has not enabled GIGL provider', async () => {
@@ -159,11 +159,7 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       rates: [],
       enabledProviderCodes: ['GIGL'],
     });
-    for (let index = 0; index < 6; index++) {
-      mockGetProviderQuotes.mockResolvedValueOnce([
-        makeDoorQuote(`q-${index}`, 6500, 1, 3),
-      ]);
-    }
+    mockGetProviderQuotes.mockResolvedValue([makeDoorQuote('q-1', 6500, 1, 3)]);
 
     const result = await getCachedProductSchemaShipping({
       merchantId: 'merchant-1',
@@ -175,7 +171,7 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       trustProfile: calculatedTrustProfile,
     });
 
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
     expect(mockGetProviderQuotes).toHaveBeenCalledWith(
       'GIGL',
       expect.objectContaining({

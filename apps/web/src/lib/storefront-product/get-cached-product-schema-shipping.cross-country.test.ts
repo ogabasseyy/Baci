@@ -39,7 +39,14 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import { getCachedProductSchemaShipping } from './get-cached-product-schema-shipping';
+
+const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
+  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
+  stationId: index + 1,
+}));
 
 const calculatedTrustProfile = {
   shippingPolicy: {
@@ -89,14 +96,7 @@ describe('getCachedProductSchemaShipping — cross-country zone isolation', () =
         },
       ],
     });
-    mockGetProviderLocations.mockResolvedValue([
-      { city: 'Lagos', state: 'Lagos', stationId: 1 },
-      { city: 'Abuja', state: 'Abuja', stationId: 2 },
-      { city: 'Kano', state: 'Kano', stationId: 3 },
-      { city: 'Port Harcourt', state: 'Rivers', stationId: 4 },
-      { city: 'Enugu', state: 'Enugu', stationId: 5 },
-      { city: 'Maiduguri', state: 'Borno', stationId: 6 },
-    ]);
+    mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
     mockGetProviderQuotes.mockResolvedValue([
       {
         id: 'gigl-1',

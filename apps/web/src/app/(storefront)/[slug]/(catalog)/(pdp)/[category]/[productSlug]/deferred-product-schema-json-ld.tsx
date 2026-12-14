@@ -2,6 +2,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
+import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
 import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
@@ -40,6 +41,9 @@ export interface DeferredProductSchemaJsonLdProps {
   currency: string;
   derivedSpecData: DerivedProductSpecData;
   merchant: CachedMerchant;
+  precheckedZoneRatesPromise?: Promise<
+    Awaited<ReturnType<typeof fetchCachedMerchantZoneSchemaRates>>
+  >;
   product: Product;
   productUrl: string;
   trustProfile: MerchantTrustProfile;
@@ -51,6 +55,7 @@ export async function DeferredProductSchemaJsonLd({
   currency,
   derivedSpecData,
   merchant,
+  precheckedZoneRatesPromise,
   product,
   productUrl,
   trustProfile,
@@ -79,6 +84,7 @@ export async function DeferredProductSchemaJsonLd({
         weightKg: productWeightToKg(product.weight_value, product.weight_unit),
         trustProfile,
         signal,
+        precheckedZoneRatesPromise,
       })
     );
   } catch {

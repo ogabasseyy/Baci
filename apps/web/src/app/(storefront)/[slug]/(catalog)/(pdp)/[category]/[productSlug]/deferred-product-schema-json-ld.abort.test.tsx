@@ -41,8 +41,14 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
-import { GIGL_NIGERIA_BENCHMARK_DESTINATIONS } from '@/lib/storefront-product/fetch-cached-gigl-schema-benchmark-rates';
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
+
+const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
+  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
+  stationId: index + 1,
+}));
 
 const baseUrl = 'https://ogabassey.com';
 
@@ -97,13 +103,7 @@ describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
         rates: [],
         enabledProviderCodes: ['GIGL'],
       });
-      mockGetProviderLocations.mockResolvedValue(
-        GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, index) => ({
-          city: dest.city,
-          state: dest.state,
-          stationId: index + 1,
-        }))
-      );
+      mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
       mockGetProviderQuotes.mockImplementation(
         (_provider: string, req: { signal?: AbortSignal }) => {
           if (req.signal) {

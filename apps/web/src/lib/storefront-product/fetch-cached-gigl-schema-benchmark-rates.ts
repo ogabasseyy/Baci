@@ -15,6 +15,7 @@ import {
 import {
   dedupeVerifiedGiglStations,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  type GiglProbeDestination,
   MAX_VERIFIED_GIGL_STATIONS,
   selectBoundedGiglProbeStations,
 } from './select-bounded-gigl-probe-stations';
@@ -87,11 +88,14 @@ function selectStandardDoorQuote(
 }
 
 /**
- * Verifies uniform domestic GIGL door tariffs across `<= 45` Nigerian stations.
- * Stage 1 probes the 6 geopolitical hubs; Stage 2 quotes remaining stations in
- * waves of 16 under a global 16-quote concurrency cap. Timeouts/aborts rethrow
- * without `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)` so Next.js `'use cache'`
- * never negatively caches deadline aborts.
+ * Verifies uniform national GIGL door tariffs before emitting country-level
+ * `NG` `OfferShippingDetails` (Google Merchant Center permits
+ * `DefinedRegion.addressRegion` only for US/AU/JP, never NG). Requires all 37
+ * Nigerian subdivisions (`getSubdivisions('NG')`) to have verified stations
+ * (`<= 45`), every station to return the identical standard door rate, and 6
+ * remote non-station LGA GPS coordinate probes across all 6 geopolitical zones
+ * to return that identical door rate. Timeouts/aborts rethrow without
+ * `cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE)`.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
@@ -161,11 +165,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     }
 
     const buildRequest = (
-      receiverCity: string,
-      receiverState: string,
+      destination: GiglProbeDestination,
       signal: AbortSignal
     ) => ({
-      sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
+      sessionId: `schema-shipping-${destination.city.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
       shipmentType: 'domestic' as const,
       deliveryPreference: 'door' as const,
       signal,
@@ -181,11 +184,18 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       receiver: {
         name: 'Customer',
         phone: '08000000000',
-        address: `${receiverCity}, ${receiverState}`,
-        city: receiverCity,
-        state: receiverState,
+        address: `${destination.city}, ${destination.state}`,
+        city: destination.city,
+        state: destination.state,
         country: 'Nigeria',
         countryCode: 'NG',
+        ...(typeof destination.latitude === 'number' &&
+        typeof destination.longitude === 'number'
+          ? {
+              latitude: destination.latitude,
+              longitude: destination.longitude,
+            }
+          : {}),
       },
       items: [
         {
@@ -218,7 +228,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
                 (signal) =>
                   shippingService.getProviderQuotes(
                     'GIGL',
-                    buildRequest(destination.city, destination.state, signal)
+                    buildRequest(destination, signal)
                   ),
                 waveTimeoutMs,
                 benchmarkController.signal

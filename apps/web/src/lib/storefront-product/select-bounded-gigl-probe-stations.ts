@@ -1,13 +1,32 @@
+import {
+  getSubdivisions,
+  resolveSubdivisionCode,
+} from '@/lib/shipping/merchant-rates/subdivisions';
 import type { UnifiedLocation } from '@/lib/shipping/types';
 
 /**
  * GIGL `/localstations/get` returns top-level regional tariff stations (~37-40
  * across Nigeria; branch-level experience centres live separately under
- * `/servicecentres`). Probing the 6 geopolitical benchmark capitals in Wave 1
- * lets non-uniform routes short-circuit in 6 calls, while uniform accounts
- * verify 100% of stations up to 45 (failing closed above the cap).
+ * `/servicecentres`). Because Google Merchant Center supports
+ * `DefinedRegion.addressRegion` only for US/AU/JP (`product-schema-shipping.ts`),
+ * a Nigerian (`NG`) `OfferShippingDetails` claim is valid ONLY when:
+ * 1. Every one of Nigeria's 37 canonical subdivisions (`getSubdivisions('NG')`:
+ *    all 36 states + FCT Abuja) is covered by a verified GIGL station,
+ * 2. Every verified GIGL station (`<= 45`) quotes the identical standard door
+ *    tariff and transit window, AND
+ * 3. Remote non-station out-of-town addresses with explicit distant GPS
+ *    coordinates across all 6 geopolitical zones quote that identical door
+ *    tariff (proving `ReceiverLocation` coordinate invariance and non-station
+ *    LGA door coverage in GIGL `/price/v3`).
  */
 export const MAX_VERIFIED_GIGL_STATIONS = 45;
+
+export interface GiglProbeDestination {
+  city: string;
+  state: string;
+  latitude?: number;
+  longitude?: number;
+}
 
 export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
   { city: 'Lagos', state: 'Lagos' },
@@ -17,6 +36,16 @@ export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
   { city: 'Enugu', state: 'Enugu' },
   { city: 'Maiduguri', state: 'Borno' },
 ] as const;
+
+export const GIGL_NIGERIA_NON_STATION_DOOR_PROBES: readonly GiglProbeDestination[] =
+  [
+    { city: 'Epe', state: 'Lagos', latitude: 6.5841, longitude: 3.9834 },
+    { city: 'Gwagwalada', state: 'Abuja', latitude: 8.9431, longitude: 7.0837 },
+    { city: 'Wudil', state: 'Kano', latitude: 11.8094, longitude: 8.8442 },
+    { city: 'Bonny', state: 'Rivers', latitude: 4.4516, longitude: 7.1707 },
+    { city: 'Nsukka', state: 'Enugu', latitude: 6.8567, longitude: 7.3958 },
+    { city: 'Biu', state: 'Borno', latitude: 10.6129, longitude: 12.1946 },
+  ];
 
 export function dedupeVerifiedGiglStations(
   locations: readonly UnifiedLocation[]
@@ -38,46 +67,53 @@ export function dedupeVerifiedGiglStations(
   return stations;
 }
 
-function normalizeNigerianBenchmarkState(state: string): string {
-  const normalized = state
-    .trim()
-    .toLowerCase()
-    .replace(/\s+state$/i, '')
-    .trim();
-  if (
-    normalized === 'fct' ||
-    normalized === 'federal capital territory' ||
-    normalized.includes('abuja')
-  ) {
-    return 'abuja';
+function coversAllNigerianSubdivisions(
+  stations: readonly { city: string; state: string }[]
+): boolean {
+  const requiredSubdivisions = getSubdivisions('NG');
+  if (stations.length < requiredSubdivisions.length) {
+    return false;
   }
-  return normalized;
+  const coveredCodes = new Set<string>();
+  for (const station of stations) {
+    const code = resolveSubdivisionCode('NG', station.state);
+    if (code) {
+      coveredCodes.add(code);
+    }
+  }
+  return requiredSubdivisions.every((subdivision) =>
+    coveredCodes.has(subdivision.code)
+  );
 }
 
 export function selectBoundedGiglProbeStations(
   stations: readonly { city: string; state: string }[]
-): { city: string; state: string }[] | null {
-  if (stations.length === 0 || stations.length > MAX_VERIFIED_GIGL_STATIONS) {
+): GiglProbeDestination[] | null {
+  if (
+    stations.length === 0 ||
+    stations.length > MAX_VERIFIED_GIGL_STATIONS ||
+    !coversAllNigerianSubdivisions(stations)
+  ) {
     return null;
   }
 
-  const benchmarkLeads: { city: string; state: string }[] = [];
+  const benchmarkLeads: GiglProbeDestination[] = [];
   const usedIndices = new Set<number>();
 
   for (const benchmark of GIGL_NIGERIA_BENCHMARK_DESTINATIONS) {
-    const targetState = normalizeNigerianBenchmarkState(benchmark.state);
+    const targetCode = resolveSubdivisionCode('NG', benchmark.state);
     const targetCity = benchmark.city.trim().toLowerCase();
     let matchIndex = stations.findIndex(
       (station, idx) =>
         !usedIndices.has(idx) &&
-        normalizeNigerianBenchmarkState(station.state) === targetState &&
+        resolveSubdivisionCode('NG', station.state) === targetCode &&
         station.city.trim().toLowerCase() === targetCity
     );
     if (matchIndex === -1) {
       matchIndex = stations.findIndex(
         (station, idx) =>
           !usedIndices.has(idx) &&
-          normalizeNigerianBenchmarkState(station.state) === targetState
+          resolveSubdivisionCode('NG', station.state) === targetCode
       );
     }
     if (matchIndex === -1) {
@@ -96,5 +132,9 @@ export function selectBoundedGiglProbeStations(
       `${a.state}:${a.city}`.localeCompare(`${b.state}:${b.city}`)
     );
 
-  return [...benchmarkLeads, ...remaining];
+  return [
+    ...benchmarkLeads,
+    ...remaining,
+    ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES,
+  ];
 }

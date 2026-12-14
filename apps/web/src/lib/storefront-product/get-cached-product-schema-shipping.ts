@@ -12,14 +12,10 @@ import {
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
-import {
-  buildGiglBenchmarkKey,
-  registerGiglBenchmarkWaiter,
-} from './gigl-schema-quote-scheduler';
+import { buildGiglBenchmarkKey } from './gigl-schema-quote-scheduler';
+import { runGiglBenchmarkDiscovery } from './run-gigl-benchmark-discovery';
 
 const SCHEMA_MERCHANT_RATES_TIMEOUT_MS = 800;
-const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
-let activeGiglBenchmarkDiscoveries = 0;
 
 function withMerchantRatesTimeout<T>(
   promise: Promise<T>,
@@ -70,6 +66,9 @@ export interface ResolveProductSchemaShippingInput {
   weightKg?: number | null;
   trustProfile?: MerchantTrustProfile;
   signal?: AbortSignal;
+  precheckedZoneRatesPromise?: Promise<
+    Awaited<ReturnType<typeof fetchCachedMerchantZoneSchemaRates>>
+  >;
 }
 
 /**
@@ -99,6 +98,7 @@ export async function getCachedProductSchemaShipping({
   weightKg,
   trustProfile,
   signal,
+  precheckedZoneRatesPromise,
 }: ResolveProductSchemaShippingInput): Promise<
   ProductSchemaShippingDetails | undefined
 > {
@@ -118,11 +118,8 @@ export async function getCachedProductSchemaShipping({
   }
 
   try {
-    const {
-      rates: merchantRates,
-      enabledProviderCodes,
-      hasConfiguredMerchantRates,
-    } = await withMerchantRatesTimeout(
+    const zoneRatesPromise =
+      precheckedZoneRatesPromise ??
       fetchCachedMerchantZoneSchemaRates({
         merchantId,
         country: normalizedCountry,
@@ -130,9 +127,12 @@ export async function getCachedProductSchemaShipping({
         subtotal: productPrice,
         minSubtotal: minProductPrice,
         maxSubtotal: maxProductPrice,
-      }),
-      signal
-    );
+      });
+    const {
+      rates: merchantRates,
+      enabledProviderCodes,
+      hasConfiguredMerchantRates,
+    } = await withMerchantRatesTimeout(zoneRatesPromise, signal);
     const merchantDetails =
       merchantRates.length > 0
         ? buildOfferShippingDetailsFromRates(merchantRates, trustProfile)
@@ -177,11 +177,7 @@ export async function getCachedProductSchemaShipping({
         return undefined;
       }
 
-      if (
-        signal?.aborted ||
-        activeGiglBenchmarkDiscoveries >=
-          MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
-      ) {
+      if (signal?.aborted) {
         return undefined;
       }
       const benchmarkInput = {
@@ -191,20 +187,11 @@ export async function getCachedProductSchemaShipping({
         weightKg: exactWeightKg,
         itemValueNgn: exactValueNgn,
       };
-      const unregisterWaiter = registerGiglBenchmarkWaiter(
+      const giglRates = await runGiglBenchmarkDiscovery(
         buildGiglBenchmarkKey(benchmarkInput),
-        signal
+        signal,
+        () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput)
       );
-      activeGiglBenchmarkDiscoveries += 1;
-      let giglRates: Awaited<
-        ReturnType<typeof fetchCachedGiglNigeriaBenchmarkRates>
-      >;
-      try {
-        giglRates = await fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput);
-      } finally {
-        activeGiglBenchmarkDiscoveries -= 1;
-        unregisterWaiter();
-      }
       if (giglRates.length > 0) {
         return buildOfferShippingDetailsFromRates(giglRates, trustProfile);
       }

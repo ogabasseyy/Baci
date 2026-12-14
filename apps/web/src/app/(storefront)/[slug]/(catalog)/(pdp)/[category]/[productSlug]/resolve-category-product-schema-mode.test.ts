@@ -151,10 +151,13 @@ describe('resolveCategoryProductSchemaMode', () => {
         product: baseProduct,
         trustProfile,
       })
-    ).resolves.toEqual({ mode: 'deferred' });
+    ).resolves.toMatchObject({
+      mode: 'deferred',
+      precheckedZoneRatesPromise: expect.any(Promise),
+    });
   });
 
-  it('defers behind Suspense instead of discarding shippingDetails when a cold merchant-zone lookup exceeds the fast precheck budget (>300ms)', async () => {
+  it('defers behind Suspense and hands off the in-flight zone promise when a cold merchant-zone lookup exceeds the fast precheck budget (>300ms)', async () => {
     vi.useFakeTimers();
     try {
       mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
@@ -175,7 +178,7 @@ describe('resolveCategoryProductSchemaMode', () => {
                   enabledProviderCodes: [],
                   hasConfiguredMerchantRates: true,
                 }),
-              350
+              500
             );
           })
       );
@@ -192,7 +195,11 @@ describe('resolveCategoryProductSchemaMode', () => {
       });
 
       await vi.advanceTimersByTimeAsync(100);
-      await expect(modePromise).resolves.toEqual({ mode: 'deferred' });
+      const mode = await modePromise;
+      expect(mode.mode).toBe('deferred');
+      if (mode.mode === 'deferred') {
+        expect(mode.precheckedZoneRatesPromise).toBeInstanceOf(Promise);
+      }
     } finally {
       vi.useRealTimers();
     }

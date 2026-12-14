@@ -214,6 +214,16 @@ export class ShippingService {
     return await providerInstance.cancelShipment(shipmentId);
   }
 
+  /** Get domestic locations for a specific provider. */
+  async getProviderLocations(
+    provider: ShippingProviderCode,
+    countryCode = 'NG'
+  ): Promise<UnifiedLocation[]> {
+    return (
+      (await this.registry.get(provider)?.getLocations?.(countryCode)) ?? []
+    );
+  }
+
   /**
    * Get Nigerian locations from all providers
    */
@@ -274,15 +284,7 @@ export class ShippingService {
   }
 }
 
-// =============================================================================
-// SINGLETON INSTANCE
-// =============================================================================
-
 export const shippingService = new ShippingService();
-
-// =============================================================================
-// RE-EXPORTS
-// =============================================================================
 
 export * from './aggregator';
 export {

@@ -50,7 +50,7 @@ describe('category-page-product-ids-query', () => {
     expect(mockOr).not.toHaveBeenCalled();
   });
 
-  it('escapes SQL wildcards while stripping PostgREST .or() grammar and quote characters', () => {
+  it('escapes SQL wildcards and double-quotes PostgREST .or() terms without rewriting punctuation in category names', () => {
     const { supabase, mockOr } = createMockSupabase();
 
     buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
@@ -59,7 +59,17 @@ describe('category-page-product-ids-query', () => {
     });
 
     expect(mockOr).toHaveBeenCalledWith(
-      'category.ilike.%100\\% Cotton\\_Wear%,brand.ilike.%100\\% Cotton\\_Wear%,name.ilike.%100\\% Cotton\\_Wear%'
+      'category.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%",brand.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%",name.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%"'
+    );
+
+    mockOr.mockClear();
+    buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
+      kind: 'legacy',
+      categoryName: 'Phones * Accessories',
+    });
+
+    expect(mockOr).toHaveBeenCalledWith(
+      'category.ilike."%Phones * Accessories%",brand.ilike."%Phones * Accessories%",name.ilike."%Phones * Accessories%"'
     );
   });
 

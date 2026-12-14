@@ -202,34 +202,35 @@ export async function CategoryProductPageContent({
       trustProfile,
       acceptedPaymentMethods: [],
     });
-  const productPage = await renderTemplateProductPage({
-    derivedSpecData,
-    currency: currencyConfig,
-    merchant: toTemplateMerchantData(merchant),
-    product: renderableProduct,
-    serverPrimaryDetails: (
-      <OgabasseyPdpServerPrimaryDetails
-        detailedSpecs={derivedSpecData.detailedSpecs}
-        productName={renderableProduct.name}
-      />
-    ),
-    semanticSections,
-    storeSlug: slug,
-    templateId: merchant?.template_id,
-  });
+  const [productSchemaJsonLd, productPage] = await Promise.all([
+    DeferredProductSchemaJsonLd({
+      baseUrl,
+      currency,
+      merchant,
+      product: renderableProduct,
+      trustProfile,
+    }),
+    renderTemplateProductPage({
+      derivedSpecData,
+      currency: currencyConfig,
+      merchant: toTemplateMerchantData(merchant),
+      product: renderableProduct,
+      serverPrimaryDetails: (
+        <OgabasseyPdpServerPrimaryDetails
+          detailedSpecs={derivedSpecData.detailedSpecs}
+          productName={renderableProduct.name}
+        />
+      ),
+      semanticSections,
+      storeSlug: slug,
+      templateId: merchant?.template_id,
+    }),
+  ]);
 
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      <Suspense fallback={null}>
-        <DeferredProductSchemaJsonLd
-          baseUrl={baseUrl}
-          currency={currency}
-          merchant={merchant}
-          product={renderableProduct}
-          trustProfile={trustProfile}
-        />
-      </Suspense>
+      {productSchemaJsonLd}
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

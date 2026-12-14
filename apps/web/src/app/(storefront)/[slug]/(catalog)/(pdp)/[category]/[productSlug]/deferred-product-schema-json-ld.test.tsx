@@ -119,4 +119,31 @@ describe('DeferredProductSchemaJsonLd', () => {
     expect(script?.textContent).toContain('"@type":"Product"');
     expect(script?.textContent).toContain('"@type":"OfferShippingDetails"');
   });
+
+  it('emits synchronous Product JSON-LD in initial HTML using fallback trustProfile when shipping lookup exceeds the SSR budget', async () => {
+    const trustProfile = buildMerchantTrustProfile(
+      merchant,
+      'https://ogabassey.com'
+    );
+    mockGetCachedProductSchemaShipping.mockImplementation(
+      () => new Promise(() => {})
+    );
+
+    const { container } = render(
+      await DeferredProductSchemaJsonLd({
+        baseUrl: 'https://ogabassey.com',
+        currency: 'NGN',
+        merchant,
+        product,
+        shippingLookupBudgetMs: 15,
+        trustProfile,
+      })
+    );
+
+    const script = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(script?.textContent).toContain('"@type":"Product"');
+    expect(script?.textContent).toContain('"name":"iPhone 15"');
+  });
 });

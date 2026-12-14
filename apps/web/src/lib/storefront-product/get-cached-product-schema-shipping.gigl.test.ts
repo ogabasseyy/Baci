@@ -3,10 +3,12 @@ import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust
 
 const {
   mockGetMerchantShippingRates,
+  mockGetProviderLocations,
   mockGetProviderQuotes,
   mockIsGiglRuntimeConfigured,
 } = vi.hoisted(() => ({
   mockGetMerchantShippingRates: vi.fn(),
+  mockGetProviderLocations: vi.fn(),
   mockGetProviderQuotes: vi.fn(),
   mockIsGiglRuntimeConfigured: vi.fn(),
 }));
@@ -31,6 +33,8 @@ vi.mock('@/lib/shipping/providers/gigl.constants', () => ({
 
 vi.mock('@/lib/shipping', () => ({
   shippingService: {
+    getProviderLocations: (...args: unknown[]) =>
+      mockGetProviderLocations(...args),
     getProviderQuotes: (...args: unknown[]) => mockGetProviderQuotes(...args),
   },
 }));
@@ -74,6 +78,14 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
+    mockGetProviderLocations.mockResolvedValue([
+      { city: 'Lagos', state: 'Lagos', stationId: 1 },
+      { city: 'Abuja', state: 'Abuja', stationId: 2 },
+      { city: 'Kano', state: 'Kano', stationId: 3 },
+      { city: 'Port Harcourt', state: 'Rivers', stationId: 4 },
+      { city: 'Enugu', state: 'Enugu', stationId: 5 },
+      { city: 'Maiduguri', state: 'Borno', stationId: 6 },
+    ]);
   });
 
   it('does not call GIGL API when merchant has not enabled GIGL provider', async () => {

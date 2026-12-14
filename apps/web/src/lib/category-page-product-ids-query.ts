@@ -15,12 +15,16 @@ type ActiveCategoryPageProductScope = Exclude<
 >;
 
 export function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
-  const withoutGrammar = categoryName.replace(/[,().*":]/g, '').trim();
-  if (!withoutGrammar.replace(/[%_\\\s]/g, '')) {
+  const trimmed = categoryName
+    .trim()
+    .replace(/^\*+|\*+$/g, '')
+    .trim();
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) {
     return '';
   }
 
-  return withoutGrammar.replace(/([\\%_])/g, '\\$1');
+  const ilikeEscaped = trimmed.replace(/([\\%_])/g, '\\$1');
+  return ilikeEscaped.replace(/([\\"])/g, '\\$1');
 }
 
 export function extractCategoryPageProductIds(data: unknown): string[] {
@@ -72,7 +76,7 @@ export function buildCategoryPageProductIdsQuery(
         .eq('merchant_id', merchantId)
         .eq('status', 'active')
         .or(
-          `category.ilike.%${sanitizedCategoryName}%,brand.ilike.%${sanitizedCategoryName}%,name.ilike.%${sanitizedCategoryName}%`
+          `category.ilike."%${sanitizedCategoryName}%",brand.ilike."%${sanitizedCategoryName}%",name.ilike."%${sanitizedCategoryName}%"`
         )
         .order('created_at', { ascending: false })
         .order('id', { ascending: true }),

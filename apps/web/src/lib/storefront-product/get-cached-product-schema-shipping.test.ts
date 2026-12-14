@@ -3,10 +3,12 @@ import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust
 
 const {
   mockGetMerchantShippingRates,
+  mockGetProviderLocations,
   mockGetProviderQuotes,
   mockIsGiglRuntimeConfigured,
 } = vi.hoisted(() => ({
   mockGetMerchantShippingRates: vi.fn(),
+  mockGetProviderLocations: vi.fn(),
   mockGetProviderQuotes: vi.fn(),
   mockIsGiglRuntimeConfigured: vi.fn(),
 }));
@@ -31,11 +33,15 @@ vi.mock('@/lib/shipping/providers/gigl.constants', () => ({
 
 vi.mock('@/lib/shipping', () => ({
   shippingService: {
+    getProviderLocations: (...args: unknown[]) =>
+      mockGetProviderLocations(...args),
     getProviderQuotes: (...args: unknown[]) => mockGetProviderQuotes(...args),
   },
 }));
 
 import { getCachedProductSchemaShipping } from './get-cached-product-schema-shipping';
+import { resetGiglBenchmarkDiscoveryCacheForTests } from './run-gigl-benchmark-discovery';
+import { merchantZoneSchemaWarming } from './run-merchant-zone-schema-lookup';
 
 const calculatedShippingPolicy = {
   localRoute: '/shipping' as const,
@@ -56,6 +62,8 @@ const calculatedTrustProfile: MerchantTrustProfile = {
 describe('getCachedProductSchemaShipping merchant zones', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetGiglBenchmarkDiscoveryCacheForTests();
+    merchantZoneSchemaWarming.resetForTests();
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [],
       locations: [],

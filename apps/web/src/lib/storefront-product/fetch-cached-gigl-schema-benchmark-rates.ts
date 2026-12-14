@@ -4,6 +4,7 @@ import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
+import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import {
   isGiglTimeoutOrAbortError,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
@@ -121,6 +122,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     cacheLife(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
     return [];
   }
+
+  // Consumed inside `'use cache'` so Next.js cache hits bypass budget checks
+  // entirely; throwing before `cacheLife(...)` prevents caching throttled misses.
+  await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
 
   const benchmarkController = new AbortController();
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;

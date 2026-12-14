@@ -66,6 +66,17 @@ describe('hasExplicitPdpSelectionQueryParams', () => {
       hasExplicitPdpSelectionQueryParams(sampleProduct, { condition: 'used' })
     ).toBe(true);
     expect(
+      hasExplicitPdpSelectionQueryParams(sampleProduct, {
+        condition: 'uk_used',
+      })
+    ).toBe(true);
+    expect(
+      hasExplicitPdpSelectionQueryParams(sampleProduct, {
+        condition: 'banana',
+        utm_source: 'google',
+      })
+    ).toBe(false);
+    expect(
       hasExplicitPdpSelectionQueryParams(sampleProduct, { storage: '256GB' })
     ).toBe(true);
     expect(

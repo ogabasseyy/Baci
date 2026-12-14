@@ -1,4 +1,5 @@
 import {
+  normalizeCanonicalProductCondition,
   type ProductWithSelectionAxesLike,
   resolveVariantSelectionParamResolution,
 } from '@baci/shared/lib';
@@ -28,6 +29,21 @@ function hasNonEmptySearchParamValue(
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function hasRecognizedConditionParamValue(
+  value: string | string[] | undefined
+): boolean {
+  if (Array.isArray(value)) {
+    return value.some(
+      (item) =>
+        typeof item === 'string' &&
+        Boolean(normalizeCanonicalProductCondition(item))
+    );
+  }
+  return (
+    typeof value === 'string' &&
+    Boolean(normalizeCanonicalProductCondition(value))
+  );
+}
 function canonicalizeSelectionSearchParams(
   searchParams: CategoryProductRouteSearchParams
 ): CategoryProductRouteSearchParams {
@@ -65,8 +81,13 @@ export function hasExplicitPdpSelectionQueryParams(
       normalizedKey === 'offer_id' ||
       normalizedKey === 'offerid' ||
       normalizedKey === 'variant_id' ||
-      normalizedKey === 'variantid' ||
-      normalizedKey === 'condition'
+      normalizedKey === 'variantid'
+    ) {
+      return true;
+    }
+    if (
+      normalizedKey === 'condition' &&
+      hasRecognizedConditionParamValue(rawValue)
     ) {
       return true;
     }

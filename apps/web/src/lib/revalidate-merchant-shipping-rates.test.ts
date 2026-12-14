@@ -20,13 +20,14 @@ describe('revalidateMerchantShippingRates', () => {
     const merchantId = '11111111-1111-4111-8111-111111111111';
     revalidateMerchantShippingRates(merchantId);
 
+    expect(mockRevalidateTag).toHaveBeenCalledTimes(1);
     expect(mockRevalidateTag).toHaveBeenCalledWith(
       getMerchantShippingRatesCacheTag(merchantId),
       { expire: 0 }
     );
-    expect(mockRevalidateTag).toHaveBeenCalledWith(
+    expect(mockRevalidateTag).not.toHaveBeenCalledWith(
       'gigl-schema-shipping-rates',
-      { expire: 0 }
+      expect.anything()
     );
   });
 

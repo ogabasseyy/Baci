@@ -13,7 +13,7 @@ function registerDetachedZoneWarming(promise: Promise<unknown>): void {
   }
 }
 
-function awaitWithCallerBudget<T>(
+function awaitCallerBudget<T>(
   detachedPromise: Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
@@ -68,6 +68,29 @@ function runDetachedZoneLoader<T>(loader: () => Promise<T>): Promise<T> {
   });
 }
 
+function startDetached<T>(
+  zoneKey: string,
+  loader: () => Promise<T>
+): Promise<T> {
+  const existing = inFlightZoneLookups.get(zoneKey) as Promise<T> | undefined;
+  if (existing) {
+    registerDetachedZoneWarming(existing);
+    return existing;
+  }
+
+  const detachedPromise = (async () => {
+    try {
+      return await runDetachedZoneLoader(loader);
+    } finally {
+      inFlightZoneLookups.delete(zoneKey);
+    }
+  })();
+  void detachedPromise.catch(() => undefined);
+  inFlightZoneLookups.set(zoneKey, detachedPromise);
+  registerDetachedZoneWarming(detachedPromise);
+  return detachedPromise;
+}
+
 /**
  * Deduplicates concurrent in-flight merchant-zone `'use cache'` loads and
  * registers the detached underlying promise (bounded only by a 5s safety ceiling)
@@ -83,25 +106,8 @@ async function run<T>(
   if (signal?.aborted) {
     throw new Error('Merchant schema shipping rates lookup aborted');
   }
-
-  const existing = inFlightZoneLookups.get(zoneKey) as Promise<T> | undefined;
-  if (existing) {
-    registerDetachedZoneWarming(existing);
-    return await awaitWithCallerBudget(existing, signal);
-  }
-
-  const detachedPromise = (async () => {
-    try {
-      return await runDetachedZoneLoader(loader);
-    } finally {
-      inFlightZoneLookups.delete(zoneKey);
-    }
-  })();
-  void detachedPromise.catch(() => undefined);
-  inFlightZoneLookups.set(zoneKey, detachedPromise);
-  registerDetachedZoneWarming(detachedPromise);
-
-  return await awaitWithCallerBudget(detachedPromise, signal);
+  const detachedPromise = startDetached(zoneKey, loader);
+  return await awaitCallerBudget(detachedPromise, signal);
 }
 
 function resetForTests(): void {
@@ -109,6 +115,9 @@ function resetForTests(): void {
 }
 
 export const merchantZoneSchemaWarming = {
+  awaitCallerBudget,
+  registerDetachedZoneWarming,
   resetForTests,
   run,
+  startDetached,
 };

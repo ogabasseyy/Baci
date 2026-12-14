@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Ratelimit } from '@upstash/ratelimit';
 import type { Redis } from '@upstash/redis';
 import { getRedis } from '@/lib/redis';
@@ -7,6 +8,17 @@ const MERCHANT_DISCOVERY_WINDOW_MS = 10 * 60_000;
 const REDIS_PREFLIGHT_TIMEOUT_MS = 500;
 const REDIS_CONSUME_TIMEOUT_MS = 2_000;
 const MAX_TRACKED_MERCHANTS = 512;
+
+class GiglProbeBudgetExhaustedError extends Error {
+  constructor() {
+    super('GIGL schema probe merchant budget exhausted');
+    this.name = 'GiglProbeBudgetExhaustedError';
+  }
+}
+
+const probeMerchantStorage = new AsyncLocalStorage<{
+  merchantId?: string;
+}>();
 
 let cachedRedisClient: Redis | null = null;
 let cachedLimiter: Ratelimit | null = null;
@@ -103,16 +115,6 @@ function tryConsumeInMemoryFallback(
   return true;
 }
 
-/**
- * Enforces a merchant-global sliding-window probe cap across serverless
- * instances via Upstash Redis (falling back to bounded in-memory enforcement
- * only when Redis is unconfigured).
- *
- * Uses a read-only `getRemaining` preflight before mutating Redis with `limit`
- * so a slow/unreachable Redis fails closed without burning one of the 4
- * sliding-window tokens on an abandoned `limit()` call, and rejects Upstash's
- * internal `reason === 'timeout'` fail-open response.
- */
 async function tryConsume(
   merchantId: string | undefined,
   now = Date.now()
@@ -180,6 +182,27 @@ async function tryConsume(
   }
 }
 
+function runWithMerchantContext<T>(
+  merchantId: string | undefined,
+  fn: () => Promise<T>
+): Promise<T> {
+  return probeMerchantStorage.run({ merchantId }, fn);
+}
+
+async function consumeLiveProbeOrThrow(): Promise<void> {
+  const store = probeMerchantStorage.getStore();
+  if (!store) {
+    return;
+  }
+  if (!(await giglMerchantProbeBudget.tryConsume(store.merchantId))) {
+    throw new GiglProbeBudgetExhaustedError();
+  }
+}
+
+function isBudgetExhaustedError(error: unknown): boolean {
+  return error instanceof GiglProbeBudgetExhaustedError;
+}
+
 function resetForTests(): void {
   fallbackWindows.clear();
   cachedLimiter = null;
@@ -189,6 +212,9 @@ function resetForTests(): void {
 export const giglMerchantProbeBudget = {
   MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
   MERCHANT_DISCOVERY_WINDOW_MS,
+  consumeLiveProbeOrThrow,
+  isBudgetExhaustedError,
   resetForTests,
+  runWithMerchantContext,
   tryConsume,
 };

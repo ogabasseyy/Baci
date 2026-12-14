@@ -45,8 +45,13 @@ export interface ResolveProductSchemaShippingInput {
  *    matched destination shares identical `(price, transitWindow)` options), or
  * 2. When NO custom merchant ship rates are configured (`!hasConfiguredMerchantRates`)
  *    and the product has a uniform offer price, cached GIGL API quotes at the
- *    product's exact price and weight across all six Nigerian geopolitical
- *    zones (with a 3-minute negative cache on provider outages).
+ *    product's exact price and weight across all 37 Nigerian subdivisions and
+ *    6 remote non-station GPS probes.
+ *
+ * Chains the GIGL discovery directly off the detached merchant-zone promise
+ * and registers the combined pipeline with `after()` synchronously before
+ * applying the caller's 150ms render deadline, so a single cold request warms
+ * both layers even when the zone lookup itself outlives 150ms.
  */
 export async function getCachedProductSchemaShipping({
   merchantId,
@@ -91,89 +96,106 @@ export async function getCachedProductSchemaShipping({
       minProductPrice ?? '',
       maxProductPrice ?? '',
     ].join('|');
-    const {
-      rates: merchantRates,
-      enabledProviderCodes,
-      hasConfiguredMerchantRates,
-    } = await merchantZoneSchemaWarming.run(zoneKey, signal, () =>
-      precheckedZoneRatesPromise
-        ? precheckedZoneRatesPromise
-        : fetchCachedMerchantZoneSchemaRates({
-            merchantId,
-            country: normalizedCountry,
-            currency: normalizedCurrency,
-            subtotal: productPrice,
-            minSubtotal: minProductPrice,
-            maxSubtotal: maxProductPrice,
-          })
+    const detachedZonePromise = merchantZoneSchemaWarming.startDetached(
+      zoneKey,
+      () =>
+        precheckedZoneRatesPromise
+          ? precheckedZoneRatesPromise
+          : fetchCachedMerchantZoneSchemaRates({
+              merchantId,
+              country: normalizedCountry,
+              currency: normalizedCurrency,
+              subtotal: productPrice,
+              minSubtotal: minProductPrice,
+              maxSubtotal: maxProductPrice,
+            })
     );
-    const merchantDetails =
-      merchantRates.length > 0
-        ? buildOfferShippingDetailsFromRates(merchantRates, trustProfile)
-        : undefined;
-    if (merchantDetails || hasConfiguredMerchantRates) {
-      return merchantDetails;
-    }
 
-    const isGiglEnabledForMerchant =
-      Array.isArray(enabledProviderCodes) &&
-      enabledProviderCodes.includes('GIGL');
-
-    if (
-      isGiglEnabledForMerchant &&
-      shippingPolicy.shippingFeeType === 'calculated' &&
-      normalizedCountry === 'NG' &&
-      normalizedCurrency === 'NGN'
-    ) {
-      const resolvedMin = minProductPrice ?? productPrice;
-      const resolvedMax = maxProductPrice ?? productPrice;
-      if (resolvedMin !== resolvedMax) {
-        return undefined;
-      }
-
-      const sender = buildMerchantSenderInfo({
-        businessAddress: merchantBusinessAddress ?? null,
-        businessName: merchantBusinessName ?? null,
-        phone: merchantPhone ?? null,
-        registeredAddress:
-          merchantRegisteredAddress ?? trustProfile?.registeredAddress ?? null,
-        stateCode: merchantStateCode ?? null,
-      });
-      const exactWeightKg = resolveExactGiglWeightKg(weightKg);
-      const exactValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
-
-      if (
-        !sender?.city.trim() ||
-        !sender.state.trim() ||
-        exactWeightKg === null ||
-        exactValueNgn === null
-      ) {
-        return undefined;
-      }
-
-      if (signal?.aborted) {
-        return undefined;
-      }
-      const benchmarkInput = {
-        originAddress: sender.address,
-        originCity: sender.city,
-        originState: sender.state,
-        weightKg: exactWeightKg,
-        itemValueNgn: exactValueNgn,
-      };
-      const giglRates = await runGiglBenchmarkDiscovery(
-        buildGiglBenchmarkKey(benchmarkInput),
-        signal,
-        () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput),
-        {
-          merchantId,
-          fallbackWhenBudgetExhausted: [],
+    const detachedPipelinePromise = detachedZonePromise.then(
+      async ({
+        rates: merchantRates,
+        enabledProviderCodes,
+        hasConfiguredMerchantRates,
+      }) => {
+        const merchantDetails =
+          merchantRates.length > 0
+            ? buildOfferShippingDetailsFromRates(merchantRates, trustProfile)
+            : undefined;
+        if (merchantDetails || hasConfiguredMerchantRates) {
+          return merchantDetails;
         }
-      );
-      if (giglRates.length > 0) {
-        return buildOfferShippingDetailsFromRates(giglRates, trustProfile);
+
+        const isGiglEnabledForMerchant =
+          Array.isArray(enabledProviderCodes) &&
+          enabledProviderCodes.includes('GIGL');
+
+        if (
+          !isGiglEnabledForMerchant ||
+          shippingPolicy.shippingFeeType !== 'calculated' ||
+          normalizedCountry !== 'NG' ||
+          normalizedCurrency !== 'NGN'
+        ) {
+          return undefined;
+        }
+
+        const resolvedMin = minProductPrice ?? productPrice;
+        const resolvedMax = maxProductPrice ?? productPrice;
+        if (resolvedMin !== resolvedMax) {
+          return undefined;
+        }
+
+        const sender = buildMerchantSenderInfo({
+          businessAddress: merchantBusinessAddress ?? null,
+          businessName: merchantBusinessName ?? null,
+          phone: merchantPhone ?? null,
+          registeredAddress:
+            merchantRegisteredAddress ??
+            trustProfile?.registeredAddress ??
+            null,
+          stateCode: merchantStateCode ?? null,
+        });
+        const exactWeightKg = resolveExactGiglWeightKg(weightKg);
+        const exactValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
+
+        if (
+          !sender?.city.trim() ||
+          !sender.state.trim() ||
+          exactWeightKg === null ||
+          exactValueNgn === null
+        ) {
+          return undefined;
+        }
+
+        const benchmarkInput = {
+          originAddress: sender.address,
+          originCity: sender.city,
+          originState: sender.state,
+          weightKg: exactWeightKg,
+          itemValueNgn: exactValueNgn,
+        };
+        const giglRates = await runGiglBenchmarkDiscovery(
+          buildGiglBenchmarkKey(benchmarkInput),
+          undefined,
+          () => fetchCachedGiglNigeriaBenchmarkRates(benchmarkInput),
+          {
+            merchantId,
+            fallbackWhenBudgetExhausted: [],
+          }
+        );
+        return giglRates.length > 0
+          ? buildOfferShippingDetailsFromRates(giglRates, trustProfile)
+          : undefined;
       }
-    }
+    );
+    void detachedPipelinePromise.catch(() => undefined);
+    merchantZoneSchemaWarming.registerDetachedZoneWarming(
+      detachedPipelinePromise
+    );
+
+    return await merchantZoneSchemaWarming.awaitCallerBudget(
+      detachedPipelinePromise,
+      signal
+    );
   } catch (error) {
     console.warn('Failed to resolve cached product schema shipping rates', {
       merchantId,

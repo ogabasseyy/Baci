@@ -155,16 +155,22 @@ export async function runGiglBenchmarkDiscovery<T>(
         return warmedAfterWait.value;
       }
 
-      if (!(await giglMerchantProbeBudget.tryConsume(options?.merchantId))) {
-        if (options && 'fallbackWhenBudgetExhausted' in options) {
-          return options.fallbackWhenBudgetExhausted as T;
+      try {
+        const value = await giglMerchantProbeBudget.runWithMerchantContext(
+          options?.merchantId,
+          runner
+        );
+        storeWarmedBenchmark(benchmarkKey, value);
+        return value;
+      } catch (error) {
+        if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {
+          if (options && 'fallbackWhenBudgetExhausted' in options) {
+            return options.fallbackWhenBudgetExhausted as T;
+          }
+          throw new GiglBenchmarkTimeoutAbortError();
         }
-        throw new GiglBenchmarkTimeoutAbortError();
+        throw error;
       }
-
-      const value = await runner();
-      storeWarmedBenchmark(benchmarkKey, value);
-      return value;
     } finally {
       inFlightDiscoveriesByKey.delete(benchmarkKey);
       if (slotAcquired) {

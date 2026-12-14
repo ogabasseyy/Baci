@@ -21,13 +21,13 @@ describe('runGiglBenchmarkDiscovery', () => {
     try {
       const runnerCalls: string[] = [];
       const makeRunner = (key: string, value: number) =>
-        vi.fn(
-          () =>
-            new Promise<number>((resolve) => {
-              runnerCalls.push(key);
-              setTimeout(() => resolve(value), 20);
-            })
-        );
+        vi.fn(async () => {
+          await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+          return await new Promise<number>((resolve) => {
+            runnerCalls.push(key);
+            setTimeout(() => resolve(value), 20);
+          });
+        });
 
       const r1 = makeRunner('k1', 6100);
       const r1Dup = makeRunner('k1', 6100);
@@ -120,5 +120,76 @@ describe('runGiglBenchmarkDiscovery', () => {
       runGiglBenchmarkDiscovery('hold-2', undefined, neverCalledRunner)
     ).resolves.toBe('warmed-2');
     expect(neverCalledRunner).not.toHaveBeenCalled();
+  });
+
+  it('does not consume probe budget on Next.js use-cache hits and serves cached rates even after live-probe budget is exhausted', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const budgetSpy = vi.spyOn(giglMerchantProbeBudget, 'tryConsume');
+    try {
+      // Simulate Next.js 'use cache' hit: function body (and consumeLiveProbeOrThrow) never runs
+      const nextCacheHitRunner = vi.fn(async () => [6500]);
+      await expect(
+        runGiglBenchmarkDiscovery(
+          'cached-key-1',
+          undefined,
+          nextCacheHitRunner,
+          {
+            merchantId: 'merchant-long-tail',
+            fallbackWhenBudgetExhausted: [],
+          }
+        )
+      ).resolves.toEqual([6500]);
+      expect(budgetSpy).not.toHaveBeenCalled();
+
+      // Exhaust all 4 live-probe tokens on true cache misses
+      for (let i = 0; i < 4; i += 1) {
+        await expect(
+          runGiglBenchmarkDiscovery(
+            `miss-${i}`,
+            undefined,
+            async () => {
+              await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+              return [7000 + i];
+            },
+            {
+              merchantId: 'merchant-long-tail',
+              fallbackWhenBudgetExhausted: [],
+            }
+          )
+        ).resolves.toEqual([7000 + i]);
+      }
+
+      // 5th true cache miss returns fallbackWhenBudgetExhausted without caching empty
+      await expect(
+        runGiglBenchmarkDiscovery(
+          'miss-throttled',
+          undefined,
+          async () => {
+            await giglMerchantProbeBudget.consumeLiveProbeOrThrow();
+            return [9999];
+          },
+          {
+            merchantId: 'merchant-long-tail',
+            fallbackWhenBudgetExhausted: [],
+          }
+        )
+      ).resolves.toEqual([]);
+
+      // Another Next.js 'use cache' hit STILL succeeds despite exhausted live-probe budget!
+      await expect(
+        runGiglBenchmarkDiscovery(
+          'cached-key-2',
+          undefined,
+          async () => [6800],
+          {
+            merchantId: 'merchant-long-tail',
+            fallbackWhenBudgetExhausted: [],
+          }
+        )
+      ).resolves.toEqual([6800]);
+    } finally {
+      budgetSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 });

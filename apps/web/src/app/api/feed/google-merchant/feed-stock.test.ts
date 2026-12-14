@@ -53,4 +53,31 @@ describe('getFeedStockCount', () => {
       })
     ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
   });
+
+  it('returns 0 instead of falling back to unlimited parent stock when all projected variants are anchors or non-selectable', () => {
+    expect(
+      getFeedStockCount({
+        id: 'p-only-anchors',
+        name: 'Anchor Only Variant Phone',
+        description: 'Phone',
+        price: 600_000,
+        stock: 0,
+        stock_quantity: 0,
+        manage_stock: false,
+        has_variants: true,
+        variants: [
+          {
+            id: 'anchor-row',
+            stock_quantity: 0,
+            is_inventory_anchor: true,
+          } as never,
+          {
+            id: 'hidden-variant',
+            stock_quantity: 5,
+            is_selectable: false,
+          } as never,
+        ],
+      })
+    ).toBe(0);
+  });
 });

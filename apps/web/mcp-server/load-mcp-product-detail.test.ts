@@ -19,6 +19,7 @@ function makeSupabaseMock({
   const rpc = vi.fn(async () => ({ data: anchorData, error: null }));
   return {
     supabase: { from, rpc } as unknown as SupabaseClient,
+    eqOrIlike,
     select,
     rpc,
   };
@@ -76,6 +77,35 @@ describe('loadMcpProductDetail', () => {
       status: 'invalid_input',
       products: [],
     });
+
+    const wildcardOnlyName = await loadMcpProductDetail({
+      args: { product_name: '%_%' },
+      getMerchantId: async () => 'merchant-1',
+      supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(wildcardOnlyName.structuredContent).toMatchObject({
+      status: 'invalid_input',
+      products: [],
+    });
+
+    const literalWildcardMock = makeSupabaseMock({
+      productError: { code: 'PGRST116', message: '0 rows' },
+    });
+    await loadMcpProductDetail({
+      args: { product_name: '100% Cotton_Case\\Pro' },
+      getMerchantId: async () => 'merchant-1',
+      supabase: literalWildcardMock.supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(literalWildcardMock.eqOrIlike).toHaveBeenCalledWith(
+      'name',
+      '%100\\% Cotton\\_Case\\\\Pro%'
+    );
   });
 
   it('distinguishes PGRST116 not_found from unexpected database lookup errors', async () => {

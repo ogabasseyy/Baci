@@ -58,13 +58,11 @@ export function getFeedStockCount(
       return variantCondition === parentCondition;
     });
 
-    if (selectableVariants.length > 0) {
-      return selectableVariants.reduce(
-        (maxCount, variant) =>
-          Math.max(maxCount, getFeedStockCount(product, variant)),
-        0
-      );
-    }
+    return selectableVariants.reduce(
+      (maxCount, variant) =>
+        Math.max(maxCount, getFeedStockCount(product, variant)),
+      0
+    );
   }
 
   if (resolvedProduct.sellWhenOutOfStock) {

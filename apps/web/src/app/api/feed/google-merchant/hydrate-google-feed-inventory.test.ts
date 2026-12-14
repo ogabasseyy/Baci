@@ -10,9 +10,14 @@ const mockBuildOverlay =
     ) => Promise<GoogleFeedInventoryOverlay>
   >();
 
+const { mockCacheLife, mockCacheTag } = vi.hoisted(() => ({
+  mockCacheLife: vi.fn(),
+  mockCacheTag: vi.fn(),
+}));
+
 vi.mock('next/cache', () => ({
-  cacheLife: vi.fn(),
-  cacheTag: vi.fn(),
+  cacheLife: (...args: unknown[]) => mockCacheLife(...args),
+  cacheTag: (...args: unknown[]) => mockCacheTag(...args),
 }));
 
 vi.mock('@/lib/supabase/anon', () => ({
@@ -77,6 +82,8 @@ describe('hydrateGoogleMerchantFeedProducts', () => {
     ]);
 
     expect(mockBuildOverlay).toHaveBeenCalledTimes(2);
+    expect(mockCacheLife).toHaveBeenCalledTimes(2);
+    expect(mockCacheTag).toHaveBeenCalledTimes(2);
     expect(mockBuildOverlay).toHaveBeenNthCalledWith(
       2,
       expect.anything(),

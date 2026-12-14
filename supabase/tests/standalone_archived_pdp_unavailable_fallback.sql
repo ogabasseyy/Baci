@@ -19,6 +19,8 @@ DECLARE
   v_unpublished_admin_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000911';
   v_unpublished_admin_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000912';
   v_uuidv7_archived_id constant uuid := '0193c4d0-0000-7000-8000-000000000913';
+  v_never_published_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000914';
+  v_draft_then_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000915';
 BEGIN
   INSERT INTO public.merchants (
     id,
@@ -113,7 +115,7 @@ BEGIN
       'Tecno Spark Slim',
       'tecno-spark-slim',
       215000,
-      'archived',
+      'active',
       true,
       true,
       false,
@@ -181,7 +183,7 @@ BEGIN
       'Unpublished Admin Archived Phone',
       'unpublished-admin-archived-phone',
       250000,
-      'archived',
+      'active',
       false,
       false,
       false,
@@ -198,7 +200,7 @@ BEGIN
       'UUIDv7 Archived Phone',
       'uuidv7-archived-phone',
       195000,
-      'archived',
+      'active',
       false,
       false,
       false,
@@ -206,7 +208,51 @@ BEGIN
       3,
       'off',
       NULL
+    ),
+    (
+      v_never_published_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Never Published Direct Archived Phone',
+      'never-published-archived-phone',
+      260000,
+      'archived',
+      false,
+      false,
+      false,
+      4,
+      4,
+      'off',
+      NULL
+    ),
+    (
+      v_draft_then_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'Draft Archived Before First Publication',
+      'draft-then-archived-phone',
+      275000,
+      'draft',
+      false,
+      false,
+      false,
+      4,
+      4,
+      'off',
+      NULL
     );
+
+  -- Transition previously active SKUs and the never-published draft to `archived`.
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id IN (
+    v_standalone_archived_id,
+    v_unpublished_admin_archived_id,
+    v_uuidv7_archived_id,
+    v_draft_then_archived_id
+  );
 
   INSERT INTO public.product_variants (
     id,
@@ -267,6 +313,8 @@ BEGIN
     OR NOT ('archived-consolidated-child' = ANY(v_slugs))
     OR ('archived-child-blank-parent' = ANY(v_slugs))
     OR ('draft-phone' = ANY(v_slugs))
+    OR ('never-published-archived-phone' = ANY(v_slugs))
+    OR ('draft-then-archived-phone' = ANY(v_slugs))
   THEN
     RAISE EXCEPTION 'unexpected slug set contents: %', v_slugs;
   END IF;
@@ -426,6 +474,58 @@ BEGIN
     OR (v_core.product_data->>'stock')::integer IS DISTINCT FROM 0
   THEN
     RAISE EXCEPTION 'UUIDv7 PDP core lookup mismatch: %', v_core;
+  END IF;
+
+  -- 9. Never-published archived SKUs (direct-archived imports and draft->archived
+  --    transitions without ever reaching `active`) remain hidden across preflight,
+  --    slug-resolution, and PDP core v2.
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    'never-published-archived-phone'
+  );
+  IF v_preflight.present IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'direct-archived never-published SKU leaked in preflight: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_resolution
+  FROM public.get_merchant_product_slug_resolution(
+    v_merchant_id,
+    'never-published-archived-phone'
+  );
+  IF v_resolution.present IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'direct-archived never-published SKU leaked in slug resolution: %', v_resolution;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'never-published-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'direct-archived never-published SKU leaked in PDP core: %', v_core;
+  END IF;
+
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    'draft-then-archived-phone'
+  );
+  IF v_preflight.present IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'draft->archived never-published SKU leaked in preflight: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    'draft-then-archived-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'not_found'
+    OR v_core.product_data IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'draft->archived never-published SKU leaked in PDP core: %', v_core;
   END IF;
 END;
 $assertions$;

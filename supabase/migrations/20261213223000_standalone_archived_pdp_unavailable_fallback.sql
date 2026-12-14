@@ -1,15 +1,20 @@
--- Serve all standalone archived PDPs (`status = 'archived' AND parent_product_id IS NULL`
--- with a non-blank slug on a published storefront) as indexable 200 OK OutOfStock
--- ("Currently Unavailable") product pages with live alternatives instead of hard-404ing
--- discontinued product URLs.
+-- Serve previously published standalone archived PDPs
+-- (`status = 'archived' AND parent_product_id IS NULL` with a recorded
+-- `public.product_publication_history` entry and a non-blank slug on a published
+-- storefront) as indexable 200 OK OutOfStock ("Currently Unavailable") product
+-- pages with live alternatives instead of hard-404ing discontinued product URLs.
 --
--- Scope rationale (approved blanket recovery for standalone `archived` SKUs):
+-- Scope rationale (ever-published guard for standalone `archived` SKUs):
 --   External backlinks, customer bookmarks, and Google Search Console ranking signals
 --   live outside PostgreSQL, so any previously active standalone SKU that transitions
 --   to `status = 'archived'` is preserved as a non-purchasable 200 OK `OutOfStock` PDP
 --   (while remaining excluded from product feeds, category grids, storefront search,
---   and cart/checkout). Never-published `status = 'draft'` rows, unpublished merchants,
---   and `parent_product_id IS NOT NULL` redirect children remain excluded.
+--   and cart/checkout). Pre-existing `active`/`archived` catalog rows are backfilled
+--   at migration time, and an `AFTER INSERT OR UPDATE OF status` trigger records any
+--   future `status = 'active'` SKU. Products created/imported directly as `archived`
+--   or transitioned `draft -> archived` without ever reaching `active` have no
+--   publication history and remain hidden (`not_found`), and merchants can explicitly
+--   opt out any SKU by setting `status = 'draft'`.
 --
 -- Precedence (strictly preserved across preflight, slug-set, slug-resolution, and PDP core):
 --   1. `status = 'active'` always wins and renders an active purchasable/managed PDP.
@@ -17,11 +22,73 @@
 --      to its active non-blank-slug parent (`legacy_redirect_target` / `alias`), and
 --      continues to return `not_found` (`present = false`) when the parent is inactive
 --      or has a blank slug.
---   3. `status = 'archived' AND parent_product_id IS NULL` (standalone discontinued SKU
---      with a non-blank slug) resolves as a non-purchasable unavailable PDP snapshot
---      (`status = 'archived'`, `manage_stock = true`, `stock = 0`, `stock_quantity = 0`,
---      `effective_policy = 'off'`, variant/offer `stock_quantity = 0`).
---   4. `status = 'draft'` (and unpublished storefronts) remain excluded everywhere.
+--   3. `status = 'archived' AND parent_product_id IS NULL` with recorded publication
+--      history (`public.product_publication_history`) resolves as a non-purchasable
+--      unavailable PDP snapshot (`status = 'archived'`, `manage_stock = true`,
+--      `stock = 0`, `stock_quantity = 0`, `effective_policy = 'off'`, variant/offer
+--      `stock_quantity = 0`).
+--   4. Never-published `archived` rows, `status = 'draft'`, and unpublished storefronts
+--      remain excluded everywhere.
+
+-- ---------------------------------------------------------------------------
+-- 0. Ever-published provenance ledger (`public.product_publication_history`)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.product_publication_history (
+  product_id uuid PRIMARY KEY REFERENCES public.products(id) ON DELETE CASCADE,
+  merchant_id uuid NOT NULL REFERENCES public.merchants(id) ON DELETE CASCADE,
+  first_published_at timestamptz NOT NULL DEFAULT pg_catalog.now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_publication_history_merchant_product
+  ON public.product_publication_history (merchant_id, product_id);
+
+ALTER TABLE public.product_publication_history ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.product_publication_history
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.product_publication_history
+  TO service_role;
+
+DROP POLICY IF EXISTS service_role_product_publication_history
+  ON public.product_publication_history;
+CREATE POLICY service_role_product_publication_history
+  ON public.product_publication_history
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+INSERT INTO public.product_publication_history (product_id, merchant_id)
+SELECT p.id, p.merchant_id
+FROM public.products AS p
+WHERE p.status IN ('active', 'archived')
+ON CONFLICT (product_id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION private.record_product_publication_history()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.status = 'active' THEN
+    INSERT INTO public.product_publication_history (product_id, merchant_id)
+    VALUES (NEW.id, NEW.merchant_id)
+    ON CONFLICT (product_id) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.record_product_publication_history()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_products_record_publication_history ON public.products;
+CREATE TRIGGER trg_products_record_publication_history
+  AFTER INSERT OR UPDATE OF status ON public.products
+  FOR EACH ROW
+  WHEN (NEW.status = 'active')
+  EXECUTE FUNCTION private.record_product_publication_history();
 
 -- ---------------------------------------------------------------------------
 -- 1. public.get_merchant_product_slug_set(uuid)
@@ -50,7 +117,15 @@ AS $$
       OR (
         p.status = 'archived'
         AND (
-          p.parent_product_id IS NULL
+          (
+            p.parent_product_id IS NULL
+            AND EXISTS (
+              SELECT 1
+              FROM public.product_publication_history AS pub
+              WHERE pub.product_id = p.id
+                AND pub.merchant_id = p_merchant_id
+            )
+          )
           OR EXISTS (
             SELECT 1
             FROM public.products AS parent
@@ -131,6 +206,12 @@ AS $$
             (
               p.parent_product_id IS NULL
               AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+              AND EXISTS (
+                SELECT 1
+                FROM public.product_publication_history AS pub
+                WHERE pub.product_id = p.id
+                  AND pub.merchant_id = p_merchant_id
+              )
             )
             OR EXISTS (
               SELECT 1
@@ -309,7 +390,15 @@ AS $$
           OR (
             p.status = 'archived'
             AND (
-              p.parent_product_id IS NULL
+              (
+                p.parent_product_id IS NULL
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.product_publication_history AS pub
+                  WHERE pub.product_id = p.id
+                    AND pub.merchant_id = p.merchant_id
+                )
+              )
               OR EXISTS (
                 SELECT 1
                 FROM public.products AS parent
@@ -344,6 +433,12 @@ AS $$
               (
                 p.parent_product_id IS NULL
                 AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.product_publication_history AS pub
+                  WHERE pub.product_id = p.id
+                    AND pub.merchant_id = p.merchant_id
+                )
               )
               OR EXISTS (
                 SELECT 1
@@ -375,6 +470,12 @@ AS $$
             (
               p.parent_product_id IS NULL
               AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+              AND EXISTS (
+                SELECT 1
+                FROM public.product_publication_history AS pub
+                WHERE pub.product_id = p.id
+                  AND pub.merchant_id = p.merchant_id
+              )
             )
             OR EXISTS (
               SELECT 1
@@ -712,6 +813,9 @@ AS $$
     JOIN public.merchants AS merchant_row
       ON merchant_row.id = product_row.merchant_id
       AND COALESCE(merchant_row.is_published, false) = true
+    JOIN public.product_publication_history AS pub_row
+      ON pub_row.product_id = product_row.id
+      AND pub_row.merchant_id = product_row.merchant_id
     WHERE NOT EXISTS (SELECT 1 FROM active_product)
       AND NOT EXISTS (SELECT 1 FROM legacy_redirect_target)
     ORDER BY

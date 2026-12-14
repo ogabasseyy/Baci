@@ -14,10 +14,7 @@ const FEED_INVENTORY_OVERLAY_CACHE_LIFE = {
   expire: 300,
 } as const;
 
-async function getCachedGoogleFeedInventoryOverlay(
-  merchantId: string
-): Promise<GoogleFeedInventoryOverlay> {
-  'use cache';
+function applyFeedInventoryCacheTags(merchantId: string): void {
   cacheLife(FEED_INVENTORY_OVERLAY_CACHE_LIFE);
   cacheTag(
     'google-merchant-feed',
@@ -26,8 +23,29 @@ async function getCachedGoogleFeedInventoryOverlay(
     `merchant-products-${merchantId}`,
     `merchant-feed-${merchantId}`
   );
+}
+
+async function getCachedGoogleFeedInventoryOverlay(
+  merchantId: string
+): Promise<GoogleFeedInventoryOverlay> {
+  'use cache';
+  applyFeedInventoryCacheTags(merchantId);
 
   return await buildGoogleFeedInventoryOverlay(createAnonClient(), merchantId);
+}
+
+async function getCachedGoogleFeedDeltaInventoryOverlay(
+  merchantId: string,
+  sortedMissingIds: string[]
+): Promise<GoogleFeedInventoryOverlay> {
+  'use cache';
+  applyFeedInventoryCacheTags(merchantId);
+
+  return await buildGoogleFeedInventoryOverlay(
+    createAnonClient(),
+    merchantId,
+    sortedMissingIds
+  );
 }
 
 export async function hydrateGoogleMerchantFeedProducts(
@@ -43,10 +61,10 @@ export async function hydrateGoogleMerchantFeedProducts(
   if (missingIds.length === 0) {
     return applyGoogleFeedInventoryOverlay(products, cachedOverlay);
   }
-  const deltaOverlay = await buildGoogleFeedInventoryOverlay(
-    createAnonClient(),
+  const sortedMissingIds = [...missingIds].sort();
+  const deltaOverlay = await getCachedGoogleFeedDeltaInventoryOverlay(
     merchantId,
-    missingIds
+    sortedMissingIds
   );
   return applyGoogleFeedInventoryOverlay(products, {
     products: { ...cachedOverlay.products, ...deltaOverlay.products },

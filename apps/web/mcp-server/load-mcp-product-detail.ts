@@ -72,8 +72,11 @@ export async function loadMcpProductDetail({
   const sanitizedProductId = args.product_id
     ? sanitizeString(args.product_id, 80)
     : '';
-  const sanitizedName = args.product_name
+  const rawSanitizedName = args.product_name
     ? sanitizeString(args.product_name, 100)
+    : '';
+  const sanitizedName = /[\p{L}\p{N}]/u.test(rawSanitizedName)
+    ? rawSanitizedName
     : '';
   const lookupLabel = sanitizedProductId || sanitizedName;
 
@@ -89,6 +92,7 @@ export async function loadMcpProductDetail({
     };
   }
 
+  const escapedIlikeName = sanitizedName.replace(/([\\%_])/g, '\\$1');
   let productQuery = supabase
     .from('products')
     .select(MCP_PRODUCT_DETAIL_PROJECTION)
@@ -97,7 +101,7 @@ export async function loadMcpProductDetail({
 
   productQuery = sanitizedProductId
     ? productQuery.eq('id', sanitizedProductId)
-    : productQuery.ilike('name', `%${sanitizedName}%`);
+    : productQuery.ilike('name', `%${escapedIlikeName}%`);
 
   const { data: product, error: productError } = await productQuery
     .limit(1)

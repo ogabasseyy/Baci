@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { asRoute } from '@/lib/routes';
+import { giftCardRedemption } from './gift-card-storefront-details';
 
 export function GiftCardProductLayout({
   brand,
@@ -10,12 +11,13 @@ export function GiftCardProductLayout({
   catalogHref,
   children,
 }: {
-  brand: string;
+  brand: keyof typeof giftCardRedemption;
   denomination: number;
   image: string | null;
   catalogHref: string;
   children: ReactNode;
 }) {
+  const redemption = giftCardRedemption[brand];
   const title = `${brand} US $${denomination} Gift Card`;
 
   return (
@@ -53,9 +55,7 @@ export function GiftCardProductLayout({
             <h1 className="text-3xl font-bold leading-tight tracking-tight lg:text-4xl">
               {title}
             </h1>
-            <p className="text-sm leading-relaxed">
-              Add funds to a US PlayStation Store account.
-            </p>
+            <p className="text-sm leading-relaxed">{redemption.use}</p>
           </header>
           <dl className="grid grid-cols-2 gap-4 border-y border-current/15 py-4 text-sm">
             <div>
@@ -70,10 +70,24 @@ export function GiftCardProductLayout({
           <section aria-label="Price and checkout" className="space-y-4">
             {children}
           </section>
-          <p className="border-t border-current/15 pt-4 text-sm leading-relaxed">
-            After fulfillment, we email the redemption code and show it on your
-            order page.
-          </p>
+          <div className="space-y-3 border-t border-current/15 pt-4 text-sm leading-relaxed">
+            <p>
+              After fulfillment, we email the redemption code and show it on
+              your order page.
+            </p>
+            <p>
+              Use your {redemption.account} to redeem.{' '}
+              <a
+                className="underline"
+                href={redemption.link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {brand} redemption instructions{' '}
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </p>
+          </div>
         </div>
       </div>
     </article>

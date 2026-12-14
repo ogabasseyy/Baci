@@ -33,7 +33,7 @@ function write(callback: unknown) {
   return { headers, status, body };
 }
 
-test('preserves POST Origin and permits form redirects only to the registered HTTPS origin', () => {
+test('preserves POST Origin and permits the stable ChatGPT callback and the OpenAI review redirect', () => {
   const { headers, status, body } = write(
     'https://chatgpt.com/connector_platform_oauth_redirect'
   );
@@ -44,7 +44,7 @@ test('preserves POST Origin and permits form redirects only to the registered HT
   assert.ok(css);
   assert.equal(
     headers.get('content-security-policy'),
-    `default-src 'none'; style-src 'sha256-${createHash('sha256').update(css).digest('base64')}'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'`
+    `default-src 'none'; style-src 'sha256-${createHash('sha256').update(css).digest('base64')}'; form-action 'self' https://chatgpt.com https://platform.openai.com/apps-manage/oauth; frame-ancestors 'none'; base-uri 'none'`
   );
   assert.match(
     body ?? '',
@@ -63,5 +63,19 @@ test('keeps the restrictive default CSP when no HTTPS callback is available', ()
       basePolicy
     );
     assert.equal(headers.get('referrer-policy'), 'strict-origin');
+  }
+});
+
+test('keeps other HTTPS callbacks scoped to their registered origin', () => {
+  for (const callback of [
+    'https://chatgpt.com/new-builder-callback',
+    'https://example.org/connector_platform_oauth_redirect',
+    'https://chatgpt.com/connector_platform_oauth_redirect?other=1',
+  ]) {
+    const policy = write(callback).headers.get('content-security-policy') ?? '';
+    assert.ok(
+      policy.includes(`form-action 'self' ${new URL(callback).origin};`)
+    );
+    assert.ok(!policy.includes('platform.openai.com'));
   }
 });

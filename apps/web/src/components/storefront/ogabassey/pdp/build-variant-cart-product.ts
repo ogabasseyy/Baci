@@ -1,3 +1,5 @@
+import { catalogSelectionImage } from '@/lib/catalog-selection-image';
+import { PRODUCT_IMAGE_PLACEHOLDER_URL } from '@/lib/product-image';
 import type { Product as CartProduct, ProductVariant } from '@/lib/products';
 import { resolveVariantInventory } from '@/lib/resolve-variant-inventory';
 import type { CriticalCartProductInput } from './critical-cart-product';
@@ -48,8 +50,14 @@ export function buildVariantCartProduct(
   }
 
   const { variants: _variants, ...productWithoutVariants } = cartProduct;
-  const variantImage =
-    selection.variant.primary_image || selection.variant.images?.[0];
+  const color =
+    selection.color ?? selection.attributes.color ?? selection.attributes.colour;
+  const variantImage = catalogSelectionImage(
+    selection.variant,
+    undefined,
+    color
+  );
+  const photo = variantImage ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : undefined);
   const inventory = resolveVariantInventory(cartProduct, selection.variant);
 
   return {
@@ -58,8 +66,11 @@ export function buildVariantCartProduct(
     condition:
       (selection.condition as CartProduct['condition'] | undefined) ??
       cartProduct.condition,
-    image: variantImage ?? cartProduct.image,
-    imageLarge: variantImage ?? cartProduct.imageLarge,
+    cartImageSelection: variantImage
+      ? { variantId: selection.variant.id, color }
+      : undefined,
+    image: photo ?? cartProduct.image,
+    imageLarge: photo ?? cartProduct.imageLarge,
     manage_stock: inventory.manageStock,
     price: selection.price,
     stock: inventory.stock,

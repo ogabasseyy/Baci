@@ -42,3 +42,9 @@ it('handles natural contractions and public catalogue categories', () => {
   ])
     expect(eligible(text), text).toBe(true);
 });
+it('does not count explicit storage capacities as contact digits across a comparison', () => {
+  expect(eligible('Compare iPhone 11 256GB and iPhone 12 256GB')).toBe(true);
+  expect(eligible('Compare iPhone 11 256 GB vs iPhone 12 512 GB')).toBe(true);
+  expect(eligible('iPhone 11 256GB 08 01 23 45 67 8')).toBe(false);
+  expect(eligible('iPhone 08 01 23 45 128 GB')).toBe(false);
+});

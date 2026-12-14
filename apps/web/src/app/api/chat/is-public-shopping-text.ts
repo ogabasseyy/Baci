@@ -64,7 +64,12 @@ export function isPublicShoppingText(text: string): boolean {
       value
     ) ||
     /[^a-z0-9\s.,?!'-]/.test(value) ||
-    value.replace(/\D/g, '').length > 8
+    // Check the complete digit run before discounting labelled capacities.
+    // Never hide a split phone number behind a trailing storage unit.
+    /\d(?:[\s.,?!'-]*\d){8}/u.test(value) ||
+    value
+      .replace(/\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/gu, '')
+      .replace(/\D/g, '').length > 8
   )
     return false;
   // A model suffix outside a model reference can be a personal name.

@@ -133,3 +133,52 @@ it('reconciles scalar list options without dropping metadata or guessing incompl
     ).variant_attributes
   ).toEqual(variant_attributes);
 });
+it('falls back per ambiguous axis while accepting equivalent aliases', async () => {
+  const [one, two] = product.product_variants;
+  const actual = await snapshot({
+    ...product,
+    product_variants: [
+      {
+        ...one,
+        attributes: {
+          Storage: '256GB',
+          storage_capacity: '1TB',
+          ram: '16GB RAM',
+          ram_options: '16GB',
+        },
+      },
+      two,
+    ],
+  });
+  expect(actual.variant_attributes).toEqual([
+    product.variant_attributes[0],
+    { param: 'RAM', options: ['16GB'] },
+  ]);
+});
+it('preserves declared choices if duplicate rows disguise an incomplete matrix', async () => {
+  const first = product.product_variants[0];
+  expect(
+    (await snapshot({ ...product, product_variants: [first, first] }))
+      .variant_attributes
+  ).toEqual(product.variant_attributes);
+});
+it('keeps non-offer graph data while removing embedded and standalone offers', async () => {
+  const schema_markup = {
+    '@graph': [
+      { '@type': 'Product', name: 'HP', offers: { price: 1 } },
+      { '@type': 'Offer', price: 2 },
+      { '@type': ['https://schema.org/AggregateOffer'], lowPrice: 3 },
+      { '@type': 'Brand', name: 'HP' },
+    ],
+    brand: { name: 'HP' },
+  };
+  const actual = await snapshot({ ...product, schema_markup });
+  expect(actual.schema_markup).toEqual({
+    '@graph': [
+      { '@type': 'Product', name: 'HP' },
+      { '@type': 'Brand', name: 'HP' },
+    ],
+    brand: { name: 'HP' },
+  });
+  expect(schema_markup['@graph']).toHaveLength(4);
+});

@@ -12,12 +12,22 @@ function record(value: Json | undefined): value is Record<string, Json> {
 // Keep declared order and labels for equivalent options. Never turn arbitrary
 // supplier metadata into new purchase axes or infer a missing SKU value.
 function reconcileOptions(source: Json, variants: Json[], productId: string) {
+  const ambiguous = new Set<string>();
+  const seen = new Set<string>();
   const live = new Map<string, Map<string, string>>();
   const complete = new Map<string, number>();
   for (const row of variants) {
-    if (!record(row) || row.product_id !== productId || !record(row.attributes))
+    if (
+      !record(row) ||
+      typeof row.id !== 'string' ||
+      !row.id.trim() ||
+      seen.has(row.id) ||
+      row.product_id !== productId ||
+      !record(row.attributes)
+    )
       return source;
-    const filled = new Set<string>();
+    seen.add(row.id);
+    const filled = new Map<string, string>();
     for (const [key, value] of Object.entries(row.attributes)) {
       const axis = canonicalizeCommerceVariantAxis(key);
       if (
@@ -34,9 +44,10 @@ function reconcileOptions(source: Json, variants: Json[], productId: string) {
         live.set(axis, options);
       }
       if (!options.has(option)) options.set(option, value.trim());
-      filled.add(axis);
+      if (filled.has(axis) && filled.get(axis) !== option) ambiguous.add(axis);
+      filled.set(axis, option);
     }
-    for (const axis of filled)
+    for (const axis of filled.keys())
       complete.set(axis, (complete.get(axis) ?? 0) + 1);
   }
   function resolve(key: string, values: Json): Json {
@@ -44,6 +55,7 @@ function reconcileOptions(source: Json, variants: Json[], productId: string) {
     const declared = typeof values === 'string' ? [values] : values;
     if (
       typeof axis !== 'string' ||
+      ambiguous.has(axis) ||
       complete.get(axis) !== variants.length ||
       !Array.isArray(declared) ||
       !declared.every((v) => typeof v === 'string')
@@ -74,6 +86,33 @@ function reconcileOptions(source: Json, variants: Json[], productId: string) {
   );
 }
 
+// Custom JSON-LD can carry both nested offers and standalone graph nodes.
+// Bound traversal of merchant JSON and omit excessive nesting.
+function withoutSavedOffers(value: Json, depth = 0): Json | undefined {
+  if (depth > 32) return undefined;
+  if (Array.isArray(value))
+    return value
+      .map((entry) => withoutSavedOffers(entry, depth + 1))
+      .filter((entry) => entry !== undefined);
+  if (!record(value)) return value;
+  const types = value['@type'];
+  if (
+    (Array.isArray(types) ? types : [types]).some(
+      (t) =>
+        typeof t === 'string' &&
+        /(?:^|[/:#])(?:Aggregate)?Offer$/i.test(t.trim())
+    )
+  )
+    return undefined;
+  const fields: [string, Json][] = [];
+  for (const [key, child] of Object.entries(value)) {
+    if (/(?:^|[/:#])offers$/i.test(key)) continue;
+    const cleaned = withoutSavedOffers(child, depth + 1);
+    if (cleaned !== undefined) fields.push([key, cleaned]);
+  }
+  return Object.fromEntries(fields);
+}
+
 /** Apply only to the complete, merchant-bound PDP snapshot, before both render paths. */
 export function reconcilePdpCatalog(
   merchantId: string,
@@ -88,9 +127,7 @@ export function reconcilePdpCatalog(
   const result = { ...product };
   // Pricing, condition, availability and seller come from the live offer builder.
   if (record(product.schema_markup)) {
-    const markup = { ...product.schema_markup };
-    delete markup.offers;
-    result.schema_markup = markup;
+    result.schema_markup = withoutSavedOffers(product.schema_markup) ?? {};
   }
   const variants = product.product_variants;
   if (

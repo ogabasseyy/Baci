@@ -51,13 +51,24 @@ export function applyGoogleFeedInventoryOverlay(
       const variantEntry =
         overlay.variants[`${productKey}:${variant.id.toLowerCase()}`];
       if (!variantEntry) {
-        return productEntry.inventoryTrackingPolicy === 'serialized_strict'
-          ? {
-              ...variant,
-              effective_policy: 'serialized_strict',
-              available_units: 0,
-            }
-          : variant;
+        if (productEntry.inventoryTrackingPolicy === 'serialized_strict') {
+          return {
+            ...variant,
+            effective_policy: 'serialized_strict',
+            available_units: 0,
+          };
+        }
+        if (
+          productEntry.inventoryTrackingPolicy ===
+            'serialized_then_unlimited' ||
+          productEntry.inventoryTrackingPolicy === 'continue'
+        ) {
+          return {
+            ...variant,
+            effective_policy: productEntry.inventoryTrackingPolicy,
+          };
+        }
+        return variant;
       }
       return {
         ...variant,

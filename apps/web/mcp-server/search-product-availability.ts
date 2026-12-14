@@ -172,6 +172,7 @@ export async function hydrateSearchProductAvailability(
       .slice(0, STOREFRONT_SNAPSHOT_OFFER_WINDOW)
       .filter((offer) => !condition ||
         normalizeCanonicalProductCondition(offer.condition) === condition);
+    const serializedLookupFailed = serializedLookupFailedIds.has(product.id);
     const { availableOffers, basePurchasable, pricedOptions } =
       resolveSearchRowPurchasability({
         product,
@@ -179,6 +180,7 @@ export async function hydrateSearchProductAvailability(
         condition,
         variants,
         offers,
+        serializedLookupFailed,
       });
     const cheapestOption = pricedOptions.reduce<(typeof pricedOptions)[number] | undefined>(
       (cheapest, option) => !cheapest || option.price < cheapest.price ? option : cheapest,
@@ -202,19 +204,30 @@ export async function hydrateSearchProductAvailability(
       displayPrice,
       displayCondition: cheapestOption?.condition ?? baseCondition,
       displayCompareAtPrice: displayPrice === product.price ? product.compare_at_price : null,
-      stockSummary: getMcpProductStockSummary(
-        condition && product.has_condition_offers &&
-          normalizeCanonicalProductCondition(product.condition) !== condition
-          ? { ...product, stock_quantity: 0 }
-          : product,
-        product.has_variants && !variantLookupFailedIds.has(product.id) ? variants : undefined,
-        product.has_condition_offers ? offers : undefined
-      ),
+      stockSummary:
+        !product.has_variants && serializedLookupFailed
+          ? {
+              confidence: 'unconfirmed' as const,
+              inStock: null,
+              level: 'Temporarily unverified',
+            }
+          : getMcpProductStockSummary(
+              condition &&
+                product.has_condition_offers &&
+                normalizeCanonicalProductCondition(product.condition) !==
+                  condition
+                ? { ...product, stock_quantity: 0 }
+                : product,
+              product.has_variants && !variantLookupFailedIds.has(product.id)
+                ? variants
+                : undefined,
+              product.has_condition_offers ? offers : undefined
+            ),
       availableOffers,
       optionsLookupFailed: optionPriceLookupFailed,
       variantLookupFailed: variantLookupStatus === 'failed',
       offerLookupFailed: offerLookupStatus === 'failed',
-      serializedLookupFailed: serializedLookupFailedIds.has(product.id),
+      serializedLookupFailed,
       variantLookupStatus,
       offerLookupStatus,
       basePurchasable,

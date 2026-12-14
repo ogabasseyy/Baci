@@ -103,4 +103,56 @@ describe('apply-google-feed-inventory-overlay', () => {
       findGoogleFeedProductsNeedingDeltaOverlay(products, overlay)
     ).toEqual(['prod-cached', 'prod-new']);
   });
+
+  it('synthesizes unlimited effective_policy on missing variant overlay entries under serialized_then_unlimited and continue parents', () => {
+    const overlay: GoogleFeedInventoryOverlay = {
+      products: {
+        'prod-stu': {
+          status: 'active',
+          hasVariants: true,
+          inventoryTrackingPolicy: 'serialized_then_unlimited',
+        },
+        'prod-cont': {
+          status: 'active',
+          hasVariants: true,
+          inventoryTrackingPolicy: 'continue',
+        },
+      },
+      variants: {},
+    };
+    const [stu, cont] = applyGoogleFeedInventoryOverlay(
+      [
+        {
+          id: 'prod-stu',
+          name: 'Partner Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          stock_quantity: 0,
+          manage_stock: true,
+          variants: [{ id: 'var-missing-stu', stock_quantity: 0 }],
+        },
+        {
+          id: 'prod-cont',
+          name: 'Continue Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          stock_quantity: 0,
+          manage_stock: true,
+          variants: [{ id: 'var-missing-cont', stock_quantity: 0 }],
+        },
+      ],
+      overlay
+    );
+
+    expect(stu?.variants?.[0]).toMatchObject({
+      id: 'var-missing-stu',
+      effective_policy: 'serialized_then_unlimited',
+    });
+    expect(cont?.variants?.[0]).toMatchObject({
+      id: 'var-missing-cont',
+      effective_policy: 'continue',
+    });
+  });
 });

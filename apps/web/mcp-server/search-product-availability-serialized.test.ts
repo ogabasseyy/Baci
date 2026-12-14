@@ -122,18 +122,30 @@ describe('hydrateSearchProductAvailability serialized projection', () => {
     expect(hydrated.product.stock_quantity).toBe(0);
   });
 
-  it('flags rows whose serialized lookup failed instead of passing them as verified', async () => {
+  it('flags rows whose serialized lookup failed as Temporarily unverified and excludes base price even when parent stores serialized_then_unlimited', async () => {
     const [hydrated] = await hydrateSearchProductAvailability(
-      [serializedProduct],
+      [
+        {
+          ...serializedProduct,
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+      ],
       failingAnchorSupabase(),
       'merchant-1'
     );
 
     expect(hydrated).toMatchObject({
+      basePurchasable: false,
+      displayPrice: null,
       serializedLookupFailed: true,
       optionsLookupFailed: true,
       variantLookupFailed: false,
       offerLookupFailed: false,
+      stockSummary: {
+        confidence: 'unconfirmed',
+        inStock: null,
+        level: 'Temporarily unverified',
+      },
     });
   });
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FEED_CONSTANTS } from './feed-constants';
-import { getFeedConditionOfferStockCount } from './feed-stock';
+import {
+  getFeedConditionOfferStockCount,
+  getFeedStockCount,
+} from './feed-stock';
 
 describe('getFeedConditionOfferStockCount', () => {
   it('inherits parent serialized_strict available_units and managed parent stock for null-scalar offers', () => {
@@ -65,6 +68,24 @@ describe('getFeedConditionOfferStockCount', () => {
           stock_quantity: 0,
         },
         { stock_quantity: null }
+      )
+    ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
+  });
+
+  it('keeps zero-scalar variants in stock under serialized_then_unlimited and continue parent policies even when variant entry was missing', () => {
+    expect(
+      getFeedStockCount(
+        {
+          id: 'p-stu',
+          name: 'Partner Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          stock_quantity: 0,
+          manage_stock: true,
+          inventory_tracking_policy: 'serialized_then_unlimited',
+        },
+        { stock_quantity: 0, effective_policy: 'serialized_then_unlimited' }
       )
     ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
   });

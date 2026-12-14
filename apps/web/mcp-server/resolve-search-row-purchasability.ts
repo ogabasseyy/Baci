@@ -67,12 +67,14 @@ export function resolveSearchRowPurchasability({
   condition,
   variants,
   offers,
+  serializedLookupFailed = false,
 }: {
   product: McpSearchProductRow;
   baseCondition: CanonicalProductCondition;
   condition: CanonicalProductCondition | '';
   variants: readonly SearchHydrationVariant[];
   offers: readonly SearchHydrationOffer[];
+  serializedLookupFailed?: boolean;
 }) {
   const baseAvailability = resolveCatalogProductAvailability(product);
   const seenOfferConditions = new Set<string>();
@@ -89,6 +91,7 @@ export function resolveSearchRowPurchasability({
 
   const basePurchasable =
     !product.has_variants &&
+    !serializedLookupFailed &&
     (!condition || baseCondition === condition) &&
     baseAvailability.isPurchasable;
 

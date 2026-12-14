@@ -120,30 +120,56 @@ describe('DeferredProductSchemaJsonLd', () => {
     expect(script?.textContent).toContain('"@type":"OfferShippingDetails"');
   });
 
-  it('emits synchronous Product JSON-LD in initial HTML using fallback trustProfile when shipping lookup exceeds the SSR budget', async () => {
+  it('streams inside a Suspense boundary without delaying the initial SSR PDP shell chunk while shipping resolves', async () => {
     const trustProfile = buildMerchantTrustProfile(
       merchant,
       'https://ogabassey.com'
     );
+    let resolveShipping: ((value: undefined) => void) | undefined;
     mockGetCachedProductSchemaShipping.mockImplementation(
-      () => new Promise(() => {})
+      () =>
+        new Promise<undefined>((resolve) => {
+          resolveShipping = resolve;
+        })
     );
+    const { Suspense } = await import('react');
+    const { renderToPipeableStream } = await import('react-dom/server');
+    const { PassThrough } = await import('node:stream');
 
-    const { container } = render(
-      await DeferredProductSchemaJsonLd({
-        baseUrl: 'https://ogabassey.com',
-        currency: 'NGN',
-        merchant,
-        product,
-        shippingLookupBudgetMs: 15,
-        trustProfile,
-      })
-    );
+    const firstShellChunk = await new Promise<string>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      const passThrough = new PassThrough();
+      passThrough.on('data', (chunk: Buffer) => {
+        chunks.push(chunk);
+        const htmlSoFar = Buffer.concat(chunks).toString('utf8');
+        if (htmlSoFar.includes('PDP Shell')) {
+          resolve(htmlSoFar);
+        }
+      });
+      passThrough.on('error', reject);
+      const { pipe } = renderToPipeableStream(
+        <div>
+          <main data-testid="pdp-shell">PDP Shell</main>
+          <Suspense fallback={null}>
+            <DeferredProductSchemaJsonLd
+              baseUrl="https://ogabassey.com"
+              currency="NGN"
+              merchant={merchant}
+              product={product}
+              trustProfile={trustProfile}
+            />
+          </Suspense>
+        </div>,
+        {
+          onShellReady() {
+            pipe(passThrough);
+          },
+          onError: reject,
+        }
+      );
+    });
 
-    const script = container.querySelector(
-      'script[type="application/ld+json"]'
-    );
-    expect(script?.textContent).toContain('"@type":"Product"');
-    expect(script?.textContent).toContain('"name":"iPhone 15"');
+    expect(firstShellChunk).toContain('PDP Shell');
+    resolveShipping?.(undefined);
   });
 });

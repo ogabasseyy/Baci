@@ -132,6 +132,27 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 
+  it('bounds GIGL quote fanout by omitting unverified nationwide claims without issuing dozens of quote calls when stations exceed the probe cap', async () => {
+    const manyStations = Array.from({ length: 37 }, (_, index) => ({
+      city: `City-${index + 1}`,
+      state: `State-${index + 1}`,
+      stationId: index + 1,
+    }));
+    mockGetProviderLocations.mockResolvedValue(manyStations);
+
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 0.4,
+      itemValueNgn: 390_500,
+    });
+
+    expect(rates).toEqual([]);
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+  });
+
   it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

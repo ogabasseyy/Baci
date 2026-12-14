@@ -10,30 +10,11 @@ import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import { buildCategoryProductStructuredData } from './category-product-structured-data';
 
-const DEFAULT_SHIPPING_SSR_BUDGET_MS = 250;
-
-function withShippingLookupBudget<T>(
-  promise: Promise<T>,
-  budgetMs: number
-): Promise<T | undefined> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const budgetPromise = new Promise<undefined>((resolve) => {
-    timeoutId = setTimeout(() => resolve(undefined), budgetMs);
-  });
-
-  return Promise.race([promise, budgetPromise]).finally(() => {
-    if (timeoutId !== undefined) {
-      clearTimeout(timeoutId);
-    }
-  });
-}
-
 export interface DeferredProductSchemaJsonLdProps {
   baseUrl: string;
   currency: string;
   merchant: CachedMerchant;
   product: Product;
-  shippingLookupBudgetMs?: number;
   trustProfile: MerchantTrustProfile;
 }
 
@@ -42,11 +23,10 @@ export async function DeferredProductSchemaJsonLd({
   currency,
   merchant,
   product,
-  shippingLookupBudgetMs = DEFAULT_SHIPPING_SSR_BUDGET_MS,
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
   const priceRange = getProductPriceRange(product);
-  const shippingPromise = getCachedProductSchemaShipping({
+  const resolvedSchemaShipping = await getCachedProductSchemaShipping({
     merchantId: merchant.id,
     country: merchant.country || 'NG',
     currency,
@@ -59,11 +39,6 @@ export async function DeferredProductSchemaJsonLd({
     weightKg: productWeightToKg(product.weight_value, product.weight_unit),
     trustProfile,
   });
-  void shippingPromise.catch(() => undefined);
-  const resolvedSchemaShipping = await withShippingLookupBudget(
-    shippingPromise,
-    shippingLookupBudgetMs
-  );
   const { productSchema } = buildCategoryProductStructuredData({
     product,
     merchant,

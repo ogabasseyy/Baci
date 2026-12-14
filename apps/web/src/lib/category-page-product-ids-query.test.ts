@@ -31,13 +31,16 @@ describe('category-page-product-ids-query', () => {
   it.each([
     '*',
     '***',
+    'a*b',
+    'Phones * Accessories',
+    '*100% Cotton',
     '%',
     '_',
     '(),.%*',
     '":*()',
     '""',
     '   ',
-  ])('rejects wildcard-only or empty legacy category term %j instead of building ilike.%%', (raw) => {
+  ])('rejects wildcard-bearing or empty legacy category term %j instead of emitting PostgREST ilike wildcards', (raw) => {
     const { supabase, mockOr } = createMockSupabase();
 
     expect(sanitizeLegacyCategorySearchTerm(raw)).toBe('');
@@ -55,21 +58,11 @@ describe('category-page-product-ids-query', () => {
 
     buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
       kind: 'legacy',
-      categoryName: '*100% "Cotton":_Wear()',
+      categoryName: '100% "Cotton":_Wear()',
     });
 
     expect(mockOr).toHaveBeenCalledWith(
       'category.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%",brand.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%",name.ilike."%100\\\\% \\"Cotton\\":\\\\_Wear()%"'
-    );
-
-    mockOr.mockClear();
-    buildCategoryPageProductIdsQuery(supabase, 'merchant-1', {
-      kind: 'legacy',
-      categoryName: 'Phones * Accessories',
-    });
-
-    expect(mockOr).toHaveBeenCalledWith(
-      'category.ilike."%Phones * Accessories%",brand.ilike."%Phones * Accessories%",name.ilike."%Phones * Accessories%"'
     );
   });
 

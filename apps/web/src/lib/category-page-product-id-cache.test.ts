@@ -156,7 +156,7 @@ describe('category page product ID cache', () => {
     it('double-quotes PostgREST .or() terms while escaping literal SQL wildcards in legacy category names', async () => {
       const ids = await categoryPageProductIdCache.getLegacyProductIds({
         merchantId: 'merchant-1',
-        scope: { kind: 'legacy', categoryName: '*100% Cotton_Wear()' },
+        scope: { kind: 'legacy', categoryName: '100% Cotton_Wear()' },
       });
 
       expect(ids).toEqual(['prod-1']);

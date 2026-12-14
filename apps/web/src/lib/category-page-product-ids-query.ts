@@ -15,11 +15,8 @@ type ActiveCategoryPageProductScope = Exclude<
 >;
 
 export function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
-  const trimmed = categoryName
-    .trim()
-    .replace(/^\*+|\*+$/g, '')
-    .trim();
-  if (!/[\p{L}\p{N}]/u.test(trimmed)) {
+  const trimmed = categoryName.trim();
+  if (trimmed.includes('*') || !/[\p{L}\p{N}]/u.test(trimmed)) {
     return '';
   }
 

@@ -5,8 +5,8 @@ import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote, UnifiedLocation } from '@/lib/shipping/types';
 
-const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 1500;
-const STATION_QUOTE_BATCH_SIZE = 6;
+const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 800;
+export const MAX_VERIFIED_GIGL_STATIONS = 8;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
@@ -115,14 +115,12 @@ function dedupeVerifiedGiglStations(
 }
 
 /**
- * Exhaustively verifies domestic GIGL station tariffs across every station
- * returned by `shippingService.getProviderLocations('GIGL', 'NG')` (since GIGL
- * prices domestic shipments station-to-station). Emits a country-level `NG`
- * `OfferShippingDetails` ONLY when every GIGL station agrees on `(price, minDays,
- * maxDays)`, probing `[first, last]` first so divergent tariffs short-circuit
- * after two quotes. Uses a 3-minute negative cache on provider failures or
- * incomplete quote sets so neither outages nor missing door quotes poison the
- * hourly cache or trigger per-request storms.
+ * Verifies domestic GIGL station tariffs across all stations returned by
+ * `shippingService.getProviderLocations('GIGL', 'NG')` in a single bounded
+ * parallel wave (`<= 8` stations, `800ms` timeout). When a provider directory
+ * spans more than `MAX_VERIFIED_GIGL_STATIONS` stations, returns `[]` without
+ * issuing unbounded provider quote calls or inferring an unverified nationwide
+ * `NG` rate from a subset.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
@@ -162,6 +160,11 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
+  if (verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS) {
+    cacheLife('hours');
+    return [];
+  }
+
   const buildRequest = (receiverCity: string, receiverState: string) => ({
     sessionId: `schema-shipping-${receiverCity.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
     shipmentType: 'domestic' as const,
@@ -194,82 +197,48 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     ],
   });
 
-  const orderedStations =
-    verifiedStations.length > 2
-      ? [
-          verifiedStations[0] as { city: string; state: string },
-          verifiedStations[verifiedStations.length - 1] as {
-            city: string;
-            state: string;
-          },
-          ...verifiedStations.slice(1, -1),
-        ]
-      : verifiedStations;
-
-  const firstWaveSize = Math.min(2, orderedStations.length);
-  const waves: { city: string; state: string }[][] = [
-    orderedStations.slice(0, firstWaveSize),
-  ];
-  for (
-    let offset = firstWaveSize;
-    offset < orderedStations.length;
-    offset += STATION_QUOTE_BATCH_SIZE
-  ) {
-    waves.push(
-      orderedStations.slice(offset, offset + STATION_QUOTE_BATCH_SIZE)
-    );
-  }
-
-  let reference: ShippingQuote | undefined;
-
-  for (const wave of waves) {
-    const results = await Promise.allSettled(
-      wave.map((destination) =>
-        withQuoteTimeout(
-          shippingService.getProviderQuotes(
-            'GIGL',
-            buildRequest(destination.city, destination.state)
-          )
+  const results = await Promise.allSettled(
+    verifiedStations.map((destination) =>
+      withQuoteTimeout(
+        shippingService.getProviderQuotes(
+          'GIGL',
+          buildRequest(destination.city, destination.state)
         )
       )
-    );
+    )
+  );
 
-    const waveQuotes: ShippingQuote[] = [];
-    for (const settled of results) {
-      if (
-        settled.status === 'rejected' ||
-        quoteProviderFailure.get(settled.value)
-      ) {
-        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-        console.warn('GIGL schema shipping benchmark quotes unavailable');
-        return [];
-      }
-      const quote = selectStandardDoorQuote(settled.value);
-      if (!quote) {
-        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-        return [];
-      }
-      waveQuotes.push(quote);
+  const selectedQuotes: ShippingQuote[] = [];
+  for (const settled of results) {
+    if (
+      settled.status === 'rejected' ||
+      quoteProviderFailure.get(settled.value)
+    ) {
+      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+      console.warn('GIGL schema shipping benchmark quotes unavailable');
+      return [];
     }
-
-    for (const quote of waveQuotes) {
-      if (!reference) {
-        reference = quote;
-        continue;
-      }
-      if (
-        quote.price !== reference.price ||
-        quote.minDays !== reference.minDays ||
-        quote.maxDays !== reference.maxDays
-      ) {
-        cacheLife('hours');
-        return [];
-      }
+    const quote = selectStandardDoorQuote(settled.value);
+    if (!quote) {
+      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
+      return [];
     }
+    selectedQuotes.push(quote);
   }
 
   cacheLife('hours');
+  const [reference, ...rest] = selectedQuotes;
   if (!reference) {
+    return [];
+  }
+
+  const isUniform = rest.every(
+    (quote) =>
+      quote.price === reference.price &&
+      quote.minDays === reference.minDays &&
+      quote.maxDays === reference.maxDays
+  );
+  if (!isUniform) {
     return [];
   }
 

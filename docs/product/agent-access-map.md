@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`87c3edebfc53dca3556b4a45b966d7a969324dee`. The private storefront builder can recover the saved draft and its latest job.
+`ddf8c4f08ac42c74f0a9fcc9b6e78765245a975d`. The private storefront builder can recover the saved draft and its latest job.
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
 owner's Baci session in the same browser when the original build grant is live.

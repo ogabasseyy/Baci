@@ -95,4 +95,45 @@ describe('hydrateGoogleMerchantFeedProducts', () => {
       effective_policy: 'serialized_then_unlimited',
     });
   });
+
+  it('drops newly archived products that are absent from a complete active-only overlay', async () => {
+    const { applyGoogleFeedInventoryOverlay } = await import(
+      './apply-google-feed-inventory-overlay'
+    );
+    const activeProduct = {
+      id: 'prod-active',
+      name: 'Active Phone',
+      description: 'Phone',
+      price: 500_000,
+      stock: 3,
+      stock_quantity: 3,
+      manage_stock: true,
+    };
+    const newlyArchivedProduct = {
+      id: 'prod-archived',
+      name: 'Archived Phone',
+      description: 'Discontinued',
+      price: 450_000,
+      stock: 2,
+      stock_quantity: 2,
+      manage_stock: true,
+    };
+
+    const filtered = applyGoogleFeedInventoryOverlay(
+      [activeProduct, newlyArchivedProduct],
+      {
+        completeActiveSet: true,
+        products: {
+          'prod-active': {
+            status: 'active',
+            hasVariants: false,
+            inventoryTrackingPolicy: 'off',
+          },
+        },
+        variants: {},
+      }
+    );
+
+    expect(filtered.map((item) => item.id)).toEqual(['prod-active']);
+  });
 });

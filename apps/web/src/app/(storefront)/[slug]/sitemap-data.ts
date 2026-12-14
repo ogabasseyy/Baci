@@ -244,23 +244,101 @@ export async function getProductSitemapEntries({
     from += pageSize;
   }
 
-  if (products.length === 0) {
-    return [];
-  }
+  const entries: MetadataRoute.Sitemap = [];
+  const seenUrls = new Set<string>();
 
-  return products.flatMap((product) => {
+  for (const product of products) {
     const entry = buildProductSitemapEntry({ product, storeUrl });
     const decision = buildProductSeoDecision(
       toProductIndexingFacts({
         isStorePublished: merchant.is_published,
         status: 'active',
+        slug: product.slug,
         name: product.name,
         canonicalUrl: entry.url,
       })
     );
+    if (isSeoSitemapEligible(decision) && !seenUrls.has(entry.url)) {
+      seenUrls.add(entry.url);
+      entries.push(entry);
+    }
+  }
 
-    return isSeoSitemapEligible(decision) ? [entry] : [];
-  });
+  if (
+    'rpc' in supabase &&
+    typeof supabase.rpc === 'function' &&
+    entries.length < SITEMAP_MAX_PRODUCT_URLS
+  ) {
+    let archivedOffset = 0;
+    while (entries.length < SITEMAP_MAX_PRODUCT_URLS) {
+      const remaining = SITEMAP_MAX_PRODUCT_URLS - entries.length;
+      const pageSize = Math.min(SITEMAP_QUERY_PAGE_SIZE, remaining);
+      const { data, error } = (await supabase.rpc(
+        'get_storefront_ever_published_archived_sitemap_products',
+        {
+          p_merchant_id: merchant.id,
+          p_limit: pageSize,
+          p_offset: archivedOffset,
+        }
+      )) as {
+        data: Array<{
+          id: string;
+          name: string | null;
+          slug: string | null;
+          category: string | null;
+          canonical_url: string | null;
+          images: unknown;
+          updated_at: string | null;
+          category_slug: string | null;
+        }> | null;
+        error: PostgrestError | null;
+      };
+      if (error) {
+        throw error;
+      }
+      if (!data || data.length === 0) {
+        break;
+      }
+      for (const archived of data) {
+        const entry = buildProductSitemapEntry({
+          product: {
+            id: archived.id,
+            name: archived.name,
+            slug: archived.slug,
+            category: archived.category,
+            canonical_url: archived.canonical_url,
+            images: archived.images,
+            updated_at: archived.updated_at,
+            categories: archived.category_slug
+              ? { slug: archived.category_slug, is_active: true }
+              : null,
+          },
+          storeUrl,
+        });
+        const decision = buildProductSeoDecision(
+          toProductIndexingFacts({
+            isStorePublished: merchant.is_published,
+            status: 'archived',
+            parentProductId: null,
+            hasPublicationHistory: true,
+            slug: archived.slug,
+            name: archived.name,
+            canonicalUrl: entry.url,
+          })
+        );
+        if (isSeoSitemapEligible(decision) && !seenUrls.has(entry.url)) {
+          seenUrls.add(entry.url);
+          entries.push(entry);
+        }
+      }
+      if (data.length < pageSize) {
+        break;
+      }
+      archivedOffset += pageSize;
+    }
+  }
+
+  return entries;
 }
 
 export async function getCategorySitemapEntries({

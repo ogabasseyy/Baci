@@ -226,5 +226,9 @@ export async function buildGoogleFeedInventoryOverlay(
     }
   }
 
-  return { products, variants };
+  return {
+    completeActiveSet: !targetProductIds,
+    products,
+    variants,
+  };
 }

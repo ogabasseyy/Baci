@@ -97,52 +97,86 @@ export async function loadMcpProductDetail({
   }
 
   const escapedIlikeName = sanitizedName.replace(/([\\%_])/g, '\\$1');
-  let productQuery = supabase
-    .from('products')
-    .select(MCP_PRODUCT_DETAIL_PROJECTION)
-    .eq('merchant_id', merchantId)
-    .eq('status', 'active');
-
-  productQuery = sanitizedProductId
-    ? productQuery.eq('id', sanitizedProductId)
-    : productQuery.ilike('name', `%${escapedIlikeName}%`);
-
-  const { data: product, error: productError } = await productQuery
-    .limit(1)
-    .single();
-
-  if (productError || !product) {
-    if (productError && !isNotFoundProductLookupError(productError)) {
-      console.error(
-        JSON.stringify({
-          type: 'error',
-          context: 'get_product',
-          message: productError.message,
-        })
-      );
-      const message = 'Product lookup is temporarily unavailable.';
-      return {
-        content: [{ type: 'text', text: message }],
-        structuredContent: {
-          products: [],
-          status: 'unavailable' as const,
-          message,
-        },
-      };
+  const notFoundResult = (message = `Product "${lookupLabel}" not found.`): CallToolResult => ({
+    content: [{ type: 'text', text: message }],
+    structuredContent: {
+      products: [],
+      status: 'not_found' as const,
+      message,
+    },
+  });
+  const lookupFailureResult = (error: { code?: string; message?: string }): CallToolResult => {
+    if (isNotFoundProductLookupError(error)) {
+      return notFoundResult();
     }
-    const notFoundMessage = `Product "${lookupLabel}" not found.`;
+    console.error(
+      JSON.stringify({
+        type: 'error',
+        context: 'get_product',
+        message: error.message,
+      })
+    );
+    const message = 'Product lookup is temporarily unavailable.';
     return {
-      content: [{ type: 'text', text: notFoundMessage }],
+      content: [{ type: 'text', text: message }],
       structuredContent: {
         products: [],
-        status: 'not_found' as const,
-        message: notFoundMessage,
+        status: 'unavailable' as const,
+        message,
       },
     };
+  };
+
+  let product: Record<string, unknown> | null = null;
+  if (sanitizedProductId) {
+    const { data, error } = await supabase
+      .from('products')
+      .select(MCP_PRODUCT_DETAIL_PROJECTION)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .eq('id', sanitizedProductId)
+      .limit(1)
+      .single();
+    if (error) return lookupFailureResult(error);
+    product = (data as Record<string, unknown> | null) ?? null;
+  } else {
+    const { data, error } = await supabase
+      .from('products')
+      .select(MCP_PRODUCT_DETAIL_PROJECTION)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .ilike('name', `%${escapedIlikeName}%`)
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(10);
+    if (error) return lookupFailureResult(error);
+    const rows = ((data ?? []) as unknown as Record<string, unknown>[]);
+    const normalizedQuery = sanitizedName.trim().toLocaleLowerCase('en-US');
+    const exactMatches = rows.filter(
+      (row) =>
+        typeof row.name === 'string' &&
+        row.name.trim().toLocaleLowerCase('en-US') === normalizedQuery
+    );
+    if (exactMatches.length === 1) {
+      product = exactMatches[0] ?? null;
+    } else if (rows.length === 1) {
+      product = rows[0] ?? null;
+    } else if (rows.length > 1) {
+      const candidates = rows
+        .map((row) => `${String(row.name)} (product_id: ${String(row.id)})`)
+        .join('; ');
+      return notFoundResult(
+        `Multiple products matched "${lookupLabel}": ${candidates}. Call get_product with an exact product_id.`
+      );
+    }
+  }
+
+  if (!product) {
+    return notFoundResult();
   }
 
   return buildMcpProductDetail({
-    product,
+    product: product as never,
     supabase,
     formatPrice,
     getSafeCatalogImageUrl,

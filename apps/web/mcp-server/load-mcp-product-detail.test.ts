@@ -4,21 +4,50 @@ import { loadMcpProductDetail } from './load-mcp-product-detail';
 
 function makeSupabaseMock({
   product = null,
+  products,
   productError = null,
   anchorData = [],
   merchantVisible = true,
   visibilityError = null,
 }: {
   product?: Record<string, unknown> | null;
+  products?: Record<string, unknown>[];
   productError?: { code?: string; message: string } | null;
   anchorData?: unknown[];
   merchantVisible?: boolean | null;
   visibilityError?: { message: string } | null;
 }) {
+  const resolvedRows = products ?? (product ? [product] : []);
   const single = vi.fn(async () => ({ data: product, error: productError }));
-  const limit = vi.fn(() => ({ single }));
-  const eqOrIlike = vi.fn(() => ({ limit, eq: eqOrIlike, ilike: eqOrIlike }));
-  const select = vi.fn(() => ({ eq: eqOrIlike }));
+  const limit = vi.fn(() => ({
+    single,
+    // biome-ignore lint/suspicious/noThenProperty: mimics PostgrestFilterBuilder PromiseLike
+    then: (
+      onFulfilled?: (value: {
+        data: Record<string, unknown>[] | null;
+        error: { code?: string; message: string } | null;
+      }) => unknown
+    ) =>
+      Promise.resolve({
+        data: productError ? null : resolvedRows,
+        error: productError,
+      }).then(onFulfilled),
+  }));
+  const chain: {
+    limit: typeof limit;
+    order: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    ilike: ReturnType<typeof vi.fn>;
+  } = {
+    limit,
+    order: vi.fn(() => chain),
+    eq: vi.fn(() => chain),
+    ilike: vi.fn(() => chain),
+  };
+  const eqOrIlike = vi.fn(() => chain);
+  chain.eq = eqOrIlike;
+  chain.ilike = eqOrIlike;
+  const select = vi.fn(() => chain);
   const from = vi.fn(() => ({ select }));
   const rpc = vi.fn(async (fnName: string) =>
     fnName === 'storefront_search_merchant_is_visible'
@@ -57,43 +86,36 @@ const baseStrictOffProduct = {
   schema_markup: null,
 };
 
+const runDetail = (
+  args: { product_id?: string; product_name?: string },
+  supabase: SupabaseClient,
+  merchantId: string | null = 'merchant-1'
+) =>
+  loadMcpProductDetail({
+    args,
+    getMerchantId: async () => merchantId,
+    supabase,
+    sanitizeString,
+    formatPrice: (price) => `NGN ${price}`,
+    getSafeCatalogImageUrl: () => undefined,
+  });
+
 describe('loadMcpProductDetail', () => {
   it('returns unavailable when merchant resolution fails and invalid_input when lookup identifiers are blank', async () => {
     const { supabase } = makeSupabaseMock({});
-    const missingMerchant = await loadMcpProductDetail({
-      args: { product_id: 'p1' },
-      getMerchantId: async () => null,
-      supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
+    const missingMerchant = await runDetail({ product_id: 'p1' }, supabase, null);
     expect(missingMerchant.structuredContent).toMatchObject({
       status: 'unavailable',
       products: [],
     });
 
-    const missingInput = await loadMcpProductDetail({
-      args: { product_id: '   ' },
-      getMerchantId: async () => 'merchant-1',
-      supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
+    const missingInput = await runDetail({ product_id: '   ' }, supabase);
     expect(missingInput.structuredContent).toMatchObject({
       status: 'invalid_input',
       products: [],
     });
 
-    const wildcardOnlyName = await loadMcpProductDetail({
-      args: { product_name: '%_%' },
-      getMerchantId: async () => 'merchant-1',
-      supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
+    const wildcardOnlyName = await runDetail({ product_name: '%_%' }, supabase);
     expect(wildcardOnlyName.structuredContent).toMatchObject({
       status: 'invalid_input',
       products: [],
@@ -102,14 +124,10 @@ describe('loadMcpProductDetail', () => {
     const literalWildcardMock = makeSupabaseMock({
       productError: { code: 'PGRST116', message: '0 rows' },
     });
-    await loadMcpProductDetail({
-      args: { product_name: '100% Cotton_Case\\Pro' },
-      getMerchantId: async () => 'merchant-1',
-      supabase: literalWildcardMock.supabase,
-      sanitizeString,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-    });
+    await runDetail(
+      { product_name: '100% Cotton_Case\\Pro' },
+      literalWildcardMock.supabase
+    );
     expect(literalWildcardMock.eqOrIlike).toHaveBeenCalledWith(
       'name',
       '%100\\% Cotton\\_Case\\\\Pro%'
@@ -122,14 +140,10 @@ describe('loadMcpProductDetail', () => {
       const notFoundMock = makeSupabaseMock({
         productError: { code: 'PGRST116', message: '0 rows' },
       });
-      const notFound = await loadMcpProductDetail({
-        args: { product_name: 'Missing Phone' },
-        getMerchantId: async () => 'merchant-1',
-        supabase: notFoundMock.supabase,
-        sanitizeString,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-      });
+      const notFound = await runDetail(
+        { product_name: 'Missing Phone' },
+        notFoundMock.supabase
+      );
       expect(notFound.structuredContent).toMatchObject({
         status: 'not_found',
         products: [],
@@ -141,14 +155,10 @@ describe('loadMcpProductDetail', () => {
           message: 'invalid input syntax for type uuid: "not-a-uuid"',
         },
       });
-      const invalidUuidNotFound = await loadMcpProductDetail({
-        args: { product_id: 'not-a-uuid' },
-        getMerchantId: async () => 'merchant-1',
-        supabase: invalidUuidMock.supabase,
-        sanitizeString,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-      });
+      const invalidUuidNotFound = await runDetail(
+        { product_id: 'not-a-uuid' },
+        invalidUuidMock.supabase
+      );
       expect(invalidUuidNotFound.structuredContent).toMatchObject({
         status: 'not_found',
         products: [],
@@ -158,14 +168,7 @@ describe('loadMcpProductDetail', () => {
       const dbFailMock = makeSupabaseMock({
         productError: { code: '57014', message: 'statement timeout' },
       });
-      const unavailable = await loadMcpProductDetail({
-        args: { product_id: 'p1' },
-        getMerchantId: async () => 'merchant-1',
-        supabase: dbFailMock.supabase,
-        sanitizeString,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-      });
+      const unavailable = await runDetail({ product_id: 'p1' }, dbFailMock.supabase);
       expect(unavailable.structuredContent).toMatchObject({
         status: 'unavailable',
         products: [],
@@ -241,5 +244,45 @@ describe('loadMcpProductDetail', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('prefers an exact case-insensitive name match and rejects ambiguous multi-row substring matches', async () => {
+    const exactPrefMock = makeSupabaseMock({
+      products: [
+        { ...baseStrictOffProduct, id: 'p-pro', name: 'iPhone 16 Pro' },
+        { ...baseStrictOffProduct, id: 'p-exact', name: 'iPhone 16' },
+      ],
+    });
+    const exactRes = await loadMcpProductDetail({
+      args: { product_name: 'iphone 16' },
+      getMerchantId: async () => 'merchant-1',
+      supabase: exactPrefMock.supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(exactRes.structuredContent).toMatchObject({
+      products: [{ id: 'p-exact', name: 'iPhone 16' }],
+    });
+
+    const ambiguousMock = makeSupabaseMock({
+      products: [
+        { ...baseStrictOffProduct, id: 'p-plus', name: 'iPhone 16 Plus' },
+        { ...baseStrictOffProduct, id: 'p-pro', name: 'iPhone 16 Pro' },
+      ],
+    });
+    const ambiguousRes = await loadMcpProductDetail({
+      args: { product_name: 'iPhone 16' },
+      getMerchantId: async () => 'merchant-1',
+      supabase: ambiguousMock.supabase,
+      sanitizeString,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+    });
+    expect(ambiguousRes.structuredContent).toMatchObject({
+      status: 'not_found',
+      products: [],
+      message: expect.stringContaining('p-plus'),
+    });
   });
 });

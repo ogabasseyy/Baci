@@ -155,4 +155,54 @@ describe('storefront sitemap SEO indexing', () => {
       } as never)
     ).resolves.toEqual([]);
   });
+
+  it('includes verified ever-published standalone archived PDPs in the product sitemap', async () => {
+    const query = {
+      eq: () => query,
+      order: () => query,
+      range: () => ({ data: [], error: null }),
+    };
+
+    const entries = await getProductSitemapEntries({
+      merchant: { id: 'merchant-1', slug: 'ogabassey', is_published: true },
+      storeUrl: 'https://ogabassey.com',
+      supabase: {
+        from: () => ({ select: () => query }),
+        rpc: (fnName: string) => {
+          expect(fnName).toBe(
+            'get_storefront_ever_published_archived_sitemap_products'
+          );
+          return Promise.resolve({
+            data: [
+              {
+                id: 'arch-1',
+                name: 'Discontinued iPhone 12 Pro',
+                slug: 'iphone-12-pro',
+                category: 'Smartphones',
+                canonical_url: null,
+                images: ['https://ogabassey.com/iphone-12-pro.jpg'],
+                updated_at: '2026-12-14T10:00:00Z',
+                category_slug: 'smartphones',
+              },
+              {
+                id: 'arch-blank-slug',
+                name: 'Legacy Blank Slug',
+                slug: '   ',
+                category: 'Smartphones',
+                canonical_url: null,
+                images: [],
+                updated_at: null,
+                category_slug: 'smartphones',
+              },
+            ],
+            error: null,
+          });
+        },
+      },
+    } as never);
+
+    expect(entries.map((entry) => entry.url)).toEqual([
+      'https://ogabassey.com/smartphones/iphone-12-pro',
+    ]);
+  });
 });

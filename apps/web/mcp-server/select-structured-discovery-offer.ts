@@ -1,4 +1,4 @@
-import { normalizeCanonicalProductCondition, toGoogleListingCondition } from '@baci/shared/lib';
+import { normalizeCanonicalProductCondition, toFiniteStockQuantity, toGoogleListingCondition } from '@baci/shared/lib';
 import type { McpDiscoveryIntent } from '../src/schemas/mcp-discovery-intent';
 import { resolvePublicProductOption } from '../src/lib/resolve-public-product-option';
 import { normalizeDiscoveryOptionAttributes } from './normalize-discovery-option-attributes';
@@ -85,6 +85,9 @@ export function selectStructuredDiscoveryOffer(
       : undefined,
     stock: typeof product.stock === 'number' ? product.stock : null,
     stock_quantity: typeof product.stock_quantity === 'number' ? product.stock_quantity : null,
+    inventory_tracking_policy: typeof product.inventory_tracking_policy === 'string' ? product.inventory_tracking_policy : null,
+    effective_policy: typeof product.effective_policy === 'string' ? product.effective_policy : null,
+    available_units: typeof product.available_units === 'number' ? product.available_units : null,
   };
   const resolveVariant = (rawVariant: unknown) => {
     const variant = record(rawVariant);
@@ -151,21 +154,10 @@ export function selectStructuredDiscoveryOffer(
     }
   }
 
-  // Same-condition offers serve the parent price on the PDP and are never sold
-  // through directly, so selection must not advertise them as options. Only
-  // the condition comparison is borrowed here: feed-row concerns from the
-  // shared eligibility helper (row identity, first-per-condition) do not
-  // apply to cheapest-option selection.
+  // Same-condition offers serve the parent price on the PDP and are never sold directly.
   const parentListingCondition = toGoogleListingCondition(
     typeof product.condition === 'string' ? product.condition : null) ?? 'new';
-  // PDP parity: variants owning the condition axis disable offers entirely,
-  // Variant products need a purchasable variant for offers (the PDP blocks
-  // add-to-cart without one); duplicate canonical conditions resolve to the
-  // first row like the PDP find(). The universe check sees every variant
-  // like hasVariantConditionAxis (hydration filters by condition, so the
-  // filtered list can be empty while selectable variants exist), and
-  // purchasability ignores the requested condition because the PDP lets a
-  // condition offer combine with any selectable variant when offers own it.
+  // PDP parity: variants owning the condition axis disable offers; variant products need a purchasable variant.
   const variantUniverse = row.allVariants ?? row.availableVariants;
   const offersSelectable = !structuredDiscoveryIdentity.variantsOwnConditionAxis(product, variantUniverse) &&
     (!product.has_variants || variantUniverse.some((rawVariant) => {
@@ -178,7 +170,16 @@ export function selectStructuredDiscoveryOffer(
   const pairings = product.has_variants === true
     ? variantUniverse.filter((rawVariant) => purchasableVariant(rawVariant))
     : [];
-  const rejectBareOfferStock = manageStock && pairings.length === 0;
+  const isBareOfferPurchasable = (offer: Record<string, unknown>) => {
+    const scalar = toFiniteStockQuantity(offer.stock_quantity);
+    if (scalar === null) {
+      return row.basePurchasable ?? (!manageStock || hasPositiveStock(product.stock_quantity ?? product.stock));
+    }
+    return resolvePublicProductOption(
+      { ...parentStock, price: finitePrice(product.price) },
+      { offer: { price: finitePrice(offer.price), stock_quantity: scalar } }
+    ).purchasable;
+  };
   const seenOfferConditions = new Set<string>();
   const candidateOffers =
     (row as { resolvableOffers?: readonly unknown[] }).resolvableOffers ??
@@ -193,25 +194,17 @@ export function selectStructuredDiscoveryOffer(
     const canonicalOfferCondition = normalizeCanonicalProductCondition(typeof offer.condition === 'string' ? offer.condition : null);
     if (!canonicalOfferCondition || seenOfferConditions.has(canonicalOfferCondition)) continue;
     seenOfferConditions.add(canonicalOfferCondition);
-    if (rejectBareOfferStock && !hasPositiveStock(offer.stock_quantity)) continue;
+    if (pairings.length === 0 && !isBareOfferPurchasable(offer)) continue;
     const price = finitePrice(offer.price);
     if (price === undefined) continue;
-    // PDP parity: the PDP prices the selected offer but always sources the
-    // comparison price from the selected variant or parent product, never
-    // the offer's own compare-at value.
+    // PDP parity: comparison price comes from the variant or parent product, never the offer row.
     const productCompareAtPrice = finitePrice(product.compare_at_price) ?? null;
     const offerCore = { kind: 'offer' as const,
       condition: normalizeCanonicalProductCondition(typeof offer.condition === 'string' ? offer.condition : null) || baseCondition,
       price, stockQuantity: offer.stock_quantity, sourceOption: rawOffer };
-    // Offers pair with every selectable variant (PDP selects both
-    // independently) while one bare candidate survives for spec-less
-    // intents. Pairs evaluate before allocating (memoized per variant),
-    // so only matching pairs become candidates.
     if (pairings.length === 0) addCandidate({ ...offerCore, attributes: {}, compareAtPrice: productCompareAtPrice });
     for (const rawVariant of pairings) {
-      // PDP parity: resolveCurrentOffer replaces any selected offer price
-      // with the variant price whenever a variant is selected, so a paired
-      // candidate is priced by its variant, never the offer row.
+      // PDP parity: paired candidate is priced by its selected variant, never the offer row.
       const pairedOption = resolveVariant(rawVariant);
       const pairedPrice = pairedOption.price;
       if (pairedPrice === undefined) continue;

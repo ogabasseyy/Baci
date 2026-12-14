@@ -95,12 +95,12 @@ AS $$
 DECLARE
   v_merchant_is_published boolean := false;
 BEGIN
-  IF NEW.status = 'active' THEN
-    SELECT COALESCE(m.is_published, false)
-    INTO v_merchant_is_published
-    FROM public.merchants AS m
-    WHERE m.id = NEW.merchant_id;
+  SELECT COALESCE(m.is_published, false)
+  INTO v_merchant_is_published
+  FROM public.merchants AS m
+  WHERE m.id = NEW.merchant_id;
 
+  IF NEW.status = 'active' THEN
     IF COALESCE(v_merchant_is_published, false) = true THEN
       INSERT INTO public.product_publication_history (product_id, merchant_id)
       VALUES (NEW.id, NEW.merchant_id)
@@ -119,6 +119,10 @@ BEGIN
     OR (
       TG_OP = 'UPDATE'
       AND OLD.merchant_id IS DISTINCT FROM NEW.merchant_id
+    )
+    OR (
+      NEW.status = 'archived'
+      AND COALESCE(v_merchant_is_published, false) = false
     )
   THEN
     DELETE FROM public.product_publication_history
@@ -157,12 +161,6 @@ BEGIN
               THEN pg_catalog.now()
             ELSE public.product_publication_history.first_published_at
           END;
-  ELSIF TG_OP = 'UPDATE' AND COALESCE(OLD.is_published, false) = true THEN
-    -- Unpublishing a storefront withdraws public exposure; republication later
-    -- re-records strictly the products still `active` at republication time so
-    -- SKUs archived while the storefront was private are never resurrected.
-    DELETE FROM public.product_publication_history
-    WHERE merchant_id = NEW.id;
   END IF;
   RETURN NEW;
 END;
@@ -1386,3 +1384,81 @@ REVOKE ALL ON FUNCTION private.get_storefront_pdp_core_v2(uuid, text, uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.get_storefront_pdp_core_v2(uuid, text, uuid)
   TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 4. public.get_storefront_ever_published_archived_sitemap_products(uuid, int, int)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_storefront_ever_published_archived_sitemap_products(
+  p_merchant_id uuid,
+  p_limit integer DEFAULT 1000,
+  p_offset integer DEFAULT 0
+)
+RETURNS TABLE (
+  id uuid,
+  name text,
+  slug text,
+  category text,
+  canonical_url text,
+  images jsonb,
+  updated_at timestamptz,
+  category_slug text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    p.id,
+    p.name,
+    p.slug,
+    p.category,
+    p.canonical_url,
+    p.images,
+    p.updated_at,
+    canonical_category.slug AS category_slug
+  FROM public.products AS p
+  JOIN public.merchants AS m
+    ON m.id = p.merchant_id
+   AND COALESCE(m.is_published, false) = true
+  JOIN public.product_publication_history AS pub
+    ON pub.product_id = p.id
+   AND pub.merchant_id = p_merchant_id
+  LEFT JOIN LATERAL (
+    SELECT category_candidate.slug
+    FROM (
+      SELECT
+        direct_category.id,
+        direct_category.slug,
+        0 AS category_rank
+      FROM public.categories AS direct_category
+      WHERE direct_category.id = p.category_id
+        AND direct_category.is_active IS TRUE
+      UNION ALL
+      SELECT
+        joined_category.id,
+        joined_category.slug,
+        1 AS category_rank
+      FROM public.product_categories AS membership
+      JOIN public.categories AS joined_category
+        ON joined_category.id = membership.category_id
+       AND joined_category.is_active IS TRUE
+      WHERE membership.product_id = p.id
+    ) AS category_candidate
+    ORDER BY category_candidate.category_rank, category_candidate.id
+    LIMIT 1
+  ) AS canonical_category ON true
+  WHERE p.merchant_id = p_merchant_id
+    AND p.status = 'archived'
+    AND p.parent_product_id IS NULL
+    AND NULLIF(pg_catalog.btrim(p.slug), '') IS NOT NULL
+    AND NULLIF(pg_catalog.btrim(p.name), '') IS NOT NULL
+  ORDER BY p.id ASC
+  LIMIT GREATEST(0, LEAST(COALESCE(p_limit, 1000), 1000))
+  OFFSET GREATEST(0, COALESCE(p_offset, 0));
+$$;
+
+REVOKE ALL ON FUNCTION public.get_storefront_ever_published_archived_sitemap_products(uuid, integer, integer)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_storefront_ever_published_archived_sitemap_products(uuid, integer, integer)
+  TO anon, authenticated, service_role;

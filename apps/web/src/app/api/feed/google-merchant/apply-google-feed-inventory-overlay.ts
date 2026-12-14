@@ -15,6 +15,7 @@ export interface GoogleFeedVariantOverlayEntry {
 }
 
 export interface GoogleFeedInventoryOverlay {
+  completeActiveSet?: boolean;
   products: Record<string, GoogleFeedProductOverlayEntry>;
   variants: Record<string, GoogleFeedVariantOverlayEntry>;
 }
@@ -26,7 +27,7 @@ export function applyGoogleFeedInventoryOverlay(
   return products.flatMap((product) => {
     const productKey = product.id.toLowerCase();
     const productEntry = overlay.products[productKey];
-    if (!productEntry) return [product];
+    if (!productEntry) return overlay.completeActiveSet ? [] : [product];
     const isActive =
       (productEntry.status ?? 'active').trim().toLowerCase() === 'active';
     if (!isActive) return [];

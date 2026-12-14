@@ -839,12 +839,24 @@ RESET ROLE;
 DO $republish_cycle$
 DECLARE
   v_cycle_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
+  v_archived_before_unpublish_id constant uuid := '4d19ab10-0000-4000-8000-000000000930';
   v_archived_while_private_id constant uuid := '4d19ab10-0000-4000-8000-000000000931';
   v_active_on_republish_id constant uuid := '4d19ab10-0000-4000-8000-000000000932';
 BEGIN
   INSERT INTO public.products (
     id, merchant_id, name, slug, price, status, stock, stock_quantity, manage_stock
   ) VALUES
+    (
+      v_archived_before_unpublish_id,
+      v_cycle_merchant_id,
+      'Archived Before Unpublish Phone',
+      'archived-before-unpublish-phone',
+      205000,
+      'active',
+      2,
+      2,
+      true
+    ),
     (
       v_archived_while_private_id,
       v_cycle_merchant_id,
@@ -868,7 +880,12 @@ BEGIN
       true
     );
 
-  -- Unpublish the store (`true -> false`), archive one SKU while private, then republish.
+  -- Archive one SKU while the storefront is still published (`is_published = true`).
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id = v_archived_before_unpublish_id;
+
+  -- Unpublish the store (`true -> false`), archive another SKU while private, then republish.
   UPDATE public.merchants
   SET is_published = false
   WHERE id = v_cycle_merchant_id;
@@ -894,7 +911,19 @@ DO $republish_assertions$
 DECLARE
   v_cycle_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000920';
   v_core record;
+  v_sitemap_slugs text[];
 BEGIN
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_cycle_merchant_id,
+    'archived-before-unpublish-phone'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
+  THEN
+    RAISE EXCEPTION 'SKU published and archived before unpublish lost recovery after republish: %', v_core;
+  END IF;
+
   SELECT * INTO v_core
   FROM public.get_storefront_pdp_core_v2(
     v_cycle_merchant_id,
@@ -915,6 +944,20 @@ BEGIN
     OR (v_core.product_data->>'has_publication_history')::boolean IS DISTINCT FROM true
   THEN
     RAISE EXCEPTION 'SKU still active at republication lost archived PDP recovery: %', v_core;
+  END IF;
+
+  SELECT COALESCE(pg_catalog.array_agg(s.slug ORDER BY s.id), ARRAY[]::text[])
+  INTO v_sitemap_slugs
+  FROM public.get_storefront_ever_published_archived_sitemap_products(
+    v_cycle_merchant_id,
+    50,
+    0
+  ) AS s;
+  IF NOT ('archived-before-unpublish-phone' = ANY(v_sitemap_slugs))
+    OR NOT ('still-active-on-republish-phone' = ANY(v_sitemap_slugs))
+    OR ('archived-while-unpublished-phone' = ANY(v_sitemap_slugs))
+  THEN
+    RAISE EXCEPTION 'archived sitemap RPC mismatched ever-published set: %', v_sitemap_slugs;
   END IF;
 END;
 $republish_assertions$;

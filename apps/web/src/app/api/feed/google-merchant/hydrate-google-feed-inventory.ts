@@ -67,6 +67,7 @@ export async function hydrateGoogleMerchantFeedProducts(
     sortedMissingIds
   );
   return applyGoogleFeedInventoryOverlay(products, {
+    completeActiveSet: cachedOverlay.completeActiveSet,
     products: { ...cachedOverlay.products, ...deltaOverlay.products },
     variants: { ...cachedOverlay.variants, ...deltaOverlay.variants },
   });

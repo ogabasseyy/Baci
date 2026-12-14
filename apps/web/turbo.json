@@ -21,12 +21,6 @@
         "OGABASSEY_VPS_CHAT_ENABLED",
         "OGABASSEY_VPS_CHAT_TOKEN"
       ]
-    },
-    "build": {
-      "passThroughEnv": [
-        "OGABASSEY_VPS_CHAT_ENABLED",
-        "OGABASSEY_VPS_CHAT_TOKEN"
-      ]
     }
   }
 }

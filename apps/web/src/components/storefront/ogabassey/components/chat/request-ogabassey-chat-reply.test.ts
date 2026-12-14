@@ -169,7 +169,7 @@ describe('requestOgabasseyChatReply', () => {
         {
           role: 'assistant',
           content: expect.stringContaining(
-            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16' }]])
+            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16', slug: 'iphone-16' }]])
           ),
         },
         { role: 'user', content: 'Add that one' },

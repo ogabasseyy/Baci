@@ -23,7 +23,7 @@ import type {
   FeedVariant,
   GoogleMerchantListing,
 } from './feed-types';
-import { hasExplicitFinish } from './has-explicit-finish';
+import { resolveFeedFinish } from './resolve-feed-finish';
 
 export interface VariantFeedInput {
   merchantId?: string;
@@ -43,7 +43,8 @@ export interface VariantFeedInput {
 const text = (value: unknown) =>
   typeof value === 'string' ? value.trim() : '';
 const canonicalAttributes = (
-  variant: FeedVariant
+  variant: FeedVariant,
+  finish?: ReturnType<typeof resolveFeedFinish>
 ): Record<string, string | number> => {
   const entries = Object.entries(variant.attributes || {});
   const normalizedEntries = entries.map(
@@ -61,12 +62,15 @@ const canonicalAttributes = (
       ] as const
   );
   const normalized = Object.fromEntries(normalizedEntries);
-  const name = text(normalized.color) || text(normalized.colour);
-  const hex =
-    text(normalized.color_hex) ||
-    text(normalized.colour_hex) ||
-    text(normalized.colourhex) ||
-    text(normalized.colorhex);
+  const name = finish
+    ? finish.name
+    : text(normalized.color) || text(normalized.colour);
+  const hex = finish
+    ? finish.hex
+    : text(normalized.color_hex) ||
+      text(normalized.colour_hex) ||
+      text(normalized.colourhex) ||
+      text(normalized.colorhex);
   return {
     ...Object.fromEntries(
       normalizedEntries.filter(
@@ -89,13 +93,6 @@ const canonicalAttributes = (
     ...(hex ? { color_hex: hex } : {}),
   };
 };
-const color = (variant: FeedVariant) => {
-  const attributes = canonicalAttributes(variant);
-  const name = text(attributes.color).toLowerCase();
-  const hex = text(attributes.color_hex).toLowerCase();
-  return name ? `color:${name}` : hex ? `color_hex:${hex}` : '';
-};
-
 // Keep numeric feed capacities consistent with the product detail XML.
 // Do not change the original attributes used for titles, images or links.
 function descriptionAttributes(attributes: Record<string, string | number>) {
@@ -111,16 +108,30 @@ function descriptionAttributes(attributes: Record<string, string | number>) {
 export function buildVariantFeedItems(input: VariantFeedInput): string {
   const { product, variants, manifest, productUrl, currency, brand, platform } =
     input;
+  const ogabassey = input.merchantId === OGABASSEY_MERCHANT_ID;
+  const finishes = new Map(
+    [...(product.variants ?? []), ...variants].map(
+      (variant) =>
+        [variant, ogabassey ? resolveFeedFinish(variant) : undefined] as const
+    )
+  );
+  // A placeholder alone never proves a match for borrowing a sibling image.
+  const color = (variant: FeedVariant) => {
+    const finish = finishes.get(variant);
+    const attributes = canonicalAttributes(variant, finish);
+    const name = text(attributes.color).toLowerCase();
+    const hex = text(attributes.color_hex).toLowerCase();
+    if (name) return `color:${name}`;
+    if (hex) return `color_hex:${hex}`;
+    return finish?.supplied ? `unknown:${variant.id}` : '';
+  };
   const colors = new Map(
     (product.variants || []).map((variant) => [variant.id, color(variant)])
   );
-  // Colour is a catalogue axis even when the coloured sibling is filtered
-  // out or Google emits one family row. Losing an image must never assign
-  // a sibling's finish to an unlabelled SKU.
-  const hasVariantColors =
-    input.merchantId === OGABASSEY_MERCHANT_ID &&
-    (product.variants?.some(hasExplicitFinish) ||
-      variants.some(hasExplicitFinish));
+  // An unpictured sibling can still establish a catalogue colour axis.
+  const hasVariantColors = [...finishes.values()].some(
+    (finish) => finish?.name || finish?.hex
+  );
   const rows = variants
     .map((variant) => {
       const condition = toGoogleListingCondition(variant.condition);
@@ -150,7 +161,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         return null;
       }
 
-      const attributes = canonicalAttributes(variant);
+      const attributes = canonicalAttributes(variant, finishes.get(variant));
       const url = new URL(productUrl);
       url.searchParams.set('variantId', variant.id);
       url.searchParams.set(
@@ -201,10 +212,9 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         );
       const variantProduct = {
         ...product,
-        variant_attributes:
-          input.merchantId === OGABASSEY_MERCHANT_ID
-            ? descriptionAttributes(attributes)
-            : attributes,
+        variant_attributes: ogabassey
+          ? descriptionAttributes(attributes)
+          : attributes,
         // Let the spec validators read the SKU first. Never fall back to a
         // parent finish when the SKU value is absent or rejected.
         ...(hasVariantColors && {

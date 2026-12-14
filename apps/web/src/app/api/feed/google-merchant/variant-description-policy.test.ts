@@ -83,3 +83,22 @@ it('never overrides a valid leading measurement with a conflicting alias', () =>
   expect(copy[0]).toContain('RAM: 8GB DDR4 RAM');
   expect(new Set(copy).size).toBe(1);
 });
+
+it('uses supported alternate names and swatches in the pictured SKU and its link', () => {
+  const xml = render([
+    { color: 'N/A', colour: 'Red', color_hex: 'Unknown', colourhex: '#f00' },
+  ]);
+  expect(xml).toContain('<g:color>Red</g:color>');
+  expect(xml).toContain('Colour: Red');
+  expect(xml).toContain('color=Red');
+  expect(xml).toContain('color_hex=%23f00');
+  expect(xml).not.toContain('N/A');
+});
+
+it('only borrows a verified picture for the resolved finish', () => {
+  const other = { color: 'N/A', colour: 'Red' };
+  expect(render([other, { color: 'N/A', colour: 'Blue' }], 1)).not.toContain(
+    'variantId=1'
+  );
+  expect(render([other, { color: 'Red' }], 1)).toContain('variantId=1');
+});

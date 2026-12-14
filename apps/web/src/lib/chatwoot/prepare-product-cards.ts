@@ -4,7 +4,7 @@ import 'server-only';
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
-import { projectChatwootProductCardWithImages } from './product-card-colour-image';
+import { projectChatwootProductCard } from './product-card-projection';
 import { resolveChatwootProductDestination } from './resolve-chatwoot-product-destination';
 
 const MAX_SNAPSHOT_BYTES = 24_000;
@@ -40,7 +40,7 @@ export async function prepareChatwootProductCards(
           });
           if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
             return card;
-          const projected = await projectChatwootProductCardWithImages(client, {
+          const projected = projectChatwootProductCard({
             merchantId,
             currency: card.currency,
             product: snapshot.value.product,

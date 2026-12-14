@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { Json } from '@/types/supabase';
+import { withPdpVariantImages } from './storefront-pdp-variant-images';
 import {
   resolveStorefrontReadResult,
   type StorefrontReadResult,
@@ -159,7 +160,15 @@ export async function readStorefrontPdpCoreSnapshot(
     }
     return {
       status: 'found',
-      value: { kind: 'product', product: row.product_data },
+      value: {
+        kind: 'product',
+        product: await withPdpVariantImages(
+          client,
+          merchantId,
+          row.product_data,
+          runtimeDeadline
+        ),
+      },
     };
   }
   if (row.resolution_status === 'redirect') {

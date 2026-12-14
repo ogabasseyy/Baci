@@ -22,16 +22,6 @@ export function catalogColorKey(value: unknown) {
     : '';
 }
 
-/** An empty or entirely invalid snapshot is not a usable colour gallery. */
-export function hasCatalogColorGallery(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    Object.entries(value).some(([name, images]) =>
-      Boolean(catalogColorKey(name) && firstImage(images))
-    )
-  );
-}
-
 function matchesColor(attributes: unknown, selected: string) {
   if (!selected || attributes == null) return true;
   if (!isRecord(attributes)) return false;

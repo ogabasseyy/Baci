@@ -67,21 +67,12 @@ export function cartProductForLine(
   const { color_images, ...shell } = product;
   const color = item.options?.color ?? item.options?.colour;
   if (!item.variantId && !color) return shell;
-  const variant = item.variantId
-    ? photos?.get(item.variantId.toLowerCase())
-    : undefined;
-  const selected = catalogSelectionImage(
-    variant?.product_id?.toLowerCase() === item.productId.toLowerCase()
-      ? variant
-      : undefined,
-    color_images,
-    color
-  );
+  const selected = lineImage(item, photos, color_images);
   // A legacy cache can contain the default black photo under a yellow line.
   // Only reuse an image that was explicitly selected for this exact variant.
   const prior = previous?.cartImageSelection;
   const cached =
-    photos === null &&
+    (photos === null || product.cartImageResolved === false) &&
     item.variantId &&
     previous?.id === product.id &&
     typeof prior?.variantId === 'string' &&
@@ -101,6 +92,70 @@ export function cartProductForLine(
       photo && item.variantId
         ? { variantId: item.variantId, color }
         : undefined,
-    cartImageResolved: !item.variantId || photos !== null,
+    cartImageResolved:
+      (selected !== undefined || product.cartImageResolved !== false) &&
+      (!item.variantId || photos !== null),
   };
+}
+
+function lineImage(
+  item: CartItemIdentity,
+  photos: Map<string, VariantPhoto> | null,
+  color_images?: unknown
+) {
+  const color = item.options?.color ?? item.options?.colour;
+  const variant = item.variantId
+    ? photos?.get(item.variantId.toLowerCase())
+    : undefined;
+  return catalogSelectionImage(
+    variant?.product_id?.toLowerCase() === item.productId.toLowerCase()
+      ? variant
+      : undefined,
+    color_images,
+    color
+  );
+}
+
+/** Batch the fallback only for active products still missing a selected photo. */
+export async function fillCartGalleries(
+  products: Map<string, CartProduct>,
+  photos: Map<string, VariantPhoto> | null,
+  items: CartItemIdentity[],
+  merchantId: string
+) {
+  const needed = new Set<string>();
+  for (const item of items) {
+    const id = item.productId.toLowerCase();
+    if (
+      products.has(id) &&
+      (item.options?.color ?? item.options?.colour) &&
+      !lineImage(item, photos)
+    )
+      needed.add(id);
+  }
+  if (!needed.size) return;
+  try {
+    const { createClient } = await import('@/lib/supabase/client');
+    const { data, error } = await createClient()
+      .from('products')
+      .select('id,color_images')
+      .eq('merchant_id', merchantId)
+      .in('id', [...needed])
+      .abortSignal(AbortSignal.timeout(1500))
+      .eq('status', 'active');
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const product = products.get(row.id);
+        if (product && needed.has(row.id))
+          products.set(row.id, { ...product, color_images: row.color_images });
+      }
+      return;
+    }
+  } catch {
+    // Leave all affected lines eligible for a retry on the next snapshot.
+  }
+  for (const id of needed) {
+    const product = products.get(id);
+    if (product) products.set(id, { ...product, cartImageResolved: false });
+  }
 }

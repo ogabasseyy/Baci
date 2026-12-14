@@ -54,7 +54,7 @@ export function buildVariantCartProduct(
     selection.color ?? selection.attributes.color ?? selection.attributes.colour;
   const variantImage = catalogSelectionImage(
     selection.variant,
-    'color_images' in cartProduct ? cartProduct.color_images : undefined,
+    undefined,
     color
   );
   const photo = variantImage ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : undefined);

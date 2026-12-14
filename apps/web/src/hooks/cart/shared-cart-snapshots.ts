@@ -15,6 +15,7 @@ import { FETCH_COALESCE_MS } from './shared-cart-hook-support';
 import {
   cartProductForLine,
   fetchCartVariantPhotos,
+  fillCartGalleries,
   needsCartProduct,
 } from './shared-cart-line-images';
 import { isTerminalCart } from './shared-cart-queue';
@@ -69,13 +70,16 @@ export function createCartSnapshotActions(context: SharedCartRuntime) {
         if (!missing.length) return;
         const items = missing.map((line) => line.item);
         const requested = new Set(items.map((item) => cartLineIdentity(item)));
+        const merchantId = optionsRef.current.merchantId;
         const [products, photos] = await Promise.all([
           fetchSharedCartProducts(
             [...new Set(items.map((item) => item.productId.toLowerCase()))],
-            optionsRef.current.merchantId
+            merchantId
           ),
           fetchCartVariantPhotos(items),
         ]);
+        if (!live()) return;
+        await fillCartGalleries(products, photos, items, merchantId);
         if (!live()) return;
         const keyed: Record<string, Product> = {};
         for (const { item } of latestSnapshotRef.current?.lines ?? []) {

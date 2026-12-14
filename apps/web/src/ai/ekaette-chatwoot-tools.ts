@@ -7,8 +7,10 @@ import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { createDeliveryEstimateTool } from '@/ai/ekaette-chatwoot-delivery-tool';
 import { createManufacturerSpecsTool } from '@/ai/ekaette-chatwoot-specs-tool';
-import { projectChatwootProductCardWithImages } from '@/lib/chatwoot/product-card-colour-image';
-import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import {
+  type ChatwootProductCard,
+  projectChatwootProductCard,
+} from '@/lib/chatwoot/product-card-projection';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
 import type {
@@ -163,7 +165,7 @@ export function createEkaetteChatwootTools(input: {
         if (snapshot.status !== 'found' || snapshot.value.kind !== 'product') {
           return { found: false, reason: 'product_unavailable' };
         }
-        const projected = await projectChatwootProductCardWithImages(client, {
+        const projected = projectChatwootProductCard({
           merchantId: input.merchantId,
           currency: input.currency,
           product: snapshot.value.product,

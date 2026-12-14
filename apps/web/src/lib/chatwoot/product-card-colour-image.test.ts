@@ -32,16 +32,16 @@ it('uses the selected colour gallery when a card variant has no valid primary or
 });
 
 const mocks = vi.hoisted(() => ({
-  readSnapshot: vi.fn(),
   createClient: vi.fn(),
 }));
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: mocks.createClient,
 }));
-vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
-  readStorefrontPdpCoreSnapshot: mocks.readSnapshot,
-}));
 
+import { buildVariantCartProduct } from '@/components/storefront/ogabassey/pdp/build-variant-cart-product';
+import { createCriticalCartProduct } from '@/components/storefront/ogabassey/pdp/critical-cart-product';
+import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
+import { normalizeStorefrontProductVariants } from '@/lib/storefront-product-variants';
 import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const yellow = 'https://cdn.example.test/yellow.avif';
@@ -64,9 +64,10 @@ function prepare(
       },
     ],
   });
-  mocks.readSnapshot.mockResolvedValue({
-    status: 'found',
-    value: { kind: 'product', product: row },
+  const rpc = vi.fn().mockResolvedValue({
+    data: [{ resolution_status: 'found', product_data: row }],
+    status: 200,
+    error: null,
   });
   const lookup = {
     select: vi.fn().mockReturnThis(),
@@ -81,7 +82,7 @@ function prepare(
       ),
   };
   const from = vi.fn(() => lookup);
-  mocks.createClient.mockReturnValue({ from });
+  mocks.createClient.mockReturnValue({ from, rpc });
   return {
     lookup,
     from,
@@ -124,13 +125,13 @@ it('preserves the card if the optional photo read fails', async () => {
   });
 });
 
-it('does not refetch an existing gallery without the requested colour', async () => {
+it('repairs a partial snapshot missing the requested colour', async () => {
   const { from, read } = prepare(undefined, false, {
     Black: ['https://cdn.example.test/black.avif'],
   });
   const [card] = await read();
-  expect(from).not.toHaveBeenCalled();
-  expect(card.initialProduct?.variants[0]).not.toHaveProperty('image');
+  expect(from).toHaveBeenCalledTimes(1);
+  expect(card.initialProduct?.variants[0].image).toBe(yellow);
 });
 
 it.each<Record<string, string[]>>([
@@ -141,4 +142,52 @@ it.each<Record<string, string[]>>([
   const [card] = await read();
   expect(from).toHaveBeenCalledTimes(1);
   expect(card.initialProduct?.variants[0].image).toBe(yellow);
+});
+
+it('projects the same missing photo through the real snapshot and critical product builder', async () => {
+  const { from } = prepare('data:bad');
+  const snapshot = await readStorefrontPdpCoreSnapshot(mocks.createClient(), {
+    merchantId,
+    productSlug: 'phone-15',
+  });
+  if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
+    throw Error('missing snapshot');
+  const row = snapshot.value.product;
+  const variants = normalizeStorefrontProductVariants(
+    row.product_variants as never,
+    { merchantId, productId, parentStock: 1 }
+  );
+  const critical = createCriticalCartProduct({
+    id: productId,
+    name: 'Phone',
+    status: 'active',
+    price: 300000,
+    brand: 'Phone',
+    description: 'Phone',
+    gtin: '',
+    mpn: '',
+    image: 'black',
+    imageLarge: 'black',
+    imageHint: '',
+    manage_stock: true,
+    stock: 1,
+    variants,
+  });
+  const variant = critical.variants?.[0];
+  if (!variant) throw Error('missing variant');
+  expect(
+    buildVariantCartProduct(critical, {
+      variant,
+      attributes: variant.attributes,
+      color: 'Yellow',
+      price: 300000,
+    }).image
+  ).toBe(yellow);
+  expect(from).toHaveBeenCalledTimes(1);
+  expect(row).not.toHaveProperty('color_images');
+});
+it('uses a matching gallery in the snapshot without another read', async () => {
+  const { from, read } = prepare(undefined, false, { Yellow: [yellow] });
+  expect((await read())[0].initialProduct?.variants[0].image).toBe(yellow);
+  expect(from).not.toHaveBeenCalled();
 });

@@ -55,11 +55,20 @@ function catalog(variants: unknown[], colors: unknown = {}, failed = false) {
   ];
   const query = {
     select: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn().mockReturnThis(),
     eq: vi.fn(),
     in: vi.fn().mockReturnThis(),
   };
   query.eq.mockImplementation((column) =>
-    column === 'status' ? { data: rows, error: null } : query
+    column === 'status'
+      ? {
+          data:
+            query.select.mock.lastCall?.[0] === 'id,color_images'
+              ? rows
+              : rows.map(({ color_images: _, ...rest }) => rest),
+          error: null,
+        }
+      : query
   );
   const filter = vi.fn().mockImplementation(async () => {
     if (failed) throw new Error('offline');
@@ -86,7 +95,7 @@ describe('shared cart selected images', () => {
     resetCartSessionHintForTests();
   });
   it('keeps two colours of the same phone distinct on adoption and reload', async () => {
-    const { rpc, filter } = catalog([
+    const { rpc, filter, query } = catalog([
       {
         id: 'r',
         product_id: 'prod-1',
@@ -107,6 +116,9 @@ describe('shared cart selected images', () => {
       yellow,
       red,
     ]);
+    expect(query.select).not.toHaveBeenCalledWith(
+      expect.stringContaining('color_images')
+    );
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(filter).toHaveBeenCalledWith('id', ['y', 'r']);
     const saved = hook.result.current.cart;

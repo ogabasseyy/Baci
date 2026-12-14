@@ -100,15 +100,6 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
   });
 
   it('falls through to GIGL quotes when merchant zone rates lack valid delivery windows', async () => {
-    const profileWithoutHandling: MerchantTrustProfile = {
-      socialLinks: {},
-      derivedLinks: {},
-      shippingPolicy: {
-        localRoute: '/shipping',
-        regions: ['NG'],
-        shippingFeeType: 'calculated',
-      },
-    };
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
         { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
@@ -149,10 +140,12 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
       merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
       productPrice: 300000,
       trustProfile: {
-        ...profileWithoutHandling,
+        socialLinks: {},
+        derivedLinks: {},
         shippingPolicy: {
-          ...profileWithoutHandling.shippingPolicy,
           localRoute: '/shipping',
+          regions: ['NG'],
+          shippingFeeType: 'calculated',
           handlingDaysMin: 0,
           handlingDaysMax: 1,
         },

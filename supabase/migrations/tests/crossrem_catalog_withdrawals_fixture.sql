@@ -1,3 +1,5 @@
+-- Manual only: psql -X -v ON_ERROR_STOP=1 -d <empty_disposable_db> -f supabase/migrations/tests/crossrem_catalog_withdrawals_fixture.sql
+-- CI uses supabase/tests/crossrem_catalog_withdrawals.sql against the migrated schema.
 -- Disposable database only. Reuse the actual generation triggers and policies.
 \ir crossrem_catalog_generations_fixture.sql
 TRUNCATE public.products, public.product_variants, public.product_offers;

@@ -1,4 +1,5 @@
 'use client';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -13,6 +14,7 @@ import {
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
 import {
   attribute,
+  sameConfiguration,
   selectVariant,
   toCartSelection,
   variantChoices,
@@ -22,7 +24,7 @@ import type { DirectOption } from './read-direct-options';
 type Props = {
   product: StorefrontAgentUiProduct;
   merchant: MerchantCurrencySource & { id: string; slug: string };
-  href: React.ComponentProps<typeof Link>['href'];
+  href: Route;
 };
 const button =
   'min-h-10 rounded-lg border border-store-border px-3 text-sm disabled:opacity-50';
@@ -30,7 +32,8 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } = useCart();
+  const { addToCart, setIsCartOpen, isHydrated, merchantSlug, cart } =
+    useCart();
   const [expanded, expand] = useState(false);
   const [variants, setVariants] = useState<DirectOption[]>([]);
   const [selectedId, select] = useState(product.selection?.variant_id);
@@ -50,10 +53,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const axes = variantChoices(variants);
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef(canAdd);
+  const ready = useRef({ canAdd, cart });
   useEffect(() => {
-    ready.current = canAdd;
-  }, [canAdd]);
+    ready.current = { canAdd, cart };
+  }, [canAdd, cart]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -73,12 +76,22 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       const chosen = selectedId
         ? options.find((v) => v.id === selectedId)
         : options.find((v) => v.availability === 'in_stock');
+      if (
+        chosen?.unverified ||
+        (!selectedId && !chosen && options.some((v) => v.unverified))
+      ) {
+        setNotice(
+          'Could not verify stock for this configuration. Please try again or view the product.'
+        );
+        if (!selectedId) select(options.find((v) => v.unverified)?.id);
+        return;
+      }
       if (chosen?.availability !== 'in_stock') {
         setNotice(missing);
         return;
       }
       select(chosen.id);
-      if (!add || !current || !ready.current) return;
+      if (!add || !current || !ready.current.canAdd) return;
       if (chosen.price !== current.price) {
         setNotice('The price changed. Please review it before adding.');
         return;
@@ -87,11 +100,21 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         setNotice('The product image changed. Please review it before adding.');
         return;
       }
-      if (
-        chosen.condition !== current.condition ||
-        JSON.stringify(chosen.attributes) !== JSON.stringify(current.attributes)
-      ) {
+      if (!sameConfiguration(chosen, current)) {
         setNotice('The options changed. Please review your selection.');
+        return;
+      }
+      const inCart = ready.current.cart.reduce(
+        (n, item) =>
+          item.id === product.id && item.variantId === chosen.id
+            ? n + item.quantity
+            : n,
+        0
+      );
+      if (chosen.managed && inCart >= chosen.stock) {
+        setNotice(
+          'All available units of this configuration are already in your cart.'
+        );
         return;
       }
       const photo = chosen.image ?? '/placeholder.svg';

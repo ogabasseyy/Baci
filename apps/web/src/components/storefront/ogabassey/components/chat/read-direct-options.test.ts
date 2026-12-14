@@ -80,7 +80,9 @@ it('never accepts a product from another tenant', async () => {
 
 it('never treats parent inventory as proof for a managed SKU with missing stock', async () => {
   setup({ stock_quantity: null });
-  await expect(load()).rejects.toThrow();
+  expect(await load()).toMatchObject([
+    { id: variantId, stock: 0, availability: 'out_of_stock', unverified: true },
+  ]);
 });
 it('keeps unmanaged inventory sellable and respects explicit zero stock', async () => {
   setup({ stock_quantity: null }, { manage_stock: false });

@@ -79,6 +79,10 @@ export async function requestOgabasseyChatReply(
       preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
   }) : undefined;
   const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const validHistory = history.filter((message) => !message.requestFailed);
+  const turns = !isSanta && directChatEnabled(expectedSlug)
+    ? validHistory.slice(-49)
+    : validHistory;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -100,7 +104,7 @@ export async function requestOgabasseyChatReply(
     body: JSON.stringify({
       ...(!isSanta ? { sessionId: getOrCreateChatSessionId() } : {}),
       messages: [
-        ...history.filter((message) => !message.requestFailed).slice(-49).map((message) => ({
+        ...turns.map((message) => ({
           role: message.role === 'model' ? 'assistant' : 'user',
           content: isSanta ? message.text : chatHistoryContent(message),
         })),

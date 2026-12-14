@@ -7,6 +7,7 @@ vi.mock('next/link', () => ({ default: 'a' }));
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   addToCart: vi.fn(),
+  cart: [] as { id: string; variantId: string; quantity: number }[],
   open: vi.fn(),
 }));
 vi.mock('./read-direct-options', () => ({ readDirectOptions: mocks.load }));
@@ -15,7 +16,7 @@ vi.mock('@/hooks/cart', () => ({
     addToCart: mocks.addToCart,
     merchantSlug: 'ogabassey',
     isHydrated: true,
-    cart: [],
+    cart: mocks.cart,
     setIsCartOpen: mocks.open,
   }),
 }));
@@ -66,6 +67,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  mocks.cart.length = 0;
   vi.clearAllMocks();
   mocks.load.mockResolvedValue([red, yellow]);
   mocks.addToCart.mockReturnValue('applied');
@@ -163,4 +165,48 @@ it('asks the shopper to review a replacement image before adding', async () => {
     'https://cdn.example/new'
   );
   expect(await screen.findByText(/image changed/i)).toBeVisible();
+});
+
+it('counts existing units of the same managed SKU across cart lines', async () => {
+  mocks.cart.push(
+    { id, variantId: yellow.id, quantity: 1 },
+    { id, variantId: yellow.id, quantity: 2 }
+  );
+  const user = await start();
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  expect(await screen.findByText(/already in your cart/i)).toBeVisible();
+});
+it('keeps other colours independent and accepts equivalent reordered attributes', async () => {
+  mocks.cart.push({ id, variantId: red.id, quantity: 3 });
+  const user = await start();
+  mocks.load.mockResolvedValue([
+    red,
+    { ...yellow, attributes: { color: 'Yellow', storage: '256 GB' } },
+  ]);
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).toHaveBeenCalledTimes(1);
+});
+it('shows unverifiable stock without suggesting the selection was removed', async () => {
+  mocks.load.mockResolvedValue([
+    red,
+    { ...yellow, unverified: true, availability: 'out_of_stock' },
+  ]);
+  const user = userEvent.setup();
+  render(
+    <AgentUiEventRenderer
+      events={[
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Phones',
+          products: [{ ...phone, selection: { variant_id: yellow.id } }],
+        },
+      ]}
+    />
+  );
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  expect(await screen.findByRole('button', { name: 'Yellow' })).toBeDisabled();
+  expect(screen.getByText(/could not verify stock/i)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
 });

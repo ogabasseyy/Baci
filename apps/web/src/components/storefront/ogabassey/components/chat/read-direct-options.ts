@@ -7,7 +7,11 @@ import { createClient } from '@/lib/supabase/client';
 import { chatwootProductCardSchema } from '@/schemas/chatwoot-product-card';
 import type { Option } from './direct-options';
 
-export type DirectOption = Option & { stock: number; managed: boolean };
+export type DirectOption = Option & {
+  stock: number;
+  managed: boolean;
+  unverified?: boolean;
+};
 
 /** Reuse the storefront's public product snapshot. No inbox, bot key or chat session is required. */
 export async function readDirectOptions(
@@ -45,7 +49,7 @@ export async function readDirectOptions(
       throw new Error('Cannot verify product options');
     rows.set(row.id, row);
   }
-  const options = parsed.data.variants.flatMap((v) => {
+  const options = parsed.data.variants.map((v): DirectOption => {
     const row = rows.get(v.id);
     if (!row) throw new Error('Cannot verify variant');
     const policy =
@@ -69,13 +73,19 @@ export async function readDirectOptions(
       typeof row.is_purchasable !== 'boolean' &&
       (policy === 'serialized_strict' || typeof row.in_stock !== 'boolean')
     )
-      return [];
+      return {
+        ...v,
+        managed,
+        stock: 0,
+        unverified: true,
+        availability: 'out_of_stock',
+      };
     // A boolean stock flag confirms one selectable unit, never a larger quantity.
     const stock =
       v.availability === 'in_stock'
         ? Math.max(1, Math.trunc(quantity ?? 1))
         : 0;
-    return [{ ...v, managed, stock }];
+    return { ...v, managed, stock };
   });
   if (!options.length) throw new Error('Cannot verify product options');
   return options;

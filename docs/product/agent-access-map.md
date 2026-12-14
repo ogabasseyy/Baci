@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
-`e238efd18978c11a068b6253e1c76a1345c6edb2`. Rechecked public storefront MCP catalog availability wording (`apps/web/mcp-server/server.ts`), catalog inventory availability resolution, and shopping feed hydration.
+`0275bd783f85b0333941853ab41096c7609ca787`. Rechecked public storefront MCP catalog availability wording (`apps/web/mcp-server/server.ts`), catalog inventory availability resolution, and shopping feed hydration.
 The existing anonymous MCP read-only boundary, tool list, merchant scoping, and production rollout status remain unchanged.
 This review makes no production rollout claim.
 

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T04:02:02Z",
-  "source_revision": "e238efd18978c11a068b6253e1c76a1345c6edb2",
-  "evidence_digest": "c5a68e713fad690ffdcdf8adf9af7daf65e1e7fd66c2f9d92164101f62fb5060",
-  "claims_digest": "28c689064d2506ded0ab6b8c47c2a8dd1706fc85532bd4123e27e81a80d71da0",
+  "reviewed_at": "2026-12-14T04:21:56Z",
+  "source_revision": "0275bd783f85b0333941853ab41096c7609ca787",
+  "evidence_digest": "106cf1f16768965898c1d8c6f1bf72e0cfc25ceb4c012240a92832ca6e93a35c",
+  "claims_digest": "c1cd25cbd8a47133e2807c728cd1dab61872f32595c88993bb85174949051a00",
   "review_scope": "Source evidence only. Rechecked public storefront MCP catalog availability wording, shared catalog availability resolution, and shopping feed inventory hydration. Anonymous MCP read-only boundaries, merchant scoping, agent access and rollout status remain unchanged.",
   "capabilities": [
     {

@@ -21,19 +21,19 @@ BEGIN
   FROM pg_proc p
   WHERE p.proname = 'finalize_customer_insurance_activation'
     AND p.pronamespace = 'public'::regnamespace
-    AND p.pronargs = 13;
-  ASSERT v_legacy_count = 0, 'legacy 13-arg finalize_customer_insurance_activation overload must not exist';
+    AND p.pronargs IN (13, 15);
+  ASSERT v_legacy_count = 0, 'legacy 13-arg/15-arg finalize_customer_insurance_activation overload must not exist';
 
   SELECT count(*) INTO v_hardened_count
   FROM pg_proc p
   WHERE p.proname = 'finalize_customer_insurance_activation'
     AND p.pronamespace = 'public'::regnamespace
-    AND p.pronargs = 15;
-  ASSERT v_hardened_count = 1, 'hardened 15-arg finalize_customer_insurance_activation must exist';
+    AND p.pronargs = 16;
+  ASSERT v_hardened_count = 1, 'hardened 16-arg finalize_customer_insurance_activation must exist';
 
   ASSERT NOT has_function_privilege(
     'authenticated',
-    'public.insurance_activation_server_proof_valid(jsonb,uuid,text,text,text,text,text,text,text,numeric,timestamptz,timestamptz,text,text)',
+    'public.insurance_activation_server_proof_valid(jsonb,uuid,text,text,text,text,text,text,text,numeric,timestamptz,timestamptz,text,text,text)',
     'EXECUTE'
   ), 'authenticated must not have EXECUTE on insurance_activation_server_proof_valid';
 END;
@@ -96,7 +96,7 @@ BEGIN
     || E'\n' || '00000000-0000-0000-0000-000000000000'
     || E'\n' || 'preflight'
     || E'\n' || v_ref
-    || E'\n\n\n\n\n\n\n\n\n\n'
+    || E'\n\n\n\n\n\n\n\n\n\n\n'
     || E'\n' || v_issued_at;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   ASSERT public.verify_insurance_activation_proof_ready(
@@ -134,12 +134,13 @@ BEGIN
     || E'\n' || 'failed'
     || E'\n' || v_ref
     || E'\n\n\n\n\n\n\n\n\n\n' || 'Provider rejected initial attempt'
-    || E'\n' || v_issued_at;
+    || E'\n\n' || v_issued_at;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_finalized := public.finalize_customer_insurance_activation(
     v_policy_id, 'failed', v_ref, NULL, NULL, NULL, NULL, NULL,
     NULL, NULL, NULL, NULL, NULL, 'Provider rejected initial attempt',
-    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+    NULL
   );
   ASSERT v_finalized = true, 'signed failed transition should succeed';
 
@@ -162,12 +163,13 @@ BEGIN
     || E'\n' || 'failed'
     || E'\n' || v_ref
     || E'\n\n\n\n\n\n\n\n\n\n' || 'Delayed stale poll'
-    || E'\n' || v_issued_at;
+    || E'\n\n' || v_issued_at;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_finalized := public.finalize_customer_insurance_activation(
     v_policy_id, 'failed', v_ref, NULL, NULL, NULL, NULL, NULL,
     NULL, NULL, NULL, NULL, NULL, 'Delayed stale poll',
-    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+    NULL
   );
   ASSERT v_finalized = false, 'stale attempt reference must return false without mutating retry';
 
@@ -176,14 +178,15 @@ BEGIN
     || E'\n' || v_policy_id::text
     || E'\n' || 'active'
     || E'\n' || v_retry_ref
-    || E'\n\n\n\n\n\n\n\n\n\n'
+    || E'\n\n\n\n\n\n\n\n\n\n\n'
     || E'\n' || v_issued_at;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   BEGIN
     PERFORM public.finalize_customer_insurance_activation(
       v_policy_id, 'active', v_retry_ref, NULL, NULL, NULL, NULL, NULL,
       NULL, NULL, NULL, NULL, NULL, NULL,
-      jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+      jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+      NULL
     );
     ASSERT false, 'expected provider_confirmation_required';
   EXCEPTION WHEN SQLSTATE '22023' THEN
@@ -199,12 +202,14 @@ BEGIN
     || E'\n' || 'mc_pol_retry_1'
     || E'\n' || 'MCA-RETRY-1'
     || E'\n\n\n' || '25000.00'
-    || E'\n\n\n\n\n' || v_issued_at;
+    || E'\n\n\n\n\n' || 'mc_prov_retry_1'
+    || E'\n' || v_issued_at;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_finalized := public.finalize_customer_insurance_activation(
     v_policy_id, 'active', v_retry_ref, 'req_retry_1', 'mc_pol_retry_1', 'MCA-RETRY-1',
     NULL, NULL, 25000, NULL, NULL, NULL, NULL, NULL,
-    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig),
+    'mc_prov_retry_1'
   );
   ASSERT v_finalized = true, 'matching retry attempt with valid Vault HMAC proof should finalize active';
 END;

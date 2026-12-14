@@ -122,6 +122,7 @@ export async function activateOrderInsuranceForCustomer(options: {
 
   const referenceId = claim.mycover_reference_id || deterministicRef;
   let initiatedRequestId: string | null = null;
+  let initiatedProviderReferenceId: string | undefined;
   let initiationAttempted = false;
 
   try {
@@ -166,6 +167,7 @@ export async function activateOrderInsuranceForCustomer(options: {
       referenceId
     );
 
+    initiatedProviderReferenceId = initiated.reference_id?.trim() || undefined;
     const immediatePolicy = extractInitiatedPolicy(initiated);
     if (immediatePolicy) {
       return finalizeCompletedActivation(
@@ -174,7 +176,8 @@ export async function activateOrderInsuranceForCustomer(options: {
         referenceId,
         immediatePolicy,
         initiated.request_id ?? undefined,
-        false
+        false,
+        initiatedProviderReferenceId
       );
     }
 
@@ -188,6 +191,7 @@ export async function activateOrderInsuranceForCustomer(options: {
         status: 'failed',
         referenceId,
         mycoverRequestId: initiatedRequestId ?? undefined,
+        mycoverProviderReferenceId: initiatedProviderReferenceId,
         failureReason: reason,
       });
       throw new InsuranceActivationError(reason, 400, 'PROVIDER_REJECTED');
@@ -198,6 +202,7 @@ export async function activateOrderInsuranceForCustomer(options: {
       status: 'processing',
       referenceId,
       mycoverRequestId: initiatedRequestId,
+      mycoverProviderReferenceId: initiatedProviderReferenceId,
     });
 
     const pollResult = await pollRequestOnceOrTwice(
@@ -213,7 +218,8 @@ export async function activateOrderInsuranceForCustomer(options: {
         referenceId,
         pollResult.policy,
         initiatedRequestId,
-        false
+        false,
+        initiatedProviderReferenceId
       );
     }
 
@@ -223,6 +229,7 @@ export async function activateOrderInsuranceForCustomer(options: {
         status: 'failed',
         referenceId,
         mycoverRequestId: initiatedRequestId,
+        mycoverProviderReferenceId: initiatedProviderReferenceId,
         failureReason: pollResult.reason,
       });
       throw new InsuranceActivationError(
@@ -247,10 +254,7 @@ export async function activateOrderInsuranceForCustomer(options: {
 
     const message =
       error instanceof Error ? error.message : 'Activation request failed';
-
-    // Once initiation succeeded and returned a request/reference ID, a 4xx
-    // during status polling (e.g. 429 rate-limit) must preserve processing
-    // state rather than marking the accepted purchase failed.
+    // Once initiation returned a request/reference ID, 4xx during status polling (e.g. 429) must preserve processing.
     const isExplicitRejection =
       !initiationAttempted ||
       (!initiatedRequestId &&
@@ -264,6 +268,7 @@ export async function activateOrderInsuranceForCustomer(options: {
         status: 'failed',
         referenceId,
         mycoverRequestId: initiatedRequestId ?? undefined,
+        mycoverProviderReferenceId: initiatedProviderReferenceId,
         failureReason: message,
         swallowError: true,
       });
@@ -275,8 +280,7 @@ export async function activateOrderInsuranceForCustomer(options: {
     }
 
     logger.warn({
-      message:
-        'MyCover activation failed or timed out ambiguously during/after initiate; preserving processing reference',
+      message: 'MyCover activation ambiguous after initiate; keeping reference',
       error,
       policyId: claim.policy_id,
       requestId: initiatedRequestId,

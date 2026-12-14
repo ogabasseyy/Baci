@@ -24,6 +24,7 @@ describe('createInsuranceActivationServerProof', () => {
       policyStartDate: '2026-12-01T10:15:30.456Z',
       policyExpiryDate: '2027-12-01T10:15:30.000Z',
       certificateUrl: 'https://mycover.ai/cert.pdf',
+      mycoverProviderReferenceId: 'mc-prov-ref-1',
       issuedAt: '2026-12-07T12:00:00.000Z',
       secret: testSecret,
     });
@@ -43,6 +44,7 @@ describe('createInsuranceActivationServerProof', () => {
       '2027-12-01T10:15:30Z',
       'https://mycover.ai/cert.pdf',
       '',
+      'mc-prov-ref-1',
       '2026-12-07T12:00:00.000Z',
     ].join('\n');
 
@@ -81,6 +83,7 @@ describe('createInsuranceActivationServerProof', () => {
       '',
       '',
       'Validation failed',
+      '',
       '2026-12-07T12:00:00.000Z',
     ].join('\n');
 
@@ -100,6 +103,7 @@ describe('createInsuranceActivationServerProof', () => {
       INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID,
       'preflight',
       'baci-act-3-1',
+      '',
       '',
       '',
       '',

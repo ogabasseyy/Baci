@@ -20,6 +20,7 @@ export interface LegacyExistingPolicyRow {
 export interface LegacyPendingPolicyRow {
   id: string;
   mycover_reference_id: string | null;
+  mycover_provider_reference_id?: string | null;
   mycover_request_id: string | null;
   mycover_purchase_id: string | null;
   status?: string | null;
@@ -85,7 +86,7 @@ export async function fetchPendingMerchantPoliciesForSync(
     const { data, error } = await supabase
       .from('order_insurance_policies')
       .select(
-        'id, mycover_reference_id, mycover_request_id, mycover_purchase_id, status, policy_expiry_date'
+        'id, mycover_reference_id, mycover_provider_reference_id, mycover_request_id, mycover_purchase_id, status, policy_expiry_date'
       )
       .eq('merchant_id', merchantId)
       .is('mycover_policy_id', null)
@@ -126,6 +127,9 @@ export function indexPendingPoliciesForSync(rows: LegacyPendingPolicyRow[]): {
     if (row.mycover_reference_id) {
       byReferenceId.set(row.mycover_reference_id, row);
     }
+    if (row.mycover_provider_reference_id) {
+      byReferenceId.set(row.mycover_provider_reference_id, row);
+    }
     if (row.mycover_request_id) {
       byRequestId.set(row.mycover_request_id, row);
     }
@@ -161,6 +165,9 @@ export function takeMatchingPendingPolicy(
   }
   if (match.mycover_reference_id) {
     indexes.byReferenceId.delete(match.mycover_reference_id);
+  }
+  if (match.mycover_provider_reference_id) {
+    indexes.byReferenceId.delete(match.mycover_provider_reference_id);
   }
   if (match.mycover_request_id) {
     indexes.byRequestId.delete(match.mycover_request_id);

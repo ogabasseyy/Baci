@@ -1,10 +1,18 @@
-import { isLaptopAssuranceItem } from '@baci/shared';
+import { isLaptopAssuranceItem, normalizeInsuranceFlowUrl } from '@baci/shared';
 import { MYCOVER_PRODUCTS, type MyCoverPolicy } from '@/lib/mycover';
 import type { Json } from '@/types/supabase';
 
 export interface RawPolicyRecord extends MyCoverPolicy {
   reference_id?: string | null;
   request_id?: string | null;
+  is_approved?: boolean | null;
+  inspection_status?: string | null;
+  inspection_link?: string | null;
+  claim_link?: string | null;
+  sdk?: {
+    inspection_link?: string | null;
+    claim_link?: string | null;
+  } | null;
   first_name?: string | null;
   last_name?: string | null;
   email?: string | null;
@@ -25,6 +33,10 @@ export interface RawPolicyRecord extends MyCoverPolicy {
     policy_number?: string;
     sum_insured?: number | string | null;
     certificate_url?: string | null;
+    is_approved?: boolean | null;
+    inspection_status?: string | null;
+    inspection_link?: string | null;
+    claim_link?: string | null;
   };
   mca_payload?: {
     reference_id?: string | null;
@@ -119,6 +131,49 @@ export function formatLegacyDeviceLabel(itemsInsured: unknown): string {
   return 'Insured Device';
 }
 
+export function resolveImportedInspectionFields(policy: RawPolicyRecord): {
+  inspection_status: 'completed' | 'pending' | null;
+  inspection_link: string | null;
+  claim_link: string | null;
+} {
+  const inspectionLink = normalizeInsuranceFlowUrl(
+    policy.sdk?.inspection_link ??
+      policy.inspection_link ??
+      policy.meta?.inspection_link
+  );
+  const claimLink = normalizeInsuranceFlowUrl(
+    policy.sdk?.claim_link ?? policy.claim_link ?? policy.meta?.claim_link
+  );
+  const rawStatus = (policy.inspection_status ?? policy.meta?.inspection_status)
+    ?.trim()
+    .toLowerCase();
+  const isApproved = policy.is_approved ?? policy.meta?.is_approved;
+
+  let inspectionStatus: 'completed' | 'pending' | null = null;
+  if (
+    rawStatus === 'completed' ||
+    rawStatus === 'approved' ||
+    isApproved === true
+  ) {
+    inspectionStatus = 'completed';
+  } else if (
+    rawStatus === 'pending' ||
+    rawStatus === 'required' ||
+    isApproved === false ||
+    inspectionLink
+  ) {
+    inspectionStatus = 'pending';
+  } else if (claimLink) {
+    inspectionStatus = 'completed';
+  }
+
+  return {
+    inspection_status: inspectionStatus,
+    inspection_link: inspectionLink,
+    claim_link: claimLink,
+  };
+}
+
 export function buildLegacyPolicyInsertRow(
   policy: RawPolicyRecord,
   merchantId: string,
@@ -171,6 +226,8 @@ export function buildLegacyPolicyInsertRow(
     imei,
   };
 
+  const inspection = resolveImportedInspectionFields(policy);
+
   return {
     order_id: null,
     order_item_id: null,
@@ -199,7 +256,9 @@ export function buildLegacyPolicyInsertRow(
     items_insured: itemsInsured,
     policy_start_date: policy.start_date ?? null,
     policy_expiry_date: policy.expiration_date ?? null,
-    inspection_status: 'completed',
+    inspection_status: inspection.inspection_status,
+    inspection_link: inspection.inspection_link,
+    claim_link: inspection.claim_link,
     source: 'mycover_import',
   };
 }
@@ -216,6 +275,7 @@ export function buildPendingPolicyReconciliationPatch(
   const hasPastExpiry =
     !Number.isNaN(parsedExpiryMs) && parsedExpiryMs <= Date.now();
   const trimmedCert = policy.certificate_url?.trim() || null;
+  const inspection = resolveImportedInspectionFields(policy);
 
   return {
     mycover_policy_id: policy.id,
@@ -226,6 +286,13 @@ export function buildPendingPolicyReconciliationPatch(
     ...(trimmedCert ? { certificate_url: trimmedCert } : {}),
     ...(policy.start_date ? { policy_start_date: policy.start_date } : {}),
     ...(trimmedExpiry ? { policy_expiry_date: trimmedExpiry } : {}),
+    ...(inspection.inspection_status
+      ? { inspection_status: inspection.inspection_status }
+      : {}),
+    ...(inspection.inspection_link
+      ? { inspection_link: inspection.inspection_link }
+      : {}),
+    ...(inspection.claim_link ? { claim_link: inspection.claim_link } : {}),
     status: policy.is_active && !hasPastExpiry ? 'active' : 'expired',
     activation_failure_reason: null,
     updated_at: new Date().toISOString(),

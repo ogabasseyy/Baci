@@ -9,6 +9,7 @@ import {
 } from '@/components/assurance/assurance-api';
 import { createInsuranceFlowActions } from './insurance-flow-actions';
 import { OrderDetailsInsuranceCard } from './OrderDetailsInsuranceCard';
+import { OptionBActivationCard } from './OrderDetailsInsuranceCard.primitives';
 import type {
   OrderDetailsInsuranceCardColors,
   OrderDetailsInsurancePolicy,
@@ -147,17 +148,28 @@ export function OrderDetailsAssuranceSection({
     },
   });
 
+  const assuredItemCount = order.items.filter(
+    (item) => item.has_assurance
+  ).length;
+  const isDelivered =
+    order.shipping_status === 'delivered' ||
+    order.shipping_status === 'completed';
+  const isPaid = order.payment_status === 'paid';
+  const showRemainingActivationCard = Boolean(
+    insurancePolicy &&
+      isPaid &&
+      isDelivered &&
+      (assuredItemCount > 1 || insurancePolicy.status === 'failed')
+  );
+
   return (
     <>
       <OrderDetailsInsuranceCard
         colors={colors}
-        hasAssuranceItems={order.items.some((item) => item.has_assurance)}
+        hasAssuranceItems={assuredItemCount > 0}
         insurancePolicy={insurancePolicy}
-        isDelivered={
-          order.shipping_status === 'delivered' ||
-          order.shipping_status === 'completed'
-        }
-        isPaid={order.payment_status === 'paid'}
+        isDelivered={isDelivered}
+        isPaid={isPaid}
         onActivateProtection={() =>
           void promptOrderAssuranceActivation(order, setActivatingItem)
         }
@@ -166,6 +178,16 @@ export function OrderDetailsAssuranceSection({
         onFileClaimFallback={insuranceFlows.openInsuranceClaimFallback}
         onOpenCertificate={insuranceFlows.openInsuranceCertificateUrl}
       />
+
+      {showRemainingActivationCard && (
+        <OptionBActivationCard
+          colors={colors}
+          isDelivered={isDelivered}
+          onActivateProtection={() =>
+            void promptOrderAssuranceActivation(order, setActivatingItem)
+          }
+        />
+      )}
 
       <OrderDetailsAssuranceModals
         activatingItem={activatingItem}

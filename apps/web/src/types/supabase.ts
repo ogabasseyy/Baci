@@ -8005,6 +8005,7 @@ export type Database = {
           mycover_policy_id: string | null;
           mycover_policy_number: string | null;
           mycover_product_id: string | null;
+          mycover_provider_reference_id: string | null;
           mycover_purchase_id: string | null;
           mycover_reference_id: string | null;
           mycover_request_id: string | null;
@@ -8048,6 +8049,7 @@ export type Database = {
           mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
           mycover_reference_id?: string | null;
           mycover_request_id?: string | null;
@@ -8091,6 +8093,7 @@ export type Database = {
           mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
           mycover_reference_id?: string | null;
           mycover_request_id?: string | null;
@@ -16603,6 +16606,7 @@ export type Database = {
           p_mycover_customer_id?: string;
           p_mycover_policy_id?: string;
           p_mycover_policy_number?: string;
+          p_mycover_provider_reference_id?: string;
           p_mycover_purchase_id?: string;
           p_mycover_request_id?: string;
           p_policy_expiry_date?: string;

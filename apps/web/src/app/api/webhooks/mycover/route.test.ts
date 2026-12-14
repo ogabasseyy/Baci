@@ -1467,4 +1467,20 @@ describe('POST /api/webhooks/mycover', () => {
 
     expect(response.status).toBe(200);
   });
+
+  it('acknowledges renewal.failed without marking existing policies as failed', async () => {
+    const payload = {
+      event: 'renewal.failed',
+      data: { policy_id: 'pol-1', reason: 'Insufficient balance' },
+    };
+    const rawBody = JSON.stringify(payload);
+
+    const response = await POST(
+      createRequest(payload, signPayload(rawBody, 'MCASECK|secret'))
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ received: true });
+    expect(mocks.policyUpdate).not.toHaveBeenCalled();
+  });
 });

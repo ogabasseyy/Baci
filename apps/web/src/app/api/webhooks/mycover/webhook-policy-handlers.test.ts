@@ -311,6 +311,32 @@ describe('MyCover policy webhook handlers', () => {
       });
       expect(recorded.update).not.toHaveProperty('mycover_policy_id');
     });
+
+    it('reconciles pending rows via mycover_provider_reference_id when webhook omits request_id', async () => {
+      const { supabase, recorded } = makeFallbackPolicyChain(
+        'mycover_provider_reference_id'
+      );
+
+      await handlePolicyPurchased(
+        supabase,
+        {
+          id: 'pol-from-provider-ref',
+          reference_id: 'mc-gen-ref-99',
+          policy_number: 'MC-202',
+          expiration_date: '2028-06-30T00:00:00.000Z',
+        },
+        'policy.purchased'
+      );
+
+      expect(recorded.eq).toEqual([
+        'mycover_provider_reference_id',
+        'mc-gen-ref-99',
+      ]);
+      expect(recorded.update).toMatchObject({
+        status: 'active',
+        mycover_policy_id: 'pol-from-provider-ref',
+      });
+    });
   });
 
   describe('handlePolicyRenewed', () => {
@@ -566,23 +592,18 @@ describe('MyCover policy webhook handlers', () => {
   });
 
   describe('handlePolicyPurchaseFailed', () => {
-    it('marks processing policy as failed with failure_reason while guarding active policies', async () => {
+    it('marks only processing policies as failed with failure_reason', async () => {
       const calls: {
         update?: Record<string, unknown>;
-        eq?: [string, unknown];
-        neq?: [string, unknown];
-      } = {};
+        eqCalls: [string, unknown][];
+      } = { eqCalls: [] };
       const chain = {
         update: (payload: Record<string, unknown>) => {
           calls.update = payload;
           return chain;
         },
         eq: (column: string, value: unknown) => {
-          calls.eq = [column, value];
-          return chain;
-        },
-        neq: (column: string, value: unknown) => {
-          calls.neq = [column, value];
+          calls.eqCalls.push([column, value]);
           return chain;
         },
         select: () => chain,
@@ -596,8 +617,10 @@ describe('MyCover policy webhook handlers', () => {
         failure_reason: 'Invalid serial number',
       });
 
-      expect(calls.eq).toEqual(['mycover_reference_id', 'baci-act-1']);
-      expect(calls.neq).toEqual(['status', 'active']);
+      expect(calls.eqCalls).toEqual([
+        ['mycover_reference_id', 'baci-act-1'],
+        ['status', 'processing'],
+      ]);
       expect(calls.update).toMatchObject({
         status: 'failed',
         activation_failure_reason: 'Invalid serial number',

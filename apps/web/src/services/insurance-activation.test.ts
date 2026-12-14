@@ -914,4 +914,53 @@ describe('activateOrderInsuranceForCustomer', () => {
       expect.objectContaining({ p_status: 'failed' })
     );
   });
+
+  it('persists provider-generated reference_id separately from local idempotency reference', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    mockInitiateGadgetPurchase.mockResolvedValueOnce({
+      reference_id: 'mc-provider-ref-only',
+      status: 'processing',
+    });
+    mockGetRequestStatus.mockResolvedValueOnce({
+      status: 'processing',
+    });
+
+    const res = await activateOrderInsuranceForCustomer({
+      supabase,
+      input: {
+        orderId: ORDER_ID,
+        orderItemId: ITEM_ID,
+        gender: 'Male',
+        dateOfBirth: '1995-05-10',
+      },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
+      pollIntervalsMs: [0],
+    });
+
+    expect(res.status).toBe('processing');
+    expect(rpcMock).toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({
+        p_policy_id: POLICY_ID,
+        p_status: 'processing',
+        p_reference_id: `baci-act-${ORDER_ID}-${ITEM_ID}`,
+        p_mycover_request_id: 'mc-provider-ref-only',
+        p_mycover_provider_reference_id: 'mc-provider-ref-only',
+      })
+    );
+  });
 });

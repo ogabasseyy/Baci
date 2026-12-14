@@ -33,6 +33,24 @@ jest.mock('./OrderDetailsInsuranceCard', () => ({
   },
 }));
 
+jest.mock('./OrderDetailsInsuranceCard.primitives', () => ({
+  OptionBActivationCard: ({
+    onActivateProtection,
+  }: {
+    onActivateProtection?: () => void;
+  }) => {
+    const { Pressable, Text } = require('react-native');
+    return (
+      <Pressable
+        testID="mock-option-b-activation-card"
+        onPress={onActivateProtection}
+      >
+        <Text>Activate Remaining Protection</Text>
+      </Pressable>
+    );
+  },
+}));
+
 jest.mock('@/components/assurance/assurance-api', () => ({
   buildSdkClaimBridgeUrl: jest.fn((token?: string | null) =>
     token ? `https://ogabassey.com/insurance/sdk-claim?token=${token}` : null
@@ -67,6 +85,24 @@ jest.mock('@/components/assurance/AssuranceActivationModal', () => ({
   },
 }));
 
+jest.mock('./OrderDetailsInsuranceCard.primitives', () => ({
+  OptionBActivationCard: ({
+    onActivateProtection,
+  }: {
+    onActivateProtection?: () => void;
+  }) => {
+    const { Pressable, Text } = require('react-native');
+    return (
+      <Pressable
+        testID="mock-option-b-activation-card"
+        onPress={onActivateProtection}
+      >
+        <Text>Activate Remaining Protection</Text>
+      </Pressable>
+    );
+  },
+}));
+
 jest.mock('@/components/assurance/AssuranceFlowWebViewModal', () => ({
   AssuranceFlowWebViewModal: ({
     visible,
@@ -92,6 +128,24 @@ jest.mock('@/components/assurance/AssuranceFlowWebViewModal', () => ({
         }}
       >
         <Text>{`${title ?? ''}:${url ?? ''}`}</Text>
+      </Pressable>
+    );
+  },
+}));
+
+jest.mock('./OrderDetailsInsuranceCard.primitives', () => ({
+  OptionBActivationCard: ({
+    onActivateProtection,
+  }: {
+    onActivateProtection?: () => void;
+  }) => {
+    const { Pressable, Text } = require('react-native');
+    return (
+      <Pressable
+        testID="mock-option-b-activation-card"
+        onPress={onActivateProtection}
+      >
+        <Text>Activate Remaining Protection</Text>
       </Pressable>
     );
   },
@@ -291,5 +345,52 @@ describe('OrderDetailsAssuranceModals', () => {
     await expect(
       screen.findByText('Report Damage / Claim:https://mycover.ai/claim/pol-2')
     ).resolves.toBeTruthy();
+  });
+
+  it('renders remaining activation card when multiple assured items exist or latest policy failed', () => {
+    const order = {
+      id: 'order-multi',
+      shipping_status: 'delivered',
+      payment_status: 'paid',
+      items: [
+        { id: 'item-1', has_assurance: true },
+        { id: 'item-2', has_assurance: true },
+      ],
+    } as unknown as OrderDetails;
+
+    render(
+      <OrderDetailsAssuranceSection
+        colors={{ card: '#fff', text: '#111', textSecondary: '#666' }}
+        insurancePolicy={
+          { id: 'pol-1', status: 'active' } as OrderDetailsInsurancePolicy
+        }
+        onContactSupport={jest.fn()}
+        onRefresh={jest.fn()}
+        order={order}
+      />
+    );
+    expect(screen.getByTestId('mock-option-b-activation-card')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('mock-option-b-activation-card'));
+    expect(mockResolveItem).toHaveBeenCalledWith(order);
+
+    jest.clearAllMocks();
+    const singleFailedOrder = {
+      id: 'order-failed',
+      shipping_status: 'delivered',
+      payment_status: 'paid',
+      items: [{ id: 'item-1', has_assurance: true }],
+    } as unknown as OrderDetails;
+    render(
+      <OrderDetailsAssuranceSection
+        colors={{ card: '#fff', text: '#111', textSecondary: '#666' }}
+        insurancePolicy={
+          { id: 'pol-failed', status: 'failed' } as OrderDetailsInsurancePolicy
+        }
+        onContactSupport={jest.fn()}
+        onRefresh={jest.fn()}
+        order={singleFailedOrder}
+      />
+    );
+    expect(screen.getByTestId('mock-option-b-activation-card')).toBeTruthy();
   });
 });

@@ -159,9 +159,14 @@ export function getOptionBFallbackLookups(
     data.reference_id || data.essential?.reference_id || data.reference;
   if (referenceId) {
     candidates.push({ column: 'mycover_reference_id', value: referenceId });
+    candidates.push({
+      column: 'mycover_provider_reference_id',
+      value: referenceId,
+    });
+    candidates.push({ column: 'mycover_request_id', value: referenceId });
   }
   const requestId = data.request_id || data.essential?.request_id;
-  if (requestId) {
+  if (requestId && requestId !== referenceId) {
     candidates.push({ column: 'mycover_request_id', value: requestId });
   }
   return candidates;

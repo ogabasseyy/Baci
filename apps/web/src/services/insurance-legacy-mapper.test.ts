@@ -154,6 +154,45 @@ describe('insurance-legacy-mapper', () => {
         coverage_amount: 200_000,
         mycover_policy_number: 'MC-META',
         certificate_url: 'https://c.pdf',
+        inspection_status: null,
+      });
+    });
+
+    it('preserves pending inspection state and hosted links from MyCover SDK fields', () => {
+      const pendingRow = buildLegacyPolicyInsertRow(
+        {
+          ...basePolicy,
+          is_approved: false,
+          sdk: {
+            inspection_link: 'https://mycover.ai/purchase?q=inspect-pending',
+          },
+        },
+        'merch-1',
+        { email: 'buyer@example.com', name: 'Buyer', phone: null },
+        undefined
+      );
+
+      expect(pendingRow).toMatchObject({
+        inspection_status: 'pending',
+        inspection_link: 'https://mycover.ai/purchase?q=inspect-pending',
+        claim_link: null,
+      });
+
+      const approvedRow = buildLegacyPolicyInsertRow(
+        {
+          ...basePolicy,
+          is_approved: true,
+          sdk: { claim_link: 'https://mycover.ai/purchase?q=claim-ok' },
+        },
+        'merch-1',
+        { email: 'buyer@example.com', name: 'Buyer', phone: null },
+        undefined
+      );
+
+      expect(approvedRow).toMatchObject({
+        inspection_status: 'completed',
+        inspection_link: null,
+        claim_link: 'https://mycover.ai/purchase?q=claim-ok',
       });
     });
   });

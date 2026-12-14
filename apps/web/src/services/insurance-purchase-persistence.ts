@@ -210,13 +210,14 @@ export async function handleMerchantPurchaseError(params: {
       : undefined;
 
   if (pendingDetails?.pending) {
-    const persistedRef = pendingDetails.referenceId || referenceId;
+    const providerRef = pendingDetails.referenceId?.trim() || null;
     const { error: pendingDbError } = await supabase
       .from('order_insurance_policies')
       .insert({
         ...basePolicyRow,
         mycover_policy_id: null,
-        mycover_reference_id: persistedRef,
+        mycover_reference_id: referenceId,
+        mycover_provider_reference_id: providerRef,
         mycover_request_id: pendingDetails.requestId ?? null,
         premium_amount: Math.round(insuredValue * 0.05 * 100) / 100,
         status: 'processing',
@@ -230,7 +231,8 @@ export async function handleMerchantPurchaseError(params: {
         orderId,
         itemId,
         requestId: pendingDetails.requestId,
-        referenceId: persistedRef,
+        referenceId,
+        providerReferenceId: providerRef,
       });
       return {
         success: false,

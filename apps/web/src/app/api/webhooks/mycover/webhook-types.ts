@@ -5,6 +5,7 @@ export type MyCoverPolicyLookup = {
     | 'mycover_policy_id'
     | 'mycover_purchase_id'
     | 'mycover_reference_id'
+    | 'mycover_provider_reference_id'
     | 'mycover_request_id';
   value: string;
 };

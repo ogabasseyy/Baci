@@ -107,6 +107,7 @@ export async function finalizeCustomerActivationWithProof(
     policyExpiryDate?: string;
     certificateUrl?: string;
     failureReason?: string;
+    mycoverProviderReferenceId?: string;
     swallowError?: boolean;
   }
 ) {
@@ -124,6 +125,7 @@ export async function finalizeCustomerActivationWithProof(
     policyExpiryDate: params.policyExpiryDate,
     certificateUrl: params.certificateUrl,
     failureReason: params.failureReason,
+    mycoverProviderReferenceId: params.mycoverProviderReferenceId,
   });
 
   const rpcResult = await supabase.rpc(
@@ -142,6 +144,7 @@ export async function finalizeCustomerActivationWithProof(
       p_policy_expiry_date: params.policyExpiryDate,
       p_certificate_url: params.certificateUrl,
       p_failure_reason: params.failureReason,
+      p_mycover_provider_reference_id: params.mycoverProviderReferenceId,
       p_server_proof: serverProof,
     }
   );
@@ -171,13 +174,15 @@ export async function finalizeCompletedActivation(
   referenceId: string,
   policy: MyCoverPolicy,
   requestId: string | undefined,
-  alreadyExisted: boolean
+  alreadyExisted: boolean,
+  providerReferenceId?: string
 ): Promise<ActivateInsuranceResult> {
   await finalizeCustomerActivationWithProof(supabase, {
     policyId,
     status: 'active',
     referenceId,
     mycoverRequestId: requestId,
+    mycoverProviderReferenceId: providerReferenceId,
     mycoverPolicyId: policy.id,
     mycoverPolicyNumber: policy.policy_number,
     mycoverPurchaseId: policy.purchase_id,

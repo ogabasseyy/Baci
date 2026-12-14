@@ -152,7 +152,8 @@ describe('insurance-purchase-persistence', () => {
         inspection_status: 'pending',
         mycover_policy_id: null,
         mycover_request_id: 'req-9',
-        mycover_reference_id: 'ref-9',
+        mycover_reference_id: basePolicyRow.mycover_reference_id,
+        mycover_provider_reference_id: 'ref-9',
         premium_amount: 25_000,
       })
     );

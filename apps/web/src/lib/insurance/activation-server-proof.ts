@@ -21,6 +21,7 @@ export interface InsuranceActivationServerProofInput {
   policyExpiryDate?: string;
   certificateUrl?: string;
   failureReason?: string;
+  mycoverProviderReferenceId?: string;
   issuedAt?: string;
   secret?: string;
 }
@@ -65,6 +66,7 @@ export function createInsuranceActivationServerProof(
     normalizeUtcIsoSecond(input.policyExpiryDate),
     input.certificateUrl?.trim() ?? '',
     input.failureReason?.trim() ?? '',
+    input.mycoverProviderReferenceId?.trim() ?? '',
     issuedAt,
   ].join('\n');
 

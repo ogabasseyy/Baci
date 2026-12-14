@@ -279,7 +279,7 @@ export async function handlePolicyPurchaseFailed(
         updated_at: new Date().toISOString(),
       })
       .eq(candidate.column, candidate.value)
-      .neq('status', 'active')
+      .eq('status', 'processing')
       .select('id')
       .maybeSingle<MyCoverUpdatedPolicy>();
 

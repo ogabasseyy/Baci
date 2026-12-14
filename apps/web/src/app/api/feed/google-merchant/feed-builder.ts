@@ -146,6 +146,7 @@ export function generateGoogleMerchantFeed(
       const productType = getProductType(product);
       if (product.variant_model === 'sku_matrix') {
         return buildGoogleVariantFeedItems({
+          merchantId: merchant.id,
           product,
           variants: getConditionedVariants(product),
           manifest: manifestEntries,
@@ -158,8 +159,7 @@ export function generateGoogleMerchantFeed(
           renderXml,
         });
       }
-      // Simple-product rows carry parent identifiers only when they are
-      // usable non-blank strings; whitespace must not reach the feed.
+      // Exclude blank parent identifiers from simple-product rows.
       const productIdentifiers = normalizeParentProductIdentifiers(product);
       const parentCondition =
         product.condition == null

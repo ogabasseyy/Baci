@@ -157,3 +157,37 @@ it.each([
   expect(xml).toContain('variantId=0');
   expect(xml).not.toContain('variantId=1');
 });
+
+it('leaves a partially distinguishable group unchanged when two labels still match', () => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: { platform: i === 2 ? 'Xbox' : 'PS5', source_note: String(i) },
+  }));
+  const xml = generateGoogleMerchantFeed(
+    [{ ...game, variants: rows }],
+    merchant,
+    'https://example.org',
+    images
+  );
+  expect(descriptions(xml)).toEqual(Array(3).fill(game.description));
+});
+
+it('uses verified RAM when the base copy omits a distinguishing capacity', () => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: {
+      platform: i === 2 ? 'Xbox' : 'PS5',
+      ram: i === 0 ? '8GB' : '16GB',
+    },
+  }));
+  const xml = generateGoogleMerchantFeed(
+    [{ ...game, category: 'Cameras', variants: rows }],
+    merchant,
+    'https://example.org',
+    images
+  );
+  const copy = descriptions(xml);
+  expect(copy[0]).toContain('8GB RAM');
+  expect(copy[1]).toContain('16GB RAM');
+  expect(new Set(copy).size).toBe(3);
+});

@@ -1,11 +1,35 @@
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { describeProductVariants } from '@/lib/describe-product-variants';
+import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import type { FeedVariant } from './feed-types';
 
 interface FeedRow {
   attributes: Record<string, string | number>;
   condition: FeedVariant['condition'];
   description: string;
+}
+
+function optionLabelInput(row: FeedRow, includeDetails: boolean) {
+  const attributes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(row.attributes)) {
+    const text = String(value);
+    if (['color', 'colour', 'ram', 'storage'].includes(key)) {
+      if (!includeDetails || isUnsupportedSpecValue(text)) continue;
+      if (
+        (key === 'ram' || key === 'storage') &&
+        !/^[1-9]\d{0,3} ?(?:MB|GB|TB)\b/i.test(text)
+      )
+        continue;
+    }
+    attributes[key] = text;
+  }
+  return {
+    attributes,
+    condition:
+      row.condition === 'uk_used'
+        ? ('used' as const)
+        : (row.condition ?? undefined),
+  };
 }
 
 // Group only emitted siblings. A missing image must not change another SKU's text.
@@ -21,38 +45,39 @@ export function distinguishFeedDescriptions(
     if (group) group.push(index);
     else groups.set(description, [index]);
   });
+  const occupied = new Set(groups.keys());
   for (const [description, indices] of groups) {
     if (indices.length < 2) continue;
-    const labels = describeProductVariants(
-      indices.map((index) => {
-        const row = rows[index];
-        const condition = row?.condition;
-        // The base copy already includes capacities and colour. Keep the
-        // same canonical keys as the feed and validate all labels downstream.
-        const attributes: Record<string, string> = {};
-        for (const [key, value] of Object.entries(row?.attributes ?? {})) {
-          if (!['color', 'colour', 'ram', 'storage'].includes(key)) {
-            attributes[key] = String(value);
-          }
-        }
-        return {
-          attributes,
-          condition:
-            condition === 'uk_used'
-              ? ('used' as const)
-              : (condition ?? undefined),
-        };
-      })
-    );
-    if (new Set(labels).size < 2) continue;
-    indices.forEach((index, i) => {
-      const label = labels[i];
-      if (label)
-        result[index] = `${label} ${description}`
+    const family = indices.flatMap((index) => rows[index] ?? []);
+    // Prefer compact labels. Category rules sometimes omit a capacity
+    // from the base copy, so retry with all supported details if necessary.
+    for (const includeDetails of [false, true]) {
+      const labels = describeProductVariants(
+        family.map((row) => optionLabelInput(row, includeDetails))
+      );
+      if (
+        labels.some((label) => !label) ||
+        new Set(labels).size !== indices.length
+      )
+        continue;
+      const next = labels.map((label) =>
+        `${label} ${description}`
           .slice(0, 4500)
           .replace(/[\uD800-\uDBFF]$/, '')
-          .trimEnd();
-    });
+          .trimEnd()
+      );
+      if (
+        new Set(next).size !== indices.length ||
+        next.some((text) => occupied.has(text))
+      )
+        continue;
+      next.forEach((text, i) => {
+        const index = indices[i];
+        if (index !== undefined) result[index] = text;
+        occupied.add(text);
+      });
+      break;
+    }
   }
   return result;
 }

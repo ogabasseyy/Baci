@@ -4,7 +4,7 @@
 
 Set NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT to true at build time to pilot on the ogabassey storefront. The default remains off. Other stores retain the configured launcher. Rebuild with the flag removed to roll back.
 
-The storefront uses its own shopping widget and /api/chat. Baci already handles model selection, catalogue verification, signed shopping context where available and order actions. The seasonal letter flow keeps its own existing route. No new model key or standalone service is required in this path. The new standalone Ekaette text API is an independent integration for trusted backends.
+The widget posts to Baci’s /api/chat. Set the server-only OGABASSEY_VPS_CHAT_TOKEN in Production to enable the authenticated Ekaette pilot for same-origin Ogabassey web shopping turns. Baci sends up to twelve shopping turns with the resolved merchant ID. It omits system turns, session IDs, shopping headers and card metadata. The VPS uses its own model credentials and a read-only public catalogue. Baci verifies each returned product and selected variant before rendering. Look for x-baci-chat-backend set to ekaette-vps on successful pilot replies. Missing credentials, timeouts and invalid cards leave the local responder in control. Remove the server secret and redeploy to keep the direct widget with local answers. The Santa letter and account actions retain their dedicated paths.
 
 When the pilot is active, ordinary shopping does not start the Chatwoot SDK. The headset and Contact support action explicitly open a separate support chat when configured. Existing explicit support links may also open it. Chat history is not copied and a staff member is not assigned by this change. An already opened session can remain connected.
 

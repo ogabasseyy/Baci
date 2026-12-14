@@ -64,7 +64,7 @@ export function createLargeBodyConcurrencyGate() {
 function capForToolName(toolName: unknown): number {
   if (
     toolName === 'begin_experience_upload' ||
-    toolName === 'read_experience'
+    toolName === 'edit_experience'
   ) {
     return EXPERIENCE_SOURCE_REQUEST_BYTES;
   }

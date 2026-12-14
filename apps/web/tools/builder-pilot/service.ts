@@ -8,6 +8,7 @@ import {
 } from '../../src/lib/builder-connector/resource';
 import { createBuilderPilotGateway } from '../../src/lib/builder-gateway/pilot';
 import { installProductionExperiencePilotPreview } from '../../src/lib/experience/install-production-experience-pilot-preview';
+import { createPreviewRedeemer } from '../../src/lib/experience/preview-ticket';
 import { createProductionExperiencePilot } from '../../src/lib/experience/production-pilot';
 import { builderRuntimeSchema } from '../../src/schemas/builder-runtime';
 import { openPilotAuth } from './auth-service';
@@ -99,7 +100,20 @@ export async function startPilot() {
       }),
     });
     life.add(pilot.dispose);
-    life.add(installProductionExperiencePilotPreview(pilot));
+    life.add(
+      installProductionExperiencePilotPreview({
+        executionOrigin: pilot.executionOrigin,
+        owner: config.onboarding
+          ? {
+              ...pilot.owner,
+              redeemPreviewTicket: createPreviewRedeemer(
+                config.onboarding.key,
+                auth.authRuntime
+              ),
+            }
+          : pilot.owner,
+      })
+    );
     await waitForPilotWorkers({
       runnerEndpoint: runtime.runner.endpoint,
       verifierPort: runtime.verifierPort,

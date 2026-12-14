@@ -103,9 +103,12 @@ function fixture() {
     'prerender-build': { client: candidate, renderer },
     prerender: { format: 'baci-prerender/v1', html: '<main>Synthetic</main>' },
     capture: {
-      status: 'passed',
-      buildDigest: candidate.digest,
-      screenshot: Buffer.from('89504e470d0a1a0a', 'hex').toString('base64'),
+      captures: [390, 1440].map((width) => ({
+        width,
+        status: 'passed',
+        buildDigest: candidate.digest,
+        screenshot: Buffer.from('89504e470d0a1a0a', 'hex').toString('base64'),
+      })),
     },
     'storefront-worker-build': worker,
   };
@@ -159,15 +162,14 @@ it('records the exact receipt only after the browser matrix, Worker replay and o
     .map(([, payload]) => payload);
   expect(captures).toEqual(
     [hostOrigin, previewOrigin].flatMap((origin) =>
-      ['chromium', 'firefox', 'webkit'].flatMap((engine) =>
-        [390, 1440].map((width) =>
-          expect.objectContaining({
-            hostOrigin: origin,
-            engine,
-            width,
-            verificationOnly: true,
-          })
-        )
+      ['chromium', 'firefox', 'webkit'].map((engine) =>
+        expect.objectContaining({
+          hostOrigin: origin,
+          engine,
+          width: 390,
+          verificationOnly: true,
+          pairWidths: true,
+        })
       )
     )
   );
@@ -175,7 +177,7 @@ it('records the exact receipt only after the browser matrix, Worker replay and o
     'prerender-build',
     'prerender-build',
     'prerender',
-    ...Array(12).fill('capture'),
+    ...Array(6).fill('capture'),
     'storefront-worker-build',
     'storefront-worker-build',
   ]);
@@ -227,7 +229,7 @@ it('refuses to record after the durable attempt lease expires', async () => {
   });
 
   await expect(f.run()).rejects.toThrow('BUILD_FAILED');
-  expect(f.execute).toHaveBeenCalledTimes(17);
+  expect(f.execute).toHaveBeenCalledTimes(11);
   expect(f.record).not.toHaveBeenCalled();
 });
 

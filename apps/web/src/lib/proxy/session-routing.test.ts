@@ -186,3 +186,32 @@ describe('session routing', () => {
     expect(updateSession).toHaveBeenCalledTimes(1);
   });
 });
+
+it('allows just the pilot preview shell to use the existing apex session', async () => {
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  try {
+    vi.mocked(updateSession).mockImplementation(async (_request, response) => ({
+      supabaseResponse: response ?? NextResponse.next(),
+      user: null,
+    }));
+    for (const [host, path, expected] of [
+      ['builder-mcp.usebaci.com', '/builder/experience/preview', 200],
+      ['builder-mcp.usebaci.com', '/builder/experience/preview/other', 307],
+      ['usebaci.com', '/builder/experience/preview', 307],
+    ] as const) {
+      const result = await runSessionRoutingStage(
+        new NextRequest(`https://${host}${path}`),
+        path,
+        host,
+        'synthetic'
+      );
+      expect(result?.status).toBe(expected);
+      if (expected === 200)
+        expect(result?.headers.get('Content-Security-Policy')).toContain(
+          'https://usebaci.com/auth/builder-oauth/preview-session'
+        );
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

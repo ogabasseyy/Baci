@@ -15,15 +15,25 @@ export async function PrivatePreviewContent({
     const query = ids.success
       ? `?${new URLSearchParams({ merchant: ids.data.merchant, build: ids.data.build, ...(ids.data.routeId ? { routeId: ids.data.routeId } : {}) }).toString()}`
       : '';
+    const signIn =
+      '/login?redirect=' +
+      encodeURIComponent(`/builder/experience/preview${query}`);
+    if (ids.success && process.env.BUILDER_PRIVATE_PILOT === '1') {
+      return (
+        <PreviewClient
+          merchantId={ids.data.merchant}
+          buildId={ids.data.build}
+          routeId={ids.data.routeId}
+          signInFallback={signIn}
+        />
+      );
+    }
     return (
       <ConnectionCard>
         <h1>Private full-code preview</h1>
         <a
           className="inline-block rounded-xl bg-[#392981] px-6 py-3 font-semibold text-white"
-          href={
-            '/login?redirect=' +
-            encodeURIComponent(`/builder/experience/preview${query}`)
-          }
+          href={signIn}
         >
           Sign in to Baci
         </a>

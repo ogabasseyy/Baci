@@ -25,18 +25,22 @@ export function createCartNegotiationActions(
           ? clearGroupNegotiation(state.items)
           : state.items;
         return {
-          items: base.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  negotiatedPrice,
-                  negotiationStatus: 'accepted' as const,
-                  hasAssurance:
-                    Boolean(item.hasAssurance) &&
-                    isNativeLineAssuranceEligible(item, negotiatedPrice),
-                }
-              : item
-          ),
+          items: base.map((item) => {
+            if (item.id !== id) return item;
+            const eligible = isNativeLineAssuranceEligible(
+              item,
+              negotiatedPrice
+            );
+            return {
+              ...item,
+              negotiatedPrice,
+              negotiationStatus: 'accepted' as const,
+              hasAssurance: Boolean(item.hasAssurance) && eligible,
+              assurancePendingSetting: eligible
+                ? item.assurancePendingSetting
+                : undefined,
+            };
+          }),
           cartWideNegotiationActive: false,
         };
       });
@@ -61,13 +65,15 @@ export function createCartNegotiationActions(
         items: state.items.map((item) => {
           const currentPrice = item.negotiatedPrice ?? item.price;
           const nextPrice = Math.round(currentPrice * ratio);
+          const eligible = isNativeLineAssuranceEligible(item, nextPrice);
           return {
             ...item,
             negotiatedPrice: nextPrice,
             negotiationStatus: 'accepted' as const,
-            hasAssurance:
-              Boolean(item.hasAssurance) &&
-              isNativeLineAssuranceEligible(item, nextPrice),
+            hasAssurance: Boolean(item.hasAssurance) && eligible,
+            assurancePendingSetting: eligible
+              ? item.assurancePendingSetting
+              : undefined,
           };
         }),
         cartWideNegotiationActive: true,

@@ -14,6 +14,7 @@ jest.mock('./cart-assurance-config', () => ({
   }),
 }));
 
+import { createAssuranceActions } from './cart-store-assurance-actions';
 import { createCartNegotiationActions } from './cart-store-negotiation-actions';
 
 describe('createCartNegotiationActions assurance revalidation', () => {
@@ -28,6 +29,7 @@ describe('createCartNegotiationActions assurance revalidation', () => {
           items,
           cartWideNegotiationActive: false,
           ...createCartNegotiationActions(set, get),
+          ...createAssuranceActions(set),
         }) as CartState
     );
   }
@@ -93,5 +95,71 @@ describe('createCartNegotiationActions assurance revalidation', () => {
       negotiationStatus: 'accepted',
       hasAssurance: false,
     });
+  });
+
+  it('clears assurancePendingSetting when single-item negotiation removes eligibility so later reconciliation stays opted out', () => {
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 110_000,
+        quantity: 1,
+        hasAssurance: false,
+        assurancePendingSetting: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyNegotiatedPrice('line-1', 98_000);
+    expect(store.getState().items[0]?.hasAssurance).toBe(false);
+    expect(store.getState().items[0]?.assurancePendingSetting).toBeUndefined();
+
+    store.getState().reconcilePendingAssuranceLines(true);
+    expect(store.getState().items[0]?.hasAssurance).toBe(false);
+  });
+
+  it('preserves assurancePendingSetting when negotiated price remains eligible', () => {
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 120_000,
+        quantity: 1,
+        hasAssurance: false,
+        assurancePendingSetting: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyNegotiatedPrice('line-1', 105_000);
+    expect(store.getState().items[0]?.assurancePendingSetting).toBe(true);
+
+    store.getState().reconcilePendingAssuranceLines(true);
+    expect(store.getState().items[0]?.hasAssurance).toBe(true);
+    expect(store.getState().items[0]?.assurancePendingSetting).toBeUndefined();
+  });
+
+  it('clears assurancePendingSetting when cart-wide negotiation drops a line below minimum eligibility', () => {
+    const store = makeStore([
+      {
+        id: 'line-1',
+        product_id: 'prod-1',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 110_000,
+        quantity: 1,
+        hasAssurance: false,
+        assurancePendingSetting: true,
+      } as CartState['items'][number],
+    ]);
+
+    store.getState().applyCartWideNegotiation(95_000);
+    expect(store.getState().items[0]?.hasAssurance).toBe(false);
+    expect(store.getState().items[0]?.assurancePendingSetting).toBeUndefined();
+
+    store.getState().reconcilePendingAssuranceLines(true);
+    expect(store.getState().items[0]?.hasAssurance).toBe(false);
   });
 });

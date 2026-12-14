@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T07:46:05Z",
-  "source_revision": "44c7afb125271aa0dda2d8a95247eba12895ca7f",
-  "evidence_digest": "3490cc960d54d84ff9979cf8c9edc229eb3b786e0fd4d8d97cdefab120498802",
-  "claims_digest": "d2f4fca84c4c6d247cb76674e060f68ea3ba05d3fba53fa9367c37117475a428",
-  "review_scope": "Source evidence only. Rechecked builder tool separation, saved draft recovery, runner fallback, preview tickets and linked grant checks. No change to general availability.",
+  "reviewed_at": "2026-12-14T12:22:08Z",
+  "source_revision": "79792388a5eb653b61458dac17ac7a04756b82ee",
+  "evidence_digest": "317fad71a5d9f8294d1ec83ead434da1bfd8dadf672ffc33bbd35feb12a929d3",
+  "claims_digest": "788eafc5dc067c3467ba51dc2a8172cd6c9717f1df1b696668581030a10d7cd1",
+  "review_scope": "Source evidence only. Rechecked saved draft recovery with tied job timestamps, read and edit tool separation, scoped preview proofs and owner ticket capacity. No change to general availability.",
   "capabilities": [
     {
       "id": "payments",

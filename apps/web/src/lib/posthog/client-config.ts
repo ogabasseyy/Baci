@@ -5,6 +5,7 @@ import {
   registerPostHogRecordingController,
 } from '@/lib/posthog/checkout-replay-lifecycle';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
+import { shouldSuppressClientException } from '@/lib/posthog/client-exception-filter';
 import {
   getPostHogProxyPath,
   getPostHogReleaseContext,
@@ -62,32 +63,6 @@ const TENANT_CONTEXT_PROPERTY_KEYS = [
   'merchant_slug',
 ] as const;
 const POSTHOG_PROJECT_CREDENTIAL_PROPERTY_KEYS = ['token', 'api_key'] as const;
-// React 418/419 are hydration mismatch and Suspense fallback/client-render
-// switches; keep modern-browser occurrences actionable and filter only known
-// unsupported browser noise below.
-const REACT_HYDRATION_OR_SUSPENSE_ERROR_PATTERN =
-  /react\.dev\/errors\/(?:418|419)\b/;
-const SYNTHETIC_SCRIPT_ERROR_MESSAGE = 'Script error.';
-type SupportedBrowserVersion = {
-  major: number;
-  minor: number;
-};
-
-// Match the current supported browser floor used by the web app so old browser
-// compatibility failures do not hide real hydration issues in supported Chrome,
-// Firefox, Safari, or Edge versions.
-const MIN_SUPPORTED_BROWSER_VERSION_BY_NAME: Record<
-  string,
-  SupportedBrowserVersion
-> = {
-  chrome: { major: 93, minor: 0 },
-  chromium: { major: 93, minor: 0 },
-  edge: { major: 93, minor: 0 },
-  firefox: { major: 92, minor: 0 },
-  ios: { major: 15, minor: 4 },
-  safari: { major: 15, minor: 4 },
-  'mobile safari': { major: 15, minor: 4 },
-};
 
 function isValidMerchantSlug(value: string): boolean {
   return (
@@ -266,116 +241,6 @@ function restorePostHogProjectCredentialProperties(
       POSTHOG_PROJECT_CREDENTIAL_PROPERTY_KEYS.map((key) => [key, projectToken])
     ),
   } as Properties;
-}
-
-function getStringValues(value: unknown): string[] {
-  if (typeof value === 'string') {
-    return [value];
-  }
-
-  if (typeof value === 'number') {
-    return [String(value)];
-  }
-
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.flatMap((item) => getStringValues(item));
-}
-
-function getExceptionMessages(properties: Properties): string[] {
-  const exceptionValues = getStringValues(properties.$exception_values);
-  const exceptionListMessages = Array.isArray(properties.$exception_list)
-    ? properties.$exception_list.flatMap((entry) =>
-        isRecord(entry) ? getStringValues(entry.value) : []
-      )
-    : [];
-
-  return [...exceptionValues, ...exceptionListMessages];
-}
-
-/**
- * Detects synthetic cross-origin script exceptions. Browsers collapse those
- * failures to "Script error.", and PostHog confirms the synthetic source with
- * mechanism.synthetic=true; missing exception structure safely stays actionable.
- */
-function hasSyntheticScriptError(properties: Properties): boolean {
-  if (
-    !getExceptionMessages(properties).some(
-      (message) => message === SYNTHETIC_SCRIPT_ERROR_MESSAGE
-    )
-  ) {
-    return false;
-  }
-
-  return Array.isArray(properties.$exception_list)
-    ? properties.$exception_list.some(
-        (entry) =>
-          isRecord(entry) &&
-          isRecord(entry.mechanism) &&
-          entry.mechanism.synthetic === true
-      )
-    : false;
-}
-
-function parseBrowserVersion(value: unknown): SupportedBrowserVersion | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return parseBrowserVersion(String(value));
-  }
-
-  if (typeof value !== 'string') {
-    return null;
-  }
-
-  const match = value.match(/(\d+)(?:\.(\d+))?/);
-  if (!match) {
-    return null;
-  }
-
-  const major = Number.parseInt(match[1] ?? '', 10);
-  const minor = Number.parseInt(match[2] ?? '0', 10);
-  return Number.isFinite(major) && Number.isFinite(minor)
-    ? { major, minor }
-    : null;
-}
-
-function isBelowSupportedBrowserFloor(properties: Properties): boolean {
-  const browserName = String(properties.$browser ?? '')
-    .trim()
-    .toLowerCase();
-  const browserVersion = parseBrowserVersion(properties.$browser_version);
-
-  if (!browserName || browserVersion === null) {
-    return false;
-  }
-
-  const minimumSupportedVersion =
-    MIN_SUPPORTED_BROWSER_VERSION_BY_NAME[browserName];
-
-  if (!minimumSupportedVersion) {
-    return false;
-  }
-
-  return (
-    browserVersion.major < minimumSupportedVersion.major ||
-    (browserVersion.major === minimumSupportedVersion.major &&
-      browserVersion.minor < minimumSupportedVersion.minor)
-  );
-}
-
-function shouldSuppressClientException(properties: Properties): boolean {
-  if (hasSyntheticScriptError(properties)) {
-    return true;
-  }
-
-  const messages = getExceptionMessages(properties);
-  return (
-    isBelowSupportedBrowserFloor(properties) &&
-    messages.some((message) =>
-      REACT_HYDRATION_OR_SUSPENSE_ERROR_PATTERN.test(message)
-    )
-  );
 }
 
 function isPublicBlogUrl(value: unknown): boolean {

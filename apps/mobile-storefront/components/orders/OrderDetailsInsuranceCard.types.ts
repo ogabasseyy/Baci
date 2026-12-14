@@ -1,4 +1,5 @@
 export interface OrderDetailsInsurancePolicy {
+  id?: string;
   certificate_url: string | null;
   claim_comment: string | null;
   claim_link: string | null;

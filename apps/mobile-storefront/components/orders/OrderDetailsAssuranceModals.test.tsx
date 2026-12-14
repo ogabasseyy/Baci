@@ -41,7 +41,7 @@ jest.mock('@/components/assurance/AssuranceActivationModal', () => ({
         testID="mock-activation-modal"
         onPress={() => onActivated('https://inspect.mycover.ai/item-2')}
       >
-        <Text>{item.productName}</Text>
+        <Text>{item.name}</Text>
       </Pressable>
     );
   },
@@ -80,6 +80,30 @@ jest.mock('@/components/assurance/AssuranceFlowWebViewModal', () => ({
 const mockFetchSummary = jest.mocked(fetchOrderAssuranceSummary);
 const mockBuildBridgeUrl = jest.mocked(buildSdkClaimBridgeUrl);
 const mockResolveItem = jest.mocked(resolveOrderActivatableItem);
+
+function makeActivatableItem(
+  overrides: Partial<ActivatableAssuranceItem> = {}
+): ActivatableAssuranceItem {
+  return {
+    orderId: 'order-1',
+    orderNumber: 'ORD-1',
+    orderItemId: 'item-1',
+    productId: 'prod-1',
+    name: 'iPhone 16 Pro',
+    price: 1500000,
+    assuranceFee: 75000,
+    deviceType: 'Phone',
+    deviceMake: 'Apple',
+    deviceModel: 'iPhone 16 Pro',
+    deviceColor: 'Black',
+    imei: '356938099887766',
+    serialNumber: '356938099887766',
+    imageUrl: null,
+    deliveredAt: '2026-12-01T10:00:00Z',
+    mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+    ...overrides,
+  };
+}
 
 describe('OrderDetailsAssuranceModals', () => {
   beforeEach(() => {
@@ -153,12 +177,7 @@ describe('OrderDetailsAssuranceModals', () => {
 
   it('prompts activation when an eligible item resolves and alerts when none or error', async () => {
     const order = { id: 'order-1' } as OrderDetails;
-    const item = {
-      orderId: 'order-1',
-      orderItemId: 'item-1',
-      productName: 'iPhone 16 Pro',
-      price: 1500000,
-    } as ActivatableAssuranceItem;
+    const item = makeActivatableItem();
 
     mockResolveItem.mockResolvedValueOnce(item);
     const onSelect = jest.fn();
@@ -185,12 +204,13 @@ describe('OrderDetailsAssuranceModals', () => {
     const onCloseWebFlow = jest.fn();
     const onOpenInspectionUrl = jest.fn();
     const onRefresh = jest.fn();
-    const activatingItem = {
-      orderId: 'order-1',
+    const activatingItem = makeActivatableItem({
       orderItemId: 'item-2',
-      productName: 'MacBook Pro 14',
+      name: 'MacBook Pro 14',
+      deviceType: 'Laptop',
+      deviceModel: 'MacBook Pro 14',
       price: 2500000,
-    } as ActivatableAssuranceItem;
+    });
 
     render(
       <OrderDetailsAssuranceModals

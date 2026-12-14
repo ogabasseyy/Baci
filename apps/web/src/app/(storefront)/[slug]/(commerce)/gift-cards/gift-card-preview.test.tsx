@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { Suspense } from 'react';
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -6,23 +6,19 @@ import { GiftCardPreview } from './gift-card-preview';
 import type { GiftCardPageProps } from './gift-card-view';
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: (props: ComponentProps<'a'>) => <a {...props} />,
 }));
 
 const {
   getGiftCardPreviewQuote,
   getUser,
   notFound,
-  getProductArtwork,
   getGiftCardPilotConfig,
   getGiftCardPilotReviewConfig,
 } = vi.hoisted(() => ({
   getGiftCardPreviewQuote: vi.fn(),
   getUser: vi.fn(),
   notFound: vi.fn(),
-  getProductArtwork: vi.fn(),
   getGiftCardPilotConfig: vi.fn(),
   getGiftCardPilotReviewConfig: vi.fn(),
 }));
@@ -30,9 +26,6 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ notFound }));
 vi.mock('@/lib/cached-data', () => ({
   getRequestScopedMerchant: async () => ({ id: 'store-1', slug: 'ogabassey' }),
-}));
-vi.mock('@/lib/storefront-product-lcp-image', () => ({
-  getCachedStorefrontProductLcpImage: getProductArtwork,
 }));
 vi.mock('@/lib/storefront-path-prefix', () => ({
   getStorefrontPathPrefix: () => '/ogabassey',
@@ -69,7 +62,6 @@ vi.mock('./mock-gift-card-confirmation', () => ({
 }));
 
 beforeEach(() => {
-  getProductArtwork.mockResolvedValue(null);
   getGiftCardPilotReviewConfig.mockReturnValue(null);
   getGiftCardPilotConfig.mockReturnValue({
     userId: 'fixture-user',
@@ -173,13 +165,12 @@ it('renders wallet checkout only for the configured product and signed-in pilot 
   );
 });
 
-it('uses the merchant catalog artwork on the US $10 checkout', async () => {
+it('renders the US $10 artwork independently of the archived catalog product', async () => {
   const slug = 'playstation-store-us-gift-card-10';
-  getProductArtwork.mockResolvedValue('/catalog/playstation.jpg');
 
   const html = await renderView({}, slug);
 
-  expect(getProductArtwork).toHaveBeenCalledExactlyOnceWith('store-1', slug);
+  expect(html).toContain('psn-us-10-08d444cceec8.webp');
   expect(html).toContain('alt="PlayStation Store US $10 Gift Card"');
   expect(html).toContain('Account region');
   expect(html).toContain('Get current price');
@@ -206,4 +197,24 @@ it('offers the US $10 wallet review to the configured account when payment is un
     error: null,
   });
   expect(await renderView({}, slug)).not.toContain('Wallet review');
+});
+
+it('lists only configured digital cards with region and redemption details', async () => {
+  vi.stubEnv(
+    'OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS',
+    '{"2844":1027,"2067":450,"1641":1100}'
+  );
+  const html = await renderView();
+  expect(html).toContain('United States');
+  expect(html).toContain('redeem.microsoft.com');
+  expect(html).toContain('US $5 Xbox Live');
+  expect(html).toContain(
+    '/ogabassey/gift-cards?selection=2067#gift-card-price'
+  );
+  expect(html).toContain(
+    '/ogabassey/gift-cards/buy/playstation-store-us-gift-card-10'
+  );
+  expect(html).not.toContain('Game Pass Ultimate');
+  expect(html).not.toContain('Google Play');
+  expect(getGiftCardPreviewQuote).not.toHaveBeenCalled();
 });

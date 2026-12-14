@@ -7,7 +7,7 @@ import { useDirectChatSupport } from '@/components/storefront/direct-chat-suppor
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant';
-import { asRoute } from '@/lib/routes';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
@@ -84,6 +84,10 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
 
   function openSupport() {
     closeChat();
+    if (hasSupportChat === 'contact') {
+      router.push(asRoute(joinRouteBasePath(merchant?.basePath ?? '', '/contact')));
+      return;
+    }
     requestChatwootOpen();
   }
 

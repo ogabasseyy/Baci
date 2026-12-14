@@ -182,11 +182,21 @@ export function useChatwootWidgetLifecycle(
     let detachScript: (() => void) | null = null;
     let loadTriggered = false;
 
-    const resetAttemptAndFallback = () => {
+    const sdkPresent = () =>
+      Boolean(
+        document.getElementById(CHATWOOT_SCRIPT_ID) ||
+          widgetWindow.__baciChatwootRunStarted
+      );
+    const resetAttemptAndFallback = (downloadFailed = false) => {
       if (!active) return;
       detachScript?.();
       detachScript = null;
       loadTriggered = false;
+      // Only retry failed downloads on another explicit support click.
+      if (downloadFailed && directChatEnabled(storeSlug) && !sdkPresent()) {
+        pendingOpenKeyRef.current = null;
+        return;
+      }
       markFallback();
     };
     const runOrFallback = () => {
@@ -239,7 +249,7 @@ export function useChatwootWidgetLifecycle(
         hasSdk: () => Boolean(widgetWindow.chatwootSDK),
         hasRunStarted: () => Boolean(widgetWindow.__baciChatwootRunStarted),
         onLoad: runOrFallback,
-        onError: resetAttemptAndFallback,
+        onError: () => resetAttemptAndFallback(true),
       });
     };
     const handleExplicitOpen = () => {
@@ -253,16 +263,13 @@ export function useChatwootWidgetLifecycle(
     };
 
     const detachOpenTriggers = bindChatwootOpenTriggers(handleExplicitOpen);
-    const alreadyInjected =
-      Boolean(document.getElementById(CHATWOOT_SCRIPT_ID)) ||
-      Boolean(widgetWindow.__baciChatwootRunStarted);
 
     if (directChatEnabled(storeSlug)) {
       // A preloaded script alone is not a request to start a support session.
       if (pendingOpenKeyRef.current === configKey && !isReadyTenant()) {
         startLoading();
       }
-    } else if (alreadyInjected) {
+    } else if (sdkPresent()) {
       startLoading();
     } else {
       cancelScheduledLoad = scheduleChatwootLoad(() => {

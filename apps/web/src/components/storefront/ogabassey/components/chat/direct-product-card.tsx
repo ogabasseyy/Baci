@@ -48,7 +48,8 @@ export function DirectProductCard({ product, merchant, href }: Props) {
     };
   }, []);
   const current = variants.find((v) => v.id === selectedId);
-  const image = current ? current.image : product.imageUrl;
+  const image =
+    current || (expanded && selectedId) ? current?.image : product.imageUrl;
   const available = variants.filter((v) => v.availability === 'in_stock');
   const axes = variantChoices(variants);
   const currency = resolveMerchantCurrencyConfig(merchant).code;
@@ -61,6 +62,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
     pending.current = true;
+    if (!add) setVariants([]);
     setBusy(true);
     setNotice('');
     try {
@@ -197,7 +199,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
           aria-expanded={expanded}
           onClick={() => {
             expand(!expanded);
-            if (!expanded && !variants.length) void refresh(false);
+            if (!expanded) void refresh(false);
           }}
         >
           Options

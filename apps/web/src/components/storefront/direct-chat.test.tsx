@@ -7,6 +7,7 @@ import {
   resetChatwootGlobals,
   SupportStatus,
 } from './chatwoot-widget.test-support';
+import { useDirectChatSupport } from './direct-chat-support';
 
 const schedule = vi.hoisted(() => vi.fn(() => () => {}));
 vi.mock('./schedule-chatwoot-load', () => ({ scheduleChatwootLoad: schedule }));
@@ -63,4 +64,32 @@ it('does not run a preloaded SDK before explicit support activation', () => {
   expect(run).not.toHaveBeenCalled();
   act(() => requestChatwootOpen());
   expect(run).toHaveBeenCalledTimes(1);
+});
+
+function SupportAction() {
+  const support = useDirectChatSupport();
+  return support === true ? (
+    <button type="button" onClick={requestChatwootOpen}>
+      Support
+    </button>
+  ) : null;
+}
+
+it('keeps explicit support usable after an SDK download failure without retrying automatically', () => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  render(
+    <ChatwootWidget config={{ ...config, storeSlug: 'ogabassey' }}>
+      <SupportAction />
+    </ChatwootWidget>
+  );
+  act(() => screen.getByRole('button').click());
+  const first = document.getElementById('baci-chatwoot-sdk');
+  expect(first).toBeTruthy();
+  act(() => {
+    first?.dispatchEvent(new Event('error'));
+  });
+  expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+  act(() => screen.getByRole('button').click());
+  expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();
+  expect(document.getElementById('baci-chatwoot-sdk')).not.toBe(first);
 });

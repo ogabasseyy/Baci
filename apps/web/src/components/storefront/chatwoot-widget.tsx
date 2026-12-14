@@ -106,7 +106,14 @@ export function ChatwootWidget({
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
         <ChatwootOpenAvailableContext.Provider value={openAvailable && !direct}>
-          <DirectChatSupport.Provider value={direct && openAvailable}>
+          <DirectChatSupport.Provider
+            value={
+              direct &&
+              !configPending &&
+              Boolean(configKey) &&
+              (openAvailable || 'contact')
+            }
+          >
             {children}
           </DirectChatSupport.Provider>
         </ChatwootOpenAvailableContext.Provider>

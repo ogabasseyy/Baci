@@ -210,3 +210,12 @@ it('shows unverifiable stock without suggesting the selection was removed', asyn
   expect(screen.getByText(/could not verify stock/i)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
 });
+
+it('reloads the selected variant price whenever Options reopens', async () => {
+  const user = await start();
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  mocks.load.mockResolvedValue([red, { ...yellow, price: 345678 }]);
+  await user.click(screen.getByRole('button', { name: 'Options' }));
+  expect(await screen.findByText(/345,678/)).toBeVisible();
+  expect(mocks.load).toHaveBeenCalledTimes(2);
+});

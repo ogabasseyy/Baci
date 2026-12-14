@@ -110,3 +110,10 @@ it('rejects duplicate variant IDs, mismatched products and multi-unit minimums',
     await expect(load()).rejects.toThrow();
   }
 });
+
+it('uses the current product photo for storage-only variants without substituting it for a selected colour', async () => {
+  setup({ stock_quantity: 1, attributes: { storage: '256GB' } });
+  expect((await load())[0].image).toBe('https://cdn.example.test/phone.jpg');
+  setup({ stock_quantity: 1, attributes: { color: 'Yellow' } });
+  expect((await load())[0].image).toBeUndefined();
+});

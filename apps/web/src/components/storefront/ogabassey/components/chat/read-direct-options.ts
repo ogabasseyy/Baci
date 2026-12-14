@@ -1,3 +1,4 @@
+import { catalogVariantColor } from '@/lib/catalog-variant-color';
 import { isRecord } from '@/lib/chatwoot/product-card-is-record';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { numericStock } from '@/lib/chatwoot/product-card-numeric-stock';
@@ -61,6 +62,12 @@ export async function readDirectOptions(
       ...product,
       effective_policy: policy,
     });
+    // A product photo can describe storage or condition, never an unverified colour.
+    const image =
+      v.image ??
+      (catalogVariantColor(v.attributes) === undefined
+        ? parsed.data.image
+        : undefined);
     const scalar = numericStock(row.stock_quantity);
     const quantity =
       policy === 'serialized_strict'
@@ -77,6 +84,7 @@ export async function readDirectOptions(
         ...v,
         managed,
         stock: 0,
+        image,
         unverified: true,
         availability: 'out_of_stock',
       };
@@ -85,7 +93,7 @@ export async function readDirectOptions(
       v.availability === 'in_stock'
         ? Math.max(1, Math.trunc(quantity ?? 1))
         : 0;
-    return { ...v, managed, stock };
+    return { ...v, image, managed, stock };
   });
   if (!options.length) throw new Error('Cannot verify product options');
   return options;

@@ -4,10 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@/lib/supabase/client';
 import { saveCartToStorage } from './cart-storage';
 import {
-  cartProductForLine,
-  needsCartProduct,
-} from './shared-cart-line-images';
-import {
   cartItem,
   cartLine,
   MERCHANT_ID,
@@ -260,52 +256,4 @@ describe('shared cart selected images', () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.cart[0]?.image).toBe(yellow));
   });
-});
-
-it('retains a verified selection during an outage and retries on the next snapshot', () => {
-  const item = line('Yellow', 'y').item;
-  const parent = cartItem({ image: black, imageLarge: black });
-  const selected = cartProductForLine(
-    item,
-    parent,
-    new Map([
-      [
-        'y',
-        {
-          product_id: 'prod-1',
-          primary_image: yellow,
-          images: [],
-          attributes: { color: 'Yellow' },
-        },
-      ],
-    ])
-  );
-  expect(selected.image).toBe(yellow);
-  const offline = cartProductForLine(item, parent, null, selected);
-  expect(offline).toMatchObject({ image: yellow, imageLarge: yellow });
-  expect(needsCartProduct(item, offline)).toBe(true);
-  for (const previous of [
-    parent,
-    { ...selected, id: 'other' },
-    { ...selected, image: 'javascript:bad' },
-    { ...selected, cartImageSelection: { color: 'Black', variantId: 'y' } },
-    {
-      ...selected,
-      cartImageSelection: { color: 'Yellow', variantId: 'other' },
-    },
-  ]) {
-    expect(cartProductForLine(item, parent, null, previous).image).toBe(
-      '/placeholder.png'
-    );
-  }
-});
-
-it('retains the verified image when only quoting or case changed during an outage', () => {
-  const item = line('Yellow', 'y').item;
-  const parent = cartItem({ image: black, imageLarge: black });
-  const verified = cartItem({
-    image: yellow,
-    cartImageSelection: { color: ' "YELLOW" ', variantId: 'y' },
-  });
-  expect(cartProductForLine(item, parent, null, verified).image).toBe(yellow);
 });

@@ -81,8 +81,7 @@ export function cartProductForLine(
       ? toImage(previous.image)
       : undefined;
   const photo = selected ?? cached;
-  const image =
-    photo ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : product.image);
+  const image = photo ?? PRODUCT_IMAGE_PLACEHOLDER_URL;
   return {
     ...previous,
     ...shell,
@@ -146,14 +145,15 @@ export async function fillCartGalleries(
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         const product = products.get(row.id);
-        if (product && needed.has(row.id))
+        if (product && needed.delete(row.id)) {
           products.set(row.id, { ...product, color_images: row.color_images });
+        }
       }
-      return;
     }
   } catch {
-    // Leave all affected lines eligible for a retry on the next snapshot.
+    // The entire batch remains pending on a failed read.
   }
+  // Missing rows in a successful batch also need a retry.
   for (const id of needed) {
     const product = products.get(id);
     if (product) products.set(id, { ...product, cartImageResolved: false });

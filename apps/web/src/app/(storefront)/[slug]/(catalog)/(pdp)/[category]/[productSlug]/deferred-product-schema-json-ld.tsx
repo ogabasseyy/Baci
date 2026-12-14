@@ -83,7 +83,8 @@ function resolveEmittedSchemaPriceBounds(
   }
   if (Array.isArray(product.offers)) {
     for (const offer of product.offers) {
-      if ((offer.status ?? 'active') === 'active') {
+      const offerStatus = (offer as { status?: string | null }).status;
+      if ((offerStatus ?? 'active') === 'active') {
         pushValidPrice(offer.price);
       }
     }

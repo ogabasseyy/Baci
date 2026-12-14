@@ -1,6 +1,7 @@
 import { crossRemCatalogConfig } from './catalog/catalog-bindings';
 import { loadCrossRemCatalog } from './catalog/catalog-service';
 import { getVersionedCrossRemCatalog } from './catalog/catalog-snapshot';
+import { readCrossRemCatalogVersion } from './catalog/catalog-version';
 import type { PartnerProfile } from './partner-profile';
 
 /** Profiles are provisioned by Baci with server-side credentials. */
@@ -25,9 +26,16 @@ export function getPartnerProfiles(): readonly PartnerProfile[] {
           scopes: ['reconciliation:write'],
         },
       ],
-      async loadCatalog() {
+      async loadCatalog(verifyWithdrawals) {
+        const version = await readCrossRemCatalogVersion();
         const stockByListing = new Map<string, number>();
-        const { listings } = await loadCrossRemCatalog(stockByListing);
+        const { listings } = await loadCrossRemCatalog(
+          verifyWithdrawals,
+          stockByListing
+        );
+        if ((await readCrossRemCatalogVersion()) !== version) {
+          throw new Error('CrossRem catalog changed during quote validation');
+        }
         return { listings, stockByListing };
       },
       readCatalogSnapshot: getVersionedCrossRemCatalog,

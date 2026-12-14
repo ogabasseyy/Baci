@@ -5,6 +5,7 @@ import { captureServerEvent } from '@/lib/posthog/server';
 import { checkTenantRateLimitDetailed } from '@/lib/tenant-rate-limit';
 import { authorizePartnerProfile } from '../partner-profile';
 import { getPartnerProfiles } from '../partner-profiles';
+import { allWithdrawalsVerified } from './verified-withdrawals';
 
 export const maxDuration = 60;
 
@@ -74,7 +75,8 @@ export async function GET(request: Request) {
       });
     }
     const { body, etag } = await profile.readCatalogSnapshot(
-      request.headers.get('if-none-match')
+      request.headers.get('if-none-match'),
+      allWithdrawalsVerified
     );
     const headers = {
       'Cache-Control': 'private, no-cache',

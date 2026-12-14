@@ -1,3 +1,4 @@
+import type { WithdrawalVerifier } from './catalog/catalog-service';
 import type { projectCatalog } from './catalog/project-catalog';
 import {
   authorizePartner,
@@ -22,12 +23,13 @@ export type PartnerProfile = {
   id: string;
   merchantId: string;
   credentials: readonly Pick<PartnerConnection, 'scopes' | 'token'>[];
-  loadCatalog: () => Promise<{
+  loadCatalog: (verifyWithdrawals: WithdrawalVerifier) => Promise<{
     listings: readonly QuoteListing[];
     stockByListing: ReadonlyMap<string, number>;
   }>;
   readCatalogSnapshot: (
-    validator: string | null
+    validator: string | null,
+    verifyWithdrawals: WithdrawalVerifier
   ) => Promise<{ body: string | null; etag: string }>;
   catalogFailure?: { message: string; event: string };
   delivery: {

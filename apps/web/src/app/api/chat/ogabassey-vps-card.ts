@@ -4,6 +4,8 @@ import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapsho
 import { createAnonClient } from '@/lib/supabase/anon';
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
 
+import { formatPhoneStorage } from './format-phone-storage';
+
 type Reference = {
   id: string;
   slug: string | null;
@@ -87,7 +89,9 @@ export async function ogabasseyVpsCard(
       const storage = variant.attributes.storage ?? variant.attributes.capacity;
       const size = storage?.trim().match(/^([1-9]\d{0,3})\s*(gb|tb)$/iu);
       if (!size) continue;
-      const label = size[1] + size[2].toUpperCase();
+      const gigabytes =
+        Number(size[1]) * (size[2].toLowerCase() === 'tb' ? 1024 : 1);
+      const label = formatPhoneStorage(gigabytes).replace(' ', '');
       capacities.set(
         label,
         Math.min(
@@ -98,13 +102,14 @@ export async function ogabasseyVpsCard(
     }
   }
   const rates =
-    capacities.size > 1 && capacities.size <= 6
+    capacities.size > 1
       ? [...capacities]
           .sort((a, b) => a[1] - b[1])
+          .slice(0, 6)
           .map(([size, from]) => `${size} from ₦${format(from)}`)
           .join(', ')
       : '';
-  let verifiedOffer = `The ${p.name} starts at ₦${amount}. ${rates ? `${rates}. ` : ''}Choose Options to see colours and storage.`;
+  let verifiedOffer = `The ${p.name} starts at ₦${amount}. ${rates ? `${rates}. ` : ''}Choose Options to see all colours and storage sizes.`;
   if (selected) {
     const condition = (selected.condition ?? p.condition)?.replaceAll('_', ' ');
     const attributes = Object.entries(selected.attributes)

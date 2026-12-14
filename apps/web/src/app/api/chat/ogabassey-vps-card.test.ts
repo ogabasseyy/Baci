@@ -252,3 +252,29 @@ it('distinguishes capacity prices when a comparison has no selected finish', asy
   expect(card?.verifiedOffer).toContain('256GB from ₦320,000');
   expect(card?.selection).toBeUndefined();
 });
+
+it.each([
+  ['256 GB', '1024GB', '1 TB'],
+  ['256 GB', '1024GB', '1 TB', '32GB', '64GB', '128GB', '512GB', '2 TB'],
+])('combines equivalent capacities and keeps the first six prices for %s', async (...sizes) => {
+  setup({
+    product_variants: sizes.map((storage, index) => ({
+      ...unknownYellow,
+      id: `c37a149a-2ff6-49ac-a4f8-0fd3bee2420${index}`,
+      attributes: { color: 'Blue', storage },
+      stock_quantity: 1,
+      price_override: index === 1 ? 390000 : 320000 + index * 1000,
+    })),
+  });
+  const card = await ogabasseyVpsCard(merchantId, {
+    ...ref,
+    variantId: null,
+    price: null,
+  });
+  expect(card?.verifiedOffer).toContain('256GB from ₦320,000');
+  expect(card?.verifiedOffer).toContain('1TB from ₦322,000');
+  expect(card?.verifiedOffer).not.toContain('1024GB');
+  expect(card?.verifiedOffer?.match(/from ₦/g)).toHaveLength(
+    Math.min(6, sizes.length - 1)
+  );
+});

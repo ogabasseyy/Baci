@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { Json } from '@/types/supabase';
+import { reconcilePdpCatalog } from './storefront-pdp-catalog-consistency';
 import { withPdpVariantImages } from './storefront-pdp-variant-images';
 import {
   resolveStorefrontReadResult,
@@ -165,7 +166,7 @@ export async function readStorefrontPdpCoreSnapshot(
         ...(await withPdpVariantImages(
           client,
           merchantId,
-          row.product_data,
+          reconcilePdpCatalog(merchantId, row.product_data),
           runtimeDeadline
         )),
       },

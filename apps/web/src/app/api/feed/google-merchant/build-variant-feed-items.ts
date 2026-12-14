@@ -32,6 +32,7 @@ export interface VariantFeedInput {
   familyRow?: boolean;
   collectListing?: (listing: GoogleMerchantListing) => void;
   renderXml?: boolean;
+  onMissingImage?: (variantId: string) => void;
 }
 
 const text = (value: unknown) =>
@@ -121,7 +122,10 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         );
       }
       const image = resolveGmcPrimaryImage(entries);
-      if (!image) return '';
+      if (!image) {
+        if (!input.familyRow) input.onMissingImage?.(variant.id);
+        return '';
+      }
 
       const attributes = canonicalAttributes(variant);
       const url = new URL(productUrl);

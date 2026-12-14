@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from 'next/cache';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import {
   type FeedMerchantRecord,
   MerchantNotFoundError,
@@ -37,12 +38,40 @@ async function getCachedGoogleMerchantFeedXml(
   };
   const baseUrl = buildMerchantBaseUrl({ slug, custom_domain });
 
-  return generateGoogleMerchantFeed(
+  if (
+    merchant.id !== OGABASSEY_MERCHANT_ID ||
+    merchant.gmc_variants_enabled === false
+  ) {
+    return generateGoogleMerchantFeed(
+      hydratedProducts,
+      merchant,
+      baseUrl,
+      imageManifest
+    );
+  }
+
+  // Count only variants that passed the builder's eligibility checks.
+  const missing = new Set<string>();
+  const xml = generateGoogleMerchantFeed(
     hydratedProducts,
     merchant,
     baseUrl,
-    imageManifest
+    imageManifest,
+    undefined,
+    true,
+    (id) => {
+      missing.add(id);
+    }
   );
+  if (missing.size) {
+    logger.warn({
+      message:
+        'Ogabassey Merchant feed omitted variants without a verified image',
+      missingCount: missing.size,
+      variantIds: Array.from(missing).slice(0, 20),
+    });
+  }
+  return xml;
 }
 
 type GoogleMerchantFeedServiceSuccess = {

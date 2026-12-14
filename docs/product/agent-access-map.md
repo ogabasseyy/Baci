@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8`. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through `/insurance/sdk-claim` across custom domains and subdomains, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `b35b801f2b52382f7849ad6a241217e9ad450d71`. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from `env.ts`, adding server component tests, and syncing `main`; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

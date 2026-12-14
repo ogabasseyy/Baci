@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T12:55:00Z",
-  "source_revision": "b35b801f2b52382f7849ad6a241217e9ad450d71",
-  "evidence_digest": "c77842d02fb6b9acbca8f3ea6bc10853505268fe48d2b16cfe46a6a5cbcea888",
-  "claims_digest": "b0608cff0aa113285ac6b84513566930e00669e876a68537fc7ecd47b034d1f0",
-  "review_scope": "Source evidence only. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from env.ts, adding server component tests, and syncing main; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-14T16:41:00Z",
+  "source_revision": "da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8",
+  "evidence_digest": "2903be7a3a5c99b2be32e8d1e02c919ba2543aafd44be76f48d9679f2004bf5a",
+  "claims_digest": "0cc0be8ff9a2b4c3a2efa5cd95949d90c3589e7136e0d05397494b8dadbff794",
+  "review_scope": "Source evidence only. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through /insurance/sdk-claim across custom domains and subdomains, and syncing main; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

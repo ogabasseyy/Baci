@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T22:30:08Z",
-  "source_revision": "8c4df98a7ec0777b439a2922459c1fd1fff1fdf7",
-  "evidence_digest": "725c7933853ff3043caeda6b7e123b8b9e670e909620b32055dd7680463a768f",
-  "claims_digest": "ec044021f0c57eca47a6bbbf82feeb778a4f57b6490559ef08c488d553017719",
-  "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
+  "reviewed_at": "2026-12-14T02:59:55Z",
+  "source_revision": "72d6e691337e1fd8e29e092fdc8dbd0c03c3fa20",
+  "evidence_digest": "75217a839c681344e291f7a84d9ba308e60e41fac58947d2fe8c98b565f60995",
+  "claims_digest": "188f601959ab1a8ad74673f4d9a8ed6797801d068fbbe5f408c849e1f4bd917c",
+  "review_scope": "Source evidence only. Rechecked public storefront MCP catalog availability wording, shared catalog availability resolution, and shopping feed inventory hydration. Anonymous MCP read-only boundaries, merchant scoping, agent access and rollout status remain unchanged.",
   "capabilities": [
     {
       "id": "payments",

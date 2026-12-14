@@ -1,6 +1,11 @@
 # Baci capabilities and agent access
 
-Reviewed 13 December 2026 against source revision
+Reviewed 14 December 2026 against source revision
+`72d6e691337e1fd8e29e092fdc8dbd0c03c3fa20`. Rechecked public storefront MCP catalog availability wording (`apps/web/mcp-server/server.ts`), catalog inventory availability resolution, and shopping feed hydration.
+The existing anonymous MCP read-only boundary, tool list, merchant scoping, and production rollout status remain unchanged.
+This review makes no production rollout claim.
+
+Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.
 The existing merchant checks, title length limits and agent access remain unchanged.
 This review makes no production rollout claim.

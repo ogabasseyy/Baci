@@ -1,9 +1,7 @@
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  linkedHook,
-  setupCartActions,
-} from './shared-cart-actions.test-support';
+import { linkedHook } from './linked-hook.test-support';
+import { setupCartActions } from './shared-cart-actions.test-support';
 import { sendSharedCartCommand } from './shared-cart-client';
 import {
   cartLine,

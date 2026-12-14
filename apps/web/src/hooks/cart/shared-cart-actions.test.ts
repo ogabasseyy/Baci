@@ -1,10 +1,8 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  linkedHook,
-  setupCartActions,
-} from './shared-cart-actions.test-support';
+import { linkedHook } from './linked-hook.test-support';
+import { setupCartActions } from './shared-cart-actions.test-support';
 import {
   fetchSharedCartProducts,
   fetchSharedCartSnapshot,

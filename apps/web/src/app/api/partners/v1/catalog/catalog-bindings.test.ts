@@ -45,9 +45,10 @@ describe('CrossRem catalog configuration', () => {
       'd6b58ad5-860e-495e-8ba9-5ac5ca8f366a',
       'de0a6935-b470-4af7-9e00-3cb9d5aeaf11',
       'e02b10a3-f8cd-41bf-ab0d-2769cc15bb7a',
+      'e87827be-7d02-4e28-a1bc-e7e3cdcc5ca2',
       'eb80e17d-a97c-4e54-b426-e041efcda902',
     ]);
-    expect(active).toHaveLength(4474);
+    expect(active).toHaveLength(4473);
     expect(new Set(bindings.map((row) => row.listingId)).size).toBe(
       bindings.length
     );

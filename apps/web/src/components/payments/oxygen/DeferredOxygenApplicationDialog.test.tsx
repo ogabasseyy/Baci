@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./OxygenProviderFlow', () => ({
@@ -70,13 +70,13 @@ describe('DeferredOxygenApplicationDialog', () => {
       />
     );
 
-    expect(
-      await screen.findByText(
-        'Loaded Oxygen flow for order-123',
-        {},
-        { timeout: 10000 }
-      )
-    ).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByText('Loaded Oxygen flow for order-123')
+        ).toBeVisible(),
+      { timeout: 10000 }
+    );
     expect(screen.getByText('Amount: NGN 250000')).toBeVisible();
   });
 
@@ -110,12 +110,12 @@ describe('DeferredOxygenApplicationDialog', () => {
 
     shouldFail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      await screen.findByText(
-        'Loaded Oxygen flow for order-retry',
-        {},
-        { timeout: 10000 }
-      )
-    ).toBeVisible();
+    await waitFor(
+      () =>
+        expect(
+          screen.getByText('Loaded Oxygen flow for order-retry')
+        ).toBeVisible(),
+      { timeout: 10000 }
+    );
   });
 });

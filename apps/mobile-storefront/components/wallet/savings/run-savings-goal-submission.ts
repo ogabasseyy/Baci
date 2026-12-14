@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 import type { Dispatch, SetStateAction } from 'react';
 import { showAppAlert } from '@/components/ui/show-app-alert';
 import { createSavingsGoal } from '@/lib/customer-savings';
+import { santaEvents } from '@/services/santa-events';
 import {
   cancelSavingsReminderNotification,
   scheduleSavingsReminderNotification,
@@ -111,6 +112,11 @@ export async function runSavingsGoalSubmission(
   isCurrent: () => boolean = () => true
 ): Promise<void> {
   try {
+    const enrolled = santaEvents.completion(
+      'santa_savings_enrolled',
+      'savings',
+      input.submittingUserId
+    );
     const requestInitialContribution =
       input.sourceMode === 'auto_debit' || input.deferInitialContribution
         ? 0
@@ -168,6 +174,7 @@ export async function runSavingsGoalSubmission(
     if (result.success !== true) {
       throw new Error('Unable to create savings plan.');
     }
+    if (input.santaTargetPercent) enrolled();
     // The plan exists now: record it before anything can cut this short (a
     // form edit or reload in flight), so a later submit never creates another.
     input.onPlanCreated?.(result.goalId);

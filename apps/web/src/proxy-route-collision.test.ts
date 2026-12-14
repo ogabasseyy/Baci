@@ -71,6 +71,7 @@ function collectLiveFirstSegments(
 }
 
 const EXACT_LIVE_PAGE_SEGMENTS = new Set([
+  'app',
   'black-friday',
   'gift-cards',
   'santa-savings',

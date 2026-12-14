@@ -11,6 +11,7 @@ import {
 } from '@/lib/insurance/customer-insurance-data';
 import { mintSdkClaimTokenForPolicy } from '@/lib/insurance/sdk-claim-token';
 import { logger } from '@/lib/logger';
+import { insurancePoliciesQuerySchema } from '@/schemas/insurance-route-params';
 
 const POLICY_SELECT_COLUMNS =
   'id, order_id, order_item_id, created_at, updated_at, customer_email, mycover_request_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason';
@@ -23,7 +24,16 @@ export async function GET(request: NextRequest) {
     }
 
     const { supabase, user } = auth;
-    const merchantId = request.nextUrl.searchParams.get('merchantId')?.trim();
+    const parsedQuery = insurancePoliciesQuerySchema.safeParse({
+      merchantId: request.nextUrl.searchParams.get('merchantId') ?? undefined,
+    });
+    if (!parsedQuery.success) {
+      return NextResponse.json(
+        { error: 'Invalid merchantId' },
+        { status: 400 }
+      );
+    }
+    const merchantId = parsedQuery.data.merchantId;
 
     // Best-effort link any imported MyCover policies matching this user's
     // verified email before querying customer policies.

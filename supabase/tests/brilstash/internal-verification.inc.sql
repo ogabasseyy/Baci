@@ -66,6 +66,57 @@ SELECT installation_id, id, sha256(convert_to('brilstash:verify:v1:verify_' || r
 FROM private.brilstash_candidate_approvals WHERE candidate_id = '71000000-0000-4000-8000-000000000003';
 
 SAVEPOINT policy_change;
+DO $$
+BEGIN
+  INSERT INTO private.brilstash_internal_verifications (installation_id, approval_id, token_hash)
+  SELECT installation_id, approval_id, sha256(convert_to(repeat('x', 64), 'UTF8'))
+  FROM private.brilstash_internal_verifications;
+  RAISE EXCEPTION 'duplicate live grant admitted';
+EXCEPTION WHEN unique_violation THEN NULL;
+END $$;
+
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET admission = 'closed'
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored admission drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET active_generation_id = '71000000-0000-4000-8000-000000000003'
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored active_generation_id drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET activated_at = statement_timestamp()
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored activated_at drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+-- Isolate the pointer check from the credential check in this savepoint.
+ALTER TABLE private.brilstash_installations DROP CONSTRAINT brilstash_intended_credential_fk;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET intended_credential_id = gen_random_uuid()
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored intended_credential_id drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
 ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
 UPDATE private.brilstash_installations SET catalogue_revision = catalogue_revision + 1
 WHERE id = '30000000-0000-4000-8000-000000000003';
@@ -167,6 +218,22 @@ BEGIN
     IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'verification allowed alongside credentials'; END IF;
   IF fixture.read_brilstash_page('verify_' || repeat('d',64), 1, 100, 250000)->>'status'
     IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'partner credential shadowed'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+-- Simulate a revocation after the initial lookup during validation.
+CREATE OR REPLACE FUNCTION private.brilstash_payload_has_wire_shape(p_payload jsonb)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+BEGIN
+  DELETE FROM private.brilstash_internal_verifications;
+  RETURN true;
+END $$;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized'
+  THEN RAISE EXCEPTION 'grant not rechecked after revocation'; END IF;
+  IF EXISTS (SELECT 1 FROM private.brilstash_internal_verifications)
+  THEN RAISE EXCEPTION 'fixture did not revoke grant'; END IF;
 END $$;
 ROLLBACK TO policy_change;
 RELEASE SAVEPOINT policy_change;

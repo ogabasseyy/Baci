@@ -2,7 +2,7 @@
 -- Never create a partner credential or change installation / handoff state.
 CREATE TABLE private.brilstash_internal_verifications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  installation_id uuid NOT NULL,
+  installation_id uuid NOT NULL UNIQUE,
   approval_id uuid NOT NULL,
   token_hash bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
   issued_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (issued_at <= statement_timestamp()),
@@ -32,13 +32,13 @@ CREATE TRIGGER purge_expired_verifications BEFORE INSERT ON private.brilstash_in
   FOR EACH STATEMENT EXECUTE FUNCTION private.brilstash_purge_expired_verifications();
 
 CREATE FUNCTION private.brilstash_verify_approved_page(p_bearer text)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE claim record;
 DECLARE sources jsonb;
 DECLARE current_manifest jsonb;
 DECLARE denied constant jsonb := '{"status":"unauthorized"}';
 BEGIN
-  SELECT v.id AS verification_id, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest, g.source_manifest
+  SELECT v.id AS verification_id, v.approval_id, i.catalogue_revision, i.id, i.merchant_id, g.id AS generation_id, g.payload, g.payload_digest, g.source_manifest
   INTO claim
   FROM private.brilstash_internal_verifications v
   JOIN private.brilstash_installations i ON i.id = v.installation_id
@@ -87,6 +87,21 @@ BEGIN
       WHERE item->'stock_quantity' IS DISTINCT FROM '100'::jsonb
         OR ((item->>'price_naira')::numeric >= 250000) IS NOT TRUE)
   THEN RETURN denied; END IF;
+
+  -- VOLATILE obtains a fresh READ COMMITTED snapshot for this last SELECT.
+  -- Keep the reader read-only, including in a PostgREST read-only transaction.
+  IF NOT EXISTS (
+    SELECT 1 FROM private.brilstash_internal_verifications v
+    JOIN private.brilstash_installations i ON i.id = v.installation_id
+    WHERE v.id = claim.verification_id AND v.approval_id = claim.approval_id
+      AND v.token_hash = sha256(convert_to('brilstash:verify:v1:' || p_bearer, 'UTF8'))
+      AND v.issued_at <= clock_timestamp() AND v.issued_at + interval '2 minutes' > clock_timestamp()
+      AND i.id = claim.id AND i.catalogue_revision = claim.catalogue_revision
+      AND i.admission = 'unactivated' AND i.retired_at IS NULL AND i.activated_at IS NULL
+      AND i.active_generation_id IS NULL AND i.intended_credential_id IS NULL
+      AND i.single_page_only AND i.source_on_demand
+      AND NOT EXISTS (SELECT 1 FROM private.brilstash_credentials c WHERE c.installation_id = i.id)
+  ) THEN RETURN denied; END IF;
 
   -- Correlate only to the temporary grant, never to a partner credential.
   RETURN jsonb_build_object('status', 'ok', 'products', claim.payload, 'totalCount', 7, 'totalPages', 1,

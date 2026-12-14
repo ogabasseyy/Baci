@@ -257,3 +257,21 @@ it.each([
   expect(screen.getByRole('button', { name: 'Add to cart' })).toBeDisabled();
   expect(screen.getByText(message)).toBeVisible();
 });
+
+it('blocks placeholder cart lines if a colour photo cannot be checked', async () => {
+  const user = await start();
+  mocks.load.mockResolvedValue([
+    red,
+    { ...yellow, image: undefined, mediaIncomplete: true },
+  ]);
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(
+    await screen.findByText(/could not verify the colour image/i)
+  ).toBeVisible();
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Red' }));
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).toHaveBeenCalledTimes(1);
+});

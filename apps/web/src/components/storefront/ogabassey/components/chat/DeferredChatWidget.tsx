@@ -79,7 +79,7 @@ export function DeferredChatWidget({
   // standard/theme views keep late images off the unloaded LCP path.
   const isSanta = Boolean(campaignHref);
   const useFestiveChatwootLauncher =
-    chatwootOpenAvailable && Boolean(campaignHref);
+    !hasSupportChat && chatwootOpenAvailable && Boolean(campaignHref);
   const showLauncher =
     useFestiveChatwootLauncher || (!chatwootLauncherSuppressed && !ChatRuntime);
   const footerOffset = getMobileOffset(pathname);

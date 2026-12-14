@@ -110,7 +110,7 @@ export function ChatwootWidget({
   return (
     <ChatwootSupportActiveContext.Provider value={widgetStarted}>
       <ChatwootLauncherSuppressedContext.Provider value={launcherSuppressed}>
-        <ChatwootOpenAvailableContext.Provider value={openAvailable && !direct}>
+        <ChatwootOpenAvailableContext.Provider value={openAvailable}>
           <DirectChatSupport.Provider
             value={direct && (openAvailable || 'contact')}
           >

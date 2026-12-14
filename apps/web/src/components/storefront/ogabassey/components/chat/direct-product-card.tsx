@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCart } from '@/hooks/cart';
 import { AUTO_FRACTION_OPTIONS } from '@/lib/currency';
-import type { Product } from '@/lib/products';
 import {
   formatMerchantCurrency,
   type MerchantCurrencySource,
   resolveMerchantCurrencyConfig,
 } from '@/lib/resolve-merchant-currency';
 import type { StorefrontAgentUiProduct } from '@/schemas/storefront-agent-ui-contract';
+import { directCartProduct } from './direct-cart-product';
 import { toCartSelection } from './direct-cart-selection';
 import { attribute } from './direct-option-attribute';
 import { variantChoices } from './direct-variant-choices';
@@ -49,7 +49,6 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const image =
     current || (expanded && selectedId) ? current?.image : product.imageUrl;
   const available = variants.filter((v) => v.availability === 'in_stock');
-  const axes = variantChoices(variants);
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
   const ready = useRef({ canAdd, cart });
@@ -65,6 +64,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
     setNotice('');
     try {
       const { readDirectOptions } = await import('./read-direct-options');
+      if (!active.current) return;
       const options = await readDirectOptions(
         product.id,
         product.slug,
@@ -92,16 +92,25 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       }
       select(chosen.id);
       if (!add || !current || !ready.current.canAdd) return;
+      if (chosen.mediaIncomplete) {
+        setNotice(
+          'Could not verify the colour image. Try again or view the product.'
+        );
+        return;
+      }
       if (chosen.price !== current.price) {
         setNotice('The price changed. Please review it before adding.');
         return;
       }
-      if (chosen.image !== current.image) {
-        setNotice('The product image changed. Please review it before adding.');
-        return;
-      }
-      if (!sameConfiguration(chosen, current)) {
-        setNotice('The options changed. Please review your selection.');
+      if (
+        chosen.image !== current.image ||
+        !sameConfiguration(chosen, current)
+      ) {
+        setNotice(
+          chosen.image !== current.image
+            ? 'The image changed. Please review your selection.'
+            : 'The options changed. Please review your selection.'
+        );
         return;
       }
       const inCart = ready.current.cart.reduce(
@@ -117,26 +126,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
-      const photo = chosen.image ?? '/placeholder.svg';
-      const line: Product = {
-        id: product.id,
-        slug: product.slug,
-        name: product.name,
-        brand: product.brand ?? '',
-        category: product.category ?? undefined,
-        gtin: '',
-        mpn: product.slug,
-        description: product.description ?? '',
-        image: photo,
-        imageLarge: photo,
-        imageHint: product.name,
-        images: [{ url: photo, alt: product.name, order: 0 }],
-        has_variants: true,
-        status: 'active',
-        price: chosen.price,
-        stock: chosen.stock,
-        manage_stock: chosen.managed,
-      };
+      const line = directCartProduct(product, product.slug, chosen);
       if (addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
         setNotice(
           'Could not add this option. Check your cart or try another option.'
@@ -206,7 +196,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       {expanded && (
         <div className="space-y-2">
           {busy && <p role="status">Checking availability…</p>}
-          {axes.map(({ label, values }) => (
+          {variantChoices(variants).map(({ label, values }) => (
             <fieldset key={label} disabled={busy}>
               <legend className="mb-1 text-xs font-semibold capitalize">
                 {label}

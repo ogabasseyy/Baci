@@ -12,6 +12,7 @@ export type DirectOption = Option & {
   stock: number;
   managed: boolean;
   unverified?: boolean;
+  mediaIncomplete?: boolean;
 };
 
 /** Reuse the storefront's public product snapshot. No inbox, bot key or chat session is required. */
@@ -28,7 +29,7 @@ export async function readDirectOptions(
   if (snapshot.status === 'not_found') return [];
   if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
     throw new Error('Cannot verify product options');
-  const product = snapshot.value.product;
+  const { product, mediaIncomplete } = snapshot.value;
   if (
     product.id !== id ||
     product.variant_model !== 'sku_matrix' ||
@@ -94,7 +95,17 @@ export async function readDirectOptions(
       v.availability === 'in_stock'
         ? Math.max(1, Math.trunc(quantity ?? 1))
         : 0;
-    return { ...v, image, managed, stock };
+    return {
+      ...v,
+      image,
+      managed,
+      stock,
+      mediaIncomplete: Boolean(
+        mediaIncomplete &&
+          !image &&
+          catalogVariantColor(v.attributes) !== undefined
+      ),
+    };
   });
   if (!options.length) throw new Error('Cannot verify product options');
   return options;

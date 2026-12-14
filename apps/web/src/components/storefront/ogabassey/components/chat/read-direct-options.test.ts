@@ -17,7 +17,8 @@ function load() {
 }
 function setup(
   variant: Record<string, unknown>,
-  overrides: Record<string, unknown> = {}
+  overrides: Record<string, unknown> = {},
+  mediaIncomplete = false
 ) {
   const row = {
     id: variantId,
@@ -29,6 +30,7 @@ function setup(
     status: 'found',
     value: {
       kind: 'product',
+      mediaIncomplete,
       product: product({
         has_variants: true,
         variant_model: 'sku_matrix',
@@ -122,4 +124,11 @@ it('uses the current product photo for storage-only variants without substitutin
 it('rejects a snapshot that changed to legacy variants', async () => {
   setup({ stock_quantity: 2, price: 210000 }, { variant_model: 'legacy' });
   await expect(load()).rejects.toThrow();
+});
+
+it('distinguishes unresolved colour media from a confirmed missing image', async () => {
+  setup({ stock_quantity: 2, price_override: 210000 }, {}, true);
+  expect((await load())[0]).toMatchObject({ mediaIncomplete: true });
+  setup({ stock_quantity: 2, price_override: 210000 });
+  expect((await load())[0].mediaIncomplete).toBeFalsy();
 });

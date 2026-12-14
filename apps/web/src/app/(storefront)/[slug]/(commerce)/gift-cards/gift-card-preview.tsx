@@ -11,13 +11,13 @@ import {
 } from '@/lib/gift-cards/preview-catalog';
 import { getGiftCardPreviewQuote } from '@/lib/gift-cards/preview-quote';
 import { getGiftCardQuote } from '@/lib/gift-cards/quote';
-import { getPrimaryProductImage } from '@/lib/product-image';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
-import { getCachedStorefrontProductLcpImage } from '@/lib/storefront-product-lcp-image';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { createClient } from '@/lib/supabase/server';
+import { GiftCardCatalogDetails } from './gift-card-catalog-details';
 import { GiftCardProductLayout } from './gift-card-product-layout';
+import { giftCardReplacementImages } from './gift-card-storefront-details';
 import type { GiftCardPageProps } from './gift-card-view';
 import { MockGiftCardConfirmation } from './mock-gift-card-confirmation';
 import { PilotWalletForm } from './pilot-wallet-form';
@@ -44,12 +44,6 @@ export async function GiftCardPreview({
     ? getGiftCardReplacement(replacementSlug)
     : undefined;
   if (replacementSlug && !replacement) notFound();
-  const imagePromise =
-    replacementSlug && replacement
-      ? getCachedStorefrontProductLcpImage(merchant.id, replacementSlug).catch(
-          () => null
-        )
-      : Promise.resolve(null);
   const catalog = replacement ? [replacement] : getGiftCardPreviewCatalog();
   const selected =
     replacement ?? catalog.find((item) => item.id === (card ?? selection));
@@ -208,18 +202,22 @@ export async function GiftCardPreview({
   if (!replacement) {
     return (
       <>
-        <p>Preview US gift cards and check the current naira price.</p>
-        {checkout}
+        <div id="gift-card-price" className="scroll-mt-28 space-y-5">
+          <p>Preview US gift cards and check the current naira price.</p>
+          {checkout}
+        </div>
+        {catalog.length > 0 && (
+          <GiftCardCatalogDetails cards={catalog} prefix={prefix} />
+        )}
       </>
     );
   }
 
-  const imageUrl = await imagePromise;
   return (
     <GiftCardProductLayout
       brand={replacement.brand}
       denomination={replacement.denomination}
-      image={imageUrl ? getPrimaryProductImage([imageUrl]) : null}
+      image={giftCardReplacementImages.get(replacement.id) ?? null}
       catalogHref={`${prefix}/gift-cards`}
     >
       {checkout}

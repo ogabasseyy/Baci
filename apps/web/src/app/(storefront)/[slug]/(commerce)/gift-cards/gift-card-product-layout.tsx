@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { asRoute } from '@/lib/routes';
+import { giftCardRedemption } from './gift-card-storefront-details';
 
 export function GiftCardProductLayout({
   brand,
@@ -70,10 +71,21 @@ export function GiftCardProductLayout({
           <section aria-label="Price and checkout" className="space-y-4">
             {children}
           </section>
-          <p className="border-t border-current/15 pt-4 text-sm leading-relaxed">
-            After fulfillment, we email the redemption code and show it on your
-            order page.
-          </p>
+          <div className="space-y-3 border-t border-current/15 pt-4 text-sm leading-relaxed">
+            <p>
+              After fulfillment, we email the redemption code and show it on
+              your order page.
+            </p>
+            <p>
+              Redeem on the PlayStation Store using a US account.{' '}
+              <a
+                className="underline"
+                href={giftCardRedemption['PlayStation Store'].link}
+              >
+                PlayStation redemption instructions
+              </a>
+            </p>
+          </div>
         </div>
       </div>
     </article>

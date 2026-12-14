@@ -30,6 +30,6 @@ export function chatHistoryContent(message: ChatMessage): string {
     });
   // A standalone selection from an earlier card has no UI event of its own.
   if (choice && !matched && !cards.length)
-    return appendStorefrontChatCardContext(message.text, [[choice]]);
+    return appendStorefrontChatCardContext(message.text, [[{ ...choice, focused: true }]]);
   return appendStorefrontChatCardContext(message.text, cards);
 }

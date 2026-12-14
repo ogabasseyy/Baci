@@ -80,3 +80,39 @@ it('leaves plain messages alone', async () => {
     await resolveFocusedPhone(input.merchantId, 'No new card', prior, signal)
   ).toBe(prior);
 });
+
+it('verifies a scrollback selection on its own turn without relying on the label', async () => {
+  const hint = chatHistoryContent({
+    role: 'model',
+    text: 'Earlier card',
+    directChoice: {
+      id: first.id,
+      slug: 'iphone-11',
+      name: first.name,
+      variantId: first.selection.variant_id,
+    },
+  });
+  vi.mocked(ogabasseyVpsCard).mockResolvedValueOnce({
+    ...samplePhone,
+    selection: first.selection,
+    option: {
+      attributes: { color: 'Yellow', storage: '256GB' },
+      condition: 'used',
+    },
+  });
+  const result = await resolveFocusedPhone(
+    input.merchantId,
+    hint,
+    prior,
+    signal
+  );
+  expect(result).toMatchObject({
+    variantIds: [first.selection.variant_id],
+    budget,
+    targets: [{ colors: ['yellow'], storage: [256] }],
+  });
+  vi.mocked(ogabasseyVpsCard).mockResolvedValueOnce(null);
+  expect(
+    await resolveFocusedPhone(input.merchantId, hint, prior, signal)
+  ).toBeNull();
+});

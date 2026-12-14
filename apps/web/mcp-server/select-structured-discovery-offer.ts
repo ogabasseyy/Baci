@@ -99,7 +99,11 @@ export function selectStructuredDiscoveryOffer(
         price_override: finitePrice(variant.price_override),
         compare_at_price: finitePrice(variant.compare_at_price),
         condition: typeof variant.condition === 'string' ? variant.condition : null,
-        inventory_tracking_policy: typeof variant.effective_policy === 'string' ? variant.effective_policy : undefined,
+        available_units: typeof variant.available_units === 'number' ? variant.available_units : undefined,
+        effective_policy: typeof variant.effective_policy === 'string' ? variant.effective_policy : undefined,
+        inventory_tracking_policy: typeof variant.inventory_tracking_policy === 'string'
+          ? variant.inventory_tracking_policy
+          : typeof variant.effective_policy === 'string' ? variant.effective_policy : undefined,
         stock_quantity: typeof variant.stock_quantity === 'number' ? variant.stock_quantity : null,
       } }
     );

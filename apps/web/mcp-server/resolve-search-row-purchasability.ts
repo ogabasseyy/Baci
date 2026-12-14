@@ -11,9 +11,11 @@ import type { McpSearchProductRow } from './search-products-query-helpers';
 export interface SearchHydrationVariant {
   id?: string;
   attributes: Record<string, unknown> | null;
+  available_units?: number | null;
   condition?: string | null;
   created_at?: string | null;
   effective_policy?: string | null;
+  inventory_tracking_policy?: string | null;
   price_override?: number | null;
   product_id: string;
   stock_quantity?: number | null;
@@ -32,7 +34,10 @@ function isSearchVariantAvailable(
   variant: SearchHydrationVariant
 ): boolean {
   return isPublicVariantPurchasable(product, {
-    inventory_tracking_policy: variant.effective_policy ?? undefined,
+    available_units: variant.available_units,
+    effective_policy: variant.effective_policy,
+    inventory_tracking_policy:
+      variant.inventory_tracking_policy ?? variant.effective_policy ?? undefined,
     stock_quantity: variant.stock_quantity,
   });
 }

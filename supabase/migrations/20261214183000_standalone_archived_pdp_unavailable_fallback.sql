@@ -148,6 +148,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  -- Intentional lifecycle: flipping `is_published` from `true -> false` does NOT
+  -- delete existing `product_publication_history` rows (PDP/sitemap reads already
+  -- gate on live `m.is_published = true`), so SKUs published and archived *before*
+  -- a temporary storefront unpublish retain their ever-published recovery when
+  -- the store republishes, whereas SKUs archived *while* `is_published = false`
+  -- have their history cleared by `private.record_product_publication_history()`.
   IF COALESCE(NEW.is_published, false) = true THEN
     INSERT INTO public.product_publication_history (product_id, merchant_id)
     SELECT p.id, p.merchant_id

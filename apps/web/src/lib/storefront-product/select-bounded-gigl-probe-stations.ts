@@ -2,6 +2,10 @@ import {
   getSubdivisions,
   resolveSubdivisionCode,
 } from '@/lib/shipping/merchant-rates/subdivisions';
+import {
+  normalizeGiglLocation,
+  normalizeGiglState,
+} from '@/lib/shipping/providers/gigl.location-normalizer';
 import type { UnifiedLocation } from '@/lib/shipping/types';
 
 /**
@@ -25,6 +29,7 @@ export const MAX_VERIFIED_GIGL_STATIONS = 120;
 export interface GiglProbeDestination {
   city: string;
   state: string;
+  stationId?: number;
   latitude?: number;
   longitude?: number;
 }
@@ -50,26 +55,61 @@ export const GIGL_NIGERIA_NON_STATION_DOOR_PROBES: readonly GiglProbeDestination
 
 export function dedupeVerifiedGiglStations(
   locations: readonly UnifiedLocation[]
-): { city: string; state: string }[] {
+): GiglProbeDestination[] {
   const seen = new Set<string>();
-  const stations: { city: string; state: string }[] = [];
+  const stations: GiglProbeDestination[] = [];
   for (const loc of locations) {
     const city = loc.city?.trim();
     const state = loc.state?.trim();
     if (!city || !state) continue;
-    const key =
-      loc.stationId !== undefined && loc.stationId !== null
-        ? `station:${loc.stationId}`
-        : `loc:${state.toLowerCase()}:${city.toLowerCase()}`;
+    const hasStationId =
+      typeof loc.stationId === 'number' && Number.isFinite(loc.stationId);
+    const key = hasStationId
+      ? `station:${loc.stationId}`
+      : `loc:${normalizeGiglState(state)}:${normalizeGiglLocation(city)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    stations.push({ city, state });
+    const hasCoords =
+      typeof loc.latitude === 'number' &&
+      Number.isFinite(loc.latitude) &&
+      typeof loc.longitude === 'number' &&
+      Number.isFinite(loc.longitude);
+    stations.push({
+      city,
+      state,
+      ...(hasStationId ? { stationId: loc.stationId } : {}),
+      ...(hasCoords
+        ? { latitude: loc.latitude, longitude: loc.longitude }
+        : {}),
+    });
   }
   return stations;
 }
 
+function hasUnresolvableDuplicateStations(
+  stations: readonly GiglProbeDestination[]
+): boolean {
+  const buckets = new Map<string, { count: number; missingId: boolean }>();
+  for (const station of stations) {
+    const key = `${normalizeGiglState(station.state)}:${normalizeGiglLocation(station.city)}`;
+    const hasId =
+      typeof station.stationId === 'number' &&
+      Number.isFinite(station.stationId);
+    const current = buckets.get(key) ?? { count: 0, missingId: false };
+    current.count += 1;
+    if (!hasId) current.missingId = true;
+    buckets.set(key, current);
+  }
+  for (const bucket of buckets.values()) {
+    if (bucket.count > 1 && bucket.missingId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function coversAllNigerianSubdivisions(
-  stations: readonly { city: string; state: string }[]
+  stations: readonly GiglProbeDestination[]
 ): boolean {
   const requiredSubdivisions = getSubdivisions('NG');
   if (stations.length < requiredSubdivisions.length) {
@@ -88,9 +128,13 @@ function coversAllNigerianSubdivisions(
 }
 
 export function selectBoundedGiglProbeStations(
-  stations: readonly { city: string; state: string }[]
+  stations: readonly GiglProbeDestination[]
 ): GiglProbeDestination[] | null {
-  if (stations.length === 0 || !coversAllNigerianSubdivisions(stations)) {
+  if (
+    stations.length === 0 ||
+    hasUnresolvableDuplicateStations(stations) ||
+    !coversAllNigerianSubdivisions(stations)
+  ) {
     return null;
   }
   if (stations.length > MAX_VERIFIED_GIGL_STATIONS) {

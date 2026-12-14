@@ -55,4 +55,45 @@ describe('selectBoundedGiglProbeStations', () => {
     ]);
     expect(selectBoundedGiglProbeStations(oversizedDirectory)).toBeNull();
   });
+
+  it('preserves stationId and coordinates for same-city stations and fails closed when duplicate city entries lack stationId', () => {
+    const ngSubdivisions = getSubdivisions('NG');
+    const baseStations = ngSubdivisions.map((subdivision, idx) => ({
+      city:
+        subdivision.name === 'Lagos' ? 'Lagos' : `${subdivision.name} Central`,
+      state:
+        subdivision.code === 'FC'
+          ? 'Federal Capital Territory'
+          : subdivision.name,
+      stationId: idx + 1,
+      latitude: 6.5 + idx * 0.01,
+      longitude: 3.3 + idx * 0.01,
+    }));
+
+    const withSecondLagosStation = dedupeVerifiedGiglStations([
+      ...baseStations,
+      {
+        city: 'Lagos',
+        state: 'Lagos',
+        stationId: 999,
+        latitude: 6.45,
+        longitude: 3.42,
+      },
+    ]);
+    const probes = selectBoundedGiglProbeStations(withSecondLagosStation);
+    const lagosStationIds = (probes ?? [])
+      .filter((probe) => probe.city === 'Lagos' && probe.state === 'Lagos')
+      .map((probe) => probe.stationId);
+    expect(lagosStationIds).toEqual([expect.any(Number), expect.any(Number)]);
+    expect(new Set(lagosStationIds).size).toBe(2);
+    expect(lagosStationIds).toContain(999);
+
+    const ambiguousWithoutStationId = [
+      ...baseStations,
+      { city: 'Lagos', state: 'Lagos' },
+    ];
+    expect(
+      selectBoundedGiglProbeStations(ambiguousWithoutStationId)
+    ).toBeNull();
+  });
 });

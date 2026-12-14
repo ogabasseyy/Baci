@@ -125,9 +125,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  // Explicit `merchantId` avoids AsyncLocalStorage loss across `'use cache'`
-  // and caches a 3-minute negative entry on budget exhaustion so crawlers do
-  // not repeatedly re-run Redis Lua or carrier discovery for throttled keys.
+  // Explicit `merchantId` avoids AsyncLocalStorage loss; budget exhaustion negatively caches for 3m.
   if (!(await giglMerchantProbeBudget.tryConsume(merchantId))) {
     cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
     return [];
@@ -137,7 +135,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
 
   try {
-    let verifiedStations: { city: string; state: string }[];
+    let verifiedStations: GiglProbeDestination[];
     try {
       const locations = await withGiglWaveTimeout(
         (signal) =>
@@ -174,13 +172,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       destination: GiglProbeDestination,
       signal: AbortSignal
     ) => ({
-      sessionId: `schema-shipping-${destination.city.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
+      sessionId: `schema-shipping-${destination.stationId ?? destination.city.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
       shipmentType: 'domestic' as const,
       deliveryPreference: 'door' as const,
       standardDoorOnly: true,
       signal,
-      // `gigl.fetch-quote.ts` `/price/v3` transmits only station IDs, coordinates,
-      // weight, and item value — never `name`, `phone`, or `address`.
+      // `/price/v3` transmits only station IDs, coordinates, weight, and value.
       sender: {
         name: '',
         phone: '',
@@ -198,6 +195,9 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
         state: destination.state,
         country: 'Nigeria',
         countryCode: 'NG',
+        ...(typeof destination.stationId === 'number'
+          ? { stationId: destination.stationId }
+          : {}),
         ...(typeof destination.latitude === 'number' &&
         typeof destination.longitude === 'number'
           ? {

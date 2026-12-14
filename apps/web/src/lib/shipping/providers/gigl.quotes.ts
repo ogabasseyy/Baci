@@ -65,14 +65,26 @@ async function getQuotesWithinTimeout(
       });
       return [];
     }
-    const receiverResolution = await stationsService.resolveStationForLocation(
-      request.receiver,
-      {
-        preferNearest: request.deliveryPreference === 'pickup_station',
-        timeout: GIGL_QUOTE_TIMEOUT_MS,
-        signal,
-      }
-    );
+    const hasPinnedBenchmarkStationId =
+      request.standardDoorOnly === true &&
+      typeof request.receiver.stationId === 'number' &&
+      Number.isFinite(request.receiver.stationId);
+    const pinnedStation = hasPinnedBenchmarkStationId
+      ? await stationsService.findStationById(
+          request.receiver.stationId as number,
+          GIGL_QUOTE_TIMEOUT_MS,
+          signal
+        )
+      : null;
+    const receiverResolution = hasPinnedBenchmarkStationId
+      ? pinnedStation
+        ? { station: pinnedStation }
+        : null
+      : await stationsService.resolveStationForLocation(request.receiver, {
+          preferNearest: request.deliveryPreference === 'pickup_station',
+          timeout: GIGL_QUOTE_TIMEOUT_MS,
+          signal,
+        });
     const receiverStation = receiverResolution?.station ?? null;
 
     if (!receiverStation) {

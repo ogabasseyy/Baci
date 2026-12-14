@@ -8,6 +8,8 @@ import {
 import { apiPost } from '@/lib/api-client';
 import { BUILDER_PREVIEW_SESSION_URL } from '@/lib/builder-connector/resource';
 
+const retryMessage =
+  'Preview temporarily unavailable. Try again in 30 seconds.';
 const localPath = '/api/builder-experience/preview';
 const sharedRequest = {
   credentials: 'include',
@@ -25,6 +27,7 @@ async function openWithBaci(input: {
       new URLSearchParams({ merchantId: input.merchantId }),
     sharedRequest
   );
+  if (probe.status >= 500) throw Error('RETRY_PREVIEW');
   if (!probe.ok) throw Error('PREVIEW_UNAVAILABLE');
   const { csrf } = await probe.json();
   if (typeof csrf !== 'string' || !csrf) throw Error('PREVIEW_UNAVAILABLE');
@@ -34,6 +37,8 @@ async function openWithBaci(input: {
     headers: { 'Content-Type': 'application/json', 'x-preview-csrf': csrf },
     body: JSON.stringify(input),
   });
+  if (response.status >= 500 || response.status === 429)
+    throw Error('RETRY_PREVIEW');
   if (!response.ok) throw Error('PREVIEW_UNAVAILABLE');
   return response.json();
 }
@@ -88,9 +93,13 @@ export function PreviewClient({
           }
         },
       });
-    } catch {
+    } catch (reason) {
       if (signInFallback) setSession(null);
-      setError('Preview unavailable. Sign in or request a fresh build.');
+      setError(
+        reason instanceof Error && reason.message === 'RETRY_PREVIEW'
+          ? retryMessage
+          : 'Preview unavailable. Sign in or request a fresh build.'
+      );
     } finally {
       setBusy(false);
     }
@@ -110,7 +119,7 @@ export function PreviewClient({
           {busy ? 'Opening preview…' : 'Open private preview'}
         </button>
         {error ? <p role="alert">{error}</p> : null}
-        {error && signInFallback ? (
+        {error && error !== retryMessage && signInFallback ? (
           <a href={signInFallback}>Sign in to Baci</a>
         ) : null}
       </ConnectionCard>

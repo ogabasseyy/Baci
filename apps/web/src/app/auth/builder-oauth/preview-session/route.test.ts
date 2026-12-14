@@ -201,7 +201,7 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
     readConnection,
     resolveLinkedAccessToken,
   });
-  vi.setSystemTime(Date.now() + 1);
+  vi.setSystemTime(Date.now() + 31000);
   const upstream = vi.fn(async (_url: string, init: RequestInit) => {
     const ticket =
       new Headers(init.headers).get('authorization')?.slice(7) ?? '';

@@ -232,3 +232,22 @@ it('opens an owner preview with the Baci session and offers sign-in only if unav
   expect(screen.queryByTestId('frame')).toBeNull();
   expect(apiPost).not.toHaveBeenCalled();
 });
+it('offers a retry instead of sign-in when the pilot is warming up', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ csrf: 'one' }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  );
+  render(
+    <PreviewClient
+      merchantId="merchant-1"
+      buildId="build-1"
+      signInFallback="/login"
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Try again');
+  expect(screen.queryByRole('link')).toBeNull();
+});

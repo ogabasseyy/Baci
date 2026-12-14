@@ -243,3 +243,20 @@ it('denies an old owner’s binding even for the same merchant', async () => {
   expect(query.eq).toHaveBeenCalledWith('actor_user_id', 'owner');
   expect(merchant.rpc).toHaveBeenCalledOnce();
 });
+it('authenticates signed-out cookie requests before runtime availability and parsing', async () => {
+  merchant.user = false;
+  try {
+    expect(
+      (
+        await POST(
+          new NextRequest(
+            'https://usebaci.com/api/builder-experience/preview',
+            { method: 'POST', body: 'bad' }
+          )
+        )
+      ).status
+    ).toBe(401);
+  } finally {
+    merchant.user = true;
+  }
+});

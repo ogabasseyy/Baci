@@ -83,6 +83,9 @@ export async function POST(request: NextRequest) {
       request.headers.has('cookie'))
   )
     return unauthorized();
+  const session = ticketed ? null : await createClient();
+  const user = session ? await session.auth.getUser() : null;
+  if (!ticketed && (user?.error || !user?.data.user)) return unauthorized();
   const runtime = getExperienceOwnerRuntime();
   if (
     !runtime ||
@@ -111,10 +114,11 @@ export async function POST(request: NextRequest) {
         ? await runtime.redeemPreviewTicket?.(ticket, parsed.data)
         : undefined;
     if (ticketed && !grant) return unauthorized();
-    const supabase = grant
-      ? createScopedClient(grant.token)
-      : await createClient();
-    const { data, error } = await supabase.auth.getUser(grant?.token);
+    const supabase = grant ? createScopedClient(grant.token) : session;
+    if (!supabase) return unauthorized();
+    const auth = grant ? await supabase.auth.getUser(grant.token) : user;
+    if (!auth) return unauthorized();
+    const { data, error } = auth;
     if (
       error ||
       !data.user ||
@@ -142,7 +146,16 @@ export async function POST(request: NextRequest) {
       ),
       { headers }
     );
-  } catch {
+  } catch (error) {
+    if (
+      ticketed &&
+      error instanceof Error &&
+      error.message === 'PREVIEW_WARMING'
+    )
+      return Response.json(
+        { error: 'Retry preview shortly.' },
+        { status: 503, headers }
+      );
     return Response.json(
       { error: 'Preview unavailable.' },
       { status: 403, headers }

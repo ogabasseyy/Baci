@@ -28,7 +28,7 @@ function fixture(advance = true) {
     readConnection,
     resolveLinkedAccessToken,
   });
-  if (advance) vi.setSystemTime(Date.now() + 1);
+  if (advance) vi.setSystemTime(Date.now() + 31000);
   return { redeem, readConnection, resolveLinkedAccessToken };
 }
 it('binds a one-use ticket to the exact route, build, target and active grant', async () => {
@@ -76,10 +76,10 @@ it('rejects a previously accepted ticket after pilot restart even in the same mi
   await first.redeem(ticket, selection);
   const restarted = fixture(false);
   await expect(restarted.redeem(ticket, selection)).rejects.toThrow(
-    'INVALID_TICKET'
+    'PREVIEW_WARMING'
   );
   expect(restarted.readConnection).not.toHaveBeenCalled();
-  vi.setSystemTime(Date.now() + 1);
+  vi.setSystemTime(Date.now() + 31000);
   await expect(
     restarted.redeem(issuePreviewTicket(key, grant, selection), selection)
   ).resolves.toMatchObject({ token: 'synthetic' });
@@ -112,22 +112,30 @@ it('cannot replay across a restart when the issuing clock is ahead of the pilot'
   await first.redeem(ticket, selection);
   const next = fixture(false);
   await expect(next.redeem(ticket, selection)).rejects.toThrow(
-    'INVALID_TICKET'
+    'PREVIEW_WARMING'
   );
   expect(next.readConnection).not.toHaveBeenCalled();
 });
 it('keeps the restart fence with a slow issuer and admits a fresh retry once clocks clear it', async () => {
-  const f = fixture();
+  const f = fixture(false);
   const start = Date.now();
   vi.setSystemTime(start - 5000);
   const ambiguous = issuePreviewTicket(key, grant, selection);
   vi.setSystemTime(start);
   await expect(f.redeem(ambiguous, selection)).rejects.toThrow(
-    'INVALID_TICKET'
+    'PREVIEW_WARMING'
   );
-  vi.setSystemTime(start + 1);
+  vi.setSystemTime(start + 31000);
   const fresh = issuePreviewTicket(key, grant, selection);
-  vi.setSystemTime(start + 5001);
+  vi.setSystemTime(start + 36000);
   await f.redeem(fresh, selection);
   expect(f.readConnection).toHaveBeenCalledOnce();
+});
+it('admits a fresh ticket from an issuer five seconds ahead after startup', async () => {
+  const f = fixture();
+  const time = Date.now() + 31000;
+  vi.setSystemTime(time + 5000);
+  const t = issuePreviewTicket(key, grant, selection);
+  vi.setSystemTime(time);
+  await f.redeem(t, selection);
 });

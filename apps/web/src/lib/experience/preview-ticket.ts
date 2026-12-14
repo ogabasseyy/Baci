@@ -37,7 +37,8 @@ export function issuePreviewTicket(
 ) {
   const claims = previewTicketClaims.parse({
     ...grant,
-    expiresAt: Date.now() + lifetime,
+    // Reserve five seconds of the pilot’s maximum acceptance window for clock skew.
+    expiresAt: Date.now() + lifetime - 5000,
     nonce: randomUUID(),
   });
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
@@ -76,9 +77,9 @@ export function createPreviewRedeemer(
     const { connectionId, actorUserId, grantVersion, expiresAt, nonce } =
       claims;
     const now = Date.now();
+    if (now <= previousWindowEnd) throw Error('PREVIEW_WARMING');
     for (const [id, end] of used) if (end <= now) used.delete(id);
     if (
-      expiresAt <= previousWindowEnd ||
       expiresAt <= now ||
       expiresAt > now + lifetime ||
       used.size >= 4096 ||

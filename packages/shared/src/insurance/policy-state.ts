@@ -139,8 +139,10 @@ export function resolveInsurancePolicyState(
 }
 
 /**
- * Returns true only when an existing policy is `active`, or when a `claimed`
- * policy still has a nonterminal claim in progress, and is not expired by date.
+ * Returns true when a policy can open the claim flow:
+ * - Any `active` / `claimed` / `expired` policy with an ongoing nonterminal
+ *   claim in progress (so open claims can continue even after coverage ends), OR
+ * - An unexpired `active` policy ready to initiate a new claim.
  */
 export function isInsurancePolicyClaimable(
   input: InsurancePolicyStateInput
@@ -150,7 +152,16 @@ export function isInsurancePolicyClaimable(
   }
 
   const normalizedStatus = input.policyStatus?.trim().toLowerCase();
-  if (normalizedStatus !== 'active' && normalizedStatus !== 'claimed') {
+  const resolved = resolveInsurancePolicyState(input);
+  if (resolved.state === 'claim_in_progress') {
+    return (
+      normalizedStatus === 'active' ||
+      normalizedStatus === 'claimed' ||
+      normalizedStatus === 'expired'
+    );
+  }
+
+  if (normalizedStatus !== 'active') {
     return false;
   }
 
@@ -162,14 +173,7 @@ export function isInsurancePolicyClaimable(
     }
   }
 
-  const resolved = resolveInsurancePolicyState(input);
-  if (normalizedStatus === 'claimed') {
-    return resolved.state === 'claim_in_progress';
-  }
-  return (
-    resolved.state === 'active_claimable' ||
-    resolved.state === 'claim_in_progress'
-  );
+  return resolved.state === 'active_claimable';
 }
 
 export const ASSURANCE_EXPIRY_REMINDER_WINDOW_DAYS = 30;

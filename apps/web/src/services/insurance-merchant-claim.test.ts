@@ -64,16 +64,26 @@ function makeClaimSupabase(options: {
   legacyRows?: unknown[];
   insertError?: { code?: string; message: string } | null;
   conflictRows?: unknown[];
+  reclaimRows?: unknown[];
 }) {
   const insert = vi
     .fn()
     .mockResolvedValue({ error: options.insertError ?? null });
   const eqStatus = vi.fn().mockResolvedValue({ error: null });
-  const eqSource = vi.fn(() => ({ eq: eqStatus }));
-  const eqMerchantUpdate = vi.fn(() => ({ eq: eqSource }));
-  const eqOrderUpdate = vi.fn(() => ({ eq: eqMerchantUpdate }));
-  const eqRefUpdate = vi.fn(() => ({ eq: eqOrderUpdate }));
-  const update = vi.fn(() => ({ eq: eqRefUpdate }));
+  const selectReclaim = vi.fn().mockResolvedValue({
+    data: options.reclaimRows ?? [{ id: 'stale-row-1' }],
+    error: null,
+  });
+  const updateChain = {
+    eq: vi.fn((col: string, val: unknown) =>
+      col === 'status' && !options.reclaimRows
+        ? eqStatus(col, val)
+        : updateChain
+    ),
+    is: vi.fn(() => updateChain),
+    select: selectReclaim,
+  };
+  const update = vi.fn(() => updateChain);
 
   const supabase = {
     from: vi.fn(() => ({
@@ -123,7 +133,10 @@ describe('insurance-merchant-claim', () => {
       insuredValue: 500_000,
     });
 
-    expect(res).toEqual({ claimed: true });
+    expect(res).toEqual({
+      claimed: true,
+      referenceId: 'baci-merch-order-1-item-1',
+    });
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({
         order_id: 'order-1',
@@ -257,6 +270,110 @@ describe('insurance-merchant-claim', () => {
         itemId: 'item-1',
       },
     });
+  });
+
+  it('reclaims a stale merchant reservation without a requestId using the existing reference', async () => {
+    const { supabase, update } = makeClaimSupabase({
+      insertError: { code: '23505', message: 'duplicate' },
+      conflictRows: [
+        {
+          id: 'stale-row-1',
+          source: 'merchant_confirm',
+          status: 'processing',
+          mycover_policy_id: null,
+          mycover_policy_number: null,
+          mycover_request_id: null,
+          mycover_provider_reference_id: null,
+          mycover_reference_id: 'baci-merch-orig-ref',
+          updated_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+        },
+      ],
+      reclaimRows: [{ id: 'stale-row-1' }],
+    });
+
+    const res = await claimMerchantInsuranceSlot({
+      supabase,
+      basePolicyRow,
+      orderId: 'order-1',
+      itemId: 'item-1',
+      insuredValue: 500_000,
+    });
+
+    expect(res).toEqual({
+      claimed: true,
+      referenceId: 'baci-merch-orig-ref',
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mycover_reference_id: 'baci-merch-orig-ref',
+      })
+    );
+  });
+
+  it('does not reclaim fresh or provider-referenced merchant processing reservations without a requestId', async () => {
+    const freshSup = makeClaimSupabase({
+      insertError: { code: '23505', message: 'duplicate' },
+      conflictRows: [
+        {
+          id: 'fresh-row-1',
+          source: 'merchant_confirm',
+          status: 'processing',
+          mycover_policy_id: null,
+          mycover_policy_number: null,
+          mycover_request_id: null,
+          mycover_provider_reference_id: null,
+          mycover_reference_id: 'baci-merch-fresh',
+          updated_at: new Date(Date.now() - 30 * 1000).toISOString(),
+        },
+      ],
+    });
+    expect(
+      await claimMerchantInsuranceSlot({
+        supabase: freshSup.supabase,
+        basePolicyRow,
+        orderId: 'order-1',
+        itemId: 'item-1',
+        insuredValue: 500_000,
+      })
+    ).toEqual({
+      claimed: false,
+      result: {
+        success: false,
+        status: 'processing',
+        requestId: null,
+        error:
+          'Insurance activation or purchase is already in progress for this item.',
+        itemId: 'item-1',
+      },
+    });
+    expect(freshSup.update).not.toHaveBeenCalled();
+
+    const providerRefSup = makeClaimSupabase({
+      insertError: { code: '23505', message: 'duplicate' },
+      conflictRows: [
+        {
+          id: 'prov-row-1',
+          source: 'merchant_confirm',
+          status: 'processing',
+          mycover_policy_id: null,
+          mycover_policy_number: null,
+          mycover_request_id: null,
+          mycover_provider_reference_id: 'mc-prov-ref-1',
+          mycover_reference_id: 'baci-merch-prov',
+          updated_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+        },
+      ],
+    });
+    expect(
+      await claimMerchantInsuranceSlot({
+        supabase: providerRefSup.supabase,
+        basePolicyRow,
+        orderId: 'order-1',
+        itemId: 'item-1',
+        insuredValue: 500_000,
+      })
+    ).toMatchObject({ claimed: false, result: { status: 'processing' } });
+    expect(providerRefSup.update).not.toHaveBeenCalled();
   });
 
   it('resumes an existing merchant attempt to active, failed, or processing without repurchasing', async () => {

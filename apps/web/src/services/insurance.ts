@@ -219,6 +219,11 @@ export async function purchaseOrderInsurance(
       continue;
     }
 
+    const effectiveRow =
+      claim.referenceId === referenceId
+        ? basePolicyRow
+        : { ...basePolicyRow, mycover_reference_id: claim.referenceId };
+
     try {
       const resolvedImageId = await resolveMyCoverDeviceImage({
         myCover,
@@ -244,17 +249,17 @@ export async function purchaseOrderInsurance(
             ? { imei: deviceDetails.imei.trim() }
             : {}),
           bought_for_self: true,
-          reference_id: referenceId,
+          reference_id: claim.referenceId,
           device_purchase_date: deviceDetails.purchaseDate,
           image_url: resolvedImageId,
           value: insuredValue,
         },
-        { idempotencyKey: referenceId }
+        { idempotencyKey: claim.referenceId }
       );
 
       const persisted = await persistActiveMerchantPolicy({
         supabase,
-        basePolicyRow,
+        basePolicyRow: effectiveRow,
         policy,
         orderId: typedOrder.id,
         itemId: item.id,
@@ -268,8 +273,8 @@ export async function purchaseOrderInsurance(
         await handleMerchantPurchaseError({
           supabase,
           error,
-          basePolicyRow,
-          referenceId,
+          basePolicyRow: effectiveRow,
+          referenceId: claim.referenceId,
           insuredValue,
           orderId: typedOrder.id,
           itemId: item.id,

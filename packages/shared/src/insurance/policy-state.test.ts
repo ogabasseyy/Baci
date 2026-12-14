@@ -137,7 +137,17 @@ describe('resolveInsurancePolicyState', () => {
         orderDelivered: true,
         now,
       })
-    ).toBe(false);
+    ).toBe(true);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'expired',
+        policyExpiryDate: '2026-12-01T00:00:00.000Z',
+        claimStatus: 'under_review',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(true);
 
     expect(
       isInsurancePolicyClaimable({

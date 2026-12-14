@@ -8,8 +8,10 @@ import {
   persistActiveMerchantPolicy,
 } from './insurance-purchase-persistence';
 
+const STALE_MERCHANT_RESERVATION_MS = 2 * 60 * 1000;
+
 export type MerchantClaimSlotResult =
-  | { claimed: true }
+  | { claimed: true; referenceId: string }
   | {
       claimed: false;
       resumeRequestId: string;
@@ -70,26 +72,27 @@ export async function claimMerchantInsuranceSlot(params: {
     };
   }
 
+  const premiumAmount = Math.round(insuredValue * 0.05 * 100) / 100;
   const { error: claimError } = await supabase
     .from('order_insurance_policies')
     .insert({
       ...basePolicyRow,
       mycover_policy_id: null,
-      premium_amount: Math.round(insuredValue * 0.05 * 100) / 100,
+      premium_amount: premiumAmount,
       status: 'processing',
       inspection_status: 'pending',
       activation_failure_reason: null,
     });
 
   if (!claimError) {
-    return { claimed: true };
+    return { claimed: true, referenceId: basePolicyRow.mycover_reference_id };
   }
 
   if (claimError.code === '23505') {
     const { data: existingRows } = await supabase
       .from('order_insurance_policies')
       .select(
-        'source, status, mycover_policy_id, mycover_policy_number, mycover_request_id, mycover_reference_id'
+        'id, source, status, mycover_policy_id, mycover_policy_number, mycover_request_id, mycover_reference_id, mycover_provider_reference_id, updated_at, created_at'
       )
       .eq('order_id', orderId)
       .eq('order_item_id', itemId)
@@ -112,6 +115,46 @@ export async function claimMerchantInsuranceSlot(params: {
           existing.mycover_reference_id?.trim() ||
           basePolicyRow.mycover_reference_id,
       };
+    }
+
+    const lastTouchedMs = Date.parse(
+      existing?.updated_at ?? existing?.created_at ?? ''
+    );
+    const isStaleMerchantReservation =
+      existing?.source === 'merchant_confirm' &&
+      existing.status === 'processing' &&
+      !resumableRequestId &&
+      !existing.mycover_policy_id?.trim() &&
+      !existing.mycover_provider_reference_id?.trim() &&
+      !Number.isNaN(lastTouchedMs) &&
+      Date.now() - lastTouchedMs >= STALE_MERCHANT_RESERVATION_MS;
+
+    if (isStaleMerchantReservation) {
+      const reclaimRef =
+        existing.mycover_reference_id?.trim() ||
+        basePolicyRow.mycover_reference_id;
+      const { data: reclaimed, error: reclaimError } = await supabase
+        .from('order_insurance_policies')
+        .update({
+          updated_at: new Date().toISOString(),
+          items_insured: basePolicyRow.items_insured,
+          mycover_product_id: basePolicyRow.mycover_product_id,
+          policy_type: basePolicyRow.policy_type,
+          coverage_amount: basePolicyRow.coverage_amount,
+          premium_amount: premiumAmount,
+          mycover_reference_id: reclaimRef,
+        })
+        .eq('id', existing.id)
+        .eq('merchant_id', basePolicyRow.merchant_id)
+        .eq('source', 'merchant_confirm')
+        .eq('status', 'processing')
+        .is('mycover_request_id', null)
+        .is('mycover_provider_reference_id', null)
+        .is('mycover_policy_id', null)
+        .select('id');
+      if (!reclaimError && Array.isArray(reclaimed) && reclaimed.length > 0) {
+        return { claimed: true, referenceId: reclaimRef };
+      }
     }
 
     if (existing?.status === 'active') {

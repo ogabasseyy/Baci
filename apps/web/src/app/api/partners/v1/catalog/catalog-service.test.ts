@@ -4,6 +4,7 @@ import { GET } from './route';
 
 const mocks = vi.hoisted(() => ({
   warn: vi.fn(),
+  withdrawn: vi.fn(),
   resolveMerchant: vi.fn(),
   getFeedData: vi.fn(),
   bindings: [
@@ -15,6 +16,10 @@ const mocks = vi.hoisted(() => ({
     variantId?: string;
     retired?: boolean;
   }>,
+}));
+vi.mock('next/server', () => ({ after: vi.fn() }));
+vi.mock('./verified-withdrawals', () => ({
+  allWithdrawalsVerified: mocks.withdrawn,
 }));
 vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn } }));
 vi.mock('@/lib/feed-identifier', () => ({
@@ -40,6 +45,7 @@ vi.mock('./catalog-bindings', async (importOriginal) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.withdrawn.mockResolvedValue(false);
   vi.stubEnv(
     'CROSSREM_CATALOG_TOKEN',
     'synthetic-crossrem-access-token-qa-test-0001'
@@ -65,6 +71,17 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+function requestCatalog(etag?: string) {
+  return GET(
+    new Request('https://example.test/api/partners/v1/catalog', {
+      headers: {
+        Authorization: 'Bearer synthetic-crossrem-access-token-qa-test-0001',
+        ...(etag ? { 'If-None-Match': etag } : {}),
+      },
+    })
+  );
+}
 
 describe('CrossRem catalog source', () => {
   it('keeps the bound SKU when the Google family now prefers a different SKU', async () => {
@@ -123,13 +140,7 @@ describe('CrossRem catalog source', () => {
         ],
       },
     });
-    const response = await GET(
-      new Request('https://example.test/api/partners/v1/catalog', {
-        headers: {
-          Authorization: 'Bearer synthetic-crossrem-access-token-qa-test-0001',
-        },
-      })
-    );
+    const response = await requestCatalog();
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       schema_version: 1,
@@ -145,6 +156,58 @@ describe('CrossRem catalog source', () => {
     });
     expect(mocks.resolveMerchant).toHaveBeenCalledWith('ogabassey-id', false);
     expect(mocks.getFeedData).toHaveBeenCalledWith('ogabassey-id', 'ogabassey');
+    expect(mocks.withdrawn).not.toHaveBeenCalled();
+    const removed = {
+      ...mocks.bindings[0],
+      listingId: 'removed',
+      variantId: 'gone',
+    };
+    mocks.bindings.push(removed);
+    mocks.withdrawn.mockResolvedValue(true);
+    const stock = new Map<string, number>();
+    const next = await loadCrossRemCatalog(stock);
+    expect(next.listings.map((listing) => listing.listing_id)).toEqual([
+      'item',
+    ]);
+    expect([...stock.entries()]).toEqual([['item', 0]]);
+    const refreshed = await requestCatalog();
+    expect(refreshed.status).toBe(200);
+    expect(await refreshed.json()).toEqual(next);
+    const etag = refreshed.headers.get('etag');
+    expect(etag).toBeTruthy();
+    const unchanged = await requestCatalog(etag ?? '');
+    expect(unchanged.status).toBe(304);
+    expect(await unchanged.text()).toBe('');
+    mocks.withdrawn.mockResolvedValue(false);
+    expect((await requestCatalog(etag ?? '')).status).toBe(503);
+    expect(mocks.withdrawn).toHaveBeenCalledWith('ogabassey-id', [removed]);
+  });
+
+  it('allows an empty feed only if all missing identities were withdrawn', async () => {
+    mocks.bindings.push({
+      listingId: 'removed',
+      productId: 'item',
+      variantId: 'gone',
+      condition: 'used',
+    });
+    mocks.withdrawn.mockResolvedValue(true);
+    const stock = new Map<string, number>();
+    const catalog = await loadCrossRemCatalog(stock);
+    expect(catalog.listings).toEqual([]);
+    expect(stock.size).toBe(0);
+    expect(mocks.withdrawn).toHaveBeenCalledWith(
+      'ogabassey-id',
+      mocks.bindings
+    );
+  });
+
+  it('fails closed if withdrawal evidence cannot be read', async () => {
+    mocks.withdrawn.mockRejectedValue(
+      new Error('withdrawal evidence unavailable')
+    );
+    await expect(loadCrossRemCatalog()).rejects.toThrow(
+      'withdrawal evidence unavailable'
+    );
   });
 
   it('refuses an incomplete snapshot so CrossRem retains the prior catalog', async () => {

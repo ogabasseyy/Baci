@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { crossRemCatalogConfig } from './catalog-bindings';
 import { projectCatalog } from './project-catalog';
+import { allWithdrawalsVerified } from './verified-withdrawals';
 
 export async function loadCrossRemCatalog(
   stockByListing?: Map<string, number>
@@ -68,19 +69,20 @@ export async function loadCrossRemCatalog(
   const listings = projectCatalog(rows, bindings, stockByListing);
   if (listings.length !== activeCount) {
     const resolvedIds = new Set(listings.map((listing) => listing.listing_id));
-    const sampleListingIds = bindings
-      .filter(
-        (binding) => !binding.retired && !resolvedIds.has(binding.listingId)
-      )
-      .slice(0, 10)
-      .map((binding) => binding.listingId);
-    logger.warn({
-      message: 'CrossRem snapshot incomplete',
-      merchantId: merchant.id,
-      missingCount: activeCount - listings.length,
-      sampleListingIds,
-    });
-    throw new Error('Incomplete CrossRem catalog');
+    const missing = bindings.filter(
+      (binding) => !binding.retired && !resolvedIds.has(binding.listingId)
+    );
+    if (!(await allWithdrawalsVerified(merchant.id, missing))) {
+      logger.warn({
+        message: 'CrossRem snapshot incomplete',
+        merchantId: merchant.id,
+        missingCount: missing.length,
+        sampleListingIds: missing
+          .slice(0, 10)
+          .map((binding) => binding.listingId),
+      });
+      throw new Error('Incomplete CrossRem catalog');
+    }
   }
 
   return { schema_version: 1, currency, listings };

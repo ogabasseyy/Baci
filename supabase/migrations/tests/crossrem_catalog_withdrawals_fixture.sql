@@ -116,6 +116,51 @@ INSERT INTO public.products(id,merchant_id,status)
 SELECT id,id,'active' FROM public.merchants;
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition)
 SELECT id,id,id,'new' FROM public.products;
+-- A source ID can be reused with a changed identity. Neither the signed
+-- lookup nor a cached snapshot may keep treating its old binding as withdrawn.
+SAVEPOINT reused_ids;
+DO $$
+DECLARE
+  m uuid := '00000000-0000-0000-0000-000000000001';
+  other_m uuid := '00000000-0000-0000-0000-000000000002';
+  other_p uuid := gen_random_uuid();
+  child uuid := gen_random_uuid();
+  before_reuse uuid;
+  relation text;
+  marker text;
+  scenario integer;
+BEGIN
+  INSERT INTO public.products(id,merchant_id,status) VALUES (other_p,m,'active');
+  FOREACH relation IN ARRAY ARRAY['product_variants','product_offers'] LOOP
+    FOR scenario IN 1..4 LOOP
+      EXECUTE format('INSERT INTO public.%I(id,merchant_id,product_id,condition) VALUES ($1,$2,$3,$4)',relation)
+        USING child,m,m,'new';
+      EXECUTE format('DELETE FROM public.%I WHERE id=$1',relation) USING child;
+      SELECT fingerprint INTO STRICT marker FROM public.crossrem_catalog_withdrawals WHERE merchant_id=m;
+      ASSERT EXISTS (SELECT FROM public.read_crossrem_catalog_withdrawals(m,pg_temp.lookup_proof(m,ARRAY[marker])));
+      SELECT revision INTO STRICT before_reuse FROM public.crossrem_catalog_generations WHERE merchant_id=m;
+      EXECUTE format('INSERT INTO public.%I(id,merchant_id,product_id,condition) VALUES ($1,$2,$3,$4)',relation)
+        USING child, CASE WHEN scenario=3 THEN other_m ELSE m END,
+          CASE scenario WHEN 2 THEN other_p WHEN 3 THEN other_m ELSE m END,
+          CASE scenario WHEN 1 THEN 'open_box' WHEN 4 THEN NULL ELSE 'new' END;
+      ASSERT NOT EXISTS (SELECT FROM public.read_crossrem_catalog_withdrawals(m,pg_temp.lookup_proof(m,ARRAY[marker]))),
+        relation || ' stale marker after reuse ' || scenario;
+      ASSERT (SELECT revision<>before_reuse FROM public.crossrem_catalog_generations WHERE merchant_id=m);
+      -- Leave the replacement in place for the remainder of this savepoint.
+      child := gen_random_uuid();
+    END LOOP;
+  END LOOP;
+  UPDATE public.products SET status='archived' WHERE id=other_p;
+  UPDATE public.products SET id=child, status='active' WHERE id=other_p;
+  ASSERT NOT EXISTS (SELECT FROM public.crossrem_catalog_withdrawals WHERE merchant_id=m);
+  other_p := child;
+  DELETE FROM public.products WHERE id=other_p;
+  SELECT revision INTO STRICT before_reuse FROM public.crossrem_catalog_generations WHERE merchant_id=m;
+  INSERT INTO public.products(id,merchant_id,status) VALUES (other_p,other_m,'active');
+  ASSERT NOT EXISTS (SELECT FROM public.crossrem_catalog_withdrawals WHERE merchant_id=m);
+  ASSERT (SELECT revision<>before_reuse FROM public.crossrem_catalog_generations WHERE merchant_id=m);
+END $$;
+ROLLBACK TO SAVEPOINT reused_ids;
 -- Inserting an archived product and moving an identity do not prove withdrawal.
 SAVEPOINT reassignment;
 INSERT INTO public.products(id,merchant_id,status)
@@ -159,13 +204,13 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition) SELECT id,id,id,'new' FROM public.products;
--- Returning to the deleted condition clears its old marker.
+-- Recreating a variant clears its marker even under a different condition.
 UPDATE public.product_variants SET condition='open_box';
 DELETE FROM public.product_variants;
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition)
 SELECT id,id,id,'new' FROM public.products;
 DO $$ BEGIN
-  ASSERT (SELECT count(*) FROM public.crossrem_catalog_withdrawals)=1;
+  ASSERT NOT EXISTS (SELECT FROM public.crossrem_catalog_withdrawals);
 END $$;
 UPDATE public.product_variants SET condition='open_box';
 UPDATE public.products SET status='draft';

@@ -3,7 +3,8 @@ import { describeProductVariants } from '@/lib/describe-product-variants';
 import type { FeedVariant } from './feed-types';
 
 interface FeedRow {
-  variant: FeedVariant;
+  attributes: Record<string, string | number>;
+  condition: FeedVariant['condition'];
   description: string;
 }
 
@@ -24,16 +25,16 @@ export function distinguishFeedDescriptions(
     if (indices.length < 2) continue;
     const labels = describeProductVariants(
       indices.map((index) => {
-        const variant = rows[index]?.variant;
-        const condition = variant?.condition;
-        // RAM, storage and colour are already rendered by buildFeedDescription.
-        const attributes = Object.fromEntries(
-          Object.entries(variant?.attributes ?? {}).filter(
-            (pair): pair is [string, string] =>
-              typeof pair[1] === 'string' &&
-              !/^(?:color|colour|ram|storage)$/i.test(pair[0])
-          )
-        );
+        const row = rows[index];
+        const condition = row?.condition;
+        // The base copy already includes capacities and colour. Keep the
+        // same canonical keys as the feed and validate all labels downstream.
+        const attributes: Record<string, string> = {};
+        for (const [key, value] of Object.entries(row?.attributes ?? {})) {
+          if (!['color', 'colour', 'ram', 'storage'].includes(key)) {
+            attributes[key] = String(value);
+          }
+        }
         return {
           attributes,
           condition:

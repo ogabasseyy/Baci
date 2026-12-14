@@ -104,3 +104,56 @@ it('does not give an unspecified finish a sibling colour in details or XML', () 
   expect(rows[2]).toContain('<g:color>Fog</g:color>');
   expect(descriptions(render('other'))[0]).toContain('Colour: Olive');
 });
+
+it('uses normalized keys and numeric sizes without copying supplier prose', () => {
+  const options = [
+    { ' DisPlay Type ': 'WUXGA Touchscreen', size: 14 },
+    { 'display-type': 'FHD Non-Touch', size: 15 },
+    { DISPLAY_TYPE: 'check supplier notes', size: 16 },
+  ];
+  const xml = generateGoogleMerchantFeed(
+    [
+      {
+        ...game,
+        variants: variants.map((v, i) => ({ ...v, attributes: options[i] })),
+      },
+    ],
+    merchant,
+    'https://example.org',
+    images
+  );
+  expect(descriptions(xml)).toEqual([
+    'New, size 14, WUXGA Touchscreen. Pick your edition.',
+    'New, size 15, FHD Non-Touch. Pick your edition.',
+    'New, size 16. Pick your edition.',
+  ]);
+});
+
+it.each([
+  true,
+  false,
+])('does not infer a colour from an unpictured sibling with variants enabled %s', (enabled) => {
+  const unpictured = {
+    ...game,
+    color: 'Olive',
+    variants: [
+      { ...variants[0], id: '0', condition: 'new' as const, attributes: {} },
+      {
+        ...variants[1],
+        id: '1',
+        condition: 'new' as const,
+        attributes: { color: 'Olive' },
+      },
+    ],
+  };
+  const xml = generateGoogleMerchantFeed(
+    [unpictured],
+    { ...merchant, gmc_variants_enabled: enabled },
+    'https://example.org',
+    { game: images.game.slice(0, 1) }
+  );
+  expect(descriptions(xml)).toEqual([game.description]);
+  expect(xml).not.toContain('<g:color>');
+  expect(xml).toContain('variantId=0');
+  expect(xml).not.toContain('variantId=1');
+});

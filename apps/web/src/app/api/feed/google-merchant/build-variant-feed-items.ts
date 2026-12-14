@@ -101,7 +101,9 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   const colors = new Map(
     (product.variants || []).map((variant) => [variant.id, color(variant)])
   );
-  // A family colour is not evidence of the finish for an unlabelled SKU.
+  // Colour is a catalogue axis even when the coloured sibling is filtered
+  // out or Google emits one family row. Losing an image must never assign
+  // a sibling's finish to an unlabelled SKU.
   const hasVariantColors =
     input.merchantId === OGABASSEY_MERCHANT_ID &&
     ([...colors.values()].some(Boolean) || variants.some(color));
@@ -206,7 +208,8 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       const gtin = text(identifiers.gtin);
       const mpn = text(identifiers.mpn);
       return {
-        variant,
+        attributes,
+        condition: variant.condition,
         description: buildFeedDescription(variantProduct),
         render: (description: string) =>
           [

@@ -225,6 +225,9 @@ export async function orchestrateShoppingTurn(input: {
     const next = result.state;
     result.state = {
       ...prior,
+      // A recheck can change which existing choice is in focus even
+      // when the requested variant is no longer available.
+      focusedIndex: next.focusedIndex ?? prior.focusedIndex,
       budget: next.budget,
       targets: prior.targets.map((hardware, index) => ({
         ...hardware,

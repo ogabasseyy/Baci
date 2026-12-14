@@ -174,6 +174,9 @@ export function mapCachedProductLcpHintToRouteProduct(
         ...variant,
         stock_quantity: 0,
         inventory_tracking_policy: 'off',
+        effective_policy: 'off',
+        available_units: 0,
+        is_purchasable: false,
       }))
     : rawVariants;
   const primaryImage =

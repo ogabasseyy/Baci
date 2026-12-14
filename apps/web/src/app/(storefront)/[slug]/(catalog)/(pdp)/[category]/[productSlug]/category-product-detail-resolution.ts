@@ -131,6 +131,9 @@ export async function resolveCategoryProductForMerchant(
           ...variant,
           stock_quantity: 0,
           inventory_tracking_policy: 'off',
+          effective_policy: 'off',
+          available_units: 0,
+          is_purchasable: false,
         }))
       : rawVariants,
     has_variant_matrix:

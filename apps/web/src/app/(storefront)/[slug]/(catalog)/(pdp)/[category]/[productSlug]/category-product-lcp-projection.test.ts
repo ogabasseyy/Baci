@@ -6,7 +6,9 @@ import {
   mapCachedProductLcpHintToRouteProduct,
 } from './category-product-lcp-projection';
 
-function cachedHint(overrides: Partial<CachedProductLcpHint> = {}) {
+function cachedHint(
+  overrides: Partial<CachedProductLcpHint> & { status?: string | null } = {}
+) {
   return {
     id: 'product-1',
     merchant_id: 'merchant-1',
@@ -206,5 +208,35 @@ describe('cached category PDP projection', () => {
     const product = mapCachedProductLcpHintToRouteProduct(mixedPhoneHint);
     expect(product.category).toBe('Phones');
     expect(product.image).toBe('https://cdn.example/cellular.avif');
+  });
+
+  it('clears serialized effective_policy, available_units, and is_purchasable on archived LCP variants', () => {
+    const product = mapCachedProductLcpHintToRouteProduct(
+      cachedHint({
+        status: 'archived',
+        product_variants: [
+          {
+            id: 'variant-archived-unlimited',
+            product_id: 'product-1',
+            stock_quantity: 5,
+            effective_policy: 'serialized_then_unlimited',
+            available_units: 4,
+            attributes: { storage: '128GB' },
+          },
+        ],
+      })
+    );
+
+    expect(product.manage_stock).toBe(true);
+    expect(product.stock).toBe(0);
+    expect(product.variants).toEqual([
+      expect.objectContaining({
+        stock_quantity: 0,
+        inventory_tracking_policy: 'off',
+        effective_policy: 'off',
+        available_units: 0,
+        is_purchasable: false,
+      }),
+    ]);
   });
 });

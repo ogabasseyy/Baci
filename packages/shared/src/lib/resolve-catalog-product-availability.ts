@@ -44,17 +44,20 @@ export function resolveCatalogProductAvailability(
   options?: CatalogAvailabilityOptions
 ): ResolvedCatalogAvailability {
   const effectiveStock = computeEffectiveProductStock(product);
-  const availableUnits = toOptionalNonNegativeInteger(product.available_units);
+  const policy = resolveEffectiveTrackingPolicy(
+    product.effective_policy,
+    product.inventory_tracking_policy
+  );
+  const usesSerializedUnits =
+    policy === 'serialized_strict' || policy === 'serialized_then_unlimited';
+  const availableUnits = usesSerializedUnits
+    ? toOptionalNonNegativeInteger(product.available_units)
+    : null;
   const onHand = availableUnits ?? effectiveStock;
 
   if (isInactiveProductStatus(product.status)) {
     return buildInactiveAvailability(onHand);
   }
-
-  const policy = resolveEffectiveTrackingPolicy(
-    product.effective_policy,
-    product.inventory_tracking_policy
-  );
 
   if (policy === 'serialized_then_unlimited' || policy === 'continue') {
     return buildTrackedUnlimitedAvailability(onHand, false);

@@ -64,4 +64,21 @@ describe('resolveCatalogProductAvailability', () => {
       publicQuantity: 0,
     });
   });
+
+  it('ignores non-serialized available_units so stale zero or positive values cannot override scalar stock', () => {
+    expect(
+      resolveCatalogProductAvailability({
+        manage_stock: true,
+        inventory_tracking_policy: 'deny',
+        stock_quantity: 4,
+        available_units: 0,
+        status: 'active',
+      })
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: true,
+      onHandQuantity: 4,
+      publicQuantity: 4,
+    });
+  });
 });

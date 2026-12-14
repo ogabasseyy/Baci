@@ -28,6 +28,9 @@ function createMockSupabase({
       }),
     })),
     rpc: vi.fn((name: string) => {
+      if (name === 'storefront_search_merchant_is_visible') {
+        return Promise.resolve({ data: true, error: null });
+      }
       if (name === 'get_mcp_search_serialized_anchor_policies') {
         return Promise.resolve({ data: anchorRows, error: null });
       }
@@ -191,6 +194,9 @@ describe('buildGoogleFeedInventoryOverlay', () => {
         }),
       })),
       rpc: vi.fn((name: string) => {
+        if (name === 'storefront_search_merchant_is_visible') {
+          return Promise.resolve({ data: true, error: null });
+        }
         if (name === 'get_mcp_search_serialized_anchor_policies') {
           return Promise.resolve({
             data: [

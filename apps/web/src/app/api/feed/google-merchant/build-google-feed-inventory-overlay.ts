@@ -139,7 +139,17 @@ export async function buildGoogleFeedInventoryOverlay(
   }
 
   const resolvedSimpleIds = new Set<string>();
+  let verifiedPublishedMerchant = false;
   await Promise.all([
+    simpleIds.length > 0
+      ? (async () => {
+          const { data, error } = await supabase.rpc(
+            'storefront_search_merchant_is_visible',
+            { p_merchant_id: merchantId }
+          );
+          verifiedPublishedMerchant = !error && data === true;
+        })()
+      : Promise.resolve(),
     runConcurrentBatches(
       chunkValues(simpleIds, ANCHOR_BATCH_SIZE),
       async (batch) => {
@@ -196,18 +206,22 @@ export async function buildGoogleFeedInventoryOverlay(
 
   // `get_mcp_search_serialized_anchor_policies` evaluates the identical CASE
   // expression as PDP core's `simple_inventory_state` and returns every active
-  // simple product whose resolved policy is serialized. Any active simple
-  // product absent after a successful RPC call therefore resolves to `'off'`
-  // (including explicit `anchor.inventory_tracking_policy = 'off'` overrides).
-  for (const id of simpleIds) {
-    const key = id.toLowerCase();
-    const entry = products[key];
-    if (
-      entry &&
-      entry.status?.trim().toLowerCase() === 'active' &&
-      !resolvedSimpleIds.has(key)
-    ) {
-      entry.effectivePolicy = 'off';
+  // simple product whose resolved policy is serialized — but ONLY for merchants
+  // satisfying `storefront_search_merchant_is_visible` (`is_published` or
+  // `is_platform_admin`). Gate the RPC-absence `'off'` inference on that same
+  // verified merchant provenance so an unpublished non-admin merchant outside
+  // the RPC scope never has `serialized_strict` rows flipped to `'off'`.
+  if (verifiedPublishedMerchant) {
+    for (const id of simpleIds) {
+      const key = id.toLowerCase();
+      const entry = products[key];
+      if (
+        entry &&
+        entry.status?.trim().toLowerCase() === 'active' &&
+        !resolvedSimpleIds.has(key)
+      ) {
+        entry.effectivePolicy = 'off';
+      }
     }
   }
 

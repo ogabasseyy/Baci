@@ -135,6 +135,26 @@ describe('loadMcpProductDetail', () => {
         products: [],
       });
 
+      const invalidUuidMock = makeSupabaseMock({
+        productError: {
+          code: '22P02',
+          message: 'invalid input syntax for type uuid: "not-a-uuid"',
+        },
+      });
+      const invalidUuidNotFound = await loadMcpProductDetail({
+        args: { product_id: 'not-a-uuid' },
+        getMerchantId: async () => 'merchant-1',
+        supabase: invalidUuidMock.supabase,
+        sanitizeString,
+        formatPrice: String,
+        getSafeCatalogImageUrl: () => undefined,
+      });
+      expect(invalidUuidNotFound.structuredContent).toMatchObject({
+        status: 'not_found',
+        products: [],
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+
       const dbFailMock = makeSupabaseMock({
         productError: { code: '57014', message: 'statement timeout' },
       });

@@ -141,15 +141,20 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
     });
     if (error) throw error;
     const rawRows = toMcpSearchProductRows(data);
-    const activeRows = rawRows.filter((row) => {
+    // `public.search_products_browse` enforces `WHERE p.status = 'active'` and
+    // `(m.is_published OR m.is_platform_admin)` in SQL and omits `status` from
+    // `RETURNS TABLE`; reject any non-active status defensively and normalize
+    // admitted rows to `status: 'active'`.
+    const activeRows = rawRows.flatMap((row) => {
       if (
-        typeof row.status === 'string' &&
-        row.status.trim().toLowerCase() !== 'active'
+        row.status != null &&
+        (typeof row.status !== 'string' ||
+          row.status.trim().toLowerCase() !== 'active')
       ) {
-        return false;
+        return [];
       }
       browseActivePublishedIds.add(row.id);
-      return true;
+      return [{ ...row, status: 'active' as const }];
     });
     return { activeRows, rawCount: rawRows.length };
   };

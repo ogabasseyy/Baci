@@ -8,6 +8,17 @@ const MCP_PRODUCT_DETAIL_PROJECTION = `
   color, color_images, weight_value, weight_unit, dimensions, schema_markup
 `;
 
+function isNotFoundProductLookupError(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  return (
+    error.code === 'PGRST116' ||
+    error.code === '22P02' ||
+    /invalid input syntax for type uuid/i.test(error.message ?? '')
+  );
+}
+
 /**
  * Loads one active published-storefront product by ID or name and builds the
  * MCP `get_product` tool payload, verifying `storefront_search_merchant_is_visible`
@@ -101,7 +112,7 @@ export async function loadMcpProductDetail({
     .single();
 
   if (productError || !product) {
-    if (productError && productError.code !== 'PGRST116') {
+    if (productError && !isNotFoundProductLookupError(productError)) {
       console.error(
         JSON.stringify({
           type: 'error',

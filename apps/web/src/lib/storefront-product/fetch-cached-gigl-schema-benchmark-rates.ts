@@ -107,7 +107,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   valueBucketNgn: number;
 }): Promise<ProductSchemaShippingRate[]> {
   'use cache';
-  cacheLife('days');
+  cacheLife('hours');
   cacheTag('product-schema-shipping', 'gigl-schema-shipping-rates');
 
   if (!isGiglRuntimeConfigured()) {
@@ -179,6 +179,13 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       transitDaysMin: quote.minDays,
       transitDaysMax: quote.maxDays,
     });
+  }
+
+  if (
+    rates.length === 0 &&
+    results.some((settled) => settled.status === 'rejected')
+  ) {
+    throw new Error('GIGL schema shipping benchmark quotes unavailable');
   }
 
   return rates;

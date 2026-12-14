@@ -202,4 +202,32 @@ describe('buildCategoryProductMetadata', () => {
       absolute: 'Sony Alpha a7S III Mirrorless Camera Body Price in Nigeria',
     });
   });
+
+  it('does not duplicate a live price prefix when meta_description already states a price', () => {
+    const metadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant: {
+        business_name: 'Ogabassey',
+        country: 'NG',
+        is_published: true,
+        slug: 'ogabassey',
+      } as never,
+      product: {
+        name: 'iPhone 13',
+        slug: 'iphone-13',
+        description: 'A15 Bionic smartphone.',
+        meta_description:
+          '₦437,500 on Ogabassey. Buy iPhone 13 with warranty, nationwide GIGL delivery, and flexible payment options across Nigeria.',
+        meta_title: null,
+        category: 'Smartphones',
+        categories: { name: 'Smartphones', slug: 'smartphones' },
+        price: 437_500,
+        status: 'active',
+        images: ['https://cdn.example.com/iphone-13.jpg'],
+      } as never,
+      storeSlug: 'ogabassey.com',
+    });
+
+    expect(metadata.description).not.toMatch(/₦437,500.*₦437,500/);
+  });
 });

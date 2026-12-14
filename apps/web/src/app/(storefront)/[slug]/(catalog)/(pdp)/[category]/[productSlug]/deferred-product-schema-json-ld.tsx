@@ -6,6 +6,7 @@ import type { Product } from '@/lib/products';
 import { buildStorefrontAcceptedPaymentMethods } from '@/lib/seo-utils';
 import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
+import { getProductPriceRange } from '@/lib/storefront-product-price-seo';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import { buildCategoryProductStructuredData } from './category-product-structured-data';
 
@@ -24,6 +25,7 @@ export async function DeferredProductSchemaJsonLd({
   product,
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
+  const priceRange = getProductPriceRange(product);
   const resolvedSchemaShipping = await getCachedProductSchemaShipping({
     merchantId: merchant.id,
     country: merchant.country || 'NG',
@@ -31,7 +33,9 @@ export async function DeferredProductSchemaJsonLd({
     merchantBusinessAddress: merchant.business_address,
     merchantBusinessName: merchant.business_name,
     merchantPhone: merchant.phone,
-    productPrice: product.price,
+    productPrice: priceRange?.min ?? product.price,
+    minProductPrice: priceRange?.min ?? product.price,
+    maxProductPrice: priceRange?.max ?? product.price,
     weightKg: productWeightToKg(product.weight_value, product.weight_unit),
     trustProfile,
   });

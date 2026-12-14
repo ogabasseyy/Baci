@@ -109,6 +109,8 @@ describe('DeferredProductSchemaJsonLd', () => {
       merchantBusinessName: 'Ogabassey',
       merchantPhone: '+2348146978921',
       productPrice: 950000,
+      minProductPrice: 950000,
+      maxProductPrice: 950000,
       weightKg: 0.4,
       trustProfile,
     });

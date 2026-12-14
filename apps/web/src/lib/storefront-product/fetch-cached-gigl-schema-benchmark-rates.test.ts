@@ -143,4 +143,18 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       },
     ]);
   });
+
+  it('throws on total provider failure so Next.js use cache never caches empty outage results', async () => {
+    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL timeout'));
+
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightBucketKg: 1,
+        valueBucketNgn: 400_000,
+      })
+    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
+  });
 });

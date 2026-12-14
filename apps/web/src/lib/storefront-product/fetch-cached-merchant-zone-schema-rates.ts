@@ -4,7 +4,12 @@ import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
 import { computeMerchantRates } from '@/lib/shipping/merchant-rates/compute-rates';
 import { getMerchantShippingRates } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
 import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
-import type { StorefrontShippingRatesPayload } from '@/lib/shipping/merchant-rates/types';
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
+import type {
+  ComputedMerchantRate,
+  MerchantShippingRate,
+  StorefrontShippingRatesPayload,
+} from '@/lib/shipping/merchant-rates/types';
 import type { ShippingProviderCode } from '@/lib/shipping/types';
 
 export interface MerchantZoneSchemaRatesResult {
@@ -27,16 +32,141 @@ async function loadCachedMerchantShippingRatesPayload(
   return await getMerchantShippingRates(getPublicSupabaseClient(), merchantId);
 }
 
+function toValidSubtotal(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
+}
+
+function hasThresholdCrossing(
+  zoneRates: readonly MerchantShippingRate[],
+  low: number,
+  high: number
+): boolean {
+  if (low >= high) return false;
+  for (const rate of zoneRates) {
+    for (const bound of [
+      rate.minSubtotal,
+      rate.maxSubtotal,
+      rate.freeOverAmount,
+    ]) {
+      if (bound !== null && bound > low && bound <= high) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function selectUniformZoneRate(
+  eligibleShipRates: MerchantShippingRate[],
+  zoneId: string,
+  minSubtotal: number | null,
+  maxSubtotal: number | null
+): { selected: ComputedMerchantRate; amount: number } | null {
+  if (minSubtotal === null || maxSubtotal === null) {
+    const unconditional = eligibleShipRates.filter(
+      (rate) => rate.conditionType === 'always' && rate.freeOverAmount === null
+    );
+    const selected = computeMerchantRates(unconditional, {
+      zoneId,
+      subtotal: 0,
+    })[0];
+    return selected ? { selected, amount: selected.rate.baseAmount } : null;
+  }
+
+  const low = Math.min(minSubtotal, maxSubtotal);
+  const high = Math.max(minSubtotal, maxSubtotal);
+  const zoneRates = eligibleShipRates.filter((rate) => rate.zoneId === zoneId);
+  if (hasThresholdCrossing(zoneRates, low, high)) {
+    return null;
+  }
+
+  const atLow = computeMerchantRates(eligibleShipRates, {
+    zoneId,
+    subtotal: low,
+  })[0];
+  const atHigh = computeMerchantRates(eligibleShipRates, {
+    zoneId,
+    subtotal: high,
+  })[0];
+  if (
+    !atLow ||
+    !atHigh ||
+    atLow.rate.id !== atHigh.rate.id ||
+    atLow.amount !== atHigh.amount
+  ) {
+    return null;
+  }
+
+  return { selected: atLow, amount: atLow.amount };
+}
+
+function buildNonOverlappingCandidates(
+  country: string,
+  payload: StorefrontShippingRatesPayload,
+  activeZoneIds: ReadonlySet<string>,
+  hasRestOfWorld: boolean
+): CandidateDestination[] {
+  const subdivisionCandidates = new Map<string, CandidateDestination>();
+  let hasCountryWideCoverage = hasRestOfWorld;
+
+  for (const loc of payload.locations) {
+    if (
+      !activeZoneIds.has(loc.zoneId) ||
+      loc.countryCode.trim().toUpperCase() !== country
+    ) {
+      continue;
+    }
+
+    const rawSubdivision = loc.subdivisionCode?.trim().toUpperCase() || null;
+    if (!rawSubdivision) {
+      hasCountryWideCoverage = true;
+      continue;
+    }
+
+    const regionSuffix = rawSubdivision.replace(new RegExp(`^${country}-`), '');
+    if (!subdivisionCandidates.has(regionSuffix)) {
+      subdivisionCandidates.set(regionSuffix, {
+        subdivisionCode: rawSubdivision,
+        regionSuffix,
+      });
+    }
+  }
+
+  if (subdivisionCandidates.size === 0) {
+    return hasCountryWideCoverage ? [{ subdivisionCode: null }] : [];
+  }
+
+  if (!hasCountryWideCoverage) {
+    return [...subdivisionCandidates.values()];
+  }
+
+  const knownSubdivisions = getSubdivisions(country);
+  if (knownSubdivisions.length === 0) {
+    return [...subdivisionCandidates.values()];
+  }
+
+  return knownSubdivisions.map((sub) => ({
+    subdivisionCode: sub.code,
+    regionSuffix: sub.code.replace(new RegExp(`^${country}-`), ''),
+  }));
+}
+
 export async function fetchCachedMerchantZoneSchemaRates({
   merchantId,
   country,
   currency,
   subtotal,
+  minSubtotal,
+  maxSubtotal,
 }: {
   merchantId: string;
   country: string;
   currency: string;
   subtotal?: number | null;
+  minSubtotal?: number | null;
+  maxSubtotal?: number | null;
 }): Promise<MerchantZoneSchemaRatesResult> {
   const payload = await loadCachedMerchantShippingRatesPayload(merchantId);
   if (!payload.rates.length || !payload.zones.length) {
@@ -55,51 +185,24 @@ export async function fetchCachedMerchantZoneSchemaRates({
   }
 
   const activeZoneIds = new Set(activeZones.map((zone) => zone.id));
-  const candidateDestinations = new Map<string, CandidateDestination>();
-
-  for (const loc of payload.locations) {
-    if (
-      !activeZoneIds.has(loc.zoneId) ||
-      loc.countryCode.trim().toUpperCase() !== country
-    ) {
-      continue;
-    }
-
-    const rawSubdivision = loc.subdivisionCode?.trim().toUpperCase() || null;
-    const regionSuffix = rawSubdivision
-      ? rawSubdivision.replace(new RegExp(`^${country}-`), '')
-      : undefined;
-    const key = `${country}:${regionSuffix ?? '*'}`;
-    if (!candidateDestinations.has(key)) {
-      candidateDestinations.set(key, {
-        subdivisionCode: rawSubdivision,
-        ...(regionSuffix ? { regionSuffix } : {}),
-      });
-    }
-  }
-
-  if (
-    activeZones.some((zone) => zone.isRestOfWorld) &&
-    !candidateDestinations.has(`${country}:*`)
-  ) {
-    candidateDestinations.set(`${country}:*`, {
-      subdivisionCode: null,
-    });
-  }
-
-  const hasKnownSubtotal =
-    typeof subtotal === 'number' && Number.isFinite(subtotal) && subtotal >= 0;
+  const candidates = buildNonOverlappingCandidates(
+    country,
+    payload,
+    activeZoneIds,
+    activeZones.some((zone) => zone.isRestOfWorld)
+  );
+  const resolvedMin = toValidSubtotal(minSubtotal ?? subtotal);
+  const resolvedMax = toValidSubtotal(maxSubtotal ?? subtotal);
   const eligibleShipRates = payload.rates.filter(
     (rate) =>
       rate.active &&
       rate.kind === 'ship' &&
-      rate.currency.toUpperCase() === currency &&
-      (hasKnownSubtotal || rate.conditionType === 'always')
+      rate.currency.toUpperCase() === currency
   );
 
   const resolved: ProductSchemaShippingRate[] = [];
 
-  for (const candidate of candidateDestinations.values()) {
+  for (const candidate of candidates) {
     const winningZone = matchShippingZone(payload.zones, payload.locations, {
       countryCode: country,
       subdivisionCode: candidate.subdivisionCode,
@@ -108,25 +211,23 @@ export async function fetchCachedMerchantZoneSchemaRates({
       continue;
     }
 
-    const computedRates = computeMerchantRates(eligibleShipRates, {
-      zoneId: winningZone.id,
-      subtotal: hasKnownSubtotal ? subtotal : 0,
-    });
-    const selected = computedRates[0];
-    if (!selected) {
+    const uniform = selectUniformZoneRate(
+      eligibleShipRates,
+      winningZone.id,
+      resolvedMin,
+      resolvedMax
+    );
+    if (!uniform) {
       continue;
     }
 
-    const resolvedAmount = hasKnownSubtotal
-      ? selected.amount
-      : selected.rate.baseAmount;
-
+    const { selected, amount } = uniform;
     resolved.push({
       addressCountry: country,
       ...(candidate.regionSuffix
         ? { addressRegion: candidate.regionSuffix }
         : {}),
-      price: resolvedAmount,
+      price: amount,
       currency,
       ...(selected.rate.deliveryMinDays !== null &&
       selected.rate.deliveryMaxDays !== null

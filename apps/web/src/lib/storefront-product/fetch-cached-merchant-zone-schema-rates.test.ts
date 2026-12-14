@@ -44,7 +44,7 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
     });
   });
 
-  it('applies freeOverAmount and price_tier rules matching checkout fee computation', async () => {
+  it('expands overlapping country and subdivision zones into non-overlapping subdivisions and suppresses threshold-crossing variant ranges', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
         { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
@@ -118,48 +118,40 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       merchantId: 'merchant-1',
       country: 'NG',
       currency: 'NGN',
-      subtotal: 600000,
+      minSubtotal: 600000,
+      maxSubtotal: 750000,
     });
-    expect(highSubtotal.rates).toEqual([
-      {
-        addressCountry: 'NG',
-        addressRegion: 'LA',
-        price: 0,
-        currency: 'NGN',
-        transitDaysMin: 1,
-        transitDaysMax: 2,
-      },
-      {
-        addressCountry: 'NG',
-        price: 9500,
-        currency: 'NGN',
-        transitDaysMin: 2,
-        transitDaysMax: 5,
-      },
-    ]);
+    expect(
+      highSubtotal.rates.every((rate) => Boolean(rate.addressRegion))
+    ).toBe(true);
+    expect(
+      highSubtotal.rates.find((rate) => rate.addressRegion === 'LA')
+    ).toEqual({
+      addressCountry: 'NG',
+      addressRegion: 'LA',
+      price: 0,
+      currency: 'NGN',
+      transitDaysMin: 1,
+      transitDaysMax: 2,
+    });
+    expect(
+      highSubtotal.rates.find((rate) => rate.addressRegion === 'KN')
+    ).toEqual({
+      addressCountry: 'NG',
+      addressRegion: 'KN',
+      price: 9500,
+      currency: 'NGN',
+      transitDaysMin: 2,
+      transitDaysMax: 5,
+    });
 
-    const lowSubtotal = await fetchCachedMerchantZoneSchemaRates({
+    const crossingVariants = await fetchCachedMerchantZoneSchemaRates({
       merchantId: 'merchant-1',
       country: 'NG',
       currency: 'NGN',
-      subtotal: 300000,
+      minSubtotal: 300000,
+      maxSubtotal: 600000,
     });
-    expect(lowSubtotal.rates).toEqual([
-      {
-        addressCountry: 'NG',
-        addressRegion: 'LA',
-        price: 4000,
-        currency: 'NGN',
-        transitDaysMin: 1,
-        transitDaysMax: 2,
-      },
-      {
-        addressCountry: 'NG',
-        price: 6500,
-        currency: 'NGN',
-        transitDaysMin: 2,
-        transitDaysMax: 4,
-      },
-    ]);
+    expect(crossingVariants.rates).toEqual([]);
   });
 });

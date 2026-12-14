@@ -146,8 +146,14 @@ export function buildCategoryProductMetadata({
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;
+  const alreadyMentionsPrice = Boolean(
+    productMetaDescription &&
+      ((ogabasseyStartingPrice &&
+        productMetaDescription.includes(ogabasseyStartingPrice)) ||
+        /(?:₦|NGN|\$|£|€)\s*\d/i.test(productMetaDescription))
+  );
   const enrichedOgabasseyMetaDescription =
-    productMetaDescription && ogabasseyStartingPrice
+    productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
       ? `${ogabasseyStartingPrice} on ${merchantDisplayName}. ${productMetaDescription}`
       : productMetaDescription;
   const seoDescriptionSource =

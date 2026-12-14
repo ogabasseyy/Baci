@@ -53,7 +53,7 @@ const calculatedTrustProfile: MerchantTrustProfile = {
   shippingPolicy: calculatedShippingPolicy,
 };
 
-describe('getCachedProductSchemaShipping', () => {
+describe('getCachedProductSchemaShipping merchant zones', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetMerchantShippingRates.mockResolvedValue({
@@ -115,6 +115,7 @@ describe('getCachedProductSchemaShipping', () => {
       merchantId: 'merchant-1',
       country: 'NG',
       currency: 'NGN',
+      productPrice: 250000,
       trustProfile: calculatedTrustProfile,
     });
 
@@ -126,7 +127,7 @@ describe('getCachedProductSchemaShipping', () => {
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
-  it('resolves overlapping shipping zones with matchShippingZone precedence instead of rate order', async () => {
+  it('resolves overlapping shipping zones into non-overlapping subdivisions with matchShippingZone precedence', async () => {
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [
         {
@@ -224,242 +225,50 @@ describe('getCachedProductSchemaShipping', () => {
       merchantId: 'merchant-1',
       country: 'NG',
       currency: 'NGN',
-      trustProfile: calculatedTrustProfile,
-    });
-
-    expect(result).toEqual([
-      expect.objectContaining({
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: 5000,
-          currency: 'NGN',
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-          addressRegion: 'LA',
-        },
-      }),
-      expect.objectContaining({
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: 7500,
-          currency: 'NGN',
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-        },
-      }),
-    ]);
-    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-  });
-
-  it('does not call GIGL API when merchant has not enabled GIGL provider', async () => {
-    mockIsGiglRuntimeConfigured.mockReturnValue(true);
-
-    for (const enabledProviderCodes of [['TOPSHIP'], [], undefined] as const) {
-      mockGetMerchantShippingRates.mockResolvedValueOnce({
-        zones: [],
-        locations: [],
-        rates: [],
-        enabledProviderCodes,
-      });
-
-      const result = await getCachedProductSchemaShipping({
-        merchantId: 'merchant-1',
-        country: 'NG',
-        currency: 'NGN',
-        trustProfile: calculatedTrustProfile,
-      });
-
-      expect(result).toBeUndefined();
-    }
-
-    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-  });
-
-  it('falls back to cached GIGL API benchmark quotes scoped by subdivision when checkout origin is known', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
-      zones: [],
-      locations: [],
-      rates: [],
-      enabledProviderCodes: ['GIGL'],
-    });
-    mockIsGiglRuntimeConfigured.mockReturnValue(true);
-    mockGetProviderQuotes
-      .mockResolvedValueOnce([
-        {
-          id: 'q-pickup',
-          provider: 'GIGL',
-          serviceTier: 'Station Pickup - GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'Station Pickup',
-          estimatedDays: 1,
-          minDays: 1,
-          maxDays: 2,
-          price: 2500,
-          currency: 'NGN',
-          pickupIncluded: false,
-          insuranceIncluded: true,
-          isStationPickup: true,
-          expiresAt: new Date(),
-        },
-        {
-          id: 'q-lagos-door',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 2,
-          minDays: 1,
-          maxDays: 2,
-          price: 4900,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 'q-abuja-door',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 3,
-          minDays: 2,
-          maxDays: 4,
-          price: 7800,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 'q-kano-door',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 3,
-          minDays: 2,
-          maxDays: 4,
-          price: 8900,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
-        },
-      ]);
-
-    const result = await getCachedProductSchemaShipping({
-      merchantId: 'merchant-1',
-      country: 'NG',
-      currency: 'NGN',
-      merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      merchantBusinessName: 'Ogabassey',
-      productPrice: 397_727.28,
-      weightKg: 0.4,
-      trustProfile: calculatedTrustProfile,
-    });
-
-    expect(result).toEqual([
-      expect.objectContaining({
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: 4900,
-          currency: 'NGN',
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-          addressRegion: 'LA',
-        },
-      }),
-      expect.objectContaining({
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: 7800,
-          currency: 'NGN',
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-          addressRegion: 'FC',
-        },
-      }),
-      expect.objectContaining({
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: 8900,
-          currency: 'NGN',
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-          addressRegion: 'KN',
-        },
-      }),
-    ]);
-  });
-
-  it('skips GIGL benchmark quotes when merchant origin is missing or parcel exceeds 30 kg', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
-      zones: [],
-      locations: [],
-      rates: [],
-      enabledProviderCodes: ['GIGL'],
-    });
-    mockIsGiglRuntimeConfigured.mockReturnValue(true);
-
-    const missingOrigin = await getCachedProductSchemaShipping({
-      merchantId: 'merchant-1',
-      country: 'NG',
-      currency: 'NGN',
       productPrice: 250000,
-      weightKg: 1,
       trustProfile: calculatedTrustProfile,
     });
-    expect(missingOrigin).toBeUndefined();
 
-    const overweight = await getCachedProductSchemaShipping({
-      merchantId: 'merchant-1',
-      country: 'NG',
-      currency: 'NGN',
-      merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      productPrice: 250000,
-      weightKg: 42,
-      trustProfile: calculatedTrustProfile,
-    });
-    expect(overweight).toBeUndefined();
+    expect(Array.isArray(result)).toBe(true);
+    const details = Array.isArray(result) ? result : [];
+    expect(
+      details.some(
+        (entry) =>
+          typeof entry === 'object' &&
+          'shippingDestination' in entry &&
+          entry.shippingDestination &&
+          typeof entry.shippingDestination === 'object' &&
+          !('addressRegion' in entry.shippingDestination)
+      )
+    ).toBe(false);
+    expect(details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: 5000,
+            currency: 'NGN',
+          },
+          shippingDestination: {
+            '@type': 'DefinedRegion',
+            addressCountry: 'NG',
+            addressRegion: 'LA',
+          },
+        }),
+        expect.objectContaining({
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: 7500,
+            currency: 'NGN',
+          },
+          shippingDestination: {
+            '@type': 'DefinedRegion',
+            addressCountry: 'NG',
+            addressRegion: 'KN',
+          },
+        }),
+      ])
+    );
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-  });
-
-  it('fails soft to undefined when GIGL quotes fail or are unconfigured', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
-      zones: [],
-      locations: [],
-      rates: [],
-      enabledProviderCodes: ['GIGL'],
-    });
-    mockIsGiglRuntimeConfigured.mockReturnValue(true);
-    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL offline'));
-
-    const result = await getCachedProductSchemaShipping({
-      merchantId: 'merchant-1',
-      country: 'NG',
-      currency: 'NGN',
-      merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
-      trustProfile: calculatedTrustProfile,
-    });
-
-    expect(result).toBeUndefined();
   });
 });

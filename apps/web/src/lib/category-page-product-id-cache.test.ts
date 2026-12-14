@@ -153,15 +153,15 @@ describe('category page product ID cache', () => {
       expect(mockOr).not.toHaveBeenCalled();
     });
 
-    it('strips wildcard characters from legacy category names before ilike filtering', async () => {
+    it('strips PostgREST grammar while escaping literal SQL wildcards in legacy category names', async () => {
       const ids = await categoryPageProductIdCache.getLegacyProductIds({
         merchantId: 'merchant-1',
-        scope: { kind: 'legacy', categoryName: '*Smartphones%_' },
+        scope: { kind: 'legacy', categoryName: '*100% Cotton_Wear()' },
       });
 
       expect(ids).toEqual(['prod-1']);
       expect(mockOr).toHaveBeenCalledWith(
-        'category.ilike.%Smartphones%,brand.ilike.%Smartphones%,name.ilike.%Smartphones%'
+        'category.ilike.%100\\% Cotton\\_Wear%,brand.ilike.%100\\% Cotton\\_Wear%,name.ilike.%100\\% Cotton\\_Wear%'
       );
     });
   });

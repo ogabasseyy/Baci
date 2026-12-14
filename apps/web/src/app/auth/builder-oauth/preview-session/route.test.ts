@@ -1,8 +1,14 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GET, OPTIONS, POST } from './route';
 
+vi.mock('server-only', () => ({}));
+const actor = '33333333-3333-4333-8333-333333333333';
+beforeEach(() => {
+  vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', buildId);
+  vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID', actor);
+});
 const owner = vi.hoisted(() => vi.fn());
 const user = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/get-merchant-for-api-request', () => ({
@@ -15,7 +21,7 @@ vi.mock('@/lib/supabase/server', () => ({
       getSession: async () => ({
         data: {
           session: {
-            user: { id: 'owner' },
+            user: { id: actor },
             access_token: 'synthetic-rls',
             refresh_token: 'never-forward',
           },
@@ -42,6 +48,8 @@ const req = (
   });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
   vi.resetAllMocks();
 });
 it('allows only the dedicated pilot origin on the platform and rejects missing proof', async () => {
@@ -74,7 +82,7 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
     Response.json({ bindingId: buildId, active: true })
   );
   vi.stubGlobal('fetch', upstream);
-  user.mockResolvedValue({ data: { user: { id: 'owner' } } });
+  user.mockResolvedValue({ data: { user: { id: actor } } });
   owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
   const probe = await GET(req('GET', `?merchantId=${merchantId}`));
   const { csrf } = await probe.json();
@@ -111,4 +119,59 @@ it('keeps owner auth server side, rechecks ownership, and forwards only a scoped
   user.mockResolvedValue({ data: { user: null } });
   expect((await GET(req('GET', `?merchantId=${merchantId}`))).status).toBe(401);
   expect(upstream).toHaveBeenCalledTimes(2);
+});
+
+it('requires the configured pilot and an allowed owner before relaying any credentials', async () => {
+  const upstream = vi.fn();
+  vi.stubGlobal('fetch', upstream);
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  user.mockResolvedValue({ data: { user: { id: merchantId } } });
+  const status = () =>
+    GET(req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`));
+  expect((await status()).status).toBe(403);
+  vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', '');
+  user.mockClear();
+  expect((await status()).status).toBe(403);
+  expect(user).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+});
+it('binds CSRF proof to the merchant and enforces the original expiry across probes', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const upstream = vi.fn();
+  vi.stubGlobal('fetch', upstream);
+  owner.mockImplementation(async (_client, _user, { requestedMerchantId }) => ({
+    merchantId: requestedMerchantId,
+    staffAccess: { isOwner: true },
+  }));
+  user.mockResolvedValue({ data: { user: { id: actor } } });
+  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const cookie = probe.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const { csrf } = await probe.json();
+  expect(cookie).not.toContain(csrf);
+  const other = await GET(req('GET', `?merchantId=${buildId}`, { cookie }));
+  expect(other.headers.get('set-cookie')).toBeNull();
+  const post = (proof: string) =>
+    POST(req('POST', '', { cookie, 'x-preview-csrf': proof }));
+  expect((await post((await other.json()).csrf)).status).toBe(403);
+  vi.setSystemTime(Date.now() + 601000);
+  expect((await post(csrf)).status).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it('only admits the confirmed onboarding address when the actor differs from the original owner', async () => {
+  const upstream = vi.fn(async () => Response.json({ active: true }));
+  vi.stubGlobal('fetch', upstream);
+  vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
+  vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  const status = () =>
+    GET(req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`));
+  const account = { id: buildId, email: 'owner@example.com' };
+  user.mockResolvedValue({ data: { user: account } });
+  expect((await status()).status).toBe(403);
+  user.mockResolvedValue({
+    data: { user: { ...account, email_confirmed_at: '2026-01-01T00:00:00Z' } },
+  });
+  expect((await status()).status).toBe(200);
+  expect(upstream).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   BUILDER_PILOT_MCP_ORIGIN,
@@ -6,10 +7,12 @@ import {
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
 import { createClient } from '@/lib/supabase/server';
+import { upstreamAuthorizationBindings } from '@/schemas/builder-upstream-oauth';
 import {
   experiencePreviewInput,
   experiencePreviewStatusInput,
 } from '@/schemas/experience-preview';
+import { getBuilderOnboardingConfig } from '../onboarding-config';
 
 const csrfCookie = '__Host-baci-preview-csrf';
 const previewUrl = `${BUILDER_PILOT_MCP_ORIGIN}/api/builder-experience/preview`;
@@ -23,8 +26,17 @@ const cors = {
   'Access-Control-Allow-Origin': BUILDER_PILOT_MCP_ORIGIN,
   'Access-Control-Allow-Credentials': 'true',
 };
+// The pilot-only process flag is forbidden on the apex. Use the same
+// dedicated OAuth bindings as apex consent and fail closed if disabled.
+function pilotBindings() {
+  return upstreamAuthorizationBindings.safeParse({
+    clientId: process.env.BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID,
+    ownerId: process.env.BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID,
+  }).data;
+}
 function trusted(req: NextRequest) {
   return (
+    !!pilotBindings() &&
     req.nextUrl.origin === new URL(BUILDER_PREVIEW_SESSION_URL).origin &&
     req.headers.get('origin') === BUILDER_PILOT_MCP_ORIGIN &&
     !req.headers.has('authorization')
@@ -65,28 +77,56 @@ async function ownerRequest(
     if (sessionError || !session?.access_token) return unavailable(401);
     const { data, error } = await client.auth.getUser(session.access_token);
     if (error || !data.user) return unavailable(401);
+    const pilot = pilotBindings();
+    if (!pilot) return unavailable(403);
+    if (data.user.id !== pilot.ownerId) {
+      const enrollment = getBuilderOnboardingConfig();
+      if (
+        !enrollment ||
+        !data.user.email_confirmed_at ||
+        data.user.email?.trim().toLowerCase() !== enrollment.email
+      )
+        return unavailable(403);
+    }
     const merchant = await getMerchantForApiRequest(client, data.user.id, {
       requestedMerchantId: merchantId,
     });
     if (!merchant?.staffAccess.isOwner || merchant.merchantId !== merchantId)
       return unavailable(403);
-    if (!operation) {
+    const launch = operation && 'body' in operation;
+    if (!operation || launch) {
       const previous = req.cookies.get(csrfCookie)?.value;
-      const csrf =
-        previous && /^[a-f0-9-]{36}$/.test(previous)
-          ? previous
-          : crypto.randomUUID();
-      const response = NextResponse.json({ csrf }, { headers: cors });
-      response.cookies.set(csrfCookie, csrf, {
-        httpOnly: true,
-        secure: true,
-        path: '/',
-        sameSite: 'strict',
-        maxAge: 600,
-      });
-      return response;
+      const issued =
+        previous && /^\d{13}\.[0-9a-f-]{36}$/.test(previous)
+          ? Number(previous.slice(0, 13))
+          : 0;
+      const age = Date.now() - issued;
+      const valid = previous && age >= 0 && age < 600000;
+      if (launch && !valid) return unavailable(403);
+      const nonce = valid ? previous : `${Date.now()}.${crypto.randomUUID()}`;
+      const csrf = createHmac('sha256', session.access_token)
+        .update(JSON.stringify(['preview', nonce, data.user.id, merchantId]))
+        .digest('hex');
+      if (!operation) {
+        const response = NextResponse.json({ csrf }, { headers: cors });
+        if (!valid)
+          response.cookies.set(csrfCookie, nonce, {
+            httpOnly: true,
+            secure: true,
+            path: '/',
+            sameSite: 'strict',
+            maxAge: 600,
+          });
+        return response;
+      }
+      const proof = req.headers.get('x-preview-csrf') ?? '';
+      if (
+        !/^[0-9a-f]{64}$/.test(proof) ||
+        !timingSafeEqual(Buffer.from(proof), Buffer.from(csrf))
+      )
+        return unavailable(403);
     }
-    const launch = 'body' in operation;
+    if (!operation) return unavailable(403);
     const endpoint = launch
       ? previewUrl
       : previewUrl +
@@ -141,7 +181,7 @@ export async function POST(req: NextRequest) {
   const csrf = req.cookies.get(csrfCookie)?.value;
   if (
     !csrf ||
-    req.headers.get('x-preview-csrf') !== csrf ||
+    !req.headers.has('x-preview-csrf') ||
     req.headers.get('content-type') !== 'application/json'
   )
     return unavailable(403);

@@ -44,6 +44,7 @@ function fixture(row: unknown, status = 'finalized') {
     finalizeBuild: vi.fn(),
   });
   return {
+    tables,
     queries,
     from,
     call: (storefrontId = id) =>
@@ -102,4 +103,22 @@ it('distinguishes empty, malformed and unauthorized drafts', async () => {
   const f = fixture(head);
   expect(await f.call(other)).toMatchObject({ code: 'NOT_FOUND' });
   expect(f.from).not.toHaveBeenCalled();
+});
+
+it('retains the draft when optional job metadata is unknown or its build is missing', async () => {
+  expect(await fixture(head, 'future-status').call()).toMatchObject({
+    value: { currentDraft: { artifactId: other, latestJob: null } },
+  });
+  for (const row of [null, { id: 'malformed' }]) {
+    const f = fixture(head);
+    f.tables.experience_builds = row;
+    expect(await f.call()).toMatchObject({
+      value: {
+        currentDraft: {
+          artifactId: other,
+          latestJob: { jobId: id, status: 'finalized', buildId: null },
+        },
+      },
+    });
+  }
 });

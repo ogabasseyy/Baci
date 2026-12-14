@@ -19,8 +19,9 @@ const headers = {
 };
 // Never fall back to ambient cookies when an Authorization header was supplied.
 // getUser() on the scoped client verifies the same bearer used by all RLS calls.
-function previewClient(request?: NextRequest) {
-  if (!request?.headers.has('authorization')) return createClient();
+async function previewClient(request?: NextRequest) {
+  if (!request?.headers.has('authorization'))
+    return { supabase: await createClient(), token: undefined };
   const token = /^Bearer ([^\s,]+)$/.exec(
     request.headers.get('authorization') ?? ''
   )?.[1];
@@ -32,13 +33,14 @@ function previewClient(request?: NextRequest) {
     !token
   )
     return null;
-  return createScopedClient(token);
+  return { supabase: createScopedClient(token), token };
 }
 export async function GET(request?: NextRequest) {
   try {
-    const supabase = await previewClient(request);
-    if (!supabase) throw Error('UNAUTHORIZED');
-    const { data, error } = await supabase.auth.getUser();
+    const client = await previewClient(request);
+    if (!client) throw Error('UNAUTHORIZED');
+    const { supabase, token } = client;
+    const { data, error } = await supabase.auth.getUser(token);
     if (error || !data.user) throw Error('UNAUTHORIZED');
     const parsed = experiencePreviewStatusInput.safeParse(
       request ? Object.fromEntries(request.nextUrl.searchParams) : {}
@@ -88,13 +90,14 @@ export async function GET(request?: NextRequest) {
   }
 }
 export async function POST(request: NextRequest) {
-  const supabase = await previewClient(request);
-  if (!supabase)
+  const client = await previewClient(request);
+  if (!client)
     return Response.json(
       { error: 'Sign in to preview.' },
       { status: 401, headers }
     );
-  const { data, error } = await supabase.auth.getUser();
+  const { supabase, token } = client;
+  const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user)
     return Response.json(
       { error: 'Sign in to preview.' },

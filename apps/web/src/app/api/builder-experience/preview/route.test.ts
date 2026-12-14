@@ -255,7 +255,7 @@ it('only permits a verified, cookieless user bearer on the dedicated pilot and k
     expect(createPreviewLaunch).not.toHaveBeenCalled();
     expect((await POST(make())).status).toBe(200);
     expect(scoped).toHaveBeenCalledWith('synthetic');
-    expect(client.auth.getUser).toHaveBeenCalledOnce();
+    expect(client.auth.getUser).toHaveBeenCalledWith('synthetic');
     expect(assertPreviewScope).toHaveBeenCalledWith(
       '10000000-0000-4000-8000-000000000001',
       'linked'
@@ -266,5 +266,65 @@ it('only permits a verified, cookieless user bearer on the dedicated pilot and k
     );
   } finally {
     cleanup();
+  }
+});
+
+it('verifies a sessionless bearer over the real Supabase client on both launch and status', async () => {
+  const { createServer } = await import('node:http');
+  const requests: string[] = [];
+  const server = createServer((req, res) => {
+    requests.push(req.url ?? '');
+    if (req.headers.authorization !== 'Bearer synthetic') {
+      res.writeHead(401).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify(
+        req.url === '/auth/v1/user'
+          ? { id: 'linked' }
+          : req.url?.includes('/rpc/')
+            ? true
+            : [{ id: 'binding' }]
+      )
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const cleanup = installExperienceOwnerRuntime({
+    createPreviewLaunch: vi.fn(async () => ({ bindingId: 'synthetic' })),
+    assertPreviewScope: vi.fn(),
+  });
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('No port');
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+    vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
+    const { createScopedClient } = await vi.importActual<
+      typeof import('@/lib/supabase/scoped')
+    >('@/lib/supabase/scoped');
+    vi.spyOn(await import('@/env'), 'getSupabaseUrl').mockReturnValue(
+      `http://127.0.0.1:${address.port}`
+    );
+    vi.spyOn(await import('@/env'), 'getSupabaseAnonKey').mockReturnValue(
+      'synthetic-anon'
+    );
+    scoped.mockImplementation(createScopedClient);
+    const launch = launchRequest();
+    const status = statusRequest();
+    for (const request of [launch, status])
+      request.headers.set('Authorization', 'Bearer synthetic');
+    expect((await POST(launch)).status).toBe(200);
+    const response = await GET(status);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ active: true });
+    expect(
+      requests.filter((path) => path === '/auth/v1/user').length
+    ).toBeGreaterThanOrEqual(2);
+  } finally {
+    vi.restoreAllMocks();
+    scoped.mockReset();
+    cleanup();
+    server.close();
+    server.closeAllConnections();
   }
 });

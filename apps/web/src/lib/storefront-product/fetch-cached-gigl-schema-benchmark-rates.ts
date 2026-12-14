@@ -198,13 +198,27 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
+  const minDaysValues = selectedQuotes
+    .map((quote) => quote.minDays)
+    .filter((value): value is number => typeof value === 'number');
+  const maxDaysValues = selectedQuotes
+    .map((quote) => quote.maxDays)
+    .filter((value): value is number => typeof value === 'number');
+  const hasCompleteTransitWindow =
+    minDaysValues.length === selectedQuotes.length &&
+    maxDaysValues.length === selectedQuotes.length;
+
   return [
     {
       addressCountry: 'NG',
       price: Math.max(...selectedQuotes.map((quote) => quote.price)),
       currency: 'NGN',
-      transitDaysMin: Math.min(...selectedQuotes.map((quote) => quote.minDays)),
-      transitDaysMax: Math.max(...selectedQuotes.map((quote) => quote.maxDays)),
+      ...(hasCompleteTransitWindow
+        ? {
+            transitDaysMin: Math.min(...minDaysValues),
+            transitDaysMax: Math.max(...maxDaysValues),
+          }
+        : {}),
     },
   ];
 }

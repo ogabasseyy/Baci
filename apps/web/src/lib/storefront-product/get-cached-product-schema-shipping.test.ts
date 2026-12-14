@@ -208,4 +208,28 @@ describe('getCachedProductSchemaShipping merchant zones', () => {
     expect(result).toBeUndefined();
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
+
+  it('omits GIGL OfferShippingDetails without quoting when parcel weight is unknown', async () => {
+    mockIsGiglRuntimeConfigured.mockReturnValue(true);
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [],
+      locations: [],
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
+
+    const result = await getCachedProductSchemaShipping({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      merchantBusinessAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      merchantStateCode: 'NG-LA',
+      productPrice: 250000,
+      weightKg: null,
+      trustProfile: calculatedTrustProfile,
+    });
+
+    expect(result).toBeUndefined();
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+  });
 });

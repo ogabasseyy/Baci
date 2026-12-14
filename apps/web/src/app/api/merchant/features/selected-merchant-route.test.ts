@@ -25,6 +25,10 @@ vi.mock('@/lib/cache-revalidation', () => ({
     mocks.revalidateRepairsCatalog(...args),
 }));
 
+vi.mock('@/lib/revalidate-merchant-shipping-rates', () => ({
+  revalidateMerchantShippingRates: vi.fn(),
+}));
+
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) =>
     mocks.checkCsrfProtection(...args),

@@ -72,8 +72,10 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     mockGetProviderLocations.mockResolvedValue(DEFAULT_STATIONS);
   });
 
-  it('preserves exact parcel weights and item values without bucket rounding', () => {
-    expect(resolveExactGiglWeightKg(undefined)).toBe(1);
+  it('requires a known positive parcel weight and preserves exact weights and item values without bucket rounding', () => {
+    expect(resolveExactGiglWeightKg(undefined)).toBeNull();
+    expect(resolveExactGiglWeightKg(null)).toBeNull();
+    expect(resolveExactGiglWeightKg(0)).toBeNull();
     expect(resolveExactGiglWeightKg(0.4)).toBe(0.4);
     expect(resolveExactGiglWeightKg(30.1)).toBeNull();
     expect(resolveExactGiglItemValueNgn(0)).toBeNull();
@@ -129,6 +131,24 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     });
 
     expect(rates).toEqual([]);
+    expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
+  });
+
+  it('omits country-level NG rate without quoting when the station directory only returns a single station or lacks six-region coverage', async () => {
+    mockGetProviderLocations.mockResolvedValue([
+      { city: 'Ikeja', state: 'Lagos', stationId: 1 },
+    ]);
+
+    const rates = await fetchCachedGiglNigeriaBenchmarkRates({
+      originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 0.4,
+      itemValueNgn: 390_500,
+    });
+
+    expect(rates).toEqual([]);
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
     expect(mockCacheLife).toHaveBeenLastCalledWith('hours');
   });
 

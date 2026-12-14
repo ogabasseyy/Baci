@@ -16,12 +16,39 @@ type ActiveCategoryPageProductScope = Exclude<
 
 export function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
   const trimmed = categoryName.trim();
-  if (trimmed.includes('*') || !/[\p{L}\p{N}]/u.test(trimmed)) {
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) {
     return '';
   }
 
   const ilikeEscaped = trimmed.replace(/([\\%_])/g, '\\$1');
   return ilikeEscaped.replace(/([\\"])/g, '\\$1');
+}
+
+function escapePostgrestDoubleQuotedPosixRegex(term: string): string {
+  const regexEscaped = term.replace(/([\\^$.|?*+()[\]{}])/g, '\\$1');
+  return regexEscaped.replace(/([\\"])/g, '\\$1');
+}
+
+/**
+ * Builds the PostgREST `.or()` substring filter for legacy category terms.
+ * Uses `ilike` for standard terms, and switches to `imatch` (PostgreSQL `~*`
+ * case-insensitive POSIX regex with all regex metacharacters escaped) when the
+ * term contains a literal `*` because PostgREST aliases `*` to `%` inside
+ * `like`/`ilike` operands.
+ */
+export function buildLegacyCategoryOrFilter(categoryName: string): string {
+  const trimmed = categoryName.trim();
+  const sanitizedIlike = sanitizeLegacyCategorySearchTerm(trimmed);
+  if (!sanitizedIlike) {
+    return '';
+  }
+
+  if (trimmed.includes('*')) {
+    const regexTerm = escapePostgrestDoubleQuotedPosixRegex(trimmed);
+    return `category.imatch."${regexTerm}",brand.imatch."${regexTerm}",name.imatch."${regexTerm}"`;
+  }
+
+  return `category.ilike."%${sanitizedIlike}%",brand.ilike."%${sanitizedIlike}%",name.ilike."%${sanitizedIlike}%"`;
 }
 
 export function extractCategoryPageProductIds(data: unknown): string[] {
@@ -58,10 +85,8 @@ export function buildCategoryPageProductIdsQuery(
   }
 
   if (scope.kind === 'legacy') {
-    const sanitizedCategoryName = sanitizeLegacyCategorySearchTerm(
-      scope.categoryName
-    );
-    if (!sanitizedCategoryName) {
+    const orFilter = buildLegacyCategoryOrFilter(scope.categoryName);
+    if (!orFilter) {
       throw new Error(
         'Legacy category search term cannot be empty after sanitization'
       );
@@ -72,9 +97,7 @@ export function buildCategoryPageProductIdsQuery(
         .select(`id${graphicsJoin}`, selectOptions)
         .eq('merchant_id', merchantId)
         .eq('status', 'active')
-        .or(
-          `category.ilike."%${sanitizedCategoryName}%",brand.ilike."%${sanitizedCategoryName}%",name.ilike."%${sanitizedCategoryName}%"`
-        )
+        .or(orFilter)
         .order('created_at', { ascending: false })
         .order('id', { ascending: true }),
       graphics

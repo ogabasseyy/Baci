@@ -32,6 +32,7 @@ async function loadCachedMerchantShippingRatesPayload(
   cacheLife('hours');
   cacheTag(
     'product-schema-shipping',
+    `features-${merchantId}`,
     getMerchantShippingRatesCacheTag(merchantId)
   );
 

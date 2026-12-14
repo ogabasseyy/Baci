@@ -180,7 +180,10 @@ export function createPutFeatureSettings(
           );
         }
       }
-      revalidateMerchantFeatureCaches(access.merchantId, sanitizedSettings);
+      revalidateMerchantFeatureCaches(access.merchantId, {
+        shipping_providers: completeSettings.shipping_providers,
+        ...sanitizedSettings,
+      });
       const withPresence = await attachIntegrationSecretPresence(
         auth.supabase,
         access.merchantId,

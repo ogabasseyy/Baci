@@ -27,9 +27,6 @@ export const GIGL_NIGERIA_BENCHMARK_DESTINATIONS = [
 export function resolveExactGiglWeightKg(
   weightKg: number | null | undefined
 ): number | null {
-  if (weightKg === null || weightKg === undefined) {
-    return 1;
-  }
   if (
     typeof weightKg !== 'number' ||
     !Number.isFinite(weightKg) ||
@@ -114,13 +111,40 @@ function dedupeVerifiedGiglStations(
   return stations;
 }
 
+function normalizeNigerianBenchmarkState(state: string): string {
+  const normalized = state
+    .trim()
+    .toLowerCase()
+    .replace(/\s+state$/i, '')
+    .trim();
+  if (
+    normalized === 'fct' ||
+    normalized === 'federal capital territory' ||
+    normalized.includes('abuja')
+  ) {
+    return 'abuja';
+  }
+  return normalized;
+}
+
+function hasSixRegionBenchmarkCoverage(
+  stations: readonly { city: string; state: string }[]
+): boolean {
+  const coveredStates = new Set(
+    stations.map((station) => normalizeNigerianBenchmarkState(station.state))
+  );
+  return GIGL_NIGERIA_BENCHMARK_DESTINATIONS.every((benchmark) =>
+    coveredStates.has(normalizeNigerianBenchmarkState(benchmark.state))
+  );
+}
+
 /**
  * Verifies domestic GIGL station tariffs across all stations returned by
  * `shippingService.getProviderLocations('GIGL', 'NG')` in a single bounded
- * parallel wave (`<= 8` stations, `800ms` timeout). When a provider directory
- * spans more than `MAX_VERIFIED_GIGL_STATIONS` stations, returns `[]` without
- * issuing unbounded provider quote calls or inferring an unverified nationwide
- * `NG` rate from a subset.
+ * parallel wave (`6..8` stations covering all six geopolitical benchmark
+ * regions, `800ms` timeout). Omits country-level `NG` rates without quoting
+ * when the station directory lacks full six-region geographic coverage or
+ * exceeds `MAX_VERIFIED_GIGL_STATIONS`.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   originAddress,
@@ -160,7 +184,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  if (verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS) {
+  if (
+    !hasSixRegionBenchmarkCoverage(verifiedStations) ||
+    verifiedStations.length > MAX_VERIFIED_GIGL_STATIONS
+  ) {
     cacheLife('hours');
     return [];
   }

@@ -11,6 +11,7 @@ interface FeedRow {
 
 function optionLabelInput(row: FeedRow, includeDetails: boolean) {
   const attributes: Record<string, string> = {};
+  const seen = new Set<string>();
   for (const [source, value] of Object.entries(row.attributes)) {
     const key =
       source === 'memory'
@@ -20,11 +21,23 @@ function optionLabelInput(row: FeedRow, includeDetails: boolean) {
           : source;
     const text = String(value);
     if (['color', 'colour', 'ram', 'storage'].includes(key)) {
-      if (!includeDetails || attributes[key] || isUnsupportedSpecValue(text))
+      if (!includeDetails || seen.has(key) || isUnsupportedSpecValue(text))
+        continue;
+      // Do not replace a decorated first value with a contradictory alias.
+      seen.add(key);
+      // Never rescue a capacity prefix from a rejected supplier measurement.
+      if (
+        key === 'ram' &&
+        !/^[1-9]\d{0,3} ?(?:MB|GB|TB)(?: (?:RAM|(?:LP)?DDR[2-6]X?))?$/i.test(
+          text
+        )
+      )
         continue;
       if (
-        (key === 'ram' || key === 'storage') &&
-        !/^[1-9]\d{0,3} ?(?:MB|GB|TB)\b/i.test(text)
+        key === 'storage' &&
+        !/^[1-9]\d{0,3} ?(?:MB|GB|TB)(?: (?:SSD|HDD|NVMe|PCIe|eMMC|UFS))?$/i.test(
+          text
+        )
       )
         continue;
     }

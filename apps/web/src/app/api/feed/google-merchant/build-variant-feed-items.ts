@@ -23,6 +23,7 @@ import type {
   FeedVariant,
   GoogleMerchantListing,
 } from './feed-types';
+import { hasExplicitFinish } from './has-explicit-finish';
 
 export interface VariantFeedInput {
   merchantId?: string;
@@ -118,7 +119,8 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   // a sibling's finish to an unlabelled SKU.
   const hasVariantColors =
     input.merchantId === OGABASSEY_MERCHANT_ID &&
-    ([...colors.values()].some(Boolean) || variants.some(color));
+    (product.variants?.some(hasExplicitFinish) ||
+      variants.some(hasExplicitFinish));
   const rows = variants
     .map((variant) => {
       const condition = toGoogleListingCondition(variant.condition);

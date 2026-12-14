@@ -110,19 +110,21 @@ describe('PostHog server exceptions', () => {
     });
     expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledWith(
       expect.any(Error),
-      'baci-web-server',
-      expect.objectContaining({
-        app_surface: 'web',
-        runtime: 'nodejs',
-        deployment_environment: 'production',
-        release_version: 'release-1',
-        git_commit_sha: 'vercel-sha',
-        git_commit_ref: 'main',
-        vercel_environment: 'production',
-        vercel_url: 'baci-git-main.vercel.app',
-        route_path: '/checkout',
-        email: '[Filtered]',
-      })
+      {
+        distinctId: 'baci-web-server',
+        properties: expect.objectContaining({
+          app_surface: 'web',
+          runtime: 'nodejs',
+          deployment_environment: 'production',
+          release_version: 'release-1',
+          git_commit_sha: 'vercel-sha',
+          git_commit_ref: 'main',
+          vercel_environment: 'production',
+          vercel_url: 'baci-git-main.vercel.app',
+          route_path: '/checkout',
+          email: '[Filtered]',
+        }),
+      }
     );
     expect(postHogMocks.captureExceptionImmediate.mock.calls[0]?.[0]).not.toBe(
       error
@@ -226,11 +228,13 @@ describe('PostHog server exceptions', () => {
     expect(capturedError?.message).toContain('/blog');
     expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledWith(
       capturedError,
-      'baci-web-server',
-      expect.objectContaining({
-        next_error_digest: 'NEXT_DIGEST_123',
-        request_path: '/blog',
-      })
+      {
+        distinctId: 'baci-web-server',
+        properties: expect.objectContaining({
+          next_error_digest: 'NEXT_DIGEST_123',
+          request_path: '/blog',
+        }),
+      }
     );
     expect(postHogMocks.captureExceptionImmediate).toHaveBeenCalledTimes(1);
   });

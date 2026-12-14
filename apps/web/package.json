@@ -187,7 +187,7 @@
     "pg": "8.23.0",
     "postgres": "^3.4.9",
     "posthog-js": "^1.458.9",
-    "posthog-node": "^5.39.4",
+    "posthog-node": "^6.9.0",
     "puppeteer-core": "25.11.0",
     "qrcode": "1.5.4",
     "sharp": "0.35.5",

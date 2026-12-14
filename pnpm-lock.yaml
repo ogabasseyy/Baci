@@ -1332,8 +1332,8 @@ importers:
         specifier: ^1.458.9
         version: 1.458.9(@types/react@19.3.0)(react@19.2.3)
       posthog-node:
-        specifier: ^5.39.4
-        version: 5.39.4(rxjs@7.8.1)
+        specifier: ^6.9.0
+        version: 6.9.0(@opentelemetry/api@1.9.1)(rxjs@7.8.1)
       puppeteer-core:
         specifier: 25.11.0
         version: 25.11.0
@@ -4520,9 +4520,6 @@ packages:
     engines: {node: '>=14.14', npm: '>=6'}
     hasBin: true
 
-  '@posthog/core@1.39.6':
-    resolution: {integrity: sha512-o6ajIwN5zXoNP0D4H/QPmOyibNTUkSyOR6ya7AG5U2ywXx4awo72L2KnCoiZPQM5x/bXv6jPBdimH8M18Ax0aw==}
-
   '@posthog/core@1.71.5':
     resolution: {integrity: sha512-Pb4naVWUO6EwdlB1PkBp0sQxQVCTFPCYD1uHIktlIOWbsiwxz85KyHjrGMaj80evf6H4dC7IJXXMQMXi0jInSQ==}
 
@@ -4589,9 +4586,6 @@ packages:
     peerDependencies:
       react: '*'
       react-native: 0.88.0
-
-  '@posthog/types@1.400.0':
-    resolution: {integrity: sha512-0VVOXFrkh0TEAfmptoUqFGbhEzygQyWYQZYPlw0v0QYJfXTYlnlhr/QMMF3NAGKakFwOAn9ZZnlpEFeaLhZ/Cg==}
 
   '@posthog/types@1.428.1':
     resolution: {integrity: sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==}
@@ -11677,12 +11671,18 @@ packages:
       react:
         optional: true
 
-  posthog-node@5.39.4:
-    resolution: {integrity: sha512-+fCQ7htBFRQQFbIzl1T0TA7bDwYyaB9XP308ZFMCUoB5LzTzOFxBa6TYVrxdH/VQl43WXTp6sf0QsG2Z4XlNBg==}
-    engines: {node: ^20.20.0 || >=22.22.0}
+  posthog-node@6.9.0:
+    resolution: {integrity: sha512-I8q83yJofzI/dRCEO02T4oW6OTYGBfDi3psjTKOfupHzH7CaSD27oaw0Rk9BIw8d2J3U3Z0zef4xtODDZWSYZQ==}
+    engines: {node: '>=22.22.0'}
     peerDependencies:
+      '@opentelemetry/api': ^1.2.0
+      '@react-email/render': ^2.1.0
       rxjs: ^7.0.0
     peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+      '@react-email/render':
+        optional: true
       rxjs:
         optional: true
 
@@ -17614,10 +17614,6 @@ snapshots:
     dependencies:
       detect-libc: 2.1.2
 
-  '@posthog/core@1.39.6':
-    dependencies:
-      '@posthog/types': 1.400.0
-
   '@posthog/core@1.71.5':
     dependencies:
       '@posthog/types': 1.428.1
@@ -17670,8 +17666,6 @@ snapshots:
     dependencies:
       react: 19.3.0
       react-native: 0.88.0(patch_hash=3455dc815738c37de8c09a1fd7b7cbb6391ed0f2ac6664aa093bc3ba7b114048)(@babel/core@7.29.6(supports-color@10.2.2))(@react-native/metro-config@0.88.0(@babel/core@7.29.6(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.0)(react@19.3.0)(supports-color@10.2.2)
-
-  '@posthog/types@1.400.0': {}
 
   '@posthog/types@1.428.1': {}
 
@@ -26278,10 +26272,11 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@5.39.4(rxjs@7.8.1):
+  posthog-node@6.9.0(@opentelemetry/api@1.9.1)(rxjs@7.8.1):
     dependencies:
-      '@posthog/core': 1.39.6
+      '@posthog/core': 1.73.1
     optionalDependencies:
+      '@opentelemetry/api': 1.9.1
       rxjs: 7.8.1
 
   posthog-react-native@4.89.0(f0b8063124ab11d2875c7fea3b241800):

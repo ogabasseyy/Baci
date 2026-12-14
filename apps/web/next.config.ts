@@ -734,6 +734,7 @@ const composedConfig = composePostHogNextConfig(
         host: getPostHogUiHost(),
         sourcemaps: {
           enabled: true,
+          releaseMode: 'event',
           releaseName: 'baci-web',
           releaseVersion: getPostHogReleaseVersion(),
           deleteAfterUpload: true,

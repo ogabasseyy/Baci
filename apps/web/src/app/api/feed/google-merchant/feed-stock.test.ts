@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { FEED_CONSTANTS } from './feed-constants';
-import { getFeedStockCount } from './feed-stock';
+import {
+  getFeedConditionOfferStockCount,
+  getFeedStockCount,
+} from './feed-stock';
 
 const product = {
   id: 'p',
@@ -67,4 +70,34 @@ it('honors continue, serialized_then_unlimited, and serialized_strict policies a
       }
     )
   ).toBe(0);
+});
+
+it('binds finite condition-offer allocations even on continue, serialized_then_unlimited, and unmanaged parents', () => {
+  for (const parent of [
+    { ...product, manage_stock: false, stock: 5 },
+    {
+      ...product,
+      manage_stock: true,
+      stock: 0,
+      stock_quantity: 0,
+      inventory_tracking_policy: 'continue',
+    },
+    {
+      ...product,
+      manage_stock: true,
+      stock: 0,
+      stock_quantity: 0,
+      effective_policy: 'serialized_then_unlimited',
+    },
+  ]) {
+    expect(getFeedConditionOfferStockCount(parent, { stock_quantity: 0 })).toBe(
+      0
+    );
+    expect(getFeedConditionOfferStockCount(parent, { stock_quantity: 3 })).toBe(
+      3
+    );
+    expect(
+      getFeedConditionOfferStockCount(parent, { stock_quantity: null })
+    ).toBe(FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY);
+  }
 });

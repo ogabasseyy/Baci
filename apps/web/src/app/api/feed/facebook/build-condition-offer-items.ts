@@ -14,7 +14,10 @@ import { resolveOfferFeedImages } from '@/lib/resolve-offer-feed-images';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
 import { FEED_CONSTANTS } from '../google-merchant/feed-constants';
-import { getFeedStockCount } from '../google-merchant/feed-stock';
+import {
+  getFeedConditionOfferStockCount,
+  getFeedStockCount,
+} from '../google-merchant/feed-stock';
 import type { FeedProduct } from '../google-merchant/feed-types';
 
 const VALID_FACEBOOK_CONDITIONS = new Set([
@@ -214,7 +217,9 @@ export function buildConditionOfferItems(args: {
       compareAtPrice: offer.compare_at_price,
       condition: toFacebookCondition(offer.condition),
       availability:
-        getFeedStockCount(product, offer) > 0 ? 'in stock' : 'out of stock',
+        getFeedConditionOfferStockCount(product, offer) > 0
+          ? 'in stock'
+          : 'out of stock',
       link: url.toString(),
     });
   });

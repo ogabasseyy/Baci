@@ -81,6 +81,9 @@ export function resolveCatalogVariantAvailability(
     const resolvedUnits = hasExplicitQuantitySignal
       ? onHand
       : Math.max(1, onHand);
+    if (resolvedUnits <= 0) {
+      return buildTrackedStrictAvailability(0, false);
+    }
     return buildTrackedStrictAvailability(resolvedUnits, true);
   }
 

@@ -5,7 +5,7 @@ import { createAnonClient } from '@/lib/supabase/anon';
 import type { FeedProduct } from './feed-types';
 
 const PRODUCTS_PAGE_SIZE = 1000;
-const MAX_OVERLAY_PRODUCTS = 10_000;
+const PRODUCT_ID_BATCH_SIZE = 250;
 const ANCHOR_BATCH_SIZE = 100;
 const VARIANT_BATCH_SIZE = 200;
 const BATCH_CONCURRENCY = 5;
@@ -67,16 +67,32 @@ async function runConcurrentBatches(
   }
 }
 
-export async function buildGoogleFeedInventoryOverlay(
+async function fetchProductPolicyRows(
   supabase: SupabaseClient,
-  merchantId: string
-): Promise<GoogleFeedInventoryOverlay> {
+  merchantId: string,
+  targetProductIds?: readonly string[]
+): Promise<ProductPolicyRow[]> {
+  if (targetProductIds) {
+    const uniqueIds = [...new Set(targetProductIds.filter(Boolean))];
+    const rows: ProductPolicyRow[] = [];
+    await runConcurrentBatches(
+      chunkValues(uniqueIds, PRODUCT_ID_BATCH_SIZE),
+      async (batch) => {
+        const { data, error } = await supabase
+          .from('products')
+          .select('id, status, has_variants, inventory_tracking_policy')
+          .eq('merchant_id', merchantId)
+          .in('id', batch);
+        if (error)
+          throw new Error('Failed to fetch feed product inventory policies');
+        rows.push(...((data ?? []) as ProductPolicyRow[]));
+      }
+    );
+    return rows;
+  }
+
   const productRows: ProductPolicyRow[] = [];
-  for (
-    let offset = 0;
-    productRows.length < MAX_OVERLAY_PRODUCTS;
-    offset += PRODUCTS_PAGE_SIZE
-  ) {
+  for (let offset = 0; ; offset += PRODUCTS_PAGE_SIZE) {
     const { data, error } = await supabase
       .from('products')
       .select('id, status, has_variants, inventory_tracking_policy')
@@ -84,15 +100,25 @@ export async function buildGoogleFeedInventoryOverlay(
       .eq('status', 'active')
       .order('id', { ascending: true })
       .range(offset, offset + PRODUCTS_PAGE_SIZE - 1);
-    if (error) {
+    if (error)
       throw new Error('Failed to fetch feed product inventory policies');
-    }
     const page = (data ?? []) as ProductPolicyRow[];
-    productRows.push(
-      ...page.slice(0, MAX_OVERLAY_PRODUCTS - productRows.length)
-    );
+    productRows.push(...page);
     if (page.length < PRODUCTS_PAGE_SIZE) break;
   }
+  return productRows;
+}
+
+export async function buildGoogleFeedInventoryOverlay(
+  supabase: SupabaseClient,
+  merchantId: string,
+  targetProductIds?: readonly string[]
+): Promise<GoogleFeedInventoryOverlay> {
+  const productRows = await fetchProductPolicyRows(
+    supabase,
+    merchantId,
+    targetProductIds
+  );
 
   const products: Record<string, GoogleFeedProductOverlayEntry> = {};
   const variants: Record<string, GoogleFeedVariantOverlayEntry> = {};
@@ -120,14 +146,10 @@ export async function buildGoogleFeedInventoryOverlay(
       async (batch) => {
         const { data, error } = await supabase.rpc(
           'get_mcp_search_serialized_anchor_policies',
-          {
-            p_product_ids: batch,
-            p_merchant_id: merchantId,
-          }
+          { p_product_ids: batch, p_merchant_id: merchantId }
         );
-        if (error) {
+        if (error)
           throw new Error('Failed to fetch feed serialized anchor policies');
-        }
         for (const row of (data ?? []) as AnchorPolicyRow[]) {
           if (
             typeof row.product_id !== 'string' ||
@@ -199,10 +221,20 @@ export function applyGoogleFeedInventoryOverlay(
   return products.map((product) => {
     const productKey = product.id.toLowerCase();
     const productEntry = overlay.products[productKey];
+    if (!productEntry) return { ...product, status: 'archived' };
+
     const nextVariants = product.variants?.map((variant) => {
       const variantEntry =
         overlay.variants[`${productKey}:${variant.id.toLowerCase()}`];
-      if (!variantEntry) return variant;
+      if (!variantEntry) {
+        return isSerializedPolicy(productEntry.inventoryTrackingPolicy)
+          ? {
+              ...variant,
+              effective_policy: 'serialized_strict',
+              available_units: 0,
+            }
+          : variant;
+      }
       return {
         ...variant,
         ...(variantEntry.effectivePolicy != null
@@ -216,20 +248,16 @@ export function applyGoogleFeedInventoryOverlay(
 
     return {
       ...product,
-      ...(productEntry
-        ? {
-            status: productEntry.status ?? product.status,
-            has_variants: productEntry.hasVariants ?? product.has_variants,
-            inventory_tracking_policy:
-              productEntry.inventoryTrackingPolicy ??
-              product.inventory_tracking_policy,
-            ...(productEntry.effectivePolicy !== undefined
-              ? { effective_policy: productEntry.effectivePolicy }
-              : {}),
-            ...(productEntry.availableUnits !== undefined
-              ? { available_units: productEntry.availableUnits }
-              : {}),
-          }
+      status: productEntry.status ?? product.status,
+      has_variants: productEntry.hasVariants ?? product.has_variants,
+      inventory_tracking_policy:
+        productEntry.inventoryTrackingPolicy ??
+        product.inventory_tracking_policy,
+      ...(productEntry.effectivePolicy !== undefined
+        ? { effective_policy: productEntry.effectivePolicy }
+        : {}),
+      ...(productEntry.availableUnits !== undefined
+        ? { available_units: productEntry.availableUnits }
         : {}),
       ...(nextVariants ? { variants: nextVariants } : {}),
     };
@@ -250,9 +278,21 @@ export async function hydrateGoogleMerchantFeedProducts(
   merchantId: string,
   products: FeedProduct[]
 ): Promise<FeedProduct[]> {
-  if (products.length === 0) {
-    return products;
+  if (products.length === 0) return products;
+  const cachedOverlay = await getCachedGoogleFeedInventoryOverlay(merchantId);
+  const missingIds = products
+    .map((product) => product.id)
+    .filter((id) => !cachedOverlay.products[id.toLowerCase()]);
+  if (missingIds.length === 0) {
+    return applyGoogleFeedInventoryOverlay(products, cachedOverlay);
   }
-  const overlay = await getCachedGoogleFeedInventoryOverlay(merchantId);
-  return applyGoogleFeedInventoryOverlay(products, overlay);
+  const deltaOverlay = await buildGoogleFeedInventoryOverlay(
+    createAnonClient(),
+    merchantId,
+    missingIds
+  );
+  return applyGoogleFeedInventoryOverlay(products, {
+    products: { ...cachedOverlay.products, ...deltaOverlay.products },
+    variants: { ...cachedOverlay.variants, ...deltaOverlay.variants },
+  });
 }

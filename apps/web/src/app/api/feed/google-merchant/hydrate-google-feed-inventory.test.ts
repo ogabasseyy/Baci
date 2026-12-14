@@ -143,4 +143,68 @@ describe('hydrate-google-feed-inventory', () => {
       getFeedStockCount(variantProduct, variantProduct.variants?.[1])
     ).toBe(0);
   });
+
+  it('scopes targeted delta hydration by product IDs and fails closed to zero stock when a product or serialized variant is absent from the overlay', async () => {
+    const mockIn = vi.fn(async () => ({
+      data: [
+        {
+          id: 'prod-targeted',
+          status: 'active',
+          has_variants: false,
+          inventory_tracking_policy: 'continue',
+        },
+      ],
+      error: null,
+    }));
+    const supabase = {
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            in: mockIn,
+          }),
+        }),
+      })),
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as SupabaseClient;
+
+    const targetedOverlay = await buildGoogleFeedInventoryOverlay(
+      supabase,
+      'merchant-1',
+      ['prod-targeted']
+    );
+    expect(mockIn).toHaveBeenCalledWith('id', ['prod-targeted']);
+
+    const hydrated = applyGoogleFeedInventoryOverlay(
+      [
+        {
+          id: 'prod-targeted',
+          name: 'Targeted Continue Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 0,
+          stock_quantity: 0,
+          manage_stock: true,
+        },
+        {
+          id: 'prod-unhydrated',
+          name: 'Missing Overlay Phone',
+          description: 'Phone',
+          price: 500_000,
+          stock: 8,
+          stock_quantity: 8,
+          manage_stock: false,
+        },
+      ],
+      targetedOverlay
+    );
+
+    const [targeted, missing] = hydrated;
+    if (!targeted || !missing) {
+      throw new Error('Expected 2 hydrated products');
+    }
+    expect(getFeedStockCount(targeted)).toBe(
+      FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY
+    );
+    expect(getFeedStockCount(missing)).toBe(0);
+  });
 });

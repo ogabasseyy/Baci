@@ -2,13 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { getProductPriceRange } from './get-product-price-range';
 
 describe('getProductPriceRange', () => {
-  it('suppresses advertised prices for archived or inactive products regardless of manage_stock', () => {
+  it('suppresses advertised prices for archived products and null/zero-stock managed strict products', () => {
     expect(
       getProductPriceRange({
         name: 'iPhone 13',
         status: 'archived',
         manage_stock: false,
         price: 390_500,
+      })
+    ).toBeNull();
+
+    expect(
+      getProductPriceRange({
+        name: 'Managed Null Stock Phone',
+        status: 'active',
+        manage_stock: true,
+        stock_quantity: null,
+        price: 450_000,
+      })
+    ).toBeNull();
+
+    expect(
+      getProductPriceRange({
+        name: 'Managed Zero Stock Phone',
+        status: 'active',
+        manage_stock: true,
+        stock_quantity: 0,
+        price: 450_000,
       })
     ).toBeNull();
   });
@@ -38,14 +58,8 @@ describe('getProductPriceRange', () => {
         stock_quantity: 0,
         has_variants: true,
         variants: [
-          {
-            price_override: 950_000,
-            stock_quantity: 0,
-          },
-          {
-            price_override: 1_100_000,
-            stock_quantity: 0,
-          },
+          { price_override: 950_000, stock_quantity: 0 },
+          { price_override: 1_100_000, stock_quantity: 0 },
         ],
       })
     ).toEqual({
@@ -55,23 +69,37 @@ describe('getProductPriceRange', () => {
     });
   });
 
-  it('excludes depleted variants on managed strict products', () => {
+  it('routes variant effective_policy/available_units and finite condition-offer allocations through the shared SSoT', () => {
     expect(
       getProductPriceRange({
-        name: 'iPhone 14',
+        name: 'iPhone 14 Pro',
         status: 'active',
-        manage_stock: true,
-        stock_quantity: 0,
+        manage_stock: false,
+        stock_quantity: 5,
         has_variants: true,
         variants: [
-          { price_override: 500_000, stock_quantity: 0 },
-          { price_override: 620_000, stock_quantity: 2 },
+          {
+            price_override: 500_000,
+            effective_policy: 'serialized_strict',
+            available_units: 0,
+            stock_quantity: 5,
+          },
+          {
+            price_override: 620_000,
+            effective_policy: 'serialized_strict',
+            available_units: 2,
+            stock_quantity: 0,
+          },
+        ],
+        offers: [
+          { price: 420_000, status: 'active', stock_quantity: 0 },
+          { price: 580_000, status: 'active', stock_quantity: 1 },
         ],
       })
     ).toEqual({
-      min: 620_000,
+      min: 580_000,
       max: 620_000,
-      hasRange: false,
+      hasRange: true,
     });
   });
 });

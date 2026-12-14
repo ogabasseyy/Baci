@@ -1,10 +1,17 @@
+import {
+  resolveCatalogProductAvailability,
+  resolveCatalogVariantAvailability,
+  resolveOfferAllocatableStock,
+} from '@baci/shared/lib';
 import { filterDefaultAdvertisedVariants } from './default-advertised-variants';
-import { isPublicVariantPurchasable } from './is-public-variant-purchasable';
-import { getEffectiveStock } from './product-stock';
 
 export interface ProductPriceSeoVariant {
   attributes?: Record<string, unknown> | null;
   inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
+  in_stock?: boolean | null;
+  is_purchasable?: boolean | null;
   price_override?: number | null;
   stock_quantity?: number | null;
 }
@@ -30,6 +37,7 @@ export interface ProductPriceSeoProduct {
   manage_stock?: boolean | null;
   inventory_tracking_policy?: string | null;
   effective_policy?: string | null;
+  available_units?: number | null;
   stock?: number | null;
   stock_quantity?: number | null;
   variants?: Array<ProductPriceSeoVariant | null | undefined> | null;
@@ -58,73 +66,55 @@ function addPriceCandidate(
   }
 }
 
-function isActiveOffer(offer: ProductPriceSeoOffer | null | undefined) {
+function isActiveOffer(
+  offer: ProductPriceSeoOffer | null | undefined
+): offer is ProductPriceSeoOffer {
   return (
-    offer?.status === undefined ||
-    offer.status === null ||
-    offer.status === 'active'
+    Boolean(offer) &&
+    (offer?.status === undefined ||
+      offer.status === null ||
+      offer.status === 'active')
   );
 }
 
-function hasUnlimitedTrackingPolicy(product: ProductPriceSeoProduct): boolean {
-  const policy = (
-    product.effective_policy ??
-    product.inventory_tracking_policy ??
-    ''
-  )
-    .trim()
-    .toLowerCase();
-  return policy === 'continue' || policy === 'serialized_then_unlimited';
-}
-
-function hasAdvertisableStock(
+function isOfferAdvertisable(
   product: ProductPriceSeoProduct,
-  stockQuantity: number | null | undefined
-) {
-  if (product.manage_stock === false || hasUnlimitedTrackingPolicy(product)) {
+  baseAvailability: ReturnType<typeof resolveCatalogProductAvailability>,
+  offer: ProductPriceSeoOffer
+): boolean {
+  const hasExplicitOfferScalar =
+    offer.stock_quantity !== null && offer.stock_quantity !== undefined;
+  if (!hasExplicitOfferScalar && baseAvailability.sellWhenOutOfStock) {
     return true;
   }
 
-  return stockQuantity === undefined || stockQuantity === null
-    ? true
-    : stockQuantity > 0;
-}
+  const rawParentStock = Number(product.stock_quantity ?? product.stock ?? 0);
+  const parentStock = Number.isFinite(rawParentStock)
+    ? Math.max(0, Math.trunc(rawParentStock))
+    : 0;
+  const allocatable = resolveOfferAllocatableStock(offer.stock_quantity, {
+    effective_policy: product.effective_policy,
+    inventory_tracking_policy: product.inventory_tracking_policy,
+    availableUnits: product.available_units ?? parentStock,
+    parentStock,
+  });
 
-function hasAdvertisableChildStock(
-  product: ProductPriceSeoProduct,
-  stockQuantity: number | null | undefined
-) {
-  if (product.manage_stock === false || hasUnlimitedTrackingPolicy(product)) {
-    return true;
+  if (allocatable === null) {
+    return baseAvailability.sellWhenOutOfStock;
   }
 
-  if (stockQuantity === undefined) {
-    return true;
-  }
-
-  if (stockQuantity === null) {
-    const parentStock = product.stock_quantity ?? product.stock;
-    return parentStock === undefined || parentStock === null
-      ? true
-      : getEffectiveStock(product) > 0;
-  }
-
-  return stockQuantity > 0;
+  return allocatable > 0;
 }
 
 export function getProductPriceRange(
   product: ProductPriceSeoProduct
 ): ProductPriceRange | null {
-  if (
-    typeof product.status === 'string' &&
-    product.status.trim().length > 0 &&
-    product.status.trim().toLowerCase() !== 'active'
-  ) {
+  const baseAvailability = resolveCatalogProductAvailability(product);
+  if (baseAvailability.mode === 'inactive') {
     return null;
   }
 
   const candidates: number[] = [];
-
   const variants = (product.variants ?? []).filter(
     (variant): variant is ProductPriceSeoVariant => Boolean(variant)
   );
@@ -132,10 +122,7 @@ export function getProductPriceRange(
   const hasSelectableVariants =
     product.has_variants === true && variants.length > 0;
 
-  if (
-    !hasSelectableVariants &&
-    hasAdvertisableStock(product, product.stock_quantity ?? product.stock)
-  ) {
+  if (!hasSelectableVariants && baseAvailability.isPurchasable) {
     addPriceCandidate(
       candidates,
       toFinitePrice(product.sale_price) ??
@@ -143,27 +130,28 @@ export function getProductPriceRange(
         product.base_price
     );
   }
-  if (variants.length === 0) {
+  if (
+    variants.length === 0 &&
+    (baseAvailability.isPurchasable || product.has_variants === true)
+  ) {
     addPriceCandidate(candidates, product.min_variant_price);
     addPriceCandidate(candidates, product.max_variant_price);
   }
 
   for (const variant of advertisedVariants) {
-    const isSerialized =
-      variant.inventory_tracking_policy === 'serialized_strict' ||
-      variant.inventory_tracking_policy === 'serialized_then_unlimited';
-    if (
-      isSerialized
-        ? isPublicVariantPurchasable(product, variant)
-        : hasAdvertisableChildStock(product, variant.stock_quantity)
-    ) {
+    const resolvedVariant = resolveCatalogVariantAvailability(
+      product,
+      variant,
+      { missingVariantStockPolicy: 'inherit_parent' }
+    );
+    if (resolvedVariant.isPurchasable) {
       addPriceCandidate(candidates, variant.price_override ?? product.price);
     }
   }
 
   for (const offer of (product.offers ?? []).filter(isActiveOffer)) {
-    if (hasAdvertisableChildStock(product, offer?.stock_quantity)) {
-      addPriceCandidate(candidates, offer?.price);
+    if (isOfferAdvertisable(product, baseAvailability, offer)) {
+      addPriceCandidate(candidates, offer.price);
     }
   }
 

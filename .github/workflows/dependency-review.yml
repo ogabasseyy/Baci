@@ -51,8 +51,9 @@ jobs:
             CC-BY-3.0, CC-BY-4.0, Python-2.0, PSF-2.0, Artistic-2.0,
             OFL-1.1, Ruby
           # Allow packages with compound/dual licenses or approved source-available tooling.
-          # Sentry CLI uses FSL-1.1-MIT and is required by the official React Native SDK
-          # for native symbol and source-map uploads; keep the exception package-scoped.
+          # Sentry CLI (@sentry/cli, FSL-1.1-MIT) and Sentry CLI v4 (sentry, FSL-1.1-Apache-2.0,
+          # build-time only / opt-in via SENTRY_CLI_V4=1) are pulled in by @sentry/react-native
+          # for native symbol and source-map uploads; keep the exceptions package-scoped.
           # nkf (Ruby/BSD-2-Clause, fastlane dep) and rdoc (dual Ruby/GPL-2.0,
           # fastlane->irb dep, build tooling only) are flagged only because of
           # scancode compound-expression artifacts; Ruby terms apply to both.
@@ -69,6 +70,7 @@ jobs:
             pkg:npm/@posthog/nextjs-config,
             pkg:npm/posthog-js,
             pkg:npm/posthog-node,
+            pkg:npm/sentry,
             pkg:npm/@sentry/cli,
             pkg:npm/@sentry/cli-darwin,
             pkg:npm/@sentry/cli-linux-arm,

@@ -167,15 +167,17 @@ export async function captureServerException(
   try {
     await client.captureExceptionImmediate(
       sanitizePostHogException(normalizeCapturedError(error, properties)),
-      distinctId,
-      sanitizePostHogProperties({
-        ...properties,
-        app_surface: 'web',
-        runtime: 'nodejs',
-        deployment_environment:
-          process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
-        ...getPostHogReleaseContext(process.env),
-      })
+      {
+        distinctId,
+        properties: sanitizePostHogProperties({
+          ...properties,
+          app_surface: 'web',
+          runtime: 'nodejs',
+          deployment_environment:
+            process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
+          ...getPostHogReleaseContext(process.env),
+        }),
+      }
     );
 
     return true;

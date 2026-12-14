@@ -175,12 +175,18 @@ describe('getCachedProductSchemaShipping GIGL fallback', () => {
     expect(mockGetProviderQuotes).toHaveBeenCalledWith(
       'GIGL',
       expect.objectContaining({
+        standardDoorOnly: true,
         sender: expect.objectContaining({
-          name: 'Storefront',
-          phone: '08000000000',
-          address: 'Ikeja, Lagos',
+          name: '',
+          phone: '',
+          address: '',
           city: 'Ikeja',
           state: 'Lagos',
+        }),
+        receiver: expect.objectContaining({
+          name: '',
+          phone: '',
+          address: '',
         }),
         items: [expect.objectContaining({ weight: 0.4, value: 390_500 })],
         signal: expect.any(AbortSignal),

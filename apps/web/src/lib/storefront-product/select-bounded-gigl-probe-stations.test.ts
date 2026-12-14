@@ -1,35 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import {
   dedupeVerifiedGiglStations,
-  GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  GIGL_NIGERIA_NON_STATION_DOOR_PROBES,
   MAX_VERIFIED_GIGL_STATIONS,
   selectBoundedGiglProbeStations,
 } from './select-bounded-gigl-probe-stations';
 
 describe('selectBoundedGiglProbeStations', () => {
-  it('returns null when any of the six Nigerian geopolitical benchmark regions is missing', () => {
+  it('returns null when any Nigerian state or FCT subdivision is missing', () => {
     expect(
       selectBoundedGiglProbeStations([{ city: 'Ikeja', state: 'Lagos' }])
     ).toBeNull();
+
+    const missingOneSubdivision = getSubdivisions('NG')
+      .slice(0, -1)
+      .map((subdivision, idx) => ({
+        city: `${subdivision.name} Central`,
+        state: subdivision.name,
+        stationId: idx + 1,
+      }));
+    expect(selectBoundedGiglProbeStations(missingOneSubdivision)).toBeNull();
   });
 
-  it('probes 100% of verified GIGL regional tariff stations up to MAX_VERIFIED_GIGL_STATIONS and fails closed above the cap', () => {
-    const nationwideStations = dedupeVerifiedGiglStations([
-      ...GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, idx) => ({
-        city: dest.city === 'Abuja' ? 'Wuse' : dest.city,
+  it('probes 100% of verified GIGL regional tariff stations plus remote GPS door probes up to MAX_VERIFIED_GIGL_STATIONS and fails closed above the cap', () => {
+    const ngSubdivisions = getSubdivisions('NG');
+    const nationwideStations = dedupeVerifiedGiglStations(
+      ngSubdivisions.map((subdivision, idx) => ({
+        city:
+          subdivision.code === 'FC' ? 'Wuse' : `${subdivision.name} Central`,
         state:
-          dest.state === 'Abuja' ? 'Federal Capital Territory' : dest.state,
+          subdivision.code === 'FC'
+            ? 'Federal Capital Territory'
+            : subdivision.name,
         stationId: idx + 1,
-      })),
-      ...Array.from({ length: 31 }, (_, idx) => ({
-        city: `Hub-${idx + 1}`,
-        state: `Zone-${String(idx + 1).padStart(2, '0')} State`,
-        stationId: idx + 100,
-      })),
-    ]);
+      }))
+    );
 
     const probeSet = selectBoundedGiglProbeStations(nationwideStations);
-    expect(probeSet).toHaveLength(37);
+    expect(probeSet).toHaveLength(
+      ngSubdivisions.length + GIGL_NIGERIA_NON_STATION_DOOR_PROBES.length
+    );
 
     const oversizedDirectory = dedupeVerifiedGiglStations([
       ...nationwideStations.map((station, idx) => ({
@@ -38,7 +49,7 @@ describe('selectBoundedGiglProbeStations', () => {
       })),
       ...Array.from({ length: MAX_VERIFIED_GIGL_STATIONS }, (_, idx) => ({
         city: `Extra-${idx + 1}`,
-        state: `Extra-${idx + 1}`,
+        state: 'Lagos',
         stationId: idx + 500,
       })),
     ]);

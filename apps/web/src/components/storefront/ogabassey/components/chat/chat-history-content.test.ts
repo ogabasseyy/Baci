@@ -95,8 +95,10 @@ it('leaves user messages and plain assistant replies unchanged', () => {
   ).toBe('Hi');
   expect(chatHistoryContent({ role: 'model', text: 'Hi' })).toBe('Hi');
 });
-it('uses a manual card choice over the initial event, including its lookup slug',()=>{
+it('keeps the comparison in order and marks the current selection',()=>{
  const directChoice={id:'first',variantId:'red',slug:'iphone-11',name:'iPhone 11'};
  const text=chatHistoryContent({role:'model',text:'Which colour?',uiEvents:[event],directChoice});
- expect(JSON.parse(text.slice(text.indexOf('[[{')))).toEqual([[directChoice]]);
+ expect(JSON.parse(text.slice(text.indexOf('[[{')))).toEqual([[{ ...directChoice, focused:true }, {id:'second',name:'second phone'}]]);
+ const hint=chatHistoryContent({role:'model',text:'Selected configuration',directChoice});
+ expect(JSON.parse(hint.slice(hint.indexOf('[[{')))).toEqual([[directChoice]]);
 });

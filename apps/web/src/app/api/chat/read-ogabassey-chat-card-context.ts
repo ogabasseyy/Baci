@@ -26,7 +26,13 @@ export function readOgabasseyChatCardContext(content: string) {
     if (!Array.isArray(groups) || !groups.every(isCardGroup)) return null;
     const cards = groups.flat();
     if (!cards.length) return null;
-    return { text: content.slice(0, marker), cards, groups };
+    const focused = cards.filter((c) => 'focused' in c && c.focused === true);
+    return {
+      text: content.slice(0, marker),
+      cards,
+      groups,
+      focus: focused.length === 1 ? focused[0] : undefined,
+    };
   } catch {
     return null;
   }

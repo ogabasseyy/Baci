@@ -136,3 +136,40 @@ it.each([
   expect(verifyVpsCardContext).toHaveBeenCalledOnce();
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it('verifies both displayed phones and retains the current choice as the latest focus', async () => {
+  check.mockResolvedValue('allowed');
+  const first = historyEvent.products[0];
+  const second = {
+    ...first,
+    id: '10000000-0000-4000-8000-000000000002',
+    name: 'iPhone 12',
+    slug: 'iphone-12',
+  };
+  const content = chatHistoryContent({
+    role: 'model',
+    text: 'Compare',
+    uiEvents: [{ ...historyEvent, products: [first, second] }],
+    directChoice: {
+      id: first.id,
+      slug: 'iphone-11',
+      name: first.name,
+      variantId: first.selection.variant_id,
+    },
+  });
+  await tryOgabasseyVpsChat(
+    new Request('https://ogabassey.com/api/chat', { method: 'POST', headers }),
+    [
+      ...messages,
+      { role: 'assistant', content },
+      { role: 'user', content: 'What about the other one?' },
+    ],
+    input,
+    24000
+  );
+  expect(
+    vi
+      .mocked(verifyVpsCardContext)
+      .mock.calls[0]?.[1].map((group) => group.map((card) => card.id))
+  ).toEqual([[first.id, second.id], [first.id]]);
+});

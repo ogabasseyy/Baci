@@ -26,8 +26,11 @@ export function findOgabasseyDisplayedPhone(
   }
   if (!context) return undefined;
   const { cards } = context;
-  if (position === undefined && cards.length > 1) return 'multiple';
-  const card = cards.at(position ?? 0);
+  const card =
+    position === undefined
+      ? (context.focus ?? (cards.length === 1 ? cards[0] : undefined))
+      : cards.at(position);
+  if (position === undefined && !card) return 'multiple';
   if (!card) return undefined;
   const name = card.name.slice(0, 200);
   const models = namedPhones(name);

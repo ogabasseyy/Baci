@@ -85,7 +85,14 @@ export async function tryOgabasseyVpsChat(
     .filter((m) => m.role === 'assistant')
     .slice(-4);
   const groups = prior
-    .flatMap((m) => readOgabasseyChatCardContext(m.content)?.groups ?? [])
+    .flatMap((m) => {
+      const context = readOgabasseyChatCardContext(m.content);
+      if (!context) return [];
+      // The VPS uses recency to identify focus. Preserve display order for
+      // comparisons and repeat only the selected reference, never its text.
+      const { groups, cards, focus } = context;
+      return focus && cards.length > 1 ? [...groups, [focus]] : groups;
+    })
     .filter((group) => group.length > 0)
     .slice(-4);
   // Keep complete UI events. A partial comparison could change what "the last one" means.

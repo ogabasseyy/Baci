@@ -369,4 +369,90 @@ BEGIN
 END;
 $$;
 
+-- 4. Verify legacy order-level policies (order_item_id IS NULL) block duplicate
+--    customer activation and are never reclaimed.
+DO $$
+DECLARE
+  v_owner_id uuid := gen_random_uuid();
+  v_buyer_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_active_id uuid := gen_random_uuid();
+  v_item_active_id uuid := gen_random_uuid();
+  v_legacy_active_policy_id uuid := gen_random_uuid();
+  v_order_proc_id uuid := gen_random_uuid();
+  v_item_proc_id uuid := gen_random_uuid();
+  v_legacy_proc_policy_id uuid := gen_random_uuid();
+  v_legacy_res jsonb;
+  v_legacy_proc_res jsonb;
+  v_row_count integer;
+BEGIN
+  RESET ROLE;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES
+    (v_owner_id, 'owner-legacy@example.com', 'x', now(), now(), now()),
+    (v_buyer_id, 'buyer-legacy@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_owner_id, 'Legacy Guard Merchant', 'legacy-guard-' || substr(v_merchant_id::text, 1, 8), 'owner-legacy@example.com');
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-legacy@example.com', 'Tolu', 'Ola');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES
+    (v_order_active_id, v_merchant_id, v_customer_id, 'Tolu Ola', 'buyer-legacy@example.com', 'paid', 'delivered', 500000, 500000),
+    (v_order_proc_id, v_merchant_id, v_customer_id, 'Tolu Ola', 'buyer-legacy@example.com', 'paid', 'delivered', 500000, 500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES
+    (v_item_active_id, v_order_active_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_proc_id, v_order_proc_id, gen_random_uuid(), 'iPhone 16 Pro', 500000, 1, true, 25000);
+
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_policy_number, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_legacy_active_policy_id, v_order_active_id, NULL, v_customer_id, v_merchant_id,
+    'legacy_pol_guard_1', 'MCA-LEGACY-1', 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-legacy-1',
+    500000, 25000, 'active', jsonb_build_object('item_id', v_item_active_id::text, 'product_name', 'iPhone 16'), 'checkout'
+  );
+
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source, created_at, updated_at
+  ) VALUES (
+    v_legacy_proc_policy_id, v_order_proc_id, NULL, v_customer_id, v_merchant_id,
+    NULL, 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-legacy-proc-1',
+    500000, 25000, 'processing', jsonb_build_object('item_id', v_item_proc_id::text, 'product_name', 'iPhone 16 Pro'), 'checkout',
+    now() - interval '10 minutes', now() - interval '10 minutes'
+  );
+
+  PERFORM set_config('request.jwt.claim.sub', v_buyer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  v_legacy_res := public.claim_customer_insurance_activation(
+    v_order_active_id, v_item_active_id, 'baci-act-' || v_order_active_id::text || '-' || v_item_active_id::text,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16"}'::jsonb
+  );
+  ASSERT (v_legacy_res->>'already_exists')::boolean = true, 'legacy active order-level policy must block duplicate activation';
+  ASSERT (v_legacy_res->>'policy_id')::uuid = v_legacy_active_policy_id, 'legacy active policy id must be returned';
+
+  v_legacy_proc_res := public.claim_customer_insurance_activation(
+    v_order_proc_id, v_item_proc_id, 'baci-act-' || v_order_proc_id::text || '-' || v_item_proc_id::text,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16 Pro"}'::jsonb
+  );
+  ASSERT (v_legacy_proc_res->>'already_exists')::boolean = true, 'legacy order-level processing policy must never be reclaimed';
+  ASSERT (v_legacy_proc_res->>'policy_id')::uuid = v_legacy_proc_policy_id, 'legacy processing policy id must remain unchanged';
+
+  RESET ROLE;
+  SELECT count(*) INTO v_row_count FROM public.order_insurance_policies WHERE order_id IN (v_order_active_id, v_order_proc_id);
+  ASSERT v_row_count = 2, 'duplicate policy rows must not be inserted for orders with legacy order-level policies';
+END;
+$$;
+
 ROLLBACK;

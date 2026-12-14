@@ -104,6 +104,8 @@ BEGIN
 
   SELECT
     p.id,
+    p.order_item_id,
+    p.source,
     p.status,
     p.mycover_reference_id,
     p.mycover_provider_reference_id,
@@ -116,13 +118,16 @@ BEGIN
   INTO v_existing
   FROM public.order_insurance_policies p
   WHERE p.order_id = p_order_id
-    AND p.order_item_id = p_order_item_id
+    AND (p.order_item_id = p_order_item_id OR p.order_item_id IS NULL)
     AND p.status NOT IN ('failed', 'cancelled')
+  ORDER BY (p.order_item_id IS NOT NULL) DESC, p.created_at DESC NULLS LAST, p.id DESC
   LIMIT 1
   FOR UPDATE;
 
   IF FOUND THEN
-    IF v_existing.status = 'processing'
+    IF v_existing.order_item_id = p_order_item_id
+       AND v_existing.source = 'customer_activation'
+       AND v_existing.status = 'processing'
        AND NULLIF(pg_catalog.btrim(COALESCE(v_existing.mycover_request_id, '')), '') IS NULL
        AND NULLIF(pg_catalog.btrim(COALESCE(v_existing.mycover_provider_reference_id, '')), '') IS NULL
        AND NULLIF(pg_catalog.btrim(COALESCE(v_existing.mycover_policy_id, '')), '') IS NULL
@@ -292,8 +297,9 @@ EXCEPTION
     INTO v_existing
     FROM public.order_insurance_policies p
     WHERE p.order_id = p_order_id
-      AND p.order_item_id = p_order_item_id
+      AND (p.order_item_id = p_order_item_id OR p.order_item_id IS NULL)
       AND p.status NOT IN ('failed', 'cancelled')
+    ORDER BY (p.order_item_id IS NOT NULL) DESC, p.created_at DESC NULLS LAST, p.id DESC
     LIMIT 1;
 
     RETURN pg_catalog.jsonb_build_object(

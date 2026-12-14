@@ -201,3 +201,64 @@ it.each<Record<string, string>>([
   expect(getStorefrontProductCanonicalRedirectResult).not.toHaveBeenCalled();
   expect(resolveStorefrontProductSlugResolution).not.toHaveBeenCalled();
 });
+
+it.each([
+  [
+    'https://ogabassey.com/feeds/google-merchant.xml',
+    '/feeds/google-merchant.xml',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/feeds/agent-products.jsonl',
+    '/feeds/agent-products.jsonl',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/.well-known/ucp',
+    '/.well-known/ucp',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/.well-known/mcp',
+    '/.well-known/mcp',
+    'ogabassey.com',
+  ],
+  [
+    'https://shop.example/.well-known/security.txt',
+    '/.well-known/security.txt',
+    'shop.example',
+  ],
+  [
+    'https://shop.example/feeds/custom-partner',
+    '/feeds/custom-partner',
+    'shop.example',
+  ],
+  [
+    'https://shop.example/phones/opengraph-image',
+    '/phones/opengraph-image',
+    'shop.example',
+  ],
+  [
+    'https://usebaci.com/ogabassey/.well-known/ucp',
+    '/ogabassey/.well-known/ucp',
+    'usebaci.com',
+  ],
+])('never runs PDP preflight RPCs for machine-readable, well-known, feed, or metadata asset paths: %s', async (url, path, host) => {
+  vi.clearAllMocks();
+  const request = new NextRequest(url, { headers: { accept: '*/*' } });
+
+  await expect(
+    resolveStorefrontPdpCanonicalRedirect(request, path, host, 'ogabassey')
+  ).resolves.toEqual({ response: null, skipHardNotFound: false });
+  await expect(
+    resolveStorefrontPdpHardNotFound(
+      request,
+      path,
+      host,
+      'Googlebot',
+      'ogabassey'
+    )
+  ).resolves.toBeNull();
+  expect(getStorefrontProductCanonicalRedirectResult).not.toHaveBeenCalled();
+  expect(resolveStorefrontProductSlugResolution).not.toHaveBeenCalled();
+});

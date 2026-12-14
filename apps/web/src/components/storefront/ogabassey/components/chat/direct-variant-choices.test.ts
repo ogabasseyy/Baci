@@ -13,3 +13,14 @@ it('groups differently capitalized merchant labels as one option', () => {
     'Condition',
   ]);
 });
+it('groups aliases under one visible label and keeps distinct values selectable', () => {
+  const alias = {
+    ...variants[0],
+    attributes: { Colour: 'Blue', storage_capacity: '128GB' },
+  };
+  expect(
+    variantChoices([variants[0], alias]).find((axis) => axis.label === 'Color')
+      ?.values
+  ).toEqual(['Red', 'Blue']);
+  expect(variantChoices([variants[0], alias])).toHaveLength(3);
+});

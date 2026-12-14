@@ -1,3 +1,4 @@
+import { canonicalizeCommerceVariantAxis as canonicalAxis } from '@baci/shared/lib/commerce-variant-axis';
 import type { Option } from './direct-option';
 import { attribute } from './direct-option-attribute';
 
@@ -5,7 +6,8 @@ export function variantChoices(variants: Option[]) {
   const labels = new Map<string, string>();
   for (const v of variants) {
     for (const key of Object.keys(v.attributes)) {
-      const normalized = key.toLowerCase();
+      const normalized = canonicalAxis(key);
+      if (!normalized) continue;
       if (!labels.has(normalized)) labels.set(normalized, key);
     }
   }

@@ -132,3 +132,19 @@ it('distinguishes unresolved colour media from a confirmed missing image', async
   setup({ stock_quantity: 2, price_override: 210000 });
   expect((await load())[0].mediaIncomplete).toBeFalsy();
 });
+it('normalizes raw merchant axes before the cart, including across snapshot rechecks', async () => {
+  setup({
+    stock_quantity: 2,
+    price_override: 210000,
+    attributes: { Colour: 'Yellow', storage_capacity: '128GB' },
+  });
+  const [a] = await load();
+  setup({
+    stock_quantity: 2,
+    price_override: 210000,
+    attributes: { COLOR: 'Yellow', Storage: '128GB' },
+  });
+  const [b] = await load();
+  expect(a.attributes).toEqual({ color: 'Yellow', storage: '128GB' });
+  expect(a.attributes).toEqual(b.attributes);
+});

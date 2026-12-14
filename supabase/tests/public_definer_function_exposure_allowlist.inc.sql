@@ -32,6 +32,8 @@ SELECT * FROM (VALUES
    'internal verifier route attests independently verified evidence; anonymous clients cannot mint the receipt proof'),
   ('public.read_brilstash_page(text,integer,integer,numeric)',
    'BrilStash feed verifies an installation-scoped bearer before returning a published catalogue page'),
+  ('public.read_crossrem_catalog_withdrawals(uuid,jsonb)',
+   'partner catalog server uses the anon client with a signed, expiring merchant and candidate set; returns only matching fingerprints'),
   ('public.read_storefront_shipping_quotes(uuid,text,uuid,jsonb)', 'guest shipping quote requires matching cart/session scope'),
   ('public.storefront_shipping_quote_storage_ready(uuid,uuid,jsonb)', 'guest storage readiness requires matching cart/session scope'),
   ('public.can_access_order(uuid,uuid)',

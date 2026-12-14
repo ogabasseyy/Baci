@@ -100,6 +100,8 @@ export type AddToCartOutcome = 'applied' | 'rejected';
 export interface CartContextType {
   experienceCommandPort?: ExperienceCartHostPort;
   cart: CartItem[];
+  /** Lines owned by this tab, excluding sibling previews. */
+  ownCart?: CartItem[];
   merchantSlug: string | null;
   addToCart: (
     product: Product,

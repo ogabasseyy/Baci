@@ -158,7 +158,13 @@ it('verifies both displayed phones and retains the current choice as the latest 
     },
   });
   await tryOgabasseyVpsChat(
-    new Request('https://ogabassey.com/api/chat', { method: 'POST', headers }),
+    new Request('https://ogabassey.com/api/chat', {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'x-baci-shopping-state': 'ek1.22222222-2222-4222-8222-222222222222',
+      },
+    }),
     [
       ...messages,
       { role: 'assistant', content },

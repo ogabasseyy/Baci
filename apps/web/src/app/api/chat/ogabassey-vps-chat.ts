@@ -41,9 +41,6 @@ export async function tryOgabasseyVpsChat(
   const host = h.get('host')?.toLowerCase();
   const last = messages.at(-1);
   if (
-    // A checkpoint can hold a partial configuration, comparison, or budget
-    // that cannot be represented by a product and variant ID alone.
-    h.has('x-baci-shopping-state') ||
     !token ||
     token.length < 32 ||
     remainingMs < 2000 ||
@@ -82,6 +79,15 @@ export async function tryOgabasseyVpsChat(
   const previous = conversation.at(-2);
   if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
     return null;
+  // Only a newer explicit Options choice can supersede a checkpoint.
+  // Ordinary cards cannot encode all the shopper's constraints and budget.
+  if (h.has('x-baci-shopping-state')) {
+    const focus =
+      previous?.role === 'assistant'
+        ? readOgabasseyChatCardContext(previous.content)?.focus
+        : undefined;
+    if (!focus || !('variantId' in focus) || !focus.variantId) return null;
+  }
   // Reconstruct prior choices by ID on the server. Never forward past free text.
   const prior = history
     .slice(0, -1)

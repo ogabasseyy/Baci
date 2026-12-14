@@ -69,10 +69,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, addToCart });
+  const ready = useRef({ canAdd, addToCart,track });
   useEffect(() => {
-    ready.current = { canAdd, addToCart };
-  }, [canAdd, addToCart]);
+    ready.current = { canAdd, addToCart,track };
+  }, [canAdd, addToCart,track]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -144,7 +144,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         return;
       }
       choose(chosen, started);
-      track(line.id,chosen.id);
+      ready.current.track(line.id,chosen.id);
     } catch {
       if (active.current && !add) setVariants(undefined);
       if (active.current)

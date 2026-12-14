@@ -647,6 +647,7 @@ jobs:
               -f supabase/tests/brilstash_catalogue_assortment.sql \
               -f supabase/tests/brilstash_catalogue_sources.sql
           done
+          PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/brilstash/verification-concurrency.sh
       - name: Test storefront order explicit delegation
         env:
           PG_BIN: /usr/lib/postgresql/18/bin

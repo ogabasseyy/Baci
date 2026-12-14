@@ -172,3 +172,7 @@ Prepare these for an authorized conversation; none have been sent:
 - Does BrilStash support pre-payment delivery quotes for a destination and exact items? Who collects shipping, books delivery, absorbs fee drift and owns cancellations/returns?
 - Is there an API for fulfilment status/tracking updates, and a partner readback/reconciliation mechanism? Until confirmed, treat orders and fulfilment as manual dashboard operations under an agreed operating procedure.
 - Are listing deep links/instalment CTAs supported, and what eligibility, disclosure and branding rules apply?
+
+### Internal production verification
+
+Before first activation, the [operator runbook](operator-runbook.md#internal-verification-before-first-activation) allows a two-minute internal read of the approved seven-product on-demand snapshot through signed web ingress. Only the exact full-page query at ₦250,000 qualifies. The installation must remain inactive without any partner credentials. Live sources, display fields, revision, digest, freshness and 100 units per item must still match. This check grants no partner access and cannot substitute for the post-activation handoff probe.

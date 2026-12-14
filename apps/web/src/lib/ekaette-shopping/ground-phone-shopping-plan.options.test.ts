@@ -177,3 +177,32 @@ it.each([
     conditions: ['new'],
   });
 });
+
+it('checks a colour question and a separate storage preference on the active device together', () => {
+  const result = groundPhoneShoppingPlan({
+    latest: 'What about blue? I prefer 256 GB.',
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [
+        { ...phone, model: 'iphone 15', storage: [128], colors: ['black'] },
+      ],
+    },
+    plan: {
+      ...lookup,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          storage: [256],
+          colors: ['blue'],
+          optionEvidence: { storage: 'I prefer 256 GB' },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: ['blue'],
+  });
+});

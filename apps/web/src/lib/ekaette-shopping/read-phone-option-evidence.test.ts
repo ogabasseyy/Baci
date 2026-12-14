@@ -84,3 +84,27 @@ it('does not resolve a standalone fallback from part of a longer request', () =>
     explicitPhoneRefinement('What about blue 256GB?', target.model)?.targets[0]
   ).toMatchObject({ reference: 0, storage: [256], colors: ['blue'] });
 });
+
+it('combines options from the direct subject with independent evidence for other preferences', () => {
+  const ask = 'What about blue? I prefer 256 GB. I only want a used phone.';
+  expect(
+    readPhoneOptionEvidence(
+      ask,
+      {
+        ...target,
+        optionEvidence: {
+          storage: 'I prefer 256 GB',
+          conditions: 'I only want a used phone',
+        },
+      },
+      true
+    )
+  ).toEqual({ storage: [256], colors: ['blue'], conditions: ['used'] });
+  expect(
+    readPhoneOptionEvidence(
+      'What about 256GB? I prefer blue as the finish.',
+      target,
+      true
+    )
+  ).toEqual({ storage: [256], colors: ['blue'], conditions: [] });
+});

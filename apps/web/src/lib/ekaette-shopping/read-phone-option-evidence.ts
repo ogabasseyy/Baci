@@ -22,16 +22,7 @@ export function readPhoneOptionEvidence(
 ) {
   // A reference identifies the phone. Only accept unquoted changes from
   // a direct shopping subject consisting entirely of configuration options.
-  const attached = referenced && requestedOptions(clause);
-  if (attached) {
-    return {
-      storage: target.storage.filter((v) => attached.storage.includes(v)),
-      colors: target.colors.filter((v) => attached.colors.includes(v)),
-      conditions: target.conditions.filter((v) =>
-        attached.conditions.includes(v)
-      ),
-    };
-  }
+  const attached = referenced ? requestedOptions(clause) : undefined;
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
     const phrase = phoneOptionWords(value ?? '');
@@ -50,14 +41,19 @@ export function readPhoneOptionEvidence(
     ? parsePhoneOptions(conditionQuote).conditions
     : [];
   return {
-    storage: target.storage.filter((size) => storage.includes(size)),
-    colors: finishQuote
-      ? target.colors.filter((finish) =>
-          phoneOptionWords(finishQuote).includes(phoneOptionWords(finish))
-        )
-      : [],
-    conditions: target.conditions.filter((condition) =>
-      conditions.includes(condition)
+    storage: target.storage.filter(
+      (size) => attached?.storage.includes(size) || storage.includes(size)
+    ),
+    colors: target.colors.filter(
+      (finish) =>
+        attached?.colors.includes(finish) ||
+        (finishQuote &&
+          phoneOptionWords(finishQuote).includes(phoneOptionWords(finish)))
+    ),
+    conditions: target.conditions.filter(
+      (condition) =>
+        attached?.conditions.includes(condition) ||
+        conditions.includes(condition)
     ),
   };
 }

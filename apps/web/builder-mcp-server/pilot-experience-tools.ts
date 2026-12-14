@@ -3,6 +3,7 @@ import type { ExperienceToolName } from '../src/schemas/experience-tools';
 export const pilotExperienceTools = [
   'get_experience_capabilities',
   'read_experience',
+  'edit_experience',
   'begin_experience_upload',
   'write_experience_chunk',
   'finalize_experience_upload',

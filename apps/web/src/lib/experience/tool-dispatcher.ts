@@ -165,14 +165,20 @@ async function execute(
     case 'read_experience': {
       const {
         storefrontId: _,
-        operation,
-        ...v
+        operation: _read,
+        ...input
       } = experienceToolInputs.read_experience.parse(raw);
-      return operation === 'read'
-        ? readSource(ctx, v as Parameters<typeof readSource>[1])
-        : operation === 'adopt-upload'
-          ? adoptSourceCandidate(ctx, v)
-          : patchSource(ctx, v);
+      return readSource(ctx, input);
+    }
+    case 'edit_experience': {
+      const {
+        storefrontId: _,
+        operation,
+        ...input
+      } = experienceToolInputs.edit_experience.parse(raw);
+      return operation === 'adopt-upload'
+        ? adoptSourceCandidate(ctx, input)
+        : patchSource(ctx, input);
     }
     case 'begin_experience_upload': {
       const v = experienceToolInputs.begin_experience_upload.parse(raw);

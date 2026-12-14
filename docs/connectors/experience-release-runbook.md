@@ -6,7 +6,9 @@ This branch supports custom React/TypeScript/CSS and interactions, with Baci as 
 
 The Node boot helper defaults to disabled. A server operator can select only the explicit `local-synthetic` composition with loopback host and runtime origins, normal user clients, a qualified offline build supervisor, a private capture service, an owner lifecycle verifier, public verification and deterministic cleanup. Missing dependencies leave experience endpoints unavailable. No HTTP field, model boolean, environment flag or source package can activate a profile or grant approval. This checkpoint does not add a production profile, publish a connector or apply hosted migrations.
 
-Large MCP source changes use begin/write/finalize chunk upload followed by `read_experience` with `operation: "adopt-upload"`, artifact ID, exact base digest and source version. This uses the existing private source-head RLS transaction; it cannot apply a draft or publish. The 32KiB chunk and64KiB outer request limits remain unchanged.
+Refresh tool discovery after deploying both the builder and its backend. `read_experience` now accepts only reads and retains the owner authoring scope. Stale clients must rediscover `edit_experience` for patch and adoption. Never retry a rejected write as a read.
+
+Large MCP source changes use begin/write/finalize chunk upload followed by `edit_experience` with `operation: "adopt-upload"`, artifact ID, exact base digest and source version. This uses the existing private source-head RLS transaction; it cannot apply a draft or publish. The 32KiB chunk and 64KiB outer request limits remain unchanged.
 
 The restricted verifier can insert proof only; it is not a business-data service-role client. Owner confirmation stays in authenticated owner-web routes with CSRF protection. MCP creates intents and cannot consume them. A committed effect is reconciled on retry before stale/consumed intent checks. Public verification failure leaves a receipt `verifying`; never republish blindly.
 

@@ -10,6 +10,7 @@ it('limits the pilot to existing-store discovery and private authoring, build, a
   expect(pilotExperienceTools).toEqual([
     'get_experience_capabilities',
     'read_experience',
+    'edit_experience',
     'begin_experience_upload',
     'write_experience_chunk',
     'finalize_experience_upload',
@@ -31,12 +32,16 @@ it('requires OAuth read or private write scopes and assigns no publication scope
     expect(policy.securitySchemes).toEqual([
       {
         type: 'oauth2',
-        scopes: policy.annotations.readOnlyHint
-          ? ['storefront.read']
-          : ['storefront.read', 'storefront.write'],
+        scopes:
+          policy.annotations.readOnlyHint &&
+          policy !== experienceToolPolicy.read_experience
+            ? ['storefront.read']
+            : ['storefront.read', 'storefront.write'],
       },
     ]);
-    expect(policy.annotations.destructiveHint).toBe(false);
+    expect(policy.annotations.destructiveHint).toBe(
+      policy === experienceToolPolicy.edit_experience
+    );
     expect(policy.annotations.openWorldHint).toBe(false);
   }
 });

@@ -14,7 +14,19 @@ it('requires publication scope for both public pointer intents', () => {
 });
 
 it('treats source adoption and preview capture as write operations', () => {
-  for (const name of ['read_experience', 'preview_experience'] as const) {
+  expect(experienceToolPolicy.read_experience.annotations).toMatchObject({
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+  });
+  expect(experienceToolPolicy.read_experience.scopes).toEqual([
+    'storefront.read',
+    'storefront.write',
+  ]);
+  expect(experienceToolPolicy.edit_experience.annotations.destructiveHint).toBe(
+    true
+  );
+  for (const name of ['edit_experience', 'preview_experience'] as const) {
     expect(experienceToolPolicy[name].scopes).toEqual([
       'storefront.read',
       'storefront.write',

@@ -32,7 +32,7 @@ it('discovers only the adopted source across new MCP sessions under owner RLS', 
       [built.artifact]
     );
     expect(await resume()).toMatchObject({ value: { currentDraft: null } });
-    const adopted = await dispatcher()(identity, 'read_experience', {
+    const adopted = await dispatcher()(identity, 'edit_experience', {
       operation: 'adopt-upload',
       storefrontId,
       artifactId: built.artifact,

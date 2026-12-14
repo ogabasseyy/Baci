@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Alert } from 'react-native';
 import { AssuranceActivationModal } from '@/components/assurance/AssuranceActivationModal';
 import { AssuranceFlowWebViewModal } from '@/components/assurance/AssuranceFlowWebViewModal';
@@ -6,6 +7,12 @@ import {
   buildSdkClaimBridgeUrl,
   fetchOrderAssuranceSummary,
 } from '@/components/assurance/assurance-api';
+import { createInsuranceFlowActions } from './insurance-flow-actions';
+import { OrderDetailsInsuranceCard } from './OrderDetailsInsuranceCard';
+import type {
+  OrderDetailsInsuranceCardColors,
+  OrderDetailsInsurancePolicy,
+} from './OrderDetailsInsuranceCard.types';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import { resolveOrderActivatableItem } from './order-details-data';
 
@@ -108,6 +115,65 @@ export function OrderDetailsAssuranceModals({
         title={webFlow?.title}
         onClose={onCloseWebFlow}
         onCompleted={onRefresh}
+      />
+    </>
+  );
+}
+
+interface OrderDetailsAssuranceSectionProps {
+  colors: OrderDetailsInsuranceCardColors;
+  insurancePolicy: OrderDetailsInsurancePolicy | null;
+  onContactSupport: () => void;
+  onRefresh: () => void;
+  order: OrderDetails;
+}
+
+export function OrderDetailsAssuranceSection({
+  colors,
+  insurancePolicy,
+  onContactSupport,
+  onRefresh,
+  order,
+}: OrderDetailsAssuranceSectionProps) {
+  const [activatingItem, setActivatingItem] =
+    useState<ActivatableAssuranceItem | null>(null);
+  const [webFlow, setWebFlow] = useState<{ url: string; title: string } | null>(
+    null
+  );
+  const insuranceFlows = createInsuranceFlowActions(onContactSupport, {
+    onOpenInAppUrl: (url, title) => setWebFlow({ url, title }),
+    onOpenSdkClaim: () => {
+      void openOrderSdkClaimWebFlow(order.id, setWebFlow, insurancePolicy?.id);
+    },
+  });
+
+  return (
+    <>
+      <OrderDetailsInsuranceCard
+        colors={colors}
+        hasAssuranceItems={order.items.some((item) => item.has_assurance)}
+        insurancePolicy={insurancePolicy}
+        isDelivered={
+          order.shipping_status === 'delivered' ||
+          order.shipping_status === 'completed'
+        }
+        isPaid={order.payment_status === 'paid'}
+        onActivateProtection={() =>
+          void promptOrderAssuranceActivation(order, setActivatingItem)
+        }
+        onCompleteInspection={insuranceFlows.openInsuranceFlowUrl}
+        onFileClaim={insuranceFlows.openInsuranceFlowUrl}
+        onFileClaimFallback={insuranceFlows.openInsuranceClaimFallback}
+        onOpenCertificate={insuranceFlows.openInsuranceCertificateUrl}
+      />
+
+      <OrderDetailsAssuranceModals
+        activatingItem={activatingItem}
+        webFlow={webFlow}
+        onCloseActivation={() => setActivatingItem(null)}
+        onCloseWebFlow={() => setWebFlow(null)}
+        onOpenInspectionUrl={insuranceFlows.openInsuranceFlowUrl}
+        onRefresh={onRefresh}
       />
     </>
   );

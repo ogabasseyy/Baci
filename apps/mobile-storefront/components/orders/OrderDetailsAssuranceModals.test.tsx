@@ -7,11 +7,31 @@ import {
 } from '@/components/assurance/assurance-api';
 import {
   OrderDetailsAssuranceModals,
+  OrderDetailsAssuranceSection,
   openOrderSdkClaimWebFlow,
   promptOrderAssuranceActivation,
 } from './OrderDetailsAssuranceModals';
+import type { OrderDetailsInsurancePolicy } from './OrderDetailsInsuranceCard.types';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import { resolveOrderActivatableItem } from './order-details-data';
+
+jest.mock('./OrderDetailsInsuranceCard', () => ({
+  OrderDetailsInsuranceCard: ({
+    onFileClaimFallback,
+  }: {
+    onFileClaimFallback?: () => void;
+  }) => {
+    const { Pressable, Text } = require('react-native');
+    return (
+      <Pressable
+        testID="mock-insurance-card-claim"
+        onPress={onFileClaimFallback}
+      >
+        <Text>Insurance Card</Text>
+      </Pressable>
+    );
+  },
+}));
 
 jest.mock('@/components/assurance/assurance-api', () => ({
   buildSdkClaimBridgeUrl: jest.fn((token?: string | null) =>
@@ -236,5 +256,40 @@ describe('OrderDetailsAssuranceModals', () => {
     fireEvent.press(screen.getByTestId('mock-webview-modal'));
     expect(onRefresh).toHaveBeenCalledTimes(2);
     expect(onCloseWebFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires OrderDetailsAssuranceSection claim fallback using insurancePolicy.id', async () => {
+    mockFetchSummary.mockResolvedValueOnce({
+      policies: [
+        { id: 'pol-1', claimLink: null, sdkClaimToken: 'tok-1' },
+        {
+          id: 'pol-2',
+          claimLink: 'https://mycover.ai/claim/pol-2',
+          sdkClaimToken: null,
+        },
+      ],
+    } as never);
+
+    render(
+      <OrderDetailsAssuranceSection
+        colors={{ card: '#fff', text: '#111', textSecondary: '#666' }}
+        insurancePolicy={{ id: 'pol-2' } as OrderDetailsInsurancePolicy}
+        onContactSupport={jest.fn()}
+        onRefresh={jest.fn()}
+        order={
+          {
+            id: 'order-1',
+            shipping_status: 'delivered',
+            payment_status: 'paid',
+            items: [{ id: 'item-1', has_assurance: true }],
+          } as unknown as OrderDetails
+        }
+      />
+    );
+
+    fireEvent.press(screen.getByTestId('mock-insurance-card-claim'));
+    await expect(
+      screen.findByText('Report Damage / Claim:https://mycover.ai/claim/pol-2')
+    ).resolves.toBeTruthy();
   });
 });

@@ -1,18 +1,11 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
-import { useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ActivatableAssuranceItem } from '@/components/assurance/assurance-api';
 import { OrderDetailsActionsCard } from '@/components/orders/OrderDetailsActionsCard';
-import {
-  OrderDetailsAssuranceModals,
-  openOrderSdkClaimWebFlow,
-  promptOrderAssuranceActivation,
-} from '@/components/orders/OrderDetailsAssuranceModals';
+import { OrderDetailsAssuranceSection } from '@/components/orders/OrderDetailsAssuranceModals';
 import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClosedStateCard';
 import { OrderDetailsHeaderCard } from '@/components/orders/OrderDetailsHeaderCard';
-import { OrderDetailsInsuranceCard } from '@/components/orders/OrderDetailsInsuranceCard';
 import { OrderDetailsItemsCard } from '@/components/orders/OrderDetailsItemsCard';
 import { OrderDetailsPaymentResumeCard } from '@/components/orders/OrderDetailsPaymentResumeCard';
 import { OrderDetailsScreenHeader } from '@/components/orders/OrderDetailsScreenHeader';
@@ -47,7 +40,6 @@ import {
   canShowStorefrontRiderContact,
   isStorefrontReceiptAvailable,
 } from '@/lib/post-purchase-actions';
-import { createInsuranceFlowActions } from './insurance-flow-actions';
 import { orderDetailsScreenStyles as styles } from './OrderDetailsScreen.styles';
 import { OxygenOrderResume } from './OxygenOrderResume';
 import { formatOrderDetailsDate } from './order-details.helpers';
@@ -56,11 +48,6 @@ export function OrderDetailsScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const colors = Colors[colorScheme ?? 'light'];
-  const [activatingItem, setActivatingItem] =
-    useState<ActivatableAssuranceItem | null>(null);
-  const [webFlow, setWebFlow] = useState<{ url: string; title: string } | null>(
-    null
-  );
   const {
     canCancel,
     error,
@@ -138,12 +125,6 @@ export function OrderDetailsScreen() {
         insurancePolicy?.premium_amount
       ),
     });
-  const insuranceFlows = createInsuranceFlowActions(handleContactSupport, {
-    onOpenInAppUrl: (url, title) => setWebFlow({ url, title }),
-    onOpenSdkClaim: () => {
-      void openOrderSdkClaimWebFlow(order.id, setWebFlow, insurancePolicy?.id);
-    },
-  });
 
   return (
     <>
@@ -218,22 +199,12 @@ export function OrderDetailsScreen() {
             onOpenProduct={handleOpenProduct}
           />
 
-          <OrderDetailsInsuranceCard
+          <OrderDetailsAssuranceSection
             colors={colors}
-            hasAssuranceItems={order.items.some((item) => item.has_assurance)}
             insurancePolicy={insurancePolicy}
-            isDelivered={
-              order.shipping_status === 'delivered' ||
-              order.shipping_status === 'completed'
-            }
-            isPaid={order.payment_status === 'paid'}
-            onActivateProtection={() =>
-              void promptOrderAssuranceActivation(order, setActivatingItem)
-            }
-            onCompleteInspection={insuranceFlows.openInsuranceFlowUrl}
-            onFileClaim={insuranceFlows.openInsuranceFlowUrl}
-            onFileClaimFallback={insuranceFlows.openInsuranceClaimFallback}
-            onOpenCertificate={insuranceFlows.openInsuranceCertificateUrl}
+            onContactSupport={handleContactSupport}
+            onRefresh={refetch}
+            order={order}
           />
 
           <OrderDetailsShippingAddressCard
@@ -306,15 +277,6 @@ export function OrderDetailsScreen() {
         isPaid={receiptPreview.isPaid}
         documentType={receiptPreview.documentKind}
         onClose={receiptPreview.closePreview}
-      />
-
-      <OrderDetailsAssuranceModals
-        activatingItem={activatingItem}
-        webFlow={webFlow}
-        onCloseActivation={() => setActivatingItem(null)}
-        onCloseWebFlow={() => setWebFlow(null)}
-        onOpenInspectionUrl={insuranceFlows.openInsuranceFlowUrl}
-        onRefresh={refetch}
       />
     </>
   );

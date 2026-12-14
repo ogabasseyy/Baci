@@ -149,23 +149,37 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
   });
 
   it('resolves anchor overrides in both directions (serialized_strict->off and off->serialized_strict)', async () => {
+    const emptyAnchorSupabase = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as SupabaseClient;
+    const baseStrictProduct = {
+      ...product,
+      has_variants: false,
+      manage_stock: false,
+      stock_quantity: 0,
+      inventory_tracking_policy: 'serialized_strict',
+    };
     const offResult = await buildMcpProductDetail({
-      product: {
-        ...product,
-        has_variants: false,
-        manage_stock: false,
-        stock_quantity: 0,
-        inventory_tracking_policy: 'serialized_strict',
-      },
-      supabase: {
-        rpc: vi.fn(async () => ({ data: [], error: null })),
-      } as unknown as SupabaseClient,
+      product: { ...baseStrictProduct, status: 'active' },
+      supabase: emptyAnchorSupabase,
+      formatPrice: String,
+      getSafeCatalogImageUrl: () => undefined,
+      merchantId: 'merchant-1',
+      verifiedPublishedMerchant: true,
+    });
+    expect(offResult.structuredContent).toMatchObject({
+      products: [{ in_stock: true, base_in_stock: true }],
+    });
+
+    const unverifiedOffResult = await buildMcpProductDetail({
+      product: baseStrictProduct,
+      supabase: emptyAnchorSupabase,
       formatPrice: String,
       getSafeCatalogImageUrl: () => undefined,
       merchantId: 'merchant-1',
     });
-    expect(offResult.structuredContent).toMatchObject({
-      products: [{ in_stock: true, base_in_stock: true }],
+    expect(unverifiedOffResult.structuredContent).toMatchObject({
+      products: [{ in_stock: false, base_in_stock: false }],
     });
 
     const strictAnchorOnOffParent = await buildMcpProductDetail({

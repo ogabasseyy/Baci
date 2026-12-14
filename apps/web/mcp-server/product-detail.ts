@@ -52,6 +52,7 @@ export async function buildMcpProductDetail({
   formatPrice,
   getSafeCatalogImageUrl,
   merchantId,
+  verifiedPublishedMerchant = false,
 }: {
   product: ProductDetailSource;
   supabase: SupabaseClient;
@@ -62,6 +63,7 @@ export async function buildMcpProductDetail({
   // identical call — unscoped here would silently drop offers the
   // sibling returns (or vice versa).
   merchantId: string;
+  verifiedPublishedMerchant?: boolean;
 }): Promise<ProductDetailResult> {
   // Fetch variants if product has variants
   let variants: Array<{
@@ -111,6 +113,7 @@ export async function buildMcpProductDetail({
       product,
       supabase,
       merchantId,
+      verifiedPublishedMerchant,
     });
 
   const baseAvailability = resolveCatalogProductAvailability(effectiveProduct);

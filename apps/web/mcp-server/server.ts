@@ -1746,7 +1746,14 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
         };
       }
 
-      return buildMcpProductDetail({ product, supabase, formatPrice, getSafeCatalogImageUrl, merchantId });
+      return buildMcpProductDetail({
+        product,
+        supabase,
+        formatPrice,
+        getSafeCatalogImageUrl,
+        merchantId,
+        verifiedPublishedMerchant: true,
+      });
     };
   // Tool: Get product details
 

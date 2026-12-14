@@ -239,31 +239,23 @@ describe('resolveCatalogVariantAvailability', () => {
     });
 
     for (const policy of ['deny', 'standard'] as const) {
-      expect(
-        resolveCatalogVariantAvailability(
-          { manage_stock: true, stock_quantity: 5 },
-          { effective_policy: policy, stock_quantity: null }
-        )
-      ).toMatchObject({
-        mode: 'tracked_strict',
-        isPurchasable: true,
-        onHandQuantity: 5,
-        publicQuantity: 5,
-      });
-
-      expect(
-        resolveCatalogVariantAvailability(
-          { manage_stock: true, stock_quantity: 5 },
-          { effective_policy: policy, stock_quantity: null },
-          { missingVariantStockPolicy: 'inherit_parent' }
-        )
-      ).toMatchObject({
-        mode: 'tracked_strict',
-        isPurchasable: true,
-        onHandQuantity: 5,
-        publicQuantity: 5,
-      });
-
+      for (const policyOpt of [
+        undefined,
+        { missingVariantStockPolicy: 'inherit_parent' as const },
+      ]) {
+        expect(
+          resolveCatalogVariantAvailability(
+            { manage_stock: true, stock_quantity: 5 },
+            { effective_policy: policy, stock_quantity: null },
+            policyOpt
+          )
+        ).toMatchObject({
+          mode: 'tracked_strict',
+          isPurchasable: true,
+          onHandQuantity: 5,
+          publicQuantity: 5,
+        });
+      }
       expect(
         resolveCatalogVariantAvailability(
           { manage_stock: true, stock_quantity: 5 },

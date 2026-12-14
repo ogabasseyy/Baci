@@ -28,8 +28,10 @@ export function resolveCatalogVariantAvailability(
   const fallbackParentStock =
     options?.missingVariantStockPolicy === 'zero' ? 0 : parentStock;
   const policy = resolveEffectiveTrackingPolicy(
-    variant.effective_policy ?? variant.inventory_tracking_policy,
-    parent.effective_policy ?? parent.inventory_tracking_policy
+    variant.effective_policy,
+    variant.inventory_tracking_policy,
+    parent.effective_policy,
+    parent.inventory_tracking_policy
   );
   const usesSerializedUnits =
     policy === 'serialized_strict' || policy === 'serialized_then_unlimited';

@@ -70,15 +70,15 @@ function isInactiveProductStatus(status: string | null | undefined): boolean {
 }
 
 function resolveEffectiveTrackingPolicy(
-  primaryPolicy?: string | null,
-  fallbackPolicy?: string | null
+  ...policies: (string | null | undefined)[]
 ): string | null {
-  const candidate = primaryPolicy?.trim().toLowerCase();
-  if (candidate && candidate !== 'inherit') {
-    return candidate;
+  for (const rawPolicy of policies) {
+    const candidate = rawPolicy?.trim().toLowerCase();
+    if (candidate && candidate !== 'inherit') {
+      return candidate;
+    }
   }
-  const fallback = fallbackPolicy?.trim().toLowerCase();
-  return fallback && fallback !== 'inherit' ? fallback : null;
+  return null;
 }
 
 function isManagedFlag(

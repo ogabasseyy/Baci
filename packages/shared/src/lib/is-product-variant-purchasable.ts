@@ -1,3 +1,4 @@
+import { catalogAvailabilityInternals } from './catalog-availability-internals';
 import {
   resolveCatalogVariantAvailability,
   type VariantInventoryLike,
@@ -9,16 +10,19 @@ export function isProductVariantPurchasable(
   manageStock: boolean | null | undefined,
   variant: ProductVariantPurchasabilityLike
 ): boolean {
-  const rawPolicy =
-    variant.effective_policy ?? variant.inventory_tracking_policy;
   const normalizedPolicy =
-    typeof rawPolicy === 'string' ? rawPolicy.trim().toLowerCase() : '';
+    catalogAvailabilityInternals.resolveEffectiveTrackingPolicy(
+      variant.effective_policy,
+      variant.inventory_tracking_policy
+    ) ?? '';
   const hasExplicitPolicySignal =
     normalizedPolicy !== '' && normalizedPolicy !== 'off';
   const hasVariantStockSignal =
     typeof variant.is_purchasable === 'boolean' ||
     typeof variant.in_stock === 'boolean' ||
-    typeof variant.stock_quantity === 'number' ||
+    catalogAvailabilityInternals.toOptionalNonNegativeInteger(
+      variant.stock_quantity
+    ) !== null ||
     hasExplicitPolicySignal;
 
   if (!hasVariantStockSignal) {

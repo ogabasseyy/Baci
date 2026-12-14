@@ -107,22 +107,46 @@ describe('resolveMcpSimpleProductAnchorPolicy', () => {
     });
   });
 
-  it('maps empty anchor results on serialized parents to effective_policy off', async () => {
-    const offRes = await resolveMcpSimpleProductAnchorPolicy({
+  it('maps empty anchor results on serialized parents to effective_policy off only when active + published merchant provenance are verified', async () => {
+    const emptyRpc = {
+      rpc: vi.fn(async () => ({ data: [], error: null })) as never,
+    };
+    const verifiedOffRes = await resolveMcpSimpleProductAnchorPolicy({
+      product: {
+        id: 'p1',
+        status: 'active',
+        has_variants: false,
+        inventory_tracking_policy: 'serialized_strict',
+      },
+      supabase: emptyRpc,
+      merchantId: 'm1',
+      verifiedPublishedMerchant: true,
+    });
+    expect(verifiedOffRes).toEqual({
+      product: {
+        id: 'p1',
+        status: 'active',
+        has_variants: false,
+        inventory_tracking_policy: 'serialized_strict',
+        effective_policy: 'off',
+      },
+      lookupFailed: false,
+    });
+
+    const unverifiedRes = await resolveMcpSimpleProductAnchorPolicy({
       product: {
         id: 'p1',
         has_variants: false,
         inventory_tracking_policy: 'serialized_strict',
       },
-      supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) as never },
+      supabase: emptyRpc,
       merchantId: 'm1',
     });
-    expect(offRes).toEqual({
+    expect(unverifiedRes).toEqual({
       product: {
         id: 'p1',
         has_variants: false,
         inventory_tracking_policy: 'serialized_strict',
-        effective_policy: 'off',
       },
       lookupFailed: false,
     });

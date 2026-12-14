@@ -140,7 +140,8 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
       p_offset: offset,
     });
     if (error) throw error;
-    return toMcpSearchProductRows(data).filter((row) => {
+    const rawRows = toMcpSearchProductRows(data);
+    const activeRows = rawRows.filter((row) => {
       if (
         typeof row.status === 'string' &&
         row.status.trim().toLowerCase() !== 'active'
@@ -150,17 +151,18 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
       browseActivePublishedIds.add(row.id);
       return true;
     });
+    return { activeRows, rawCount: rawRows.length };
   };
   const products: McpSearchProductRow[] = [];
   try {
     for (let offset = 0; offset < MAX_LEXICAL_CANDIDATES; offset += LEXICAL_PAGE_SIZE) {
-      const rows = await fetchPage(LEXICAL_PAGE_SIZE, offset);
-      products.push(...rows);
-      if (rows.length < LEXICAL_PAGE_SIZE)
+      const { activeRows, rawCount } = await fetchPage(LEXICAL_PAGE_SIZE, offset);
+      products.push(...activeRows);
+      if (rawCount < LEXICAL_PAGE_SIZE)
         return { browseActivePublishedIds, products, truncated: false };
     }
     const next = await fetchPage(1, MAX_LEXICAL_CANDIDATES);
-    return { browseActivePublishedIds, products, truncated: next.length > 0 };
+    return { browseActivePublishedIds, products, truncated: next.rawCount > 0 };
   } catch {
     return { browseActivePublishedIds, products, truncated: true };
   }

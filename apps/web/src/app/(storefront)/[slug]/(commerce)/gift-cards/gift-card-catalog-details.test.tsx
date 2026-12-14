@@ -17,8 +17,8 @@ it('groups denominations by brand and links to the correct digital quote', () =>
     <GiftCardCatalogDetails
       prefix=""
       cards={[
-        { brand: 'Xbox Live', id: '2067', denomination: 5, usdCents: 500 },
         { brand: 'Xbox Live', id: '2068', denomination: 10, usdCents: 1000 },
+        { brand: 'Xbox Live', id: '2067', denomination: 5, usdCents: 500 },
         {
           brand: 'PlayStation Store',
           id: '2844',
@@ -31,6 +31,11 @@ it('groups denominations by brand and links to the correct digital quote', () =>
 
   expect(screen.getAllByRole('heading', { name: 'Xbox Live' })).toHaveLength(1);
   expect(screen.getByText('US Microsoft or Xbox account')).toBeInTheDocument();
+  expect(
+    screen
+      .getAllByRole('link', { name: /US \$.+ Xbox Live/ })
+      .map((link) => link.textContent)
+  ).toEqual(['US $5', 'US $10']);
   expect(
     screen.getByRole('link', { name: 'US $10 Xbox Live' })
   ).toHaveAttribute('href', '/gift-cards?selection=2068#gift-card-price');

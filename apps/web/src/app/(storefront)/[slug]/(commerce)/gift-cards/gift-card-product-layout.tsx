@@ -11,12 +11,13 @@ export function GiftCardProductLayout({
   catalogHref,
   children,
 }: {
-  brand: string;
+  brand: keyof typeof giftCardRedemption;
   denomination: number;
   image: string | null;
   catalogHref: string;
   children: ReactNode;
 }) {
+  const redemption = giftCardRedemption[brand];
   const title = `${brand} US $${denomination} Gift Card`;
 
   return (
@@ -54,9 +55,7 @@ export function GiftCardProductLayout({
             <h1 className="text-3xl font-bold leading-tight tracking-tight lg:text-4xl">
               {title}
             </h1>
-            <p className="text-sm leading-relaxed">
-              Add funds to a US PlayStation Store account.
-            </p>
+            <p className="text-sm leading-relaxed">{redemption.use}</p>
           </header>
           <dl className="grid grid-cols-2 gap-4 border-y border-current/15 py-4 text-sm">
             <div>
@@ -77,12 +76,9 @@ export function GiftCardProductLayout({
               your order page.
             </p>
             <p>
-              Redeem on the PlayStation Store using a US account.{' '}
-              <a
-                className="underline"
-                href={giftCardRedemption['PlayStation Store'].link}
-              >
-                PlayStation redemption instructions
+              Use your {redemption.account} to redeem.{' '}
+              <a className="underline" href={redemption.link}>
+                {brand} redemption instructions
               </a>
             </p>
           </div>

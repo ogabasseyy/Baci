@@ -42,6 +42,7 @@ export function GiftCardCatalogDetails({
             <ul className="flex flex-wrap gap-2">
               {cards
                 .filter((card) => card.brand === brand)
+                .sort((left, right) => left.denomination - right.denomination)
                 .map((card) => {
                   const path = getGiftCardProductPath(card.id);
                   const anchor = path.includes('?selection=')

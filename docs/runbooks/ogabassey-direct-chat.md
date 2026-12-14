@@ -10,6 +10,12 @@ When the pilot is active, ordinary shopping does not start the Chatwoot SDK. The
 
 For eligible single-unit SKU matrices, Options reads a public product snapshot scoped to the store and product. The card restores an exact variant ID if one is supplied. The full configuration list supports sparse combinations. Add to cart checks the variant again and asks for review if price or attributes change. Other purchase rules, including condition offers and minimum quantities above one, stay on the product page.
 
+## Data and trust
+
+The VPS is an Ogabassey-operated assistant. The current shopping question is free text and can include information a shopper volunteers. Eligibility checks keep detected personal details, contact requests and transaction turns on Baci. They cannot guarantee anonymisation. Baci sends no earlier message text. The VPS checks previous identifiers against the bound store before using them, keeps no chat transcript and requests model responses with storage disabled.
+
+Baci treats returned text as shopping advice. It rejects payment instructions, action claims, foreign currencies and prices outside the current verified options. For a selected SKU the only eligible price is that exact variant price. Stock descriptions and recommendations are model narration. Only a fresh catalogue read can authorize a selection or cart add. No model reply can directly create an order, collect money or reserve stock.
+
 ## Verify a preview
 
 1. Use a fresh guest session. Confirm only one launcher and no inbox SDK load during an ordinary shopping question. Block the inbox origin and repeat.

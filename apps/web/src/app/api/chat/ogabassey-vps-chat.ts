@@ -14,6 +14,10 @@ import {
 } from './classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
+import {
+  acceptsShoppingNarration,
+  eligibleShoppingQuestion,
+} from './ogabassey-vps-boundary';
 import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { withTimeout } from './route-helpers';
@@ -78,6 +82,7 @@ export async function tryOgabasseyVpsChat(
     return group.every((v) => v.success) ? [group.map((v) => v.data)] : [];
   });
   if (history.length > 1 && !context.length) return null;
+  if (!eligibleShoppingQuestion(last.content, context.length > 0)) return null;
   const deadline = Math.min(7500, Math.floor(remainingMs / 2));
   const signal = AbortSignal.any([
     request.signal,
@@ -112,9 +117,12 @@ export async function tryOgabasseyVpsChat(
     if (!parsed.ok) return null;
     const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
+    const prices = new Set<number>();
     const cards = await withTimeout(
       Promise.all(
-        reply.products.map((ref) => ogabasseyVpsCard(tenant.merchantId, ref))
+        reply.products.map((ref) =>
+          ogabasseyVpsCard(tenant.merchantId, ref, prices)
+        )
       ),
       1800,
       'Product verification timed out'
@@ -126,6 +134,8 @@ export async function tryOgabasseyVpsChat(
       new Set(products.map((p) => p.id)).size !== products.length
     )
       return null;
+    for (const p of products) if (p.selection) prices.add(p.price);
+    if (!acceptsShoppingNarration(reply.text, products, prices)) return null;
     const events = products.length
       ? [
           {

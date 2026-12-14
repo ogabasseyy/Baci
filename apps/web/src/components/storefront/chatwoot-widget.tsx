@@ -9,6 +9,8 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
+import { useMerchantSafe } from '@/hooks/merchant';
+import { joinRouteBasePath } from '@/lib/routes';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
 import { directChatEnabled } from './direct-chat-enabled';
@@ -58,6 +60,7 @@ function ChatwootWidgetRuntime({
   onWidgetStartedChange: (started: boolean) => void;
   onFallbackKeyChange: (fallbackKey: string | null) => void;
 }) {
+  const merchant = useMerchantSafe();
   const [failed, fail] = useState<string | null>(null);
   const widgetStarted = useChatwootWidgetLifecycle(config, {
     onDownloadFailure: fail,
@@ -86,7 +89,7 @@ function ChatwootWidgetRuntime({
       !widgetStarted ? (
         <div
           role="alert"
-          className="fixed inset-x-4 bottom-24 z-[110] mx-auto max-w-sm rounded-xl bg-white p-4 text-sm text-black shadow-xl"
+          className="fixed inset-x-4 bottom-24 z-[110] mx-auto max-w-sm rounded-xl bg-store-background p-4 text-sm text-store-background-text shadow-xl"
         >
           Support chat could not load.
           <div className="mt-2 flex items-center justify-between gap-3">
@@ -97,7 +100,10 @@ function ChatwootWidgetRuntime({
             >
               Retry support
             </button>
-            <a href="/contact" className="underline">
+            <a
+              href={joinRouteBasePath(merchant?.basePath ?? '', '/contact')}
+              className="underline"
+            >
               Contact us
             </a>
             <button

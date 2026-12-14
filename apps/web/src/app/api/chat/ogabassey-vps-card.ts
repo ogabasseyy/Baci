@@ -14,7 +14,8 @@ type Reference = {
 // The remote assistant may nominate a SKU. Only Baci supplies the public card.
 export async function ogabasseyVpsCard(
   merchantId: string,
-  ref: Reference
+  ref: Reference,
+  prices?: Set<number>
 ): Promise<StorefrontAgentUiProduct | null> {
   const result = await readStorefrontPdpCoreSnapshot(createAnonClient(), {
     merchantId,
@@ -47,6 +48,10 @@ export async function ogabasseyVpsCard(
   )
     return null;
   if (!ref.variantId && ref.price !== null) return null;
+  if (selected) prices?.add(selected.price);
+  else
+    for (const v of p.variants)
+      if (v.availability === 'in_stock') prices?.add(v.price);
   return {
     id: ref.id,
     slug: p.slug,

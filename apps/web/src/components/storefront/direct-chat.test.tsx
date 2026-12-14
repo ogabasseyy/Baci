@@ -9,6 +9,9 @@ import {
 } from './chatwoot-widget.test-support';
 import { useDirectChatSupport } from './direct-chat-support';
 
+vi.mock('@/hooks/merchant', () => ({
+  useMerchantSafe: () => ({ basePath: '/ogabassey' }),
+}));
 const schedule = vi.hoisted(() => vi.fn(() => () => {}));
 vi.mock('./schedule-chatwoot-load', () => ({ scheduleChatwootLoad: schedule }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
@@ -92,6 +95,10 @@ it('keeps explicit support usable after an SDK download failure without retrying
   });
   expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
   expect(screen.getByText('Contact fallback')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
+    'href',
+    '/ogabassey/contact'
+  );
   expect(screen.getByRole('alert')).toHaveTextContent('could not load');
   act(() => screen.getByRole('button', { name: 'Retry support' }).click());
   expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();

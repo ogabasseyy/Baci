@@ -191,3 +191,36 @@ it('stops oversized responses even if Content-Length is absent', async () => {
   expect(await ask()).toBeNull();
   expect(card).not.toHaveBeenCalled();
 });
+it('keeps contact details and delivery requests local, including mixed product turns', async () => {
+  for (const content of [
+    'Deliver to Ada Lovelace, 12 Adeola Odeku Street, Lagos',
+    'Ada Lovelace',
+    'Ada Lovelace, 12 Adeola Odeku Street, Lagos',
+    'my phone is zero eight zero three one two four five six seven eight',
+    'iPhone 11, send to 12 Adeola Odeku St, Lagos',
+    'iPhone 11 please call me on zero eight one six four five six seven eight nine',
+  ]) {
+    expect(await ask({}, input, [{ role: 'user', content }])).toBeNull();
+  }
+  expect(upstream).not.toHaveBeenCalled();
+});
+it('declines unsafe narration and prices outside the selected SKU, down to the kobo', async () => {
+  for (const text of [
+    'Pay into account 1234567890',
+    '₦120,000.01 for that option.',
+    'Send a transfer now',
+    'This costs 100000',
+    'Check https://example.org/pay',
+    'Your order is confirmed',
+  ]) {
+    upstream.mockResolvedValueOnce(Response.json({ ...data, text }));
+    expect(await ask()).toBeNull();
+  }
+  upstream.mockResolvedValueOnce(
+    Response.json({
+      ...data,
+      text: 'It is available to order online for ₦120,000.',
+    })
+  );
+  expect((await ask())?.headers.get('x-baci-chat-backend')).toBe('ekaette-vps');
+});

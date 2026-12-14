@@ -5,6 +5,7 @@ import {
   BRILSTASH_FULL_FEED_QUERY,
   BRILSTASH_JSON_MAX_BYTES,
 } from '../../config/brilstash-feed';
+import { brilStashFeedResponseSchema } from '../../schemas/brilstash-feed';
 import {
   type BrilStashProbeState,
   brilStashProbeStateSchema,
@@ -54,7 +55,10 @@ export async function verifyBrilStashFeed(
     const response = await dependencies.fetchFeed(target, {
       redirect: 'error',
       cache: 'no-store',
-      headers: { Authorization: `Bearer ${bearer}` },
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
       signal: AbortSignal.timeout(BRILSTASH_FEED_PROBE_TIMEOUT_MS),
     });
     const requestId = z.uuid().parse(response.headers.get('X-Request-Id'));
@@ -73,9 +77,10 @@ export async function verifyBrilStashFeed(
       throw new Error(failure);
     }
 
-    const payload = await readFeedJson(response);
+    const payload = brilStashFeedResponseSchema.parse(
+      await readFeedJson(response)
+    );
     if (
-      !Array.isArray(payload) ||
       payload.length !== before.totalCount ||
       digestBrilStashPayload(payload) !== before.payloadDigest
     ) {

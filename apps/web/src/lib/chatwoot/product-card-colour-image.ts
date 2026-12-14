@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { hasCatalogColorGallery } from '@/lib/catalog-selection-image';
 import { isRecord } from './product-card-is-record';
 import { projectChatwootProductCard } from './product-card-projection';
 
@@ -15,8 +16,8 @@ export async function projectChatwootProductCardWithImages(
     !isRecord(product) ||
     typeof product.id !== 'string' ||
     product.merchant_id !== merchantId ||
-    isRecord(product.color_images) ||
-    !projected.product.variants.some((v) => !v.image && v.attributes.color)
+    !projected.product.variants.some((v) => !v.image && v.attributes.color) ||
+    hasCatalogColorGallery(product.color_images)
   )
     return projected;
 

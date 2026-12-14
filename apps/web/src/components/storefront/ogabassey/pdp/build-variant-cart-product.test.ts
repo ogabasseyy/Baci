@@ -161,3 +161,21 @@ describe('buildVariantCartProduct', () => {
     expect(result.condition).toBe('new');
   });
 });
+
+it('never flashes the parent image when a selected colour has no valid photo', () => {
+  const product = createBaseCartProduct();
+  const selection = {
+    attributes: { color: 'Yellow' },
+    variant: {
+      id: 'var-3',
+      attributes: { color: 'Yellow' },
+      stock_quantity: 2,
+      primary_image: 'javascript:bad',
+    },
+    price: 1500000,
+  };
+  const result = buildVariantCartProduct(product, selection);
+  expect(result.image).toBe('/placeholder.png');
+  expect(result.imageLarge).toBe('/placeholder.png');
+  expect(result.cartImageSelection).toBeUndefined();
+});

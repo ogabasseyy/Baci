@@ -287,3 +287,13 @@ it('retains a verified selection during an outage and retries on the next snapsh
     );
   }
 });
+
+it('retains the verified image when only quoting or case changed during an outage', () => {
+  const item = line('Yellow', 'y').item;
+  const parent = cartItem({ image: black, imageLarge: black });
+  const verified = cartItem({
+    image: yellow,
+    cartImageSelection: { color: ' "YELLOW" ', variantId: 'y' },
+  });
+  expect(cartProductForLine(item, parent, null, verified).image).toBe(yellow);
+});

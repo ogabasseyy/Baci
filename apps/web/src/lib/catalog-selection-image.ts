@@ -11,7 +11,7 @@ function firstImage(images: unknown): string | undefined {
 }
 
 // Use the same outer-quote normalization as shared product variant media.
-function colorKey(value: unknown) {
+export function catalogColorKey(value: unknown) {
   return typeof value === 'string'
     ? value
         .trim()
@@ -22,13 +22,23 @@ function colorKey(value: unknown) {
     : '';
 }
 
+/** An empty or entirely invalid snapshot is not a usable colour gallery. */
+export function hasCatalogColorGallery(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Object.entries(value).some(([name, images]) =>
+      Boolean(catalogColorKey(name) && firstImage(images))
+    )
+  );
+}
+
 function matchesColor(attributes: unknown, selected: string) {
   if (!selected || attributes == null) return true;
   if (!isRecord(attributes)) return false;
   return Object.entries(attributes).every(
     ([axis, value]) =>
       canonicalizeCommerceVariantAxis(axis) !== 'color' ||
-      colorKey(value) === selected
+      catalogColorKey(value) === selected
   );
 }
 
@@ -40,14 +50,14 @@ export function catalogSelectionImage(
   colorImages: unknown,
   color?: string
 ): string | undefined {
-  const key = colorKey(color);
+  const key = catalogColorKey(color);
   if (variant && matchesColor(variant.attributes, key)) {
     const image = toImage(variant.primary_image) ?? firstImage(variant.images);
     if (image) return image;
   }
   if (!key || !isRecord(colorImages)) return;
   for (const [name, gallery] of Object.entries(colorImages)) {
-    if (colorKey(name) !== key) continue;
+    if (catalogColorKey(name) !== key) continue;
     const image = firstImage(gallery);
     if (image) return image;
   }

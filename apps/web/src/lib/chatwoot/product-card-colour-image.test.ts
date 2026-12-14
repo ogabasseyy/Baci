@@ -132,3 +132,13 @@ it('does not refetch an existing gallery without the requested colour', async ()
   expect(from).not.toHaveBeenCalled();
   expect(card.initialProduct?.variants[0]).not.toHaveProperty('image');
 });
+
+it.each<Record<string, string[]>>([
+  {},
+  { Yellow: ['javascript:bad'] },
+])('reads missing media if the entire gallery is unusable %j', async (gallery) => {
+  const { from, read } = prepare(undefined, false, gallery);
+  const [card] = await read();
+  expect(from).toHaveBeenCalledTimes(1);
+  expect(card.initialProduct?.variants[0].image).toBe(yellow);
+});

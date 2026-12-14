@@ -1,5 +1,8 @@
 import type { CartItemIdentity } from '@baci/shared/cart';
-import { catalogSelectionImage } from '@/lib/catalog-selection-image';
+import {
+  catalogColorKey,
+  catalogSelectionImage,
+} from '@/lib/catalog-selection-image';
 import { toImage } from '@/lib/chatwoot/product-card-to-image';
 import { PRODUCT_IMAGE_PLACEHOLDER_URL } from '@/lib/product-image';
 import type { Product } from '@/lib/products';
@@ -83,7 +86,7 @@ export function cartProductForLine(
     previous?.id === product.id &&
     typeof prior?.variantId === 'string' &&
     prior.variantId.toLowerCase() === item.variantId.toLowerCase() &&
-    prior.color === color
+    catalogColorKey(prior.color) === catalogColorKey(color)
       ? toImage(previous.image)
       : undefined;
   const photo = selected ?? cached;

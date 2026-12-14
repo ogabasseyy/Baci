@@ -142,4 +142,61 @@ describe('generic PDP metadata SEO indexing', () => {
       googleBot: { index: false, follow: true },
     });
   });
+
+  it('emits noindex, follow on non-Ogabassey generic PDPs when explicit variantId or condition selection query params are present', async () => {
+    mockGetRequestScopedProduct.mockResolvedValue({
+      merchant: {
+        slug: 'zorvexa',
+        business_name: 'Zorvexa',
+        is_published: true,
+        country: 'NG',
+        payout_currency: 'NGN',
+        social_media: null,
+      },
+      product: {
+        id: 'product-1',
+        name: 'Linen Shirt',
+        slug: 'linen-shirt',
+        status: 'active',
+        description: 'A linen shirt.',
+        meta_description: null,
+        meta_title: null,
+        category: 'Fashion',
+        categories: { name: 'Fashion', slug: 'fashion' },
+        price: 12_000,
+        images: ['https://cdn.example.com/linen.jpg'],
+        keywords: [],
+        variants: [
+          {
+            id: 'var-1',
+            attributes: { size: 'M' },
+            condition: 'new',
+            stock_quantity: 4,
+          },
+        ],
+      },
+    });
+
+    for (const selectionQuery of [
+      { variantId: 'var-1' },
+      { condition: 'used' },
+    ]) {
+      const metadata = await generateMetadata(
+        {
+          params: Promise.resolve({
+            slug: 'zorvexa',
+            productSlug: 'linen-shirt',
+          }),
+          searchParams: Promise.resolve(selectionQuery),
+        },
+        resolvingMetadata
+      );
+
+      expect(metadata.robots).toMatchObject({
+        index: false,
+        follow: true,
+        googleBot: { index: false, follow: true },
+      });
+    }
+  });
 });

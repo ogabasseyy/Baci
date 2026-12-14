@@ -183,7 +183,7 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
     expect(metadata.description).toEqual(expect.any(String));
   });
 
-  it('keeps index: true for a valid variant_id on a published product', async () => {
+  it('returns index: false, follow: true for valid variant or attribute/condition selection params while keeping clean canonical and campaign params indexable', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue({
       ...categorizedProduct,
       has_variants: true,
@@ -198,14 +198,26 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
       },
     ]);
 
-    const robots = await getMetaRobots({ variant_id: 'variant-valid-1' });
-    expect(robots).toMatchObject({
-      index: true,
+    const indexable = { index: true, follow: true };
+    expect(await getMetaRobots({})).toMatchObject(indexable);
+    expect(await getMetaRobots({ utm_source: 'google' })).toMatchObject(
+      indexable
+    );
+    for (const query of [
+      { variant_id: 'variant-valid-1' },
+      { condition: 'new' },
+    ] as Record<string, string>[]) {
+      expect(await getMetaRobots(query)).toMatchObject({
+        index: false,
+        follow: true,
+        googleBot: expect.objectContaining({ index: false, follow: true }),
+      });
+    }
+    expect(await getMetaRobots({ storage: '256GB' })).toMatchObject({
+      index: false,
       follow: true,
-      googleBot: expect.objectContaining({ index: true, follow: true }),
     });
   });
-
   it('preserves index: false for a valid variant_id on a draft/unpublished product', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue({
       ...categorizedProduct,
@@ -229,7 +241,6 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
       googleBot: expect.objectContaining({ index: false, follow: true }),
     });
   });
-
   it('returns index: false, follow: true for an unknown variant_id on a product with variants', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue({
       ...categorizedProduct,
@@ -252,7 +263,6 @@ describe('[category]/[productSlug] page route-selection indexing', () => {
       googleBot: expect.objectContaining({ index: false, follow: true }),
     });
   });
-
   it('returns index: false, follow: true when variant_id is supplied on a variantless product', async () => {
     mockGetCachedProductLcpHint.mockResolvedValue(categorizedProduct);
     mockNormalizeStorefrontProductVariants.mockReturnValue([]);

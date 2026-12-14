@@ -71,7 +71,10 @@ export interface ShippingProvider {
    * @param countryCode - ISO country code (e.g., 'NG')
    * @returns Array of supported locations
    */
-  getLocations?(countryCode: string): Promise<UnifiedLocation[]>;
+  getLocations?(
+    countryCode: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<UnifiedLocation[]>;
 }
 
 /**

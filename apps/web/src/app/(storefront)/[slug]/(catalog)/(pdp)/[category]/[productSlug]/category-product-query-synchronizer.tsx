@@ -15,6 +15,7 @@ import {
   getInitialCriticalVariantSelectionPrimaryImage,
   resolveServerPdpRouteSelectionStatus,
 } from './critical-variant-selection';
+import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 import { hasExplicitVariantOrOfferQuery } from './has-explicit-variant-or-offer-query';
 
 export interface CategoryProductQuerySynchronizerProps {
@@ -78,16 +79,23 @@ export async function CategoryProductQuerySynchronizer({
   }
 
   // Static OgaBassey tenants keep generateMetadata searchParams-free so
-  // <meta name="description"> prerenders into <head>. Preserve the noindex
-  // signal for stale variant_id/offer_id 200 renders here inside Suspense;
-  // React 19 hoists <meta> into <head> during SSR/streaming.
-  const shouldEmitMissingSelectionNoindex =
+  // <meta name="description"> prerenders into <head>. Emit `noindex, follow`
+  // inside Suspense for ANY explicit variant/offer query URL (`?variantId=`,
+  // `?variant_id=`, `?offer_id=`) as well as stale selections so Google Search
+  // consolidates all organic indexing onto the clean canonical PDP URL instead
+  // of indexing duplicate UUID variant URLs (Google Shopping / Storebot-Google
+  // still crawls noindex URLs). React 19 hoists <meta> into <head> during SSR.
+  const shouldEmitSelectionNoindex =
     isOgabasseyStaticTenant(slug) &&
-    resolveServerPdpRouteSelectionStatus({
-      product: commerceProduct,
-      offers: commerceProduct.offers,
-      searchParams: resolvedSearchParams,
-    }).hasMissingRouteSelection;
+    (hasExplicitPdpSelectionQueryParams(
+      commerceProduct,
+      resolvedSearchParams
+    ) ||
+      resolveServerPdpRouteSelectionStatus({
+        product: commerceProduct,
+        offers: commerceProduct.offers,
+        searchParams: resolvedSearchParams,
+      }).hasMissingRouteSelection);
 
   const syncElement = !hasExplicitVariantOrOfferQuery(
     queryRouteOffer,
@@ -106,7 +114,7 @@ export async function CategoryProductQuerySynchronizer({
     />
   );
 
-  if (!shouldEmitMissingSelectionNoindex) {
+  if (!shouldEmitSelectionNoindex) {
     return syncElement;
   }
 

@@ -102,4 +102,38 @@ describe('buildSharedOfferPolicies', () => {
     expect(policiesFor(0)).toEqual({});
     expect(policiesFor(1)).toEqual({});
   });
+
+  it('defines #shipping-policy on the first purchasable variant and omits shippingDetails on out-of-stock variants', () => {
+    const policiesFor = buildSharedOfferPolicies(
+      new URL('https://shop.example/phones/x'),
+      'x',
+      shipping,
+      returns,
+      1
+    );
+
+    expect(policiesFor(0, { includeShipping: false })).toEqual({
+      hasMerchantReturnPolicy: {
+        '@id': 'https://shop.example/phones/x#return-policy',
+        ...returns,
+      },
+    });
+    expect(policiesFor(1, { includeShipping: true })).toEqual({
+      shippingDetails: {
+        '@id': 'https://shop.example/phones/x#shipping-policy',
+        ...shipping,
+      },
+      hasMerchantReturnPolicy: {
+        '@id': 'https://shop.example/phones/x#return-policy',
+      },
+    });
+    expect(policiesFor(2, { includeShipping: true })).toEqual({
+      shippingDetails: {
+        '@id': 'https://shop.example/phones/x#shipping-policy',
+      },
+      hasMerchantReturnPolicy: {
+        '@id': 'https://shop.example/phones/x#return-policy',
+      },
+    });
+  });
 });

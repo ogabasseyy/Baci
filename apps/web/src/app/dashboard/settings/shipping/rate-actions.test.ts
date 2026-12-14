@@ -11,8 +11,12 @@ vi.mock('next/headers', () => ({
   })),
 }));
 
+const mockRevalidatePath = vi.fn();
+const mockRevalidateTag = vi.fn();
+
 vi.mock('next/cache', () => ({
-  revalidatePath: vi.fn(),
+  revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
+  revalidateTag: (...args: unknown[]) => mockRevalidateTag(...args),
 }));
 
 vi.mock('@/lib/merchant-server', () => ({
@@ -94,6 +98,10 @@ describe('upsertRate', () => {
     expect(result).toEqual({ success: true, rateId: RATE_ID });
     expect(insertQuery.insert).toHaveBeenCalledWith(
       expect.objectContaining({ currency: 'INR', merchant_id: 'merchant-1' })
+    );
+    expect(mockRevalidateTag).toHaveBeenCalledWith(
+      'merchant-shipping-rates-merchant-1',
+      { expire: 0 }
     );
   });
 

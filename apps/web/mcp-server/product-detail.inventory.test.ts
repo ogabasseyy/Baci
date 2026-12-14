@@ -21,6 +21,12 @@ const product = {
   schema_markup: null,
 };
 
+const baseArgs = {
+  formatPrice: String,
+  getSafeCatalogImageUrl: () => undefined,
+  merchantId: 'merchant-1',
+};
+
 describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
   it('marks simple partner-backed continue and serialized_then_unlimited products in stock at zero quantity', async () => {
     for (const inventory_tracking_policy of [
@@ -28,6 +34,7 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
       'serialized_then_unlimited',
     ] as const) {
       const result = await buildMcpProductDetail({
+        ...baseArgs,
         product: {
           ...product,
           has_variants: false,
@@ -51,9 +58,6 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
             error: null,
           })),
         } as unknown as SupabaseClient,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-        merchantId: 'merchant-1',
       });
 
       expect(result.structuredContent).toMatchObject({
@@ -94,6 +98,7 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
     } as unknown as SupabaseClient;
 
     const zeroOfferResult = await buildMcpProductDetail({
+      ...baseArgs,
       product: {
         ...product,
         has_variants: false,
@@ -102,9 +107,6 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
         stock_quantity: 0,
       },
       supabase: zeroAllocationSupabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
     });
 
     expect(zeroOfferResult.content[0].text).not.toContain('• used: 75000');
@@ -136,11 +138,9 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
     } as unknown as SupabaseClient;
 
     const result = await buildMcpProductDetail({
+      ...baseArgs,
       product: { ...product, stock_quantity: 5, has_variants: true },
       supabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
     });
 
     expect(result.structuredContent).toMatchObject({
@@ -160,11 +160,9 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
       inventory_tracking_policy: 'serialized_strict',
     };
     const offResult = await buildMcpProductDetail({
+      ...baseArgs,
       product: { ...baseStrictProduct, status: 'active' },
       supabase: emptyAnchorSupabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
       verifiedPublishedMerchant: true,
     });
     expect(offResult.structuredContent).toMatchObject({
@@ -172,17 +170,16 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
     });
 
     const unverifiedOffResult = await buildMcpProductDetail({
+      ...baseArgs,
       product: baseStrictProduct,
       supabase: emptyAnchorSupabase,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
     });
     expect(unverifiedOffResult.structuredContent).toMatchObject({
       products: [{ in_stock: false, base_in_stock: false }],
     });
 
     const strictAnchorOnOffParent = await buildMcpProductDetail({
+      ...baseArgs,
       product: {
         ...product,
         has_variants: false,
@@ -202,9 +199,6 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
           error: null,
         })),
       } as unknown as SupabaseClient,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
     });
     expect(strictAnchorOnOffParent.structuredContent).toMatchObject({
       products: [
@@ -225,9 +219,16 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
         error: { message: 'anchor rpc unavailable' },
       })),
     } as unknown as SupabaseClient;
+    const expectedUnconfirmed = {
+      in_stock: null,
+      base_in_stock: false,
+      stock_confidence: 'unconfirmed',
+      stock_level: 'Temporarily unverified',
+    };
 
     try {
       const serializedResult = await buildMcpProductDetail({
+        ...baseArgs,
         product: {
           ...product,
           description: 'Simple flagship',
@@ -237,39 +238,26 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
           inventory_tracking_policy: 'serialized_strict',
         },
         supabase: failingSupabase,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-        merchantId: 'merchant-1',
       });
 
       expect(serializedResult.content[0].text).toContain('Simple flagship');
       expect(serializedResult.structuredContent).toMatchObject({
-        products: [
-          {
-            in_stock: null,
-            base_in_stock: false,
-            stock_confidence: 'unconfirmed',
-            stock_level: 'Temporarily unverified',
-          },
-        ],
+        products: [expectedUnconfirmed],
       });
 
       const nonSerializedResult = await buildMcpProductDetail({
-        product: { ...product, has_variants: false, manage_stock: false, stock_quantity: 0, inventory_tracking_policy: 'off' },
+        ...baseArgs,
+        product: {
+          ...product,
+          has_variants: false,
+          manage_stock: false,
+          stock_quantity: 0,
+          inventory_tracking_policy: 'off',
+        },
         supabase: failingSupabase,
-        formatPrice: String,
-        getSafeCatalogImageUrl: () => undefined,
-        merchantId: 'merchant-1',
       });
       expect(nonSerializedResult.structuredContent).toMatchObject({
-        products: [
-          {
-            in_stock: null,
-            base_in_stock: false,
-            stock_confidence: 'unconfirmed',
-            stock_level: 'Temporarily unverified',
-          },
-        ],
+        products: [expectedUnconfirmed],
       });
     } finally {
       error.mockRestore();
@@ -278,19 +266,26 @@ describe('buildMcpProductDetail inventory SSoT & anchor policies', () => {
 
   it('preserves serialized_strict variants with positive available_units even when scalar stock_quantity is null', async () => {
     const result = await buildMcpProductDetail({
+      ...baseArgs,
       product: { ...product, manage_stock: true, has_variants: true },
       supabase: {
         rpc: vi.fn(async () => ({
-          data: [{
-            id: 'var-strict-null-scalar', attributes: { storage: '256GB' }, price_override: 120000, compare_at_price: null,
-            stock_quantity: null, effective_policy: 'serialized_strict', available_units: 3, condition: 'new', images: [],
-          }],
+          data: [
+            {
+              id: 'var-strict-null-scalar',
+              attributes: { storage: '256GB' },
+              price_override: 120000,
+              compare_at_price: null,
+              stock_quantity: null,
+              effective_policy: 'serialized_strict',
+              available_units: 3,
+              condition: 'new',
+              images: [],
+            },
+          ],
           error: null,
         })),
       } as unknown as SupabaseClient,
-      formatPrice: String,
-      getSafeCatalogImageUrl: () => undefined,
-      merchantId: 'merchant-1',
     });
     expect(result.structuredContent).toMatchObject({
       products: [{ in_stock: true, stock_confidence: 'low' }],

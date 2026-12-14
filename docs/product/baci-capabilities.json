@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T07:35:31Z",
-  "source_revision": "44a2cc5c887d7edd18ce97c91026f64c5df05119",
-  "evidence_digest": "2b19229eee29cc2c1c6009393b3de89b49fccc1817ece0324dc218e2aa4cc6d1",
-  "claims_digest": "ad21ceb419d7ca68173347174766557e7c7e2ddef55e9c9ff85059322b1761f6",
+  "reviewed_at": "2026-12-14T07:46:05Z",
+  "source_revision": "44c7afb125271aa0dda2d8a95247eba12895ca7f",
+  "evidence_digest": "3490cc960d54d84ff9979cf8c9edc229eb3b786e0fd4d8d97cdefab120498802",
+  "claims_digest": "d2f4fca84c4c6d247cb76674e060f68ea3ba05d3fba53fa9367c37117475a428",
   "review_scope": "Source evidence only. Rechecked builder tool separation, saved draft recovery, runner fallback, preview tickets and linked grant checks. No change to general availability.",
   "capabilities": [
     {

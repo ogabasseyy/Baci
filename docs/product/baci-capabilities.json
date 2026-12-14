@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T16:41:00Z",
-  "source_revision": "da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8",
-  "evidence_digest": "2903be7a3a5c99b2be32e8d1e02c919ba2543aafd44be76f48d9679f2004bf5a",
-  "claims_digest": "0cc0be8ff9a2b4c3a2efa5cd95949d90c3589e7136e0d05397494b8dadbff794",
-  "review_scope": "Source evidence only. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through /insurance/sdk-claim across custom domains and subdomains, and syncing main; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-14T16:59:34Z",
+  "source_revision": "6f1990d3949d73af3c739ddc5dd01a7cdc08e274",
+  "evidence_digest": "a9d4cf210355af9ebe2c592bab2f862371a96f92675e1e7f99a44c09f0eb4e38",
+  "claims_digest": "2501f182243cf4c3d0551e585bcfc50d4564efed60657024ad52e95cf71dce1b",
+  "review_scope": "Source evidence only. Re-reviewed after merging main (4c07da5861) and completing assurance negotiation, sdk-claim proxy passthrough, and activation error test fixes; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`6f1990d3949d73af3c739ddc5dd01a7cdc08e274`. Re-reviewed after merging `main` (`4c07da5861`) and completing assurance negotiation, `/insurance/sdk-claim` proxy passthrough, and activation error test fixes; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8`. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through `/insurance/sdk-claim` across custom domains and subdomains, and syncing `main`; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

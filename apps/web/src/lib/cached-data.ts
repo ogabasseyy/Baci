@@ -82,6 +82,7 @@ import {
 import type { MerchantAboutPage } from '@/types/about-page';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { MerchantTrustProfileDraft } from '../../../../packages/shared/src/contracts/merchant-trust-profile';
+import { applyPdpCacheLife } from './apply-pdp-cache-life';
 import { sanitizePublicProduct } from './public-fulfillment-sanitizer';
 
 export { getCachedCategoryPageShellData } from '@/lib/cached-category-page-shell';
@@ -975,12 +976,6 @@ type CachedStorefrontPdpCore = Omit<
   variant_model?: 'legacy' | 'sku_matrix' | null;
   [key: string]: unknown;
 };
-const INCOMPLETE_PDP_MEDIA_LIFE = {
-  stale: 30,
-  revalidate: 30,
-  expire: 600,
-} as const;
-
 type CachedStorefrontPdpSnapshot =
   | {
       kind: 'product';
@@ -1091,9 +1086,7 @@ async function getCachedStorefrontPdpCore(
     })
   );
 
-  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
-    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
-  else cacheLife('products');
+  applyPdpCacheLife(snapshot);
   if (!snapshot) return null;
   if (snapshot.kind === 'redirect') {
     return {
@@ -1132,9 +1125,7 @@ export async function getCachedProductLcpHint(
   cacheTag(...buildProductLcpHintCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
-  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
-    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
-  else cacheLife('products');
+  applyPdpCacheLife(snapshot);
   if (snapshot?.kind !== 'product') return null;
 
   const product = withLegacyPriceFields(snapshot.product);
@@ -1160,9 +1151,7 @@ export async function getCachedProductWithDetails(
   cacheTag(...buildProductDetailsCacheTags(merchantId, productSlug));
 
   const snapshot = await getCachedStorefrontPdpCore(merchantId, productSlug);
-  if (snapshot?.kind === 'product' && snapshot.mediaIncomplete)
-    cacheLife(INCOMPLETE_PDP_MEDIA_LIFE);
-  else cacheLife('products');
+  applyPdpCacheLife(snapshot);
   return snapshot?.kind === 'product' ? snapshot.product : null;
 }
 

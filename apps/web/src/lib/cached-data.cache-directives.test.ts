@@ -135,13 +135,14 @@ describe('cached-data cache directives', () => {
 
   it('keeps high-cardinality public product reads off the remote cache handler', () => {
     for (const functionName of [
+      'getCachedStorefrontPdpCore',
       'getCachedProductLcpHint',
       'getCachedProductWithDetails',
     ]) {
       const source = getFunctionSource(functionName);
       expect(source, functionName).toContain("'use cache';");
       expect(source, functionName).not.toContain("'use cache: remote';");
-      expect(source, functionName).toContain("cacheLife('products');");
+      expect(source, functionName).toContain('applyPdpCacheLife(snapshot);');
       expect(source, functionName).toContain('cacheTag(');
     }
   });

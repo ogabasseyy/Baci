@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`b35b801f2b52382f7849ad6a241217e9ad450d71`. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from `env.ts`, adding server component tests, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `98975f07663bda660ba46f98c597660cc383fa03`. Re-reviewed after recovering webhook-activated assurance metadata on retry, extracting `useAssuranceOptOut` from `CartSidebar` and `CartPage`, selecting assurance fields in paid-order queries, and syncing `main`; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

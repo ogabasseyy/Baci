@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T12:05:03Z",
-  "source_revision": "98975f07663bda660ba46f98c597660cc383fa03",
-  "evidence_digest": "768a680c364228bded4db1ee89ff2335d904eeff947691e15904506b4e797116",
-  "claims_digest": "fa577fa8294ec3a788e077407f29b80fb6e7518460c8f0bd452c81c17e69fe2f",
-  "review_scope": "Source evidence only. Re-reviewed after recovering webhook-activated assurance metadata, extracting useAssuranceOptOut from storefront cart views, projecting assurance columns in paid-order queries, and syncing main; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-14T12:55:00Z",
+  "source_revision": "b35b801f2b52382f7849ad6a241217e9ad450d71",
+  "evidence_digest": "c77842d02fb6b9acbca8f3ea6bc10853505268fe48d2b16cfe46a6a5cbcea888",
+  "claims_digest": "b0608cff0aa113285ac6b84513566930e00669e876a68537fc7ecd47b034d1f0",
+  "review_scope": "Source evidence only. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from env.ts, adding server component tests, and syncing main; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

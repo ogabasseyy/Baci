@@ -8,8 +8,17 @@ function hasStoredSerializedPolicy(policy: string | null | undefined): boolean {
   );
 }
 
-function hasExplicitActiveStatus(status: unknown): boolean {
-  return typeof status === 'string' && status.trim().toLowerCase() === 'active';
+function hasVerifiedActiveStatus(
+  product: McpSearchProductRow,
+  browseActivePublishedIds?: ReadonlySet<string>
+): boolean {
+  if (typeof product.status === 'string') {
+    return product.status.trim().toLowerCase() === 'active';
+  }
+  return (
+    product.status == null &&
+    browseActivePublishedIds?.has(product.id) === true
+  );
 }
 
 /**
@@ -33,7 +42,10 @@ export function applySearchSerializedAnchorSummaries(
   products: readonly McpSearchProductRow[],
   serializedSummaries: ReadonlyMap<string, PublicSerializedVariantSummary>,
   serializedLookupFailedIds: ReadonlySet<string>,
-  options?: { verifiedPublishedMerchant?: boolean }
+  options?: {
+    browseActivePublishedIds?: ReadonlySet<string>;
+    verifiedPublishedMerchant?: boolean;
+  }
 ): McpSearchProductRow[] {
   const verifiedPublishedMerchant =
     options?.verifiedPublishedMerchant === true;
@@ -48,7 +60,7 @@ export function applySearchSerializedAnchorSummaries(
       if (
         verifiedPublishedMerchant &&
         !serializedLookupFailedIds.has(product.id) &&
-        hasExplicitActiveStatus(product.status) &&
+        hasVerifiedActiveStatus(product, options?.browseActivePublishedIds) &&
         hasStoredSerializedPolicy(product.inventory_tracking_policy)
       ) {
         return {

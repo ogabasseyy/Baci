@@ -86,7 +86,7 @@ export function resolveCatalogVariantAvailability(
   }
 
   if (policy === 'serialized_strict' || policy === 'deny') {
-    const strictUnits = serializedUnits ?? variantScalar ?? 0;
+    const strictUnits = serializedUnits ?? variantScalar ?? fallbackParentStock;
     return buildTrackedStrictAvailability(strictUnits);
   }
 

@@ -18,6 +18,7 @@ DECLARE
   v_draft_product_id constant uuid := '4d19ab10-0000-4000-8000-000000000908';
   v_unpublished_admin_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000911';
   v_unpublished_admin_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000912';
+  v_uuidv7_archived_id constant uuid := '0193c4d0-0000-7000-8000-000000000913';
 BEGIN
   INSERT INTO public.merchants (
     id,
@@ -186,6 +187,23 @@ BEGIN
       false,
       5,
       5,
+      'off',
+      NULL
+    ),
+    (
+      v_uuidv7_archived_id,
+      v_merchant_id,
+      v_category_id,
+      NULL,
+      'UUIDv7 Archived Phone',
+      'uuidv7-archived-phone',
+      195000,
+      'archived',
+      false,
+      false,
+      false,
+      3,
+      3,
       'off',
       NULL
     );
@@ -372,6 +390,42 @@ BEGIN
     OR v_core.product_data IS NOT NULL
   THEN
     RAISE EXCEPTION 'unpublished admin archived product unexpectedly resolved in PDP core: %', v_core;
+  END IF;
+
+  -- 8. Non-v4 UUID (UUIDv7) lookups agree across slug-resolution, preflight, and core v2.
+  SELECT * INTO v_resolution
+  FROM public.get_merchant_product_slug_resolution(
+    v_merchant_id,
+    '0193c4d0-0000-7000-8000-000000000913'
+  );
+  IF v_resolution.present IS DISTINCT FROM true
+    OR v_resolution.redirect_product_id IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'UUIDv7 slug resolution mismatch: %', v_resolution;
+  END IF;
+
+  SELECT * INTO v_preflight
+  FROM public.get_storefront_pdp_preflight(
+    'standalone-archived-pdp-fixture',
+    '0193c4d0-0000-7000-8000-000000000913'
+  );
+  IF v_preflight.present IS DISTINCT FROM true
+    OR v_preflight.match_kind IS DISTINCT FROM 'active'
+    OR v_preflight.product_slug IS DISTINCT FROM 'uuidv7-archived-phone'
+  THEN
+    RAISE EXCEPTION 'UUIDv7 preflight mismatch: %', v_preflight;
+  END IF;
+
+  SELECT * INTO v_core
+  FROM public.get_storefront_pdp_core_v2(
+    v_merchant_id,
+    '0193c4d0-0000-7000-8000-000000000913'
+  );
+  IF v_core.resolution_status IS DISTINCT FROM 'found'
+    OR v_core.product_data->>'slug' IS DISTINCT FROM 'uuidv7-archived-phone'
+    OR (v_core.product_data->>'stock')::integer IS DISTINCT FROM 0
+  THEN
+    RAISE EXCEPTION 'UUIDv7 PDP core lookup mismatch: %', v_core;
   END IF;
 END;
 $assertions$;

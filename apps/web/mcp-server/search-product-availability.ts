@@ -53,7 +53,10 @@ export async function hydrateSearchProductAvailability(
   supabase: SupabaseClient,
   merchantId: string,
   requestedCondition?: string,
-  options?: { verifiedPublishedMerchant?: boolean }
+  options?: {
+    browseActivePublishedIds?: ReadonlySet<string>;
+    verifiedPublishedMerchant?: boolean;
+  }
 ) {
   const condition = normalizeCanonicalProductCondition(requestedCondition);
   // Simple serialized products resolve through the anchor projection RPC:

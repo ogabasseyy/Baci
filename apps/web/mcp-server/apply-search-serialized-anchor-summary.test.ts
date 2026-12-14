@@ -143,5 +143,39 @@ describe('applySearchSerializedAnchorSummaries', () => {
       inStock: true,
       level: 'In Stock',
     });
+
+    const [browseProvenanceProjected, browseNonActiveRejected] =
+      applySearchSerializedAnchorSummaries(
+        [
+          {
+            id: 'prod-browse-omitted-status',
+            has_variants: false,
+            manage_stock: true,
+            stock_quantity: 0,
+            inventory_tracking_policy: 'serialized_then_unlimited',
+          },
+          {
+            id: 'prod-browse-explicit-draft',
+            status: 'draft',
+            has_variants: false,
+            manage_stock: true,
+            stock_quantity: 0,
+            inventory_tracking_policy: 'serialized_then_unlimited',
+          },
+        ],
+        new Map(),
+        new Set(),
+        {
+          browseActivePublishedIds: new Set([
+            'prod-browse-omitted-status',
+            'prod-browse-explicit-draft',
+          ]),
+          verifiedPublishedMerchant: true,
+        }
+      );
+
+    expect(browseProvenanceProjected?.status).toBeUndefined();
+    expect(browseProvenanceProjected?.effective_policy).toBe('off');
+    expect(browseNonActiveRejected?.effective_policy).toBeUndefined();
   });
 });

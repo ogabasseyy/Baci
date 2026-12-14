@@ -489,7 +489,7 @@ AS $$
       pg_catalog.lower(pg_catalog.btrim(p_product_slug)) AS product_identifier,
       CASE
         WHEN pg_catalog.lower(pg_catalog.btrim(p_product_slug)) ~
-          '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+          '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         THEN pg_catalog.lower(pg_catalog.btrim(p_product_slug))::uuid
         ELSE NULL::uuid
       END AS product_id

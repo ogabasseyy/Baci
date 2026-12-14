@@ -72,7 +72,10 @@ export async function discoverStructuredProducts({ intent, query, args, merchant
     const hydrated = await hydrateSearchProductAvailability(candidates.products.slice(offset, offset + 100)
       .filter((product) => product.has_condition_offers === true || product.has_variants === true
         ? matchesMcpPostHydrationFilters(product, { brand: args.brand, category: args.category })
-        : matchesMcpPostHydrationFilters(product, args)), supabase, merchantId, args.condition, { verifiedPublishedMerchant: true });
+        : matchesMcpPostHydrationFilters(product, args)), supabase, merchantId, args.condition, {
+      browseActivePublishedIds: candidates.browseActivePublishedIds,
+      verifiedPublishedMerchant: true,
+    });
     for (const row of hydrated) {
       const match = selectStructuredDiscoveryOffer(row, intent, args, () => { factsUnverified = true; });
       // PDP parity: the storefront snapshot refuses products past the

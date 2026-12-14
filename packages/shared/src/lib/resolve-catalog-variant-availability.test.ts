@@ -224,5 +224,45 @@ describe('resolveCatalogVariantAvailability', () => {
       onHandQuantity: 0,
       publicQuantity: 0,
     });
+
+    for (const policy of ['deny', 'serialized_strict'] as const) {
+      expect(
+        resolveCatalogVariantAvailability(
+          { manage_stock: true, stock_quantity: 5 },
+          { effective_policy: policy, stock_quantity: null }
+        )
+      ).toMatchObject({
+        mode: 'tracked_strict',
+        isPurchasable: true,
+        onHandQuantity: 5,
+        publicQuantity: 5,
+      });
+
+      expect(
+        resolveCatalogVariantAvailability(
+          { manage_stock: true, stock_quantity: 5 },
+          { effective_policy: policy, stock_quantity: null },
+          { missingVariantStockPolicy: 'inherit_parent' }
+        )
+      ).toMatchObject({
+        mode: 'tracked_strict',
+        isPurchasable: true,
+        onHandQuantity: 5,
+        publicQuantity: 5,
+      });
+
+      expect(
+        resolveCatalogVariantAvailability(
+          { manage_stock: true, stock_quantity: 5 },
+          { effective_policy: policy, stock_quantity: null },
+          { missingVariantStockPolicy: 'zero' }
+        )
+      ).toMatchObject({
+        mode: 'tracked_strict',
+        isPurchasable: false,
+        onHandQuantity: 0,
+        publicQuantity: 0,
+      });
+    }
   });
 });

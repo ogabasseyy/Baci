@@ -12,7 +12,13 @@ export const OGABASSEY_DESCRIPTION =
 /** First-viewport home extract. Keep this shorter than the H1 box. */
 export const OGABASSEY_HOME_LCP_SUPPORT =
   'Shop phones, laptops, consoles and gadgets in Nigeria.';
-export const OGABASSEY_SOCIAL_IMAGE_URL = `${OGABASSEY_URL}/template-previews/ogabassey-v2.png`;
+export const OGABASSEY_SOCIAL_IMAGE_URL = `${OGABASSEY_URL}/social/ogabassey-home-v1.jpg`;
+export const OGABASSEY_SANTA_SOCIAL_IMAGE_URL = `${OGABASSEY_URL}/social/santa-savings-2026-v1.jpg`;
+export const OGABASSEY_SOCIAL_IMAGE_FORMAT = {
+  width: 1200,
+  height: 630,
+  type: 'image/jpeg',
+} as const;
 /**
  * Committed slide-0 hero image (raw CDN URL, before transform params) for the
  * earliest preload slot. Source: the launch-products feed behind

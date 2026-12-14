@@ -48,6 +48,24 @@ describe('ComparePageContent', () => {
     mockLoadComparePage.mockResolvedValue(comparePageModel);
   });
 
+  it('keeps stock guidance for other merchants', async () => {
+    mockLoadComparePage.mockResolvedValueOnce({
+      ...comparePageModel,
+      merchant: { ...comparePageModel.merchant, slug: 'other-store' },
+    });
+    const { ComparePageContent } = await import('./compare-page-content');
+    const { container } = render(
+      (await ComparePageContent({
+        params: Promise.resolve({
+          slug: 'other-store',
+          category: 'smartphones',
+          comparisonSlug: 'iphone-17-pro-max-vs-samsung-galaxy-z-trifold',
+        }),
+      })) as ReactElement
+    );
+    expect(container).toHaveTextContent(/confirm live availability/i);
+  });
+
   it('renders the verdict, key differences, and comparison table', async () => {
     const { ComparePageContent } = await import('./compare-page-content');
 
@@ -78,6 +96,8 @@ describe('ComparePageContent', () => {
     expect(
       screen.getByText(/Check the verdict first, then review the differences/i)
     ).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/confirm (?:live )?availability/i);
+    expect(container).toHaveTextContent(/regional compatibility/i);
     expect(
       screen.getByRole('link', { name: 'Best Phones in Nigeria' })
     ).toHaveAttribute(

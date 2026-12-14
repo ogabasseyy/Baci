@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-13T20:43:48Z",
-  "source_revision": "9e16a671a2aedcf441974aff946803f32fe46f81",
-  "evidence_digest": "dd0d4185faf2fb3d9ec23cc0ebdabdf9228d0d4620341e843d2656f3fa7db06f",
-  "claims_digest": "71c8b674a4b312166b4f167aa9424ef393310f7afb639e0e23a447716233c5b9",
-  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-13T22:30:08Z",
+  "source_revision": "8c4df98a7ec0777b439a2922459c1fd1fff1fdf7",
+  "evidence_digest": "725c7933853ff3043caeda6b7e123b8b9e670e909620b32055dd7680463a768f",
+  "claims_digest": "ec044021f0c57eca47a6bbbf82feeb778a4f57b6490559ef08c488d553017719",
+  "review_scope": "Source evidence only. Rechecked the Ogabassey homepage and Santa Savings share metadata and image assets. Merchant scoping, title limits, agent access and rollout status remain unchanged.",
   "capabilities": [
     {
       "id": "payments",

@@ -13,7 +13,7 @@ import {
   buildGoogleColorXml,
   buildGoogleProductDetailXml,
 } from './build-product-detail-xml';
-import { FEED_CONSTANTS } from './feed-constants';
+import { buildVariantTitle } from './build-variant-title';
 import { getFeedStockCount } from './feed-stock';
 import type {
   FeedProduct,
@@ -143,44 +143,17 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       }
       const stock = getFeedStockCount(product, variant);
       const availability = stock > 0 ? 'in_stock' : 'out_of_stock';
-      const titleKeys = [
-        'color',
-        'storage',
-        'size',
-        'screen_size',
-        'connectivity',
-        'sim_type',
-        'platform',
-        'ram',
-      ];
-      const remainingKeys = Object.keys(attributes)
-        .filter(
-          (key) =>
-            !titleKeys.includes(key) &&
-            !['gtin', 'mpn', 'color_hex'].includes(key)
-        )
-        .sort();
-      const title = [
+      const boundedTitle = buildVariantTitle(
         product.name,
-        ...[...titleKeys, ...remainingKeys]
-          .map((key) => attributes[key])
-          .filter(
-            (value): value is string =>
-              typeof value === 'string' && value !== ''
-          ),
+        attributes,
         variant.condition === 'open_box'
           ? 'Open Box'
           : condition === 'refurbished'
             ? 'Refurbished'
             : condition === 'used'
               ? 'Used'
-              : 'New',
-      ].join(' - ');
-      const maxTitle = FEED_CONSTANTS.TITLE_MAX_LENGTH;
-      const boundedTitle =
-        title.length > maxTitle
-          ? `${title.slice(0, maxTitle - 3).trimEnd()}...`
-          : title;
+              : 'New'
+      );
       const id = input.familyRow ? product.id : variant.id;
       const listingUrl = url.toString();
       input.collectListing?.({

@@ -43,7 +43,8 @@ export const OGABASSEY_STOREFRONT_IOS_APP_ID = '6472735367' as const;
  * `MOBILE_APPS.storefront.appStoreUrl` fallback stays empty so non-OgaBassey
  * merchants never inherit this CTA (e.g. via import-notification emails).
  */
-export const OGABASSEY_STOREFRONT_APP_STORE_URL = `https://apps.apple.com/app/id${OGABASSEY_STOREFRONT_IOS_APP_ID}`;
+export const OGABASSEY_STOREFRONT_APP_STORE_URL =
+  `https://apps.apple.com/app/id${OGABASSEY_STOREFRONT_IOS_APP_ID}` as const;
 
 /**
  * OgaBassey's live Google Play listing. As with the App Store URL, only

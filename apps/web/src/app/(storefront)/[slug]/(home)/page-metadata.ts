@@ -4,6 +4,7 @@ import {
   OGABASSEY_APPLE_TOUCH_ICON_URL,
   OGABASSEY_DESCRIPTION,
   OGABASSEY_FAVICON_URL,
+  OGABASSEY_SOCIAL_IMAGE_FORMAT,
   OGABASSEY_SOCIAL_IMAGE_URL,
   OGABASSEY_TITLE,
   OGABASSEY_TWITTER_HANDLE,
@@ -200,6 +201,10 @@ export function buildOgabasseyStaticHomeMetadata(
       merchant?.social_media?.twitter
     ) ?? OGABASSEY_TWITTER_HANDLE;
 
+  const image = {
+    url: OGABASSEY_SOCIAL_IMAGE_URL,
+    alt: 'Ogabassey with a laptop, phone and headphones',
+  };
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     fallback: 'Ogabassey',
     title: preferredTitle,
@@ -236,20 +241,13 @@ export function buildOgabasseyStaticHomeMetadata(
       url: OGABASSEY_URL,
       type: 'website',
       siteName: 'Ogabassey',
-      images: [
-        {
-          url: OGABASSEY_SOCIAL_IMAGE_URL,
-          width: 1440,
-          height: 900,
-          alt: 'Ogabassey storefront preview',
-        },
-      ],
+      images: [{ ...image, ...OGABASSEY_SOCIAL_IMAGE_FORMAT }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [OGABASSEY_SOCIAL_IMAGE_URL],
+      images: [image],
       site: twitterHandle,
       creator: twitterHandle,
     },

@@ -1,7 +1,12 @@
+import { stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
   OGABASSEY_BRAND_NAME,
   OGABASSEY_DESCRIPTION,
+  OGABASSEY_SANTA_SOCIAL_IMAGE_URL,
+  OGABASSEY_SOCIAL_IMAGE_URL,
   OGABASSEY_SUPPORT_EMAIL,
   OGABASSEY_TITLE,
 } from './ogabassey';
@@ -30,4 +35,22 @@ describe('ogabassey config constants', () => {
   it('uses the approved public support email', () => {
     expect(OGABASSEY_SUPPORT_EMAIL).toBe('support@ogabassey.com');
   });
+});
+
+it.each([
+  OGABASSEY_SOCIAL_IMAGE_URL,
+  OGABASSEY_SANTA_SOCIAL_IMAGE_URL,
+])('ships a small, decodable social card at %s', async (url) => {
+  const asset = new URL(url);
+  expect(asset.origin).toBe('https://ogabassey.com');
+  const path = fileURLToPath(
+    new URL(`../../public${asset.pathname}`, import.meta.url)
+  );
+  const image = sharp(path);
+  expect(await image.metadata()).toMatchObject({
+    format: 'jpeg',
+    width: 1200,
+    height: 630,
+  });
+  expect((await stat(path)).size).toBeLessThan(300_000);
 });

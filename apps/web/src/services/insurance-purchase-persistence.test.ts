@@ -55,13 +55,12 @@ const activePolicy: MyCoverPolicy = {
   purchase_id: 'purch-1',
   customer_id: 'mc-cust-1',
   amount: '25000',
-  status: 'active',
   is_active: true,
   certificate_url: 'https://mycover.ai/cert.pdf',
   start_date: '2026-01-01T00:00:00Z',
   expiration_date: '2027-01-01T00:00:00Z',
   product_id: 'prod-1',
-  created_at: '2026-01-01T00:00:00Z',
+  provider_id: 'prov-1',
 };
 
 function makeInsertSupabase(result: { error: { message: string } | null }) {

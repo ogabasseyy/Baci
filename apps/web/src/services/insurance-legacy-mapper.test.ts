@@ -29,14 +29,13 @@ const basePolicy: RawPolicyRecord = {
   policy_number: 'MC-100',
   purchase_id: 'purch-1',
   product_id: 'gadget-prod',
+  provider_id: 'prov-1',
   customer_id: 'mc-cust-1',
   amount: '5000',
-  status: 'active',
   is_active: true,
   certificate_url: 'https://mycover.ai/cert.pdf',
   start_date: '2026-01-01T00:00:00Z',
   expiration_date: '2027-01-01T00:00:00Z',
-  created_at: '2026-01-01T00:00:00Z',
 };
 
 describe('insurance-legacy-mapper', () => {
@@ -137,7 +136,7 @@ describe('insurance-legacy-mapper', () => {
           ...basePolicy,
           product_id: 'laptop-prod',
           policy_number: '',
-          certificate_url: undefined,
+          certificate_url: null,
           is_active: false,
           amount: '10000',
           meta: { policy_number: 'MC-META', certificate_url: 'https://c.pdf' },

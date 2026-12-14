@@ -78,5 +78,17 @@ describe('productSchemaOfferShippingEligibility', () => {
         stock_quantity: 0,
       })
     ).toBe(false);
+    expect(
+      productSchemaOfferShippingEligibility.isVariantVerifiedInStock(
+        { ...baseProduct, manage_stock: false },
+        {
+          id: 'v-untracked-zero',
+          product_id: 'prod-1',
+          merchant_id: 'm1',
+          attributes: { storage: '128GB' },
+          stock_quantity: 0,
+        }
+      )
+    ).toBe(false);
   });
 });

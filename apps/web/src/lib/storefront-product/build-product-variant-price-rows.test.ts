@@ -246,4 +246,52 @@ describe('buildProductVariantPriceRows', () => {
       },
     ]);
   });
+
+  it('marks untracked zero-quantity variants on unmanaged-stock products as inStock: false while preserving sellable configurations', () => {
+    const rows = buildProductVariantPriceRows(
+      {
+        ...baseProduct,
+        manage_stock: false,
+        stock: 0,
+        stock_quantity: 0,
+        variants: [
+          {
+            id: 'v-128-untracked',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'used',
+            price_override: 390_000,
+            stock_quantity: 0,
+            attributes: { storage: '128GB' },
+          },
+          {
+            id: 'v-256-tracked-in',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'used',
+            price_override: 430_000,
+            stock_quantity: 2,
+            inventory_tracking_policy: 'standard',
+            attributes: { storage: '256GB' },
+          },
+        ],
+      },
+      'NGN'
+    );
+
+    expect(rows).toEqual([
+      {
+        label: '128GB',
+        condition: 'Used',
+        priceText: '₦390,000',
+        inStock: false,
+      },
+      {
+        label: '256GB',
+        condition: 'Used',
+        priceText: '₦430,000',
+        inStock: true,
+      },
+    ]);
+  });
 });

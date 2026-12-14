@@ -9,21 +9,30 @@ local windowMs = tonumber(ARGV[2])
 local merchantLimit = tonumber(ARGV[3])
 local globalLimit = tonumber(ARGV[4])
 local tokenId = ARGV[5]
+local cost = tonumber(ARGV[6]) or 1
 local cutoff = now - windowMs
 
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', cutoff)
 redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', cutoff)
 
-if redis.call('ZCARD', KEYS[1]) >= merchantLimit then
+if redis.call('ZCARD', KEYS[1]) + cost > merchantLimit then
   return 'merchant_exhausted'
 end
-if redis.call('ZCARD', KEYS[2]) >= globalLimit then
+if redis.call('ZCARD', KEYS[2]) + cost > globalLimit then
   return 'global_exhausted'
 end
 
-redis.call('ZADD', KEYS[1], now, tokenId)
+if cost <= 1 then
+  redis.call('ZADD', KEYS[1], now, tokenId)
+  redis.call('ZADD', KEYS[2], now, tokenId)
+else
+  for idx = 1, cost do
+    local member = tokenId .. ':' .. idx
+    redis.call('ZADD', KEYS[1], now, member)
+    redis.call('ZADD', KEYS[2], now, member)
+  end
+end
 redis.call('PEXPIRE', KEYS[1], windowMs)
-redis.call('ZADD', KEYS[2], now, tokenId)
 redis.call('PEXPIRE', KEYS[2], windowMs)
 return 'ok'
 `;
@@ -55,11 +64,16 @@ async function releaseOrphanedTokenInRedis(
   redis: Redis,
   merchantKey: string,
   globalKey: string,
-  tokenId: string
+  tokenId: string,
+  cost = 1
 ): Promise<void> {
+  const members =
+    cost <= 1
+      ? [tokenId]
+      : Array.from({ length: cost }, (_, idx) => `${tokenId}:${idx + 1}`);
   await Promise.allSettled([
-    redis.zrem(merchantKey, tokenId),
-    redis.zrem(globalKey, tokenId),
+    redis.zrem(merchantKey, ...members),
+    redis.zrem(globalKey, ...members),
   ]);
 }
 
@@ -78,6 +92,8 @@ export const giglRedisProbeWindow = {
     merchantLimit,
     globalLimit,
     windowMs,
+    cost = 1,
+    keyNamespace = 'baci:gigl-schema-probe',
     now = Date.now(),
   }: {
     redis: Redis;
@@ -85,23 +101,28 @@ export const giglRedisProbeWindow = {
     merchantLimit: number;
     globalLimit: number;
     windowMs: number;
+    cost?: number;
+    keyNamespace?: string;
     now?: number;
   }): Promise<AtomicProbeConsumeOutcome> {
-    const merchantKey = `baci:gigl-schema-probe:merchant:${merchantId}`;
-    const globalKey = 'baci:gigl-schema-probe:global';
+    const normalizedCost = Math.max(1, Math.trunc(cost));
+    const merchantKey = `${keyNamespace}:merchant:${merchantId}`;
+    const globalKey = `${keyNamespace}:global`;
     const tokenId = `${now}:${randomUUID()}`;
     let timedOut = false;
 
+    const evalArgs = [
+      String(now),
+      String(windowMs),
+      String(merchantLimit),
+      String(globalLimit),
+      tokenId,
+      ...(normalizedCost > 1 ? [String(normalizedCost)] : []),
+    ];
     const evalPromise = redis.eval(
       ATOMIC_MULTI_BUCKET_SLIDING_WINDOW_LUA,
       [merchantKey, globalKey],
-      [
-        String(now),
-        String(windowMs),
-        String(merchantLimit),
-        String(globalLimit),
-        tokenId,
-      ]
+      evalArgs
     );
 
     void evalPromise
@@ -111,7 +132,8 @@ export const giglRedisProbeWindow = {
             redis,
             merchantKey,
             globalKey,
-            tokenId
+            tokenId,
+            normalizedCost
           );
         }
       })

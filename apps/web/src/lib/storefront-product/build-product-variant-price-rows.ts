@@ -1,9 +1,9 @@
 import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
 import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
+import { productSchemaOfferShippingEligibility } from '@/lib/product-schema-offer-shipping-eligibility';
 import type { Product } from '@/lib/products';
 import { getSeoProductName } from '@/lib/storefront-product-slug-disambiguation';
 import { formatWholeCurrency } from './format-whole-currency';
-import { isVariantRowPurchasable } from './is-variant-row-purchasable';
 
 export interface ProductVariantPriceRow {
   label: string;
@@ -89,6 +89,7 @@ interface RawPriceCandidate {
   conditionKey: string;
   price: number;
   priceText: string;
+  inStock: boolean;
 }
 
 function summarizePriceGroup(
@@ -96,14 +97,22 @@ function summarizePriceGroup(
   condition: string | undefined,
   candidates: readonly RawPriceCandidate[],
   currency: string
-): { label: string; condition?: string; minPrice: number; priceText: string } {
+): {
+  label: string;
+  condition?: string;
+  minPrice: number;
+  priceText: string;
+  inStock: boolean;
+} {
   let minPrice = Number.POSITIVE_INFINITY;
   let maxPrice = Number.NEGATIVE_INFINITY;
+  let inStock = false;
   const distinctTexts = new Set<string>();
 
   for (const item of candidates) {
     minPrice = Math.min(minPrice, item.price);
     maxPrice = Math.max(maxPrice, item.price);
+    inStock ||= item.inStock;
     distinctTexts.add(item.priceText);
   }
 
@@ -114,7 +123,7 @@ function summarizePriceGroup(
       ? minFormatted
       : `${minFormatted} – ${maxFormatted}`;
 
-  return { label, condition, minPrice, priceText };
+  return { label, condition, minPrice, priceText, inStock };
 }
 
 export function buildProductVariantPriceRows(
@@ -133,7 +142,10 @@ export function buildProductVariantPriceRows(
       typeof rawPrice !== 'number' ||
       !Number.isFinite(rawPrice) ||
       rawPrice <= 0 ||
-      !isVariantRowPurchasable(product, variant)
+      !productSchemaOfferShippingEligibility.isVariantOfferEligible(
+        product,
+        variant
+      )
     ) {
       continue;
     }
@@ -163,6 +175,10 @@ export function buildProductVariantPriceRows(
       conditionKey,
       price: rawPrice,
       priceText: formatWholeCurrency(rawPrice, currency),
+      inStock: productSchemaOfferShippingEligibility.isVariantVerifiedInStock(
+        product,
+        variant
+      ),
     });
   }
 
@@ -171,19 +187,17 @@ export function buildProductVariantPriceRows(
   );
 
   for (const offer of product.offers ?? []) {
-    const offerStatus =
-      'status' in offer && typeof offer.status === 'string'
-        ? offer.status
-        : undefined;
     if (
-      (offerStatus && offerStatus !== 'active') ||
       typeof offer.price !== 'number' ||
       !Number.isFinite(offer.price) ||
-      offer.price <= 0
+      offer.price <= 0 ||
+      !productSchemaOfferShippingEligibility.isConditionOfferEligible(
+        product,
+        offer
+      )
     ) {
       continue;
     }
-    if (!isVariantRowPurchasable(product, offer)) continue;
 
     const condition = formatConditionLabel(offer.condition);
     const conditionKey = normalizeConditionToken(offer.condition);
@@ -199,6 +213,11 @@ export function buildProductVariantPriceRows(
       conditionKey,
       price: offer.price,
       priceText,
+      inStock:
+        productSchemaOfferShippingEligibility.isConditionOfferVerifiedInStock(
+          product,
+          offer
+        ),
     });
   }
 
@@ -215,6 +234,7 @@ export function buildProductVariantPriceRows(
     condition?: string;
     minPrice: number;
     priceText: string;
+    inStock: boolean;
   }[] = [];
 
   for (const group of baseGroups.values()) {
@@ -267,6 +287,6 @@ export function buildProductVariantPriceRows(
       label: row.label,
       ...(row.condition ? { condition: row.condition } : {}),
       priceText: row.priceText,
-      inStock: true,
+      inStock: row.inStock,
     }));
 }

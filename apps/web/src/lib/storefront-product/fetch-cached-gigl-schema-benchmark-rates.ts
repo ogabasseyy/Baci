@@ -133,10 +133,8 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  // Explicit `merchantId` argument avoids AsyncLocalStorage loss across Next.js
-  // `'use cache'` boundaries while ensuring Next.js cache hits skip the body
-  // without burning live-probe tokens; missing/exhausted budgets throw before
-  // `cacheLife(...)` so throttled misses are never cached.
+  // Explicit `merchantId` avoids AsyncLocalStorage loss across `'use cache'`
+  // and ensures throttled misses throw before `cacheLife(...)`.
   await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
 
   const benchmarkController = new AbortController();
@@ -221,6 +219,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     let reference: ShippingQuote | undefined;
     let divergentStandardCount = 0;
     for (const phase of phases) {
+      await giglMerchantProbeBudget.consumeQuoteVolumeOrThrow(
+        merchantId,
+        phase.length
+      );
       const waveResults = await Promise.allSettled(
         phase.map((destination) =>
           withGlobalSchemaQuoteSlot(

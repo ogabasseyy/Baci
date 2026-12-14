@@ -1,9 +1,9 @@
 import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
+import { productSchemaOfferShippingEligibility } from '@/lib/product-schema-offer-shipping-eligibility';
 import type { Product } from '@/lib/products';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
-import { productSchemaOfferShippingEligibility } from '@/lib/storefront-product/product-schema-offer-shipping-eligibility';
 import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {

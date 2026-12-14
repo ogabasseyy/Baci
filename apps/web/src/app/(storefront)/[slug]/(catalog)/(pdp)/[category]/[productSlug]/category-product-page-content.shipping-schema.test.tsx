@@ -1,4 +1,6 @@
-import { render } from '@testing-library/react';
+import { PassThrough } from 'node:stream';
+import type { ReactNode } from 'react';
+import { renderToPipeableStream } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
@@ -81,114 +83,156 @@ const baseProduct = {
   category_slug: 'smartphones',
 } as Product;
 
-function parseJsonLdByType(container: HTMLElement, schemaType: string) {
-  return Array.from(
-    container.querySelectorAll('script[type="application/ld+json"]')
-  )
+function streamPdpElement(element: ReactNode) {
+  const chunks: Buffer[] = [];
+  const passThrough = new PassThrough();
+  let resolveShellReady: (() => void) | undefined;
+  const shellReadyPromise = new Promise<void>((resolve) => {
+    resolveShellReady = resolve;
+  });
+  const fullHtmlPromise = new Promise<string>((resolve, reject) => {
+    passThrough.on('data', (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+    passThrough.on('end', () => {
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    passThrough.on('error', reject);
+  });
+  const { pipe } = renderToPipeableStream(element, {
+    onShellReady() {
+      resolveShellReady?.();
+      pipe(passThrough);
+    },
+  });
+  return { shellReadyPromise, fullHtmlPromise };
+}
+
+function renderPdp(product: Product = baseProduct) {
+  return CategoryProductPageContent({
+    slug: 'ogabassey.com',
+    searchParams: Promise.resolve({}),
+    productResultPromise: Promise.resolve({
+      merchant,
+      product,
+      categoryMismatch: false,
+      needsValuesRedirect: false,
+    }),
+  });
+}
+
+function parseJsonLdByType(html: string, schemaType: string) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
     .map((el) => JSON.parse(el.textContent ?? '{}') as Record<string, unknown>)
     .find((s) => s['@type'] === schemaType);
 }
 
-describe('CategoryProductPageContent synchronous merchant shippingDetails', () => {
+const flatZoneResponse = {
+  rates: [
+    {
+      addressCountry: 'NG',
+      price: 4500,
+      currency: 'NGN',
+      transitDaysMin: 1,
+      transitDaysMax: 3,
+    },
+  ],
+  enabledProviderCodes: [],
+  hasConfiguredMerchantRates: true,
+};
+
+describe('CategoryProductPageContent streamed merchant shippingDetails', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     merchantZoneSchemaWarming.resetForTests();
   });
 
-  it('nests resolved merchant-zone OfferShippingDetails in synchronous Product and ProductGroup JSON-LD', async () => {
-    mockFetchCachedMerchantZoneSchemaRates.mockResolvedValue({
-      rates: [
-        {
-          addressCountry: 'NG',
-          price: 4500,
-          currency: 'NGN',
-          transitDaysMin: 1,
-          transitDaysMax: 3,
-        },
-      ],
-      enabledProviderCodes: [],
-      hasConfiguredMerchantRates: true,
-    });
+  it('flushes initial PDP shell without blocking TTFB on a 120ms zone lookup and streams Product & ProductGroup OfferShippingDetails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let zoneResolved = false;
+      mockFetchCachedMerchantZoneSchemaRates.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => {
+              zoneResolved = true;
+              resolve(flatZoneResponse);
+            }, 120);
+          })
+      );
 
-    const singleRender = render(
-      await CategoryProductPageContent({
-        slug: 'ogabassey.com',
-        searchParams: Promise.resolve({}),
-        productResultPromise: Promise.resolve({
-          merchant,
-          product: baseProduct,
-          categoryMismatch: false,
-          needsValuesRedirect: false,
-        }),
-      })
-    );
-    expect(parseJsonLdByType(singleRender.container, 'Product')).toMatchObject({
-      '@type': 'Product',
-      offers: {
-        '@type': 'Offer',
-        shippingDetails: {
-          '@type': 'OfferShippingDetails',
-          shippingRate: { value: 4500, currency: 'NGN' },
-          shippingDestination: { addressCountry: 'NG' },
-        },
-      },
-    });
-    singleRender.unmount();
+      const singleStream = streamPdpElement(await renderPdp());
+      await vi.advanceTimersByTimeAsync(1);
+      await singleStream.shellReadyPromise;
+      expect(zoneResolved).toBe(false);
 
-    const variantRender = render(
-      await CategoryProductPageContent({
-        slug: 'ogabassey.com',
-        searchParams: Promise.resolve({}),
-        productResultPromise: Promise.resolve({
-          merchant,
-          product: {
-            ...baseProduct,
-            has_variants: true,
-            variants: [
-              {
-                id: 'var-128',
-                product_id: 'prod-1',
-                merchant_id: 'merchant-1',
-                condition: 'new',
-                price_override: 850_000,
-                stock_quantity: 3,
-                attributes: { storage: '128GB' },
-              },
-              {
-                id: 'var-256',
-                product_id: 'prod-1',
-                merchant_id: 'merchant-1',
-                condition: 'new',
-                price_override: 920_000,
-                stock_quantity: 2,
-                attributes: { storage: '256GB' },
-              },
-            ],
+      await vi.advanceTimersByTimeAsync(125);
+      const singleHtml = await singleStream.fullHtmlPromise;
+      expect(zoneResolved).toBe(true);
+      expect(singleHtml).toContain('BreadcrumbList');
+      expect(parseJsonLdByType(singleHtml, 'Product')).toMatchObject({
+        '@type': 'Product',
+        offers: {
+          '@type': 'Offer',
+          shippingDetails: {
+            '@type': 'OfferShippingDetails',
+            shippingRate: { value: 4500, currency: 'NGN' },
+            shippingDestination: { addressCountry: 'NG' },
           },
-          categoryMismatch: false,
-          needsValuesRedirect: false,
-        }),
-      })
-    );
-    const groupSchema = parseJsonLdByType(
-      variantRender.container,
-      'ProductGroup'
-    );
-    const variants = (groupSchema?.hasVariant ?? []) as Array<{
-      offers: { shippingDetails?: unknown };
-    }>;
-    expect(variants[0]?.offers.shippingDetails).toMatchObject({
-      '@type': 'OfferShippingDetails',
-      shippingRate: { value: 4500, currency: 'NGN' },
-    });
-    expect(variants[1]?.offers.shippingDetails).toEqual({
-      '@id': expect.stringContaining('#shipping-policy'),
-    });
-    variantRender.unmount();
+        },
+      });
+
+      mockFetchCachedMerchantZoneSchemaRates.mockResolvedValue(
+        flatZoneResponse
+      );
+      const variantStream = streamPdpElement(
+        await renderPdp({
+          ...baseProduct,
+          has_variants: true,
+          variants: [
+            {
+              id: 'var-128',
+              product_id: 'prod-1',
+              merchant_id: 'merchant-1',
+              condition: 'new',
+              price_override: 850_000,
+              stock_quantity: 3,
+              attributes: { storage: '128GB' },
+            },
+            {
+              id: 'var-256',
+              product_id: 'prod-1',
+              merchant_id: 'merchant-1',
+              condition: 'new',
+              price_override: 920_000,
+              stock_quantity: 2,
+              attributes: { storage: '256GB' },
+            },
+          ],
+        })
+      );
+      await vi.advanceTimersByTimeAsync(5);
+      const variantHtml = await variantStream.fullHtmlPromise;
+
+      const groupSchema = parseJsonLdByType(variantHtml, 'ProductGroup');
+      const variants = (groupSchema?.hasVariant ?? []) as Array<{
+        offers: { shippingDetails?: unknown };
+      }>;
+      expect(variants[0]?.offers.shippingDetails).toMatchObject({
+        '@type': 'OfferShippingDetails',
+        shippingRate: { value: 4500, currency: 'NGN' },
+      });
+      expect(variants[1]?.offers.shippingDetails).toEqual({
+        '@id': expect.stringContaining('#shipping-policy'),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('caps cold PDP TTFB wait at 150ms while detached background zone warming populates the cache for the next request', async () => {
-    vi.useFakeTimers();
+  it('bounds streamed JSON-LD wait at 150ms while detached background zone warming populates the cache for the next request', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       let cachedZoneResult: unknown = null;
       mockFetchCachedMerchantZoneSchemaRates.mockImplementation(() =>
@@ -208,43 +252,21 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
             })
       );
 
-      const pendingSlowPage = CategoryProductPageContent({
-        slug: 'ogabassey.com',
-        searchParams: Promise.resolve({}),
-        productResultPromise: Promise.resolve({
-          merchant,
-          product: baseProduct,
-          categoryMismatch: false,
-          needsValuesRedirect: false,
-        }),
+      const firstStream = streamPdpElement(await renderPdp());
+      await vi.advanceTimersByTimeAsync(160);
+      expect(
+        parseJsonLdByType(await firstStream.fullHtmlPromise, 'Product')
+      ).toMatchObject({
+        '@type': 'Product',
+        name: 'Galaxy S24',
+        offers: { '@type': 'Offer', price: 850_000 },
       });
 
-      await vi.advanceTimersByTimeAsync(160);
-      const firstRender = render(await pendingSlowPage);
-      expect(parseJsonLdByType(firstRender.container, 'Product')).toMatchObject(
-        {
-          '@type': 'Product',
-          name: 'Galaxy S24',
-          offers: { '@type': 'Offer', price: 850_000 },
-        }
-      );
-      firstRender.unmount();
-
       await vi.advanceTimersByTimeAsync(280);
-      const secondRender = render(
-        await CategoryProductPageContent({
-          slug: 'ogabassey.com',
-          searchParams: Promise.resolve({}),
-          productResultPromise: Promise.resolve({
-            merchant,
-            product: baseProduct,
-            categoryMismatch: false,
-            needsValuesRedirect: false,
-          }),
-        })
-      );
+      const secondStream = streamPdpElement(await renderPdp());
+      await vi.advanceTimersByTimeAsync(5);
       expect(
-        parseJsonLdByType(secondRender.container, 'Product')
+        parseJsonLdByType(await secondStream.fullHtmlPromise, 'Product')
       ).toMatchObject({
         '@type': 'Product',
         offers: {
@@ -254,7 +276,6 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
           },
         },
       });
-      secondRender.unmount();
     } finally {
       vi.useRealTimers();
     }

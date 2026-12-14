@@ -1,6 +1,6 @@
+import { productSchemaOfferShippingEligibility } from '@/lib/product-schema-offer-shipping-eligibility';
 import type { Product } from '@/lib/products';
 import { productWeightToKg } from '@/lib/shipping/product-weight-to-kg';
-import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
 
 const INLINE_WEIGHT_PATTERN =
   /^\s*(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|g|gram|grams|lb|lbs|pound|pounds|oz|ounce|ounces)\s*$/i;

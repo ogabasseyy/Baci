@@ -31,6 +31,7 @@ import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-r
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
+import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
@@ -53,7 +54,6 @@ import {
   buildProductSchemaEntityIdentity,
   tryParseUrl,
 } from './storefront-entity-id';
-import { productSchemaOfferShippingEligibility } from './storefront-product/product-schema-offer-shipping-eligibility';
 import { resolveStorefrontProductCategoryName } from './storefront-product-category-name';
 import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './storefront-product-url-serialization';
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
@@ -885,10 +885,9 @@ export function generateProductSchema(
           price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
-          availability: getSchemaAvailability({
-            manage_stock: product.manage_stock,
-            stock_quantity: variant.stock_quantity,
-          }),
+          availability: variantShippingEligibility[variantIndex]
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
           itemCondition: variantCondition,
           seller: variantOfferSeller(variantIndex),
           ...variantOfferPolicies(variantIndex, {

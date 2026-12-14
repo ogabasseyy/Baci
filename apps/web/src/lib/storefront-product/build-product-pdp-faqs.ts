@@ -83,9 +83,12 @@ export function buildProductPdpFaqContent({
           : `${row.label} at ${row.priceText}`
       )
       .join('; ');
+    const availabilityLead = priceRows.every((row) => row.inStock)
+      ? 'Available in-stock options include'
+      : 'Available options include';
     faqs.push({
       question: `What variants and conditions of ${productName} are available on ${merchantDisplayName}?`,
-      answer: `Available in-stock options include: ${optionSummary}. Select a configuration above to confirm live availability before checkout.`,
+      answer: `${availabilityLead}: ${optionSummary}. Select a configuration above to confirm live availability before checkout.`,
     });
   }
 

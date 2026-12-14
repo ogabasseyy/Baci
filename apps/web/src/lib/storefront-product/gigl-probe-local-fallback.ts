@@ -23,6 +23,7 @@ function pruneExpiredBuckets(cutoff: number): void {
  */
 export interface LocalBucketSpec {
   bucketKey: string;
+  cost?: number;
   limit: number;
   warnOnExhausted: () => void;
 }
@@ -52,11 +53,12 @@ export const giglProbeLocalFallback = {
     let newBucketsNeeded = 0;
 
     for (const spec of buckets) {
+      const cost = Math.max(1, Math.trunc(spec.cost ?? 1));
       const existing = fallbackWindows.get(spec.bucketKey);
       const activeTimestamps = (existing?.timestamps ?? []).filter(
         (timestamp) => timestamp > cutoff
       );
-      if (activeTimestamps.length >= spec.limit) {
+      if (activeTimestamps.length + cost > spec.limit) {
         const oldestActive = activeTimestamps[0] ?? now;
         const alreadyAlerted =
           existing !== undefined &&
@@ -90,7 +92,10 @@ export const giglProbeLocalFallback = {
     }
 
     for (const { spec, existing, activeTimestamps } of prepared) {
-      activeTimestamps.push(now);
+      const cost = Math.max(1, Math.trunc(spec.cost ?? 1));
+      for (let idx = 0; idx < cost; idx += 1) {
+        activeTimestamps.push(now);
+      }
       fallbackWindows.delete(spec.bucketKey);
       fallbackWindows.set(spec.bucketKey, {
         timestamps: activeTimestamps,

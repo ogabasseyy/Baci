@@ -4,7 +4,7 @@ import { Filter } from 'lucide-react';
 import React from 'react';
 import { asRoute } from '@/lib/routes';
 import { STOREFRONT_CRAWL_DISCOVERY_CATEGORY_PAGE_LIMIT } from '@/lib/storefront-pagination';
-import { AdUnit } from '../components/AdUnit';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import {
   CategoryFiltersSidebar,
   type FilterState,
@@ -128,7 +128,9 @@ export function CategoryPageResults({
             />
             {hasVisibleProducts && (
               <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
-                <AdUnit
+                <DeferredAdUnit
+                  activateOnInteraction
+                  activateOnScroll
                   placementKey="SIDEBAR_HALF_PAGE"
                   refreshKey={serializeCategoryAdRefreshKey(
                     filters,
@@ -136,6 +138,7 @@ export function CategoryPageResults({
                     viewMode
                   )}
                   slotInstance="category-sidebar"
+                  timeoutMs={0}
                 />
               </div>
             )}
@@ -196,17 +199,23 @@ export function CategoryPageResults({
                     {/* Ad insertion logic */}
                     {viewMode === 'grid' && (index === 5 || index === 11) && (
                       <div className={styles.gridAd}>
-                        <AdUnit
+                        <DeferredAdUnit
+                          activateOnInteraction
+                          activateOnScroll
                           placementKey="PRODUCT_GRID_MPU"
                           slotInstance={`category-${index + 1}`}
+                          timeoutMs={0}
                         />
                       </div>
                     )}
                     {viewMode === 'list' && (index === 3 || index === 7) && (
                       <div className="w-full my-4">
-                        <AdUnit
+                        <DeferredAdUnit
+                          activateOnInteraction
+                          activateOnScroll
                           placementKey="PRODUCT_GRID_MPU"
                           slotInstance={`category-${index + 1}`}
+                          timeoutMs={0}
                         />
                       </div>
                     )}

@@ -25,7 +25,7 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
     );
   },
 }));
-vi.mock('./AdUnit', () => ({ AdUnit: () => null }));
+vi.mock('./deferred-ad-unit', () => ({ DeferredAdUnit: () => null }));
 vi.mock('./LaunchCarousel', () => ({ LaunchCarousel: () => null }));
 
 import type { Product } from '../types';

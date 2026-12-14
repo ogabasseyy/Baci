@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/image', () => ({
@@ -179,5 +179,122 @@ describe('LaunchCarousel', () => {
     expect(visibleIndex()).toBe(1);
     fireEvent.keyDown(region, { key: 'ArrowLeft' });
     expect(visibleIndex()).toBe(0);
+  });
+
+  it('preserves the active slide by ID without transition when an earlier slide is inserted', () => {
+    const { container, rerender } = render(
+      <LaunchCarousel slides={PRODUCT_SLIDES} />
+    );
+
+    const region = screen.getByRole('region', {
+      name: 'Just launched products',
+    });
+    const getSlides = () =>
+      Array.from(container.querySelectorAll('[aria-roledescription="slide"]'));
+    const getTrack = () =>
+      region.firstElementChild as HTMLElement | null;
+
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(getSlides()[1]).toHaveAttribute('aria-hidden', 'false');
+    expect(getTrack()).toHaveClass('transition-transform');
+
+    const withAd: LaunchSlide[] = [
+      PRODUCT_SLIDES[0],
+      { kind: 'ad', id: 'ad-1', content: <div>Sponsored unit</div> },
+      PRODUCT_SLIDES[1],
+    ];
+    rerender(<LaunchCarousel slides={withAd} />);
+
+    const slidesAfterInsert = getSlides();
+    expect(slidesAfterInsert[1]).toHaveAttribute('aria-hidden', 'true');
+    expect(slidesAfterInsert[2]).toHaveAttribute('aria-hidden', 'false');
+    expect(slidesAfterInsert[2]).toHaveTextContent('Itel Power 80');
+    expect(getTrack()).not.toHaveClass('transition-transform');
+
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(getTrack()).toHaveClass('transition-transform');
+  });
+
+  it('clears a removed active slide ID so restoring that slide stays on fallback slide 0', () => {
+    const { container, rerender } = render(
+      <LaunchCarousel slides={PRODUCT_SLIDES} />
+    );
+
+    const region = screen.getByRole('region', {
+      name: 'Just launched products',
+    });
+    const getSlides = () =>
+      Array.from(container.querySelectorAll('[aria-roledescription="slide"]'));
+
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(getSlides()[1]).toHaveAttribute('aria-hidden', 'false');
+
+    rerender(<LaunchCarousel slides={[PRODUCT_SLIDES[0]]} />);
+    expect(getSlides()[0]).toHaveAttribute('aria-hidden', 'false');
+
+    rerender(<LaunchCarousel slides={PRODUCT_SLIDES} />);
+    const restoredSlides = getSlides();
+    expect(restoredSlides[0]).toHaveAttribute('aria-hidden', 'false');
+    expect(restoredSlides[0]).toHaveTextContent('Samsung Galaxy A27 5G');
+    expect(restoredSlides[1]).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('keeps the progress fill and autoplay timer synchronized when a slide inserts mid-cycle', () => {
+    const hadAnimate = 'animate' in HTMLSpanElement.prototype;
+    const originalAnimate = HTMLSpanElement.prototype.animate;
+    const animateMock = vi.fn(() => ({
+      play: vi.fn(),
+      pause: vi.fn(),
+      cancel: vi.fn(),
+    })) as unknown as typeof HTMLSpanElement.prototype.animate;
+    (HTMLSpanElement.prototype as { animate?: unknown }).animate = animateMock;
+    vi.useFakeTimers();
+
+    try {
+      const { container, rerender } = render(
+        <LaunchCarousel slides={PRODUCT_SLIDES} />
+      );
+      const getVisibleText = () =>
+        Array.from(
+          container.querySelectorAll('[aria-roledescription="slide"]')
+        ).find((slide) => slide.getAttribute('aria-hidden') === 'false')
+          ?.textContent ?? '';
+
+      act(() => {
+        vi.advanceTimersByTime(6000);
+      });
+      expect(getVisibleText()).toContain('Itel Power 80');
+      const callsBeforeInsert = (animateMock as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      rerender(
+        <LaunchCarousel
+          slides={[
+            PRODUCT_SLIDES[0],
+            { kind: 'ad', id: 'ad-1', content: <div>Sponsored unit</div> },
+            PRODUCT_SLIDES[1],
+          ]}
+        />
+      );
+
+      expect(getVisibleText()).toContain('Itel Power 80');
+      expect((animateMock as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+        callsBeforeInsert
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(getVisibleText()).toContain('Samsung Galaxy A27 5G');
+    } finally {
+      vi.useRealTimers();
+      if (hadAnimate) {
+        HTMLSpanElement.prototype.animate = originalAnimate;
+      } else {
+        delete (HTMLSpanElement.prototype as { animate?: unknown }).animate;
+      }
+    }
   });
 });

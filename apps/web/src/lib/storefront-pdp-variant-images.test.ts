@@ -101,3 +101,32 @@ it('allows a bounded-build gallery to use its transport budget past one second',
     vi.useRealTimers();
   }
 });
+
+it('keeps partial galleries on the recovery profile until all missing colours resolve', async () => {
+  const { client, query } = setup();
+  const both = {
+    ...product,
+    product_variants: [
+      variant,
+      { ...variant, id: 'r', attributes: { Colour: 'Red' } },
+    ],
+  };
+  const red = 'https://cdn.example.test/red.avif';
+  query.maybeSingle
+    .mockResolvedValueOnce({
+      data: { color_images: { Yellow: [yellow], Red: ['javascript:bad'] } },
+      error: null,
+    })
+    .mockResolvedValueOnce({
+      data: { color_images: { Red: [red] } },
+      error: null,
+    });
+  const partial = await withPdpVariantImages(client, 'm', both);
+  expect(partial.mediaIncomplete).toBe(true);
+  const complete = await withPdpVariantImages(client, 'm', partial.product);
+  expect(complete.mediaIncomplete).toBeUndefined();
+  expect(complete.product.product_variants).toMatchObject([
+    { primary_image: yellow },
+    { primary_image: red },
+  ]);
+});

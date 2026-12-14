@@ -45,7 +45,6 @@ export async function withPdpVariantImages(
       ? { ...v, primary_image: image }
       : v;
   });
-  let mediaIncomplete = missing.size > 0;
   if (missing.size && !deadline?.aborted) {
     try {
       const query = client
@@ -63,7 +62,6 @@ export async function withPdpVariantImages(
         : query
       ).maybeSingle();
       if (!error && data) {
-        mediaIncomplete = false;
         for (const [index, color] of missing) {
           const image = catalogSelectionImage(
             undefined,
@@ -71,8 +69,10 @@ export async function withPdpVariantImages(
             color
           );
           const variant = resolved[index];
-          if (image && isRecord(variant))
+          if (image && isRecord(variant)) {
             resolved[index] = { ...variant, primary_image: image };
+            missing.delete(index);
+          }
         }
       }
     } catch {
@@ -81,6 +81,6 @@ export async function withPdpVariantImages(
   }
   return {
     product: { ...product, product_variants: resolved },
-    ...(mediaIncomplete ? { mediaIncomplete: true as const } : {}),
+    ...(missing.size > 0 ? { mediaIncomplete: true as const } : {}),
   };
 }

@@ -169,3 +169,14 @@ it('retries an omitted variant until the next snapshot supplies its photo', () =
   expect(fresh.image).toBe(yellow);
   expect(needsCartProduct(item, fresh)).toBe(false);
 });
+
+it('finishes hydration when a matching gallery covers a missing variant row', () => {
+  const item = line('Yellow', 'y').item;
+  const parent = {
+    ...cartItem({ image: black }),
+    color_images: { Yellow: [yellow] },
+  };
+  const result = cartProductForLine(item, parent, new Map());
+  expect(result.image).toBe(yellow);
+  expect(needsCartProduct(item, result)).toBe(false);
+});

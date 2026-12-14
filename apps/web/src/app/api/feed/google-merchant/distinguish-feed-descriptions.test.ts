@@ -191,3 +191,82 @@ it('uses verified RAM when the base copy omits a distinguishing capacity', () =>
   expect(copy[1]).toContain('16GB RAM');
   expect(new Set(copy).size).toBe(3);
 });
+
+it.each([
+  'Unknown',
+  'N/A',
+  'Not specified',
+  '<b>N/A</b>',
+])('does not inherit a finish for placeholder %s', (placeholder) => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: { colour: i === 0 ? placeholder : 'Olive' },
+  }));
+  const xml = generateGoogleMerchantFeed(
+    [
+      {
+        ...game,
+        color: 'Olive',
+        product_key_specs: { available_colors: 'Olive, Fog' },
+        variants: rows,
+      },
+    ],
+    merchant,
+    'https://example.org',
+    images
+  );
+  const first = xml.split('<item>')[1]?.split('</item>')[0];
+  expect(first).not.toContain('<g:color>');
+  expect(descriptions(xml)[0]).not.toContain('Colour:');
+  expect(descriptions(xml)[1]).toContain('Colour: Olive');
+});
+
+it.each([
+  ['ram', 'storage'],
+  ['memory', 'storage_capacity'],
+  ['RAM', 'rom'],
+])('formats numeric %s and %s consistently with offer details', (memory, storage) => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: { [memory]: i === 0 ? 8 : 16, [storage]: i === 2 ? 1024 : 512 },
+  }));
+  for (const build of [
+    generateGoogleMerchantFeed,
+    generateFacebookCatalogFeed,
+  ]) {
+    const xml = build(
+      [
+        {
+          ...game,
+          variants: rows,
+          product_key_specs: { ram_gb: 32, storage_gb: 128 },
+        },
+      ],
+      merchant,
+      'https://example.org',
+      images
+    );
+    const copy = descriptions(xml);
+    expect(new Set(copy).size).toBe(3);
+    expect(copy[0]).toContain('8GB');
+    expect(copy[1]).toContain('16GB');
+    expect(copy[2]).toContain('1TB');
+    expect(copy.join(' ')).not.toMatch(/32GB|128GB/);
+  }
+});
+
+it('retries with a numeric memory alias when the leading value is unknown and the category omits RAM', () => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: { ram: 'N/A', memory: 8 * (i + 1) },
+  }));
+  const xml = generateGoogleMerchantFeed(
+    [{ ...game, category: 'Cameras', variants: rows }],
+    merchant,
+    'https://example.org',
+    images
+  );
+  expect(descriptions(xml)).toEqual(
+    [8, 16, 24].map((n) => `New, ${n}GB RAM. Pick your edition.`)
+  );
+});

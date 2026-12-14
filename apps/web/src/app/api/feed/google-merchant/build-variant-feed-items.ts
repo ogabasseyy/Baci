@@ -13,6 +13,7 @@ import { buildFeedDescription } from './build-feed-description';
 import {
   buildGoogleColorXml,
   buildGoogleProductDetailXml,
+  formatPositiveGb,
 } from './build-product-detail-xml';
 import { buildVariantTitle } from './build-variant-title';
 import { distinguishFeedDescriptions } from './distinguish-feed-descriptions';
@@ -93,6 +94,17 @@ const color = (variant: FeedVariant) => {
   const hex = text(attributes.color_hex).toLowerCase();
   return name ? `color:${name}` : hex ? `color_hex:${hex}` : '';
 };
+
+// Keep numeric feed capacities consistent with the product detail XML.
+// Do not change the original attributes used for titles, images or links.
+function descriptionAttributes(attributes: Record<string, string | number>) {
+  const normalized = { ...attributes };
+  for (const key of ['ram', 'memory', 'storage', 'storage_capacity', 'rom']) {
+    const value = normalized[key];
+    if (typeof value === 'number') normalized[key] = formatPositiveGb(value);
+  }
+  return normalized;
+}
 
 /** A row must describe one purchasable SKU, never a mixture of family fields. */
 export function buildVariantFeedItems(input: VariantFeedInput): string {
@@ -187,15 +199,19 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         );
       const variantProduct = {
         ...product,
-        variant_attributes: attributes,
-        ...(hasVariantColors &&
-          !attributes.color && {
-            color: undefined,
-            product_key_specs: product.product_key_specs && {
-              ...product.product_key_specs,
-              available_colors: undefined,
-            },
-          }),
+        variant_attributes:
+          input.merchantId === OGABASSEY_MERCHANT_ID
+            ? descriptionAttributes(attributes)
+            : attributes,
+        // Let the spec validators read the SKU first. Never fall back to a
+        // parent finish when the SKU value is absent or rejected.
+        ...(hasVariantColors && {
+          color: undefined,
+          product_key_specs: product.product_key_specs && {
+            ...product.product_key_specs,
+            available_colors: undefined,
+          },
+        }),
       };
       const compareAt = variant.compare_at_price;
       const prices =
@@ -208,7 +224,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
       const gtin = text(identifiers.gtin);
       const mpn = text(identifiers.mpn);
       return {
-        attributes,
+        attributes: variantProduct.variant_attributes,
         condition: variant.condition,
         description: buildFeedDescription(variantProduct),
         render: (description: string) =>

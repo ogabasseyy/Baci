@@ -11,10 +11,17 @@ interface FeedRow {
 
 function optionLabelInput(row: FeedRow, includeDetails: boolean) {
   const attributes: Record<string, string> = {};
-  for (const [key, value] of Object.entries(row.attributes)) {
+  for (const [source, value] of Object.entries(row.attributes)) {
+    const key =
+      source === 'memory'
+        ? 'ram'
+        : ['storage_capacity', 'rom'].includes(source)
+          ? 'storage'
+          : source;
     const text = String(value);
     if (['color', 'colour', 'ram', 'storage'].includes(key)) {
-      if (!includeDetails || isUnsupportedSpecValue(text)) continue;
+      if (!includeDetails || attributes[key] || isUnsupportedSpecValue(text))
+        continue;
       if (
         (key === 'ram' || key === 'storage') &&
         !/^[1-9]\d{0,3} ?(?:MB|GB|TB)\b/i.test(text)

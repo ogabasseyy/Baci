@@ -5,6 +5,7 @@ import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-st
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { vpsShoppingState } from './vps-shopping-state';
 
+const productId = crypto.randomUUID();
 const physical = crypto.randomUUID();
 const electronic = crypto.randomUUID();
 const attributes = {
@@ -36,7 +37,7 @@ function lookup(colors = ['blue']) {
   const prior = readShoppingStateHeader(
     vpsShoppingState([
       {
-        id: crypto.randomUUID(),
+        id: productId,
         name: card.name,
         selection: { variant_id: physical },
         option: { attributes },
@@ -57,6 +58,7 @@ function lookup(colors = ['blue']) {
   );
   if (!intent) throw Error('missing intent');
   return {
+    pinned: intent.productIdFor(0),
     picked: intent.selectionFor('iphone 13'),
     budget,
     state: intent.state,
@@ -71,7 +73,7 @@ it('never substitutes cheaper eSIM for the selected physical SIM across a budget
     min: 500000,
     selection: { variant_id: physical },
   });
-  expect(state.variantIds).toEqual([physical]);
+  expect(state.selectedSkus).toEqual([{ productId, variantId: physical }]);
 });
 it('does not offer a different SKU when the selected SIM disappears', () => {
   const { picked } = lookup();
@@ -82,5 +84,44 @@ it('does not offer a different SKU when the selected SIM disappears', () => {
   expect(facts.line).not.toContain('Available storage');
 });
 it('releases the previous SKU for a different finish', () => {
-  expect(lookup(['yellow']).state.variantIds).toBeUndefined();
+  expect(lookup(['yellow']).state.selectedSkus).toBeUndefined();
+});
+
+it('keeps the product and SKU together when a new budget rules out the selection', () => {
+  const selection = lookup();
+  expect(selection.pinned).toBe(productId);
+  expect(selection.state.productIds).toEqual([productId]);
+  expect(lookup(['yellow']).pinned).toBeUndefined();
+});
+
+it('keeps a single exact SKU while the other comparison listing remains unresolved', () => {
+  const prior = lookup().state;
+  const next = compileShoppingIntent(
+    {
+      intent: 'compare',
+      priority: 'price',
+      targets: [
+        { ...prior.targets[0], reference: 0 },
+        { model: 'iphone 14', storage: [], conditions: [], colors: [] },
+      ],
+      budget: prior.budget,
+    },
+    'NGN',
+    prior
+  );
+  if (!next) throw Error('missing comparison');
+  const again = compileShoppingIntent(
+    {
+      intent: 'lookup',
+      priority: 'stock',
+      targets: [{ ...next.state.targets[0], reference: 0 }],
+      budget: next.state.budget,
+    },
+    'NGN',
+    next.state
+  );
+  expect(again?.productIdFor(0)).toBe(productId);
+  expect(again?.selectionFor('iphone 13')).toMatchObject({
+    variantId: physical,
+  });
 });

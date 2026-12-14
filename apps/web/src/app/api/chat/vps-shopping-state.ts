@@ -4,6 +4,20 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { omitPhoneOptions } from './omit-phone-options';
 
+// Only a manufacturer corresponding to the canonical catalogue family
+// may precede the model. Never strip arbitrary words from a title.
+const manufacturer = new Map([
+  ['iphone', 'apple'],
+  ['galaxy', 'samsung'],
+  ['pixel', 'google'],
+  ['redmi', 'xiaomi'],
+  ['poco', 'xiaomi'],
+  ['tecno', 'tecno'],
+  ['infinix', 'infinix'],
+  ['realme', 'realme'],
+  ['itel', 'itel'],
+]);
+
 type VerifiedChoice = {
   id: string;
   name: string;
@@ -19,7 +33,10 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
   const targets = [];
   for (const { name, selection, option } of cards) {
     const models = matchOgabasseyPhoneModels(name);
-    if (models.length !== 1 || models[0].start !== 0) return;
+    if (models.length !== 1) return;
+    const prefix = name.slice(0, models[0].start).trim().toLowerCase();
+    if (prefix && prefix !== manufacturer.get(models[0].model.split(' ')[0]))
+      return;
     if (!!selection !== !!option) return;
     const attrs = option?.attributes;
     const capacity = attrs?.storage ?? attrs?.capacity;
@@ -56,7 +73,13 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
     budget: null,
     productIds: cards.map((c) => c.id),
     ...(cards.some((c) => c.selection)
-      ? { variantIds: cards.map((c) => c.selection?.variant_id ?? null) }
+      ? {
+          selectedSkus: cards.map((c) =>
+            c.selection
+              ? { productId: c.id, variantId: c.selection.variant_id }
+              : null
+          ),
+        }
       : {}),
     ...comparisonPriceOrder(
       cards.map((c) => c.id),

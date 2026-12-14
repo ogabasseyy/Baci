@@ -60,7 +60,9 @@ it('uses fresh merchant SKU attributes and keeps shared and per-phone constraint
       { ...target, storage: [256], colors: ['yellow'], conditions: ['used'] },
     ],
   });
-  expect(result?.variantIds).toEqual([first.selection.variant_id]);
+  expect(result?.selectedSkus).toEqual([
+    { productId: first.id, variantId: first.selection.variant_id },
+  ]);
   expect(result).not.toHaveProperty('price');
   expect(ogabasseyVpsCard).toHaveBeenCalledWith(
     input.merchantId,
@@ -107,7 +109,9 @@ it('verifies a scrollback selection on its own turn without relying on the label
     signal
   );
   expect(result).toMatchObject({
-    variantIds: [first.selection.variant_id],
+    selectedSkus: [
+      { productId: first.id, variantId: first.selection.variant_id },
+    ],
     budget,
     targets: [{ colors: ['yellow'], storage: [256] }],
   });

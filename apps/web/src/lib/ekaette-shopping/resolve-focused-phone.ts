@@ -57,12 +57,12 @@ export async function resolveFocusedPhone(
   const targets = prior.targets.map((t, i) =>
     i === index ? { ...t, ...selected } : t
   );
-  const variantIds = targets.map((_, i) =>
+  const selectedSkus = targets.map((_, i) =>
     i === index
-      ? (verified.selection?.variant_id ?? null)
-      : (prior.variantIds?.[i] ?? null)
+      ? (choice.selectedSkus?.[0] ?? null)
+      : (prior.selectedSkus?.[i] ?? null)
   );
-  const state = { ...prior, targets, variantIds };
+  const state = { ...prior, targets, selectedSkus };
   if (targets.length === 1) state.productIds = [verified.id];
   else state.focusedIndex = index;
   return state;

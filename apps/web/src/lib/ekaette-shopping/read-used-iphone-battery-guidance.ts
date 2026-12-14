@@ -41,8 +41,8 @@ function updateSelectedPreferences(
   // A changed preference needs a fresh catalog lookup on the next turn.
   return shoppingStateSchema.safeParse({
     version: prior.version,
-    ...(sameHardware && prior.variantIds
-      ? { variantIds: prior.variantIds, productIds: prior.productIds }
+    ...(sameHardware && prior.selectedSkus
+      ? { selectedSkus: prior.selectedSkus, productIds: prior.productIds }
       : {}),
     budget: budgetChange === undefined ? prior.budget : budgetChange,
     targets: [

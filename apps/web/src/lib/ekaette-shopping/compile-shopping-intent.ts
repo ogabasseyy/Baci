@@ -151,7 +151,7 @@ export function compileShoppingIntent(
       : undefined;
   // Keep the SKU for the same hardware even when the shopper changes
   // their budget. Only the current merchant listing supplies its facts.
-  const variantIds = targets.map((target, index) => {
+  const pins = targets.map((target, index) => {
     const reference = plan.targets[index].reference;
     const previousIndex =
       reference ??
@@ -160,14 +160,17 @@ export function compileShoppingIntent(
         : undefined);
     if (previousIndex === undefined) return null;
     const previous = prior?.targets[previousIndex];
+    const pin = prior?.selectedSkus?.[previousIndex];
     return previous &&
+      pin &&
       previous.model === target.model &&
       sameOptions(previous.storage, target.storage) &&
       sameOptions(previous.colors, target.colors) &&
       sameOptions(previous.conditions, target.conditions)
-      ? (prior?.variantIds?.[previousIndex] ?? null)
+      ? pin
       : null;
   });
+  const pinnedProducts = pins.flatMap((pin) => (pin ? [pin.productId] : []));
   const state: ShoppingState =
     clarify && prior
       ? prior
@@ -175,7 +178,10 @@ export function compileShoppingIntent(
           version: 1,
           targets,
           budget: plan.budget,
-          ...(variantIds.some(Boolean) ? { variantIds } : {}),
+          ...(pins.some(Boolean) ? { selectedSkus: pins } : {}),
+          ...(pinnedProducts.length && pinnedProducts.length === targets.length
+            ? { productIds: pinnedProducts }
+            : {}),
         };
   return {
     latest,
@@ -183,7 +189,7 @@ export function compileShoppingIntent(
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,
     selectionFor(_model: string, index = 0) {
-      const variantId = variantIds[index];
+      const variantId = pins[index]?.variantId;
       if (variantId && targets[index]) return { ...targets[index], variantId };
       return (
         targets[index] ?? {
@@ -196,6 +202,7 @@ export function compileShoppingIntent(
       );
     },
     productIdFor(index: number) {
+      if (pins[index]) return pins[index].productId;
       const reference = plan.targets[index]?.reference;
       const previous =
         reference === undefined ? undefined : prior?.targets[reference];

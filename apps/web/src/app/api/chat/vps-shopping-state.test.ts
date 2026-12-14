@@ -66,3 +66,28 @@ it('retains the verified phone when the title includes matching options only', (
   expect(state('iPhone 11 Charger')).toBeUndefined();
   expect(state('iPhone 11 (256GB)')).toBeUndefined();
 });
+
+it('recognizes the manufacturer prefix of a verified phone without accepting accessory listings', () => {
+  const state = (name: string) =>
+    vpsShoppingState([
+      {
+        ...product,
+        name,
+        selection: { variant_id: variantId },
+        option: { attributes: { storage: '128GB' } },
+      },
+    ]);
+  expect(
+    readShoppingStateHeader(state('Apple iPhone 11 (128GB)') ?? null)
+  ).toMatchObject({
+    targets: [{ model: 'iphone 11' }],
+    selectedSkus: [{ productId, variantId }],
+  });
+  for (const name of [
+    'Case for Apple iPhone 11',
+    'Samsung iPhone 11',
+    'Apple iPhone 11 Charger',
+    'Apple iPhone 11 (256GB)',
+  ])
+    expect(state(name)).toBeUndefined();
+});

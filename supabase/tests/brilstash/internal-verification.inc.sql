@@ -137,6 +137,17 @@ BEGIN
   END LOOP;
 END $$;
 ROLLBACK TO policy_change;
+-- A replacement cannot be used to verify a first activation.
+ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
+UPDATE private.brilstash_generations SET expected_active_generation_id = id
+WHERE id = '71000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_generations ENABLE TRIGGER protect_brilstash_generation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'replacement candidate served'; END IF;
+END $$;
+ROLLBACK TO policy_change;
 -- Age the immutable fixture in a rolled-back savepoint only.
 ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
 UPDATE private.brilstash_generations SET source_read_at = statement_timestamp() - interval '26 hours'

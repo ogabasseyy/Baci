@@ -9,6 +9,8 @@ CREATE TABLE private.brilstash_internal_verifications (
   FOREIGN KEY (installation_id, approval_id)
     REFERENCES private.brilstash_candidate_approvals(installation_id, id)
 );
+CREATE INDEX brilstash_internal_verifications_approval_idx
+  ON private.brilstash_internal_verifications(installation_id, approval_id);
 ALTER TABLE private.brilstash_internal_verifications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY brilstash_no_direct_access ON private.brilstash_internal_verifications
   AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
@@ -49,7 +51,7 @@ BEGIN
     AND i.single_page_only AND i.source_on_demand
     AND NOT EXISTS (SELECT 1 FROM private.brilstash_credentials c WHERE c.installation_id = i.id)
     AND a.catalogue_revision = i.catalogue_revision AND g.catalogue_revision = i.catalogue_revision
-    AND a.payload_digest = g.payload_digest
+    AND g.expected_active_generation_id IS NULL AND a.payload_digest = g.payload_digest
     -- No partner pulls exist before configuration. Once configured, also
     -- enforce the live reader's scheduled-pull and protected-until horizon.
     AND (NOT EXISTS (SELECT 1 FROM private.brilstash_drain_policies d WHERE d.installation_id = i.id)

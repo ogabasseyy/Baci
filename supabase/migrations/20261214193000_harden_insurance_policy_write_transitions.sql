@@ -47,8 +47,18 @@ BEGIN
   END IF;
 
   IF TG_OP = 'INSERT' THEN
-    IF COALESCE(NEW.source, '') NOT IN ('merchant_confirm', 'mycover_import') THEN
-      RAISE EXCEPTION 'Direct authenticated insert is only permitted for merchant_confirm or mycover_import policies'
+    IF NOT (
+      (
+        NEW.source = 'merchant_confirm'
+        AND NEW.status IN ('processing', 'active')
+      )
+      OR (
+        NEW.source = 'mycover_import'
+        AND NEW.status IN ('active', 'expired')
+        AND NULLIF(pg_catalog.btrim(COALESCE(NEW.mycover_policy_id, '')), '') IS NOT NULL
+      )
+    ) THEN
+      RAISE EXCEPTION 'Direct authenticated insert is only permitted for valid merchant_confirm or mycover_import policies'
         USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
@@ -74,6 +84,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'Direct cancellation of insurance policies is not permitted'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF OLD.status = 'cancelled' AND NEW.status IS DISTINCT FROM 'cancelled' THEN
     RAISE EXCEPTION 'Cancelled insurance policies cannot transition to another status'
       USING ERRCODE = '42501';
@@ -84,13 +99,23 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF OLD.status = 'active' AND NEW.status NOT IN ('active', 'expired', 'cancelled') THEN
-    RAISE EXCEPTION 'Active insurance policies cannot regress to pending, processing, or failed'
+  IF OLD.status = 'active' AND NEW.status NOT IN ('active', 'expired') THEN
+    RAISE EXCEPTION 'Active insurance policies cannot regress or cancel directly'
       USING ERRCODE = '42501';
   END IF;
 
-  IF OLD.mycover_policy_id IS NOT NULL AND NEW.status IN ('pending', 'processing', 'failed') THEN
-    RAISE EXCEPTION 'Policies with an issued mycover_policy_id cannot regress to non-issued status'
+  IF NEW.status = 'failed' AND OLD.status IS DISTINCT FROM 'failed'
+     AND NOT (
+       OLD.source = 'merchant_confirm'
+       AND OLD.status = 'processing'
+       AND OLD.mycover_policy_id IS NULL
+     ) THEN
+    RAISE EXCEPTION 'Direct failure transition on insurance policy is not permitted'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF OLD.mycover_policy_id IS NOT NULL AND NEW.status IN ('pending', 'processing', 'failed', 'cancelled') THEN
+    RAISE EXCEPTION 'Policies with an issued mycover_policy_id cannot regress or cancel directly'
       USING ERRCODE = '42501';
   END IF;
 
@@ -106,7 +131,7 @@ BEGIN
     IF NEW.status IS DISTINCT FROM OLD.status THEN
       IF NOT (
         (OLD.status = 'processing' AND NEW.status IN ('active', 'expired') AND NULLIF(pg_catalog.btrim(COALESCE(NEW.mycover_policy_id, '')), '') IS NOT NULL)
-        OR (OLD.status = 'active' AND NEW.status IN ('expired', 'cancelled'))
+        OR (OLD.status = 'active' AND NEW.status = 'expired')
       ) THEN
         RAISE EXCEPTION 'Customer activation policy status transitions must go through attested activation RPCs'
           USING ERRCODE = '42501';

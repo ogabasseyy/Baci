@@ -59,6 +59,9 @@ DECLARE
   v_sig text;
   v_finalized boolean;
 BEGIN
+  PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
+
   IF to_regclass('vault.decrypted_secrets') IS NULL THEN
     v_secret := encode(extensions.gen_random_bytes(32), 'hex');
     CREATE SCHEMA IF NOT EXISTS vault;
@@ -247,6 +250,8 @@ DECLARE
   v_deleted_count integer;
 BEGIN
   RESET ROLE;
+  PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
 
   INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
   VALUES
@@ -421,6 +426,8 @@ DECLARE
   v_row_count integer;
 BEGIN
   RESET ROLE;
+  PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
 
   INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
   VALUES
@@ -499,7 +506,9 @@ DECLARE
   v_customer_id uuid := gen_random_uuid();
   v_order_id uuid := gen_random_uuid();
   v_item_id uuid := gen_random_uuid();
+  v_merch_item_id uuid := gen_random_uuid();
   v_policy_id uuid := gen_random_uuid();
+  v_merch_policy_id uuid := gen_random_uuid();
   v_ref text := 'baci-act-' || v_order_id::text || '-' || v_item_id::text;
   v_issued_at text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
   v_canonical text;
@@ -511,6 +520,8 @@ DECLARE
   v_policy_row RECORD;
 BEGIN
   RESET ROLE;
+  PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
 
   SELECT decrypted_secret INTO v_secret
   FROM vault.decrypted_secrets
@@ -532,7 +543,9 @@ BEGIN
   VALUES (v_order_id, v_merchant_id, v_customer_id, 'Chidi Obi', 'buyer-enrich@example.com', 'paid', 'delivered', 500000, 500000);
 
   INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
-  VALUES (v_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Plus', 500000, 1, true, 25000);
+  VALUES
+    (v_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Plus', 500000, 1, true, 25000),
+    (v_merch_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro Max', 500000, 1, true, 25000);
 
   -- Webhook marked row active via request_id before polling received mycover_policy_id
   INSERT INTO public.order_insurance_policies (
@@ -543,6 +556,17 @@ BEGIN
     v_policy_id, v_order_id, v_item_id, v_customer_id, v_merchant_id,
     NULL, 'req_webhook_first_1', 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', v_ref,
     500000, 25000, 'active', '{"product_name":"iPhone 16 Plus"}'::jsonb, 'customer_activation'
+  );
+
+  -- Active merchant_confirm policy to verify direct cancelled/failed writes are blocked
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_policy_number, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_merch_policy_id, v_order_id, v_merch_item_id, v_customer_id, v_merchant_id,
+    'mc_pol_merch_1', 'MCA-MERCH-1', 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-merch-' || v_merch_item_id::text,
+    500000, 25000, 'active', '{"product_name":"iPhone 16 Pro Max"}'::jsonb, 'merchant_confirm'
   );
 
   PERFORM set_config('request.jwt.claim.sub', v_buyer_id::text, true);
@@ -625,6 +649,33 @@ BEGIN
     SET mycover_policy_id = NULL
     WHERE id = v_policy_id;
     ASSERT false, 'expected 42501 when merchant owner clears issued mycover_policy_id';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'cancelled'
+    WHERE id = v_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner cancels active customer_activation policy directly';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'cancelled'
+    WHERE id = v_merch_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner cancels active merchant_confirm policy directly';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'failed'
+    WHERE id = v_merch_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner fails active merchant_confirm policy directly';
   EXCEPTION WHEN SQLSTATE '42501' THEN
     NULL;
   END;

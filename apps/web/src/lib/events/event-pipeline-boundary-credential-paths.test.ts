@@ -12,6 +12,7 @@ import { eventPipelineFeedbackCredentialPaths } from './event-pipeline-feedback-
 import { eventPipelineGatewayCronCredentialPaths } from './event-pipeline-gateway-cron-credential-paths';
 import { eventPipelineGiglCredentialPaths } from './event-pipeline-gigl-credential-paths';
 import { eventPipelineImmediateOrderCredentialPaths } from './event-pipeline-immediate-order-credential-paths';
+import { eventPipelineInsuranceNotificationCredentialPaths } from './event-pipeline-insurance-notification-paths';
 import { eventPipelineJumiaCredentialPaths } from './event-pipeline-jumia-credential-paths';
 import { eventPipelineManualOrderDocumentCredentialPaths } from './event-pipeline-manual-order-document-credential-paths';
 import { onboardingEmailWorkerAuthority } from './event-pipeline-onboarding-authority-paths';
@@ -295,6 +296,7 @@ describe('event pipeline credential-path authority', () => {
       ...eventPipelineChatDvaCredentialPaths,
       ...eventPipelinePaidOrderAmendmentCredentialPaths,
       ...vpsCronWorkerAuthority.credentialPaths,
+      ...eventPipelineInsuranceNotificationCredentialPaths,
     ]);
   });
 });

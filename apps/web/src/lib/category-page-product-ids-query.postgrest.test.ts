@@ -14,6 +14,7 @@ import type { getPublicSupabaseClient } from '@/lib/public-supabase-client';
 import {
   buildCategoryPageProductIdsQuery,
   buildLegacyCategoryOrFilter,
+  extractCategoryPageProductIds,
 } from './category-page-product-ids-query';
 
 const postgrestBin = spawnSync('which', ['postgrest'], {
@@ -266,7 +267,7 @@ describe('category-page-product-ids-query PostgREST & PostgreSQL escaping', () =
             { kind: 'legacy', categoryName }
           );
           expect(error).toBeNull();
-          expect((data ?? []).map((row) => row.id)).toEqual(expectedIds);
+          expect(extractCategoryPageProductIds(data)).toEqual([...expectedIds]);
         }
       } finally {
         if (proxy) {

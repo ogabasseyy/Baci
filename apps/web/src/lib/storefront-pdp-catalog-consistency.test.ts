@@ -79,13 +79,17 @@ it('retains the original options for partial, foreign, and legacy variant sets',
     {
       product_variants: [
         product.product_variants[0],
-        { product_id: 'q', attributes: {} },
+        {
+          id: 'foreign',
+          product_id: 'q',
+          attributes: { Storage: '512GB', ram: '16GB RAM' },
+        },
       ],
     },
     {
       product_variants: [
         product.product_variants[0],
-        { product_id: 'p', attributes: {} },
+        { product_id: 'p', attributes: { Storage: '512GB', ram: '16GB RAM' } },
       ],
     },
   ]) {
@@ -93,6 +97,19 @@ it('retains the original options for partial, foreign, and legacy variant sets',
       (await snapshot({ ...product, ...changes })).variant_attributes
     ).toEqual(product.variant_attributes);
   }
+});
+it('reconciles a complete storage axis without guessing missing RAM', async () => {
+  const actual = await snapshot({
+    ...product,
+    product_variants: [
+      product.product_variants[0],
+      { id: '512GB', product_id: 'p', attributes: { Storage: '512GB' } },
+    ],
+  });
+  expect(actual.variant_attributes).toEqual([
+    { param: 'storage', options: ['256GB', '512GB'] },
+    product.variant_attributes[1],
+  ]);
 });
 it('does not change another merchant or a mismatched tenant', async () => {
   expect(await snapshot(product, 'other')).toEqual(product);

@@ -15,11 +15,11 @@ export function isVariantRowPurchasable(
   if (isExplicitlyTrackedVariantStock(child)) {
     return isPublicVariantPurchasable(product, child);
   }
-  const { stock_quantity: stockQuantity } = child;
-  if (product.manage_stock === false || stockQuantity === undefined) {
+  if (product.manage_stock === false) {
     return true;
   }
-  if (stockQuantity === null) {
+  const { stock_quantity: stockQuantity } = child;
+  if (stockQuantity == null) {
     const parentStock = product.stock_quantity ?? product.stock;
     return parentStock == null || getEffectiveStock(product) > 0;
   }

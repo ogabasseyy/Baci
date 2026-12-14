@@ -1,25 +1,48 @@
-import type { Ratelimit } from '@upstash/ratelimit';
+import { randomUUID } from 'node:crypto';
+import type { Redis } from '@upstash/redis';
 
-const REDIS_PREFLIGHT_TIMEOUT_MS = 500;
 const REDIS_CONSUME_TIMEOUT_MS = 2_000;
 
-// Tracks Redis sliding-window tokens consumed by race-losing `limiter.limit()`
-// calls after a local deadline rejected (0 probes executed), reclaiming at most
-// those already-paid tokens within their original Redis reset window so slow
-// Redis episodes never starve warming or exceed the distributed Redis cap.
-const orphanedPaidTokens = new Map<string, number[]>();
+const ATOMIC_MULTI_BUCKET_SLIDING_WINDOW_LUA = `
+local now = tonumber(ARGV[1])
+local windowMs = tonumber(ARGV[2])
+local merchantLimit = tonumber(ARGV[3])
+local globalLimit = tonumber(ARGV[4])
+local tokenId = ARGV[5]
+local cutoff = now - windowMs
+
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', cutoff)
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', cutoff)
+
+if redis.call('ZCARD', KEYS[1]) >= merchantLimit then
+  return 'merchant_exhausted'
+end
+if redis.call('ZCARD', KEYS[2]) >= globalLimit then
+  return 'global_exhausted'
+end
+
+redis.call('ZADD', KEYS[1], now, tokenId)
+redis.call('PEXPIRE', KEYS[1], windowMs)
+redis.call('ZADD', KEYS[2], now, tokenId)
+redis.call('PEXPIRE', KEYS[2], windowMs)
+return 'ok'
+`;
+
+export type AtomicProbeConsumeOutcome =
+  | 'ok'
+  | 'merchant_exhausted'
+  | 'global_exhausted';
 
 function withRedisDeadline<T>(
   operation: Promise<T>,
-  timeoutMs: number,
-  label: string
+  timeoutMs: number
 ): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     operation,
     new Promise<never>((_, reject) => {
       timeoutId = setTimeout(
-        () => reject(new Error(`Redis GIGL probe ${label} timeout`)),
+        () => reject(new Error('Redis GIGL probe consume timeout')),
         timeoutMs
       );
     }),
@@ -28,133 +51,85 @@ function withRedisDeadline<T>(
   });
 }
 
-function computeBoundedExpiresAt(
-  resetAt: number | undefined,
-  windowMs: number,
-  now: number
-): number {
-  const maxExpiry = now + windowMs;
-  return typeof resetAt === 'number' &&
-    Number.isFinite(resetAt) &&
-    resetAt > now
-    ? Math.min(resetAt, maxExpiry)
-    : maxExpiry;
+async function releaseOrphanedTokenInRedis(
+  redis: Redis,
+  merchantKey: string,
+  globalKey: string,
+  tokenId: string
+): Promise<void> {
+  await Promise.allSettled([
+    redis.zrem(merchantKey, tokenId),
+    redis.zrem(globalKey, tokenId),
+  ]);
 }
 
-function restoreExactOrphanedToken(
-  key: string,
-  expiresAt: number,
-  now = Date.now()
-): void {
-  if (!Number.isFinite(expiresAt) || expiresAt <= now) {
-    return;
-  }
-  const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
-  active.push(expiresAt);
-  orphanedPaidTokens.set(key, active);
-}
-
-function recordOrphanedToken(
-  key: string,
-  resetAt: number | undefined,
-  windowMs: number,
-  now = Date.now()
-): void {
-  restoreExactOrphanedToken(
-    key,
-    computeBoundedExpiresAt(resetAt, windowMs, now),
-    now
-  );
-}
-
-function hasOrphanedToken(key: string, now = Date.now()): boolean {
-  const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
-  if (active.length === 0) {
-    orphanedPaidTokens.delete(key);
-    return false;
-  }
-  orphanedPaidTokens.set(key, active);
-  return true;
-}
-
-function reclaimOrphanedToken(key: string, now = Date.now()): number | null {
-  const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
-  if (active.length === 0) {
-    orphanedPaidTokens.delete(key);
-    return null;
-  }
-  const reclaimedExpiresAt = active.shift() ?? null;
-  if (active.length === 0) {
-    orphanedPaidTokens.delete(key);
-  } else {
-    orphanedPaidTokens.set(key, active);
-  }
-  return reclaimedExpiresAt;
-}
-
+/**
+ * Atomically checks and consumes both per-merchant and platform-global GIGL
+ * probe sliding windows inside Upstash Redis in one Lua transaction (zero
+ * partial consume across buckets), and releases any late-resolving token
+ * directly in shared Redis via `ZREM` if the local 2s deadline already fired.
+ */
 export const giglRedisProbeWindow = {
   REDIS_CONSUME_TIMEOUT_MS,
 
-  resetForTests(): void {
-    orphanedPaidTokens.clear();
-  },
-
-  recordOrphanedToken,
-  restoreExactOrphanedToken,
-
-  async preflightHasCapacity(
-    limiter: Ratelimit,
-    key: string,
-    label: string,
-    now: number
-  ): Promise<boolean> {
-    if (hasOrphanedToken(key, now)) {
-      return true;
-    }
-    const preflight = await withRedisDeadline(
-      limiter.getRemaining(key),
-      REDIS_PREFLIGHT_TIMEOUT_MS,
-      label
-    );
-    return preflight.remaining > 0;
-  },
-
-  async consumeWithLateTokenAccounting(
-    limiter: Ratelimit,
-    key: string,
-    windowMs: number,
-    now: number
-  ): Promise<{ ok: true; expiresAt: number } | { ok: false; reason: string }> {
-    const reclaimedExpiresAt = reclaimOrphanedToken(key, now);
-    if (reclaimedExpiresAt !== null) {
-      return { ok: true, expiresAt: reclaimedExpiresAt };
-    }
-
+  async tryConsumeAtomicMultiBucket({
+    redis,
+    merchantId,
+    merchantLimit,
+    globalLimit,
+    windowMs,
+    now = Date.now(),
+  }: {
+    redis: Redis;
+    merchantId: string;
+    merchantLimit: number;
+    globalLimit: number;
+    windowMs: number;
+    now?: number;
+  }): Promise<AtomicProbeConsumeOutcome> {
+    const merchantKey = `baci:gigl-schema-probe:merchant:${merchantId}`;
+    const globalKey = 'baci:gigl-schema-probe:global';
+    const tokenId = `${now}:${randomUUID()}`;
     let timedOut = false;
-    const limitPromise = limiter.limit(key);
-    void limitPromise
-      .then((result) => {
-        if (timedOut && result?.success && result.reason !== 'timeout') {
-          recordOrphanedToken(key, result.reset, windowMs);
+
+    const evalPromise = redis.eval(
+      ATOMIC_MULTI_BUCKET_SLIDING_WINDOW_LUA,
+      [merchantKey, globalKey],
+      [
+        String(now),
+        String(windowMs),
+        String(merchantLimit),
+        String(globalLimit),
+        tokenId,
+      ]
+    );
+
+    void evalPromise
+      .then(async (rawOutcome) => {
+        if (timedOut && rawOutcome === 'ok') {
+          await releaseOrphanedTokenInRedis(
+            redis,
+            merchantKey,
+            globalKey,
+            tokenId
+          );
         }
       })
       .catch(() => undefined);
 
     try {
-      const result = await withRedisDeadline(
-        limitPromise,
-        REDIS_CONSUME_TIMEOUT_MS,
-        'consume'
+      const outcome = await withRedisDeadline(
+        evalPromise,
+        REDIS_CONSUME_TIMEOUT_MS
       );
-      if (result.reason === 'timeout') {
-        return { ok: false, reason: 'timeout' };
+      if (
+        outcome === 'ok' ||
+        outcome === 'merchant_exhausted' ||
+        outcome === 'global_exhausted'
+      ) {
+        return outcome;
       }
-      return result.success
-        ? {
-            ok: true,
-            expiresAt: computeBoundedExpiresAt(result.reset, windowMs, now),
-          }
-        : { ok: false, reason: 'exhausted' };
+      throw new Error(`Unexpected GIGL Redis Lua outcome: ${String(outcome)}`);
     } catch (error) {
       timedOut = true;
       throw error;

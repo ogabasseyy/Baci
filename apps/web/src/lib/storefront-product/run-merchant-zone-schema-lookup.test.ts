@@ -112,4 +112,46 @@ describe('merchantZoneSchemaWarming', () => {
     ).resolves.toBe('warmed-slow-zone-rates');
     expect(slowColdFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('completes detached background warming even when a cold zone load exceeds 2,500ms without discarding the result', async () => {
+    let simulatedUseCacheEntry: string | null = null;
+    const verySlowFetch = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          setTimeout(() => {
+            simulatedUseCacheEntry = 'warmed-3000ms-zone-rates';
+            resolve(simulatedUseCacheEntry);
+          }, 3_000);
+        })
+    );
+    const cachedLoader = () =>
+      simulatedUseCacheEntry
+        ? Promise.resolve(simulatedUseCacheEntry)
+        : verySlowFetch();
+
+    const firstCallRejection = expect(
+      merchantZoneSchemaWarming.run(
+        'm1|NG|NGN|1200000',
+        undefined,
+        cachedLoader
+      )
+    ).rejects.toThrow(/timeout/i);
+
+    await vi.advanceTimersByTimeAsync(850);
+    await firstCallRejection;
+    expect(simulatedUseCacheEntry).toBeNull();
+
+    // Advance past 3,000ms: detached promise finishes rather than aborting at 2,500ms
+    await vi.advanceTimersByTimeAsync(2_200);
+    expect(simulatedUseCacheEntry).toBe('warmed-3000ms-zone-rates');
+
+    await expect(
+      merchantZoneSchemaWarming.run(
+        'm1|NG|NGN|1200000',
+        undefined,
+        cachedLoader
+      )
+    ).resolves.toBe('warmed-3000ms-zone-rates');
+    expect(verySlowFetch).toHaveBeenCalledTimes(1);
+  });
 });

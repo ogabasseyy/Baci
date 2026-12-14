@@ -32,6 +32,19 @@ describe('isVariantRowPurchasable', () => {
     expect(isVariantRowPurchasable(BASE_PRODUCT, { stock_quantity: 0 })).toBe(
       false
     );
+    // Out-of-stock managed parent with stock_quantity: undefined falls through to parent stock
+    expect(
+      isVariantRowPurchasable(
+        { ...BASE_PRODUCT, manage_stock: true, stock: 0, stock_quantity: 0 },
+        { stock_quantity: undefined }
+      )
+    ).toBe(false);
+    expect(
+      isVariantRowPurchasable(
+        { ...BASE_PRODUCT, manage_stock: true, stock: 3 },
+        { stock_quantity: undefined }
+      )
+    ).toBe(true);
   });
 
   it('delegates explicitly tracked serialized or standard variants to public inventory rules', () => {

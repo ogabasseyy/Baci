@@ -1,7 +1,6 @@
 import { after } from 'next/server';
 
 const ZONE_CALLER_WAIT_TIMEOUT_MS = 800;
-const ZONE_DETACHED_WARMING_TIMEOUT_MS = 2_500;
 
 class MerchantSchemaCallerBudgetError extends Error {
   constructor(message: string) {
@@ -27,11 +26,9 @@ function registerDetachedZoneWarming(promise: Promise<unknown>): void {
 
 function awaitCallerBudget<T>(
   detachedPromise: Promise<T>,
-  signal?: AbortSignal,
-  onBudgetExceeded?: () => void
+  signal?: AbortSignal
 ): Promise<T> {
   if (signal?.aborted) {
-    onBudgetExceeded?.();
     return Promise.reject(
       new MerchantSchemaCallerBudgetError(
         'Merchant schema shipping rates lookup aborted'
@@ -44,7 +41,6 @@ function awaitCallerBudget<T>(
     detachedPromise,
     new Promise<never>((_, reject) => {
       timeoutId = setTimeout(() => {
-        onBudgetExceeded?.();
         reject(
           new MerchantSchemaCallerBudgetError(
             'Merchant schema shipping rates lookup timeout'
@@ -57,7 +53,6 @@ function awaitCallerBudget<T>(
     budgetPromises.push(
       new Promise<never>((_, reject) => {
         onAbort = () => {
-          onBudgetExceeded?.();
           reject(
             new MerchantSchemaCallerBudgetError(
               'Merchant schema shipping rates lookup aborted'
@@ -71,25 +66,6 @@ function awaitCallerBudget<T>(
   return Promise.race(budgetPromises).finally(() => {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
     if (signal && onAbort) signal.removeEventListener('abort', onAbort);
-  });
-}
-
-function runDetachedZoneLoader<T>(loader: () => Promise<T>): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const safetyTimeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(
-      () =>
-        reject(
-          new Error('Merchant schema shipping rates detached warming timeout')
-        ),
-      ZONE_DETACHED_WARMING_TIMEOUT_MS
-    );
-  });
-  return Promise.race([
-    Promise.resolve().then(loader),
-    safetyTimeoutPromise,
-  ]).finally(() => {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
   });
 }
 
@@ -108,7 +84,7 @@ function startDetached<T>(
 
   const detachedPromise = (async () => {
     try {
-      return await runDetachedZoneLoader(loader);
+      return await loader();
     } finally {
       inFlightZoneLookups.delete(zoneKey);
     }
@@ -123,10 +99,9 @@ function startDetached<T>(
 
 /**
  * Deduplicates concurrent in-flight merchant-zone `'use cache'` loads and
- * registers the detached underlying promise (bounded by a 2.5s safety ceiling)
- * with `after()` before applying the caller's 150ms/800ms render budget, so
- * cold zone loads slower than 800ms still finish populating Next.js `'use cache'`
- * in the background without shadowing tag invalidation.
+ * keeps deadlines strictly on the caller-facing render await (`150ms` / `800ms`)
+ * while allowing the detached `after()` promise to run to completion so slow
+ * cold zone loads (> 2.5s) still finish populating Next.js `'use cache'`.
  */
 async function run<T>(
   zoneKey: string,

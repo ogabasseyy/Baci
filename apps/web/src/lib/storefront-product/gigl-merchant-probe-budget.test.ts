@@ -1,36 +1,62 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetRedis, mockGetRemaining, mockLimit } = vi.hoisted(() => ({
+const { mockGetRedis } = vi.hoisted(() => ({
   mockGetRedis: vi.fn<() => object | null>(() => null),
-  mockGetRemaining: vi.fn(),
-  mockLimit: vi.fn(),
 }));
 
 vi.mock('@/lib/redis', () => ({
   getRedis: () => mockGetRedis(),
 }));
 
-vi.mock('@upstash/ratelimit', () => ({
-  Ratelimit: class MockRatelimit {
-    prefix: string;
-    constructor(opts: { prefix: string }) {
-      this.prefix = opts.prefix;
-    }
-    static slidingWindow = vi.fn((tokens: number) => `sliding-${tokens}-10m`);
-    getRemaining = (key: string) => mockGetRemaining(this.prefix, key);
-    limit = (key: string) => mockLimit(this.prefix, key);
-  },
-}));
-
 import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
+
+function createFakeSharedRedis() {
+  const sortedSets = new Map<string, Map<string, number>>();
+  return {
+    sortedSets,
+    eval: vi.fn(async (_script: string, keys: string[], args: string[]) => {
+      const now = Number(args[0]);
+      const windowMs = Number(args[1]);
+      const merchantLimit = Number(args[2]);
+      const globalLimit = Number(args[3]);
+      const tokenId = args[4] ?? '';
+      const cutoff = now - windowMs;
+      const [merchantKey = '', globalKey = ''] = keys;
+
+      for (const key of [merchantKey, globalKey]) {
+        const bucket = sortedSets.get(key);
+        if (!bucket) continue;
+        for (const [member, score] of bucket) {
+          if (score <= cutoff) bucket.delete(member);
+        }
+      }
+
+      if ((sortedSets.get(merchantKey)?.size ?? 0) >= merchantLimit) {
+        return 'merchant_exhausted';
+      }
+      if ((sortedSets.get(globalKey)?.size ?? 0) >= globalLimit) {
+        return 'global_exhausted';
+      }
+
+      for (const key of [merchantKey, globalKey]) {
+        const bucket = sortedSets.get(key) ?? new Map<string, number>();
+        bucket.set(tokenId, now);
+        sortedSets.set(key, bucket);
+      }
+      return 'ok';
+    }),
+    zrem: vi.fn(async (key: string, member: string) => {
+      sortedSets.get(key)?.delete(member);
+      return 1;
+    }),
+  };
+}
 
 describe('giglMerchantProbeBudget', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     mockGetRedis.mockReturnValue(null);
-    mockGetRemaining.mockResolvedValue({ remaining: 2, limit: 2, reset: 0 });
-    mockLimit.mockResolvedValue({ success: true, reset: Date.now() + 600_000 });
     giglMerchantProbeBudget.resetForTests();
   });
 
@@ -38,163 +64,101 @@ describe('giglMerchantProbeBudget', () => {
     vi.useRealTimers();
   });
 
-  it('enforces both merchant-global and platform-global sliding-window caps via Upstash Redis', async () => {
+  it('atomically enforces merchant and global caps across separate serverless instances without stranding global tokens when a merchant is exhausted', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      mockGetRedis.mockReturnValue({ client: 'upstash' });
-      mockGetRemaining
-        .mockResolvedValueOnce({ remaining: 1, limit: 2, reset: 0 })
-        .mockResolvedValueOnce({ remaining: 1, limit: 4, reset: 0 })
-        .mockResolvedValueOnce({ remaining: 0, limit: 2, reset: 0 })
-        .mockResolvedValueOnce({ remaining: 1, limit: 2, reset: 0 })
-        .mockResolvedValueOnce({ remaining: 0, limit: 4, reset: 0 });
+      const sharedRedis = createFakeSharedRedis();
+      mockGetRedis.mockReturnValue(sharedRedis);
 
+      // Instance A: merchant-a consumes its 2 allowed tokens (global = 2/4)
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-global')
+        giglMerchantProbeBudget.tryConsume('merchant-a')
       ).resolves.toBe(true);
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-global')
-      ).resolves.toBe(false);
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-other')
-      ).resolves.toBe(false);
-
-      expect(mockLimit).toHaveBeenCalledTimes(2);
-      expect(warnSpy).toHaveBeenCalledWith(
-        'GIGL schema probe merchant budget exhausted',
-        expect.objectContaining({
-          merchantId: 'merchant-global',
-          scope: 'redis-global',
-        })
-      );
-      expect(warnSpy).toHaveBeenCalledWith(
-        'GIGL schema probe global budget exhausted',
-        expect.objectContaining({
-          merchantId: 'merchant-other',
-          scope: 'redis-global',
-        })
-      );
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it('fails closed when Redis limit() exceeds the 2s local deadline and accounts for the late-resolved token instead of discarding it', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      mockGetRedis.mockReturnValue({ client: 'upstash' });
-      let resolveLateMerchantConsume!: (value: {
-        success: boolean;
-        reset: number;
-      }) => void;
-
-      mockLimit.mockImplementation((prefix: string) => {
-        if (prefix.endsWith(':global')) {
-          return Promise.resolve({
-            success: true,
-            reset: Date.now() + 600_000,
-          });
-        }
-        return new Promise((resolve) => {
-          resolveLateMerchantConsume = resolve;
-        });
-      });
-
-      const slowAttempt = giglMerchantProbeBudget.tryConsume('merchant-slow');
-      await vi.advanceTimersByTimeAsync(2_050);
-      // Fails closed on deadline expiry — no probe runs
-      await expect(slowAttempt).resolves.toBe(false);
-
-      // Underlying Redis limit() finishes 300ms later having consumed 1 token
-      resolveLateMerchantConsume({
-        success: true,
-        reset: Date.now() + 600_000,
-      });
-      await Promise.resolve();
-
-      // Next probe reclaims the already-paid orphaned token (both global & merchant) without double-charging Redis
-      mockLimit.mockClear();
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-slow')
+        giglMerchantProbeBudget.tryConsume('merchant-a')
       ).resolves.toBe(true);
-      expect(mockLimit).not.toHaveBeenCalled();
+      // 3rd attempt on merchant-a rejects atomically in Lua WITHOUT consuming a global token
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-a')
+      ).resolves.toBe(false);
+
+      // Simulate fresh serverless Instance B (fresh module state sharing only Redis)
+      vi.resetModules();
+      const instanceB = await import('./gigl-merchant-probe-budget');
+
+      // Instance B still gets both remaining global tokens (3/4 and 4/4) — zero global tokens stranded!
+      await expect(
+        instanceB.giglMerchantProbeBudget.tryConsume('merchant-b')
+      ).resolves.toBe(true);
+      await expect(
+        instanceB.giglMerchantProbeBudget.tryConsume('merchant-b')
+      ).resolves.toBe(true);
+      // 5th global probe across the fleet is rejected by global_exhausted
+      await expect(
+        instanceB.giglMerchantProbeBudget.tryConsume('merchant-c')
+      ).resolves.toBe(false);
     } finally {
       warnSpy.mockRestore();
     }
   });
 
-  it('preserves original global token expiry across reclaim-then-merchant-failure without minting extra capacity past reset', async () => {
+  it('releases late-resolving Redis tokens directly in shared Redis so another serverless instance can use that global slot', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      mockGetRedis.mockReturnValue({ client: 'upstash' });
-      const shortReset = Date.now() + 30_000;
-      let resolveLateGlobal!: (value: {
-        success: boolean;
-        reset: number;
-      }) => void;
+      const sharedRedis = createFakeSharedRedis();
+      const realEval = sharedRedis.eval.getMockImplementation();
+      if (!realEval) throw new Error('Expected eval mock implementation');
+      let releaseDelayedEval!: () => void;
 
-      mockLimit.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveLateGlobal = resolve;
-          })
+      // Consume 3 of 4 global tokens first (merchant-a x2, merchant-b x1)
+      mockGetRedis.mockReturnValue(sharedRedis);
+      await giglMerchantProbeBudget.tryConsume('merchant-a');
+      await giglMerchantProbeBudget.tryConsume('merchant-a');
+      await giglMerchantProbeBudget.tryConsume('merchant-b');
+
+      // 4th global token on Instance A stalls past 2s local deadline
+      sharedRedis.eval.mockImplementationOnce(
+        (_script: string, keys: string[], args: string[]) =>
+          new Promise<'ok' | 'merchant_exhausted' | 'global_exhausted'>(
+            (resolve) => {
+              releaseDelayedEval = () => {
+                void realEval(_script, keys, args).then(resolve);
+              };
+            }
+          )
       );
 
-      const firstAttempt = giglMerchantProbeBudget.tryConsume('merchant-a');
+      const stalledOnInstanceA =
+        giglMerchantProbeBudget.tryConsume('merchant-b');
       await vi.advanceTimersByTimeAsync(2_050);
-      await expect(firstAttempt).resolves.toBe(false);
+      await expect(stalledOnInstanceA).resolves.toBe(false);
 
-      // Late global consume resolves with a 30s reset deadline
-      resolveLateGlobal({ success: true, reset: shortReset });
+      // Late eval commits and immediately triggers Redis ZREM cleanup
+      releaseDelayedEval();
+      await Promise.resolve();
+      await Promise.resolve();
       await Promise.resolve();
 
-      // At t = 20s, merchant-b reclaims that global token, then merchantLimiter rejects { success: false }
-      await vi.advanceTimersByTimeAsync(18_000);
-      mockLimit.mockResolvedValueOnce({ success: false, reset: shortReset });
+      // Fresh serverless Instance B immediately claims the 4th global slot from shared Redis!
+      vi.resetModules();
+      const instanceB = await import('./gigl-merchant-probe-budget');
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-b')
-      ).resolves.toBe(false);
-
-      // Past the original 30s reset (at t = 35s), the restored global token has expired (not extended to 10m!)
-      await vi.advanceTimersByTimeAsync(15_000);
-      mockGetRemaining.mockImplementation((prefix: string) =>
-        Promise.resolve({
-          remaining: prefix.endsWith(':global') ? 0 : 2,
-          limit: 2,
-          reset: 0,
-        })
-      );
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-c')
-      ).resolves.toBe(false);
+        instanceB.giglMerchantProbeBudget.tryConsume('merchant-c')
+      ).resolves.toBe(true);
     } finally {
       warnSpy.mockRestore();
     }
   });
 
-  it('fails closed on preflight timeout, Upstash timeout reason, empty merchantId, or unconfigured Redis in production', async () => {
+  it('fails closed on Redis errors, empty merchantId, or unconfigured Redis in production/Vercel runtimes', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      mockGetRedis.mockReturnValue({ client: 'upstash' });
-      mockGetRemaining
-        .mockRejectedValueOnce(new Error('upstash connection reset'))
-        .mockImplementationOnce(() => new Promise<never>(() => {}))
-        .mockResolvedValue({ remaining: 2, limit: 2, reset: 0 });
-      mockLimit.mockResolvedValueOnce({ success: true, reason: 'timeout' });
-
+      mockGetRedis.mockReturnValue({
+        eval: vi.fn().mockRejectedValue(new Error('upstash reset')),
+        zrem: vi.fn(),
+      });
       await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-redis-down')
-      ).resolves.toBe(false);
-
-      const timedOutPreflight = giglMerchantProbeBudget.tryConsume(
-        'merchant-redis-down'
-      );
-      await vi.advanceTimersByTimeAsync(550);
-      await expect(timedOutPreflight).resolves.toBe(false);
-      expect(mockLimit).not.toHaveBeenCalled();
-
-      await expect(
-        giglMerchantProbeBudget.tryConsume('merchant-redis-down')
+        giglMerchantProbeBudget.tryConsume('merchant-down')
       ).resolves.toBe(false);
       await expect(giglMerchantProbeBudget.tryConsume('')).resolves.toBe(false);
 
@@ -221,14 +185,12 @@ describe('giglMerchantProbeBudget', () => {
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-1')
       ).resolves.toBe(false);
-
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-2')
       ).resolves.toBe(true);
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-2')
       ).resolves.toBe(true);
-      // 5th global probe within 10m hits MAX_DISCOVERIES_GLOBAL_WINDOW (4)
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-3')
       ).resolves.toBe(false);

@@ -1,63 +1,65 @@
-import type { Ratelimit } from '@upstash/ratelimit';
+import type { Redis } from '@upstash/redis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { giglRedisProbeWindow } from './gigl-redis-probe-window';
 
 describe('giglRedisProbeWindow', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    giglRedisProbeWindow.resetForTests();
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('reclaims late-resolved Redis tokens within their reset window and drops them once expired', async () => {
-    let resolveLate!: (value: { success: boolean; reset: number }) => void;
-    const limit = vi.fn(
-      () =>
-        new Promise<{ success: boolean; reset: number }>((resolve) => {
-          resolveLate = resolve;
-        })
-    );
-    const limiter = {
-      getRemaining: vi.fn().mockResolvedValue({ remaining: 0 }),
-      limit,
-    } as unknown as Ratelimit;
+  it('releases late-resolved tokens directly in shared Redis via zrem so any serverless instance can reclaim capacity', async () => {
+    const sharedSets = new Map<string, Set<string>>();
+    let resolveLateEval!: (outcome: string) => void;
 
-    const first = expect(
-      giglRedisProbeWindow.consumeWithLateTokenAccounting(
-        limiter,
-        'm-1',
-        600_000,
-        Date.now()
-      )
+    const redis = {
+      eval: vi.fn((_script: string, keys: string[], args: string[]) => {
+        const tokenId = args[4] ?? '';
+        return new Promise<string>((resolve) => {
+          resolveLateEval = (outcome: string) => {
+            if (outcome === 'ok') {
+              for (const key of keys) {
+                const set = sharedSets.get(key) ?? new Set<string>();
+                set.add(tokenId);
+                sharedSets.set(key, set);
+              }
+            }
+            resolve(outcome);
+          };
+        });
+      }),
+      zrem: vi.fn(async (key: string, member: string) => {
+        sharedSets.get(key)?.delete(member);
+        return 1;
+      }),
+    } as unknown as Redis;
+
+    const timedOutAttempt = expect(
+      giglRedisProbeWindow.tryConsumeAtomicMultiBucket({
+        redis,
+        merchantId: 'm-1',
+        merchantLimit: 2,
+        globalLimit: 4,
+        windowMs: 600_000,
+        now: Date.now(),
+      })
     ).rejects.toThrow(/timeout/i);
-    await vi.advanceTimersByTimeAsync(2_050);
-    await first;
 
-    resolveLate({ success: true, reset: Date.now() + 10_000 });
+    await vi.advanceTimersByTimeAsync(2_050);
+    await timedOutAttempt;
+
+    // Late Redis Lua response committed the token, then zrem immediately cleans both keys in shared Redis
+    resolveLateEval('ok');
+    await Promise.resolve();
     await Promise.resolve();
 
-    // Preflight sees the orphaned paid token even if Redis remaining is now 0
-    await expect(
-      giglRedisProbeWindow.preflightHasCapacity(
-        limiter,
-        'm-1',
-        'preflight',
-        Date.now()
-      )
-    ).resolves.toBe(true);
-
-    // Expiring past reset drops the orphaned token without reclaiming
-    await vi.advanceTimersByTimeAsync(11_000);
-    await expect(
-      giglRedisProbeWindow.preflightHasCapacity(
-        limiter,
-        'm-1',
-        'preflight',
-        Date.now()
-      )
-    ).resolves.toBe(false);
+    expect(redis.zrem).toHaveBeenCalledTimes(2);
+    expect(
+      sharedSets.get('baci:gigl-schema-probe:merchant:m-1')?.size ?? 0
+    ).toBe(0);
+    expect(sharedSets.get('baci:gigl-schema-probe:global')?.size ?? 0).toBe(0);
   });
 });

@@ -1,15 +1,6 @@
-import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-raw-asset-url';
 import type { Product } from '@/lib/products';
 import type { CartItem } from './cart-types';
-
-export function sameVariantImage(a: string | undefined, b: string | undefined) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    (unwrapOgabasseyRawAssetUrl(a) ?? a) ===
-    (unwrapOgabasseyRawAssetUrl(b) ?? b)
-  );
-}
+import { sameVariantImage } from './same-variant-image';
 
 export function canAddVerifiedVariant(
   lines: readonly Pick<

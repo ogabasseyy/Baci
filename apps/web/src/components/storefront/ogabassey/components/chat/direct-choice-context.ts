@@ -1,6 +1,7 @@
 'use client';
 import { createContext } from 'react';
 import type { ChatMessage } from './types';
+export type DirectCardChoice = NonNullable<ChatMessage['directChoice']> & { imageUrl?: string | null };
 export const DirectChoiceContext = createContext<
-  ((choice: NonNullable<ChatMessage['directChoice']>, started?: number) => void) | null
+  ((choice: DirectCardChoice, started?: number) => void) | null
 >(null);

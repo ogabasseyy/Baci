@@ -1,3 +1,4 @@
+import type { DirectCardChoice } from './direct-choice-context';
 import { type Dispatch, type SetStateAction, useRef } from 'react';
 import type { ChatMessage } from './types';
 
@@ -8,7 +9,9 @@ export function useDirectChatChoices(
 ) {
   const focus = useRef<{ index: number; choice: Choice } | null>(null);
   const lastAction = useRef(-1);
-  function choose(index: number, choice: Choice, started = performance.now()) {
+  function choose(index: number, selection: DirectCardChoice, started = performance.now()) {
+    // Photos stay in the widget. History carries only the chosen identity.
+    const {imageUrl, ...choice} = selection;
     // An earlier card can finish loading after the shopper chose a newer one.
     if (started < lastAction.current) return;
     lastAction.current = started;
@@ -22,8 +25,8 @@ export function useDirectChatChoices(
         ...event,
         products: event.products.map((p) =>
           p.id === choice.id && p.slug === choice.slug &&
-          p.selection?.variant_id !== choice.variantId
-            ? { ...p, selection: { variant_id: choice.variantId }, imageUrl: null }
+          (p.selection?.variant_id !== choice.variantId || imageUrl !== undefined)
+            ? { ...p, selection: { variant_id: choice.variantId }, imageUrl: imageUrl ?? null }
             : p
         ),
       }));

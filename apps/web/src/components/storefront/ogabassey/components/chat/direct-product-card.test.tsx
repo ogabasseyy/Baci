@@ -227,11 +227,11 @@ it('publishes both button and dropdown selections for the next question', async 
   const user = await start(choose);
   await user.click(screen.getByRole('button', { name: 'Red' }));
   expect(choose).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id, variantId: red.id }), expect.any(Number)
+    expect.objectContaining({ id, variantId: red.id, imageUrl: red.image }), expect.any(Number)
   );
   await user.selectOptions(screen.getByRole('combobox'), yellow.id);
   expect(choose).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id, variantId: yellow.id }), expect.any(Number)
+    expect.objectContaining({ id, variantId: yellow.id, imageUrl: yellow.image }), expect.any(Number)
   );
 });
 it('waits for an explicit selection on a general card before publishing a choice', async () => {

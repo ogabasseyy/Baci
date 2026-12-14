@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCart } from '@/hooks/cart';
-import { sameVariantImage } from '@/hooks/cart/can-add-verified-variant';
+import { sameVariantImage } from '@/hooks/cart/same-variant-image';
 import { AUTO_FRACTION_OPTIONS } from '@/lib/currency';
 import {
   formatMerchantCurrency,
@@ -32,13 +32,13 @@ const missing =
   'This selection is no longer available. Choose another option or view the product.';
 
 export function DirectProductCard({ product, merchant, href }: Props) {
-  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } =
-    useCart();
+  const { addToCart, setIsCartOpen, isHydrated, merchantSlug } = useCart();
   const onChoice = useContext(DirectChoiceContext);
-  function choose(variantId: string, started = performance.now()) {
-    select(variantId);
+  function choose(option: Pick<DirectOption,'id'|'image'> | undefined, started = performance.now()) {
+    if (!option) return;
+    select(option.id);
     if (product.slug) {
-      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId }, started);
+      onChoice?.({ id: product.id, name: product.name, slug: product.slug, variantId: option.id, imageUrl: option.image ?? null }, started);
     }
   }
   const [expanded, expand] = useState(false);
@@ -104,7 +104,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         setNotice(missing);
         return;
       }
-      if (!add) choose(chosen.id, started);
+      if (!add) choose(chosen, started);
       if (!add) return;
       if (!current || !ready.current.canAdd) {
         setNotice('Nothing was added. Check your cart and try again.');
@@ -140,7 +140,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         );
         return;
       }
-      choose(chosen.id, started);
+      choose(chosen, started);
       setIsCartOpen(true);
     } catch {
       if (active.current && !add) setVariants(undefined);
@@ -227,7 +227,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
                       }
                       onClick={() => {
                         if (match) {
-                          choose(match.id);
+                          choose(match);
                           setNotice('');
                         }
                       }}
@@ -248,7 +248,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
                 value={current?.availability === 'in_stock' ? current.id : ''}
                 disabled={busy}
                 onChange={(e) => {
-                  choose(e.target.value);
+                  choose(available.find((option) => option.id === e.target.value));
                   setNotice('');
                 }}
               >

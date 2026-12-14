@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GiglApiClient } from './gigl.auth';
-import { GiglDeliveryType, PickupOptions } from './gigl.constants';
+import { PickupOptions } from './gigl.constants';
 import { getGiglQuotes } from './gigl.quotes';
 import type { GiglStationsService } from './gigl.stations';
 
@@ -58,6 +58,7 @@ describe('getGiglQuotes standardDoorOnly mode', () => {
         generateQuoteId: () => 'q-1',
         getQuoteExpiry: () => new Date(),
         log: vi.fn(),
+        safeFetch: vi.fn(),
       },
       {
         sessionId: 'schema-test',
@@ -93,8 +94,7 @@ describe('getGiglQuotes standardDoorOnly mode', () => {
     expect(stationsService.getServiceCentres).not.toHaveBeenCalled();
     expect(capturedBodies[0]).toMatchObject({
       PickUpOptions: PickupOptions.HomeDelivery,
-      IsPriorityShipment:
-        GiglDeliveryType.GoStandard === GiglDeliveryType.GoFaster,
+      IsPriorityShipment: false,
     });
     expect(JSON.stringify(capturedBodies[0])).not.toMatch(/phone|address/i);
   });

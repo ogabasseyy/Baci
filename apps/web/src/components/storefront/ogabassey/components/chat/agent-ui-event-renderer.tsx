@@ -125,7 +125,7 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
             {event.title}
           </h4>
           <div className="space-y-2">
-            {event.products.map((product) => {
+            {event.products.map((product, position) => {
               const href = getStorefrontProductHref(
                 {
                   category: product.category,
@@ -144,7 +144,7 @@ export function AgentUiEventRenderer({ events }: AgentUiEventRendererProps) {
               ) {
                 return (
                   <DirectProductCard
-                    key={[merchant.id, product.id, product.slug, product.selection?.variant_id].join(':')}
+                    key={[merchant.id, product.id, product.slug, position].join(':')}
                     product={product}
                     merchant={{
                       id: merchant.id,

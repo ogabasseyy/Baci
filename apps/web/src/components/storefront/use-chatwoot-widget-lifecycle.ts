@@ -134,11 +134,11 @@ export function useChatwootWidgetLifecycle(
       pendingOpenKeyRef.current = null;
     }
 
-    const markFallback = () => {
+    const markFallback = (retryable = false) => {
       if (!active) return;
       pendingOpenKeyRef.current = null;
       setActiveWidgetKey(null);
-      setFallbackKey(configKey);
+      setFallbackKey(retryable ? null : configKey);
     };
     const isMatchingWidget = (widget: ChatwootSdkInstance | undefined) =>
       widget?.websiteToken === websiteToken &&
@@ -192,10 +192,10 @@ export function useChatwootWidgetLifecycle(
       detachScript?.();
       detachScript = null;
       loadTriggered = false;
-      if (downloadFailed && directChatEnabled(storeSlug) && !sdkPresent()) {
-        onDownloadFailure?.(configKey);
-      }
-      markFallback();
+      const retryable =
+        downloadFailed && directChatEnabled(storeSlug) && !sdkPresent();
+      if (retryable) onDownloadFailure?.(configKey);
+      markFallback(retryable);
     };
     const runOrFallback = () => {
       if (!active) return;

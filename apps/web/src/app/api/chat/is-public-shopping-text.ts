@@ -28,6 +28,10 @@ battery health screen display performance gaming flags check avoid advice downsi
 );
 const number = /^(?:\d{1,2}|16|32|64|128|256|512|1024)(?:gb|tb|s|th)?$/;
 export function isPublicShoppingText(text: string): boolean {
+  const withoutBrands = text.replace(
+    /\b(?:Apple|Samsung|Galaxy|Google|Pixel|Infinix|Xiaomi|Redmi|Oppo|Huawei|Nokia|Tecno)\b/gu,
+    'brand'
+  );
   const value = text
     .toLowerCase()
     .trim()
@@ -38,6 +42,9 @@ export function isPublicShoppingText(text: string): boolean {
     .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
+    // Preserve case for this check. Consecutive capitalised words can be
+    // names even when every word is also a catalogue term.
+    /\b[A-Z][a-z]+[\s.,?!'-]+[A-Z][a-z]+\b/u.test(withoutBrands) ||
     // Keep possible recipients local, including names made up of common
     // words. Only forward explicit catalogue use cases after "for".
     /\bfor[\s.,?!'-]+(?!(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)\b)[a-z]/u.test(

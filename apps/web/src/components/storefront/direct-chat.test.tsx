@@ -94,7 +94,7 @@ it('keeps explicit support usable after an SDK download failure without retrying
     first?.dispatchEvent(new Event('error'));
   });
   expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
-  expect(screen.getByText('Contact fallback')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Support' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
     'href',
     '/ogabassey/contact'
@@ -103,6 +103,15 @@ it('keeps explicit support usable after an SDK download failure without retrying
   act(() => screen.getByRole('button', { name: 'Retry support' }).click());
   expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();
   expect(document.getElementById('baci-chatwoot-sdk')).not.toBe(first);
+  act(() => {
+    document
+      .getElementById('baci-chatwoot-sdk')
+      ?.dispatchEvent(new Event('error'));
+  });
+  act(() => screen.getByRole('button', { name: 'Dismiss' }).click());
+  expect(document.getElementById('baci-chatwoot-sdk')).toBeNull();
+  act(() => screen.getByRole('button', { name: 'Support' }).click());
+  expect(document.getElementById('baci-chatwoot-sdk')).toBeTruthy();
 });
 
 it.each([

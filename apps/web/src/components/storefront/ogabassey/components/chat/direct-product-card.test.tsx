@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { DirectChoiceContext } from './direct-choice-context';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -78,20 +79,19 @@ beforeEach(() => {
 });
 async function start(choose = vi.fn(), preset = true) {
   const user = userEvent.setup();
-  render(
-    <DirectChoiceContext.Provider value={choose}>
-      <AgentUiEventRenderer
-        events={[
-          {
-            type: 'present_products',
-            intent: 'discover',
-            title: 'Phones',
-            products: [preset ? { ...phone, selection: { variant_id: yellow.id } } : phone],
-          },
-        ]}
-      />
-    </DirectChoiceContext.Provider>
-  );
+  function Conversation() {
+    const [sku, save] = useState(preset ? yellow.id : undefined);
+    const product = sku ? { ...phone, selection: { variant_id: sku } } : phone;
+    return <DirectChoiceContext.Provider value={(choice, started) => {
+      choose(choice, started);
+      save(choice.variantId);
+    }}>
+      <AgentUiEventRenderer events={[{
+        type: 'present_products', intent: 'discover', title: 'Phones', products: [product],
+      }]} />
+    </DirectChoiceContext.Provider>;
+  }
+  render(<Conversation />);
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
   expect(await screen.findByRole('button', { name: preset ? 'Yellow' : 'Red' })).toHaveAttribute(

@@ -14,6 +14,8 @@ it('limits the pilot to public product vocabulary and rejects unknown text, incl
   for (const q of [
     'Do you have an iPhone 11 for Ada Lovelace at 12 Adeola Odeku Lagos?',
     'iPhone 11, Chijioke 44 Akpan',
+    'Will Green iPhone 11',
+    'iPhone 11 Max White',
     'Show iPhone 11 for Will Green',
     'I want an iPhone for max white',
     'Send iPhone to Rose Green',

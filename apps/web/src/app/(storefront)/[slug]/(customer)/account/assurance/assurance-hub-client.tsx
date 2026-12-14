@@ -1,6 +1,9 @@
 'use client';
 
-import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
+import {
+  normalizeInsuranceFlowUrl,
+  resolveInsurancePolicyState,
+} from '@baci/shared/insurance';
 import mycoverai from '@mycoverai/mca-javascript-sdk';
 import {
   AlertTriangle,
@@ -138,12 +141,26 @@ export function AssuranceHubClient() {
     });
   };
 
-  const activePolicies = data.policies.filter(
-    (p) => (p.status || '').toLowerCase() !== 'expired'
-  );
-  const historicalPolicies = data.policies.filter(
-    (p) => (p.status || '').toLowerCase() === 'expired'
-  );
+  function isHistoricalPolicy(policy: CustomerInsurancePolicyDto): boolean {
+    return (
+      resolveInsurancePolicyState({
+        hasPolicy: true,
+        policyStatus: policy.status,
+        policyExpiryDate: policy.expiryDate,
+        inspectionStatus: policy.inspectionStatus,
+        inspectionLink: policy.inspectionLink,
+        claimStatus: policy.claimStatus,
+        claimStage: policy.claimStage,
+        claimProgress: policy.claimProgress,
+        claimComment: policy.claimComment,
+        claimLink: policy.claimLink,
+        orderDelivered: policy.orderDelivered,
+      }).state === 'expired'
+    );
+  }
+
+  const activePolicies = data.policies.filter((p) => !isHistoricalPolicy(p));
+  const historicalPolicies = data.policies.filter(isHistoricalPolicy);
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8 space-y-8">

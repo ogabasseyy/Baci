@@ -66,11 +66,27 @@ it('retains the product when the optional gallery times out or the PDP budget is
 });
 it('allows a bounded-build gallery to use its transport budget past one second', async () => {
   const { client, query } = setup();
-  query.maybeSingle.mockImplementationOnce(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1050));
-    return { data: { color_images: { Yellow: [yellow] } }, error: null };
-  });
-  const resolved = await withPdpVariantImages(client, 'm', product);
-  expect(query.abortSignal).not.toHaveBeenCalled();
-  expect(resolved.product_variants).toMatchObject([{ primary_image: yellow }]);
+  vi.useFakeTimers();
+  try {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    query.maybeSingle.mockImplementationOnce(async () => {
+      await pending;
+      return { data: { color_images: { Yellow: [yellow] } }, error: null };
+    });
+
+    const result = withPdpVariantImages(client, 'm', product);
+    await vi.advanceTimersByTimeAsync(1050);
+    release();
+    const resolved = await result;
+
+    expect(query.abortSignal).not.toHaveBeenCalled();
+    expect(resolved.product_variants).toMatchObject([
+      { primary_image: yellow },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

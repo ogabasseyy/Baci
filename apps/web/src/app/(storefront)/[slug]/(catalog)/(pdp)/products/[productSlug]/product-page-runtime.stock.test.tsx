@@ -137,12 +137,39 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
     loadPublishedClusterPostsSafely.mockResolvedValue([]);
   });
 
-  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and omits stock prompts', async () => {
+  it.each([
+    { policy: undefined, expectedCopy: 'Live stock, selected options' },
+    { policy: 'standard', expectedCopy: 'Live stock, selected options' },
+    {
+      policy: 'serialized_then_unlimited',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+    {
+      policy: 'off',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+  ])('uses effective variant policy $policy before the local strict policy on an unmanaged parent', async ({
+    policy,
+    expectedCopy,
+  }) => {
     const unmanagedProduct = {
       ...(product as ProductPageBelowFoldProduct),
       manage_stock: false,
       stock: 0,
       stock_quantity: 0,
+      variants: [
+        {
+          id: 'variant-1',
+          product_id: 'product-1',
+          merchant_id: 'merchant-1',
+          attributes: {},
+          stock_quantity: 0,
+          inventory_tracking_policy: 'serialized_strict',
+          effective_policy: policy,
+        },
+      ],
     };
 
     const tree = (await ProductPageBelowFold({
@@ -168,10 +195,8 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
       }
     ).model;
 
-    expect(model?.contextParagraphs?.[0]).toContain(
-      'Review your selected options and delivery timing at checkout.'
-    );
-    expect(model?.contextParagraphs?.[0]).not.toMatch(/stock|availability/i);
+    expect(model?.contextParagraphs?.[0]).toContain(expectedCopy);
+    expect(model?.contextParagraphs?.[0]).not.toContain('out of stock');
   });
 
   it('resolves tracked sold-out product (manage_stock: true, stock: 0) as stock: 0 and renders out-of-stock copy', async () => {

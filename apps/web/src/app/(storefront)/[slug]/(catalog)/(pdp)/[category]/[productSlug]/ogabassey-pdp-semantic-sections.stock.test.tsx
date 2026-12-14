@@ -30,12 +30,39 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
     });
   });
 
-  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and omits stock prompts', async () => {
+  it.each([
+    { policy: undefined, expectedCopy: 'Live stock, selected options' },
+    { policy: 'standard', expectedCopy: 'Live stock, selected options' },
+    {
+      policy: 'serialized_then_unlimited',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+    {
+      policy: 'off',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+  ])('uses effective variant policy $policy before the local strict policy on an unmanaged parent', async ({
+    policy,
+    expectedCopy,
+  }) => {
     const unmanagedProduct = {
       ...product,
       manage_stock: false,
       stock: 0,
       stock_quantity: 0,
+      variants: [
+        {
+          id: 'variant-1',
+          product_id: 'product-1',
+          merchant_id: 'merchant-1',
+          attributes: {},
+          stock_quantity: 0,
+          inventory_tracking_policy: 'serialized_strict',
+          effective_policy: policy,
+        },
+      ],
     } as Product;
 
     render(
@@ -66,9 +93,7 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
       expect.objectContaining({
         model: expect.objectContaining({
           contextParagraphs: expect.arrayContaining([
-            expect.stringContaining(
-              'Review your selected options and delivery timing at checkout.'
-            ),
+            expect.stringContaining(expectedCopy),
           ]),
         }),
       })
@@ -76,7 +101,7 @@ describe('OgabasseyPdpSemanticSections stock resolution', () => {
 
     const callArgs = mockProductSemanticSections.mock.calls[0]?.[0];
     const firstParagraph = callArgs?.model?.contextParagraphs?.[0] ?? '';
-    expect(firstParagraph).not.toMatch(/stock|availability/i);
+    expect(firstParagraph).not.toContain('out of stock');
   });
 
   it('resolves positive stock when base pool stock_quantity is positive even if legacy stock is zero', async () => {

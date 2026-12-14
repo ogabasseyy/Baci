@@ -25,7 +25,10 @@ import {
   loadPdpBrandHubEligibilityInventorySafely,
   PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
 } from '@/lib/storefront-product/load-pdp-brand-hub-eligibility-inventory-safely';
-import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
+import {
+  resolveSemanticCandidateStock,
+  resolveSemanticInventoryTracking,
+} from '@/lib/storefront-product/resolve-semantic-candidate-stock';
 import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-category-name';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 import { STOREFRONT_SPECIAL_COLLECTION_SLUGS } from '@/lib/storefront-special-collection-slugs';
@@ -242,7 +245,7 @@ export async function ProductPageBelowFold({
     stock: resolveSemanticCandidateStock(product),
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
-    manage_stock: product.manage_stock,
+    manage_stock: resolveSemanticInventoryTracking(product),
     has_condition_offers: product.has_condition_offers,
   };
   const semanticModel = buildProductSemanticModel({

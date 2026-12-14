@@ -55,7 +55,7 @@ export async function runPilotWalletAction(
   const intent = form.get('intent');
   if (form.get('checkoutScope') === 'retail') {
     const productId = form.get('productId');
-    if (!isRetailWalletEnabled() || typeof productId !== 'string') {
+    if (typeof productId !== 'string' || !isRetailWalletEnabled(productId)) {
       return {
         status: 'error',
         message: 'Gift card checkout is temporarily unavailable.',

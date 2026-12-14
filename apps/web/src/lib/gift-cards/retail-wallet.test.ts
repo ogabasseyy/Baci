@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { petrockRetailProducts } from './petrock-retail-products';
 import {
   confirmRetailWalletQuote,
+  isRetailWalletEnabled,
   issueRetailWalletQuote,
 } from './retail-wallet';
 
@@ -136,4 +137,26 @@ describe('retail gift card wallet', () => {
     expect(deps.issue).not.toHaveBeenCalled();
     expect(deps.confirm).not.toHaveBeenCalled();
   });
+});
+
+it('opens checkout only for explicitly selected catalog products', () => {
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_WALLET_CHECKOUT', 'true');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_WALLET_PRODUCTS', '2844, 4009');
+  vi.stubEnv(
+    'GIFT_CARD_WEBHOOK_DATABASE_URL',
+    'postgresql://db.example.test/postgres'
+  );
+  vi.stubEnv('GIFT_CARD_WEBHOOK_DATABASE_CA', '-----BEGIN CERTIFICATE-----');
+  vi.stubEnv('PETROCK_API_BASE_URL', 'https://api.petrock.biz');
+  vi.stubEnv('PETROCK_API_TOKEN', 'fixture-token');
+  vi.stubEnv('GIFT_CARD_EVIDENCE_KEY_HEX', 'a'.repeat(64));
+  vi.stubEnv('GIFT_CARD_PETROCK_CALLBACK_TOKEN', 'b'.repeat(64));
+  vi.stubEnv('ZEPTOMAIL_TOKEN', 'fixture-token');
+
+  expect(isRetailWalletEnabled('2844')).toBe(true);
+  expect(isRetailWalletEnabled('3633')).toBe(false);
+  expect(isRetailWalletEnabled('4009')).toBe(false);
+  vi.stubEnv('OGABASSEY_GIFT_CARD_WALLET_PRODUCTS', '');
+  expect(isRetailWalletEnabled('2844')).toBe(false);
 });

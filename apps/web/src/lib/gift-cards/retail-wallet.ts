@@ -9,6 +9,7 @@ import {
   issueAuthenticatedGiftCardQuote,
   verifyRetailWalletQuote,
 } from './authenticated-wallet';
+import { findPetrockRetailProduct } from './petrock-retail-products';
 import { readRetailPetrockOffer } from './pilot-petrock-offer';
 import {
   getGiftCardPreviewCatalog,
@@ -34,12 +35,17 @@ export function getRetailGiftCardFeedbackUrl() {
     : null;
 }
 
-export function isRetailWalletEnabled() {
+export function isRetailWalletEnabled(productId: string) {
+  const enabled = process.env.OGABASSEY_GIFT_CARD_WALLET_PRODUCTS?.split(
+    ','
+  ).some((id) => id.trim() === productId);
   return (
     !(
       process.env.NODE_ENV === 'development' &&
       process.env.OGABASSEY_GIFT_CARD_MOCK_CHECKOUT === 'true'
     ) &&
+    enabled === true &&
+    !!findPetrockRetailProduct(productId) &&
     isGiftCardPreviewEnabled('ogabassey') &&
     process.env.OGABASSEY_GIFT_CARD_WALLET_CHECKOUT === 'true' &&
     getRetailWorkerConfig().success &&

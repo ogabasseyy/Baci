@@ -53,7 +53,7 @@ The signed-in order page shows when the order was placed and tells the buyer to 
 ## Public wallet checkout rollout
 
 The retail wallet route supports the eight US gift cards in the reviewed
-storefront catalog. The worker validates the exact supplier name, USD cost,
+storefront catalog. The worker validates the exact supplier name, in-stock status, USD cost,
 single quantity field, and reseller balance. Keep the Petrock catalog prices
 aligned with the storefront configuration. Each signed retail quote also binds
 the supplier cost and buyer to an idempotent order ID. The worker uses that cost
@@ -61,8 +61,11 @@ after confirmation, even when prices in the storefront later change.
 
 The legacy pilot retains its existing Vault order-ID and amount checks. Retail
 admission requires both `OGABASSEY_GIFT_CARD_WALLET_CHECKOUT=true` on the
-storefront and one `gift_card_public_checkout_enabled` Vault secret with value
-`true`. Coordinate the flags after the migration and scheduled worker are
+storefront, a comma-separated `OGABASSEY_GIFT_CARD_WALLET_PRODUCTS` list of
+reviewed product IDs, and one `gift_card_public_checkout_enabled` Vault secret
+with value `true`. Start with `2844` (US $10 PlayStation Store), whose successful
+voucher format is confirmed. An empty product list keeps all cards in preview.
+Coordinate the flags after the migration and scheduled worker are
 deployed and checked with a read-only connectivity probe. Closing either gate
 prevents new retail wallet debits while allowing the worker to finish existing
 orders. For rollback, close the Vault gate first and keep the worker running.

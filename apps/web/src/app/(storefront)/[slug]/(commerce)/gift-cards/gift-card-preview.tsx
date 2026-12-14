@@ -93,7 +93,8 @@ export async function GiftCardPreview({
     paymentPilot ?? (mockCheckout ? null : getGiftCardPilotReviewConfig());
   const pilot =
     configuredPilot?.productId === selected?.id ? configuredPilot : null;
-  const retail = !mockCheckout && !!selected && isRetailWalletEnabled();
+  const retail =
+    !mockCheckout && !!selected && isRetailWalletEnabled(selected.id);
   const viewer =
     pilot || retail
       ? await createClient()

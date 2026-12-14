@@ -4,6 +4,7 @@ import { petrockGiftCardProductSchema } from './petrock-gift-card-product';
 it('only accepts a USD gift card with quantity as the sole order field', () => {
   const product = {
     name: 'PlayStation fixture',
+    availability: 'in-stock',
     price: '4.4200',
     fields: [{ name: 'Quantity', type: 'quantity' }],
   };

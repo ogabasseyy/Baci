@@ -115,6 +115,7 @@ describe('category PDP structured data assembly', () => {
       expect.objectContaining({
         color: 'Black',
         offers: expect.objectContaining({
+          '@id': `${baseUrl}/phones/test-product#variant-offer-1`,
           price: 80,
           priceCurrency: 'NGN',
           availability: 'https://schema.org/OutOfStock',
@@ -124,11 +125,30 @@ describe('category PDP structured data assembly', () => {
       expect.objectContaining({
         color: 'White',
         offers: expect.objectContaining({
+          '@id': `${baseUrl}/phones/test-product#variant-offer-2`,
           price: 120,
           availability: 'https://schema.org/InStock',
           itemCondition: 'https://schema.org/NewCondition',
         }),
       }),
     ]);
+  });
+
+  it('preserves existing merchant-authored Offer @id values in offerIds so deferred shipping patches target the same Offer node', () => {
+    const { productSchema, offerIds } = build({
+      schema_markup: {
+        offers: {
+          '@type': 'Offer',
+          '@id': 'https://shop.example.com/custom#offer-main',
+          price: 100,
+          priceCurrency: 'NGN',
+        },
+      },
+    });
+
+    expect(offerIds).toEqual(['https://shop.example.com/custom#offer-main']);
+    expect(productSchema.offers).toMatchObject({
+      '@id': 'https://shop.example.com/custom#offer-main',
+    });
   });
 });

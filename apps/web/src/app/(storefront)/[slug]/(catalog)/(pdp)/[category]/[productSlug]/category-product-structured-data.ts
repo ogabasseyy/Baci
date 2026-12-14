@@ -24,6 +24,16 @@ interface CategoryProductStructuredDataInput {
   shippingDetails?: ProductSchemaShippingDetails;
 }
 
+function resolveOfferNodeId(
+  offerRecord: Record<string, unknown>,
+  fallbackId: string
+): string {
+  const existingId = offerRecord['@id'];
+  return typeof existingId === 'string' && existingId.trim().length > 0
+    ? existingId.trim()
+    : fallbackId;
+}
+
 function attachDeterministicOfferIds(
   productSchema: Record<string, unknown>,
   productUrl: string
@@ -55,13 +65,17 @@ function attachDeterministicOfferIds(
         ) {
           return variantNode;
         }
-        const offerId = `${cleanUrl}#variant-offer-${index + 1}`;
+        const offerRecord = record.offers as Record<string, unknown>;
+        const offerId = resolveOfferNodeId(
+          offerRecord,
+          `${cleanUrl}#variant-offer-${index + 1}`
+        );
         offerIds.push(offerId);
         return {
           ...record,
           offers: {
+            ...offerRecord,
             '@id': offerId,
-            ...(record.offers as Record<string, unknown>),
           },
         };
       }
@@ -79,21 +93,26 @@ function attachDeterministicOfferIds(
       ) {
         return offerNode;
       }
-      const offerId = `${cleanUrl}#offer-${index + 1}`;
+      const offerRecord = offerNode as Record<string, unknown>;
+      const offerId = resolveOfferNodeId(
+        offerRecord,
+        `${cleanUrl}#offer-${index + 1}`
+      );
       offerIds.push(offerId);
       return {
+        ...offerRecord,
         '@id': offerId,
-        ...(offerNode as Record<string, unknown>),
       };
     });
     return offerIds;
   }
 
   if (productSchema.offers && typeof productSchema.offers === 'object') {
-    const offerId = `${cleanUrl}#offer`;
+    const offerRecord = productSchema.offers as Record<string, unknown>;
+    const offerId = resolveOfferNodeId(offerRecord, `${cleanUrl}#offer`);
     productSchema.offers = {
+      ...offerRecord,
       '@id': offerId,
-      ...(productSchema.offers as Record<string, unknown>),
     };
     return [offerId];
   }

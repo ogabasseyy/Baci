@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T17:18:30Z",
-  "source_revision": "5d6103423cd9ddb46323bca20efabd902452e4f5",
-  "evidence_digest": "c93da1cee73e8376e8595d534400e673c80b9c400cc70c0126cb7b928f2fde9d",
-  "claims_digest": "2d3a7706b016259e379fe15e543bf91424064a4f8c3c3b65187aef058deb06e1",
-  "review_scope": "Source evidence only. Re-reviewed after reclaiming failed merchant insurance attempts with distinct retry references, extracting resumeExistingMerchantPurchase, and syncing main (98af8f281a); no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-14T18:09:00Z",
+  "source_revision": "033e2dc2f43d9b2e418f649f68ccc6f2c88a8738",
+  "evidence_digest": "5c6741f86bda849b3d918bf013b89937c2eb8f1a1881d0d563010e27cf02691a",
+  "claims_digest": "f5da31815f3f531f76fceea4a97f409dde76d2be671b29fa2040aba77fbc98a0",
+  "review_scope": "Source evidence only. Re-reviewed after revalidating delegated shared-cart assurance, adding GIGL deferred-activation reminders, exposing customer processing-activation status reconcile, and syncing main (626c8e13ae); no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

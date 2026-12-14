@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`033e2dc2f43d9b2e418f649f68ccc6f2c88a8738`. Re-reviewed after revalidating delegated shared-cart assurance, adding GIGL deferred-activation reminders, exposing customer processing-activation status reconcile, and syncing `main` (`626c8e13ae`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `5d6103423cd9ddb46323bca20efabd902452e4f5`. Re-reviewed after reclaiming failed merchant insurance attempts with distinct retry references, extracting `resumeExistingMerchantPurchase`, and syncing `main` (`98af8f281a`); no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

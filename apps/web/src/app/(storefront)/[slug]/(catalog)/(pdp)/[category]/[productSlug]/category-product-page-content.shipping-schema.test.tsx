@@ -106,7 +106,8 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
       productResultPromise: Promise.resolve({
         merchant,
         product: baseProduct,
-        lookupStatus: 'found' as const,
+        categoryMismatch: false,
+        needsValuesRedirect: false,
       }),
     });
     const singleRender = render(singleOfferNode);
@@ -160,7 +161,8 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
             },
           ],
         },
-        lookupStatus: 'found' as const,
+        categoryMismatch: false,
+        needsValuesRedirect: false,
       }),
     });
     const variantRender = render(variantNode);

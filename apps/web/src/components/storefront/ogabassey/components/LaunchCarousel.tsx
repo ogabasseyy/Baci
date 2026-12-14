@@ -75,7 +75,14 @@ export function LaunchCarousel({
   const resolvedIndex = currentSlideId ? slides.findIndex((s) => s.id === currentSlideId) : -1;
   const currentSlide = resolvedIndex >= 0 ? resolvedIndex : 0;
   const activeSlideId = slides[currentSlide]?.id ?? null;
+  if (currentSlideId !== activeSlideId) {
+    setCurrentSlideId(activeSlideId);
+  }
   const nextSlideId = slideCount > 0 ? (slides[(currentSlide + 1) % slideCount]?.id ?? null) : null;
+  const nextSlideIdRef = useRef(nextSlideId);
+  useEffect(() => {
+    nextSlideIdRef.current = nextSlideId;
+  }, [nextSlideId]);
   // Suppress the slide-change animation when the same active slide simply shifts
   // index (for example, when a deferred ad slide inserts before it).
   const [trackState, setTrackState] = useState({ id: activeSlideId, index: currentSlide, skipTransition: false });
@@ -113,12 +120,14 @@ export function LaunchCarousel({
 
   // WCAG 2.2.2 (Pause, Stop, Hide): autoplay stops on hover, on keyboard focus,
   // on the explicit toggle, and when the OS prefers reduced motion.
+  const canAutoplay = slideCount > 1 && autoplay.isActive && !isTouchActive;
   useEffect(() => {
-    if (slideCount <= 1 || !autoplay.isActive || isTouchActive || !nextSlideId) return;
-    const timer = setInterval(() => setCurrentSlideId(nextSlideId), AUTOPLAY_INTERVAL_MS);
+    if (!canAutoplay) return;
+    const timer = setInterval(() => {
+      if (nextSlideIdRef.current) setCurrentSlideId(nextSlideIdRef.current);
+    }, AUTOPLAY_INTERVAL_MS);
     return () => clearInterval(timer);
-    // `activeSlideId` / `nextSlideId` resets the timer on manual nav (no double-advance).
-  }, [slideCount, activeSlideId, nextSlideId, autoplay.isActive, isTouchActive]);
+  }, [canAutoplay, activeSlideId]);
 
   if (slideCount === 0) {
     return null;
@@ -250,7 +259,7 @@ export function LaunchCarousel({
                     {isActive ? (
                       <CarouselProgressFill
                         animate={progressAnimates}
-                        cycleKey={progressCycle * 1000 + currentSlide}
+                        cycleKey={`${progressCycle}:${activeSlideId ?? ''}`}
                         durationMs={AUTOPLAY_INTERVAL_MS}
                         isPaused={!autoplay.isActive || isTouchActive}
                       />

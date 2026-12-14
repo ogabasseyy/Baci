@@ -157,6 +157,8 @@ export function CategoryRecentCarousel({
               bootDelayMs={CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS}
               loadStrategy="immediate"
               placementKey={AD_PLACEMENT}
+              // Interaction/scroll gating is enforced by outer `useDeferredActivation` (`timeoutMs: 0`);
+              // once mounted, `timeoutMs={1}` boots GPT without requiring a second interaction.
               timeoutMs={1}
             />
           ),

@@ -26,9 +26,11 @@ export const DEFERRED_SHELL_MOUNT_DELAY_MS = 1;
 // shopper scrolls or taps, boot immediately while the strip is still in view.
 export const HOMEPAGE_STRIP_AD_BOOT_DELAY_MS = 0;
 export const SPONSORED_SLIDE_AD_BOOT_DELAY_MS = 4000;
-// `CATEGORY_CAROUSEL_BANNER` is gated on real shopper interaction/scroll with
-// `DeferredAdUnit` (`timeoutMs={0}`), matching `HOMEPAGE_STRIP` so zero-interaction
-// Lighthouse runs never boot GPT. Once a shopper interacts or scrolls, boot immediately.
+// `CATEGORY_CAROUSEL_BANNER` is omitted from `CategoryRecentCarousel` behind an
+// outer `useDeferredActivation(..., { activateOnIdle: false, activateOnInteraction: true,
+// activateOnScroll: true, timeoutMs: 0 })` gate so zero-interaction Lighthouse runs
+// never boot GPT. Once a shopper interacts or scrolls, the mounted `DeferredAdUnit`
+// (`timeoutMs={1}`) boots GPT immediately (`bootDelayMs={0}`).
 export const CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS = 0;
 
 // Closed set of placements: `satisfies` keeps the literal keys, so a

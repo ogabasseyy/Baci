@@ -76,8 +76,8 @@ export interface ResolvedCatalogAvailability {
   onHandQuantity: number;
   /** Publicly advertised finite count, or `null` when unbounded/always-fulfillable. */
   publicQuantity: number | null;
-  /** Normalized stock value (`POSITIVE_INFINITY` for `serialized_then_unlimited`/`continue` variants). */
+  /** Normalized JSON-safe stock value (`UNBOUNDED_CATALOG_STOCK_QUANTITY` for `serialized_then_unlimited`/`continue` variants). */
   stock: number;
-  /** Effective quantity cap (`POSITIVE_INFINITY` when `sellWhenOutOfStock` is true). */
+  /** Effective JSON-safe quantity cap (`UNBOUNDED_CATALOG_STOCK_QUANTITY` when `sellWhenOutOfStock` is true). */
   stockQuantity: number;
 }

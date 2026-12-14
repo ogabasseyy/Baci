@@ -42,6 +42,13 @@ export interface CollectionPageData {
   merchantName: string;
   currency?: string;
   country?: string;
+  /**
+   * Storefront listing routes (`buildCategoryPageContentSchemas`, `/products`,
+   * and home discovery sections) require and pass `buildMerchantTrustProfile`.
+   * When omitted or unconfigured, `generateCollectionPageSchema` intentionally
+   * omits `hasMerchantReturnPolicy` and `shippingDetails` rather than inventing
+   * unverified return windows or free-shipping claims.
+   */
   trustProfile?: MerchantTrustProfile;
 }
 

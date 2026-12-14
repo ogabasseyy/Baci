@@ -86,6 +86,7 @@ export function toOgabasseyProduct(
       ? 'off'
       : product.inventory_tracking_policy,
     effective_policy: isArchived ? 'off' : product.effective_policy,
+    available_units: isArchived ? 0 : product.available_units,
     storage: storageOptions,
     colors: product.colors,
     variant_attributes: normalizedVariantAttributes,
@@ -102,6 +103,8 @@ export function toOgabasseyProduct(
           price_override?: number;
           price_modifier?: number;
           inventory_tracking_policy?: string | null;
+          effective_policy?: string | null;
+          available_units?: number | null;
           primary_image?: string | null;
           stock_quantity?: number;
           images?: string[];
@@ -125,6 +128,8 @@ export function toOgabasseyProduct(
             inventory_tracking_policy: isArchived
               ? 'off'
               : v.inventory_tracking_policy,
+            effective_policy: isArchived ? 'off' : v.effective_policy,
+            available_units: isArchived ? 0 : v.available_units,
             primary_image: v.primary_image,
             // Keep legacy `stock` and canonical `stock_quantity` consumers in sync.
             stock: isArchived ? 0 : v.stock_quantity,

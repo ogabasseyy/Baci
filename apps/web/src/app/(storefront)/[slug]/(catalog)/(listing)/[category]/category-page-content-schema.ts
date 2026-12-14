@@ -22,7 +22,7 @@ interface CategoryPageContentSchemaInput {
   parent: { name: string; slug: string } | null;
   products: ReturnType<typeof toCollectionSchemaProduct>[];
   seoPageName?: string;
-  trustProfile?: MerchantTrustProfile;
+  trustProfile: MerchantTrustProfile;
 }
 
 export interface CategoryPageContentSchemas {

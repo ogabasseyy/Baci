@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveCatalogProductAvailability } from './resolve-catalog-product-availability';
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 describe('resolveCatalogProductAvailability', () => {
   it('treats unmanaged products as purchasable with null publicQuantity', () => {
@@ -80,5 +81,27 @@ describe('resolveCatalogProductAvailability', () => {
       onHandQuantity: 4,
       publicQuantity: 4,
     });
+  });
+
+  it('never leaks Infinity across JSON serialization boundaries for unmanaged or serialized_then_unlimited products', () => {
+    for (const candidate of [
+      { manage_stock: false, stock_quantity: 0, status: 'active' },
+      {
+        manage_stock: true,
+        inventory_tracking_policy: 'serialized_then_unlimited',
+        available_units: 0,
+        stock_quantity: 0,
+        status: 'active',
+      },
+    ]) {
+      const resolved = resolveCatalogProductAvailability(candidate);
+      expect(Number.isFinite(resolved.stock)).toBe(true);
+      expect(Number.isFinite(resolved.stockQuantity)).toBe(true);
+      expect(resolved.stockQuantity).toBe(UNBOUNDED_CATALOG_STOCK_QUANTITY);
+      expect(JSON.parse(JSON.stringify(resolved))).toMatchObject({
+        publicQuantity: null,
+        stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      });
+    }
   });
 });

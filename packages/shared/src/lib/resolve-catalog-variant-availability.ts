@@ -37,7 +37,10 @@ export function resolveCatalogVariantAvailability(
   const serializedUnits = usesSerializedUnits
     ? toOptionalNonNegativeInteger(variant.available_units)
     : null;
-  const onHand = serializedUnits ?? variantScalar ?? fallbackParentStock;
+  const onHand =
+    policy === 'serialized_strict'
+      ? (serializedUnits ?? variantScalar ?? 0)
+      : (serializedUnits ?? variantScalar ?? fallbackParentStock);
 
   if (isInactiveProductStatus(parent.status)) {
     return buildInactiveAvailability(onHand);
@@ -85,12 +88,12 @@ export function resolveCatalogVariantAvailability(
     return buildTrackedUnlimitedAvailability(onHand, true);
   }
 
-  if (policy === 'serialized_strict' || policy === 'deny') {
-    const strictUnits = serializedUnits ?? variantScalar ?? fallbackParentStock;
+  if (policy === 'serialized_strict') {
+    const strictUnits = serializedUnits ?? variantScalar ?? 0;
     return buildTrackedStrictAvailability(strictUnits);
   }
 
-  if (policy === 'standard') {
+  if (policy === 'deny' || policy === 'standard') {
     const standardUnits = variantScalar ?? fallbackParentStock;
     return buildTrackedStrictAvailability(standardUnits);
   }

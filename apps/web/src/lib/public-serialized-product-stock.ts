@@ -1,6 +1,8 @@
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from '@baci/shared/lib/product-inventory';
 import type { PublicSerializedVariantSummary } from './public-serialized-variant-summary';
 
-export const SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY = 9999;
+export const SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY =
+  UNBOUNDED_CATALOG_STOCK_QUANTITY;
 
 /** Public product-level stock derived from the simple product's anchor. */
 export function getPublicSerializedProductStock(

@@ -556,6 +556,12 @@ AS $$
         pg_catalog.lower(product_row.slug) = input.product_identifier
         OR product_row.id = input.product_id
       )
+    -- Intentional merchant-gate distinction: `active_product` and
+    -- `legacy_redirect_target` preserve `is_published OR is_platform_admin`
+    -- for active platform-admin preview parity, whereas
+    -- `standalone_archived_product` below admits `is_published = true` only so
+    -- public archived recovery matches `get_storefront_pdp_preflight` and
+    -- `get_merchant_product_slug_resolution` 1:1.
     JOIN public.merchants AS merchant_row
       ON merchant_row.id = product_row.merchant_id
       AND (
@@ -700,6 +706,9 @@ AS $$
         pg_catalog.lower(product_row.slug) = input.product_identifier
         OR product_row.id = input.product_id
       )
+    -- Published storefronts only (intentionally stricter than `active_product`
+    -- above; aligns 1:1 with `get_storefront_pdp_preflight` and public slug
+    -- resolution so unpublished storefronts never surface archived recovery).
     JOIN public.merchants AS merchant_row
       ON merchant_row.id = product_row.merchant_id
       AND COALESCE(merchant_row.is_published, false) = true

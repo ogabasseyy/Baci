@@ -2,6 +2,7 @@ import type {
   CatalogAvailabilityOptions,
   ResolvedCatalogAvailability,
 } from './product-inventory-types';
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 const SCHEMA_IN_STOCK = 'https://schema.org/InStock';
 const SCHEMA_OUT_OF_STOCK = 'https://schema.org/OutOfStock';
@@ -113,7 +114,7 @@ function buildInactiveAvailability(
 
 function buildTrackedUnlimitedAvailability(
   onHandQuantity: number,
-  infiniteStockField: boolean
+  useUnboundedStockField: boolean
 ): ResolvedCatalogAvailability {
   return {
     mode: 'tracked_unlimited',
@@ -126,8 +127,10 @@ function buildTrackedUnlimitedAvailability(
     sellWhenOutOfStock: true,
     onHandQuantity,
     publicQuantity: null,
-    stock: infiniteStockField ? Number.POSITIVE_INFINITY : onHandQuantity,
-    stockQuantity: Number.POSITIVE_INFINITY,
+    stock: useUnboundedStockField
+      ? UNBOUNDED_CATALOG_STOCK_QUANTITY
+      : onHandQuantity,
+    stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
   };
 }
 
@@ -146,7 +149,7 @@ function buildUnmanagedAvailability(
     onHandQuantity,
     publicQuantity: null,
     stock: onHandQuantity,
-    stockQuantity: Number.POSITIVE_INFINITY,
+    stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
   };
 }
 

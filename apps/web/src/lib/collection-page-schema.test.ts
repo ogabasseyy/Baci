@@ -167,4 +167,42 @@ describe('collection-page-schema', () => {
       'iPhone 16',
     ]);
   });
+
+  it('omits return and shipping policy fields cleanly without fabricating defaults when trustProfile is omitted', () => {
+    const schema = generateCollectionPageSchema({
+      name: 'Smartphones',
+      url: 'https://ogabassey.com/smartphones',
+      currency: 'NGN',
+      country: 'NG',
+      merchantName: 'Ogabassey',
+      products: [
+        {
+          id: 'prod-1',
+          name: 'iPhone 16',
+          slug: 'iphone-16',
+          category_slug: 'smartphones',
+          price: 1200000,
+          image: 'https://cdn.ogabassey.com/products/iphone-16.jpg',
+          manage_stock: false,
+          stock: 0,
+        },
+      ],
+    });
+
+    const offer = (
+      schema.mainEntity as unknown as {
+        itemListElement: Array<{
+          item: { offers: Record<string, unknown> };
+        }>;
+      }
+    ).itemListElement[0]?.item.offers;
+
+    expect(offer).toMatchObject({
+      '@type': 'Offer',
+      availability: 'https://schema.org/InStock',
+      priceCurrency: 'NGN',
+    });
+    expect(offer).not.toHaveProperty('hasMerchantReturnPolicy');
+    expect(offer).not.toHaveProperty('shippingDetails');
+  });
 });

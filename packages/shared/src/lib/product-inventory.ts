@@ -18,6 +18,7 @@ export type {
 } from './product-inventory-types';
 export { resolveCatalogProductAvailability } from './resolve-catalog-product-availability';
 export { resolveCatalogVariantAvailability } from './resolve-catalog-variant-availability';
+export { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 

@@ -35,6 +35,8 @@ export function resolveCurrentOffer(
     price_modifier?: number | null;
     stock_quantity?: number | null;
     inventory_tracking_policy?: string | null;
+    effective_policy?: string | null;
+    available_units?: number | null;
   }> | null,
   // Validated ?offer_id from the route (names one of this product's offers):
   // preferred over condition matching so two rows that canonicalize alike

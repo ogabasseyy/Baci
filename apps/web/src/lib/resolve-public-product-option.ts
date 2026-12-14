@@ -1,6 +1,7 @@
 import {
   normalizeCanonicalProductCondition,
   resolveOfferAllocatableStock,
+  UNBOUNDED_CATALOG_STOCK_QUANTITY,
 } from '@baci/shared/lib';
 import { getEffectiveStock } from './product-stock';
 import { resolveVariantInventory } from './resolve-variant-inventory';
@@ -69,15 +70,15 @@ export function resolvePublicProductOption(
       })
     : undefined;
   // An unbounded offer allocation (serialized_then_unlimited with no
-  // scalar) stays purchasable with no finite count — the PDP pricing
-  // path maps it to Infinity, never to the parent stock.
+  // scalar) stays purchasable with the JSON-safe finite unbounded cap,
+  // never falling back to a zero parent stock or leaking Infinity.
   const inventory = variant
     ? resolveVariantInventory(parent, variant)
     : undefined;
   const stockQuantity = inventory
     ? inventory.stockQuantity
     : offerStock === null
-      ? Number.POSITIVE_INFINITY
+      ? UNBOUNDED_CATALOG_STOCK_QUANTITY
       : (offerStock ?? getEffectiveStock(parent));
   // A selected offer's finite allocation binds even on unmanaged
   // parents (checkout enforces the scalar there too): only an

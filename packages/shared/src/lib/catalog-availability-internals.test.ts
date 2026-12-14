@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catalogAvailabilityInternals } from './catalog-availability-internals';
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 const {
   buildInactiveAvailability,
@@ -55,12 +56,14 @@ describe('catalog-availability-internals', () => {
       mode: 'tracked_unlimited',
       isPurchasable: true,
       publicQuantity: null,
-      stock: Number.POSITIVE_INFINITY,
+      stock: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
     });
     expect(buildUnmanagedAvailability(0)).toMatchObject({
       mode: 'unmanaged',
       isPurchasable: true,
       publicQuantity: null,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
     });
     expect(buildTrackedStrictAvailability(0)).toMatchObject({
       mode: 'tracked_strict',

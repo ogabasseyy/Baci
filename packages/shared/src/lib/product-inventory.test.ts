@@ -7,6 +7,7 @@ import {
   resolveCatalogProductAvailability,
   resolveCatalogVariantAvailability,
   toNonNegativeInteger,
+  UNBOUNDED_CATALOG_STOCK_QUANTITY,
 } from './product-inventory';
 
 describe('product inventory helpers (single source of truth)', () => {
@@ -197,7 +198,8 @@ describe('product inventory helpers (single source of truth)', () => {
       availability: 'in_stock',
       schemaAvailability: 'https://schema.org/InStock',
       publicQuantity: null,
-      stock: Number.POSITIVE_INFINITY,
+      stock: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
     });
   });
 

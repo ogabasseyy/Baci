@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveCatalogVariantAvailability } from './resolve-catalog-variant-availability';
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 describe('resolveCatalogVariantAvailability', () => {
   it('enforces serialized_strict available_units even under an unmanaged parent', () => {
@@ -67,8 +68,8 @@ describe('resolveCatalogVariantAvailability', () => {
       isPurchasable: true,
       sellWhenOutOfStock: true,
       publicQuantity: null,
-      stock: Number.POSITIVE_INFINITY,
-      stockQuantity: Number.POSITIVE_INFINITY,
+      stock: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
     });
 
     expect(
@@ -87,8 +88,8 @@ describe('resolveCatalogVariantAvailability', () => {
       isPurchasable: true,
       sellWhenOutOfStock: true,
       publicQuantity: null,
-      stock: Number.POSITIVE_INFINITY,
-      stockQuantity: Number.POSITIVE_INFINITY,
+      stock: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
     });
   });
 
@@ -225,7 +226,19 @@ describe('resolveCatalogVariantAvailability', () => {
       publicQuantity: 0,
     });
 
-    for (const policy of ['deny', 'serialized_strict'] as const) {
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 5 },
+        { effective_policy: 'serialized_strict', stock_quantity: null }
+      )
+    ).toMatchObject({
+      mode: 'tracked_strict',
+      isPurchasable: false,
+      onHandQuantity: 0,
+      publicQuantity: 0,
+    });
+
+    for (const policy of ['deny', 'standard'] as const) {
       expect(
         resolveCatalogVariantAvailability(
           { manage_stock: true, stock_quantity: 5 },
@@ -262,6 +275,29 @@ describe('resolveCatalogVariantAvailability', () => {
         isPurchasable: false,
         onHandQuantity: 0,
         publicQuantity: 0,
+      });
+    }
+  });
+
+  it('never leaks Infinity across JSON serialization boundaries for unmanaged or serialized_then_unlimited variants', () => {
+    for (const variant of [
+      { effective_policy: 'off', stock_quantity: 0 },
+      {
+        effective_policy: 'serialized_then_unlimited',
+        available_units: 0,
+        stock_quantity: 0,
+      },
+    ]) {
+      const resolved = resolveCatalogVariantAvailability(
+        { manage_stock: false, stock_quantity: 0 },
+        variant
+      );
+      expect(Number.isFinite(resolved.stock)).toBe(true);
+      expect(Number.isFinite(resolved.stockQuantity)).toBe(true);
+      expect(resolved.stockQuantity).toBe(UNBOUNDED_CATALOG_STOCK_QUANTITY);
+      expect(JSON.parse(JSON.stringify(resolved))).toMatchObject({
+        publicQuantity: null,
+        stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
       });
     }
   });

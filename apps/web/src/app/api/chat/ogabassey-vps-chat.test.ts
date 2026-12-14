@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatHistoryContent } from '@/components/storefront/ogabassey/components/chat/chat-history-content';
-
 import {
   merchantId,
   productId,
@@ -9,12 +8,9 @@ import {
 import { storefrontAgentUiContract as ui } from '@/schemas/storefront-agent-ui-contract';
 import { tryOgabasseyPreferredResponse } from './ogabassey-preferred-response';
 import { tryOgabasseyVpsChat } from './ogabassey-vps-chat';
-
-const card = vi.hoisted(() => vi.fn());
-vi.mock('./ogabassey-vps-card', () => ({ ogabasseyVpsCard: card }));
-
 import {
   data,
+  expectedOffer,
   headers,
   historyEvent,
   input,
@@ -23,6 +19,12 @@ import {
   shoppingStarts,
   unverifiedOffers,
 } from './ogabassey-vps-chat.test-support';
+
+vi.mock('@/lib/tenant-rate-limit', () => ({
+  checkTenantRateLimit: async () => 'allowed',
+}));
+const card = vi.hoisted(() => vi.fn());
+vi.mock('./ogabassey-vps-card', () => ({ ogabasseyVpsCard: card }));
 
 const upstream = vi.fn();
 function ask(
@@ -48,8 +50,7 @@ beforeEach(() => {
   vi.stubEnv('OGABASSEY_VPS_CHAT_TOKEN', 'x'.repeat(64));
   upstream.mockResolvedValue(Response.json(data));
   card.mockResolvedValue({
-    verifiedOffer:
-      'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.',
+    verifiedOffer: expectedOffer,
     ...samplePhone,
     selection: { variant_id: variantId },
   });
@@ -246,9 +247,7 @@ it('uses Baci option facts for stock and refuses delivery, branch and scarcity p
   for (const text of unverifiedOffers) {
     upstream.mockResolvedValueOnce(Response.json({ ...data, text }));
     const verified = await ask();
-    expect((await verified?.json())?.text).toBe(
-      'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.'
-    );
+    expect((await verified?.json())?.text).toBe(expectedOffer);
   }
 });
 it('uses the verified minimum without assigning it to an invented configuration', async () => {

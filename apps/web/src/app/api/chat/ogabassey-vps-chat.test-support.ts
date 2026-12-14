@@ -81,3 +81,6 @@ export const shoppingStarts = [
     ],
   },
 ];
+
+export const expectedOffer =
+  'The used iPhone 11 in Yellow, 256GB is available to order online for ₦120,000.';

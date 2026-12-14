@@ -5,6 +5,7 @@ web:
   - 'infra/cwv-runner/**'
   - 'public/badges/**'
   - 'public/guides/**'
+  - 'public/social/**'
   - 'public/partners/v1/**'
   - 'packages/shared/**'
   - 'next.config.ts'

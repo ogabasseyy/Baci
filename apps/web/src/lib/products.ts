@@ -187,6 +187,8 @@ export interface Product {
   minimum_order_quantity?: number;
   image: string;
   imageLarge: string;
+  // Only a verified selection can survive a failed cart photo refresh.
+  cartImageSelection?: { variantId?: string; color?: string };
   imageHint: string;
   brand: string;
   gtin: string;

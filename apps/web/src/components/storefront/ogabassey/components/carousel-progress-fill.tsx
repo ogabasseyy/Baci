@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 interface CarouselProgressFillProps {
   animate: boolean;
-  cycleKey: number;
+  cycleKey: number | string;
   isPaused: boolean;
   /** Duration of the 0 → 100% fill, matched to the autoplay interval. */
   durationMs: number;

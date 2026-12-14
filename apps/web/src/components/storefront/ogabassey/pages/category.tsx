@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useCart } from '@/hooks/cart';
-import { AdUnit } from '../components/AdUnit';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { BannerCarousel } from '../components/BannerCarousel';
 import {
   CategoryFiltersSidebar,
@@ -123,13 +123,17 @@ export const OgabasseyV2CategoryPage: React.FC<
           {/* View Mode & Mobile Filter Toggle */}
           <div className="flex items-center gap-2">
             <div className="hidden md:flex items-center bg-white rounded-lg p-1 border border-gray-200">
-              <button type="button"
+              <button
+                type="button"
+                aria-label="Grid view"
                 onClick={() => setViewMode('grid')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
                 <LayoutGrid size={18} />
               </button>
-              <button type="button"
+              <button
+                type="button"
+                aria-label="List view"
                 onClick={() => setViewMode('list')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'list' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
@@ -159,7 +163,9 @@ export const OgabasseyV2CategoryPage: React.FC<
             />
             {filteredProducts.length > 0 && (
               <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
-                <AdUnit
+                <DeferredAdUnit
+                  activateOnInteraction
+                  activateOnScroll
                   placementKey="SIDEBAR_HALF_PAGE"
                   refreshKey={serializeCategoryAdRefreshKey(
                     filters,
@@ -167,6 +173,7 @@ export const OgabasseyV2CategoryPage: React.FC<
                     viewMode
                   )}
                   slotInstance="category-sidebar"
+                  timeoutMs={0}
                 />
               </div>
             )}
@@ -217,17 +224,23 @@ export const OgabasseyV2CategoryPage: React.FC<
                       {/* Ad insertion logic */}
                       {viewMode === 'grid' && (index === 5 || index === 11) && (
                         <div className="col-span-2 md:col-span-3 my-4">
-                          <AdUnit
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
                             placementKey="PRODUCT_GRID_MPU"
                             slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
                           />
                         </div>
                       )}
                       {viewMode === 'list' && (index === 3 || index === 7) && (
                         <div className="w-full my-4">
-                          <AdUnit
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
                             placementKey="PRODUCT_GRID_MPU"
                             slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
                           />
                         </div>
                       )}

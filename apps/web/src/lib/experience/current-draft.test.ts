@@ -1,0 +1,105 @@
+// @vitest-environment node
+import { expect, it, vi } from 'vitest';
+import { createExperienceToolDispatcher } from './tool-dispatcher';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const other = '22222222-2222-4222-8222-222222222222';
+const digest = 'a'.repeat(64);
+const head = {
+  artifact_id: other,
+  version: 3,
+  experience_artifacts: {
+    source_digest: digest,
+    entry: 'app.tsx',
+    routes: [{ path: '/', view: 'home' }],
+  },
+};
+function fixture(row: unknown, status = 'finalized') {
+  const tables: Record<string, unknown> = {
+    merchants: { id, user_id: id },
+    experience_source_heads: row,
+    experience_jobs: { id, status },
+    experience_builds: { id: other },
+  };
+  const queries: Record<string, ReturnType<typeof vi.fn>> = {};
+  const from = vi.fn((table: string) => {
+    const eq = vi.fn().mockReturnThis();
+    queries[table] = eq;
+    return {
+      select: vi.fn().mockReturnThis(),
+      eq,
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: tables[table], error: null }),
+    };
+  });
+  const client = {
+    from,
+    auth: { getUser: async () => ({ data: { user: { id } } }) },
+    rpc: async () => ({ data: true }),
+  };
+  const dispatch = createExperienceToolDispatcher({
+    resolveUserClient: async () => client as never,
+    preview: vi.fn(),
+    finalizeBuild: vi.fn(),
+  });
+  return {
+    queries,
+    from,
+    call: (storefrontId = id) =>
+      dispatch(
+        {
+          actorUserId: id,
+          connectionId: id,
+          grantVersion: 1,
+          scopes: new Set(['storefront.read']),
+          allowedMerchantIds: [id],
+          allowCreateStore: false,
+        },
+        'get_experience_capabilities',
+        { storefrontId }
+      ),
+  };
+}
+it('resumes the owner head with entry, guard, routes and matching build', async () => {
+  const f = fixture(head);
+  expect(await f.call()).toMatchObject({
+    status: 'ok',
+    value: {
+      currentDraft: {
+        artifactId: other,
+        version: 3,
+        baseDigest: digest,
+        entry: 'app.tsx',
+        routes: [{ path: '/', view: 'home' }],
+        latestJob: { jobId: id, status: 'finalized', buildId: other },
+      },
+    },
+  });
+  for (const table of [
+    'experience_source_heads',
+    'experience_jobs',
+    'experience_builds',
+  ])
+    expect(f.queries[table]).toHaveBeenCalledWith('merchant_id', id);
+  expect(f.queries.experience_jobs).toHaveBeenCalledWith('artifact_id', other);
+  expect(f.queries.experience_builds).toHaveBeenCalledWith('job_id', id);
+});
+it('resumes in-flight work without pointing at a previous build', async () => {
+  const f = fixture(head, 'running');
+  expect(await f.call()).toMatchObject({
+    value: { currentDraft: { latestJob: { jobId: id, status: 'running' } } },
+  });
+  expect(f.queries.experience_builds).toBeUndefined();
+});
+it('distinguishes empty, malformed and unauthorized drafts', async () => {
+  expect(await fixture(null).call()).toMatchObject({
+    value: { currentDraft: null },
+  });
+  expect(await fixture({ ...head, version: 0 }).call()).toMatchObject({
+    status: 'error',
+  });
+  const f = fixture(head);
+  expect(await f.call(other)).toMatchObject({ code: 'NOT_FOUND' });
+  expect(f.from).not.toHaveBeenCalled();
+});

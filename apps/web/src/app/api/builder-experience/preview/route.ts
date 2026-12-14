@@ -1,9 +1,11 @@
 import type { NextRequest } from 'next/server';
+import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
+import { createScopedClient } from '@/lib/supabase/scoped';
 import { createClient } from '@/lib/supabase/server';
 import {
   experiencePreviewInput,
@@ -15,9 +17,27 @@ const headers = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',
 };
+// Never fall back to ambient cookies when an Authorization header was supplied.
+// getUser() on the scoped client verifies the same bearer used by all RLS calls.
+function previewClient(request?: NextRequest) {
+  if (!request?.headers.has('authorization')) return createClient();
+  const token = /^Bearer ([^\s,]+)$/.exec(
+    request.headers.get('authorization') ?? ''
+  )?.[1];
+  if (
+    process.env.BUILDER_PRIVATE_PILOT !== '1' ||
+    request.nextUrl.origin !== BUILDER_PILOT_MCP_ORIGIN ||
+    request.headers.has('origin') ||
+    request.headers.has('cookie') ||
+    !token
+  )
+    return null;
+  return createScopedClient(token);
+}
 export async function GET(request?: NextRequest) {
   try {
-    const supabase = await createClient();
+    const supabase = await previewClient(request);
+    if (!supabase) throw Error('UNAUTHORIZED');
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw Error('UNAUTHORIZED');
     const parsed = experiencePreviewStatusInput.safeParse(
@@ -68,7 +88,12 @@ export async function GET(request?: NextRequest) {
   }
 }
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
+  const supabase = await previewClient(request);
+  if (!supabase)
+    return Response.json(
+      { error: 'Sign in to preview.' },
+      { status: 401, headers }
+    );
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user)
     return Response.json(

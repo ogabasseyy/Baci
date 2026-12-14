@@ -22,8 +22,8 @@ import {
   semanticEngine,
 } from '../../tools/experience-runner/semantic-snapshot';
 import { startCheckpointHost } from './checkpoint-b-host-server';
-
 import { routeOfflineHttps } from './route-offline-https';
+import { verifyCheckpointRoutes } from './verify-checkpoint-routes';
 export async function runCheckpointB(input: {
   engine: 'chromium' | 'firefox' | 'webkit';
   width: number;
@@ -31,6 +31,7 @@ export async function runCheckpointB(input: {
   manifest: ExperienceManifest;
   bootstrap: PublicBootstrap;
   verificationOnly?: boolean;
+  pairWidths?: boolean;
   semanticCapture?: boolean;
   reducedMotion?: boolean;
   locale?: string;
@@ -129,153 +130,159 @@ export async function runCheckpointB(input: {
       ...(input.engine === 'chromium' ? { chromiumSandbox: true } : {}),
     });
     phase('browser-launched');
-    const context = await browser.newContext({
-      viewport: { width: input.width, height: 900 },
-      reducedMotion: input.reducedMotion ? 'reduce' : 'no-preference',
-      locale: input.locale ?? 'en-NG',
-    });
-    if (virtualHttps) {
-      await routeOfflineHttps(context, origin, executionOrigin, hostPort);
-    }
-    const page = await context.newPage();
-    page.setDefaultTimeout(6000);
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    phase('page-goto');
-    // Share one cold-start budget between offline navigation and the first
-    // visible heading. Later actions keep their normal six-second deadline.
-    const startup = virtualHttps && input.verificationOnly ? 15_000 : undefined;
-    const started = performance.now();
-    await page.goto(origin, startup ? { timeout: startup } : undefined);
-    phase('page-loaded');
-    const frame = page.frameLocator('iframe');
-    const heading = frame.getByRole('heading', { level: 1 }).first();
-    const remaining =
-      startup && Math.ceil(startup - (performance.now() - started));
-    if (remaining !== undefined && remaining <= 0)
-      throw Error('Offline startup timed out');
-    await heading.waitFor(remaining ? { timeout: remaining } : undefined);
-    phase('frame-ready');
-    if (input.verificationOnly) {
-      await frame.locator('html').evaluate(async () => {
-        await document.fonts.ready;
-        if ([...document.fonts].some((f) => f.status === 'error'))
-          throw Error('Offline font decode failed');
+    const capture = async (instance: Browser, width: number) => {
+      const context = await instance.newContext({
+        viewport: { width, height: 900 },
+        reducedMotion: input.reducedMotion ? 'reduce' : 'no-preference',
+        locale: input.locale ?? 'en-NG',
       });
-      if (input.semanticCapture) {
-        const child = page
-          .frames()
-          .find((f) => f.url().startsWith(`${executionOrigin}/`));
-        assert.ok(child);
-        for (const img of await frame.locator('img').all())
-          await img.evaluate((e: HTMLImageElement) => e.decode());
-        const box = await frame
-          .getByRole('heading', { level: 1 })
-          .first()
-          .boundingBox();
-        assert.ok(box && box.width > 0 && box.height > 0);
-        for (const canvas of await frame.locator('canvas').all())
-          assert.ok(
-            (await canvas.getAttribute('aria-label')) ||
-              (await canvas.locator('..').locator('figcaption').count()),
-            'Canvas requires semantic alternative'
-          );
+      try {
+        if (virtualHttps) {
+          await routeOfflineHttps(context, origin, executionOrigin, hostPort);
+        }
+        const page = await context.newPage();
+        page.setDefaultTimeout(6000);
+        const errors: string[] = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        phase('page-goto');
+        // Share one cold-start budget between offline navigation and the first
+        // visible heading. Later actions keep their normal six-second deadline.
+        const startup =
+          virtualHttps && input.verificationOnly ? 15_000 : undefined;
+        const started = performance.now();
+        await page.goto(origin, startup ? { timeout: startup } : undefined);
+        phase('page-loaded');
+        const frame = page.frameLocator('iframe');
+        const heading = frame.getByRole('heading', { level: 1 }).first();
+        const remaining =
+          startup && Math.ceil(startup - (performance.now() - started));
+        if (remaining !== undefined && remaining <= 0)
+          throw Error('Offline startup timed out');
+        await heading.waitFor(remaining ? { timeout: remaining } : undefined);
+        phase('frame-ready');
+        if (input.verificationOnly) {
+          await frame.locator('html').evaluate(async () => {
+            await document.fonts.ready;
+            if ([...document.fonts].some((f) => f.status === 'error'))
+              throw Error('Offline font decode failed');
+          });
+          if (input.semanticCapture) {
+            const child = page
+              .frames()
+              .find((f) => f.url().startsWith(`${executionOrigin}/`));
+            assert.ok(child);
+            for (const img of await frame.locator('img').all())
+              await img.evaluate((e: HTMLImageElement) => e.decode());
+            const box = await frame
+              .getByRole('heading', { level: 1 })
+              .first()
+              .boundingBox();
+            assert.ok(box && box.width > 0 && box.height > 0);
+            for (const canvas of await frame.locator('canvas').all())
+              assert.ok(
+                (await canvas.getAttribute('aria-label')) ||
+                  (await canvas.locator('..').locator('figcaption').count()),
+                'Canvas requires semantic alternative'
+              );
+            assert.deepEqual(errors, []);
+            phase('extract');
+            const semanticNodes = await collectSemanticNodes(child);
+            phase('extracted');
+            return {
+              status: 'passed',
+              buildDigest: input.bundle.digest,
+              semanticNodes,
+              screenshot: (await page.screenshot({ type: 'png' })).toString(
+                'base64'
+              ),
+            };
+          }
+          await verifyCheckpointRoutes(page, frame, errors);
+          return {
+            status: 'passed',
+            buildDigest: input.bundle.digest,
+            screenshot: (await page.screenshot({ type: 'png' })).toString(
+              'base64'
+            ),
+          };
+        }
+
+        assert.equal(
+          await page.locator('iframe').getAttribute('sandbox'),
+          'allow-scripts'
+        );
+        if (
+          await frame.getByRole('button', { name: 'Explore details' }).count()
+        )
+          await frame.getByRole('button', { name: 'Explore details' }).click();
+        phase('cart-add');
+        await frame.getByRole('button', { name: 'Add synthetic item' }).click();
+        await frame
+          .getByRole('status')
+          .filter({ hasText: 'Mock bag: 1' })
+          .waitFor();
+        for (let i = 0; i < 4; i++) {
+          phase(`route-${i + 1}-click`);
+          await frame
+            .getByRole('navigation')
+            .getByRole('button')
+            .nth(i)
+            .click();
+          await frame
+            .locator('main > p')
+            .filter({
+              hasText: new RegExp(
+                `\\b${['home', 'collection', 'product', 'editorial'][i]}\\b`
+              ),
+            })
+            .first()
+            .waitFor();
+          await frame
+            .getByRole('status')
+            .filter({ hasText: 'Mock bag: 1' })
+            .waitFor();
+        }
+        phase('canonical-link-request');
+        await frame
+          .getByRole('link', { name: 'Request trusted product link' })
+          .click();
+        const link = page.getByRole('link', { name: 'Open in new tab' });
+        await link.waitFor();
+        assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+        phase('new-tab-open');
+        const opened = context.waitForEvent('page');
+        await link.click();
+        const child = await opened;
+        await child.waitForLoadState();
+        assert.equal(await child.evaluate(() => window.opener), null);
+        await child.close();
+        await page.getByRole('button', { name: 'Cancel' }).click();
         assert.deepEqual(errors, []);
+        const shot = await page.screenshot({ type: 'png' });
+        active = false;
+        await page.getByRole('alert').waitFor();
         return {
           status: 'passed',
-          buildDigest: input.bundle.digest,
-          semanticNodes: await (async () => {
-            phase('extract');
-            const nodes = await collectSemanticNodes(child);
-            phase('extracted');
-            return nodes;
-          })(),
-          screenshot: (await page.screenshot({ type: 'png' })).toString(
-            'base64'
-          ),
+          engine: input.engine,
+          width: input.width,
+          routes: 4,
+          source: 'production SDK + ExperienceFrame + private gateway',
+          screenshot: shot.toString('base64'),
+          revocation: true,
         };
+      } finally {
+        if (input.pairWidths) await context.close();
       }
-      for (const button of await page
-        .getByRole('navigation', { name: 'Preview routes' })
-        .getByRole('button')
-        .all()) {
-        await button.click();
-        await frame.getByRole('heading', { level: 1 }).first().waitFor();
-      }
-      // Accessible inline SVGs also have the img role but no HTML image decoder.
-      for (const img of await frame.locator('img').all()) {
-        await img.evaluate((e: HTMLImageElement) => e.decode());
-        assert.equal(
-          await img.evaluate((e: HTMLImageElement) => e.naturalWidth > 0),
-          true,
-          'Design image did not decode'
-        );
-      }
-      assert.deepEqual(errors, []);
-      return {
-        status: 'passed',
-        buildDigest: input.bundle.digest,
-        screenshot: (await page.screenshot({ type: 'png' })).toString('base64'),
-      };
-    }
-
-    assert.equal(
-      await page.locator('iframe').getAttribute('sandbox'),
-      'allow-scripts'
-    );
-    if (await frame.getByRole('button', { name: 'Explore details' }).count())
-      await frame.getByRole('button', { name: 'Explore details' }).click();
-    phase('cart-add');
-    await frame.getByRole('button', { name: 'Add synthetic item' }).click();
-    await frame
-      .getByRole('status')
-      .filter({ hasText: 'Mock bag: 1' })
-      .waitFor();
-    for (let i = 0; i < 4; i++) {
-      phase(`route-${i + 1}-click`);
-      await frame.getByRole('navigation').getByRole('button').nth(i).click();
-      await frame
-        .locator('main > p')
-        .filter({
-          hasText: new RegExp(
-            `\\b${['home', 'collection', 'product', 'editorial'][i]}\\b`
-          ),
-        })
-        .first()
-        .waitFor();
-      await frame
-        .getByRole('status')
-        .filter({ hasText: 'Mock bag: 1' })
-        .waitFor();
-    }
-    phase('canonical-link-request');
-    await frame
-      .getByRole('link', { name: 'Request trusted product link' })
-      .click();
-    const link = page.getByRole('link', { name: 'Open in new tab' });
-    await link.waitFor();
-    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-    phase('new-tab-open');
-    const opened = context.waitForEvent('page');
-    await link.click();
-    const child = await opened;
-    await child.waitForLoadState();
-    assert.equal(await child.evaluate(() => window.opener), null);
-    await child.close();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    assert.deepEqual(errors, []);
-    const shot = await page.screenshot({ type: 'png' });
-    active = false;
-    await page.getByRole('alert').waitFor();
-    return {
-      status: 'passed',
-      engine: input.engine,
-      width: input.width,
-      routes: 4,
-      source: 'production SDK + ExperienceFrame + private gateway',
-      screenshot: shot.toString('base64'),
-      revocation: true,
     };
+    if (!input.pairWidths) return await capture(browser, input.width);
+    assert.ok(
+      input.verificationOnly && !input.semanticCapture && input.width === 390
+    );
+    const captures = [];
+    for (const width of [390, 1440]) {
+      captures.push({ ...(await capture(browser, width)), width });
+    }
+    return { captures };
   } finally {
     phase('browser-close');
     await browser?.close();
@@ -285,10 +292,7 @@ export async function runCheckpointB(input: {
     phase('host-closed');
     await gateway.close();
     phase('gateway-closed');
-    process.stderr.write(
-      'QUALIFICATION_RESOURCES ' +
-        JSON.stringify(process.getActiveResourcesInfo()) +
-        '\n'
-    );
+    const resources = JSON.stringify(process.getActiveResourcesInfo());
+    process.stderr.write(`QUALIFICATION_RESOURCES ${resources}\n`);
   }
 }

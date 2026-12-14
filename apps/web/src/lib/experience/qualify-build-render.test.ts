@@ -101,3 +101,41 @@ it('bounds the parent-origin matrix before dispatching work', async () => {
   ).rejects.toThrow('BUILD_FAILED');
   expect(input.execute).not.toHaveBeenCalled();
 });
+
+it('shares a pilot browser per origin and engine while verifying both independent width results', async () => {
+  const input = fixture();
+  const single = await input.execute();
+  const execute = vi.fn(async () => ({
+    ...single,
+    output: {
+      captures: [390, 1440].map((width) => ({ ...single.output, width })),
+    },
+  }));
+  const proofs = await qualifyBuildRender({
+    ...input,
+    execute,
+    pairWidths: true,
+  });
+  expect(execute).toHaveBeenCalledTimes(6);
+  expect(proofs).toHaveLength(12);
+  expect(input.readCandidate).toHaveBeenCalledTimes(12);
+  expect(execute).toHaveBeenCalledWith(
+    'capture',
+    expect.objectContaining({ pairWidths: true, verificationOnly: true })
+  );
+});
+it('rejects duplicate, missing or corrupt desktop proof in a pair', async () => {
+  const input = fixture();
+  const single = await input.execute();
+  const mobile = { ...single.output, width: 390 };
+  for (const captures of [
+    [mobile],
+    [mobile, mobile],
+    [mobile, { ...mobile, width: 1440, screenshot: '' }],
+  ]) {
+    const execute = async () => ({ ...single, output: { captures } });
+    await expect(
+      qualifyBuildRender({ ...input, execute, pairWidths: true })
+    ).rejects.toThrow('BUILD_FAILED');
+  }
+});

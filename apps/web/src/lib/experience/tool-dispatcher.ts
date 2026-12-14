@@ -10,6 +10,7 @@ import {
   experienceToolInputs,
 } from '@/schemas/experience-tools';
 import {
+  type ExperienceContext,
   type OwnerRequestContext,
   requireExperienceOwner,
 } from './authorization';
@@ -19,6 +20,7 @@ import {
   CandidatePerformanceQualificationError,
   EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY,
 } from './candidate-performance-qualification';
+import { currentDraft } from './current-draft';
 import { requestDraftApply } from './draft-apply';
 import {
   type PerformanceReader,
@@ -111,7 +113,7 @@ export function createExperienceToolDispatcher(
   };
 }
 async function execute(
-  ctx: OwnerRequestContext,
+  ctx: ExperienceContext,
   name: ExperienceToolName,
   raw: unknown,
   deps: ExperienceDispatcherDependencies
@@ -119,6 +121,7 @@ async function execute(
   switch (name) {
     case 'get_experience_capabilities':
       return {
+        currentDraft: await currentDraft(ctx),
         format: 'baci.experience/v2',
         runtime: 'react-browser-sandbox/v1',
         sdkVersion: 'commerce-bridge/v1',

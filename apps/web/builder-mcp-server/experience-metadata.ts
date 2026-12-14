@@ -6,7 +6,7 @@ export const experienceToolDescriptions: Record<
   get_experience_capabilities: {
     title: 'Read full-code capabilities',
     description:
-      'Read owner-only full React/TypeScript/CSS authoring capabilities. The fixed local Chromium qualification policy measures host and frame LCP at 390px and 1440px, with a 2s median target for one representative of every declared route family and CLS <= 0.1 on every sample. This local gate does not establish field Core Web Vitals, production performance, or release authorization. Reserve image dimensions, prioritize the real hero and avoid blocking initial content on scripts or fonts. Use read_experience_performance for exact-build diagnostics; not-measured, partial, or contaminated results do not pass publication qualification. Follow runtimeRendering from capabilities: prerender-private enables local private prerender previews; client keeps the legacy path. Baci inference is never invoked.',
+      'Read owner-only full React/TypeScript/CSS authoring capabilities. Call first for edits or previews. Use currentDraft.artifactId and entry with read_experience, version as expectedVersion, and baseDigest. A null currentDraft means no saved source. Resume latestJob by jobId or preview its finalized buildId. Never ask the merchant for technical IDs. The fixed local Chromium qualification policy measures host and frame LCP at 390px and 1440px, with a 2s median target for one representative of every declared route family and CLS <= 0.1 on every sample. This local gate does not establish field Core Web Vitals, production performance, or release authorization. Reserve image dimensions, prioritize the real hero and avoid blocking initial content on scripts or fonts. Use read_experience_performance for exact-build diagnostics; not-measured, partial, or contaminated results do not pass publication qualification. Follow runtimeRendering from capabilities: prerender-private enables local private prerender previews; client keeps the legacy path. Baci inference is never invoked.',
   },
   read_experience: {
     title: 'Read, patch or adopt uploaded source',
@@ -26,7 +26,7 @@ export const experienceToolDescriptions: Record<
   finalize_experience_upload: {
     title: 'Finalize source upload',
     description:
-      'Validate uploaded paths, digests and quotas into an immutable private artifact.',
+      'Validate the upload and return an immutable private artifact. To save it as the editable draft, use read_experience with adopt-upload and the current baseDigest and version. For the first draft use the returned sourceDigest and expectedVersion 0. On conflict refresh currentDraft before editing.',
   },
   build_experience: {
     title: 'Queue offline build',

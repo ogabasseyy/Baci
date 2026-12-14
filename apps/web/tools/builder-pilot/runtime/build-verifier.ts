@@ -161,6 +161,7 @@ export function createIndependentBuildVerifier(settings: {
       assets: [],
     });
     await qualifyBuildRender({
+      pairWidths: true,
       execute,
       candidate: first.client,
       independentOutput: second.client,

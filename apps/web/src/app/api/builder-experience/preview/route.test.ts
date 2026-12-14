@@ -223,3 +223,48 @@ it('checks an owned binding through normal RLS without a runtime outside the pil
     }
   );
 });
+
+const scoped = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/scoped', () => ({ createScopedClient: scoped }));
+it('only permits a verified, cookieless user bearer on the dedicated pilot and keeps the owner gate', async () => {
+  const client = {
+    auth: {
+      getUser: vi.fn(async () => ({ data: { user: { id: 'linked' } } })),
+    },
+  };
+  scoped.mockReturnValue(client);
+  const createPreviewLaunch = vi.fn(async () => ({ bindingId: 'synthetic' }));
+  const assertPreviewScope = vi.fn();
+  const cleanup = installExperienceOwnerRuntime({
+    createPreviewLaunch,
+    assertPreviewScope,
+  });
+  try {
+    const make = () => {
+      const req = launchRequest();
+      req.headers.set('Authorization', 'Bearer synthetic');
+      return req;
+    };
+    expect((await POST(make())).status).toBe(401);
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+    for (const header of ['cookie', 'origin']) {
+      const req = make();
+      req.headers.set(header, 'untrusted');
+      expect((await POST(req)).status).toBe(401);
+    }
+    expect(createPreviewLaunch).not.toHaveBeenCalled();
+    expect((await POST(make())).status).toBe(200);
+    expect(scoped).toHaveBeenCalledWith('synthetic');
+    expect(client.auth.getUser).toHaveBeenCalledOnce();
+    expect(assertPreviewScope).toHaveBeenCalledWith(
+      '10000000-0000-4000-8000-000000000001',
+      'linked'
+    );
+    expect(createPreviewLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({ supabase: client }),
+      expect.anything()
+    );
+  } finally {
+    cleanup();
+  }
+});

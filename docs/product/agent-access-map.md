@@ -5,6 +5,7 @@ Reviewed 14 December 2026 against source revision
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
 owner's Baci session in the same browser. This review covers source only.
+Additional builder references include `apps/web/src/lib/experience/current-draft.ts`, `apps/web/src/lib/experience/tool-policy.ts`, `apps/web/src/app/auth/builder-oauth/preview-session/route.ts`, `apps/web/src/app/api/builder-experience/preview/route.ts`.
 
 Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.

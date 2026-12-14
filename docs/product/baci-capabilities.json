@@ -2,8 +2,8 @@
   "schema_version": 1,
   "reviewed_at": "2026-12-14T01:36:07Z",
   "source_revision": "fd0d5bdcd327b7e5739b8dbee98efbdfa020bea0",
-  "evidence_digest": "0d58ced781bf05faa42d85137dc0ff565472f855edd7a10365a7cab7d6365803",
-  "claims_digest": "cbf9744075456348bc07653e76eca7aab13488f1c738d24e5b5a7ca8deebb042",
+  "evidence_digest": "c909f642ba55e9b5ce53d0cf8a32adfec138071b4d9ed5d0645cabd6c913f9eb",
+  "claims_digest": "4335f23d3a41153ced4f864f074de1b37da3c5a6c6006bc51bb16d92880eb06d",
   "review_scope": "Source evidence only. Rechecked builder pilot tool discovery, owner access, source adoption, draft recovery and preview session reuse. No change to availability or hosted verification.",
   "capabilities": [
     {
@@ -274,10 +274,6 @@
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",
-        "apps/web/src/lib/experience/current-draft.ts",
-        "apps/web/src/lib/experience/tool-policy.ts",
-        "apps/web/src/app/auth/builder-oauth/preview-session/route.ts",
-        "apps/web/src/app/api/builder-experience/preview/route.ts",
         "apps/web/src/lib/builder-gateway/pilot.ts",
         "apps/web/src/lib/experience/production-private-experience.ts",
         "apps/web/src/lib/experience/pilot-build-lease.ts",

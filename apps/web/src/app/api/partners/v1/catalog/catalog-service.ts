@@ -4,11 +4,17 @@ import { buildMerchantBaseUrl } from '@/app/api/feed/google-merchant/route-utils
 import { resolveFeedMerchant } from '@/lib/feed-identifier';
 import { logger } from '@/lib/logger';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import type { CrossRemListingBinding } from '@/schemas/crossrem-listing-binding';
 import { crossRemCatalogConfig } from './catalog-bindings';
 import { projectCatalog } from './project-catalog';
-import { allWithdrawalsVerified } from './verified-withdrawals';
+
+export type WithdrawalVerifier = (
+  merchantId: string,
+  missing: readonly CrossRemListingBinding[]
+) => Promise<boolean>;
 
 export async function loadCrossRemCatalog(
+  verifyWithdrawals: WithdrawalVerifier,
   stockByListing?: Map<string, number>
 ) {
   const { merchantId, bindings } = crossRemCatalogConfig;
@@ -72,7 +78,7 @@ export async function loadCrossRemCatalog(
     const missing = bindings.filter(
       (binding) => !binding.retired && !resolvedIds.has(binding.listingId)
     );
-    if (!(await allWithdrawalsVerified(merchant.id, missing))) {
+    if (!(await verifyWithdrawals(merchant.id, missing))) {
       logger.warn({
         message: 'CrossRem snapshot incomplete',
         merchantId: merchant.id,

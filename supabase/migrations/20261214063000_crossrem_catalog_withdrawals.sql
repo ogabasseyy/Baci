@@ -1,5 +1,9 @@
 -- Install private evidence, triggers and the verified historical archive
 -- in one migration transaction. Leave no partially readable intermediate state.
+-- Replay may execute statements in autocommit mode. One DO statement also
+-- works inside the release runner's transaction without committing its work.
+DO $install$
+BEGIN
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.products, public.product_variants, public.product_offers
   IN SHARE ROW EXCLUSIVE MODE;
@@ -131,3 +135,5 @@ END $$;
 REVOKE ALL ON FUNCTION public.read_crossrem_catalog_withdrawals(uuid,jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.read_crossrem_catalog_withdrawals(uuid,jsonb) TO anon;
+END
+$install$;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadCrossRemCatalog } from './catalog-service';
+import { loadCrossRemCatalog as loadCatalog } from './catalog-service';
 import { GET } from './route';
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
     retired?: boolean;
   }>,
 }));
+function loadCrossRemCatalog(stock?: Map<string, number>) {
+  return loadCatalog(mocks.withdrawn, stock);
+}
+
 vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('./verified-withdrawals', () => ({
   allWithdrawalsVerified: mocks.withdrawn,

@@ -151,7 +151,7 @@ describe('partner delivery quotes', () => {
 
   it('rejects a quantity above inventory before contacting the carrier', async () => {
     mocks.catalog.mockImplementationOnce(
-      (stockByListing?: Map<string, number>) => {
+      (_verify: unknown, stockByListing?: Map<string, number>) => {
         stockByListing?.set('listing-one', 1);
         return {
           listings: [

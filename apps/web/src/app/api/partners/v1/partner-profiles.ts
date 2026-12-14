@@ -25,9 +25,12 @@ export function getPartnerProfiles(): readonly PartnerProfile[] {
           scopes: ['reconciliation:write'],
         },
       ],
-      async loadCatalog() {
+      async loadCatalog(verifyWithdrawals) {
         const stockByListing = new Map<string, number>();
-        const { listings } = await loadCrossRemCatalog(stockByListing);
+        const { listings } = await loadCrossRemCatalog(
+          verifyWithdrawals,
+          stockByListing
+        );
         return { listings, stockByListing };
       },
       readCatalogSnapshot: getVersionedCrossRemCatalog,

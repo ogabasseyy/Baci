@@ -80,24 +80,26 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-20T14:00:00Z'));
   mocks.rateLimit.mockResolvedValue({ verdict: 'allowed' });
-  mocks.catalog.mockImplementation((stockByListing?: Map<string, number>) => {
-    stockByListing?.set('listing-one', 2);
-    return {
-      listings: [
-        {
-          listing_id: 'listing-one',
-          product_id: 'product-one',
-          variant_id: 'variant-one',
-          offer_id: null,
-          title: 'Device',
-          condition: 'new',
-          availability: 'in_stock',
-          price_minor: 10600,
-          base_price_minor: 10000,
-        },
-      ],
-    };
-  });
+  mocks.catalog.mockImplementation(
+    (_verify: unknown, stockByListing?: Map<string, number>) => {
+      stockByListing?.set('listing-one', 2);
+      return {
+        listings: [
+          {
+            listing_id: 'listing-one',
+            product_id: 'product-one',
+            variant_id: 'variant-one',
+            offer_id: null,
+            title: 'Device',
+            condition: 'new',
+            availability: 'in_stock',
+            price_minor: 10600,
+            base_price_minor: 10000,
+          },
+        ],
+      };
+    }
+  );
   mocks.merchant.mockResolvedValue({
     data: { vat_registration_status: 'not_registered' },
     error: null,

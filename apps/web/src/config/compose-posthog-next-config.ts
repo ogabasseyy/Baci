@@ -13,15 +13,37 @@ type ResolvableConfig =
       context: ConfigContext
     ) => NextConfig | Promise<NextConfig>);
 
+export type PostHogNextConfigOptions = Parameters<typeof withPostHogConfig>[1];
+
+/** Pin event-mode release binding unless the caller explicitly overrides it. */
+export function resolvePostHogNextConfigOptions(
+  options?: PostHogNextConfigOptions
+): PostHogNextConfigOptions | undefined {
+  if (!options) {
+    return undefined;
+  }
+
+  return options.sourcemaps
+    ? {
+        ...options,
+        sourcemaps: {
+          releaseMode: 'event',
+          ...options.sourcemaps,
+        },
+      }
+    : options;
+}
+
 /** Compose once, then resolve the object or async factory for each Next phase. */
 export function composePostHogNextConfig(
   config: NextConfig,
-  options?: Parameters<typeof withPostHogConfig>[1]
+  options?: PostHogNextConfigOptions
 ): ConfigFactory {
+  const resolvedOptions = resolvePostHogNextConfigOptions(options);
   // The vendor declaration says NextConfig, but the enabled runtime returns
   // an async function. Preserve that real contract at this boundary.
   const composed = (
-    options ? withPostHogConfig(config, options) : config
+    resolvedOptions ? withPostHogConfig(config, resolvedOptions) : config
   ) as ResolvableConfig;
 
   return (phase, context = { defaultConfig: {} }) =>

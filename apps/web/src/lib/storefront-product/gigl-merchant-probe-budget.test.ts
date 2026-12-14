@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetRedis, mockLimit } = vi.hoisted(() => ({
+const { mockGetRedis, mockGetRemaining, mockLimit } = vi.hoisted(() => ({
   mockGetRedis: vi.fn<() => object | null>(() => null),
+  mockGetRemaining: vi.fn(),
   mockLimit: vi.fn(),
 }));
 
@@ -12,6 +13,7 @@ vi.mock('@/lib/redis', () => ({
 vi.mock('@upstash/ratelimit', () => ({
   Ratelimit: class MockRatelimit {
     static slidingWindow = vi.fn(() => 'sliding-4-10m');
+    getRemaining = (...args: unknown[]) => mockGetRemaining(...args);
     limit = (...args: unknown[]) => mockLimit(...args);
   },
 }));
@@ -23,6 +25,7 @@ describe('giglMerchantProbeBudget', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     mockGetRedis.mockReturnValue(null);
+    mockGetRemaining.mockResolvedValue({ remaining: 4, limit: 4, reset: 0 });
     giglMerchantProbeBudget.resetForTests();
   });
 
@@ -34,9 +37,10 @@ describe('giglMerchantProbeBudget', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mockGetRedis.mockReturnValue({ client: 'upstash' });
-      mockLimit
-        .mockResolvedValueOnce({ success: true })
-        .mockResolvedValueOnce({ success: false });
+      mockGetRemaining
+        .mockResolvedValueOnce({ remaining: 1, limit: 4, reset: 0 })
+        .mockResolvedValueOnce({ remaining: 0, limit: 4, reset: 0 });
+      mockLimit.mockResolvedValueOnce({ success: true });
 
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-global')
@@ -45,6 +49,7 @@ describe('giglMerchantProbeBudget', () => {
         giglMerchantProbeBudget.tryConsume('merchant-global')
       ).resolves.toBe(false);
 
+      expect(mockLimit).toHaveBeenCalledTimes(1);
       expect(mockLimit).toHaveBeenCalledWith('merchant-global');
       expect(warnSpy).toHaveBeenCalledWith(
         'GIGL schema probe merchant budget exhausted',
@@ -58,38 +63,39 @@ describe('giglMerchantProbeBudget', () => {
     }
   });
 
-  it('fails closed without granting per-instance in-memory allowances when configured Redis rejects or times out', async () => {
+  it('fails closed on read-only preflight timeout or Redis errors without invoking limit() to burn sliding-window tokens', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mockGetRedis.mockReturnValue({ client: 'upstash' });
-      mockLimit
+      mockGetRemaining
         .mockRejectedValueOnce(new Error('upstash connection reset'))
-        .mockImplementationOnce(() => new Promise<never>(() => {}));
+        .mockImplementationOnce(() => new Promise<never>(() => {}))
+        .mockResolvedValueOnce({ remaining: 4, limit: 4, reset: 0 });
+      mockLimit.mockResolvedValueOnce({ success: true, reason: 'timeout' });
 
       await expect(
         giglMerchantProbeBudget.tryConsume('merchant-redis-down')
       ).resolves.toBe(false);
 
-      const timedOutAttempt = giglMerchantProbeBudget.tryConsume(
+      const timedOutPreflight = giglMerchantProbeBudget.tryConsume(
         'merchant-redis-down'
       );
-      await vi.advanceTimersByTimeAsync(400);
-      await expect(timedOutAttempt).resolves.toBe(false);
+      await vi.advanceTimersByTimeAsync(550);
+      await expect(timedOutPreflight).resolves.toBe(false);
+      // Read-only preflight timed out, so mutating limit() was never called!
+      expect(mockLimit).not.toHaveBeenCalled();
 
-      expect(warnSpy).toHaveBeenCalledTimes(2);
-      expect(warnSpy).toHaveBeenCalledWith(
-        'GIGL schema probe Redis limiter unavailable; failing closed',
-        expect.objectContaining({
-          merchantId: 'merchant-redis-down',
-          scope: 'redis-global',
-        })
-      );
+      // Upstash internal fail-open timeout response is also rejected fail-closed
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-redis-down')
+      ).resolves.toBe(false);
+      expect(mockLimit).toHaveBeenCalledTimes(1);
     } finally {
       warnSpy.mockRestore();
     }
   });
 
-  it('falls back to bounded in-memory sliding-window enforcement when Redis is unavailable and replenishes after expiry', async () => {
+  it('falls back to bounded in-memory sliding-window enforcement when Redis is unconfigured and replenishes after expiry', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       for (

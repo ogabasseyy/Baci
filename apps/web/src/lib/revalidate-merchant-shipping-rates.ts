@@ -18,4 +18,7 @@ export function revalidateMerchantShippingRates(merchantId: string): void {
   revalidateTag(getMerchantShippingRatesCacheTag(normalizedMerchantId), {
     expire: 0,
   });
+  revalidateTag('gigl-schema-shipping-rates', {
+    expire: 0,
+  });
 }

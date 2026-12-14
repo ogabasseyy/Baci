@@ -4,7 +4,8 @@ import { getRedis } from '@/lib/redis';
 
 const MAX_DISCOVERIES_PER_MERCHANT_WINDOW = 4;
 const MERCHANT_DISCOVERY_WINDOW_MS = 10 * 60_000;
-const REDIS_LIMIT_TIMEOUT_MS = 350;
+const REDIS_PREFLIGHT_TIMEOUT_MS = 500;
+const REDIS_CONSUME_TIMEOUT_MS = 2_000;
 const MAX_TRACKED_MERCHANTS = 512;
 
 let cachedRedisClient: Redis | null = null;
@@ -29,8 +30,28 @@ function getDistributedLimiter(): Ratelimit | null {
       '10 m'
     ),
     prefix: 'baci:gigl-schema-probe',
+    timeout: REDIS_CONSUME_TIMEOUT_MS,
   });
   return cachedLimiter;
+}
+
+function withRedisDeadline<T>(
+  operation: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    operation,
+    new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error(`Redis GIGL probe ${label} timeout`)),
+        timeoutMs
+      );
+    }),
+  ]).finally(() => {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  });
 }
 
 function tryConsumeInMemoryFallback(
@@ -82,6 +103,16 @@ function tryConsumeInMemoryFallback(
   return true;
 }
 
+/**
+ * Enforces a merchant-global sliding-window probe cap across serverless
+ * instances via Upstash Redis (falling back to bounded in-memory enforcement
+ * only when Redis is unconfigured).
+ *
+ * Uses a read-only `getRemaining` preflight before mutating Redis with `limit`
+ * so a slow/unreachable Redis fails closed without burning one of the 4
+ * sliding-window tokens on an abandoned `limit()` call, and rejects Upstash's
+ * internal `reason === 'timeout'` fail-open response.
+ */
 async function tryConsume(
   merchantId: string | undefined,
   now = Date.now()
@@ -96,17 +127,37 @@ async function tryConsume(
     return tryConsumeInMemoryFallback(normalizedMerchantId, now);
   }
 
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const result = await Promise.race([
+    const preflight = await withRedisDeadline(
+      limiter.getRemaining(normalizedMerchantId),
+      REDIS_PREFLIGHT_TIMEOUT_MS,
+      'preflight'
+    );
+    if (preflight.remaining <= 0) {
+      console.warn('GIGL schema probe merchant budget exhausted', {
+        merchantId: normalizedMerchantId,
+        maxDiscoveriesPerWindow: MAX_DISCOVERIES_PER_MERCHANT_WINDOW,
+        scope: 'redis-global',
+        windowMs: MERCHANT_DISCOVERY_WINDOW_MS,
+      });
+      return false;
+    }
+
+    const result = await withRedisDeadline(
       limiter.limit(normalizedMerchantId),
-      new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(
-          () => reject(new Error('Redis GIGL probe limiter timeout')),
-          REDIS_LIMIT_TIMEOUT_MS
-        );
-      }),
-    ]);
+      REDIS_CONSUME_TIMEOUT_MS,
+      'consume'
+    );
+    if (result.reason === 'timeout') {
+      console.warn(
+        'GIGL schema probe Redis limiter timed out; failing closed',
+        {
+          merchantId: normalizedMerchantId,
+          scope: 'redis-global',
+        }
+      );
+      return false;
+    }
     if (!result.success) {
       console.warn('GIGL schema probe merchant budget exhausted', {
         merchantId: normalizedMerchantId,
@@ -126,8 +177,6 @@ async function tryConsume(
       }
     );
     return false;
-  } finally {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 

@@ -64,10 +64,10 @@ function formatDriverList(drivers: readonly string[]): string {
 
 function resolvePriceRangeDriversPhrase(
   product: Product,
-  priceRows: readonly ProductVariantPriceRow[]
+  priceRows: readonly ProductVariantPriceRow[],
+  currency: string
 ): string {
-  const rowLabels = priceRows.map((row) => row.label.toLowerCase());
-  const valuesByAxis = new Map<string, Set<string>>();
+  const pricesByAxisValue = new Map<string, Map<string, Set<string>>>();
   const advertisedVariants = filterDefaultAdvertisedVariants(
     product.variants ?? [],
     product
@@ -83,6 +83,7 @@ function resolvePriceRangeDriversPhrase(
     ) {
       continue;
     }
+    const priceKey = formatWholeCurrency(rawPrice, currency);
 
     for (const [rawKey, rawValue] of Object.entries(variant.attributes ?? {})) {
       const normalizedKey = rawKey.trim().toLowerCase();
@@ -95,24 +96,25 @@ function resolvePriceRangeDriversPhrase(
         continue;
       }
       const axisLabel = formatDriverAxisLabel(normalizedKey);
-      const values = valuesByAxis.get(axisLabel) ?? new Set<string>();
-      values.add(rawValue.trim().toLowerCase());
-      valuesByAxis.set(axisLabel, values);
+      const axisValues =
+        pricesByAxisValue.get(axisLabel) ?? new Map<string, Set<string>>();
+      const valueKey = rawValue.trim().toLowerCase();
+      const valuePrices = axisValues.get(valueKey) ?? new Set<string>();
+      valuePrices.add(priceKey);
+      axisValues.set(valueKey, valuePrices);
+      pricesByAxisValue.set(axisLabel, axisValues);
     }
   }
 
-  const attributeDrivers = [...valuesByAxis.entries()]
-    .filter(([, values]) => {
-      if (values.size < 2) {
+  const attributeDrivers = [...pricesByAxisValue.entries()]
+    .filter(([, axisValues]) => {
+      if (axisValues.size < 2) {
         return false;
       }
-      if (rowLabels.length === 0) {
-        return true;
-      }
-      const representedValues = [...values].filter((value) =>
-        rowLabels.some((label) => label.includes(value))
+      const distinctPriceSignatures = new Set(
+        [...axisValues.values()].map((prices) => [...prices].sort().join('|'))
       );
-      return representedValues.length >= 2;
+      return distinctPriceSignatures.size >= 2;
     })
     .map(([axis]) => axis)
     .sort((left, right) => {
@@ -180,7 +182,11 @@ export function buildProductPdpFaqContent({
   if (priceSeoCopy.range && priceSeoCopy.priceText) {
     const minFormatted = formatWholeCurrency(priceSeoCopy.range.min, currency);
     const maxFormatted = formatWholeCurrency(priceSeoCopy.range.max, currency);
-    const driversPhrase = resolvePriceRangeDriversPhrase(product, priceRows);
+    const driversPhrase = resolvePriceRangeDriversPhrase(
+      product,
+      priceRows,
+      currency
+    );
     const rangeAnswer =
       priceSeoCopy.range.hasRange && minFormatted !== maxFormatted
         ? `The ${productName} starts from ${minFormatted} and goes up to ${maxFormatted} on ${merchantDisplayName}, depending on ${driversPhrase}.`

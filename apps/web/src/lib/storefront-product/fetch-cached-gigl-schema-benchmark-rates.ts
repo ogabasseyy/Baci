@@ -31,10 +31,16 @@ export const GIGL_INITIAL_HUB_CONCURRENCY = 6;
 export const GIGL_REMAINING_WAVE_CONCURRENCY = 16;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
+export const GIGL_SCHEMA_BENCHMARK_CACHE_TAG = 'gigl-schema-shipping-rates';
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
   stale: 60,
   revalidate: 60,
   expire: 180,
+} as const;
+export const GIGL_VERIFIED_TARIFF_CACHE_LIFE = {
+  stale: 300,
+  revalidate: 900,
+  expire: 1800,
 } as const;
 
 export function resolveExactGiglWeightKg(
@@ -109,10 +115,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   itemValueNgn: number;
 }): Promise<ProductSchemaShippingRate[]> {
   'use cache';
-  cacheTag('product-schema-shipping', 'gigl-schema-shipping-rates');
+  cacheTag('product-schema-shipping', GIGL_SCHEMA_BENCHMARK_CACHE_TAG);
 
   if (!isGiglRuntimeConfigured()) {
-    cacheLife('hours');
+    cacheLife(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
     return [];
   }
 
@@ -257,7 +263,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       }
     }
 
-    cacheLife('hours');
+    cacheLife(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
     if (!reference) return [];
 
     return [

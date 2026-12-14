@@ -38,7 +38,7 @@ const sampleProduct: Product = {
       condition: 'used',
       price_override: 437500,
       stock_quantity: 3,
-      attributes: { storage: '256GB', color: 'Starlight' },
+      attributes: { storage: '256GB', color: 'Midnight' },
     },
     {
       id: 'v-256-open',
@@ -47,7 +47,7 @@ const sampleProduct: Product = {
       condition: 'open_box',
       price_override: 500000,
       stock_quantity: 2,
-      attributes: { storage: '256GB', color: 'Blue' },
+      attributes: { storage: '256GB', color: 'Midnight' },
     },
     {
       id: 'v-oos',
@@ -257,5 +257,44 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.faqs[0]?.answer).toContain('depending on color.');
     expect(result.faqs[0]?.answer).not.toContain('RAM');
     expect(result.faqs[0]?.answer).not.toContain('storage');
+  });
+
+  it('attributes both storage and color when price varies across both axes even when color is omitted from spec-grouped row labels', () => {
+    const dualDriverResult = buildProductPdpFaqContent({
+      product: {
+        ...sampleProduct,
+        variants: [
+          {
+            id: 'v-128-black',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 450000,
+            stock_quantity: 3,
+            attributes: { storage: '128GB', color: 'Midnight' },
+          },
+          {
+            id: 'v-256-green',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 520000,
+            stock_quantity: 2,
+            attributes: { storage: '256GB', color: 'Alpine Green' },
+          },
+        ],
+      },
+      merchantDisplayName: 'Ogabassey',
+      categoryName: 'Smartphones',
+      currency: 'NGN',
+      country: 'NG',
+    });
+    expect(dualDriverResult.priceRows.map((row) => row.label)).toEqual([
+      '128GB',
+      '256GB',
+    ]);
+    expect(dualDriverResult.faqs[0]?.answer).toContain(
+      'depending on storage and color.'
+    );
   });
 });

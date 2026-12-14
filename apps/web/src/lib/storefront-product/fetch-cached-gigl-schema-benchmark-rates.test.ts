@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   mockCacheLife,
+  mockCacheTag,
   mockGetProviderLocations,
   mockGetProviderQuotes,
   mockIsGiglRuntimeConfigured,
 } = vi.hoisted(() => ({
   mockCacheLife: vi.fn(),
+  mockCacheTag: vi.fn(),
   mockGetProviderLocations: vi.fn(),
   mockGetProviderQuotes: vi.fn(),
   mockIsGiglRuntimeConfigured: vi.fn(),
@@ -14,7 +16,7 @@ const {
 
 vi.mock('next/cache', () => ({
   cacheLife: (...args: unknown[]) => mockCacheLife(...args),
-  cacheTag: vi.fn(),
+  cacheTag: (...args: unknown[]) => mockCacheTag(...args),
 }));
 
 vi.mock('@/lib/shipping/providers/gigl.constants', () => ({
@@ -35,6 +37,8 @@ import {
   fetchCachedGiglNigeriaBenchmarkRates,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
   GIGL_OUTAGE_NEGATIVE_CACHE_LIFE,
+  GIGL_SCHEMA_BENCHMARK_CACHE_TAG,
+  GIGL_VERIFIED_TARIFF_CACHE_LIFE,
   resolveExactGiglItemValueNgn,
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
@@ -124,7 +128,11 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         }),
       })
     );
-    expect(mockCacheLife).toHaveBeenCalledWith('hours');
+    expect(mockCacheTag).toHaveBeenCalledWith(
+      'product-schema-shipping',
+      GIGL_SCHEMA_BENCHMARK_CACHE_TAG
+    );
+    expect(mockCacheLife).toHaveBeenCalledWith(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
     expect(rates).toEqual([
       {
         addressCountry: 'NG',

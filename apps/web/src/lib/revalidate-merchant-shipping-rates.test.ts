@@ -24,6 +24,10 @@ describe('revalidateMerchantShippingRates', () => {
       getMerchantShippingRatesCacheTag(merchantId),
       { expire: 0 }
     );
+    expect(mockRevalidateTag).toHaveBeenCalledWith(
+      'gigl-schema-shipping-rates',
+      { expire: 0 }
+    );
   });
 
   it('ignores blank or invalid merchant identifiers', () => {

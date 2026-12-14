@@ -10,8 +10,8 @@ export interface ProductPriceSeoVariant {
   inventory_tracking_policy?: string | null;
   effective_policy?: string | null;
   available_units?: number | null;
-  in_stock?: boolean | null;
-  is_purchasable?: boolean | null;
+  in_stock?: boolean;
+  is_purchasable?: boolean;
   price_override?: number | null;
   stock_quantity?: number | null;
 }

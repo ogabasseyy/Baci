@@ -1,3 +1,5 @@
+const withdrawalPath =
+  'apps/web/src/app/api/partners/v1/catalog/verified-withdrawals.ts';
 const envPath = 'apps/web/src/env.ts';
 const adminPath = 'apps/web/src/lib/supabase/admin.ts';
 const proofPath = 'apps/web/src/lib/shipping/shipping-quote-route-proof.ts';
@@ -66,6 +68,21 @@ export const eventPipelineShippingCredentialPaths = [
     proofPath,
     envPath,
   ],
+  // Only these two routes supply the withdrawal verifier. Shared profiles
+  // and order handlers do not import it or receive its signing capability.
+  [
+    'apps/web/src/app/api/partners/v1/catalog/route.ts',
+    withdrawalPath,
+    proofPath,
+    envPath,
+  ],
+  [
+    'apps/web/src/app/api/partners/v1/quotes/route.ts',
+    withdrawalPath,
+    proofPath,
+    envPath,
+  ],
+  [withdrawalPath, proofPath, envPath],
   [partnerVerifierPath, proofPath, envPath],
   [
     partnerVerifierPath,

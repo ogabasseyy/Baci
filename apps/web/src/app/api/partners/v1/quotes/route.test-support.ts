@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   merchant: vi.fn(),
   rpc: vi.fn(),
   catalog: vi.fn(),
+  version: vi.fn(),
   sender: vi.fn(),
   rates: vi.fn(),
   proof: vi.fn(),
@@ -35,6 +36,9 @@ vi.mock('../partner-profiles', async (importOriginal) => {
     ],
   };
 });
+vi.mock('../catalog/catalog-version', () => ({
+  readCrossRemCatalogVersion: mocks.version,
+}));
 vi.mock('../catalog/catalog-service', () => ({
   loadCrossRemCatalog: mocks.catalog,
 }));
@@ -73,6 +77,7 @@ const request = (body: unknown = input, token = quoteToken) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.version.mockResolvedValue('stable');
   mocks.additionalProfiles.mockReturnValue([]);
   vi.stubEnv('CROSSREM_CATALOG_TOKEN', catalogToken);
   vi.stubEnv('CROSSREM_QUOTE_TOKEN', quoteToken);
@@ -80,24 +85,26 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-20T14:00:00Z'));
   mocks.rateLimit.mockResolvedValue({ verdict: 'allowed' });
-  mocks.catalog.mockImplementation((stockByListing?: Map<string, number>) => {
-    stockByListing?.set('listing-one', 2);
-    return {
-      listings: [
-        {
-          listing_id: 'listing-one',
-          product_id: 'product-one',
-          variant_id: 'variant-one',
-          offer_id: null,
-          title: 'Device',
-          condition: 'new',
-          availability: 'in_stock',
-          price_minor: 10600,
-          base_price_minor: 10000,
-        },
-      ],
-    };
-  });
+  mocks.catalog.mockImplementation(
+    (_verify: unknown, stockByListing?: Map<string, number>) => {
+      stockByListing?.set('listing-one', 2);
+      return {
+        listings: [
+          {
+            listing_id: 'listing-one',
+            product_id: 'product-one',
+            variant_id: 'variant-one',
+            offer_id: null,
+            title: 'Device',
+            condition: 'new',
+            availability: 'in_stock',
+            price_minor: 10600,
+            base_price_minor: 10000,
+          },
+        ],
+      };
+    }
+  );
   mocks.merchant.mockResolvedValue({
     data: { vat_registration_status: 'not_registered' },
     error: null,

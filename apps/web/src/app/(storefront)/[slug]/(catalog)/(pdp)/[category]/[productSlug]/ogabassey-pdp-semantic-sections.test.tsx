@@ -50,7 +50,7 @@ describe('OgabasseyPdpSemanticSections', () => {
   });
 
   it('builds semantic sections from deferred category inventory and guide posts', async () => {
-    render(
+    const { container } = render(
       await OgabasseyPdpSemanticSections({
         categoryName: 'Laptops',
         categorySlug: 'laptops',
@@ -122,6 +122,13 @@ describe('OgabasseyPdpSemanticSections', () => {
     );
     expect(screen.getByLabelText('semantic sections')).not.toHaveTextContent(
       '₦3,500,000'
+    );
+    const faqJsonLd = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(faqJsonLd?.textContent).toContain('"@type":"FAQPage"');
+    expect(faqJsonLd?.textContent).toContain(
+      'How much is Lenovo Legion in Nigeria?'
     );
     expect(mockProductSemanticSections).toHaveBeenCalledWith({
       model: expect.objectContaining({

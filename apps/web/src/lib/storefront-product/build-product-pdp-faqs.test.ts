@@ -119,4 +119,55 @@ describe('buildProductPdpFaqContent', () => {
     expect(result.faqs).toHaveLength(1);
     expect(result.faqs[0]?.answer).toContain('₦437,500');
   });
+
+  it('excludes serialized_strict variants with zero available_units even when parent manage_stock is false', () => {
+    const result = buildProductPdpFaqContent({
+      product: {
+        ...sampleProduct,
+        manage_stock: false,
+        variants: [
+          {
+            id: 'v-128-unlimited',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'used',
+            price_override: 400000,
+            stock_quantity: 0,
+            attributes: { storage: '128GB' },
+          },
+          {
+            id: 'v-256-unlimited',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'used',
+            price_override: 450000,
+            stock_quantity: 0,
+            attributes: { storage: '256GB' },
+          },
+          {
+            id: 'v-512-serialized-oos',
+            product_id: 'iphone-13',
+            merchant_id: 'm1',
+            condition: 'new',
+            price_override: 350000,
+            stock_quantity: 0,
+            available_units: 0,
+            effective_policy: 'serialized_strict',
+            inventory_tracking_policy: 'serialized_strict',
+            attributes: { storage: '512GB' },
+          },
+        ],
+      },
+      merchantDisplayName: 'Ogabassey',
+      categoryName: 'Smartphones',
+      currency: 'NGN',
+      country: 'NG',
+    });
+
+    expect(result.priceRows.map((row) => row.label)).toEqual([
+      '128GB',
+      '256GB',
+    ]);
+    expect(result.faqs[1]?.answer).not.toContain('512GB');
+  });
 });

@@ -1,5 +1,9 @@
+import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
+import { isExplicitlyTrackedVariantStock } from '@/lib/is-explicitly-tracked-variant-stock';
+import { isPublicVariantPurchasable } from '@/lib/is-public-variant-purchasable';
 import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
+import { getEffectiveStock } from '@/lib/product-stock';
 import type { Product } from '@/lib/products';
 import type { FAQItem } from '@/lib/seo-utils';
 import {
@@ -49,6 +53,28 @@ function formatWholeCurrency(price: number, currency: string): string {
   });
 }
 
+function isVariantRowPurchasable(
+  product: Product,
+  variant: NonNullable<Product['variants']>[number]
+): boolean {
+  if (isExplicitlyTrackedVariantStock(variant)) {
+    return isPublicVariantPurchasable(product, variant);
+  }
+  if (product.manage_stock === false) {
+    return true;
+  }
+  if (variant.stock_quantity === undefined) {
+    return true;
+  }
+  if (variant.stock_quantity === null) {
+    const parentStock = product.stock_quantity ?? product.stock;
+    return parentStock === undefined || parentStock === null
+      ? true
+      : getEffectiveStock(product) > 0;
+  }
+  return variant.stock_quantity > 0;
+}
+
 function buildVariantRows(
   product: Product,
   currency: string
@@ -58,7 +84,12 @@ function buildVariantRows(
     { label: string; condition?: string; price: number; inStock: boolean }
   >();
 
-  for (const variant of product.variants ?? []) {
+  const advertisedVariants = filterDefaultAdvertisedVariants(
+    product.variants ?? [],
+    product
+  );
+
+  for (const variant of advertisedVariants) {
     const rawPrice = variant.price_override ?? product.price;
     if (
       typeof rawPrice !== 'number' ||
@@ -68,12 +99,7 @@ function buildVariantRows(
       continue;
     }
 
-    const inStock =
-      product.manage_stock === false ||
-      variant.stock_quantity === undefined ||
-      variant.stock_quantity === null ||
-      variant.stock_quantity > 0;
-    if (!inStock) {
+    if (!isVariantRowPurchasable(product, variant)) {
       continue;
     }
 

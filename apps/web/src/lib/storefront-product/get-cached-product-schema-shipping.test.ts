@@ -126,7 +126,166 @@ describe('getCachedProductSchemaShipping', () => {
     expect(mockGetProviderQuotes).not.toHaveBeenCalled();
   });
 
+  it('resolves overlapping shipping zones with matchShippingZone precedence instead of rate order', async () => {
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [
+        {
+          id: 'zone-la-primary',
+          name: 'Lagos Primary',
+          isRestOfWorld: false,
+          active: true,
+        },
+        {
+          id: 'zone-la-duplicate',
+          name: 'Lagos Duplicate',
+          isRestOfWorld: false,
+          active: true,
+        },
+        {
+          id: 'zone-ng-nationwide',
+          name: 'Nigeria Nationwide',
+          isRestOfWorld: false,
+          active: true,
+        },
+      ],
+      locations: [
+        {
+          zoneId: 'zone-la-primary',
+          countryCode: 'NG',
+          subdivisionCode: 'NG-LA',
+        },
+        {
+          zoneId: 'zone-la-duplicate',
+          countryCode: 'NG',
+          subdivisionCode: 'NG-LA',
+        },
+        {
+          zoneId: 'zone-ng-nationwide',
+          countryCode: 'NG',
+          subdivisionCode: null,
+        },
+      ],
+      rates: [
+        {
+          id: 'rate-duplicate-cheaper',
+          zoneId: 'zone-la-duplicate',
+          name: 'Cheaper Duplicate Zone',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 3000,
+          conditionType: 'always',
+          minSubtotal: null,
+          maxSubtotal: null,
+          freeOverAmount: null,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
+        {
+          id: 'rate-primary-winner',
+          zoneId: 'zone-la-primary',
+          name: 'Winning Lagos Zone',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 5000,
+          conditionType: 'always',
+          minSubtotal: null,
+          maxSubtotal: null,
+          freeOverAmount: null,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
+          pickupAddress: null,
+          sortOrder: 10,
+          active: true,
+        },
+        {
+          id: 'rate-ng-nationwide',
+          zoneId: 'zone-ng-nationwide',
+          name: 'Nationwide Delivery',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 7500,
+          conditionType: 'always',
+          minSubtotal: null,
+          maxSubtotal: null,
+          freeOverAmount: null,
+          deliveryMinDays: 2,
+          deliveryMaxDays: 5,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
+      ],
+    });
+
+    const result = await getCachedProductSchemaShipping({
+      merchantId: 'merchant-1',
+      country: 'NG',
+      currency: 'NGN',
+      trustProfile: calculatedTrustProfile,
+    });
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 5000,
+          currency: 'NGN',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+          addressRegion: 'LA',
+        },
+      }),
+      expect.objectContaining({
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 7500,
+          currency: 'NGN',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+        },
+      }),
+    ]);
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+  });
+
+  it('does not call GIGL API when merchant has not enabled GIGL provider', async () => {
+    mockIsGiglRuntimeConfigured.mockReturnValue(true);
+
+    for (const enabledProviderCodes of [['TOPSHIP'], [], undefined] as const) {
+      mockGetMerchantShippingRates.mockResolvedValueOnce({
+        zones: [],
+        locations: [],
+        rates: [],
+        enabledProviderCodes,
+      });
+
+      const result = await getCachedProductSchemaShipping({
+        merchantId: 'merchant-1',
+        country: 'NG',
+        currency: 'NGN',
+        trustProfile: calculatedTrustProfile,
+      });
+
+      expect(result).toBeUndefined();
+    }
+
+    expect(mockGetProviderQuotes).not.toHaveBeenCalled();
+  });
+
   it('falls back to cached GIGL API benchmark quotes for calculated NG/NGN shipping', async () => {
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [],
+      locations: [],
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
     mockGetProviderQuotes
       .mockResolvedValueOnce([
@@ -219,6 +378,12 @@ describe('getCachedProductSchemaShipping', () => {
   });
 
   it('fails soft to undefined when GIGL quotes fail or are unconfigured', async () => {
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [],
+      locations: [],
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
     mockIsGiglRuntimeConfigured.mockReturnValue(true);
     mockGetProviderQuotes.mockRejectedValue(new Error('GIGL offline'));
 

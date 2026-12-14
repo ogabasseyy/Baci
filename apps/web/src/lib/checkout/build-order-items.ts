@@ -66,8 +66,11 @@ export function buildCheckoutOrderItems(
         ? item.serverLineId.trim()
         : undefined;
     const hasAssurance = item.hasAssurance || false;
+    // Shared-cart checkouts bind each submitted item 1:1 to its commerce_cart_lines row
+    // by cart_line_id + quantity; splitting happens inside create_storefront_order_with_cart_binding
+    // after cart-binding validation so bound orders do not fail with cart_checkout_stale.
     const splitUnits =
-      hasAssurance && item.quantity > 1
+      !serverLineId && hasAssurance && item.quantity > 1
         ? Math.max(1, Math.trunc(item.quantity))
         : 1;
     const unitQuantity = splitUnits > 1 ? 1 : item.quantity;

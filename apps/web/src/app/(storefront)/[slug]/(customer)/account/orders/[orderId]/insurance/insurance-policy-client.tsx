@@ -7,10 +7,9 @@ import {
   normalizeInsuranceFlowUrl,
 } from '@baci/shared/insurance';
 import mycoverai from '@mycoverai/mca-javascript-sdk';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { AssuranceActivationDialog } from '@/app/(storefront)/[slug]/(customer)/account/assurance/assurance-activation-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,14 +19,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import type { ActivatableAssuranceItemDto } from '@/lib/insurance/customer-insurance-data';
 import {
   resolveClaimUrl,
   resolveInspectionUrl,
   resolveInsuranceCta,
 } from './claim-action-helpers';
+import { InsuranceActivatableSection } from './insurance-activatable-section';
 import { InsurancePolicyAlerts } from './insurance-policy-alerts';
+import { InsurancePolicyDetails } from './insurance-policy-details';
 import { InsurancePolicyFooterActions } from './insurance-policy-footer-actions';
 import type { PolicyFetchResult } from './insurance-policy-types';
 
@@ -42,17 +41,6 @@ function toSafeExternalUrl(value: string | null | undefined): string | null {
 // which causes a React hydration mismatch.
 const POLICY_LOCALE = 'en-NG';
 
-function formatPolicyDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(POLICY_LOCALE, {
-    day: 'numeric',
-    month: 'numeric',
-    timeZone: 'UTC',
-    year: 'numeric',
-  }).format(date);
-}
-
 interface InsurancePolicyClientProps {
   initialResult: PolicyFetchResult;
 }
@@ -64,8 +52,6 @@ export function InsurancePolicyClient({
   const [claimFallbackError, setClaimFallbackError] = useState<string | null>(
     null
   );
-  const [activatingItem, setActivatingItem] =
-    useState<ActivatableAssuranceItemDto | null>(null);
   const {
     policy,
     activatableItems = [],
@@ -137,49 +123,6 @@ export function InsurancePolicyClient({
     });
   };
 
-  const activationDialog = activatingItem ? (
-    <AssuranceActivationDialog
-      key={activatingItem.orderItemId}
-      item={activatingItem}
-      open={Boolean(activatingItem)}
-      onOpenChange={(open) => {
-        if (!open) setActivatingItem(null);
-      }}
-      onActivated={() => {
-        setActivatingItem(null);
-        router.refresh();
-      }}
-    />
-  ) : null;
-
-  const renderActivatableCards = () => (
-    <div className="grid gap-4">
-      {activatableItems.map((item) => (
-        <Card key={item.orderItemId}>
-          <CardHeader>
-            <CardTitle className="text-base">{item.name}</CardTitle>
-            <CardDescription>
-              Coverage Amount: ₦{item.price.toLocaleString(POLICY_LOCALE)}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">
-              {item.imei
-                ? `IMEI: ${item.imei}`
-                : item.serialNumber
-                  ? `S/N: ${item.serialNumber}`
-                  : 'Complete your device KYC & photo to activate'}
-            </span>
-            <Button onClick={() => setActivatingItem(item)}>
-              <ShieldCheck className="mr-2 size-4" />
-              Activate Protection
-            </Button>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-
   if (!policy && activatableItems.length > 0) {
     return (
       <div className="oga-insurance container max-w-3xl py-8 space-y-6">
@@ -193,8 +136,11 @@ export function InsurancePolicyClient({
           </p>
         </div>
 
-        {renderActivatableCards()}
-        {activationDialog}
+        <InsuranceActivatableSection
+          items={activatableItems}
+          locale={POLICY_LOCALE}
+          onActivated={() => router.refresh()}
+        />
       </div>
     );
   }
@@ -245,93 +191,7 @@ export function InsurancePolicyClient({
           </Badge>
         </CardHeader>
         <CardContent className="grid gap-4 pt-4">
-          <dl className="oga-insurance-facts grid grid-cols-2 gap-4">
-            <div>
-              <dt className="text-sm font-medium text-muted-foreground">
-                Start Date
-              </dt>
-              <dd className="font-semibold">
-                {formatPolicyDate(policy.startDate)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-muted-foreground">
-                Expiry Date
-              </dt>
-              <dd className="font-semibold">
-                {formatPolicyDate(policy.expiryDate)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-muted-foreground">
-                Coverage Amount
-              </dt>
-              <dd className="font-semibold">
-                ₦{policy.coverage.toLocaleString(POLICY_LOCALE)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-muted-foreground">
-                Premium Paid
-              </dt>
-              <dd className="font-semibold">
-                ₦{policy.premium.toLocaleString(POLICY_LOCALE)}
-              </dd>
-            </div>
-          </dl>
-
-          <Separator className="my-2" />
-
-          <div>
-            <div className="text-sm font-medium text-muted-foreground mb-2">
-              Insured Item
-            </div>
-            <div className="oga-insurance-device flex flex-wrap items-center gap-2 p-3 border rounded-md bg-muted/40">
-              <ShieldCheck
-                className="size-5"
-                style={{ color: 'var(--store-primary)' }}
-              />
-              <span className="font-medium">
-                {policy.itemsInsured?.product_name || 'Device'}
-              </span>
-              {(policy.itemsInsured?.imei ||
-                policy.itemsInsured?.serial_number) && (
-                <span className="text-xs text-muted-foreground sm:ml-auto">
-                  {policy.itemsInsured?.imei
-                    ? `IMEI: ${policy.itemsInsured.imei}`
-                    : `S/N: ${policy.itemsInsured?.serial_number}`}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {(policy.claimStage ||
-            (policy.claimStatus && policy.claimStatus !== 'None')) && (
-            <>
-              <Separator className="my-2" />
-              <div>
-                <div className="text-sm font-medium text-muted-foreground mb-2">
-                  Claim Status
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="text-sm capitalize">
-                    {policy.claimStage ||
-                      (policy.claimStatus ?? '').replace(/_/g, ' ')}
-                  </Badge>
-                </div>
-                {policy.claimComment && (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    {policy.claimComment}
-                  </p>
-                )}
-                {policy.claimProgress && (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    Progress: {policy.claimProgress}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
+          <InsurancePolicyDetails policy={policy} locale={POLICY_LOCALE} />
 
           {claimFallbackError && (
             <div
@@ -351,15 +211,13 @@ export function InsurancePolicyClient({
       </Card>
 
       {activatableItems.length > 0 && (
-        <div className="space-y-4">
-          <h2 className="text-lg font-semibold">
-            Remaining Items Ready to Activate
-          </h2>
-          {renderActivatableCards()}
-        </div>
+        <InsuranceActivatableSection
+          heading="Remaining Items Ready to Activate"
+          items={activatableItems}
+          locale={POLICY_LOCALE}
+          onActivated={() => router.refresh()}
+        />
       )}
-
-      {activationDialog}
 
       <div className="oga-insurance-notes rounded-lg border p-4 bg-muted/20">
         <h2 className="font-semibold mb-2 flex items-center gap-2">

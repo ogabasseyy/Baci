@@ -258,4 +258,29 @@ describe('buildCheckoutOrderItems', () => {
 
     expect(item).not.toHaveProperty('cart_line_id');
   });
+
+  it('preserves a single cart_line_id and total quantity for shared-cart multi-unit assured lines', () => {
+    const items = buildCheckoutOrderItems([
+      {
+        id: 'prod_1',
+        name: 'Galaxy S22 Ultra',
+        quantity: 2,
+        price: 500000,
+        hasAssurance: true,
+        serverLineId: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+      },
+    ]);
+
+    expect(items).toEqual([
+      expect.objectContaining({
+        cart_line_id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+        product_id: 'prod_1',
+        quantity: 2,
+        price: 500000,
+        value: 1000000,
+        has_assurance: true,
+        assurance_fee: 50000,
+      }),
+    ]);
+  });
 });

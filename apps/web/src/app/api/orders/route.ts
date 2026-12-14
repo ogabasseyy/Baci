@@ -1061,7 +1061,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Direct/legacy checkouts must submit one item row per assured unit. Shared-cart
+    // bound checkouts preserve the 1:1 cart_line_id + quantity representation here so
+    // create_storefront_order_with_cart_binding can verify the snapshot before expanding
+    // multi-unit assured items into per-device quantity=1 order_items rows.
     if (
+      !shared_cart &&
       orderItemsPayload.some((item) => item.has_assurance && item.quantity > 1)
     ) {
       return NextResponse.json(

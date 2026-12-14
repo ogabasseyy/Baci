@@ -11523,6 +11523,78 @@ describe('POST /api/orders — shared cart binding', () => {
     );
   });
 
+  it('forwards multi-unit assured shared-cart lines to the binding RPC without 400 rejection', async () => {
+    const supabase = await setupBinding({
+      create_storefront_order_with_cart_binding: {
+        data: BOUND_RECEIPT,
+        error: null,
+      },
+    });
+
+    const response = await POST(
+      bindingRequest({
+        items: [
+          {
+            cart_line_id: '423e4567-e89b-12d3-a456-426614174000',
+            has_assurance: true,
+            name: 'Widget',
+            price: 1000,
+            product_id: 'p-1',
+            quantity: 2,
+          },
+        ],
+        subtotal: 2000,
+        expected_total: 2250,
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      'create_storefront_order_with_cart_binding',
+      expect.objectContaining({
+        p_args: expect.objectContaining({
+          p_items: expect.arrayContaining([
+            expect.objectContaining({
+              assurance_fee: 100,
+              cart_line_id: '423e4567-e89b-12d3-a456-426614174000',
+              has_assurance: true,
+              product_id: 'p-1',
+              quantity: 2,
+            }),
+          ]),
+        }),
+      })
+    );
+  });
+
+  it('rejects unbound multi-unit assured items before creating an order', async () => {
+    const supabase = await setupBinding({
+      create_storefront_order: { data: [baseOrderRow], error: null },
+    });
+
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          items: [
+            {
+              has_assurance: true,
+              name: 'Widget',
+              price: 1000,
+              product_id: 'p-1',
+              quantity: 2,
+            },
+          ],
+          subtotal: 2000,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
   it('keeps the direct path when no binding is sent', async () => {
     const supabase = await setupBinding({
       create_storefront_order: { data: [baseOrderRow], error: null },

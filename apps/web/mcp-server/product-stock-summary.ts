@@ -9,6 +9,7 @@ interface ProductStockSource {
   has_variants?: boolean | null;
   inventory_tracking_policy?: string | null;
   effective_policy?: string | null;
+  available_units?: number | null;
   manage_stock?: boolean | null;
   stock_quantity?: number | null;
 }
@@ -24,7 +25,11 @@ export function getMcpProductStockSummary(
   source: ProductStockSource,
   variants?: readonly VariantStockSource[],
   offers?: readonly VariantStockSource[]
-): { confidence: 'high' | 'low' | 'none' | 'unconfirmed'; inStock: boolean | null; level: string } {
+): {
+  confidence: 'high' | 'low' | 'none' | 'unconfirmed';
+  inStock: boolean | null;
+  level: string;
+} {
   const baseAvailability = resolveCatalogProductAvailability(source);
 
   if (baseAvailability.mode === 'inactive') {
@@ -35,15 +40,36 @@ export function getMcpProductStockSummary(
     };
   }
 
+  const resolvedVariants = (variants ?? []).map((variant) =>
+    resolveCatalogVariantAvailability(source, variant, {
+      missingVariantStockPolicy: 'zero',
+    })
+  );
+  const resolvedOffers = (offers ?? []).map((offer) =>
+    resolveCatalogVariantAvailability(source, offer, {
+      missingVariantStockPolicy: 'zero',
+    })
+  );
+  const optionLookupFailed =
+    (source.has_variants === true && variants === undefined) ||
+    (source.has_condition_offers === true && offers === undefined);
+
   if (baseAvailability.sellWhenOutOfStock) {
-    if (source.has_variants === true && variants && variants.length > 0) {
-      const hasPurchasableVariant = variants.some(
-        (variant) =>
-          resolveCatalogVariantAvailability(source, variant, {
-            missingVariantStockPolicy: 'zero',
-          }).isPurchasable
-      );
-      if (!hasPurchasableVariant && (!offers || offers.length === 0)) {
+    const hasConfirmedOption = [...resolvedVariants, ...resolvedOffers].some(
+      (resolved) => resolved.isPurchasable
+    );
+    if (!hasConfirmedOption) {
+      if (optionLookupFailed) {
+        return {
+          confidence: 'unconfirmed',
+          inStock: null,
+          level: 'Temporarily unverified',
+        };
+      }
+      if (
+        (source.has_variants === true && resolvedVariants.length > 0) ||
+        (source.has_condition_offers === true && resolvedOffers.length > 0)
+      ) {
         return {
           confidence: 'none',
           inStock: false,
@@ -58,16 +84,46 @@ export function getMcpProductStockSummary(
     };
   }
 
-  const knownStock = source.has_variants === true
-    ? (variants ?? []).reduce((total, variant) => total + Math.max(0, Number(variant.stock_quantity ?? 0)), 0)
-    : Math.max(0, Number(source.stock_quantity ?? 0));
-  const offerStock = (offers ?? []).reduce((total, offer) => total + Math.max(0, Number(offer.stock_quantity ?? 0)), 0);
+  if (
+    [...resolvedVariants, ...resolvedOffers].some(
+      (resolved) => resolved.isPurchasable && resolved.sellWhenOutOfStock
+    )
+  ) {
+    return {
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    };
+  }
+
+  const knownStock =
+    source.has_variants === true
+      ? resolvedVariants.reduce(
+          (total, resolved) =>
+            total +
+            (resolved.isPurchasable
+              ? Math.max(0, resolved.publicQuantity ?? resolved.onHandQuantity)
+              : 0),
+          0
+        )
+      : baseAvailability.isPurchasable
+        ? Math.max(
+            0,
+            baseAvailability.publicQuantity ?? baseAvailability.onHandQuantity
+          )
+        : 0;
+  const offerStock = resolvedOffers.reduce(
+    (total, resolved) =>
+      total +
+      (resolved.isPurchasable
+        ? Math.max(0, resolved.publicQuantity ?? resolved.onHandQuantity)
+        : 0),
+    0
+  );
   // The parent quantity may already include offer inventory; avoid double counting.
   const stockQuantity = Math.max(knownStock, offerStock);
 
-  if (stockQuantity === 0 &&
-    ((source.has_variants === true && variants === undefined) ||
-      (source.has_condition_offers === true && offers === undefined))) {
+  if (stockQuantity === 0 && optionLookupFailed) {
     return {
       confidence: 'unconfirmed',
       inStock: null,

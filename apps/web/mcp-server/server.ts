@@ -1708,8 +1708,8 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
       let productQuery = supabase
         .from('products')
         .select(`
-          id, name, slug, price, compare_at_price, images, description, stock_quantity, manage_stock,
-          condition, condition_detail, brand, category, has_variants, has_condition_offers,
+          id, name, slug, status, price, compare_at_price, images, description, stock_quantity, manage_stock,
+          inventory_tracking_policy, condition, condition_detail, brand, category, has_variants, has_condition_offers,
           color, color_images, weight_value, weight_unit, dimensions, schema_markup
         `)
         .eq('merchant_id', merchantId)

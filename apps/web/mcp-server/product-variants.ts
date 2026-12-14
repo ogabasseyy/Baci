@@ -58,7 +58,7 @@ export async function loadMcpProductVariants({
   // First find the product
   let productQuery = supabase
     .from('products')
-    .select('id, name, has_variants, has_condition_offers, manage_stock, color, color_images')
+    .select('id, name, status, has_variants, has_condition_offers, manage_stock, inventory_tracking_policy, color, color_images')
     .eq('merchant_id', merchantId)
     .eq('status', 'active');
 
@@ -238,7 +238,11 @@ export async function loadMcpProductVariants({
     text += '\n**Condition Options:**\n';
     for (const o of offers) {
       const grade = o.grade ? ` (Grade ${o.grade})` : '';
-      const stock = getMcpOfferAvailability(product.manage_stock, o.stock_quantity).label;
+      const stock = getMcpOfferAvailability(
+        product.manage_stock,
+        o.stock_quantity,
+        product.inventory_tracking_policy
+      ).label;
       text += `• ${o.condition}${grade}: ${formatPrice(o.price)} - ${stock}\n`;
       if (o.condition_notes) text += `  Note: ${o.condition_notes}\n`;
     }
@@ -257,11 +261,16 @@ export async function loadMcpProductVariants({
           availability: resolved.availability,
         };
       }),
-      condition_offers: (offers || []).map((offer) => ({
-        ...offer,
-        stock_quantity: product.manage_stock ? offer.stock_quantity : null,
-        availability: getMcpOfferAvailability(product.manage_stock, offer.stock_quantity).availability,
-      })),
+      condition_offers: (offers || []).map((offer) => {
+        const resolved = getMcpVariantAvailability(product, {
+          stock_quantity: offer.stock_quantity,
+        });
+        return {
+          ...offer,
+          stock_quantity: resolved.publicQuantity,
+          availability: resolved.availability,
+        };
+      }),
       variant_lookup_failed: variantLookupFailed,
       offer_lookup_failed: offerLookupFailed,
     },

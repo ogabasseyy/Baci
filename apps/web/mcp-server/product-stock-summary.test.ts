@@ -154,4 +154,54 @@ describe('getMcpProductStockSummary', () => {
       level: 'Out of Stock',
     });
   });
+
+  it('fails closed to unconfirmed when variant or offer lookups fail on unmanaged or partner-backed products', () => {
+    expect(
+      getMcpProductStockSummary({
+        has_variants: true,
+        manage_stock: false,
+        stock_quantity: 0,
+      })
+    ).toEqual({
+      confidence: 'unconfirmed',
+      inStock: null,
+      level: 'Temporarily unverified',
+    });
+
+    expect(
+      getMcpProductStockSummary({
+        has_condition_offers: true,
+        manage_stock: true,
+        inventory_tracking_policy: 'continue',
+        stock_quantity: 0,
+      })
+    ).toEqual({
+      confidence: 'unconfirmed',
+      inStock: null,
+      level: 'Temporarily unverified',
+    });
+  });
+
+  it('uses serialized available_units rather than raw stock_quantity for tracked variant totals', () => {
+    expect(
+      getMcpProductStockSummary(
+        {
+          has_variants: true,
+          manage_stock: true,
+          stock_quantity: 3,
+        },
+        [
+          {
+            stock_quantity: 3,
+            effective_policy: 'serialized_strict',
+            available_units: 0,
+          },
+        ]
+      )
+    ).toEqual({
+      confidence: 'none',
+      inStock: false,
+      level: 'Out of Stock',
+    });
+  });
 });

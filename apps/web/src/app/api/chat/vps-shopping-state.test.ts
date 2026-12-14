@@ -43,3 +43,13 @@ it('never assigns the wrong position to incomplete comparisons or a variant miss
     vpsShoppingState([{ ...product, selection: { variant_id: variantId } }])
   ).toBeUndefined();
 });
+
+it('keeps relative cost without carrying a price into a later turn', () => {
+  const header = vpsShoppingState([
+    { ...product, price: 200 },
+    { name: 'iPhone 12', id: variantId, price: 100 },
+  ]);
+  const state = readShoppingStateHeader(header ?? null);
+  expect(state?.lowerStartingPriceIndex).toBe(1);
+  expect(JSON.stringify(state)).not.toContain('"price"');
+});

@@ -154,8 +154,14 @@ export async function runPhoneShoppingTurn(input: {
     (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
+  // A shared ceiling applies to the whole comparison. A per-device
+  // ceiling may only be promoted when there is a single target.
   const proposedBudget =
-    plan?.targets.length === 1 ? (plan.targets[0].budget ?? plan.budget) : null;
+    plan?.targets.length === 1
+      ? (plan.targets[0].budget ?? plan.budget)
+      : plan?.targets.length === 2 && !plan.targets.some((item) => item.budget)
+        ? plan.budget
+        : null;
   const amounts =
     proposedBudget && !localBudget.price
       ? readShoppingAmounts(latest.content, tenant.currencyCode)

@@ -1,3 +1,4 @@
+import { comparisonPriceOrder } from '@/lib/ekaette-shopping/comparison-price-order';
 import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
@@ -5,6 +6,7 @@ import { parsePhoneOptions } from './ogabassey-phone-options';
 type VerifiedChoice = {
   id: string;
   name: string;
+  price?: number;
   selection?: { variant_id: string } | null;
   option?: { attributes: Record<string, string>; condition?: string | null };
 };
@@ -40,6 +42,10 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
     targets,
     budget: null,
     productIds: cards.map((c) => c.id),
+    ...comparisonPriceOrder(
+      cards.map((c) => c.id),
+      cards
+    ),
   });
   if (!state.success) return;
   const value = encodeURIComponent(JSON.stringify(state.data));

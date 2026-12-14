@@ -94,7 +94,12 @@ export async function executePhoneShopping(
       : undefined,
     research:
       paidBudget || allowResearch
-        ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
+        ? createPhoneShoppingResearch(
+            tenant.merchantId,
+            signal,
+            paidBudget,
+            input.deadlineMs
+          )
         : undefined,
   });
   if (!reply || signal.aborted || Date.now() >= input.deadlineMs) return null;

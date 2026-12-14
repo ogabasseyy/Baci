@@ -23,9 +23,9 @@ type Inventory =
   | { kind: 'withdrawn'; units: 0; approvalId: string };
 
 type ApprovedFacts = {
-  specifications: string;
-  boxContents: string;
-  warranty: string;
+  specifications: string | null;
+  boxContents: string | null;
+  warranty: string | null;
 };
 
 type SourceFacts = Scope & {
@@ -124,15 +124,20 @@ function resolveImages(verifiedImages: SourceFacts['verifiedImages']) {
 
 function buildDescription(conditionLabel: string, facts: ApprovedFacts | null) {
   if (!facts) return null;
-  const specifications = sanitizeText(facts.specifications).replace(
-    /\s+/g,
-    ' '
-  );
-  const box = sanitizeText(facts.boxContents).replace(/\s+/g, ' ');
-  const warranty = sanitizeText(facts.warranty).replace(/\s+/g, ' ');
-  if (!specifications || !box || !warranty) return null;
-
-  return `Condition: ${conditionLabel}. Specifications: ${specifications}. Box contents: ${box}. Warranty: ${warranty}.`;
+  const sections = [];
+  for (const [label, value] of [
+    ['Specifications', facts.specifications],
+    ['Box contents', facts.boxContents],
+    ['Warranty', facts.warranty],
+  ] as const) {
+    if (value === null) continue;
+    const text = sanitizeText(value).replace(/\s+/g, ' ');
+    if (!text) return null;
+    sections.push(`${label}: ${text}.`);
+  }
+  return sections.length
+    ? `Condition: ${conditionLabel}. ${sections.join(' ')}`
+    : undefined;
 }
 
 function projectSource(
@@ -185,7 +190,7 @@ function projectSource(
   if (source.kind !== 'product') url.searchParams.set('condition', condition);
 
   const description = buildDescription(conditionLabel, source.approvedFacts);
-  if (!description) return 'missing_facts';
+  if (description === null) return 'missing_facts';
   const images = resolveImages(source.verifiedImages);
   if (images.length === 0) return 'missing_images';
 
@@ -194,7 +199,7 @@ function projectSource(
     external_id: externalId,
     product_url: url.href,
     title: sanitizeText(source.name),
-    description,
+    ...(description && { description }),
     category,
     price_naira: source.priceNaira,
     stock_quantity: units,

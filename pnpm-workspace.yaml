@@ -464,4 +464,4 @@ patchedDependencies:
   zod@4.6.6: patches/zod-legacy-bounded-validation.patch
   # Run PostHogSDK.setup (and config-coupled identify/reset) on DispatchQueue.main to prevent
   # AB-BA deadlock between PostHogSDK setupLock and Main Thread (Sentry BACI-MOBILE-STOREFRONT-5Y).
-  '@posthog/react-native-plugin@2.13.3': patches/@posthog__react-native-plugin@2.13.3.patch
+  '@posthog/react-native-plugin@3.0.0': patches/@posthog__react-native-plugin@3.0.0.patch

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { resolveServerPdpRouteSelectionStatus } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/critical-variant-selection';
+import { hasExplicitPdpSelectionQueryParams } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/has-explicit-pdp-selection-query-params';
 import { ProductDetailRouteLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { StorefrontRouteNotFound } from '@/app/(storefront)/[slug]/storefront-route-not-found';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
@@ -167,7 +168,9 @@ export async function generateMetadata(
     searchParams: resolvedSearchParams,
   });
   const shouldIndex =
-    seoDecision.index && !selectionStatus.hasMissingRouteSelection;
+    seoDecision.index &&
+    !selectionStatus.hasMissingRouteSelection &&
+    !hasExplicitPdpSelectionQueryParams(product, resolvedSearchParams);
   const baseRobots = getIndexableRobotsMetadata();
   const baseGoogleBot =
     typeof baseRobots === 'object' &&

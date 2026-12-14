@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildOfferShippingDetails } from './product-schema-shipping';
+import {
+  buildOfferShippingDetails,
+  buildOfferShippingDetailsFromRates,
+} from './product-schema-shipping';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 
 const profile = {
@@ -116,5 +119,119 @@ describe('shipping', () => {
       })
     ).toBeUndefined();
     expect(buildOfferShippingDetails('NG', 'NGN')).toBeUndefined();
+  });
+
+  it('builds single and multi-region OfferShippingDetails for Google-supported regional countries and drops unsupported regional subdivisions', () => {
+    const calculatedProfile: MerchantTrustProfile = {
+      ...profile,
+      shippingPolicy: {
+        ...profile.shippingPolicy,
+        shippingFeeType: 'calculated',
+        handlingDaysMin: 0,
+        handlingDaysMax: 1,
+        transitDaysMin: 1,
+        transitDaysMax: 5,
+      },
+    };
+
+    const usDetails = buildOfferShippingDetailsFromRates(
+      [
+        {
+          addressCountry: 'US',
+          addressRegion: 'CA',
+          price: 12,
+          currency: 'USD',
+          transitDaysMin: 1,
+          transitDaysMax: 2,
+        },
+        {
+          addressCountry: 'US',
+          addressRegion: 'NY',
+          price: 18,
+          currency: 'USD',
+          transitDaysMin: 2,
+          transitDaysMax: 4,
+        },
+      ],
+      calculatedProfile
+    );
+
+    expect(Array.isArray(usDetails)).toBe(true);
+    expect(usDetails).toEqual([
+      expect.objectContaining({
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 12,
+          currency: 'USD',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'US',
+          addressRegion: 'CA',
+        },
+        deliveryTime: expect.objectContaining({
+          handlingTime: expect.objectContaining({ minValue: 0, maxValue: 1 }),
+          transitTime: expect.objectContaining({ minValue: 1, maxValue: 2 }),
+        }),
+      }),
+      expect.objectContaining({
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 18,
+          currency: 'USD',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'US',
+          addressRegion: 'NY',
+        },
+      }),
+    ]);
+
+    // Unsupported NG addressRegion entries are dropped while country-level NG is preserved.
+    const ngDetails = buildOfferShippingDetailsFromRates(
+      [
+        {
+          addressCountry: 'NG',
+          addressRegion: 'LA',
+          price: 4500,
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 2,
+        },
+        {
+          addressCountry: 'NG',
+          price: 8500,
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 5,
+        },
+      ],
+      calculatedProfile
+    );
+    expect(ngDetails).toMatchObject({
+      '@type': 'OfferShippingDetails',
+      shippingRate: { value: 8500, currency: 'NGN' },
+      shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'NG' },
+    });
+    expect(
+      (ngDetails as { shippingDestination?: Record<string, unknown> })
+        ?.shippingDestination
+    ).not.toHaveProperty('addressRegion');
+
+    expect(
+      buildOfferShippingDetailsFromRates(
+        [{ addressCountry: 'NG', price: -100, currency: 'NGN' }],
+        calculatedProfile
+      )
+    ).toBeUndefined();
+
+    expect(
+      buildOfferShippingDetailsFromRates([
+        { addressCountry: 'NG', price: 4500, currency: 'NGN' },
+      ])
+    ).toBeUndefined();
   });
 });

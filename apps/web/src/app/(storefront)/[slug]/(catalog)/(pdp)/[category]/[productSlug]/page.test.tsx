@@ -473,9 +473,13 @@ vi.mock('@/lib/storefront-content/get-published-cluster-posts', () => ({
     mockGetPublishedClusterPosts(...args),
 }));
 
-vi.mock('@/lib/product-stock', () => ({
-  getEffectiveStock: (item: unknown) => mockGetEffectiveStock(item),
-}));
+vi.mock('@/lib/product-stock', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/product-stock')>();
+  return {
+    ...actual,
+    getEffectiveStock: (item: unknown) => mockGetEffectiveStock(item),
+  };
+});
 
 vi.mock('@/lib/sanitize-core', () => ({
   escapeHtml: (value: string) => value,

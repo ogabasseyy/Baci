@@ -15,8 +15,11 @@ type SchemaAvailabilityUri = ResolvedCatalogAvailability['schemaAvailability'];
  */
 export function getConditionOfferSchemaAvailability(
   product: ProductInventoryLike,
-  offer: { stock_quantity?: number | null }
+  offer: { status?: string | null; stock_quantity?: number | null }
 ): SchemaAvailabilityUri {
+  if ((offer.status ?? 'active') !== 'active') {
+    return 'https://schema.org/OutOfStock';
+  }
   const baseAvailability = resolveCatalogProductAvailability(product);
   if (baseAvailability.mode === 'inactive') {
     return 'https://schema.org/OutOfStock';

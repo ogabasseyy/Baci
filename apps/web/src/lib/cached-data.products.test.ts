@@ -1022,7 +1022,7 @@ describe('cached-data product query projections', () => {
 
     expect(harness.mockFrom).toHaveBeenCalledWith('products');
     expect(harness.mockOr).toHaveBeenCalledWith(
-      'category.ilike.%Gaming Laptops%,brand.ilike.%Gaming Laptops%,name.ilike.%Gaming Laptops%'
+      'category.ilike."%Gaming Laptops%",brand.ilike."%Gaming Laptops%",name.ilike."%Gaming Laptops%"'
     );
     expect(harness.mockOrder).toHaveBeenCalledWith('created_at', {
       ascending: false,

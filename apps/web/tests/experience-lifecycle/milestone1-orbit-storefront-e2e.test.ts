@@ -95,8 +95,8 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
     expect(built1.status, JSON.stringify(built1)).toBe('ok');
     const build1 = built1.value as { buildId: string; buildDigest: string };
 
-    // 2. Merchant A patches custom interaction via read_experience -> rebuild -> Worker preview
-    const patched = await callMcpTool('oauth.merchant.a', 'read_experience', {
+    // 2. Merchant A patches custom interaction via edit_experience -> rebuild -> Worker preview
+    const patched = await callMcpTool('oauth.merchant.a', 'edit_experience', {
       storefrontId: merchantA,
       operation: 'patch',
       baseDigest: artifact1.sourceDigest,
@@ -230,10 +230,16 @@ it('Milestone 1 E2E: Merchant A MCP -> runsc compiler -> workerd preview -> desk
       },
     ]) {
       expect(
-        await callMcpTool('oauth.merchant.b', 'read_experience', {
-          storefrontId: merchantA,
-          ...crossArgs,
-        })
+        await callMcpTool(
+          'oauth.merchant.b',
+          crossArgs.operation === 'read'
+            ? 'read_experience'
+            : 'edit_experience',
+          {
+            storefrontId: merchantA,
+            ...crossArgs,
+          }
+        )
       ).toMatchObject({ status: 'error', code: 'NOT_FOUND' });
     }
     expect(

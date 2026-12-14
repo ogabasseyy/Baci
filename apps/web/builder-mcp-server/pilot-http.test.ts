@@ -78,7 +78,10 @@ it('supports anonymous pilot discovery and gives both tool families the pilot au
     const discovery = await rpc('tools/list');
     expect(discovery.tools).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'list_storefronts' }),
+        expect.objectContaining({
+          name: 'list_storefronts',
+          description: expect.stringContaining('get_experience_capabilities'),
+        }),
         expect.objectContaining({ name: 'get_experience_capabilities' }),
       ])
     );

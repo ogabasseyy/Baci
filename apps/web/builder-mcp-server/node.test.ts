@@ -44,7 +44,7 @@ it('serves discovery on a real loopback listener and shuts down cleanly', async 
     const toolsJson = (await toolsRes.json()) as {
       result: { tools: Array<{ name: string }> };
     };
-    expect(toolsJson.result.tools).toHaveLength(22);
+    expect(toolsJson.result.tools).toHaveLength(23);
   } finally {
     await runtime.close();
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { generateCSP, generateCspNonce } from '@/lib/proxy/csp';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
@@ -73,7 +74,12 @@ export async function runSessionRoutingStage(
     initialResponse
   );
 
-  if (isProtectedRoute && !user) {
+  // Only this empty shell can request an owner-checked launch from Baci.
+  const pilotShell =
+    process.env.BUILDER_PRIVATE_PILOT === '1' &&
+    request.nextUrl.origin === BUILDER_PILOT_MCP_ORIGIN &&
+    pathname === '/builder/experience/preview';
+  if (isProtectedRoute && !user && !pilotShell) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.search = '';

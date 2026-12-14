@@ -91,7 +91,18 @@ function dispatcher(preview = vi.fn(async () => previewResult)) {
     })),
   };
   return createExperienceToolDispatcher({
-    resolveUserClient: vi.fn(async () => ({ from: () => query }) as never),
+    resolveUserClient: vi.fn(
+      async () =>
+        ({
+          from: (table: string) =>
+            table === 'experience_source_heads'
+              ? {
+                  ...query,
+                  maybeSingle: async () => ({ data: null, error: null }),
+                }
+              : query,
+        }) as never
+    ),
     finalizeBuild: vi.fn(async () => ({
       buildId: id,
       buildDigest: 'a'.repeat(64),

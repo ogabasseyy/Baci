@@ -2,11 +2,11 @@ import { cacheLife, cacheTag } from 'next/cache';
 import type { ProductSchemaShippingRate } from '@/lib/product-schema-shipping';
 import { shippingService } from '@/lib/shipping';
 import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants';
+import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
 
 const SCHEMA_SHIPPING_QUOTE_TIMEOUT_MS = 1500;
 const VALUE_TIER_STEP_NGN = 100_000;
-const MIN_VALUE_TIER_NGN = 50_000;
 const MAX_VALUE_TIER_NGN = 5_000_000;
 const MAX_SCHEMA_WEIGHT_KG = 30;
 
@@ -16,6 +16,13 @@ const BENCHMARK_DESTINATIONS = [
   { city: 'Kano', state: 'Kano', addressRegion: 'KN' },
 ] as const;
 
+/**
+ * Buckets catalog parcel weight in whole kg (up to 30 kg).
+ * When a product omits `weight_value` (`null`/`undefined`), checkout itself
+ * quotes GIGL at `1` kg (`hydrateQuoteItemFromCatalog`: `weight: weightKg ?? 1`
+ * and `toClientQuoteItemPayload`: `weight: 1`), so defaulting missing weights
+ * to `1` kg preserves exact checkout parity rather than fabricating a mismatch.
+ */
 export function bucketWeightKg(
   weightKg: number | null | undefined
 ): number | null {
@@ -36,9 +43,6 @@ export function bucketWeightKg(
 export function bucketItemValueNgn(
   price: number | null | undefined
 ): number | null {
-  if (price === null || price === undefined) {
-    return MIN_VALUE_TIER_NGN;
-  }
   if (
     typeof price !== 'number' ||
     !Number.isFinite(price) ||
@@ -47,8 +51,7 @@ export function bucketItemValueNgn(
   ) {
     return null;
   }
-  const ceiled = Math.ceil(price / VALUE_TIER_STEP_NGN) * VALUE_TIER_STEP_NGN;
-  return Math.max(MIN_VALUE_TIER_NGN, ceiled);
+  return Math.ceil(price / VALUE_TIER_STEP_NGN) * VALUE_TIER_STEP_NGN;
 }
 
 function selectConservativeDoorQuote(
@@ -158,11 +161,20 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   );
 
   const rates: ProductSchemaShippingRate[] = [];
+  let sawProviderFailure = false;
 
   for (let index = 0; index < BENCHMARK_DESTINATIONS.length; index++) {
     const destination = BENCHMARK_DESTINATIONS[index];
     const settled = results[index];
-    if (!destination || settled?.status !== 'fulfilled') {
+    if (!destination || !settled) {
+      continue;
+    }
+    if (settled.status === 'rejected') {
+      sawProviderFailure = true;
+      continue;
+    }
+    if (quoteProviderFailure.get(settled.value)) {
+      sawProviderFailure = true;
       continue;
     }
 
@@ -181,10 +193,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     });
   }
 
-  if (
-    rates.length === 0 &&
-    results.some((settled) => settled.status === 'rejected')
-  ) {
+  if (rates.length === 0 && sawProviderFailure) {
     throw new Error('GIGL schema shipping benchmark quotes unavailable');
   }
 

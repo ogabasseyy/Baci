@@ -2,7 +2,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import type { ProductSchemaShippingRate } from '@/lib/product-schema-shipping';
 import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
 import { computeMerchantRates } from '@/lib/shipping/merchant-rates/compute-rates';
-import { getMerchantShippingRates } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
+import { getMerchantShippingRatesOrThrow } from '@/lib/shipping/merchant-rates/get-merchant-shipping-rates';
 import { matchShippingZone } from '@/lib/shipping/merchant-rates/match-zone';
 import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import type {
@@ -29,7 +29,17 @@ async function loadCachedMerchantShippingRatesPayload(
   cacheLife('hours');
   cacheTag('product-schema-shipping', `merchant-shipping-rates-${merchantId}`);
 
-  return await getMerchantShippingRates(getPublicSupabaseClient(), merchantId);
+  return await getMerchantShippingRatesOrThrow(
+    getPublicSupabaseClient(),
+    merchantId
+  );
+}
+
+function stripCountryPrefix(subdivisionCode: string, country: string): string {
+  const prefix = `${country}-`;
+  return subdivisionCode.startsWith(prefix)
+    ? subdivisionCode.slice(prefix.length)
+    : subdivisionCode;
 }
 
 function toValidSubtotal(value: number | null | undefined): number | null {
@@ -125,7 +135,7 @@ function buildNonOverlappingCandidates(
       continue;
     }
 
-    const regionSuffix = rawSubdivision.replace(new RegExp(`^${country}-`), '');
+    const regionSuffix = stripCountryPrefix(rawSubdivision, country);
     if (!subdivisionCandidates.has(regionSuffix)) {
       subdivisionCandidates.set(regionSuffix, {
         subdivisionCode: rawSubdivision,
@@ -149,7 +159,7 @@ function buildNonOverlappingCandidates(
 
   return knownSubdivisions.map((sub) => ({
     subdivisionCode: sub.code,
-    regionSuffix: sub.code.replace(new RegExp(`^${country}-`), ''),
+    regionSuffix: stripCountryPrefix(sub.code, country),
   }));
 }
 

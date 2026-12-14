@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockGetMerchantShippingRates = vi.fn();
+const mockGetMerchantShippingRatesOrThrow = vi.fn();
 
 vi.mock('next/cache', () => ({
   cacheLife: vi.fn(),
@@ -12,8 +12,8 @@ vi.mock('@/lib/public-supabase-client', () => ({
 }));
 
 vi.mock('@/lib/shipping/merchant-rates/get-merchant-shipping-rates', () => ({
-  getMerchantShippingRates: (...args: unknown[]) =>
-    mockGetMerchantShippingRates(...args),
+  getMerchantShippingRatesOrThrow: (...args: unknown[]) =>
+    mockGetMerchantShippingRatesOrThrow(...args),
 }));
 
 import { fetchCachedMerchantZoneSchemaRates } from './fetch-cached-merchant-zone-schema-rates';
@@ -24,7 +24,7 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
   });
 
   it('preserves enabledProviderCodes even when merchant has no custom zones', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
+    mockGetMerchantShippingRatesOrThrow.mockResolvedValue({
       zones: [],
       locations: [],
       rates: [],
@@ -45,7 +45,7 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
   });
 
   it('expands overlapping country and subdivision zones into non-overlapping subdivisions and suppresses threshold-crossing variant ranges', async () => {
-    mockGetMerchantShippingRates.mockResolvedValue({
+    mockGetMerchantShippingRatesOrThrow.mockResolvedValue({
       zones: [
         { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
         {
@@ -153,5 +153,20 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       maxSubtotal: 600000,
     });
     expect(crossingVariants.rates).toEqual([]);
+  });
+
+  it('propagates RPC load errors from getMerchantShippingRatesOrThrow so transient DB failures are not cached', async () => {
+    mockGetMerchantShippingRatesOrThrow.mockRejectedValue(
+      new Error('Failed to load merchant shipping rates')
+    );
+
+    await expect(
+      fetchCachedMerchantZoneSchemaRates({
+        merchantId: 'merchant-1',
+        country: 'NG',
+        currency: 'NGN',
+        subtotal: 250000,
+      })
+    ).rejects.toThrow('Failed to load merchant shipping rates');
   });
 });

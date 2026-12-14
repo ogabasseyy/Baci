@@ -56,14 +56,17 @@ function formatOgabasseySerpStartingPrice(
   minPrice: number,
   hasRange: boolean,
   currency: string
-): string {
+): { formattedAmount: string; label: string } {
   const normalizedCurrency = currency.trim().toUpperCase();
   const isNgn = normalizedCurrency === 'NGN';
   const amount = isNgn ? Math.round(minPrice) : minPrice;
-  const formatted = formatDisplayCurrency(amount, normalizedCurrency, {
+  const formattedAmount = formatDisplayCurrency(amount, normalizedCurrency, {
     ...(isNgn ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   });
-  return hasRange ? `From ${formatted}` : formatted;
+  return {
+    formattedAmount,
+    label: hasRange ? `From ${formattedAmount}` : formattedAmount,
+  };
 }
 
 function buyingGuidance(category?: string | null) {
@@ -131,7 +134,7 @@ export function buildCategoryProductMetadata({
   const guidance = isOgabasseyStorefront
     ? buyingGuidance(product.categories?.slug || product.category_slug)
     : undefined;
-  const ogabasseyStartingPrice =
+  const ogabasseyPriceInfo =
     isOgabasseyStorefront && priceSeoCopy.range && priceSeoCopy.priceText
       ? formatOgabasseySerpStartingPrice(
           priceSeoCopy.range.min,
@@ -139,6 +142,7 @@ export function buildCategoryProductMetadata({
           currency
         )
       : null;
+  const ogabasseyStartingPrice = ogabasseyPriceInfo?.label ?? null;
   const generatedSeoDescription =
     guidance && priceSeoCopy.priceText
       ? `${getSeoProductName(product)} price in Nigeria on ${merchantDisplayName} (${priceSeoCopy.priceText}). ${guidance}`
@@ -148,9 +152,8 @@ export function buildCategoryProductMetadata({
     : generatedSeoDescription;
   const alreadyMentionsPrice = Boolean(
     productMetaDescription &&
-      ((ogabasseyStartingPrice &&
-        productMetaDescription.includes(ogabasseyStartingPrice)) ||
-        /(?:₦|NGN|\$|£|€)\s*\d/i.test(productMetaDescription))
+      ogabasseyPriceInfo &&
+      productMetaDescription.includes(ogabasseyPriceInfo.formattedAmount)
   );
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice

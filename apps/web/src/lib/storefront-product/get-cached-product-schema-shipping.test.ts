@@ -21,7 +21,7 @@ vi.mock('@/lib/public-supabase-client', () => ({
 }));
 
 vi.mock('@/lib/shipping/merchant-rates/get-merchant-shipping-rates', () => ({
-  getMerchantShippingRates: (...args: unknown[]) =>
+  getMerchantShippingRatesOrThrow: (...args: unknown[]) =>
     mockGetMerchantShippingRates(...args),
 }));
 

@@ -22,6 +22,7 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
+import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import {
   bucketItemValueNgn,
   bucketWeightKg,
@@ -44,8 +45,11 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     expect(bucketWeightKg(-1)).toBeNull();
   });
 
-  it('buckets valid item values and rejects values above 5,000,000 NGN', () => {
-    expect(bucketItemValueNgn(undefined)).toBe(50_000);
+  it('buckets valid item values and rejects missing or >5,000,000 NGN values', () => {
+    expect(bucketItemValueNgn(undefined)).toBeNull();
+    expect(bucketItemValueNgn(null)).toBeNull();
+    expect(bucketItemValueNgn(0)).toBeNull();
+    expect(bucketItemValueNgn(25_000)).toBe(100_000);
     expect(bucketItemValueNgn(397_727.28)).toBe(400_000);
     expect(bucketItemValueNgn(5_000_000)).toBe(5_000_000);
     expect(bucketItemValueNgn(5_500_000)).toBeNull();
@@ -144,8 +148,24 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     ]);
   });
 
-  it('throws on total provider failure so Next.js use cache never caches empty outage results', async () => {
-    mockGetProviderQuotes.mockRejectedValue(new Error('GIGL timeout'));
+  it('throws on rejected or quoteProviderFailure-marked provider failures so Next.js use cache never caches empty outage results', async () => {
+    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
+    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
+    mockGetProviderQuotes.mockRejectedValueOnce(new Error('GIGL timeout'));
+
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightBucketKg: 1,
+        valueBucketNgn: 400_000,
+      })
+    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
+
+    mockGetProviderQuotes.mockImplementation(async () =>
+      quoteProviderFailure.mark([], new Error('login unavailable'))
+    );
 
     await expect(
       fetchCachedGiglNigeriaBenchmarkRates({

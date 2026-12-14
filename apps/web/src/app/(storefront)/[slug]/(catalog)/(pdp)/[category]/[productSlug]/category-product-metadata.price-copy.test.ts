@@ -155,6 +155,24 @@ describe('categorized PDP search copy uses current price data', () => {
     expect(metadata.description).toContain('From ₦390,500 on Ogabassey.');
     expect(metadata.description).toContain('UK PlayStation account');
   });
+
+  it('avoids prepending a duplicate price prefix when durable gift-card identity copy already includes the live NGN price', () => {
+    const metadata = buildCategoryProductMetadata(
+      input({
+        name: 'Ogabassey Gift Card ₦50,000',
+        slug: 'ogabassey-gift-card-50000',
+        price: 50_000,
+        min_variant_price: 50_000,
+        max_variant_price: 50_000,
+        has_variants: false,
+        meta_description:
+          'Ogabassey Gift Card ₦50,000 redeemable across smartphones, laptops and gaming accessories in Nigeria with instant digital code delivery.',
+      })
+    );
+
+    expect(metadata.description).toContain('Ogabassey Gift Card ₦50,000');
+    expect(metadata.description).not.toContain('₦50,000 on Ogabassey.');
+  });
 });
 
 describe('Ogabassey category guidance', () => {

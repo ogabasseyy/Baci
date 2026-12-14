@@ -12,6 +12,7 @@ import { GoogleAdManager } from './components/GoogleAdManager';
 import { OfflineNotice } from './components/OfflineNotice';
 import {
   type OgabasseyChromeSection,
+  shouldHideOgabasseyFooterAd,
   shouldHideOgabasseyNavigation,
 } from './storefront-layout-utils';
 import type { SemanticFooterLink } from './storefront-semantic-footer-links';
@@ -55,11 +56,13 @@ function StorefrontSemanticFooterFallback({
   basePath,
   showAppBadges,
   footerRef,
+  hideFooterAd = false,
   links,
 }: {
   basePath: string;
   showAppBadges: boolean;
   footerRef?: React.RefObject<HTMLElement | null>;
+  hideFooterAd?: boolean;
   links: SemanticFooterLink[];
 }) {
   const normalizedBasePath = basePath.trim().replace(/\/+$/g, '');
@@ -69,11 +72,13 @@ function StorefrontSemanticFooterFallback({
       {/* Mirrors `StorefrontDeferredFooterChrome`'s above-footer `FOOTER_BANNER`
           reservation (~200px mobile / ~350px desktop) before the footer so
           activating the deferred subtree never pushes visible footer links down. */}
-      <div
-        aria-hidden="true"
-        className="min-h-[200px] border-store-border border-t bg-store-background py-4 md:min-h-[350px]"
-        data-testid="footer-ad-fallback-reserve"
-      />
+      {!hideFooterAd && (
+        <div
+          aria-hidden="true"
+          className="min-h-[200px] border-store-border border-t bg-store-background py-4 md:min-h-[350px]"
+          data-testid="footer-ad-fallback-reserve"
+        />
+      )}
       <footer
         ref={footerRef}
         aria-label="Semantic storefront footer"
@@ -107,12 +112,15 @@ function StorefrontSemanticFooterFallback({
 
 function DeferredFooter({
   basePath,
+  hideFooterAd = false,
   merchant,
   semanticFooterLinks = [],
 }: Pick<
   OgabasseyLayoutChromeProps,
   'basePath' | 'merchant' | 'semanticFooterLinks'
->) {
+> & {
+  hideFooterAd?: boolean;
+}) {
   const isCartOpen = useCartOpen();
   const footerFallbackRef = useRef<HTMLElement | null>(null);
 
@@ -123,6 +131,7 @@ function DeferredFooter({
           basePath={basePath}
           footerRef={footerFallbackRef}
           showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
+          hideFooterAd={hideFooterAd}
           links={semanticFooterLinks}
         />
       }
@@ -141,6 +150,7 @@ function DeferredFooter({
             <StorefrontSemanticFooterFallback
               basePath={basePath}
               showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
+              hideFooterAd={hideFooterAd}
               links={semanticFooterLinks}
             />
             {isCartOpen && (
@@ -154,6 +164,7 @@ function DeferredFooter({
       >
         <StorefrontDeferredFooterChrome
           basePath={basePath}
+          hideFooterAd={hideFooterAd}
           merchant={merchant}
         />
       </Suspense>
@@ -175,6 +186,7 @@ export function OgabasseyLayoutChrome({
     pathname,
     hideNavigation
   );
+  const resolvedHideFooterAd = shouldHideOgabasseyFooterAd(pathname, basePath);
 
   if (section === 'header') {
     return (
@@ -195,6 +207,7 @@ export function OgabasseyLayoutChrome({
     return (
       <DeferredFooter
         basePath={basePath}
+        hideFooterAd={resolvedHideFooterAd}
         merchant={merchant}
         semanticFooterLinks={semanticFooterLinks}
       />

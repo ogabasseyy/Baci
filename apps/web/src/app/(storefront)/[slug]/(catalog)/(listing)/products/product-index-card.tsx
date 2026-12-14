@@ -14,14 +14,11 @@ import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
 
 /**
- * Calibrated for 2-col (<768px), 3-col (768–1023px), and 4-col (1024px+)
- * index and discovery grids (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`).
- * Retains `calc(50vw - 24px)` on mobile to avoid 3x-DPR softness while
- * narrowing tablet and `lg` viewports. Grids with wider breakpoints (such as
- * `SearchResultsGrid`'s `grid-cols-2 xl:grid-cols-3`) override via `imageSizes`.
+ * Calibrated for 2-col (<768px, capped to 32vw <=480px so 390px DPR=3 selects 384w),
+ * 3-col (768–1023px), and 4-col (1024px+) index grids. Wider grids override via `imageSizes`.
  */
 export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
-  '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px';
+  '(max-width: 480px) 32vw, (max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;

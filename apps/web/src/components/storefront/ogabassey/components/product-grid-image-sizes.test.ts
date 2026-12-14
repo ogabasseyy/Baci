@@ -30,7 +30,10 @@ describe('product-grid-image-sizes', () => {
     expect(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION).toBe(280);
     expect(STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH).toBeLessThanOrEqual(750);
     expect(CATEGORY_CAROUSEL_IMAGE_SIZES).toBe(
-      '(min-width: 1400px) 560px, 40vw'
+      '(max-width: 480px) 32vw, (min-width: 1400px) 560px, 40vw'
+    );
+    expect(SEARCH_RESULTS_CARD_IMAGE_SIZES).toBe(
+      '(max-width: 480px) 32vw, (max-width: 1023px) calc(50vw - 48px), (max-width: 1279px) calc((100vw - 344px) / 2), 344px'
     );
     expect(CATEGORY_CAROUSEL_IMAGE_WIDTH).toBe(560);
     expect(CATEGORY_CAROUSEL_IMAGE_HEIGHT).toBe(256);

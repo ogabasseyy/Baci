@@ -20,6 +20,7 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
 }));
 
 import type { LaunchProductSlide } from './LaunchCarousel';
+import { CATEGORY_CAROUSEL_IMAGE_SIZES } from './product-grid-image-sizes';
 import { ProductSlideBody } from './product-slide-body';
 
 const PRODUCT: LaunchProductSlide = {
@@ -59,8 +60,8 @@ describe('ProductSlideBody', () => {
       'min-h-0',
       'overflow-hidden'
     );
-    // Desktop slot is ~40% of the container, not a 320px cap.
-    expect(image).toHaveAttribute('sizes', '(min-width: 1400px) 560px, 40vw');
+    // Uses the calibrated responsive sizes ladder so <=480px phones pick 384w AVIF.
+    expect(image).toHaveAttribute('sizes', CATEGORY_CAROUSEL_IMAGE_SIZES);
   });
 
   it('eager/high-priorities the image when marked as priority (LCP candidate)', () => {

@@ -281,3 +281,12 @@ it('retains the matching card image during a failed initial options check', asyn
   expect(screen.getByRole('img')).toHaveAttribute('data-src', yellow.image);
   expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
 });
+it('keeps the card open with a clear notice when the cart rejects a verified add', async () => {
+  const user = await start();
+  mocks.addToCart.mockReturnValue('rejected');
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(await screen.findByText(/could not add this option/i)).toBeVisible();
+  expect(mocks.addToCart).toHaveBeenCalledOnce();
+  expect(mocks.open).not.toHaveBeenCalled();
+  expect(screen.getByRole('combobox')).toHaveValue(yellow.id);
+});

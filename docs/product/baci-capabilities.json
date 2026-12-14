@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T07:48:56Z",
-  "source_revision": "d064bbcd06aa82f86f28f4f02f3d4bb55b0e3900",
-  "evidence_digest": "b2e68c9cd3ab5b93e76123ff3beb371240fef13073f4a71359ef685255bf3473",
-  "claims_digest": "205865a12163e79134eb1568577e425016ef243ea0e4d5bee8e37a3e9aeecb2e",
-  "review_scope": "Source evidence only. Re-reviewed after extracting dashboard ConfirmInsuranceFormFields, sharing protective accessory selection across web and mobile, preserving selected policyId links, and checking assurance eligibility against effective purchase price; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-14T12:05:03Z",
+  "source_revision": "98975f07663bda660ba46f98c597660cc383fa03",
+  "evidence_digest": "768a680c364228bded4db1ee89ff2335d904eeff947691e15904506b4e797116",
+  "claims_digest": "fa577fa8294ec3a788e077407f29b80fb6e7518460c8f0bd452c81c17e69fe2f",
+  "review_scope": "Source evidence only. Re-reviewed after recovering webhook-activated assurance metadata, extracting useAssuranceOptOut from storefront cart views, projecting assurance columns in paid-order queries, and syncing main; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

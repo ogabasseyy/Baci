@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 14 December 2026 against source revision
+`98975f07663bda660ba46f98c597660cc383fa03`. Re-reviewed after recovering webhook-activated assurance metadata on retry, extracting `useAssuranceOptOut` from `CartSidebar` and `CartPage`, selecting assurance fields in paid-order queries, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
 `d064bbcd06aa82f86f28f4f02f3d4bb55b0e3900`. Re-reviewed after extracting dashboard `ConfirmInsuranceFormFields`, sharing protective accessory selection in `@baci/shared/insurance`, preserving selected `policyId` in policy detail links, and checking assurance eligibility against effective negotiated prices; no production capability promotion or agent access change.
 
 Previously reviewed 14 December 2026 against source revision

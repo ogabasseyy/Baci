@@ -7,7 +7,7 @@ import {
   ChatwootCommerceContextError,
   verifyChatwootSessionCapability,
 } from '@/lib/chatwoot/commerce-context';
-import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
+import { projectChatwootProductCardWithImages } from '@/lib/chatwoot/product-card-colour-image';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
     return unavailable(404, 'product_unavailable', parsed.data.requestId);
   }
 
-  const projection = projectChatwootProductCard({
+  const projection = await projectChatwootProductCardWithImages(client, {
     currency,
     merchantId: cartContext.state.merchantId,
     product: snapshot.value.product,

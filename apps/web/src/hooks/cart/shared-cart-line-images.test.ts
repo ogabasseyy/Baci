@@ -1,3 +1,4 @@
+import { cartLineIdentity } from '@baci/shared/cart';
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@/lib/supabase/client';
@@ -9,8 +10,11 @@ import {
   mockAdopted,
   resetCartSessionHintForTests,
   SLUG,
+  snapshot,
 } from './shared-cart-provisioning.test-support';
+import { createCartSnapshotActions } from './shared-cart-snapshots';
 import { useSharedCart } from './use-shared-cart';
+import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }));
 vi.mock('./shared-cart-client', async () => ({
@@ -116,6 +120,8 @@ describe('shared cart selected images', () => {
     saveCartToStorage(
       [
         cartItem({
+          name: 'Obsolete name',
+          slug: 'preserved-slug',
           serverLineId: 'line-Yellow',
           catalogPlaceholder: false,
           variantId: 'y',
@@ -130,6 +136,46 @@ describe('shared cart selected images', () => {
     mockAdopted(3, [line('Yellow', 'y')]);
     const { result } = mount();
     await waitFor(() => expect(result.current.cart[0]?.image).toBe(yellow));
+    expect(result.current.cart[0]).toMatchObject({
+      name: 'Phone',
+      slug: 'preserved-slug',
+    });
+  });
+  it('drops a late image response if the same product changes colour during hydration', async () => {
+    const old = line('Yellow', 'y');
+    const current = line('Red', 'r');
+    const { filter } = catalog([
+      { id: 'r', product_id: 'prod-1', primary_image: red },
+    ]);
+    let resolveFirst!: (result: unknown) => void;
+    filter.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      })
+    );
+    const dispatch = vi.fn();
+    const { hydrateMissing } = createCartSnapshotActions({
+      generationRef: { current: 1 },
+      linkRunRef: { current: 1 },
+      latestSnapshotRef: { current: null },
+      pendingHydrationRef: { current: new Set() },
+      hydratingRef: { current: false },
+      stateRef: { current: { products: {} } },
+      optionsRef: { current: { merchantId: MERCHANT_ID } },
+      dispatch,
+    } as unknown as SharedCartRuntime);
+    const first = hydrateMissing(snapshot({ lines: [old] }));
+    await vi.waitFor(() => expect(filter).toHaveBeenCalledTimes(1));
+    await hydrateMissing(snapshot({ lines: [current], version: 4 }));
+    resolveFirst({
+      data: [{ id: 'y', product_id: 'prod-1', primary_image: yellow }],
+      error: null,
+    });
+    await first;
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0][0].products).toEqual({
+      [cartLineIdentity(current.item)]: expect.objectContaining({ image: red }),
+    });
   });
   it('rejects a foreign variant and falls back only to the matching colour', async () => {
     const { query } = catalog(

@@ -76,7 +76,8 @@ export function cartProductForLine(
   const image =
     selected ?? (color ? PRODUCT_IMAGE_PLACEHOLDER_URL : product.image);
   return {
-    ...(previous ?? shell),
+    ...previous,
+    ...shell,
     image,
     imageLarge: image,
     cartImageResolved: !item.variantId || photos !== null,

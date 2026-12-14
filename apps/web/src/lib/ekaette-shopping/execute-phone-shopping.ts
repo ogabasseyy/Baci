@@ -7,9 +7,9 @@ import {
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { projectChatwootProductCardWithImages } from '@/lib/chatwoot/product-card-colour-image';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { parentEffectiveStock } from '@/lib/chatwoot/product-card-parent-effective-stock';
-import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
 import { createPublicClient } from '@/lib/supabase/public';
@@ -60,7 +60,7 @@ export async function executePhoneShopping(
       });
       if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
         return null;
-      const result = projectChatwootProductCard({
+      const result = await projectChatwootProductCardWithImages(client, {
         currency: tenant.currencyCode,
         merchantId: tenant.merchantId,
         product: snapshot.value.product,

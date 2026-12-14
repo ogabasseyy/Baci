@@ -4,7 +4,10 @@ import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { resolveMcpDetailOffers } from './resolve-mcp-detail-offers';
-import { getMcpOfferAvailability } from './product-offer-availability';
+import {
+  getMcpOfferAvailability,
+  getMcpVariantAvailability,
+} from './product-offer-availability';
 import { getMcpProductStockSummary } from './product-stock-summary';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';
@@ -65,6 +68,9 @@ export async function buildMcpProductDetail({
     stock_quantity: number;
     condition: string;
     images: unknown[];
+    effective_policy?: string | null;
+    inventory_tracking_policy?: string | null;
+    available_units?: number | null;
   }> = [];
   let variantLookupFailed = false;
   if (product.has_variants) {
@@ -102,9 +108,10 @@ export async function buildMcpProductDetail({
     product.has_condition_offers && !offerLookupFailed ? conditionOffers : undefined
   );
   const basePurchasable = !product.has_variants &&
-    (product.manage_stock !== true || Number(product.stock_quantity ?? 0) > 0);
+    resolveCatalogProductAvailability(product).isPurchasable;
   const purchasablePrices = [
-    ...variants.filter((variant) => product.manage_stock !== true || variant.stock_quantity > 0)
+    ...variants
+      .filter((variant) => getMcpVariantAvailability(product, variant).isPurchasable)
       .map((variant) => ({ price: variant.price_override ?? product.price,
         condition: variant.condition || product.condition || 'new' })),
     ...conditionOffers.filter((offer) => product.manage_stock !== true || offer.stock_quantity > 0)
@@ -187,9 +194,9 @@ export async function buildMcpProductDetail({
 
   // Variants summary
   if (variants.length > 0) {
-    const availableVariants = product.manage_stock
-      ? variants.filter((variant) => Number(variant.stock_quantity ?? 0) > 0)
-      : variants;
+    const availableVariants = variants.filter(
+      (variant) => getMcpVariantAvailability(product, variant).isPurchasable
+    );
     const colors = [
       ...new Set(availableVariants.map((v) => getMcpVariantColorValue(v.attributes)).filter(Boolean)),
     ];
@@ -227,15 +234,18 @@ export async function buildMcpProductDetail({
     structuredContent: {
       products: [formatted],
       catalog_colors: buildMcpCatalogColorsPayload(catalogColors, 'Stored product color labels and safely projected color images; they do not establish selectable variant or stock combinations.'),
-      variants: variants.map((v) => ({
-        option_id: v.id,
-        attributes: v.attributes,
-        price: v.price_override ?? product.price,
-        compare_at_price: v.compare_at_price,
-        stock: product.manage_stock ? v.stock_quantity : null,
-        availability: getMcpOfferAvailability(product.manage_stock, v.stock_quantity).availability,
-        condition: v.condition,
-      })),
+      variants: variants.map((v) => {
+        const resolved = getMcpVariantAvailability(product, v);
+        return {
+          option_id: v.id,
+          attributes: v.attributes,
+          price: v.price_override ?? product.price,
+          compare_at_price: v.compare_at_price,
+          stock: resolved.publicQuantity,
+          availability: resolved.availability,
+          condition: v.condition,
+        };
+      }),
       condition_offers: conditionOffers.map((offer) => ({
         ...offer,
         stock_quantity: product.manage_stock ? offer.stock_quantity : null,

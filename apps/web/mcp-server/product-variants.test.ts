@@ -266,4 +266,53 @@ describe('loadMcpProductVariants', () => {
     expect(result.content[0].text).toContain('stored catalog color choices');
     expect(result.structuredContent).toMatchObject({ catalog_colors: { labels: ['Black'] } });
   });
+
+  it('marks serialized_strict variants with zero available_units as out_of_stock even under an unmanaged parent', async () => {
+    const supabase = createSupabase();
+    supabase.query.single.mockResolvedValue({
+      data: {
+        id: 'phone-1', name: 'Phone', manage_stock: false, has_variants: true,
+        has_condition_offers: false, color: null, color_images: null,
+      }, error: null,
+    });
+    supabase.rpc.mockResolvedValue({
+      data: [
+        {
+          attributes: { storage: '128GB', color: 'Black' },
+          price_override: 450000,
+          stock_quantity: 3,
+          effective_policy: 'serialized_strict',
+          available_units: 0,
+        },
+        {
+          attributes: { storage: '256GB', color: 'Blue' },
+          price_override: 520000,
+          stock_quantity: 0,
+          effective_policy: 'serialized_then_unlimited',
+          available_units: 0,
+        },
+      ],
+      error: null,
+    });
+    const result = await loadMcpProductVariants({
+      args: { product_id: 'phone-1' }, merchantId: 'merchant-1',
+      supabase: supabase as unknown as SupabaseClient,
+      sanitizeString: (value) => value, formatPrice: (p) => `₦${p}`, getSafeCatalogImageUrl: (url) => url ?? undefined,
+    });
+
+    expect(result.content[0].text).not.toContain('128GB');
+    expect(result.content[0].text).toContain('storage: 256GB, color: Blue - ₦520000 (In Stock)');
+    expect(result.structuredContent.variants).toEqual([
+      expect.objectContaining({
+        attributes: { storage: '128GB', color: 'Black' },
+        availability: 'out_of_stock',
+        stock_quantity: 0,
+      }),
+      expect.objectContaining({
+        attributes: { storage: '256GB', color: 'Blue' },
+        availability: 'in_stock',
+        stock_quantity: null,
+      }),
+    ]);
+  });
 });

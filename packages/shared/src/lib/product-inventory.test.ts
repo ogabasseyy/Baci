@@ -61,11 +61,18 @@ describe('product inventory helpers (single source of truth)', () => {
     ).toBe('out_of_stock');
     expect(
       getProductStockBucket({
+        status: 'draft',
+        manage_stock: true,
+        stock_quantity: 10,
+      })
+    ).toBe('in_stock');
+    expect(
+      getProductStockBucket({
         status: 'archived',
         manage_stock: false,
         stock_quantity: 10,
       })
-    ).toBe('out_of_stock');
+    ).toBe('unmanaged');
   });
 
   it('treats missing manage_stock as unmanaged so callers must populate the field', () => {

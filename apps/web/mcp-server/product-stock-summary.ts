@@ -1,4 +1,7 @@
-import { resolveCatalogProductAvailability } from '@baci/shared/lib';
+import {
+  resolveCatalogProductAvailability,
+  resolveCatalogVariantAvailability,
+} from '@baci/shared/lib';
 
 interface ProductStockSource {
   status?: string | null;
@@ -12,6 +15,9 @@ interface ProductStockSource {
 
 interface VariantStockSource {
   stock_quantity?: number | null;
+  effective_policy?: string | null;
+  inventory_tracking_policy?: string | null;
+  available_units?: number | null;
 }
 
 export function getMcpProductStockSummary(
@@ -30,6 +36,21 @@ export function getMcpProductStockSummary(
   }
 
   if (baseAvailability.sellWhenOutOfStock) {
+    if (source.has_variants === true && variants && variants.length > 0) {
+      const hasPurchasableVariant = variants.some(
+        (variant) =>
+          resolveCatalogVariantAvailability(source, variant, {
+            missingVariantStockPolicy: 'zero',
+          }).isPurchasable
+      );
+      if (!hasPurchasableVariant && (!offers || offers.length === 0)) {
+        return {
+          confidence: 'none',
+          inStock: false,
+          level: 'Out of Stock',
+        };
+      }
+    }
     return {
       confidence: 'high',
       inStock: true,

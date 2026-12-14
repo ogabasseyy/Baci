@@ -1076,7 +1076,7 @@ AS $$
     LIMIT 1
   ) AS canonical_category ON true
   LEFT JOIN key_spec_json AS key_specs
-    ON key_spec.product_id = product_row.id
+    ON key_specs.product_id = product_row.id
   CROSS JOIN offer_json AS offers
   CROSS JOIN variant_json AS variants
   CROSS JOIN variant_population

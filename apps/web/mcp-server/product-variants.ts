@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
-import { getMcpOfferAvailability } from './product-offer-availability';
+import {
+  getMcpOfferAvailability,
+  getMcpVariantAvailability,
+} from './product-offer-availability';
 import { resolveMcpVariantOffers } from './resolve-mcp-variant-offers';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';
@@ -119,6 +122,9 @@ export async function loadMcpProductVariants({
     attributes: Record<string, unknown> | null;
     price_override: number | null;
     stock_quantity: number;
+    effective_policy?: string | null;
+    inventory_tracking_policy?: string | null;
+    available_units?: number | null;
   }> = [];
   if (product.has_variants) {
     const { data, error } = await supabase.rpc(
@@ -188,9 +194,9 @@ export async function loadMcpProductVariants({
   if (offerLookupFailed) text += 'Condition offers are temporarily unavailable.\n';
 
   if (variants && variants.length > 0) {
-    const displayVariants = product.manage_stock
-      ? variants.filter((variant) => Number(variant.stock_quantity ?? 0) > 0)
-      : variants;
+    const displayVariants = variants.filter(
+      (variant) => getMcpVariantAvailability(product, variant).isPurchasable
+    );
     // Group by attribute type
     const colors = [
       ...new Set(displayVariants.map((v) => getMcpVariantColorValue(v.attributes)).filter(Boolean)),
@@ -223,7 +229,7 @@ export async function loadMcpProductVariants({
       const price = v.price_override != null
         ? formatPrice(v.price_override)
         : 'Base price';
-      const stock = getMcpOfferAvailability(product.manage_stock, v.stock_quantity).label;
+      const stock = getMcpVariantAvailability(product, v).label;
       text += `• ${attrs} - ${price} (${stock})\n`;
     }
   }
@@ -243,11 +249,14 @@ export async function loadMcpProductVariants({
     structuredContent: {
       ...(productName ? { product_name: productName } : {}),
       catalog_colors: buildMcpCatalogColorsPayload(catalogColors, 'Stored product color labels do not establish selectable variant or stock combinations.'),
-      variants: (variants || []).map((variant) => ({
-        ...variant,
-        stock_quantity: product.manage_stock ? variant.stock_quantity : null,
-        availability: getMcpOfferAvailability(product.manage_stock, variant.stock_quantity).availability,
-      })),
+      variants: (variants || []).map((variant) => {
+        const resolved = getMcpVariantAvailability(product, variant);
+        return {
+          ...variant,
+          stock_quantity: resolved.publicQuantity,
+          availability: resolved.availability,
+        };
+      }),
       condition_offers: (offers || []).map((offer) => ({
         ...offer,
         stock_quantity: product.manage_stock ? offer.stock_quantity : null,

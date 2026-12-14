@@ -25,10 +25,28 @@ const VOLATILE_LIVE_AVAILABILITY_BOILERPLATE_REGEX = new RegExp(
 const MULTIPLE_HORIZONTAL_WHITESPACE_REGEX = /[^\S\r\n]{2,}/g;
 const HORIZONTAL_SPACE_BEFORE_SENTENCE_PUNCTUATION_REGEX = /[^\S\r\n]+([.!?])/g;
 
-function preserveSentenceBoundary(_match: string, prefix: string): string {
+function preserveSentenceBoundary(
+  match: string,
+  prefix: string,
+  offset: number,
+  source: string
+): string {
   // Keep the ">" boundary so HTML-wrapped copy remains valid, for example
   // "<p>Current listed price is NGN 100.</p>" becomes "<p></p>".
-  return /^\s*$/.test(prefix) ? '' : prefix;
+  if (/^\s*$/.test(prefix)) {
+    return '';
+  }
+
+  // When a removed sentence stood immediately before a closing tag (e.g.
+  // "<p>Fast charging. Confirm live availability before checkout.</p>"),
+  // trim only the prefix's trailing horizontal space so inline HTML runs like
+  // "<strong>USB-C </strong>charging" elsewhere in the copy stay intact.
+  const remainder = source.slice(offset + match.length);
+  if (remainder.startsWith('</')) {
+    return prefix.replace(/[^\S\r\n]+$/, '');
+  }
+
+  return prefix;
 }
 
 export function stripVolatileProductPriceSentences(
@@ -51,6 +69,5 @@ export function stripVolatileProductPriceSentences(
     )
     .replace(MULTIPLE_HORIZONTAL_WHITESPACE_REGEX, ' ')
     .replace(HORIZONTAL_SPACE_BEFORE_SENTENCE_PUNCTUATION_REGEX, '$1')
-    .replace(/[^\S\r\n]+(?=<\/)/g, '')
     .trim();
 }

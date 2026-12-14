@@ -21,11 +21,17 @@ INSERT INTO public.products(id,merchant_id,status)
 SELECT '91c5141c-f533-4502-8f82-20a6514dc251',id,'archived' FROM public.merchants;
 INSERT INTO public.product_variants(id,merchant_id,product_id,condition)
 SELECT 'a49c70f5-ba08-4ee5-8d22-008a105e31d1',merchant_id,id,'used' FROM public.products;
-\ir ../20261214063000_crossrem_catalog_withdrawals.sql
-INSERT INTO public.crossrem_catalog_withdrawals SELECT id,repeat('a',64) FROM public.merchants;
-\ir ../20261214063001_crossrem_exact_withdrawal_identity.sql
+-- A failed rollout must not leave a readable table, function or trigger.
 BEGIN;
-\ir ../20261214063002_crossrem_private_withdrawals.sql
+\ir ../20261214063000_crossrem_catalog_withdrawals.sql
+ROLLBACK;
+DO $$ BEGIN
+  ASSERT to_regclass('public.crossrem_catalog_withdrawals') IS NULL;
+  ASSERT to_regprocedure('public.track_crossrem_catalog_withdrawal()') IS NULL;
+  ASSERT to_regprocedure('public.read_crossrem_catalog_withdrawals(uuid,jsonb)') IS NULL;
+END $$;
+BEGIN;
+\ir ../20261214063000_crossrem_catalog_withdrawals.sql
 COMMIT;
 
 CREATE FUNCTION pg_temp.lookup_proof(merchant uuid, candidates text[]) RETURNS jsonb

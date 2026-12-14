@@ -5,6 +5,7 @@ import {
   type ReactNode,
 } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mapDetailedCachedProductToProduct } from './detailed-product-mapper';
 
 const {
   getCachedProductRatingStats,
@@ -137,13 +138,44 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
     loadPublishedClusterPostsSafely.mockResolvedValue([]);
   });
 
-  it('resolves unmanaged product (manage_stock: false, stock: 0) as stock: null and renders checkout confirmation copy', async () => {
-    const unmanagedProduct = {
-      ...(product as ProductPageBelowFoldProduct),
-      manage_stock: false,
-      stock: 0,
-      stock_quantity: 0,
-    };
+  it.each([
+    { policy: undefined, expectedCopy: 'Live stock, selected options' },
+    { policy: 'standard', expectedCopy: 'Live stock, selected options' },
+    {
+      policy: 'serialized_then_unlimited',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+    {
+      policy: 'off',
+      expectedCopy:
+        'Review your selected options and delivery timing at checkout.',
+    },
+  ])('applies mapped policy $policy on an unmanaged parent', async ({
+    policy,
+    expectedCopy,
+  }) => {
+    const unmanagedProduct = mapDetailedCachedProductToProduct(
+      {
+        id: 'product-1',
+        name: 'Anchor Flagship',
+        slug: 'anchor-flagship',
+        price: 500,
+        manage_stock: false,
+        stock_quantity: 0,
+        product_variants: [
+          {
+            id: 'variant-1',
+            attributes: { storage: '128GB' },
+            stock_quantity: 0,
+            inventory_tracking_policy:
+              policy === 'standard' ? 'off' : 'serialized_strict',
+            effective_policy: policy,
+          },
+        ],
+      },
+      'merchant-1'
+    );
 
     const tree = (await ProductPageBelowFold({
       baseUrl: 'https://ogabassey.com',
@@ -168,9 +200,7 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
       }
     ).model;
 
-    expect(model?.contextParagraphs?.[0]).toContain(
-      'Live stock, selected options and delivery timing should still be confirmed at checkout.'
-    );
+    expect(model?.contextParagraphs?.[0]).toContain(expectedCopy);
     expect(model?.contextParagraphs?.[0]).not.toContain('out of stock');
   });
 

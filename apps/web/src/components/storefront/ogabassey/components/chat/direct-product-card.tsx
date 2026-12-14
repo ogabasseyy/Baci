@@ -269,6 +269,13 @@ export function DirectProductCard({ product, merchant, href }: Props) {
               </select>
             </label>
           )}
+          {!busy && !canAdd && current?.availability === 'in_stock' && (
+            <p role="status" className="text-sm">
+              {isHydrated
+                ? 'Your cart is unavailable for this store. View the product to continue.'
+                : 'Loading your cart…'}
+            </p>
+          )}
           {notice && (
             <p role="status" className="text-sm">
               {notice}

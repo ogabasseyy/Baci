@@ -6,6 +6,8 @@ import { AgentUiEventRenderer } from './agent-ui-event-renderer';
 vi.mock('next/link', () => ({ default: 'a' }));
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
+  hydrated: true,
+  slug: 'ogabassey',
   addToCart: vi.fn(),
   cart: [] as { id: string; variantId: string; quantity: number }[],
   open: vi.fn(),
@@ -14,8 +16,8 @@ vi.mock('./read-direct-options', () => ({ readDirectOptions: mocks.load }));
 vi.mock('@/hooks/cart', () => ({
   useCart: () => ({
     addToCart: mocks.addToCart,
-    merchantSlug: 'ogabassey',
-    isHydrated: true,
+    merchantSlug: mocks.slug,
+    isHydrated: mocks.hydrated,
     cart: mocks.cart,
     setIsCartOpen: mocks.open,
   }),
@@ -69,6 +71,8 @@ afterEach(() => {
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
   mocks.cart.length = 0;
+  mocks.hydrated = true;
+  mocks.slug = 'ogabassey';
   vi.clearAllMocks();
   mocks.load.mockResolvedValue([red, yellow]);
   mocks.addToCart.mockReturnValue('applied');
@@ -241,4 +245,15 @@ it('keeps legacy options on the product page', () => {
     />
   );
   expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
+});
+
+it.each([
+  [false, 'ogabassey', /Loading your cart/i],
+  [true, 'elsewhere', /cart is unavailable/i],
+] as const)('explains a blocked cart when ready is %s', async (hydrated, slug, message) => {
+  mocks.hydrated = hydrated;
+  mocks.slug = slug;
+  await start();
+  expect(screen.getByRole('button', { name: 'Add to cart' })).toBeDisabled();
+  expect(screen.getByText(message)).toBeVisible();
 });

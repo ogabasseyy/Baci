@@ -27,6 +27,9 @@ export function ChatPanelHeader({
   panelId,
   storefrontSlug,
 }: ChatPanelHeaderProps) {
+  const actionHover = isSanta
+    ? 'hover:bg-store-primary/80'
+    : 'hover:bg-store-background-text/5';
   const normalizedSlug = storefrontSlug?.trim().toLowerCase();
   const isOgabassey = !normalizedSlug || normalizedSlug === 'ogabassey';
   const defaultTitle = isOgabassey
@@ -82,7 +85,7 @@ export function ChatPanelHeader({
       {onCart && (
         <button
           type="button"
-          className="relative ml-auto grid size-11 place-items-center rounded-full hover:bg-black/5"
+          className={`relative ml-auto grid size-11 place-items-center rounded-full ${actionHover} transition-colors`}
           aria-label="Review cart and checkout"
           onClick={onCart}
         >
@@ -92,7 +95,7 @@ export function ChatPanelHeader({
       {onSupport && (
         <button
           type="button"
-          className="relative grid size-11 place-items-center rounded-full hover:bg-black/5"
+          className={`relative grid size-11 place-items-center rounded-full ${actionHover} transition-colors`}
           aria-label="Open separate support chat"
           title="Open support chat"
           onClick={onSupport}
@@ -104,7 +107,7 @@ export function ChatPanelHeader({
         type="button"
         ref={closeButtonRef}
         onClick={onClose}
-        className={`relative z-10 min-h-11 min-w-11 p-2 rounded-full ${isSanta ? 'hover:bg-store-primary/80' : 'hover:bg-store-background-text/5'} transition-colors`}
+        className={`relative z-10 min-h-11 min-w-11 p-2 rounded-full ${actionHover} transition-colors`}
         aria-label="Close chat"
       >
         <X size={20} />

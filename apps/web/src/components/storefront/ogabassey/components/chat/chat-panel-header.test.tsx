@@ -66,3 +66,22 @@ it('keeps cart review and separate support behind distinct explicit actions', ()
   );
   expect(support).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  [true, 'hover:bg-store-primary/80'],
+  [false, 'hover:bg-store-background-text/5'],
+] as const)('keeps all header actions themed in seasonal mode %s', (isSanta, hover) => {
+  render(
+    <ChatPanelHeader
+      closeButtonRef={createRef()}
+      isSanta={isSanta}
+      onClose={vi.fn()}
+      onCart={vi.fn()}
+      onSupport={vi.fn()}
+      panelId="themed-chat"
+    />
+  );
+  for (const action of screen.getAllByRole('button')) {
+    expect(action).toHaveClass(hover);
+  }
+});

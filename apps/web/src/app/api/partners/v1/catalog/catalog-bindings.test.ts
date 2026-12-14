@@ -12,6 +12,26 @@ describe('CrossRem catalog configuration', () => {
     );
   });
 
+  it('retires the New Apple Watch Ultra 3 and keeps its Open Box SKU active', () => {
+    const productId = '44e259eb-de07-41d0-a329-55259772582f';
+    const newId = 'e87827be-7d02-4e28-a1bc-e7e3cdcc5ca2';
+    const openBoxId = '2a622f75-d3ce-4715-b7bc-92d7d17cf9fe';
+    const { bindings } = crossRemCatalogConfig;
+    expect(bindings.find((row) => row.listingId === newId)).toStrictEqual({
+      listingId: newId,
+      productId,
+      variantId: newId,
+      condition: 'new',
+      retired: true,
+    });
+    expect(bindings.find((row) => row.listingId === openBoxId)).toStrictEqual({
+      listingId: openBoxId,
+      productId,
+      variantId: openBoxId,
+      condition: 'open_box',
+    });
+  });
+
   it('pins the reviewed active and retired counts and rejects duplicate identities', () => {
     const { bindings } = crossRemCatalogConfig;
     const active = bindings.filter((row) => !row.retired);

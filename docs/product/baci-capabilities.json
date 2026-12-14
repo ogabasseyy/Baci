@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-14T01:55:33Z",
-  "source_revision": "d4060fccb754fd95903645aad5f36da62fee2f0e",
-  "evidence_digest": "82561af708c1ce8bc49eb93841956583f623a6988b06c082e4beefa480e3c088",
-  "claims_digest": "9a781d22131eb1300ba2ad75cf39bb6c35e654f2f469e9ee6cd4e573367af91a",
-  "review_scope": "Source evidence only. Rechecked builder tool separation, saved draft recovery, runner fallback, preview tickets and linked grant checks. No change to general availability.",
+  "reviewed_at": "2026-12-14T02:02:01Z",
+  "source_revision": "8b0846ff733562b62139d1dc67f6fcb0d2e6eb78",
+  "evidence_digest": "22a29a685aab72cdd7e49db8f5efa29e0e50692e1268a9a55bb5d2174c52dada",
+  "claims_digest": "d5c21aae55056817ee4f3606d22a3feec4d64936720f30410962ed248c66aa79",
+  "review_scope": "Source evidence only. Rechecked builder tool separation, saved draft recovery, mixed runner fallback, pilot clock bounds and enrolled owner grant checks. No change to general availability.",
   "capabilities": [
     {
       "id": "payments",

@@ -214,3 +214,21 @@ describe('normalizeStorefrontProductVariants', () => {
     });
   });
 });
+
+it('keeps finite standard policies while leaving inherited options to the parent', () => {
+  const variants = normalizeStorefrontProductVariants(
+    [
+      { id: 'local', inventory_tracking_policy: 'standard' },
+      {
+        id: 'effective',
+        inventory_tracking_policy: 'off',
+        effective_policy: 'standard',
+      },
+      { id: 'inherited', inventory_tracking_policy: 'inherit' },
+    ],
+    { merchantId: 'merchant', productId: 'product', parentStock: 0 }
+  );
+  expect(variants[0]?.inventory_tracking_policy).toBe('standard');
+  expect(variants[1]?.effective_policy).toBe('standard');
+  expect(variants[2]?.inventory_tracking_policy).toBeUndefined();
+});

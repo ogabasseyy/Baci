@@ -105,11 +105,13 @@ export function normalizeStorefrontProductVariants(
     .map((variant) => ({
       id: variant.id,
       ...(variant.inventory_tracking_policy === 'off' ||
+      variant.inventory_tracking_policy === 'standard' ||
       variant.inventory_tracking_policy === 'serialized_strict' ||
       variant.inventory_tracking_policy === 'serialized_then_unlimited'
         ? { inventory_tracking_policy: variant.inventory_tracking_policy }
         : {}),
       ...(variant.effective_policy === 'off' ||
+      variant.effective_policy === 'standard' ||
       variant.effective_policy === 'serialized_strict' ||
       variant.effective_policy === 'serialized_then_unlimited'
         ? { effective_policy: variant.effective_policy }

@@ -40,6 +40,15 @@ const snapshot = {
   retiredExternalIds: [],
 };
 
+it('accepts reviewed specs without packaging or warranty claims', () => {
+  const source = {
+    ...row,
+    approvedFacts: { ...row.approvedFacts, boxContents: null, warranty: null },
+  };
+  expect(
+    brilStashSourcesSchema.parse({ ...snapshot, rows: [source] }).rows
+  ).toEqual([source]);
+});
 it('accepts reviewed withdrawal evidence and exactly ten images', () => {
   expect(brilStashSourcesSchema.parse(snapshot)).toEqual(snapshot);
 });

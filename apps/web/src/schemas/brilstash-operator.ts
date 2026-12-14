@@ -78,9 +78,9 @@ export const brilStashOperatorCommands = {
     p_parent_product_id: uuid,
     p_pilot_slot: z.int().min(1).max(BRILSTASH_PILOT_LISTING_LIMIT),
     p_reviewed_identity: reviewedIdentity,
-    p_specifications: reference,
-    p_box_contents: reference,
-    p_warranty: reference,
+    p_specifications: reference.nullable(),
+    p_box_contents: reference.nullable(),
+    p_warranty: reference.nullable(),
     p_evidence_reference: reference,
   }),
   'remap-listing': command('remap_brilstash_listing', {

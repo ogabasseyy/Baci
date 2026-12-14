@@ -149,3 +149,18 @@ it('keeps the old product path when the pilot is off', () => {
   expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
   expect(screen.getByRole('link', { name: 'View product' })).toBeVisible();
 });
+
+it('asks the shopper to review a replacement image before adding', async () => {
+  const user = await start();
+  mocks.load.mockResolvedValue([
+    red,
+    { ...yellow, image: 'https://cdn.example/new' },
+  ]);
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(mocks.addToCart).not.toHaveBeenCalled();
+  expect(screen.getByRole('img')).toHaveAttribute(
+    'data-src',
+    'https://cdn.example/new'
+  );
+  expect(await screen.findByText(/image changed/i)).toBeVisible();
+});

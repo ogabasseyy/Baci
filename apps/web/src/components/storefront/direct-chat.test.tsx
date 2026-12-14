@@ -47,3 +47,20 @@ it('does not change another store’s launcher', () => {
   );
   expect(screen.getByTestId('launcher-suppressed')).toHaveTextContent('true');
 });
+
+it('does not run a preloaded SDK before explicit support activation', () => {
+  vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+  const sdk = document.createElement('script');
+  sdk.id = 'baci-chatwoot-sdk';
+  document.head.appendChild(sdk);
+  const run = vi.fn();
+  Object.assign(window, { chatwootSDK: { run } });
+  render(
+    <ChatwootWidget config={{ ...config, storeSlug: 'ogabassey' }}>
+      <SupportStatus />
+    </ChatwootWidget>
+  );
+  expect(run).not.toHaveBeenCalled();
+  act(() => requestChatwootOpen());
+  expect(run).toHaveBeenCalledTimes(1);
+});

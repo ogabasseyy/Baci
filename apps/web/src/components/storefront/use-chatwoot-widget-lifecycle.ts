@@ -257,9 +257,14 @@ export function useChatwootWidgetLifecycle(
       Boolean(document.getElementById(CHATWOOT_SCRIPT_ID)) ||
       Boolean(widgetWindow.__baciChatwootRunStarted);
 
-    if (alreadyInjected) {
+    if (directChatEnabled(storeSlug)) {
+      // A preloaded script alone is not a request to start a support session.
+      if (pendingOpenKeyRef.current === configKey && !isReadyTenant()) {
+        startLoading();
+      }
+    } else if (alreadyInjected) {
       startLoading();
-    } else if (!directChatEnabled(storeSlug)) {
+    } else {
       cancelScheduledLoad = scheduleChatwootLoad(() => {
         startLoading();
       });

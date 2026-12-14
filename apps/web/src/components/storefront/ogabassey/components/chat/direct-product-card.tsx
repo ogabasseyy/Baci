@@ -83,6 +83,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         setNotice('The price changed. Please review it before adding.');
         return;
       }
+      if (chosen.image !== current.image) {
+        setNotice('The product image changed. Please review it before adding.');
+        return;
+      }
       if (
         chosen.condition !== current.condition ||
         JSON.stringify(chosen.attributes) !== JSON.stringify(current.attributes)

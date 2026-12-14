@@ -20,28 +20,29 @@ export async function readDirectOptions(
     merchantId,
     productSlug: slug,
   });
+  if (snapshot.status === 'not_found') return [];
   if (snapshot.status !== 'found' || snapshot.value.kind !== 'product')
-    return [];
+    throw new Error('Cannot verify product options');
   const product = snapshot.value.product;
   if (
     product.id !== id ||
     !Array.isArray(product.product_variants) ||
     Number(product.minimum_order_quantity ?? 1) > 1
   )
-    return [];
+    throw new Error('Cannot verify product options');
   const projection = projectChatwootProductCard({
     merchantId,
     currency,
     product,
     requestedSlug: slug,
   });
-  if (!projection.ok) return [];
+  if (!projection.ok) throw new Error('Cannot verify product options');
   const parsed = chatwootProductCardSchema.safeParse(projection.product);
-  if (!parsed.success) return [];
+  if (!parsed.success) throw new Error('Cannot verify product options');
   const rows = new Map<string, Record<string, unknown>>();
   for (const row of product.product_variants) {
     if (!isRecord(row) || typeof row.id !== 'string' || rows.has(row.id))
-      return [];
+      throw new Error('Cannot verify product options');
     rows.set(row.id, row);
   }
   return parsed.data.variants.map((v) => {

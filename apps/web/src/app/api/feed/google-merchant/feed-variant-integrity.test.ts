@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { generateFacebookCatalogFeed } from '../facebook/feed-builder';
 import { type FeedProduct, generateGoogleMerchantFeed } from './feed-builder';
 
@@ -46,6 +46,7 @@ const images = {
 
 describe('feed variant integrity', () => {
   it('keeps a family when the preferred colour has no image but another SKU does', () => {
+    const onMissingImage = vi.fn();
     const xml = generateGoogleMerchantFeed(
       [
         {
@@ -68,8 +69,12 @@ describe('feed variant integrity', () => {
       ],
       { ...merchant, gmc_variants_enabled: false },
       'https://example.com',
-      images
+      images,
+      undefined,
+      true,
+      onMissingImage
     );
+    expect(onMissingImage).not.toHaveBeenCalled();
     expect(xml).toContain('variantId=used');
     expect(xml).toContain('white.jpg');
     expect(xml).not.toContain('variantId=unpictured');

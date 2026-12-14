@@ -140,9 +140,10 @@ describe('category PDP structured data assembly', () => {
         offers: {
           '@type': 'Offer',
           '@id': 'https://shop.example.com/custom#offer-main',
+          availability: 'https://schema.org/InStock',
           price: 100,
           priceCurrency: 'NGN',
-        },
+        } as Product['schema_markup'] extends { offers?: infer O } ? O : never,
       },
     });
 

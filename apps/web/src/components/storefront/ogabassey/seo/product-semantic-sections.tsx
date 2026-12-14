@@ -57,13 +57,13 @@ export function ProductSemanticSections({
             className="ogabassey-pdp-semantic-card__title"
           >
             {productName
-              ? `${productName} prices by storage & condition`
-              : 'Prices by variant and condition'}
+              ? `${productName} prices by configuration & condition`
+              : 'Prices by configuration & condition'}
           </h2>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-black/10">
+                <tr className="border-b border-store-border">
                   <th className="py-2 pr-4 font-semibold" scope="col">
                     Configuration
                   </th>
@@ -79,7 +79,7 @@ export function ProductSemanticSections({
                 {priceRows.map((row) => (
                   <tr
                     key={`${row.label}-${row.condition ?? 'default'}`}
-                    className="border-b border-black/5 last:border-b-0"
+                    className="border-b border-store-border last:border-b-0"
                   >
                     <td className="py-2 pr-4">{row.label}</td>
                     <td className="py-2 pr-4">{row.condition ?? 'Standard'}</td>

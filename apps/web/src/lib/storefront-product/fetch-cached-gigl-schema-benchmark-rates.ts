@@ -193,7 +193,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     });
   }
 
-  if (rates.length === 0 && sawProviderFailure) {
+  if (sawProviderFailure) {
     throw new Error('GIGL schema shipping benchmark quotes unavailable');
   }
 

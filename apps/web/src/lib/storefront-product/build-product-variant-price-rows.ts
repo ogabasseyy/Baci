@@ -77,6 +77,20 @@ export function formatWholeCurrency(price: number, currency: string): string {
   });
 }
 
+function hasPurchasableChildStock(
+  product: Product,
+  stockQuantity: number | null | undefined
+): boolean {
+  if (product.manage_stock === false || stockQuantity === undefined) {
+    return true;
+  }
+  if (stockQuantity === null) {
+    const parentStock = product.stock_quantity ?? product.stock;
+    return parentStock == null || getEffectiveStock(product) > 0;
+  }
+  return stockQuantity > 0;
+}
+
 function isVariantRowPurchasable(
   product: Product,
   variant: NonNullable<Product['variants']>[number]
@@ -84,19 +98,7 @@ function isVariantRowPurchasable(
   if (isExplicitlyTrackedVariantStock(variant)) {
     return isPublicVariantPurchasable(product, variant);
   }
-  if (product.manage_stock === false) {
-    return true;
-  }
-  if (variant.stock_quantity === undefined) {
-    return true;
-  }
-  if (variant.stock_quantity === null) {
-    const parentStock = product.stock_quantity ?? product.stock;
-    return parentStock === undefined || parentStock === null
-      ? true
-      : getEffectiveStock(product) > 0;
-  }
-  return variant.stock_quantity > 0;
+  return hasPurchasableChildStock(product, variant.stock_quantity);
 }
 
 function extractExtraAttributeLabel(
@@ -215,12 +217,7 @@ export function buildProductVariantPriceRows(
     ) {
       continue;
     }
-    const inStock =
-      product.manage_stock === false ||
-      offer.stock_quantity === undefined ||
-      offer.stock_quantity === null ||
-      offer.stock_quantity > 0;
-    if (!inStock) continue;
+    if (!hasPurchasableChildStock(product, offer.stock_quantity)) continue;
 
     const condition = formatConditionLabel(offer.condition);
     const conditionKey = normalizeConditionToken(offer.condition);

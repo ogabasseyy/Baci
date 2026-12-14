@@ -49,6 +49,12 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       zones: [
         { id: 'zone-la', name: 'Lagos', isRestOfWorld: false, active: true },
         {
+          id: 'zone-island',
+          name: 'Custom Zone',
+          isRestOfWorld: false,
+          active: true,
+        },
+        {
           id: 'zone-ng',
           name: 'Nigeria',
           isRestOfWorld: false,
@@ -57,9 +63,31 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       ],
       locations: [
         { zoneId: 'zone-la', countryCode: 'NG', subdivisionCode: 'NG-LA' },
+        {
+          zoneId: 'zone-island',
+          countryCode: 'NG',
+          subdivisionCode: 'NG-FCT',
+        },
         { zoneId: 'zone-ng', countryCode: 'NG', subdivisionCode: null },
       ],
       rates: [
+        {
+          id: 'rate-island',
+          zoneId: 'zone-island',
+          name: 'Island Express',
+          kind: 'ship',
+          currency: 'NGN',
+          baseAmount: 3500,
+          conditionType: 'always',
+          minSubtotal: null,
+          maxSubtotal: null,
+          freeOverAmount: null,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 1,
+          pickupAddress: null,
+          sortOrder: 0,
+          active: true,
+        },
         {
           id: 'rate-la-free-over',
           zoneId: 'zone-la',
@@ -135,6 +163,16 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       transitDaysMax: 2,
     });
     expect(
+      highSubtotal.rates.find((rate) => rate.addressRegion === 'FCT')
+    ).toEqual({
+      addressCountry: 'NG',
+      addressRegion: 'FCT',
+      price: 3500,
+      currency: 'NGN',
+      transitDaysMin: 1,
+      transitDaysMax: 1,
+    });
+    expect(
       highSubtotal.rates.find((rate) => rate.addressRegion === 'KN')
     ).toEqual({
       addressCountry: 'NG',
@@ -152,7 +190,16 @@ describe('fetchCachedMerchantZoneSchemaRates', () => {
       minSubtotal: 300000,
       maxSubtotal: 600000,
     });
-    expect(crossingVariants.rates).toEqual([]);
+    expect(crossingVariants.rates).toEqual([
+      {
+        addressCountry: 'NG',
+        addressRegion: 'FCT',
+        price: 3500,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 1,
+      },
+    ]);
   });
 
   it('propagates RPC load errors from getMerchantShippingRatesOrThrow so transient DB failures are not cached', async () => {

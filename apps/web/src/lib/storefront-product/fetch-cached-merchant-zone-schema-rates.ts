@@ -157,10 +157,20 @@ function buildNonOverlappingCandidates(
     return [...subdivisionCandidates.values()];
   }
 
-  return knownSubdivisions.map((sub) => ({
-    subdivisionCode: sub.code,
-    regionSuffix: stripCountryPrefix(sub.code, country),
-  }));
+  const merged = new Map<string, CandidateDestination>();
+  for (const sub of knownSubdivisions) {
+    const regionSuffix = stripCountryPrefix(sub.code, country);
+    merged.set(regionSuffix, {
+      subdivisionCode: sub.code,
+      regionSuffix,
+    });
+  }
+  for (const [regionSuffix, candidate] of subdivisionCandidates) {
+    if (!merged.has(regionSuffix)) {
+      merged.set(regionSuffix, candidate);
+    }
+  }
+  return [...merged.values()];
 }
 
 export async function fetchCachedMerchantZoneSchemaRates({

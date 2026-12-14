@@ -176,5 +176,40 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         valueBucketNgn: 400_000,
       })
     ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
+
+    mockGetProviderQuotes
+      .mockReset()
+      .mockResolvedValueOnce([
+        {
+          id: 'q-la',
+          provider: 'GIGL',
+          serviceTier: 'GoStandard',
+          carrierName: 'GIG Logistics',
+          displayName: 'GIGL Door',
+          estimatedDays: 2,
+          minDays: 1,
+          maxDays: 2,
+          price: 4900,
+          currency: 'NGN',
+          pickupIncluded: true,
+          insuranceIncluded: true,
+          isStationPickup: false,
+          expiresAt: new Date(),
+        },
+      ])
+      .mockRejectedValueOnce(new Error('Abuja timeout'))
+      .mockResolvedValueOnce(
+        quoteProviderFailure.mark([], new Error('Kano outage'))
+      );
+
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        originAddress: '2 Olaide Tomori St, Ikeja, Lagos',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightBucketKg: 1,
+        valueBucketNgn: 400_000,
+      })
+    ).rejects.toThrow('GIGL schema shipping benchmark quotes unavailable');
   });
 });

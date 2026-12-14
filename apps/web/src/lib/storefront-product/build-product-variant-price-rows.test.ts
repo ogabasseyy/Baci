@@ -142,4 +142,33 @@ describe('buildProductVariantPriceRows', () => {
       },
     ]);
   });
+
+  it('excludes condition offers with null stock_quantity when managed parent stock is depleted', () => {
+    const rows = buildProductVariantPriceRows(
+      {
+        ...baseProduct,
+        has_variants: false,
+        manage_stock: true,
+        stock: 0,
+        stock_quantity: 0,
+        offers: [
+          {
+            id: 'offer-used',
+            condition: 'used',
+            price: 350_000,
+            stock_quantity: null as unknown as number,
+          },
+          {
+            id: 'offer-open',
+            condition: 'open_box',
+            price: 410_000,
+            stock_quantity: null as unknown as number,
+          },
+        ],
+      },
+      'NGN'
+    );
+
+    expect(rows).toEqual([]);
+  });
 });

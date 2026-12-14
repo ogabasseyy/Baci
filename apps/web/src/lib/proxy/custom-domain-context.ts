@@ -9,10 +9,15 @@ import {
 } from '@/lib/proxy/markdown-negotiation';
 import { annotateMerchantTrace } from '@/lib/proxy/merchant-tracing';
 import {
+  isNonPdpStorefrontDocumentPath,
   resolveStorefrontPdpCanonicalRedirect,
   type StorefrontPdpCanonicalRedirectResolution,
 } from '@/lib/proxy/pdp-preflight';
-import { getRouteType, isBrilStashFeedPath } from '@/lib/proxy/routing-policy';
+import {
+  getRouteType,
+  isBrilStashFeedPath,
+  isNonHtmlStorefrontDocumentPath,
+} from '@/lib/proxy/routing-policy';
 import { isRecentlyConfirmedDomainSlug } from '@/lib/reverse-domain-cache';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { isStorefrontDocumentNavigation } from '@/lib/storefront-document-navigation';
@@ -55,7 +60,11 @@ export async function resolveCustomDomainContext(
           storefrontRouteSegments.NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS
         )
       : null;
+  const isNonHtmlOrAppPath = productRoute
+    ? isNonPdpStorefrontDocumentPath(pathname, productRoute.firstSegment)
+    : isNonHtmlStorefrontDocumentPath(pathname);
   const isShoppingDocument =
+    !isNonHtmlOrAppPath &&
     isStorefrontDocumentNavigation(request.method, request.headers) &&
     getRouteType(pathname) === 'storefront' &&
     (domainPathSegments.length === 0 ||

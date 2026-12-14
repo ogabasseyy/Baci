@@ -72,7 +72,19 @@ export function getStorefrontAgentAvailability(
   const resolved = resolveCatalogProductAvailability({
     ...product,
     manage_stock: normalizedManageStock,
+    stock,
+    stock_quantity: stock,
   });
+  const policy = (
+    product.effective_policy ??
+    product.inventory_tracking_policy ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const usesSerializedUnits =
+    (policy === 'serialized_strict' || policy === 'deny') &&
+    typeof product.available_units === 'number';
 
   return {
     availability: resolved.availability,
@@ -80,9 +92,11 @@ export function getStorefrontAgentAvailability(
     is_purchasable: resolved.isPurchasable,
     quantity_available: resolved.publicQuantity,
     stock:
-      resolved.inventoryPolicy === 'tracked'
-        ? (resolved.publicQuantity ?? 0)
-        : stock,
+      resolved.mode === 'inactive'
+        ? 0
+        : usesSerializedUnits
+          ? (resolved.publicQuantity ?? 0)
+          : stock,
   };
 }
 

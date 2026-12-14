@@ -236,7 +236,12 @@ export function mapCachedProductLcpHintToRouteProduct(
     sale_price: legacyPrices.salePrice,
     schema_markup: cachedProduct.schema_markup as Product['schema_markup'],
     slug: cachedProduct.slug ?? cachedProduct.id,
-    status: cachedProduct.status === 'active' ? 'active' : 'archived',
+    status:
+      cachedProduct.status === 'archived'
+        ? 'archived'
+        : cachedProduct.status === 'active' || cachedProduct.status == null
+          ? 'active'
+          : 'draft',
     stock: effectiveStock,
     stock_quantity: effectiveStock,
     updated_at: cachedProduct.updated_at,

@@ -208,14 +208,7 @@ export function buildProductGuideLinks(
         )
     );
     const legacyFallbackPosts = legacyPosts.filter(
-      (p) =>
-        !priorityGuidePostSlugs.has(p.slug) &&
-        !hasConfiguredPostBrandMismatch(
-          p,
-          categorySlug,
-          input.currentProduct.brand,
-          input.currentProduct.name
-        )
+      (p) => !priorityGuidePostSlugs.has(p.slug)
     );
 
     const context = {

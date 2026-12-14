@@ -239,4 +239,19 @@ describe('cached category PDP projection', () => {
       }),
     ]);
   });
+
+  it('preserves draft status for noindex gating and defaults omitted status to active', () => {
+    expect(
+      mapCachedProductLcpHintToRouteProduct(cachedHint({ status: 'draft' }))
+        .status
+    ).toBe('draft');
+    expect(
+      mapCachedProductLcpHintToRouteProduct(cachedHint({ status: undefined }))
+        .status
+    ).toBe('active');
+    expect(
+      mapCachedProductLcpHintToRouteProduct(cachedHint({ status: 'archived' }))
+        .status
+    ).toBe('archived');
+  });
 });

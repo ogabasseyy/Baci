@@ -109,7 +109,9 @@ function isOfferAdvertisable(
 export function getProductPriceRange(
   product: ProductPriceSeoProduct
 ): ProductPriceRange | null {
-  const baseAvailability = resolveCatalogProductAvailability(product);
+  const baseAvailability = resolveCatalogProductAvailability(product, {
+    nullManageStockPolicy: 'managed',
+  });
   if (baseAvailability.mode === 'inactive') {
     return null;
   }
@@ -139,7 +141,10 @@ export function getProductPriceRange(
     const resolvedVariant = resolveCatalogVariantAvailability(
       product,
       variant,
-      { missingVariantStockPolicy: 'inherit_parent' }
+      {
+        missingVariantStockPolicy: 'inherit_parent',
+        nullManageStockPolicy: 'managed',
+      }
     );
     if (resolvedVariant.isPurchasable) {
       addPriceCandidate(candidates, variant.price_override ?? product.price);

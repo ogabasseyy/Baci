@@ -3,6 +3,7 @@ import {
   resolveCatalogVariantAvailability,
   type VariantInventoryLike,
 } from '@baci/shared/lib/product-inventory';
+import { getEffectiveStock } from './product-stock';
 
 /** Shared inventory decision for public availability and cart enforcement. */
 export function resolveVariantInventory(
@@ -26,9 +27,10 @@ export function resolveVariantInventory(
   const resolved = resolveCatalogVariantAvailability(parent, variant, {
     nullManageStockPolicy: 'managed',
   });
+  const isUnmanaged = resolved.mode === 'unmanaged';
   return {
-    manageStock: resolved.manageStock,
-    stock: resolved.stock,
+    manageStock: !isUnmanaged,
+    stock: isUnmanaged ? getEffectiveStock(parent) : resolved.stock,
     stockQuantity: resolved.stockQuantity,
     purchasable: resolved.isPurchasable,
   };

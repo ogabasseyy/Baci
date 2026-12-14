@@ -23,19 +23,35 @@ export function attachSearchDocking(
     } else header.dataset.oaSearchDocked = initialHeaderDocked;
   };
 
-  const measure = () => {
-    const { bottom, height, top: slotTop } = slot.getBoundingClientRect();
+  const applyMeasurement = (
+    rect: Pick<DOMRect, 'bottom' | 'height' | 'top'>,
+    viewportHeight: number,
+    scrollY: number
+  ) => {
     outsideViewportScrollY =
-      bottom < top || slotTop > window.innerHeight ? window.scrollY : undefined;
-    if (!docked && height !== inlineHeight) {
-      inlineHeight = height;
-      slot.style.setProperty('--oa-search-slot-height', `${height}px`);
+      rect.bottom < top || rect.top > viewportHeight ? scrollY : undefined;
+    if (!docked && rect.height !== inlineHeight) {
+      inlineHeight = rect.height;
+      slot.style.setProperty('--oa-search-slot-height', `${rect.height}px`);
     }
-    setDocked(bottom < top);
+    setDocked(rect.bottom < top);
+  };
+
+  const measure = () => {
+    applyMeasurement(
+      slot.getBoundingClientRect(),
+      window.innerHeight,
+      window.scrollY
+    );
   };
 
   const refresh = () => {
+    // Batch layout reads before style/attribute writes to avoid forced synchronous reflow.
     const headerHeight = header?.offsetHeight ?? 0;
+    const rect = slot.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const scrollY = window.scrollY;
+
     if (top !== headerHeight) {
       top = headerHeight;
       slot.style.setProperty('--oa-search-top', `${top}px`);
@@ -50,7 +66,7 @@ export function attachSearchDocking(
       );
       intersection.observe(slot);
     }
-    measure();
+    applyMeasurement(rect, viewportHeight, scrollY);
   };
 
   refresh();

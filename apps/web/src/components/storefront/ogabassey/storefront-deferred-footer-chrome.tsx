@@ -10,11 +10,13 @@ import { Footer } from './components/Footer';
 
 interface StorefrontDeferredFooterChromeProps {
   basePath: string;
+  hideFooterAd?: boolean;
   merchant?: MerchantData;
 }
 
 export function StorefrontDeferredFooterChrome({
   basePath,
+  hideFooterAd = false,
   merchant,
 }: StorefrontDeferredFooterChromeProps) {
   return (
@@ -23,9 +25,11 @@ export function StorefrontDeferredFooterChrome({
           actually view the unit (lifting Active View % out of Smart Pricing
           discounts). Reserves the complete wrapper (~200px mobile / ~350px
           desktop) so `content-visibility: auto` never shifts layout. */}
-      <div className="flex min-h-[200px] justify-center border-store-border border-t bg-store-background py-4 content-auto md:min-h-[350px] [contain-intrinsic-size:1400px_200px] md:[contain-intrinsic-size:1400px_350px]">
-        <AdUnit placementKey="FOOTER_BANNER" />
-      </div>
+      {!hideFooterAd && (
+        <div className="flex min-h-[200px] justify-center border-store-border border-t bg-store-background py-4 content-auto md:min-h-[350px] [contain-intrinsic-size:1400px_200px] md:[contain-intrinsic-size:1400px_350px]">
+          <AdUnit placementKey="FOOTER_BANNER" />
+        </div>
+      )}
 
       <Footer merchant={merchant} storeSlug={basePath} />
 

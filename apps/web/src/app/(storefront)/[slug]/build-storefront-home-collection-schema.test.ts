@@ -68,12 +68,18 @@ describe('buildStorefrontHomeCollectionSchema', () => {
     });
 
     expect(schema).not.toBeNull();
-    expect(schema?.mainEntity.numberOfItems).toBe(
-      OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT
-    );
-    const firstItem = schema?.mainEntity.itemListElement[0]?.item as {
-      offers?: { hasMerchantReturnPolicy?: { merchantReturnDays?: number } };
+    const mainEntity = schema?.mainEntity as {
+      numberOfItems?: number;
+      itemListElement?: Array<{
+        item?: {
+          offers?: {
+            hasMerchantReturnPolicy?: { merchantReturnDays?: number };
+          };
+        };
+      }>;
     };
+    expect(mainEntity?.numberOfItems).toBe(OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT);
+    const firstItem = mainEntity?.itemListElement?.[0]?.item;
     expect(firstItem?.offers?.hasMerchantReturnPolicy?.merchantReturnDays).toBe(
       14
     );

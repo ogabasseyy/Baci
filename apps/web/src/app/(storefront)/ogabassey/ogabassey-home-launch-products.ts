@@ -64,7 +64,9 @@ export function selectOgabasseyLaunchProducts({
     ),
     { pinned: launchPins }
   );
-  const isLaunchProductPurchasable = (product: Product) =>
+  const isLaunchProductPurchasable = (
+    product: (typeof dedupedLaunchCandidates)[number]
+  ) =>
     resolveCatalogProductAvailability({ ...product, status: 'active' })
       .isPurchasable;
   const inStockCandidates = dedupedLaunchCandidates.filter(

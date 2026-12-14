@@ -100,3 +100,36 @@ it('does not change another merchant or a mismatched tenant', async () => {
   expect(await snapshot(other)).toEqual(other);
   expect(await snapshot(other, 'other')).toEqual(other);
 });
+it('reconciles scalar map options while preserving single-value declarations', async () => {
+  const result = await snapshot({
+    ...product,
+    variant_attributes: { Storage: '128GB', ram: '8GB', camera: 'HD' },
+  });
+  expect(result.variant_attributes).toEqual({
+    Storage: ['256GB', '512GB'],
+    ram: '16GB RAM',
+    camera: 'HD',
+  });
+});
+it('reconciles scalar list options without dropping metadata or guessing incomplete values', async () => {
+  const variant_attributes = [
+    { param: 'Storage', options: '512GB', label: 'Disk' },
+    { param: 'RAM', options: '16GB' },
+    { param: 'colour', options: 'Green' },
+  ];
+  const result = await snapshot({ ...product, variant_attributes });
+  expect(result.variant_attributes).toEqual([
+    { param: 'Storage', options: ['512GB', '256GB'], label: 'Disk' },
+    variant_attributes[1],
+    variant_attributes[2],
+  ]);
+  expect(
+    (
+      await snapshot({
+        ...product,
+        variant_attributes,
+        variant_count: 3,
+      })
+    ).variant_attributes
+  ).toEqual(variant_attributes);
+});

@@ -41,26 +41,30 @@ function reconcileOptions(source: Json, variants: Json[], productId: string) {
   }
   function resolve(key: string, values: Json): Json {
     const axis = canonicalizeCommerceVariantAxis(key);
+    const declared = typeof values === 'string' ? [values] : values;
     if (
       typeof axis !== 'string' ||
       complete.get(axis) !== variants.length ||
-      !Array.isArray(values) ||
-      !values.every((v) => typeof v === 'string')
+      !Array.isArray(declared) ||
+      !declared.every((v) => typeof v === 'string')
     )
       return values;
     const options = live.get(axis);
     if (!options?.size) return values;
     const remaining = new Map(options);
-    const keep = values.filter((v) =>
+    const keep = declared.filter((v) =>
       remaining.delete(normalizeCommerceVariantOption(axis, v))
     );
-    return [...keep, ...remaining.values()];
+    const reconciled = [...keep, ...remaining.values()];
+    return typeof values === 'string' && reconciled.length === 1
+      ? (reconciled[0] ?? values)
+      : reconciled;
   }
   if (Array.isArray(source))
     return source.map((entry) =>
       record(entry) &&
       typeof entry.param === 'string' &&
-      Array.isArray(entry.options)
+      (Array.isArray(entry.options) || typeof entry.options === 'string')
         ? { ...entry, options: resolve(entry.param, entry.options) }
         : entry
     );

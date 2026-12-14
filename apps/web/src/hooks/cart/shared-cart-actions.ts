@@ -158,6 +158,7 @@ export function createCartActions(
     });
     enqueueIntent({
       kind: 'add',
+      ...(recoveryOperationId ? { recovered: true } : {}),
       options,
       product,
       quantity: sendQuantity,

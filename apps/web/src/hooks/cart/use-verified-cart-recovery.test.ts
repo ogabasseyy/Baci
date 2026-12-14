@@ -209,3 +209,50 @@ it.each([
   expect(load).not.toHaveBeenCalled();
   expect(add).toHaveBeenCalledOnce();
 });
+it('does not rebase unattended recovery over a newer cart after a conflict', async () => {
+  await interrupt('add');
+  add.mockResolvedValueOnce({
+    ok: false,
+    code: 'version_conflict',
+    retryable: false,
+    snapshot: snapshot({ version: 3, lines: [cartLine()] }),
+  });
+  const view = open();
+  await waitFor(() => expect(view.result.current.version).toBe(3));
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(view.result.current.cartCount).toBe(1);
+});
+it('delivers a verified add acknowledgement to its own caller', async () => {
+  const notify = vi.fn();
+  add.mockResolvedValueOnce({
+    ...ready,
+    snapshot: snapshot({
+      version: 2,
+      lines: [
+        cartLine({
+          item: { productId: id, variantId: yellow.id },
+          quantity: 1,
+        }),
+      ],
+    }),
+  });
+  const view = open();
+  await waitFor(() => expect(view.result.current.isHydrated).toBe(true));
+  act(() => {
+    view.result.current.addToCart(
+      product({
+        id,
+        slug: 'iphone-11',
+        price: yellow.price,
+        image: yellow.image,
+      }),
+      1,
+      toCartSelection(
+        { ...yellow, availability: 'in_stock', condition: 'used' },
+        notify
+      )
+    );
+  });
+  await waitFor(() => expect(view.result.current.version).toBe(2));
+  expect(notify).toHaveBeenCalledOnce();
+});

@@ -60,7 +60,10 @@ type SantaCartOffer = SantaWishOffer & {
   onSettled?: (outcome: AddToCartOutcome) => void;
 };
 
+// Local acknowledgement only. Symbols never enter the cart request or storage.
+export const verifiedCartReceipt = Symbol('verifiedCartReceipt');
 export interface AddToCartOptions {
+  [verifiedCartReceipt]?: () => void;
   variantId?: string;
   variantAttributes?: Record<string, string>;
   color?: string;

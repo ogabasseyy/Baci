@@ -27,18 +27,25 @@ export function useConfirmedChatAdd(
     sku: string;
     quantity: number;
     admitted: boolean;
+    receipt: () => void;
+    confirmed?: boolean;
   }>();
 
   useEffect(() => {
     if (!target) return;
+    if (target.confirmed) {
+      setTarget(undefined);
+      setIsCartOpen(true);
+      return;
+    }
     if (syncStatus === 'pending' || syncStatus === 'retrying') {
       if (!target.admitted) setTarget({ ...target, admitted: true });
       return;
     }
     // The card can commit before the cart provider publishes its next state.
-    // An unchanged synced snapshot is not an acknowledgement or a rejection.
+    // An unchanged snapshot is not an acknowledgement or a rejection.
     if (
-      syncStatus === 'synced' &&
+      (syncStatus === 'synced' || syncStatus === 'error') &&
       !target.admitted &&
       count(cart, target.id, target.sku) < target.quantity
     )
@@ -65,7 +72,11 @@ export function useConfirmedChatAdd(
     }, 10000);
     return () => clearTimeout(timer);
   }, [target, notify]);
+  function confirm() {
+    setTarget(active => active?.receipt === confirm ? {...active,confirmed:true} : active);
+  }
   return {
+    confirm,
     saving: Boolean(target),
     track(id: string, sku: string) {
       if (syncStatus === undefined) setIsCartOpen(true);
@@ -73,6 +84,7 @@ export function useConfirmedChatAdd(
         setTarget({
           id,
           sku,
+          receipt: confirm,
           admitted: false,
           quantity: 1 + count(cart, id, sku),
         });

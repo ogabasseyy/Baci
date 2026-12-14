@@ -53,3 +53,16 @@ it('keeps relative cost without carrying a price into a later turn', () => {
   expect(state?.lowerStartingPriceIndex).toBe(1);
   expect(JSON.stringify(state)).not.toContain('"price"');
 });
+it('retains the verified phone when the title includes matching options only', () => {
+  const card = {
+    ...product,
+    selection: { variant_id: variantId },
+    option: { attributes: { storage: '128GB' } },
+  };
+  const state = (name: string) => vpsShoppingState([{ ...card, name }]);
+  expect(
+    readShoppingStateHeader(state('iPhone 11 (128GB)') ?? null)?.targets[0]
+  ).toMatchObject({ model: 'iphone 11', storage: [128] });
+  expect(state('iPhone 11 Charger')).toBeUndefined();
+  expect(state('iPhone 11 (256GB)')).toBeUndefined();
+});

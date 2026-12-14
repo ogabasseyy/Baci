@@ -26,7 +26,9 @@ it('applies a new limit even if the hardware change fails', async () => {
     result?.state?.targets[0].budget?.amount ?? result?.state?.budget?.amount
   ).toBe(550000);
 });
-it('checks a new selection after a general card and a failed exploration', async () => {
+it.each([
+  0, 1,
+])('checks a new selection after narrowing the choice with reference %i', async (reference) => {
   const active = { ...target, colors: [], storage: [] };
   const latest = 'Can I get yellow with 256GB used instead?';
   mock.plan.mockResolvedValue({
@@ -34,7 +36,7 @@ it('checks a new selection after a general card and a failed exploration', async
     targets: [
       {
         ...active,
-        reference: 0,
+        reference,
         storage: [256],
         colors: ['yellow'],
         conditions: ['used'],

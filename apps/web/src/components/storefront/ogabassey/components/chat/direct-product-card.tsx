@@ -49,7 +49,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const [selectedId, select] = useState(product.selection?.variant_id);
   const [checking, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const {saving,track}=useConfirmedChatAdd(cartContext,setNotice);
+  const {saving,track,confirm}=useConfirmedChatAdd(cartContext,setNotice);
   const busy=checking||saving;
   const active = useRef(false);
   const pending = useRef(false);
@@ -69,10 +69,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, addToCart,track });
+  const ready = useRef({ canAdd, addToCart,track,confirm });
   useEffect(() => {
-    ready.current = { canAdd, addToCart,track };
-  }, [canAdd, addToCart,track]);
+    ready.current = { canAdd, addToCart,track,confirm };
+  }, [canAdd, addToCart,track,confirm]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -135,7 +135,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
         return;
       }
       const line = directCartProduct(product, product.slug, chosen);
-      if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
+      if (ready.current.addToCart(line, 1, toCartSelection(chosen,ready.current.confirm)) === 'rejected') {
         // Displayed lines can include previews from other tabs. Only the cart
         // owner knows why an add failed, so avoid diagnosing from that preview.
         setNotice(

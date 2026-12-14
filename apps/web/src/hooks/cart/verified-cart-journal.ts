@@ -1,6 +1,7 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import { verifiedCartAddSchema } from '@/schemas/verified-cart-add';
 import { getCartCookieEpoch } from './cart-cross-tab-lock';
+import { isTerminalCart } from './shared-cart-queue';
 import type {
   SharedCartIntent,
   SharedCartPendingEntry,
@@ -80,13 +81,45 @@ export function verifiedCartJournal(scope: {
         variantId: options.variantId,
         attributes: options.variantAttributes,
         condition: options.condition,
-        binding: cart ? binding(cart) : null,
+        binding: cart && !isTerminalCart(cart) ? binding(cart) : null,
       });
     },
     bind(operationId: string, cart: CartSnapshot) {
       const item = read();
       if (item?.operationId === operationId && !item.binding)
         save({ ...item, binding: binding(cart) });
+    },
+    canRecover(operationId: string, cart: CartSnapshot) {
+      const item = read();
+      return (
+        item?.operationId === operationId &&
+        cart.state === 'active' &&
+        !cart.lines.length &&
+        cart.merchantId === merchantId &&
+        item.binding?.cartId === cart.cartId &&
+        item.binding.version === cart.version
+      );
+    },
+    // Only a definitive rejection proves the previous attempt did not apply.
+    conflict(operationId: string, before: CartSnapshot, fresh: CartSnapshot) {
+      const item = read();
+      if (
+        item?.operationId !== operationId ||
+        item.binding?.cartId !== before.cartId ||
+        item.binding.version !== before.version
+      )
+        return;
+      if (
+        fresh.merchantId !== merchantId ||
+        fresh.cartId !== before.cartId ||
+        fresh.state !== 'active' ||
+        fresh.lines.length ||
+        fresh.version < before.version
+      ) {
+        this.clear(operationId);
+        return;
+      }
+      save({ ...item, binding: binding(fresh) });
     },
     cancel(
       intent: Extract<SharedCartIntent, { kind: 'remove' | 'clear' }>,

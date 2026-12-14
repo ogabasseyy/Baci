@@ -27,7 +27,9 @@ export function startsFreshCatalogSearch(
     QUESTION_SUBJECT.exec(text)?.[1] ??
     AVAILABILITY_SUBJECT.exec(text)?.[1] ??
     STOCK_SUBJECT.exec(text)?.[1];
-  const candidate = subject ? undefined : catalogAlternativeSubject(text);
+  const candidate = subject
+    ? undefined
+    : catalogAlternativeSubject(text)?.value;
   // A capacity can refine an active choice without starting a new search.
   const alternative =
     candidate && /^[a-z]/i.test(candidate) ? candidate : undefined;

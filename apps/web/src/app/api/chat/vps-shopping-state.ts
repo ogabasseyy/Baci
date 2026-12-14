@@ -2,6 +2,7 @@ import { comparisonPriceOrder } from '@/lib/ekaette-shopping/comparison-price-or
 import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { omitPhoneOptions } from './omit-phone-options';
 
 type VerifiedChoice = {
   id: string;
@@ -18,18 +19,30 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
   const targets = [];
   for (const { name, selection, option } of cards) {
     const models = matchOgabasseyPhoneModels(name);
-    if (
-      models.length !== 1 ||
-      models[0].start !== 0 ||
-      models[0].end !== name.length
-    )
-      return;
+    if (models.length !== 1 || models[0].start !== 0) return;
     if (!!selection !== !!option) return;
     const attrs = option?.attributes;
     const capacity = attrs?.storage ?? attrs?.capacity;
     const storage = capacity ? parsePhoneOptions(capacity).storage : [];
     if (capacity && storage.length !== 1) return;
     const finish = (attrs?.color ?? attrs?.colour)?.trim().toLowerCase();
+    // A title may repeat the SKU attributes. It cannot supply new ones.
+    const suffix = name.slice(models[0].end).trim();
+    if (suffix) {
+      if (!selection || /[\p{L}\p{N}]/u.test(omitPhoneOptions(suffix))) return;
+      const title = parsePhoneOptions(suffix);
+      if (
+        !(
+          title.storage.length ||
+          title.colors.length ||
+          title.conditions.length
+        ) ||
+        title.storage.some((size) => !storage.includes(size)) ||
+        title.colors.some((color) => color !== finish) ||
+        title.conditions.some((condition) => condition !== option?.condition)
+      )
+        return;
+    }
     targets.push({
       model: models[0].model,
       storage,

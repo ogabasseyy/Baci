@@ -58,7 +58,26 @@ export async function runPhoneShoppingTurn(input: {
     !latestModels.length
       ? explicitPhoneRefinement(latest.content, prior.targets[0].model)
       : undefined;
-  const decision = input.decision?.plan ?? refinement;
+  const normalizeReference = (
+    proposed: NonNullable<typeof input.decision>['plan']
+  ) => {
+    const choice = proposed?.targets[0];
+    // After narrowing a pair, an index from the transcript may be stale.
+    // Rebase only an unambiguous model onto the current single-item state.
+    // Explicit ordinals and different models still require normal grounding.
+    const ordinals = readPhoneOrdinals(latest.content);
+    return proposed?.targets.length === 1 &&
+      prior?.targets.length === 1 &&
+      choice?.reference === 1 &&
+      choice.model.toLowerCase() === prior.targets[0].model &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
+      ? { ...proposed, targets: [{ ...choice, reference: 0 }] }
+      : proposed;
+  };
+  const decision =
+    normalizeReference(input.decision?.plan ?? null) ?? refinement;
   const target = decision?.targets[0];
   const resolvedReference =
     decision?.intent === 'lookup' &&
@@ -149,21 +168,7 @@ export async function runPhoneShoppingTurn(input: {
       ? await requestShoppingDecision({ ...input, messages, prior })
       : { admitted: false, plan: null });
   if (signal.aborted) return null;
-  const choice = proposed?.targets[0];
-  // After narrowing a pair, an index from the transcript may be stale.
-  // Rebase only an unambiguous model onto the current single-item state.
-  // Explicit ordinals and different models still require normal grounding.
-  const ordinals = readPhoneOrdinals(latest.content);
-  const providerPlan =
-    proposed?.targets.length === 1 &&
-    prior?.targets.length === 1 &&
-    choice?.reference === 1 &&
-    choice.model.toLowerCase() === prior.targets[0].model &&
-    !latestModels.length &&
-    !ordinals.first &&
-    !ordinals.second
-      ? { ...proposed, targets: [{ ...choice, reference: 0 }] }
-      : proposed;
+  const providerPlan = normalizeReference(proposed);
   const plan =
     (lookupPlan?.intent === 'clarify' ? lookupPlan : providerPlan) ??
     selectedPlan ??

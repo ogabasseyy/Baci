@@ -11,6 +11,7 @@ import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shoppi
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
+import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
@@ -107,6 +108,15 @@ export async function orchestrateShoppingTurn(input: {
       : saved;
   if (signal.aborted) return null;
   const prior = focused ?? saved;
+  const retainChoice = async () => ({
+    state: prior,
+    checkpoint:
+      prior && prior !== saved
+        ? await store.write(prior)
+        : prior
+          ? input.checkpoint
+          : undefined,
+  });
   const santaPhase =
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
@@ -138,8 +148,7 @@ export async function orchestrateShoppingTurn(input: {
         return {
           showWriter,
           reply: { text, events: [] },
-          state: prior,
-          checkpoint: prior ? input.checkpoint : undefined,
+          ...(await retainChoice()),
         };
       }
     }
@@ -148,8 +157,7 @@ export async function orchestrateShoppingTurn(input: {
       return {
         service,
         reply: { events: [], text: serviceGuidance[service] },
-        state: prior,
-        checkpoint: prior ? input.checkpoint : undefined,
+        ...(await retainChoice()),
       };
     }
     if (['other', 'support', 'cart', 'offer'].includes(plan.intent))
@@ -170,9 +178,31 @@ export async function orchestrateShoppingTurn(input: {
   }
   // A failed SKU lookup affects references to that choice only. Let the
   // planner route a new search, advice or service turn independently.
+  const independentChoice = () => {
+    const ids = saved?.productIds;
+    if (
+      saved?.targets.length !== 2 ||
+      ids?.length !== 2 ||
+      ids[0] === ids[1] ||
+      !previous
+    )
+      return false;
+    const failedId = readOgabasseyChatCardContext(previous.content)?.focus?.id;
+    const unaffected =
+      failedId === ids[0] ? 1 : failedId === ids[1] ? 0 : undefined;
+    if (unaffected === undefined) return false;
+    if (plan?.intent === 'recheck') return plan.selectionIndex === unaffected;
+    return (
+      plan?.intent === 'lookup' &&
+      plan.targets.length === 1 &&
+      plan.targets[0].reference === unaffected &&
+      plan.targets[0].model.toLowerCase() === saved.targets[unaffected].model
+    );
+  };
   if (
     focused === null &&
     plan?.intent !== 'advice' &&
+    !independentChoice() &&
     (plan?.intent === 'recheck' ||
       plan?.targets.some((target) => target.reference !== undefined) ||
       (!matchOgabasseyPhoneModels(last.content).length &&

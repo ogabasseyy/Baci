@@ -47,17 +47,17 @@ it('uses this tab’s quantity before a possibly failed sibling edit', () => {
   expect(open).toHaveBeenCalledWith(true);
   expect(notice).not.toHaveBeenCalled();
 });
-it('waits through the old synced render before the provider admits the new action', () => {
+it.each(['synced','error'] as const)('waits through an old %s snapshot before admission', (initial) => {
   const open = vi.fn(),
     notice = vi.fn();
   const cart: import('@/hooks/cart/cart-types').CartItem[] = [];
   const { result, rerender } = renderHook(
-    ({ status }: { status: 'synced' | 'pending' }) =>
+    ({ status }: { status: 'synced' | 'pending' | 'error' }) =>
       useConfirmedChatAdd(
         { cart, syncStatus: status, setIsCartOpen: open },
         notice
       ),
-    { initialProps: { status: 'synced' as 'synced' | 'pending' } }
+    { initialProps: { status: initial as 'synced' | 'pending' | 'error' } }
   );
   act(() => result.current.track('item', 'sku'));
   expect(result.current.saving).toBe(true);
@@ -70,4 +70,19 @@ it('waits through the old synced render before the provider admits the new actio
   } as import('@/hooks/cart/cart-types').CartItem);
   rerender({ status: 'synced' });
   expect(open).toHaveBeenCalledWith(true);
+});
+it('accepts its own receipt while other queued edits are pending',()=>{
+ const open=vi.fn(), notice=vi.fn();
+ const {result}=renderHook(()=>useConfirmedChatAdd({cart:[],syncStatus:'pending',setIsCartOpen:open},notice));
+ const first=result.current;
+ act(()=>first.track('item','sku'));
+ act(()=>first.confirm());
+ expect(open).toHaveBeenCalledOnce();
+ const next=result.current;
+ act(()=>next.track('item','sku'));
+ act(()=>first.confirm());
+ expect(result.current.saving).toBe(true);
+ expect(open).toHaveBeenCalledOnce();
+ act(()=>next.confirm());
+ expect(open).toHaveBeenCalledTimes(2);
 });

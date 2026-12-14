@@ -110,15 +110,6 @@ export function useCartSendQueue(
           finishImportOp(pending.operationId, { code, ok: false });
         }
       };
-      const recordConflict = (snapshot: CartSnapshot) => {
-        dispatch({
-          generation,
-          operationId: pending.operationId,
-          snapshot,
-          type: 'command/conflict',
-        });
-        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) santa.reject();
-      };
       const experience = experienceEntriesRef?.current.get(pending.operationId);
       const observer = createExperienceQueueObserver(experience, {
         generation,
@@ -137,23 +128,17 @@ export function useCartSendQueue(
         if (generationRef.current !== generation || ensured === null) return;
         if (!ensured.ok) {
           if (!ensured.retryable) {
-            verifiedCartJournal(context).clear(pending.operationId);
             experience?.deny();
-            santa.reject();
           }
-          dispatch({
-            code: ensured.code,
-            generation,
-            operationId: pending.operationId,
-            retryable: ensured.retryable,
-            type: 'command/failed',
-          });
+          failCommand(ensured.code, ensured.retryable);
           return;
         }
         return;
       }
       if (experience && !(await observer.prepare(current.confirmed))) return;
       const sentSanta = santa.getSent(current.confirmed);
+      const recovered =
+        pending.intent.kind === 'add' && pending.intent.recovered;
       const command =
         sentSanta?.envelope.command ??
         experience?.envelope?.command ??
@@ -171,10 +156,7 @@ export function useCartSendQueue(
         return;
       }
       const adoptIfTerminal = async (): Promise<boolean> => {
-        const fresh = await fetchSharedCartSnapshot(
-          undefined,
-          optionsRef.current.merchantSlug
-        );
+        const fresh = await fetchSnapshot();
         if (generationRef.current !== generation) return true;
         if (!fresh.ok || !isTerminalCart(fresh.snapshot)) return false;
         dispatch({
@@ -212,7 +194,23 @@ export function useCartSendQueue(
         };
       const journal =
         pending.intent.kind === 'add' ? verifiedCartJournal(context) : null;
+      const recordConflict = (snapshot: CartSnapshot) => {
+        if (pending.attempts >= MAX_CONFLICT_ATTEMPTS)
+          journal?.clear(pending.operationId);
+        else journal?.conflict(pending.operationId, before, snapshot);
+        dispatch({
+          generation,
+          operationId: pending.operationId,
+          snapshot,
+          type: 'command/conflict',
+        });
+        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) santa.reject();
+      };
       journal?.bind(pending.operationId, before);
+      if (recovered && !journal?.canRecover(pending.operationId, before)) {
+        failCommand('refresh_required', false);
+        return;
+      }
       santa.beforeSend(before, envelope, Boolean(experience));
       const result = await (experience
         ? sendSharedCartCommand(
@@ -237,7 +235,7 @@ export function useCartSendQueue(
       }
       if (result.code === 'cart_locked' && (await adoptIfTerminal())) return;
       if (result.code === 'version_conflict') {
-        if (pending.intent.kind === 'replace') {
+        if (recovered || pending.intent.kind === 'replace') {
           if (result.snapshot)
             dispatch({
               generation,
@@ -251,10 +249,7 @@ export function useCartSendQueue(
           recordConflict(result.snapshot);
           return;
         }
-        const fresh = await fetchSharedCartSnapshot(
-          undefined,
-          optionsRef.current.merchantSlug
-        );
+        const fresh = await fetchSnapshot();
         if (generationRef.current !== generation) return;
         if (fresh.ok) {
           recordConflict(fresh.snapshot);

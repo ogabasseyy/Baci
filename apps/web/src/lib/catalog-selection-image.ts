@@ -1,5 +1,5 @@
-import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
 import { catalogColorKey } from './catalog-color-key';
+import { catalogVariantColor } from './catalog-variant-color';
 import { isRecord } from './chatwoot/product-card-is-record';
 import { toImage } from './chatwoot/product-card-to-image';
 
@@ -25,16 +25,6 @@ function catalogImage(value: unknown) {
   return toImage(unquote(isRecord(value) ? value.url : value));
 }
 
-function matchesColor(attributes: unknown, selected: string) {
-  if (!selected || attributes == null) return true;
-  if (!isRecord(attributes)) return false;
-  return Object.entries(attributes).every(
-    ([axis, value]) =>
-      canonicalizeCommerceVariantAxis(axis) !== 'color' ||
-      catalogColorKey(value) === selected
-  );
-}
-
 /** Match only catalog data for the selected variant or its exact colour. */
 export function catalogSelectionImage(
   variant:
@@ -43,8 +33,14 @@ export function catalogSelectionImage(
   colorImages: unknown,
   color?: string
 ): string | undefined {
-  const key = catalogColorKey(color);
-  if (variant && matchesColor(variant.attributes, key)) {
+  const declared = catalogVariantColor(variant?.attributes);
+  const key = catalogColorKey(color) || declared;
+  if (
+    variant &&
+    declared !== null &&
+    (variant.attributes == null || isRecord(variant.attributes)) &&
+    (!declared || declared === key)
+  ) {
     const image =
       catalogImage(variant.primary_image) ?? firstImage(variant.images);
     if (image) return image;

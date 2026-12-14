@@ -109,7 +109,7 @@ it('allows a bounded-build gallery to use its transport budget past one second',
   }
 });
 
-it('keeps partial galleries on the recovery profile until all missing colours resolve', async () => {
+it('preserves good photos and accepts a corrected gallery after a catalogue edit', async () => {
   const { client, query } = setup();
   const both = {
     ...product,
@@ -129,7 +129,11 @@ it('keeps partial galleries on the recovery profile until all missing colours re
       error: null,
     });
   const partial = await withPdpVariantImages(client, 'm', both);
-  expect(partial.mediaIncomplete).toBe(true);
+  expect(partial.mediaIncomplete).toBeUndefined();
+  expect(partial.product.product_variants).toMatchObject([
+    { primary_image: yellow },
+    { id: 'r' },
+  ]);
   const complete = await withPdpVariantImages(client, 'm', partial.product);
   expect(complete.mediaIncomplete).toBeUndefined();
   expect(complete.product.product_variants).toMatchObject([
@@ -158,6 +162,28 @@ it('deduplicates equivalent colour axes and flags conflicting axes without guess
     { primary_image: yellow },
     { primary_image: null, images: [] },
   ]);
-  expect(result.mediaIncomplete).toBe(true);
+  expect(result.mediaIncomplete).toBeUndefined();
   expect(from).toHaveBeenCalledTimes(1);
+});
+
+it('keeps verified media for a blank colour and avoids refetching stable negative results', async () => {
+  const { client, query } = setup();
+  const blank = {
+    ...variant,
+    attributes: { color: ' " " ' },
+    primary_image: yellow,
+  };
+  const resolved = await withPdpVariantImages(client, 'm', {
+    ...product,
+    product_variants: [blank],
+  });
+  expect(resolved).toEqual({
+    product: { ...product, product_variants: [blank] },
+  });
+  query.maybeSingle.mockResolvedValueOnce({
+    data: { color_images: { Red: [yellow] } },
+    error: null,
+  });
+  const absent = await withPdpVariantImages(client, 'm', product);
+  expect(absent).toEqual({ product });
 });

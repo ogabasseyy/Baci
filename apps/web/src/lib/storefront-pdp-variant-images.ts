@@ -1,23 +1,9 @@
-import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { Json } from '@/types/supabase';
-import { catalogColorKey } from './catalog-color-key';
 import { catalogSelectionImage } from './catalog-selection-image';
+import { catalogVariantColor } from './catalog-variant-color';
 import { isRecord } from './chatwoot/product-card-is-record';
-
-function variantColour(attributes: unknown) {
-  if (!isRecord(attributes)) return;
-  const colors = new Set<string>();
-  for (const [axis, value] of Object.entries(attributes)) {
-    if (canonicalizeCommerceVariantAxis(axis) !== 'color') continue;
-    const key = catalogColorKey(value);
-    if (!key) return null;
-    colors.add(key);
-  }
-  // null signals an ambiguous selection, undefined a non-colour variant.
-  return colors.size > 1 ? null : colors.values().next().value;
-}
 
 /** Keep the bounded PDP payload. Only fill the selected photo field, never attach a raw gallery. */
 export async function withPdpVariantImages(
@@ -36,13 +22,11 @@ export async function withPdpVariantImages(
     variants.length > 128
   )
     return { product };
-  let ambiguous = false;
   const missing = new Map<number, string>();
   const resolved = variants.map((v, index) => {
     if (!isRecord(v) || v.product_id !== product.id) return v;
-    const color = variantColour(v.attributes);
+    const color = catalogVariantColor(v.attributes);
     if (color === null) {
-      ambiguous = true;
       return { ...v, primary_image: null, images: [] };
     }
     if (!color) return v;
@@ -52,6 +36,7 @@ export async function withPdpVariantImages(
       ? { ...v, primary_image: image }
       : v;
   });
+  let unavailable = missing.size > 0;
   if (missing.size && !deadline?.aborted) {
     try {
       const query = client
@@ -70,6 +55,10 @@ export async function withPdpVariantImages(
         : query
       ).maybeSingle();
       if (!error && data) {
+        // A complete database row is authoritative even when no photo exists.
+        // Catalog edits invalidate product tags. Only transport or row failures
+        // should repeatedly shorten the cache lifetime for an entire product.
+        unavailable = false;
         for (const [index, color] of missing) {
           const image = catalogSelectionImage(
             undefined,
@@ -79,7 +68,6 @@ export async function withPdpVariantImages(
           const variant = resolved[index];
           if (image && isRecord(variant)) {
             resolved[index] = { ...variant, primary_image: image };
-            missing.delete(index);
           }
         }
       }
@@ -89,8 +77,6 @@ export async function withPdpVariantImages(
   }
   return {
     product: { ...product, product_variants: resolved },
-    ...(ambiguous || missing.size > 0
-      ? { mediaIncomplete: true as const }
-      : {}),
+    ...(unavailable ? { mediaIncomplete: true as const } : {}),
   };
 }

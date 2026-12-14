@@ -1,5 +1,6 @@
 import type { CartItemIdentity } from '@baci/shared/cart';
 import { SHARED_CART_MAX_LINES } from '@baci/shared/cart';
+import { catalogVariantColor } from '@/lib/catalog-variant-color';
 import { lineImage } from './cart-line-image';
 import type { CartProduct } from './cart-product-for-line';
 import type { VariantPhoto } from './fetch-cart-variant-photos';
@@ -13,9 +14,16 @@ export async function fillCartGalleries(
   const needed = new Set<string>();
   for (const item of items) {
     const id = item.productId.toLowerCase();
+    const row = item.variantId
+      ? photos?.get(item.variantId.toLowerCase())
+      : undefined;
+    const declared =
+      row?.product_id?.toLowerCase() === id
+        ? catalogVariantColor(row.attributes)
+        : undefined;
     if (
       products.has(id) &&
-      (item.options?.color ?? item.options?.colour) &&
+      (item.options?.color || item.options?.colour || declared) &&
       !lineImage(item, photos)
     )
       needed.add(id);

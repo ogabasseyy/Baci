@@ -285,3 +285,13 @@ it('only expands repeated Ogabassey descriptions using the corresponding variant
     undefined,
   ]);
 });
+
+it('identifies digital gift codes without publishing arbitrary supplier format text', () => {
+  expect(
+    descriptionsFor([
+      { format: 'Digital code' },
+      { format: 'Digital code - call for price' },
+      { format: 'Internal supplier note' },
+    ])
+  ).toEqual(['New, Digital code.', 'New.', 'New.']);
+});

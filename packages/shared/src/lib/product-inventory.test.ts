@@ -200,4 +200,35 @@ describe('product inventory helpers (single source of truth)', () => {
       stock: Number.POSITIVE_INFINITY,
     });
   });
+
+  it('pins legacy stock fallback when stock_quantity defaulted to 0 while resolving 0 when stock_quantity=0 is projected alone', () => {
+    expect(
+      resolveCatalogProductAvailability({
+        manage_stock: true,
+        stock_quantity: 0,
+        stock: 5,
+      })
+    ).toMatchObject({
+      isPurchasable: true,
+      publicQuantity: 5,
+    });
+    expect(
+      resolveCatalogProductAvailability({
+        manage_stock: true,
+        stock_quantity: 0,
+      })
+    ).toMatchObject({
+      isPurchasable: false,
+      publicQuantity: 0,
+    });
+    expect(
+      resolveCatalogVariantAvailability(
+        { manage_stock: true, stock_quantity: 0, stock: 5 },
+        { stock_quantity: 0 }
+      )
+    ).toMatchObject({
+      isPurchasable: false,
+      publicQuantity: 0,
+    });
+  });
 });

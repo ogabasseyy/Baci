@@ -4,10 +4,10 @@ import {
   buildTrackedStrictAvailability,
   buildTrackedUnlimitedAvailability,
   buildUnmanagedAvailability,
+  computeLegacyCompatibleScalarStock,
   isInactiveProductStatus,
   isManagedFlag,
   resolveEffectiveTrackingPolicy,
-  toFiniteInteger,
   toOptionalNonNegativeInteger,
 } from './catalog-availability-internals';
 import type {
@@ -17,35 +17,12 @@ import type {
   VariantInventoryLike,
 } from './product-inventory-types';
 
-function computeParentStock(
-  product: Pick<ProductInventoryLike, 'stock' | 'stock_quantity'>
-): number {
-  const stockQuantity = Math.max(
-    0,
-    toFiniteInteger(product.stock_quantity) ?? 0
-  );
-  const legacyStock = Math.max(0, toFiniteInteger(product.stock) ?? 0);
-
-  if (product.stock_quantity == null) {
-    return legacyStock;
-  }
-
-  if (stockQuantity === 0 && legacyStock > 0) {
-    return legacyStock;
-  }
-
-  return stockQuantity;
-}
-
-/**
- * Canonical single-source-of-truth resolver for variant/offer-level availability.
- */
 export function resolveCatalogVariantAvailability(
   parent: ProductInventoryLike,
   variant: VariantInventoryLike,
   options?: CatalogAvailabilityOptions
 ): ResolvedCatalogAvailability {
-  const parentStock = computeParentStock(parent);
+  const parentStock = computeLegacyCompatibleScalarStock(parent);
   const fallbackParentStock =
     options?.missingVariantStockPolicy === 'zero' ? 0 : parentStock;
   const policy = resolveEffectiveTrackingPolicy(

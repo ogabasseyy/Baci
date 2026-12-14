@@ -103,6 +103,9 @@ export function generateCollectionPageSchema(
 ): CollectionPageJsonLdSchema {
   const safeProducts = data.products
     .flatMap((product) => {
+      if (resolveCatalogProductAvailability(product).mode === 'inactive') {
+        return [];
+      }
       const imageCandidates = [product.imageLarge, product.image];
       const productImage = toAbsoluteSchemaImageUrl(
         data.url,

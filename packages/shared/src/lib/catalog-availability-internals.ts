@@ -28,6 +28,32 @@ export function toOptionalNonNegativeInteger(
   return parsed === null ? null : Math.max(0, parsed);
 }
 
+/**
+ * Computes effective scalar stock across canonical `stock_quantity` and legacy
+ * `stock`. Because `products.stock_quantity` was added as `DEFAULT 0 NOT NULL`
+ * on rows populated in `products.stock` (enforced by `product-stock.test.ts`),
+ * `stock_quantity === 0` falls back to positive `stock` when both columns are
+ * projected; live PostgREST/RPC queries that project `stock_quantity` alone
+ * leave `stock` undefined (`0`), so an explicit `stock_quantity = 0` resolves `0`.
+ */
+export function computeLegacyCompatibleScalarStock(item: {
+  stock?: number | string | null;
+  stock_quantity?: number | string | null;
+}): number {
+  const stockQuantity = Math.max(0, toFiniteInteger(item.stock_quantity) ?? 0);
+  const legacyStock = Math.max(0, toFiniteInteger(item.stock) ?? 0);
+
+  if (item.stock_quantity == null) {
+    return legacyStock;
+  }
+
+  if (stockQuantity === 0 && legacyStock > 0) {
+    return legacyStock;
+  }
+
+  return stockQuantity;
+}
+
 export function isInactiveProductStatus(
   status: string | null | undefined
 ): boolean {

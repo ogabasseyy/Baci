@@ -219,12 +219,24 @@ export async function buildGoogleFeedInventoryOverlay(
   return { products, variants };
 }
 
+const FEED_INVENTORY_OVERLAY_CACHE_LIFE = {
+  stale: 60,
+  revalidate: 60,
+  expire: 300,
+} as const;
+
 async function getCachedGoogleFeedInventoryOverlay(
   merchantId: string
 ): Promise<GoogleFeedInventoryOverlay> {
   'use cache';
-  cacheLife('products');
-  cacheTag('google-merchant-feed', 'products', `merchant-feed-${merchantId}`);
+  cacheLife(FEED_INVENTORY_OVERLAY_CACHE_LIFE);
+  cacheTag(
+    'google-merchant-feed',
+    'products',
+    'product-inventory',
+    `merchant-products-${merchantId}`,
+    `merchant-feed-${merchantId}`
+  );
 
   return await buildGoogleFeedInventoryOverlay(createAnonClient(), merchantId);
 }

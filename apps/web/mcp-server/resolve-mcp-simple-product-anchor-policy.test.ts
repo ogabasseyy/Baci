@@ -128,7 +128,7 @@ describe('resolveMcpSimpleProductAnchorPolicy', () => {
     });
   });
 
-  it('fails closed on anchor RPC errors only for serialized parent policies while preserving stored policy for non-serialized parents', async () => {
+  it('propagates lookupFailed on anchor RPC errors for both non-serialized and serialized parent policies because an off parent can carry a serialized_strict anchor', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failingSupabase = {
       rpc: vi.fn(async () => ({
@@ -147,7 +147,7 @@ describe('resolveMcpSimpleProductAnchorPolicy', () => {
         supabase: failingSupabase,
         merchantId: 'm1',
       });
-      expect(nonSerialized.lookupFailed).toBe(false);
+      expect(nonSerialized.lookupFailed).toBe(true);
 
       const serialized = await resolveMcpSimpleProductAnchorPolicy({
         product: {

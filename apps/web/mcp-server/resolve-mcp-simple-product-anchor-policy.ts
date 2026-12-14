@@ -39,7 +39,7 @@ export async function resolveMcpSimpleProductAnchorPolicy<
     productIds: [product.id],
   });
   if (anchors.failed) {
-    return { product, lookupFailed: hadSerializedParentPolicy };
+    return { product, lookupFailed: true };
   }
 
   const projection = anchors.projections.get(product.id.toLowerCase());

@@ -116,4 +116,55 @@ describe('collection-page-schema', () => {
       });
     }
   });
+
+  it('excludes draft and archived products from CollectionPage ItemList offers', () => {
+    const schema = generateCollectionPageSchema({
+      name: 'Smartphones',
+      url: 'https://ogabassey.com/smartphones',
+      currency: 'NGN',
+      country: 'NG',
+      merchantName: 'Ogabassey',
+      products: [
+        {
+          id: 'active-1',
+          name: 'iPhone 16',
+          slug: 'iphone-16',
+          status: 'active',
+          price: 1200000,
+          image: 'https://cdn.ogabassey.com/products/iphone-16.jpg',
+          manage_stock: false,
+          stock: 0,
+        },
+        {
+          id: 'draft-1',
+          name: 'Secret Draft Phone',
+          slug: 'secret-draft-phone',
+          status: 'draft',
+          price: 999000,
+          image: 'https://cdn.ogabassey.com/products/secret.jpg',
+          manage_stock: false,
+          stock: 10,
+        },
+        {
+          id: 'archived-1',
+          name: 'Retired Phone',
+          slug: 'retired-phone',
+          status: 'archived',
+          price: 450000,
+          image: 'https://cdn.ogabassey.com/products/retired.jpg',
+          manage_stock: false,
+          stock: 10,
+        },
+      ],
+    });
+
+    const mainEntity = schema.mainEntity as unknown as {
+      numberOfItems: number;
+      itemListElement: Array<{ item: { name: string } }>;
+    };
+    expect(mainEntity.numberOfItems).toBe(1);
+    expect(mainEntity.itemListElement.map((entry) => entry.item.name)).toEqual([
+      'iPhone 16',
+    ]);
+  });
 });

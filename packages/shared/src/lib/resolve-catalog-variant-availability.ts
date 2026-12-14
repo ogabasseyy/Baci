@@ -64,6 +64,14 @@ export function resolveCatalogVariantAvailability(
       parent.effective_policy ?? parent.inventory_tracking_policy
     );
     if (
+      serializedUnits !== null &&
+      serializedUnits <= 0 &&
+      policy !== 'serialized_then_unlimited' &&
+      policy !== 'continue'
+    ) {
+      return buildTrackedStrictAvailability(0, false);
+    }
+    if (
       policy === 'serialized_then_unlimited' ||
       policy === 'continue' ||
       (!isManagedFlag(parent.manage_stock, options) &&
@@ -73,18 +81,15 @@ export function resolveCatalogVariantAvailability(
     ) {
       return buildUnmanagedAvailability(onHand);
     }
-    const hasExplicitQuantitySignal =
-      serializedUnits !== null ||
-      variantScalar !== null ||
-      parent.stock !== undefined ||
-      parent.stock_quantity !== undefined;
-    const resolvedUnits = hasExplicitQuantitySignal
-      ? onHand
-      : Math.max(1, onHand);
-    if (resolvedUnits <= 0) {
-      return buildTrackedStrictAvailability(0, false);
+    if (onHand > 0) {
+      return buildTrackedStrictAvailability(onHand, true);
     }
-    return buildTrackedStrictAvailability(resolvedUnits, true);
+    // Lightweight projections (e.g. LCP / catalog cards) can emit
+    // `is_purchasable: true` with legacy `stock_quantity: 0` when positive
+    // serialized units exist in SQL without projecting `available_units`.
+    // Keep purchasability true without fabricating a public unit count of 1
+    // or contradicting `isPurchasable: true` with `publicQuantity: 0`.
+    return buildTrackedUnlimitedAvailability(0, true);
   }
 
   const policy = resolveEffectiveTrackingPolicy(

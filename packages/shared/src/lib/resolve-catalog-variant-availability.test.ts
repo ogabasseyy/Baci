@@ -116,7 +116,7 @@ describe('resolveCatalogVariantAvailability', () => {
     });
   });
 
-  it('lets explicit zero units win over stale is_purchasable=true without fabricating quantity 1 or contradictory in_stock/0 state', () => {
+  it('lets explicit serialized available_units=0 win over stale is_purchasable=true while preserving projected purchasability when only scalar 0 is present', () => {
     expect(
       resolveCatalogVariantAvailability(
         { manage_stock: true, stock_quantity: 0 },
@@ -140,14 +140,12 @@ describe('resolveCatalogVariantAvailability', () => {
     expect(
       resolveCatalogVariantAvailability(
         { manage_stock: true },
-        { is_purchasable: true }
+        { is_purchasable: true, stock_quantity: 0 }
       )
     ).toMatchObject({
-      mode: 'tracked_strict',
       isPurchasable: true,
       availability: 'in_stock',
-      publicQuantity: 1,
-      stockQuantity: 1,
+      publicQuantity: null,
     });
   });
 });

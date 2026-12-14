@@ -205,7 +205,7 @@ describe('getMcpProductStockSummary', () => {
     });
   });
 
-  it('marks variant or offer products out of stock when a successful lookup returns zero options', () => {
+  it('marks variant-requiring products out of stock when zero options are purchasable while preserving base sellability on simple products with sold-out optional offers', () => {
     expect(
       getMcpProductStockSummary(
         {
@@ -225,6 +225,22 @@ describe('getMcpProductStockSummary', () => {
       getMcpProductStockSummary(
         {
           has_condition_offers: true,
+          manage_stock: false,
+          stock_quantity: 0,
+        },
+        undefined,
+        [{ stock_quantity: 0 }]
+      )
+    ).toEqual({
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
+    });
+
+    expect(
+      getMcpProductStockSummary(
+        {
+          has_condition_offers: true,
           manage_stock: true,
           inventory_tracking_policy: 'continue',
           stock_quantity: 0,
@@ -233,9 +249,9 @@ describe('getMcpProductStockSummary', () => {
         []
       )
     ).toEqual({
-      confidence: 'none',
-      inStock: false,
-      level: 'Out of Stock',
+      confidence: 'high',
+      inStock: true,
+      level: 'In Stock',
     });
   });
 });

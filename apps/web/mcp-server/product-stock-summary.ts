@@ -83,10 +83,7 @@ export function getMcpProductStockSummary(
           level: 'Temporarily unverified',
         };
       }
-      if (
-        source.has_variants === true ||
-        source.has_condition_offers === true
-      ) {
+      if (source.has_variants === true) {
         return {
           confidence: 'none',
           inStock: false,

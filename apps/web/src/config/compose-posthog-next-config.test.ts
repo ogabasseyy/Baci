@@ -21,7 +21,7 @@ it('resolves actual async PostHog composition for direct callers without a conte
     {
       personalApiKey: 'synthetic-source-map-key',
       projectId: '123',
-      sourcemaps: { enabled: true },
+      sourcemaps: { enabled: true, releaseMode: 'event' },
     }
   );
   expect(await resolve(PHASE_PRODUCTION_BUILD)).toEqual(

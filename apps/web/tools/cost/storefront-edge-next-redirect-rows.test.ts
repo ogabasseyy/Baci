@@ -61,6 +61,10 @@ describe('STOREFRONT_EDGE_NEXT_REDIRECT_ROWS', () => {
       sourceMapsEnabled ? 'synthetic-source-map-key' : ''
     );
     vi.stubEnv('POSTHOG_PROJECT_ID', sourceMapsEnabled ? '123' : '');
+    vi.stubEnv(
+      'POSTHOG_RELEASE_ID',
+      sourceMapsEnabled ? 'test-release-id' : ''
+    );
     vi.stubEnv('TURBOPACK', '1');
     const nextConfig = (await import('../../next.config')).default;
     // The config export is a function of Next's phase: resolve the

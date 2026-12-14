@@ -22,6 +22,8 @@ Keep request body logging disabled on the VPS, including in middleware and traci
 
 If the latest card can no longer be verified, Baci answers locally with the full request window, even if a new model is mentioned. A new product name can be part of a comparison. Dropping the earlier selection could change the question. Once the latest group is valid, earlier stale groups are omitted.
 
+For tracked configurations with a purchase flag but no quantity, the storefront keeps the quantity unknown and limits verified additions to one unit. This is a conservative cart limit. It does not mean only one remains. Unmanaged stock stays uncapped.
+
 Baci treats returned text as shopping advice. It rejects payment instructions, action claims, foreign currencies and prices outside the verified displayed cards. For a selected SKU the only eligible price is that exact variant price. Baci replaces availability claims with an online offer built from the selected live variant. Unresolved stock claims fall back locally. Recommendations remain model narration. Only a fresh catalogue read can authorize a selection or cart add. No model reply can directly create an order, collect money or reserve stock.
 
 ## Verify a preview

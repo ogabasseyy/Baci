@@ -66,11 +66,11 @@ it.each([
     0,
   ],
   [{ stock_quantity: 3 }, true, 3],
-  [{ in_stock: true }, true, 1],
+  [{ in_stock: true }, true, null],
   [
     { effective_policy: 'serialized_then_unlimited', stock_quantity: 0 },
     false,
-    1,
+    null,
   ],
 ] as const)('uses inventory policy for %j', async (variant, managed, stock) => {
   setup(variant);
@@ -84,7 +84,7 @@ it('never accepts a product from another tenant', async () => {
 it('never treats parent inventory as proof for a managed SKU with missing stock', async () => {
   setup({ stock_quantity: null });
   expect(await load()).toMatchObject([
-    { id: variantId, stock: 0, availability: 'out_of_stock', unverified: true },
+    { id: variantId, stock: null, availability: 'out_of_stock', unverified: true },
   ]);
 });
 it('keeps unmanaged inventory sellable and respects explicit zero stock', async () => {

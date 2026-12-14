@@ -10,6 +10,9 @@ export function directCartProduct(
   slug: string,
   chosen: DirectOption
 ): Product {
+  // A positive purchase flag without a count authorizes one unit only.
+  // This is an add limit for tracked cart lines, never a stock claim.
+  const verifiedAddLimit = chosen.stock ?? (chosen.managed && chosen.availability === 'in_stock' ? 1 : 0);
   const photo = chosen.image ?? '/placeholder.svg';
   return {
     id: product.id,
@@ -27,7 +30,7 @@ export function directCartProduct(
     has_variants: true,
     status: 'active',
     price: chosen.price,
-    stock: chosen.stock,
+    stock: verifiedAddLimit,
     manage_stock: chosen.managed,
   };
 }

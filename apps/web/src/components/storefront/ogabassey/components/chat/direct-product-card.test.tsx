@@ -96,14 +96,14 @@ async function start(choose = vi.fn(), preset = true) {
       }]} />
     </DirectChoiceContext.Provider>;
   }
-  render(<Conversation />);
+  const view = render(<Conversation />);
   expect(mocks.load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Options' }));
   if (preset) expect(await screen.findByRole('button', { name: 'Yellow' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
-  return user;
+  return Object.assign(user, { refreshCart: () => view.rerender(<Conversation />) });
 }
 it('restores the exact option and preserves its image, price and identity through cart', async () => {
   const user = await start();
@@ -283,9 +283,13 @@ it('retains the matching card image during a failed initial options check', asyn
 });
 it('keeps the card open with a clear notice when the cart rejects a verified add', async () => {
   const user = await start();
-  mocks.cart.push({ ...yellow, id, variantId: yellow.id, price: yellow.price - 1, quantity: 1 });
+  const load = Promise.withResolvers<typeof red[]>();
+  mocks.load.mockReturnValue(load.promise);
   mocks.addToCart.mockReturnValue('rejected');
   await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+  mocks.cart = [{ id, variantId: yellow.id, price: yellow.price - 1, quantity: 1 }];
+  user.refreshCart();
+  load.resolve([red, yellow]);
   expect(await screen.findByText(/remove.*cart.*add.*again/i)).toBeVisible();
   expect(mocks.addToCart).toHaveBeenCalledOnce();
   expect(mocks.open).not.toHaveBeenCalled();

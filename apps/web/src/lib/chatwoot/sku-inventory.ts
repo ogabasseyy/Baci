@@ -40,6 +40,14 @@ export function skuInventory(
     managed,
     unverified,
     available,
-    stock: available ? Math.max(1, Math.trunc(quantity ?? 1)) : 0,
+    // A purchasability flag authorizes a sale, not a count.
+    stock:
+      !managed || unverified
+        ? null
+        : !available
+          ? 0
+          : quantity !== null && Number.isSafeInteger(quantity) && quantity > 0
+            ? quantity
+            : null,
   };
 }

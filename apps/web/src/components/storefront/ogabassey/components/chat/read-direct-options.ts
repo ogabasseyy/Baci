@@ -8,7 +8,7 @@ import { chatwootProductCardSchema } from '@/schemas/chatwoot-product-card';
 import type { Option } from './direct-option';
 
 export type DirectOption = Option & {
-  stock: number;
+  stock: number | null;
   managed: boolean;
   unverified?: boolean;
   mediaIncomplete?: boolean;

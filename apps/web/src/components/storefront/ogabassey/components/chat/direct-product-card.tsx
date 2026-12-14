@@ -63,10 +63,10 @@ export function DirectProductCard({ product, merchant, href }: Props) {
   const available = variants.filter((v) => v.availability === 'in_stock');
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const canAdd = merchantSlug === merchant.slug && isHydrated;
-  const ready = useRef({ canAdd, addToCart });
+  const ready = useRef({ canAdd, addToCart, cart });
   useEffect(() => {
-    ready.current = { canAdd, addToCart };
-  }, [canAdd, addToCart]);
+    ready.current = { canAdd, addToCart, cart };
+  }, [canAdd, addToCart, cart]);
 
   async function refresh(add: boolean) {
     if (pending.current || !product.slug) return;
@@ -130,7 +130,7 @@ export function DirectProductCard({ product, merchant, href }: Props) {
       // A sibling tab's optimistic preview is display-only.
       const line = directCartProduct(product, product.slug, chosen);
       if (ready.current.addToCart(line, 1, toCartSelection(chosen)) === 'rejected') {
-        const changed = cart.some((item) => item.id === line.id && item.variantId === chosen.id &&
+        const changed = ready.current.cart.some((item) => item.id === line.id && item.variantId === chosen.id &&
           (item.price !== line.price || item.image !== line.image));
         setNotice(changed
           ? 'The price or photo has changed. Remove this option from your cart and add it again.'

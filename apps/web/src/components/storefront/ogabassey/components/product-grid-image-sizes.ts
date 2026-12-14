@@ -6,8 +6,11 @@
  * shared cache key (the fallback is AVIF-free; swapped-in cards keep its
  * JPEG tier via matchFallbackImageTier). Change all consumers together.
  *
- * Calibrated at `<=480px` to `32vw` (~125px * 3 DPR = ~375px on 390px phones)
- * to select the lightweight `384w` candidate over `640w` on Slow-4G mobile.
+ * Intentional mobile Slow-4G underspec (`<=480px`): the real 2-column home
+ * card slot is ~152px (~40vw on a 390px phone -> ~456px at 3x DPR). Declaring
+ * `32vw` (~125px * 3 = ~375px) deliberately selects the prewarmed `384w`
+ * candidate (~2.5x effective DPR bandwidth-over-sharpness trade-off) instead of
+ * `640w` on Slow-4G mobile, matching `CATEGORY_CAROUSEL_IMAGE_SIZES`.
  */
 export const HOME_PRODUCT_GRID_CARD_IMAGE_SIZES =
   '(max-width: 480px) 32vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw';

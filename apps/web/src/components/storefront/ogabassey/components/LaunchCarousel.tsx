@@ -65,13 +65,24 @@ export function LaunchCarousel({
   prioritizeFirstSlide = false,
   preloadFirstSlide = prioritizeFirstSlide,
 }: LaunchCarouselProps) {
-  const [currentSlide, setCurrentSlide] = useState(0);
+  const [currentSlideId, setCurrentSlideId] = useState<string | null>(() => slides[0]?.id ?? null);
   // Re-arms the active progress fill on a slide change / autoplay resume.
   const [progressCycle, setProgressCycle] = useState(0);
   // Transient pause while a touch gesture is active, so the slide can't advance
   // under the user's finger mid-swipe.
   const [isTouchActive, setIsTouchActive] = useState(false);
   const slideCount = slides.length;
+  const resolvedIndex = currentSlideId ? slides.findIndex((s) => s.id === currentSlideId) : -1;
+  const currentSlide = resolvedIndex >= 0 ? resolvedIndex : 0;
+  const activeSlideId = slides[currentSlide]?.id ?? null;
+  const nextSlideId = slideCount > 0 ? (slides[(currentSlide + 1) % slideCount]?.id ?? null) : null;
+  // Suppress the slide-change animation when the same active slide simply shifts
+  // index (for example, when a deferred ad slide inserts before it).
+  const [trackState, setTrackState] = useState({ id: activeSlideId, index: currentSlide, skipTransition: false });
+  if (trackState.id !== activeSlideId || trackState.index !== currentSlide) {
+    const shifted = trackState.id !== null && trackState.id === activeSlideId && trackState.index !== currentSlide;
+    setTrackState({ id: activeSlideId, index: currentSlide, skipTransition: shifted });
+  }
   const autoplay = useCarouselAutoplay();
   // Rotation actually runs only when autoplay is active AND no touch is in
   // progress; track that combined state so the progress fill re-keys whenever
@@ -103,30 +114,18 @@ export function LaunchCarousel({
   // WCAG 2.2.2 (Pause, Stop, Hide): autoplay stops on hover, on keyboard focus,
   // on the explicit toggle, and when the OS prefers reduced motion.
   useEffect(() => {
-    if (slideCount <= 1 || !autoplay.isActive || isTouchActive) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slideCount);
-    }, AUTOPLAY_INTERVAL_MS);
+    if (slideCount <= 1 || !autoplay.isActive || isTouchActive || !nextSlideId) return;
+    const timer = setInterval(() => setCurrentSlideId(nextSlideId), AUTOPLAY_INTERVAL_MS);
     return () => clearInterval(timer);
-    // `currentSlide` resets the timer on manual nav (no immediate double-advance).
-  }, [slideCount, currentSlide, autoplay.isActive, isTouchActive]);
-
-  // Keep the active index in range if the slide list ever shrinks.
-  useEffect(() => {
-    if (currentSlide > slideCount - 1) {
-      setCurrentSlide(0);
-    }
-  }, [currentSlide, slideCount]);
+    // `activeSlideId` / `nextSlideId` resets the timer on manual nav (no double-advance).
+  }, [slideCount, activeSlideId, nextSlideId, autoplay.isActive, isTouchActive]);
 
   if (slideCount === 0) {
     return null;
   }
 
-  const goNext = () => setCurrentSlide((prev) => (prev + 1) % slideCount);
-  const goPrev = () =>
-    setCurrentSlide((prev) => (prev - 1 + slideCount) % slideCount);
+  const goNext = () => setCurrentSlideId(slides[(currentSlide + 1) % slideCount]?.id ?? null);
+  const goPrev = () => setCurrentSlideId(slides[(currentSlide - 1 + slideCount) % slideCount]?.id ?? null);
 
   const onTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.targetTouches[0]?.clientX ?? null;
@@ -212,7 +211,7 @@ export function LaunchCarousel({
         {...autoplay.containerHandlers}
       >
         <div
-          className="flex h-full transition-transform duration-700 ease-in-out"
+          className={trackState.skipTransition ? 'flex h-full' : 'flex h-full transition-transform duration-700 ease-in-out'}
           style={{ transform: `translateX(-${currentSlide * 100}%)` }}
         >
         {slides.map((slide, idx) => (
@@ -244,7 +243,7 @@ export function LaunchCarousel({
                   aria-label={`Go to slide ${idx + 1}`}
                   className="group relative h-6 flex-1 cursor-pointer"
                   key={slide.id}
-                  onClick={() => setCurrentSlide(idx)}
+                  onClick={() => setCurrentSlideId(slide.id)}
                   type="button"
                 >
                   <span className="absolute inset-x-0 top-1/2 block h-1 -translate-y-1/2 overflow-hidden rounded-full bg-store-primary/20">

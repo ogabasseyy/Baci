@@ -180,4 +180,38 @@ describe('LaunchCarousel', () => {
     fireEvent.keyDown(region, { key: 'ArrowLeft' });
     expect(visibleIndex()).toBe(0);
   });
+
+  it('preserves the active slide by ID without transition when an earlier slide is inserted', () => {
+    const { container, rerender } = render(
+      <LaunchCarousel slides={PRODUCT_SLIDES} />
+    );
+
+    const region = screen.getByRole('region', {
+      name: 'Just launched products',
+    });
+    const getSlides = () =>
+      Array.from(container.querySelectorAll('[aria-roledescription="slide"]'));
+    const getTrack = () =>
+      region.firstElementChild as HTMLElement | null;
+
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(getSlides()[1]).toHaveAttribute('aria-hidden', 'false');
+    expect(getTrack()).toHaveClass('transition-transform');
+
+    const withAd: LaunchSlide[] = [
+      PRODUCT_SLIDES[0],
+      { kind: 'ad', id: 'ad-1', content: <div>Sponsored unit</div> },
+      PRODUCT_SLIDES[1],
+    ];
+    rerender(<LaunchCarousel slides={withAd} />);
+
+    const slidesAfterInsert = getSlides();
+    expect(slidesAfterInsert[1]).toHaveAttribute('aria-hidden', 'true');
+    expect(slidesAfterInsert[2]).toHaveAttribute('aria-hidden', 'false');
+    expect(slidesAfterInsert[2]).toHaveTextContent('Itel Power 80');
+    expect(getTrack()).not.toHaveClass('transition-transform');
+
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(getTrack()).toHaveClass('transition-transform');
+  });
 });

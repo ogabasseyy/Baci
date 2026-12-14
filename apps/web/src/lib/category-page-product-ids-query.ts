@@ -14,19 +14,36 @@ type ActiveCategoryPageProductScope = Exclude<
   { kind: 'none' }
 >;
 
+const POSTGREST_QUOTED_ILIKE_ESCAPES: Record<string, string> = {
+  '\\': '\\\\\\\\',
+  '"': '\\"',
+  '%': '\\\\%',
+  _: '\\\\_',
+};
+
 export function sanitizeLegacyCategorySearchTerm(categoryName: string): string {
   const trimmed = categoryName.trim();
   if (!/[\p{L}\p{N}]/u.test(trimmed)) {
     return '';
   }
 
-  const ilikeEscaped = trimmed.replace(/([\\%_])/g, '\\$1');
-  return ilikeEscaped.replace(/([\\"])/g, '\\$1');
+  // PostgREST double-quoted values consume one backslash layer (`\\` -> `\`,
+  // `\"` -> `"`), so PostgreSQL ILIKE wildcards (`%`, `_`, `\`) are emitted
+  // with doubled backslashes (`\\%`, `\\_`, `\\\\`) while `"` uses `\"`.
+  return trimmed.replace(
+    /[\\"%_]/g,
+    (ch) => POSTGREST_QUOTED_ILIKE_ESCAPES[ch] ?? ch
+  );
 }
 
 function escapePostgrestDoubleQuotedPosixRegex(term: string): string {
-  const regexEscaped = term.replace(/([\\^$.|?*+()[\]{}])/g, '\\$1');
-  return regexEscaped.replace(/([\\"])/g, '\\$1');
+  // Emit doubled backslashes (`\\*`, `\\(`, `\\\\`, etc.) for PostgREST
+  // double-quoted `imatch` values so PostgreSQL `~*` receives literal `\`.
+  return term.replace(/[\\"^$.|?*+()[\]{}]/g, (ch) => {
+    if (ch === '"') return '\\"';
+    if (ch === '\\') return '\\\\\\\\';
+    return `\\\\${ch}`;
+  });
 }
 
 /**

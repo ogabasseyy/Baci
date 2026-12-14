@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
+import { giglMerchantProbeBudget } from '@/lib/storefront-product/gigl-merchant-probe-budget';
 import { resetGiglBenchmarkDiscoveryCacheForTests } from '@/lib/storefront-product/run-gigl-benchmark-discovery';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
@@ -132,19 +133,20 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
   });
 
   it('delivers OfferShippingDetails to all simultaneous PDP renders across distinct and shared benchmark keys under fake timers', async () => {
-    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
-    const products = [
-      makeProduct('p1', 810_000),
-      makeProduct('p2', 920_000),
-      makeProduct('p3', 1_050_000),
-      makeProduct('p4-shared-with-p1', 810_000),
+    const secondMerchant = { ...merchant, id: 'merchant-2' };
+    const entries = [
+      { merchant, product: makeProduct('p1', 810_000) },
+      { merchant, product: makeProduct('p2', 920_000) },
+      { merchant: secondMerchant, product: makeProduct('p3', 1_050_000) },
+      { merchant, product: makeProduct('p4-shared-with-p1', 810_000) },
     ];
 
     const pendingNodes = Promise.all(
-      products.map((product) => {
+      entries.map(({ merchant: itemMerchant, product }) => {
+        const trustProfile = buildMerchantTrustProfile(itemMerchant, baseUrl);
         const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
           product,
-          merchant,
+          merchant: itemMerchant,
           baseUrl,
         });
         return DeferredProductSchemaJsonLd({
@@ -152,7 +154,7 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
           baseUrl,
           currency: 'NGN',
           derivedSpecData,
-          merchant,
+          merchant: itemMerchant,
           product,
           productUrl,
           trustProfile,
@@ -213,8 +215,10 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
     await vi.advanceTimersByTimeAsync(1000);
     const nodes = await pendingNodes;
 
-    // 4 discoveries x 43 probes = 172 bounded provider calls (not 10 x 43 = 430)
-    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(4 * 43);
+    // 2 discoveries/merchant x 43 probes = 86 bounded provider calls (not 10 x 43 = 430)
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(
+      giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW * 43
+    );
 
     for (const node of nodes) {
       const rendered = render(node);

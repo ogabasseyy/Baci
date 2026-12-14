@@ -175,20 +175,18 @@ async function tryConsume(
           now
         );
     } catch (error) {
-      giglRedisProbeWindow.recordOrphanedToken(
+      giglRedisProbeWindow.restoreExactOrphanedToken(
         PLATFORM_GLOBAL_BUCKET_KEY,
-        globalResult.reset,
-        MERCHANT_DISCOVERY_WINDOW_MS,
+        globalResult.expiresAt,
         now
       );
       throw error;
     }
 
     if (!merchantResult.ok) {
-      giglRedisProbeWindow.recordOrphanedToken(
+      giglRedisProbeWindow.restoreExactOrphanedToken(
         PLATFORM_GLOBAL_BUCKET_KEY,
-        globalResult.reset,
-        MERCHANT_DISCOVERY_WINDOW_MS,
+        globalResult.expiresAt,
         now
       );
       console.warn(

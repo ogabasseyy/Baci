@@ -5,8 +5,8 @@ const REDIS_CONSUME_TIMEOUT_MS = 2_000;
 
 // Tracks Redis sliding-window tokens consumed by race-losing `limiter.limit()`
 // calls after a local deadline rejected (0 probes executed), reclaiming at most
-// those already-paid tokens within their active window so slow Redis episodes
-// never permanently starve warming or exceed the distributed Redis cap.
+// those already-paid tokens within their original Redis reset window so slow
+// Redis episodes never starve warming or exceed the distributed Redis cap.
 const orphanedPaidTokens = new Map<string, number[]>();
 
 function withRedisDeadline<T>(
@@ -28,20 +28,43 @@ function withRedisDeadline<T>(
   });
 }
 
+function computeBoundedExpiresAt(
+  resetAt: number | undefined,
+  windowMs: number,
+  now: number
+): number {
+  const maxExpiry = now + windowMs;
+  return typeof resetAt === 'number' &&
+    Number.isFinite(resetAt) &&
+    resetAt > now
+    ? Math.min(resetAt, maxExpiry)
+    : maxExpiry;
+}
+
+function restoreExactOrphanedToken(
+  key: string,
+  expiresAt: number,
+  now = Date.now()
+): void {
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+    return;
+  }
+  const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
+  active.push(expiresAt);
+  orphanedPaidTokens.set(key, active);
+}
+
 function recordOrphanedToken(
   key: string,
   resetAt: number | undefined,
   windowMs: number,
   now = Date.now()
 ): void {
-  const maxExpiry = now + windowMs;
-  const expiresAt =
-    typeof resetAt === 'number' && Number.isFinite(resetAt) && resetAt > now
-      ? Math.min(resetAt, maxExpiry)
-      : maxExpiry;
-  const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
-  active.push(expiresAt);
-  orphanedPaidTokens.set(key, active);
+  restoreExactOrphanedToken(
+    key,
+    computeBoundedExpiresAt(resetAt, windowMs, now),
+    now
+  );
 }
 
 function hasOrphanedToken(key: string, now = Date.now()): boolean {
@@ -54,19 +77,19 @@ function hasOrphanedToken(key: string, now = Date.now()): boolean {
   return true;
 }
 
-function reclaimOrphanedToken(key: string, now = Date.now()): boolean {
+function reclaimOrphanedToken(key: string, now = Date.now()): number | null {
   const active = (orphanedPaidTokens.get(key) ?? []).filter((ts) => ts > now);
   if (active.length === 0) {
     orphanedPaidTokens.delete(key);
-    return false;
+    return null;
   }
-  active.shift();
+  const reclaimedExpiresAt = active.shift() ?? null;
   if (active.length === 0) {
     orphanedPaidTokens.delete(key);
   } else {
     orphanedPaidTokens.set(key, active);
   }
-  return true;
+  return reclaimedExpiresAt;
 }
 
 export const giglRedisProbeWindow = {
@@ -77,6 +100,7 @@ export const giglRedisProbeWindow = {
   },
 
   recordOrphanedToken,
+  restoreExactOrphanedToken,
 
   async preflightHasCapacity(
     limiter: Ratelimit,
@@ -100,9 +124,10 @@ export const giglRedisProbeWindow = {
     key: string,
     windowMs: number,
     now: number
-  ): Promise<{ ok: true; reset?: number } | { ok: false; reason: string }> {
-    if (reclaimOrphanedToken(key, now)) {
-      return { ok: true };
+  ): Promise<{ ok: true; expiresAt: number } | { ok: false; reason: string }> {
+    const reclaimedExpiresAt = reclaimOrphanedToken(key, now);
+    if (reclaimedExpiresAt !== null) {
+      return { ok: true, expiresAt: reclaimedExpiresAt };
     }
 
     let timedOut = false;
@@ -125,7 +150,10 @@ export const giglRedisProbeWindow = {
         return { ok: false, reason: 'timeout' };
       }
       return result.success
-        ? { ok: true, reset: result.reset }
+        ? {
+            ok: true,
+            expiresAt: computeBoundedExpiresAt(result.reset, windowMs, now),
+          }
         : { ok: false, reason: 'exhausted' };
     } catch (error) {
       timedOut = true;

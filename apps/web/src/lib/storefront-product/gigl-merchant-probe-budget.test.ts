@@ -123,6 +123,55 @@ describe('giglMerchantProbeBudget', () => {
     }
   });
 
+  it('preserves original global token expiry across reclaim-then-merchant-failure without minting extra capacity past reset', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockGetRedis.mockReturnValue({ client: 'upstash' });
+      const shortReset = Date.now() + 30_000;
+      let resolveLateGlobal!: (value: {
+        success: boolean;
+        reset: number;
+      }) => void;
+
+      mockLimit.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLateGlobal = resolve;
+          })
+      );
+
+      const firstAttempt = giglMerchantProbeBudget.tryConsume('merchant-a');
+      await vi.advanceTimersByTimeAsync(2_050);
+      await expect(firstAttempt).resolves.toBe(false);
+
+      // Late global consume resolves with a 30s reset deadline
+      resolveLateGlobal({ success: true, reset: shortReset });
+      await Promise.resolve();
+
+      // At t = 20s, merchant-b reclaims that global token, then merchantLimiter rejects { success: false }
+      await vi.advanceTimersByTimeAsync(18_000);
+      mockLimit.mockResolvedValueOnce({ success: false, reset: shortReset });
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-b')
+      ).resolves.toBe(false);
+
+      // Past the original 30s reset (at t = 35s), the restored global token has expired (not extended to 10m!)
+      await vi.advanceTimersByTimeAsync(15_000);
+      mockGetRemaining.mockImplementation((prefix: string) =>
+        Promise.resolve({
+          remaining: prefix.endsWith(':global') ? 0 : 2,
+          limit: 2,
+          reset: 0,
+        })
+      );
+      await expect(
+        giglMerchantProbeBudget.tryConsume('merchant-c')
+      ).resolves.toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('fails closed on preflight timeout, Upstash timeout reason, empty merchantId, or unconfigured Redis in production', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

@@ -15,6 +15,7 @@ it('resolves a disabled composition without adding upload hooks', async () => {
 
 it('resolves actual async PostHog composition for direct callers without a context', async () => {
   vi.stubEnv('TURBOPACK', '1');
+  vi.stubEnv('POSTHOG_RELEASE_ID', 'test-release-id');
   const resolve = composePostHogNextConfig(
     { poweredByHeader: false },
     {
@@ -27,6 +28,9 @@ it('resolves actual async PostHog composition for direct callers without a conte
     expect.objectContaining({
       poweredByHeader: false,
       productionBrowserSourceMaps: true,
+      env: expect.objectContaining({
+        POSTHOG_RELEASE_ID: 'test-release-id',
+      }),
       compiler: expect.objectContaining({
         runAfterProductionCompile: expect.any(Function),
       }),

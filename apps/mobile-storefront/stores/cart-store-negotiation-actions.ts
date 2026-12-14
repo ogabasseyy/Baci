@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import { isNativeLineAssuranceEligible } from './cart-assurance-default';
 import { clearGroupNegotiation } from './cart-store-selectors';
 import type { CartState } from './cart-store-state';
 import { forwardSharedCartWrite } from './shared-cart-writer';
@@ -30,6 +31,9 @@ export function createCartNegotiationActions(
                   ...item,
                   negotiatedPrice,
                   negotiationStatus: 'accepted' as const,
+                  hasAssurance:
+                    Boolean(item.hasAssurance) &&
+                    isNativeLineAssuranceEligible(item, negotiatedPrice),
                 }
               : item
           ),
@@ -56,10 +60,14 @@ export function createCartNegotiationActions(
       set((state) => ({
         items: state.items.map((item) => {
           const currentPrice = item.negotiatedPrice ?? item.price;
+          const nextPrice = Math.round(currentPrice * ratio);
           return {
             ...item,
-            negotiatedPrice: Math.round(currentPrice * ratio),
+            negotiatedPrice: nextPrice,
             negotiationStatus: 'accepted' as const,
+            hasAssurance:
+              Boolean(item.hasAssurance) &&
+              isNativeLineAssuranceEligible(item, nextPrice),
           };
         }),
         cartWideNegotiationActive: true,

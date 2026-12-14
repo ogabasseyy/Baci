@@ -147,7 +147,7 @@ describe('buildCheckoutOrderItems', () => {
     expect(item).not.toHaveProperty('voucher_token');
   });
 
-  it('multiplies assurance_fee by quantity when quantity > 1', () => {
+  it('splits assured multi-unit lines into quantity-1 items while keeping unassured multi-unit lines intact', () => {
     const items = buildCheckoutOrderItems([
       {
         id: 'prod_1',
@@ -157,16 +157,39 @@ describe('buildCheckoutOrderItems', () => {
         hasAssurance: true,
         assuranceRate: 0.05,
       },
+      {
+        id: 'prod_2',
+        name: 'Phone Case',
+        quantity: 2,
+        price: 10000,
+        hasAssurance: false,
+      },
     ]);
 
     expect(items).toEqual([
       expect.objectContaining({
         product_id: 'prod_1',
         price: 500000,
-        value: 1000000,
-        quantity: 2,
+        value: 500000,
+        quantity: 1,
         has_assurance: true,
-        assurance_fee: 50000,
+        assurance_fee: 25000,
+      }),
+      expect.objectContaining({
+        product_id: 'prod_1',
+        price: 500000,
+        value: 500000,
+        quantity: 1,
+        has_assurance: true,
+        assurance_fee: 25000,
+      }),
+      expect.objectContaining({
+        product_id: 'prod_2',
+        price: 10000,
+        value: 20000,
+        quantity: 2,
+        has_assurance: false,
+        assurance_fee: 0,
       }),
     ]);
   });

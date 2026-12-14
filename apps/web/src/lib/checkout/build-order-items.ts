@@ -47,7 +47,7 @@ export interface CheckoutOrderItem {
 export function buildCheckoutOrderItems(
   cart: CheckoutOrderItemInput[]
 ): CheckoutOrderItem[] {
-  return cart.map((item) => {
+  return cart.flatMap((item) => {
     const effectivePrice = item.negotiatedPrice ?? item.price;
     const variantAttributes = { ...(item.variantAttributes ?? {}) };
     const hasQuizVoucher = Boolean(item.quizAwardId && item.quizVoucherToken);
@@ -65,15 +65,21 @@ export function buildCheckoutOrderItems(
       typeof item.serverLineId === 'string' && item.serverLineId.trim()
         ? item.serverLineId.trim()
         : undefined;
+    const hasAssurance = item.hasAssurance || false;
+    const splitUnits =
+      hasAssurance && item.quantity > 1
+        ? Math.max(1, Math.trunc(item.quantity))
+        : 1;
+    const unitQuantity = splitUnits > 1 ? 1 : item.quantity;
 
-    return {
+    const entry: CheckoutOrderItem = {
       condition: item.condition,
       ...(serverLineId ? { cart_line_id: serverLineId } : {}),
       product_id: String(item.product_id ?? item.id),
       name: item.name,
-      quantity: item.quantity,
+      quantity: unitQuantity,
       price: checkoutPrice,
-      value: checkoutPrice * item.quantity,
+      value: checkoutPrice * unitQuantity,
       image: item.image,
       image_url: item.image_url,
       variantId: item.variantId,
@@ -85,12 +91,17 @@ export function buildCheckoutOrderItems(
             voucher_token: item.quizVoucherToken,
           }
         : {}),
-      has_assurance: item.hasAssurance || false,
-      assurance_fee: item.hasAssurance
+      has_assurance: hasAssurance,
+      assurance_fee: hasAssurance
         ? checkoutPrice *
-          item.quantity *
+          unitQuantity *
           (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
         : 0,
     };
+
+    return Array.from({ length: splitUnits }, () => ({
+      ...entry,
+      variantAttributes: { ...entry.variantAttributes },
+    }));
   });
 }

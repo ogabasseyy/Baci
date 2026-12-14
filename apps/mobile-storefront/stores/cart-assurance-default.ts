@@ -40,6 +40,18 @@ function isLineIneligibleForAssuranceDefault(
   return typeof effectivePrice === 'number' && !isAssuranceEligibleItem(input);
 }
 
+export function isNativeLineAssuranceEligible(
+  item: AssuranceRelevantLine,
+  effectivePrice?: number | null
+): boolean {
+  return !isLineIneligibleForAssuranceDefault({
+    ...item,
+    ...(effectivePrice !== undefined
+      ? { negotiatedPrice: effectivePrice }
+      : {}),
+  });
+}
+
 export function resolveNativeAddedLineAssurance(
   item: AssuranceRelevantLine
 ): boolean {

@@ -8,11 +8,13 @@ vi.mock('server-only', () => ({}));
 const connectionId = '44444444-4444-4444-8444-444444444444';
 const actor = '33333333-3333-4333-8333-333333333333';
 beforeEach(() => {
+  grantCheck.mockResolvedValue({ data: true });
   vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
   vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', buildId);
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID', actor);
 });
+const grantCheck = vi.hoisted(() => vi.fn());
 const owner = vi.hoisted(() => vi.fn());
 const user = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/get-merchant-for-api-request', () => ({
@@ -52,7 +54,8 @@ vi.mock('@/lib/supabase/server', () => ({
         },
       };
     },
-    rpc: async () => ({ data: true }),
+    rpc: async (name: string, args: unknown) =>
+      name === 'experience_require_owner' ? grantCheck(args) : { data: true },
     auth: {
       getUser: user,
       getSession: async () => ({
@@ -300,4 +303,32 @@ it('launches with the enrolled owner’s own linked grant and rejects the origin
   readConnection.mockResolvedValueOnce({ ...grant, actorUserId: actor });
   expect((await launch()).status).toBe(403);
   expect(resolveLinkedAccessToken).toHaveBeenCalledOnce();
+});
+
+it('rejects a confirmed address reassigned to an owner without the original linked grant', async () => {
+  const upstream = vi.fn(async () => Response.json({ active: true }));
+  vi.stubGlobal('fetch', upstream);
+  user.mockResolvedValue({
+    data: {
+      user: {
+        id: buildId,
+        email: 'owner@example.com',
+        email_confirmed_at: '2026-01-01T00:00:00Z',
+      },
+    },
+  });
+  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
+  grantCheck.mockResolvedValue({ data: null, error: { code: '42501' } });
+  const probe = await GET(req('GET', `?merchantId=${merchantId}`));
+  const headers = {
+    cookie: probe.headers.get('set-cookie')?.split(';')[0] ?? '',
+    'x-preview-csrf': (await probe.json()).csrf,
+  };
+  expect((await POST(req('POST', '', headers))).status).toBe(403);
+  expect(grantCheck).toHaveBeenCalledWith({
+    p_merchant: merchantId,
+    p_connection: connectionId,
+    p_version: 1,
+  });
+  expect(upstream).not.toHaveBeenCalled();
 });

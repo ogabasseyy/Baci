@@ -153,6 +153,14 @@ async function ownerRequest(
       .maybeSingle();
     const job = previewGrantRow.safeParse(build.data).data?.experience_jobs;
     if (build.error || !job) return unavailable(403);
+    // The enrollment address only gates the session probe. The signed-in
+    // owner must hold this build's exact linked grant before ticket issuance.
+    const grant = await client.rpc('experience_require_owner', {
+      p_merchant: merchantId,
+      p_connection: job.connection_id,
+      p_version: job.grant_version,
+    });
+    if (grant.error || grant.data !== true) return unavailable(403);
     const ticket = issuePreviewTicket(
       enrollment.key,
       {

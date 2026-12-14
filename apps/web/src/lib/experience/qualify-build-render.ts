@@ -44,13 +44,18 @@ export async function qualifyBuildRender(input: {
         const output = proof.output;
         // The original runner ignores pairWidths and returns only its requested
         // 390px capture. Verify it normally, then explicitly request desktop.
-        // Never degrade a malformed pair or a response with a different shape.
+        // Never degrade a malformed pair or contradictory capture metadata.
         if (
           paired &&
           output &&
           typeof output === 'object' &&
-          Object.keys(output).sort().join(',') ===
-            'buildDigest,screenshot,status'
+          !Array.isArray(output) &&
+          !('captures' in output) &&
+          'buildDigest' in output &&
+          'screenshot' in output &&
+          'status' in output &&
+          (!('width' in output) || output.width === initialWidth) &&
+          (!('engine' in output) || output.engine === engine)
         )
           paired = false;
         const frames = paired

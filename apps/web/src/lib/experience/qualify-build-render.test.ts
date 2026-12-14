@@ -193,3 +193,27 @@ it('falls back only for the engine and origin returning an old single capture', 
   expect(proof).toHaveLength(12);
   expect(f.readCandidate).toHaveBeenCalledTimes(12);
 });
+it('accepts legacy metadata only when it matches the requested capture', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  for (const extra of [
+    { width: 1440 },
+    { engine: 'webkit' },
+    { captures: null },
+  ]) {
+    const execute = async () => ({
+      ...single,
+      output: { ...single.output, ...extra },
+    });
+    await expect(
+      qualifyBuildRender({ ...f, execute, pairWidths: true })
+    ).rejects.toThrow('BUILD_FAILED');
+  }
+  const execute = vi.fn(async () => ({
+    ...single,
+    output: { ...single.output, elapsedMs: 1 },
+  }));
+  expect(
+    await qualifyBuildRender({ ...f, execute, pairWidths: true })
+  ).toHaveLength(12);
+});

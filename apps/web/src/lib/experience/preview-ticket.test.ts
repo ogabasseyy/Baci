@@ -116,3 +116,18 @@ it('cannot replay across a restart when the issuing clock is ahead of the pilot'
   );
   expect(next.readConnection).not.toHaveBeenCalled();
 });
+it('keeps the restart fence with a slow issuer and admits a fresh retry once clocks clear it', async () => {
+  const f = fixture();
+  const start = Date.now();
+  vi.setSystemTime(start - 5000);
+  const ambiguous = issuePreviewTicket(key, grant, selection);
+  vi.setSystemTime(start);
+  await expect(f.redeem(ambiguous, selection)).rejects.toThrow(
+    'INVALID_TICKET'
+  );
+  vi.setSystemTime(start + 1);
+  const fresh = issuePreviewTicket(key, grant, selection);
+  vi.setSystemTime(start + 5001);
+  await f.redeem(fresh, selection);
+  expect(f.readConnection).toHaveBeenCalledOnce();
+});

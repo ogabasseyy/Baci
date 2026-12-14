@@ -24,7 +24,7 @@ const key = (id: string) => ({
 });
 
 it('requires exact merchant and variant or parent evidence for every missing binding', async () => {
-  lookup.mockResolvedValue({ data: [key('variant:p:v')], error: null });
+  lookup.mockResolvedValue({ data: [key('variant:p:v:new')], error: null });
   expect(await allWithdrawalsVerified('m', [binding])).toBe(true);
   expect(merchant).toHaveBeenCalledWith('merchant_id', 'm');
   expect(
@@ -42,7 +42,7 @@ it('requires exact merchant and variant or parent evidence for every missing bin
       { ...binding, variantId: undefined, offerId: 'v' },
     ])
   ).toBe(false);
-  lookup.mockResolvedValue({ data: [key('product:p')], error: null });
+  lookup.mockResolvedValue({ data: [key('product-v2:p')], error: null });
   expect(
     await allWithdrawalsVerified('m', [
       binding,
@@ -54,7 +54,7 @@ it('refuses missing or unreadable evidence', async () => {
   lookup.mockResolvedValue({ data: [], error: null });
   expect(await allWithdrawalsVerified('m', [binding])).toBe(false);
   lookup.mockResolvedValue({
-    data: [key('variant:p:v')],
+    data: [key('variant:p:v:new')],
     error: { message: 'fail' },
   });
   await expect(allWithdrawalsVerified('m', [binding])).rejects.toThrow();
@@ -62,11 +62,33 @@ it('refuses missing or unreadable evidence', async () => {
 
 it('checks the final batch even when the first forty withdrawals are verified', async () => {
   lookup
-    .mockResolvedValueOnce({ data: [key('product:p')], error: null })
+    .mockResolvedValueOnce({ data: [key('product-v2:p')], error: null })
     .mockResolvedValueOnce({ data: [], error: null });
   const items = Array.from({ length: 41 }, (_, i) => ({
     ...binding,
     variantId: String(i),
   }));
   expect(await allWithdrawalsVerified('m', items)).toBe(false);
+});
+
+it('rejects condition changes and reassigned identities without exact evidence', async () => {
+  const offer = { ...binding, variantId: undefined, offerId: 'v' };
+  for (const [item, kind] of [
+    [binding, 'variant'],
+    [offer, 'offer'],
+  ] as const) {
+    lookup.mockResolvedValue({ data: [key(`${kind}:p:v:new`)], error: null });
+    expect(await allWithdrawalsVerified('m', [item])).toBe(true);
+    expect(
+      await allWithdrawalsVerified('m', [{ ...item, condition: 'open_box' }])
+    ).toBe(false);
+    expect(
+      await allWithdrawalsVerified('m', [{ ...item, productId: 'another' }])
+    ).toBe(false);
+    lookup.mockResolvedValue({
+      data: [key(`${kind}:p:v`), key('product:p')],
+      error: null,
+    });
+    expect(await allWithdrawalsVerified('m', [item])).toBe(false);
+  }
 });

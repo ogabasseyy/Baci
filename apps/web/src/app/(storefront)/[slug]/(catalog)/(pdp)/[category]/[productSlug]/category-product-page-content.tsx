@@ -25,15 +25,14 @@ import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant
 import { isDomainIdentifier } from '@/lib/validation';
 import type { CategoryProductResult } from './category-product-detail-resolution';
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
-import {
-  buildCategoryProductJsonLd,
-  buildCategoryProductPageFacts,
-} from './category-product-structured-data';
+import { buildCategoryProductPageFacts } from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
-import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
+import {
+  DeferredProductSchemaJsonLd,
+  SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS,
+} from './deferred-product-schema-json-ld';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
-import { resolveCategoryProductSchemaMode } from './resolve-category-product-schema-mode';
 
 /**
  * Template-aware product page component
@@ -216,11 +215,16 @@ export async function CategoryProductPageContent({
       currency,
     }
   );
-  const [schemaMode, productPage] = await Promise.all([
-    resolveCategoryProductSchemaMode({
+  const [productSchemaJsonLd, productPage] = await Promise.all([
+    DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods,
+      baseUrl,
       currency,
+      deadlineMs: SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS,
+      derivedSpecData,
       merchant,
       product: renderableProduct,
+      productUrl,
       trustProfile,
     }),
     renderTemplateProductPage({
@@ -239,45 +243,11 @@ export async function CategoryProductPageContent({
       templateId: merchant?.template_id,
     }),
   ]);
-  const synchronousProductSchema =
-    schemaMode.mode === 'synchronous'
-      ? buildCategoryProductJsonLd({
-          product: renderableProduct,
-          derivedSpecData,
-          productUrl,
-          merchant,
-          baseUrl,
-          currency,
-          trustProfile,
-          acceptedPaymentMethods,
-          shippingDetails: schemaMode.shippingDetails,
-        })
-      : null;
 
   return (
     <>
       <StorefrontPdpSemanticStyle />
-      {synchronousProductSchema ? (
-        <JsonLd data={synchronousProductSchema} />
-      ) : (
-        <Suspense fallback={null}>
-          <DeferredProductSchemaJsonLd
-            acceptedPaymentMethods={acceptedPaymentMethods}
-            baseUrl={baseUrl}
-            currency={currency}
-            derivedSpecData={derivedSpecData}
-            merchant={merchant}
-            precheckedZoneRatesPromise={
-              schemaMode.mode === 'deferred'
-                ? schemaMode.precheckedZoneRatesPromise
-                : undefined
-            }
-            product={renderableProduct}
-            productUrl={productUrl}
-            trustProfile={trustProfile}
-          />
-        </Suspense>
-      )}
+      {productSchemaJsonLd}
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
 

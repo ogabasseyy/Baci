@@ -1,8 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
-import { runGiglBenchmarkDiscovery } from './run-gigl-benchmark-discovery';
+import {
+  resetGiglBenchmarkDiscoveryCacheForTests,
+  runGiglBenchmarkDiscovery,
+} from './run-gigl-benchmark-discovery';
 
 describe('runGiglBenchmarkDiscovery', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetGiglBenchmarkDiscoveryCacheForTests();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('deduplicates concurrent callers sharing a benchmarkKey and queues distinct keys beyond 2 without dropping results', async () => {
     const runnerCalls: string[] = [];
     const makeRunner = (key: string, value: number) =>
@@ -10,7 +22,7 @@ describe('runGiglBenchmarkDiscovery', () => {
         () =>
           new Promise<number>((resolve) => {
             runnerCalls.push(key);
-            setTimeout(() => resolve(value), 15);
+            setTimeout(() => resolve(value), 20);
           })
       );
 
@@ -19,12 +31,15 @@ describe('runGiglBenchmarkDiscovery', () => {
     const r2 = makeRunner('k2', 6200);
     const r3 = makeRunner('k3', 6300);
 
-    const results = await Promise.all([
+    const pending = Promise.all([
       runGiglBenchmarkDiscovery('k1', undefined, r1),
       runGiglBenchmarkDiscovery('k1', undefined, r1Dup),
       runGiglBenchmarkDiscovery('k2', undefined, r2),
       runGiglBenchmarkDiscovery('k3', undefined, r3),
     ]);
+
+    await vi.advanceTimersByTimeAsync(100);
+    const results = await pending;
 
     expect(results).toEqual([6100, 6100, 6200, 6300]);
     expect(r1).toHaveBeenCalledTimes(1);
@@ -32,7 +47,7 @@ describe('runGiglBenchmarkDiscovery', () => {
     expect(runnerCalls).toEqual(['k1', 'k2', 'k3']);
   });
 
-  it('dequeues aborted queued discovery waiters cleanly without starving subsequent keys', async () => {
+  it('dequeues aborted queued discovery waiters cleanly and keeps running discoveries warming the cache when a caller detaches', async () => {
     let release1!: () => void;
     let release2!: () => void;
     const p1 = runGiglBenchmarkDiscovery(
@@ -43,12 +58,13 @@ describe('runGiglBenchmarkDiscovery', () => {
           release1 = () => resolve('ok-1');
         })
     );
+    const detach2 = new AbortController();
     const p2 = runGiglBenchmarkDiscovery(
       'hold-2',
-      undefined,
+      detach2.signal,
       () =>
         new Promise<string>((resolve) => {
-          release2 = () => resolve('ok-2');
+          release2 = () => resolve('warmed-2');
         })
     );
 
@@ -61,6 +77,10 @@ describe('runGiglBenchmarkDiscovery', () => {
     abortThird.abort();
     await expect(p3).rejects.toBeInstanceOf(GiglBenchmarkTimeoutAbortError);
 
+    // Detaching caller 2 rejects caller 2 immediately while hold-2 keeps warming in background
+    detach2.abort();
+    await expect(p2).rejects.toBeInstanceOf(GiglBenchmarkTimeoutAbortError);
+
     const p4 = runGiglBenchmarkDiscovery(
       'live-4',
       undefined,
@@ -68,7 +88,15 @@ describe('runGiglBenchmarkDiscovery', () => {
     );
     release1();
     await expect(p4).resolves.toBe('ok-4');
+    await expect(p1).resolves.toBe('ok-1');
+
+    // Finish background warming of hold-2 and verify subsequent hit receives warmed value
     release2();
-    await expect(Promise.all([p1, p2])).resolves.toEqual(['ok-1', 'ok-2']);
+    await vi.advanceTimersByTimeAsync(0);
+    const neverCalledRunner = vi.fn(async () => 'recomputed');
+    await expect(
+      runGiglBenchmarkDiscovery('hold-2', undefined, neverCalledRunner)
+    ).resolves.toBe('warmed-2');
+    expect(neverCalledRunner).not.toHaveBeenCalled();
   });
 });

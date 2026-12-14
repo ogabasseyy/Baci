@@ -5,8 +5,6 @@ import { isGiglRuntimeConfigured } from '@/lib/shipping/providers/gigl.constants
 import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
 import {
-  attachGiglBenchmarkController,
-  buildGiglBenchmarkKey,
   isGiglTimeoutOrAbortError,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
   withGiglWaveTimeout,
@@ -118,18 +116,7 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     return [];
   }
 
-  const benchmarkKey = buildGiglBenchmarkKey({
-    originAddress,
-    originCity,
-    originState,
-    weightKg,
-    itemValueNgn,
-  });
   const benchmarkController = new AbortController();
-  const detachController = attachGiglBenchmarkController(
-    benchmarkKey,
-    benchmarkController
-  );
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
 
   try {
@@ -284,7 +271,6 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       },
     ];
   } finally {
-    detachController();
     benchmarkController.abort();
   }
 }

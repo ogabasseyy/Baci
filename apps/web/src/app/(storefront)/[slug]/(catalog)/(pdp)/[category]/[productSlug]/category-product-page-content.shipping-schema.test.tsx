@@ -49,7 +49,6 @@ vi.mock('./ogabassey-pdp-request-scoped-semantic-sections', () => ({
 }));
 
 import { CategoryProductPageContent } from './category-product-page-content';
-import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 
 const merchant = {
   id: 'merchant-1',
@@ -188,95 +187,68 @@ describe('CategoryProductPageContent synchronous merchant shippingDetails', () =
     variantRender.unmount();
   });
 
-  it('hands the in-flight ~500ms merchant-zone precheck promise to DeferredProductSchemaJsonLd without duplicate calls and preserves OfferShippingDetails', async () => {
-    mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(
-            () =>
-              resolve({
-                rates: [
-                  {
-                    addressCountry: 'NG',
-                    price: 5200,
-                    currency: 'NGN',
-                    transitDaysMin: 2,
-                    transitDaysMax: 4,
-                  },
-                ],
-                enabledProviderCodes: [],
-                hasConfiguredMerchantRates: true,
-              }),
-            500
-          );
-        })
-    );
+  it('always emits synchronous Product JSON-LD in initial HTML even when a cold shipping lookup exceeds the fast synchronous budget', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetchCachedMerchantZoneSchemaRates.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(
+              () =>
+                resolve({
+                  rates: [
+                    {
+                      addressCountry: 'NG',
+                      price: 5200,
+                      currency: 'NGN',
+                      transitDaysMin: 2,
+                      transitDaysMax: 4,
+                    },
+                  ],
+                  enabledProviderCodes: [],
+                  hasConfiguredMerchantRates: true,
+                }),
+              600
+            );
+          })
+      );
 
-    const pageStart = Date.now();
-    const pageNode = await CategoryProductPageContent({
-      slug: 'ogabassey.com',
-      searchParams: Promise.resolve({}),
-      productResultPromise: Promise.resolve({
-        merchant,
-        product: baseProduct,
-        categoryMismatch: false,
-        needsValuesRedirect: false,
-      }),
-    });
-    const pageElapsedMs = Date.now() - pageStart;
-    // Page shell must flush via fast precheck deferral rather than blocking 500ms
-    expect(pageElapsedMs).toBeLessThan(280);
+      const pendingPage = CategoryProductPageContent({
+        slug: 'ogabassey.com',
+        searchParams: Promise.resolve({}),
+        productResultPromise: Promise.resolve({
+          merchant,
+          product: baseProduct,
+          categoryMismatch: false,
+          needsValuesRedirect: false,
+        }),
+      });
 
-    // Find the deferred schema element inside <Suspense> and resolve it
-    const children = (pageNode as unknown as { props: { children: unknown[] } })
-      .props.children;
-    const suspenseEl = children.find(
-      (child) =>
-        child !== null &&
-        typeof child === 'object' &&
-        'props' in child &&
-        Boolean(
-          (child as { props?: { children?: { type?: unknown } } }).props
-            ?.children
-        ) &&
-        (child as { props: { children: { type: unknown } } }).props.children
-          .type === DeferredProductSchemaJsonLd
-    ) as
-      | {
-          props: {
-            children: {
-              props: Parameters<typeof DeferredProductSchemaJsonLd>[0];
-            };
-          };
-        }
-      | undefined;
+      await vi.advanceTimersByTimeAsync(300);
+      const pageNode = await pendingPage;
+      expect(mockFetchCachedMerchantZoneSchemaRates).toHaveBeenCalledTimes(1);
 
-    if (!suspenseEl) {
-      throw new Error('Expected DeferredProductSchemaJsonLd Suspense wrapper');
-    }
-    const deferredJsonLdNode = await DeferredProductSchemaJsonLd(
-      suspenseEl.props.children.props
-    );
-    expect(mockFetchCachedMerchantZoneSchemaRates).toHaveBeenCalledTimes(1);
-    const deferredRender = render(deferredJsonLdNode);
-    const scriptEl = deferredRender.container.querySelector(
-      'script[type="application/ld+json"]'
-    );
-    const parsed = JSON.parse(scriptEl?.textContent ?? '{}') as Record<
-      string,
-      unknown
-    >;
-    expect(parsed).toMatchObject({
-      '@type': 'Product',
-      offers: {
-        '@type': 'Offer',
-        shippingDetails: {
-          '@type': 'OfferShippingDetails',
-          shippingRate: { value: 5200, currency: 'NGN' },
-          shippingDestination: { addressCountry: 'NG' },
+      // Initial synchronous render MUST contain Product JSON-LD directly (never hidden behind fallback={null})
+      const rendered = render(pageNode);
+      const scripts = Array.from(
+        rendered.container.querySelectorAll(
+          'script[type="application/ld+json"]'
+        )
+      ).map(
+        (el) => JSON.parse(el.textContent ?? '{}') as Record<string, unknown>
+      );
+      const productSchema = scripts.find((s) => s['@type'] === 'Product');
+      expect(productSchema).toMatchObject({
+        '@type': 'Product',
+        name: 'Galaxy S24',
+        offers: {
+          '@type': 'Offer',
+          price: 850_000,
         },
-      },
-    });
-    deferredRender.unmount();
+      });
+      rendered.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -124,4 +124,61 @@ describe('fetchCachedMerchantZoneSchemaRates — NG state-level subdivision cove
     expect(result.hasConfiguredMerchantRates).toBe(true);
     expect(result.rates).toEqual([]);
   });
+
+  it('emits country-wide US rate plus differing US-CA regional override for Google-supported regional countries (US/AU/JP)', async () => {
+    mockGetMerchantShippingRatesOrThrow.mockResolvedValueOnce({
+      zones: [
+        { id: 'zone-us', name: 'US', isRestOfWorld: false, active: true },
+        { id: 'zone-ca', name: 'CA', isRestOfWorld: false, active: true },
+      ],
+      locations: [
+        { zoneId: 'zone-us', countryCode: 'US', subdivisionCode: null },
+        { zoneId: 'zone-ca', countryCode: 'US', subdivisionCode: 'US-CA' },
+      ],
+      rates: [
+        makeShipRate({
+          id: 'rate-us',
+          zoneId: 'zone-us',
+          currency: 'USD',
+          baseAmount: 10,
+          deliveryMinDays: 2,
+          deliveryMaxDays: 5,
+        }),
+        makeShipRate({
+          id: 'rate-ca-override',
+          zoneId: 'zone-ca',
+          currency: 'USD',
+          baseAmount: 5,
+          deliveryMinDays: 1,
+          deliveryMaxDays: 2,
+        }),
+      ],
+    });
+
+    const result = await fetchCachedMerchantZoneSchemaRates({
+      merchantId: 'merchant-us-mixed',
+      country: 'US',
+      currency: 'USD',
+      subtotal: 200,
+    });
+
+    expect(result.hasConfiguredMerchantRates).toBe(true);
+    expect(result.rates).toEqual([
+      {
+        addressCountry: 'US',
+        price: 10,
+        currency: 'USD',
+        transitDaysMin: 2,
+        transitDaysMax: 5,
+      },
+      {
+        addressCountry: 'US',
+        addressRegion: 'CA',
+        price: 5,
+        currency: 'USD',
+        transitDaysMin: 1,
+        transitDaysMax: 2,
+      },
+    ]);
+  });
 });

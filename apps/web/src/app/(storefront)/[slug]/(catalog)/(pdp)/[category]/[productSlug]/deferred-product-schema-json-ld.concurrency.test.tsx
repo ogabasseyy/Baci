@@ -1,8 +1,9 @@
 import { render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
 import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
+import { resetGiglBenchmarkDiscoveryCacheForTests } from '@/lib/storefront-product/run-gigl-benchmark-discovery';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
 
@@ -57,8 +58,8 @@ const merchant = {
 } as CachedMerchant & { state_code?: string };
 
 const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
-  city: `${subdivision.name} Central`,
-  state: subdivision.name,
+  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
   stationId: index + 1,
 }));
 
@@ -88,6 +89,8 @@ function makeProduct(id: string, price: number): Product {
 describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers();
+    resetGiglBenchmarkDiscoveryCacheForTests();
     mockGetMerchantShippingRates.mockResolvedValue({
       zones: [],
       locations: [],
@@ -118,13 +121,17 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
                   expiresAt: new Date(),
                 },
               ]),
-            15
+            20
           );
         })
     );
   });
 
-  it('delivers OfferShippingDetails to all three simultaneous deferred PDP renders across distinct and shared benchmark keys instead of dropping the third at the 2-discovery cap', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('delivers OfferShippingDetails to all simultaneous PDP renders across distinct and shared benchmark keys under fake timers', async () => {
     const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
     const products = [
       makeProduct('p1', 810_000),
@@ -133,7 +140,7 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
       makeProduct('p4-shared-with-p1', 810_000),
     ];
 
-    const nodes = await Promise.all(
+    const pendingNodes = Promise.all(
       products.map((product) => {
         const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
           product,
@@ -152,6 +159,9 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
         });
       })
     );
+
+    await vi.advanceTimersByTimeAsync(500);
+    const nodes = await pendingNodes;
 
     for (const node of nodes) {
       const rendered = render(node);

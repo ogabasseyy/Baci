@@ -30,62 +30,6 @@ export function buildGiglBenchmarkKey(input: {
   ].join('|');
 }
 
-const waitersByBenchmarkKey = new Map<string, Set<AbortSignal>>();
-const controllersByBenchmarkKey = new Map<string, Set<AbortController>>();
-
-function abortControllersIfAllWaitersAborted(key: string): void {
-  const waiters = waitersByBenchmarkKey.get(key);
-  if (!waiters || waiters.size === 0) return;
-  for (const signal of waiters) {
-    if (!signal.aborted) return;
-  }
-  const controllers = controllersByBenchmarkKey.get(key);
-  if (!controllers) return;
-  const err = new GiglBenchmarkTimeoutAbortError();
-  for (const controller of controllers) {
-    controller.abort(err);
-  }
-}
-
-export function registerGiglBenchmarkWaiter(
-  key: string,
-  signal?: AbortSignal
-): () => void {
-  if (!signal) return () => undefined;
-  const waiters = waitersByBenchmarkKey.get(key) ?? new Set<AbortSignal>();
-  waiters.add(signal);
-  waitersByBenchmarkKey.set(key, waiters);
-  const onAbort = () => abortControllersIfAllWaitersAborted(key);
-  if (signal.aborted) {
-    onAbort();
-  } else {
-    signal.addEventListener('abort', onAbort, { once: true });
-  }
-  return () => {
-    signal.removeEventListener('abort', onAbort);
-    const current = waitersByBenchmarkKey.get(key);
-    if (!current) return;
-    current.delete(signal);
-    if (current.size === 0) waitersByBenchmarkKey.delete(key);
-  };
-}
-
-export function attachGiglBenchmarkController(
-  key: string,
-  controller: AbortController
-): () => void {
-  const set = controllersByBenchmarkKey.get(key) ?? new Set<AbortController>();
-  set.add(controller);
-  controllersByBenchmarkKey.set(key, set);
-  abortControllersIfAllWaitersAborted(key);
-  return () => {
-    const current = controllersByBenchmarkKey.get(key);
-    if (!current) return;
-    current.delete(controller);
-    if (current.size === 0) controllersByBenchmarkKey.delete(key);
-  };
-}
-
 let activeGlobalQuoteCalls = 0;
 const pendingQuoteSlotWaiters: Array<{
   grant: () => boolean;

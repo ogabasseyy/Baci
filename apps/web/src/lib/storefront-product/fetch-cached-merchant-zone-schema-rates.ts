@@ -254,26 +254,40 @@ export async function fetchCachedMerchantZoneSchemaRates({
     };
   }
 
-  // Country-wide + subdivision overrides: emit a country-level rate ONLY when
-  // every matched destination shares the exact same `(amount, deliveryWindow)`
-  // options. Never combine one destination's price with another's transit window.
+  // Country-wide + subdivision overrides: US/AU/JP apply `addressRegion`
+  // specificity over the country baseline; non-regional countries require
+  // strict uniformity across all destinations. Unshippable overrides fail closed.
   const baseline = resolveDestination(null);
   if (baseline.length === 0) {
     return emptyResult();
   }
   const baselineSig = rateSignature(baseline);
+  const differingRegionalRates: ProductSchemaShippingRate[] = [];
 
   for (const candidate of subdivisionCandidates.values()) {
     const subUniform = resolveDestination(candidate.subdivisionCode);
-    if (subUniform.length === 0 || rateSignature(subUniform) !== baselineSig) {
+    if (subUniform.length === 0) {
       return emptyResult();
+    }
+    if (rateSignature(subUniform) !== baselineSig) {
+      if (!supportsGoogleRegionalShippingSchema(country)) {
+        return emptyResult();
+      }
+      for (const entry of subUniform) {
+        differingRegionalRates.push(
+          toSchemaShippingRate(country, currency, entry, candidate.regionSuffix)
+        );
+      }
     }
   }
 
   return {
-    rates: baseline.map((entry) =>
-      toSchemaShippingRate(country, currency, entry)
-    ),
+    rates: [
+      ...baseline.map((entry) =>
+        toSchemaShippingRate(country, currency, entry)
+      ),
+      ...differingRegionalRates,
+    ],
     enabledProviderCodes: payload.enabledProviderCodes,
     hasConfiguredMerchantRates,
   };

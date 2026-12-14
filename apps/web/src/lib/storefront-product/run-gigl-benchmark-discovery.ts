@@ -1,15 +1,60 @@
-import {
-  GiglBenchmarkTimeoutAbortError,
-  registerGiglBenchmarkWaiter,
-} from './gigl-schema-quote-scheduler';
+import { after } from 'next/server';
+import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
 
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
+const MAX_WARMED_BENCHMARK_ENTRIES = 256;
+const WARMED_POSITIVE_TTL_MS = 5 * 60_000;
+const WARMED_EMPTY_TTL_MS = 3 * 60_000;
 
 let activeGiglBenchmarkDiscoveries = 0;
 const pendingDiscoverySlotWaiters: Array<{
   grant: () => boolean;
 }> = [];
 const inFlightDiscoveriesByKey = new Map<string, Promise<unknown>>();
+const warmedBenchmarkCache = new Map<
+  string,
+  { expiresAt: number; value: unknown }
+>();
+
+export function resetGiglBenchmarkDiscoveryCacheForTests(): void {
+  warmedBenchmarkCache.clear();
+}
+
+function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
+  const entry = warmedBenchmarkCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    warmedBenchmarkCache.delete(key);
+    return null;
+  }
+  return { hit: true, value: entry.value as T };
+}
+
+function storeWarmedBenchmark<T>(key: string, value: T): void {
+  const isEmptyArray = Array.isArray(value) && value.length === 0;
+  const ttlMs = isEmptyArray ? WARMED_EMPTY_TTL_MS : WARMED_POSITIVE_TTL_MS;
+  if (
+    !warmedBenchmarkCache.has(key) &&
+    warmedBenchmarkCache.size >= MAX_WARMED_BENCHMARK_ENTRIES
+  ) {
+    const oldestKey = warmedBenchmarkCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      warmedBenchmarkCache.delete(oldestKey);
+    }
+  }
+  warmedBenchmarkCache.set(key, {
+    expiresAt: Date.now() + ttlMs,
+    value,
+  });
+}
+
+function keepBackgroundCacheWarmingAlive(promise: Promise<unknown>): void {
+  try {
+    after(() => promise.catch(() => undefined));
+  } catch {
+    // Outside a Next.js request scope (e.g. unit tests); promise continues in-process.
+  }
+}
 
 async function acquireDiscoverySlot(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
@@ -68,29 +113,33 @@ function releaseDiscoverySlot(): void {
   activeGiglBenchmarkDiscoveries -= 1;
 }
 
-function awaitWithSignal<T>(
-  promise: Promise<T>,
+function awaitWithCallerDeadline<T>(
+  sharedPromise: Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  if (!signal) return promise;
+  if (!signal) return sharedPromise;
   if (signal.aborted) {
+    keepBackgroundCacheWarmingAlive(sharedPromise);
     return Promise.reject(new GiglBenchmarkTimeoutAbortError());
   }
   let onAbort: (() => void) | undefined;
   const abortPromise = new Promise<never>((_, reject) => {
-    onAbort = () => reject(new GiglBenchmarkTimeoutAbortError());
+    onAbort = () => {
+      keepBackgroundCacheWarmingAlive(sharedPromise);
+      reject(new GiglBenchmarkTimeoutAbortError());
+    };
     signal.addEventListener('abort', onAbort, { once: true });
   });
-  return Promise.race([promise, abortPromise]).finally(() => {
+  return Promise.race([sharedPromise, abortPromise]).finally(() => {
     if (onAbort) signal.removeEventListener('abort', onAbort);
   });
 }
 
 /**
- * Joins an already-running GIGL benchmark discovery for identical
- * `(origin, weight, price)` keys or queues FIFO up to
- * `MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES` (`2`) for distinct keys instead
- * of dropping concurrent deferred PDP renders to `undefined`.
+ * Deduplicates concurrent GIGL benchmark discoveries by `(origin, weight, price)`
+ * key, queues distinct keys up to `2` concurrent discoveries, and decouples
+ * caller render deadlines from running discoveries so a single timed-out render
+ * never aborts the cache-warming benchmark.
  */
 export async function runGiglBenchmarkDiscovery<T>(
   benchmarkKey: string,
@@ -101,42 +150,51 @@ export async function runGiglBenchmarkDiscovery<T>(
     throw new GiglBenchmarkTimeoutAbortError();
   }
 
-  const unregisterWaiter = registerGiglBenchmarkWaiter(benchmarkKey, signal);
-  try {
-    const existing = inFlightDiscoveriesByKey.get(benchmarkKey) as
-      | Promise<T>
-      | undefined;
-    if (existing) {
-      return await awaitWithSignal(existing, signal);
-    }
-
-    await acquireDiscoverySlot(signal);
-    const joinedAfterWait = inFlightDiscoveriesByKey.get(benchmarkKey) as
-      | Promise<T>
-      | undefined;
-    if (joinedAfterWait) {
-      releaseDiscoverySlot();
-      return await awaitWithSignal(joinedAfterWait, signal);
-    }
-
-    if (signal?.aborted) {
-      releaseDiscoverySlot();
-      throw new GiglBenchmarkTimeoutAbortError();
-    }
-
-    const sharedPromise = (async () => {
-      try {
-        return await runner();
-      } finally {
-        inFlightDiscoveriesByKey.delete(benchmarkKey);
-        releaseDiscoverySlot();
-      }
-    })();
-    void sharedPromise.catch(() => undefined);
-    inFlightDiscoveriesByKey.set(benchmarkKey, sharedPromise);
-
-    return await awaitWithSignal(sharedPromise, signal);
-  } finally {
-    unregisterWaiter();
+  const warmed = readWarmedBenchmark<T>(benchmarkKey);
+  if (warmed) {
+    return warmed.value;
   }
+
+  const existing = inFlightDiscoveriesByKey.get(benchmarkKey) as
+    | Promise<T>
+    | undefined;
+  if (existing) {
+    return await awaitWithCallerDeadline(existing, signal);
+  }
+
+  await acquireDiscoverySlot(signal);
+
+  const warmedAfterWait = readWarmedBenchmark<T>(benchmarkKey);
+  if (warmedAfterWait) {
+    releaseDiscoverySlot();
+    return warmedAfterWait.value;
+  }
+
+  const joinedAfterWait = inFlightDiscoveriesByKey.get(benchmarkKey) as
+    | Promise<T>
+    | undefined;
+  if (joinedAfterWait) {
+    releaseDiscoverySlot();
+    return await awaitWithCallerDeadline(joinedAfterWait, signal);
+  }
+
+  if (signal?.aborted) {
+    releaseDiscoverySlot();
+    throw new GiglBenchmarkTimeoutAbortError();
+  }
+
+  const sharedPromise = (async () => {
+    try {
+      const value = await runner();
+      storeWarmedBenchmark(benchmarkKey, value);
+      return value;
+    } finally {
+      inFlightDiscoveriesByKey.delete(benchmarkKey);
+      releaseDiscoverySlot();
+    }
+  })();
+  void sharedPromise.catch(() => undefined);
+  inFlightDiscoveriesByKey.set(benchmarkKey, sharedPromise);
+
+  return await awaitWithCallerDeadline(sharedPromise, signal);
 }

@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { JsonLd } from '@/components/seo/json-ld';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
@@ -12,6 +13,15 @@ import {
 } from './category-product-structured-data';
 
 export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
+export const SYNCHRONOUS_SCHEMA_SHIPPING_BUDGET_MS = 250;
+
+function keepSchemaWarmingAlive(promise: Promise<unknown>): void {
+  try {
+    after(() => promise.catch(() => undefined));
+  } catch {
+    // Outside a Next.js request scope (e.g. unit tests); promise continues in-process.
+  }
+}
 
 function withOverallSchemaDeadline<T>(
   factory: (signal: AbortSignal) => Promise<T>,
@@ -23,7 +33,8 @@ function withOverallSchemaDeadline<T>(
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const deadlinePromise = new Promise<undefined>((resolve) => {
     timeoutId = setTimeout(() => {
-      controller.abort(new Error('Deferred product schema deadline exceeded'));
+      keepSchemaWarmingAlive(promise);
+      controller.abort(new Error('Product schema shipping budget exceeded'));
       resolve(undefined);
     }, deadlineMs);
   });
@@ -39,6 +50,7 @@ export interface DeferredProductSchemaJsonLdProps {
   acceptedPaymentMethods: readonly string[];
   baseUrl: string;
   currency: string;
+  deadlineMs?: number;
   derivedSpecData: DerivedProductSpecData;
   merchant: CachedMerchant;
   precheckedZoneRatesPromise?: Promise<
@@ -53,6 +65,7 @@ export async function DeferredProductSchemaJsonLd({
   acceptedPaymentMethods,
   baseUrl,
   currency,
+  deadlineMs = DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS,
   derivedSpecData,
   merchant,
   precheckedZoneRatesPromise,
@@ -65,27 +78,34 @@ export async function DeferredProductSchemaJsonLd({
     ReturnType<typeof getCachedProductSchemaShipping>
   >;
   try {
-    resolvedSchemaShipping = await withOverallSchemaDeadline((signal) =>
-      getCachedProductSchemaShipping({
-        merchantId: merchant.id,
-        country: merchant.country || 'NG',
-        currency,
-        merchantBusinessAddress: merchant.business_address,
-        merchantBusinessName: merchant.business_name,
-        merchantPhone: merchant.phone,
-        merchantRegisteredAddress:
-          merchant.registered_address ?? trustProfile.registeredAddress ?? null,
-        merchantStateCode:
-          (merchant as CachedMerchant & { state_code?: string | null })
-            .state_code ?? null,
-        productPrice: priceRange?.min ?? product.price,
-        minProductPrice: priceRange?.min ?? product.price,
-        maxProductPrice: priceRange?.max ?? product.price,
-        weightKg: productWeightToKg(product.weight_value, product.weight_unit),
-        trustProfile,
-        signal,
-        precheckedZoneRatesPromise,
-      })
+    resolvedSchemaShipping = await withOverallSchemaDeadline(
+      (signal) =>
+        getCachedProductSchemaShipping({
+          merchantId: merchant.id,
+          country: merchant.country || 'NG',
+          currency,
+          merchantBusinessAddress: merchant.business_address,
+          merchantBusinessName: merchant.business_name,
+          merchantPhone: merchant.phone,
+          merchantRegisteredAddress:
+            merchant.registered_address ??
+            trustProfile.registeredAddress ??
+            null,
+          merchantStateCode:
+            (merchant as CachedMerchant & { state_code?: string | null })
+              .state_code ?? null,
+          productPrice: priceRange?.min ?? product.price,
+          minProductPrice: priceRange?.min ?? product.price,
+          maxProductPrice: priceRange?.max ?? product.price,
+          weightKg: productWeightToKg(
+            product.weight_value,
+            product.weight_unit
+          ),
+          trustProfile,
+          signal,
+          ...(precheckedZoneRatesPromise ? { precheckedZoneRatesPromise } : {}),
+        }),
+      deadlineMs
     );
   } catch {
     resolvedSchemaShipping = undefined;

@@ -2,6 +2,8 @@ import { render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { Product } from '@/lib/products';
+import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
+import { resetGiglBenchmarkDiscoveryCacheForTests } from '@/lib/storefront-product/run-gigl-benchmark-discovery';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { buildCategoryProductPageFacts } from './category-product-structured-data';
 
@@ -41,14 +43,7 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
-import { getSubdivisions } from '@/lib/shipping/merchant-rates/subdivisions';
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
-
-const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
-  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
-  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
-  stationId: index + 1,
-}));
 
 const baseUrl = 'https://ogabassey.com';
 
@@ -61,6 +56,12 @@ const merchant = {
   phone: '+2348146978921',
   state_code: 'NG-LA',
 } as CachedMerchant & { state_code?: string };
+
+const FULL_NG_STATIONS = getSubdivisions('NG').map((subdivision, index) => ({
+  city: subdivision.code === 'NG-FC' ? 'Abuja' : `${subdivision.name} Central`,
+  state: subdivision.code === 'NG-FC' ? 'Abuja' : subdivision.name,
+  stationId: index + 1,
+}));
 
 const product = {
   id: 'prod-1',
@@ -83,102 +84,126 @@ const product = {
   weight_unit: 'g',
 } as Product;
 
-describe('DeferredProductSchemaJsonLd deadline abort propagation', () => {
+describe('DeferredProductSchemaJsonLd decoupled background GIGL cache warming', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    resetGiglBenchmarkDiscoveryCacheForTests();
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('aborts in-flight GIGL benchmark quote signals at 900ms and releases discovery slots for subsequent PDPs', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('detaches a 900ms-expired render without aborting the shared GIGL benchmark so the next request for the same key receives the warmed rate', async () => {
     const quoteSignals: AbortSignal[] = [];
-    try {
-      mockGetMerchantShippingRates.mockResolvedValue({
-        zones: [],
-        locations: [],
-        rates: [],
-        enabledProviderCodes: ['GIGL'],
-      });
-      mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
-      mockGetProviderQuotes.mockImplementation(
-        (_provider: string, req: { signal?: AbortSignal }) => {
-          if (req.signal) {
-            quoteSignals.push(req.signal);
-          }
-          return new Promise(() => undefined);
+    mockGetMerchantShippingRates.mockResolvedValue({
+      zones: [],
+      locations: [],
+      rates: [],
+      enabledProviderCodes: ['GIGL'],
+    });
+    mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
+    mockGetProviderQuotes.mockImplementation(
+      (_provider: string, req: { signal?: AbortSignal }) => {
+        if (req.signal) {
+          quoteSignals.push(req.signal);
         }
-      );
+        return new Promise((resolve) => {
+          setTimeout(
+            () =>
+              resolve([
+                {
+                  id: 'q-warm',
+                  provider: 'GIGL',
+                  serviceTier: 'GoStandard',
+                  carrierName: 'GIG Logistics',
+                  displayName: 'GIGL Door',
+                  estimatedDays: 3,
+                  minDays: 1,
+                  maxDays: 3,
+                  price: 6500,
+                  currency: 'NGN',
+                  pickupIncluded: true,
+                  insuranceIncluded: true,
+                  isStationPickup: false,
+                  expiresAt: new Date(),
+                },
+              ]),
+            320
+          );
+        });
+      }
+    );
 
-      const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
-      const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
-        product,
-        merchant,
-        baseUrl,
-      });
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+      product,
+      merchant,
+      baseUrl,
+    });
 
-      const pending = DeferredProductSchemaJsonLd({
-        acceptedPaymentMethods: [],
-        baseUrl,
-        currency: 'NGN',
-        derivedSpecData,
-        merchant,
-        product,
-        productUrl,
-        trustProfile,
-      });
+    // 4 waves x 320ms = 1,280ms total > 900ms render deadline, < 3,600ms benchmark budget
+    const firstPending = DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods: [],
+      baseUrl,
+      currency: 'NGN',
+      derivedSpecData,
+      merchant,
+      product,
+      productUrl,
+      trustProfile,
+    });
 
-      await vi.advanceTimersByTimeAsync(950);
-      const node = await pending;
-      const { container } = render(node);
+    await vi.advanceTimersByTimeAsync(950);
+    const firstNode = await firstPending;
+    const firstRendered = render(firstNode);
+    const firstParsed = JSON.parse(
+      firstRendered.container.querySelector(
+        'script[type="application/ld+json"]'
+      )?.textContent ?? '{}'
+    ) as { '@type': string; offers: { shippingDetails?: unknown } };
 
-      expect(quoteSignals).toHaveLength(6);
-      expect(quoteSignals.every((signal) => signal.aborted)).toBe(true);
-      expect(
-        container.querySelector('script[type="application/ld+json"]')
-          ?.textContent
-      ).toContain('"name":"iPhone 15"');
+    // Request #1 flushes base Product JSON-LD at 900ms without cancelling the warming benchmark
+    expect(firstParsed['@type']).toBe('Product');
+    expect(firstParsed.offers.shippingDetails).toBeUndefined();
+    expect(quoteSignals.length).toBeGreaterThan(0);
+    expect(quoteSignals.every((signal) => !signal.aborted)).toBe(true);
+    firstRendered.unmount();
 
-      // Verify concurrency slot was released so the next PDP can quote GIGL
-      mockGetProviderQuotes.mockResolvedValue([
-        {
-          id: 'q-next',
-          provider: 'GIGL',
-          serviceTier: 'GoStandard',
-          carrierName: 'GIG Logistics',
-          displayName: 'GIGL Door',
-          estimatedDays: 3,
-          minDays: 1,
-          maxDays: 3,
-          price: 6500,
-          currency: 'NGN',
-          pickupIncluded: true,
-          insuranceIncluded: true,
-          isStationPickup: false,
-          expiresAt: new Date(),
+    // Advance remaining ~450ms so all 43 GIGL benchmark probes complete and warm the cache
+    await vi.advanceTimersByTimeAsync(450);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+
+    // Request #2 for the exact same (origin, weight, price) key receives the warmed rate immediately
+    const secondNode = await DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods: [],
+      baseUrl,
+      currency: 'NGN',
+      derivedSpecData,
+      merchant,
+      product,
+      productUrl,
+      trustProfile,
+    });
+    const secondRendered = render(secondNode);
+    const secondParsed = JSON.parse(
+      secondRendered.container.querySelector(
+        'script[type="application/ld+json"]'
+      )?.textContent ?? '{}'
+    ) as Record<string, unknown>;
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+    expect(secondParsed).toMatchObject({
+      '@type': 'Product',
+      offers: {
+        '@type': 'Offer',
+        shippingDetails: {
+          '@type': 'OfferShippingDetails',
+          shippingRate: { value: 6500, currency: 'NGN' },
+          shippingDestination: { addressCountry: 'NG' },
         },
-      ]);
-      const nextNode = await DeferredProductSchemaJsonLd({
-        acceptedPaymentMethods: [],
-        baseUrl,
-        currency: 'NGN',
-        derivedSpecData,
-        merchant,
-        product: { ...product, price: 880_000 },
-        productUrl,
-        trustProfile,
-      });
-      const nextRendered = render(nextNode);
-      expect(
-        nextRendered.container.querySelector(
-          'script[type="application/ld+json"]'
-        )?.textContent
-      ).toContain('"value":6500');
-    } finally {
-      warn.mockRestore();
-    }
+      },
+    });
+    secondRendered.unmount();
   });
 });

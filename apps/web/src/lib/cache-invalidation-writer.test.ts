@@ -118,4 +118,44 @@ describe('cache-invalidation-writer', () => {
       { generation: 'not-a-number', target_id: 'malformed' },
     ]);
   });
+
+  it('persists a batch of invalidation finishes over one verified session', async () => {
+    const writer = createCacheInvalidationWriter(VALID_RUNTIME);
+    mockQuery
+      .mockResolvedValueOnce(VALID_SESSION)
+      .mockResolvedValueOnce({ rows: [{ finish_cache_invalidation: true }] })
+      .mockResolvedValueOnce({ rows: [{ finish_cache_invalidation: false }] });
+
+    const results = await writer?.finishCacheInvalidations?.([
+      {
+        claimToken: '11111111-1111-4111-8111-000000000001',
+        generation: 1,
+        merchantId: '22222222-2222-4222-8222-222222222222',
+        succeeded: true,
+        targetId: 'product-1',
+        targetKind: 'storefront_product',
+      },
+      {
+        claimToken: '11111111-1111-4111-8111-000000000002',
+        errorCode: 'vercel_timeout',
+        generation: 1,
+        merchantId: '22222222-2222-4222-8222-222222222222',
+        retryAfterSeconds: 60,
+        succeeded: false,
+        targetId: 'product-2',
+        targetKind: 'storefront_product',
+      },
+    ]);
+
+    expect(results).toEqual([true, false]);
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+    expect(mockEnd).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips opening a session when finishCacheInvalidations receives an empty list', async () => {
+    const writer = createCacheInvalidationWriter(VALID_RUNTIME);
+    await expect(writer?.finishCacheInvalidations?.([])).resolves.toEqual([]);
+    expect(mockConnect).not.toHaveBeenCalled();
+  });
 });

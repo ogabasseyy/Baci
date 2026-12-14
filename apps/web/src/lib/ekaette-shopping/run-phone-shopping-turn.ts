@@ -21,6 +21,7 @@ import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
+import { explicitPhoneRefinement } from './read-phone-option-evidence';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
@@ -51,7 +52,13 @@ export async function runPhoneShoppingTurn(input: {
   const latestModels = matchOgabasseyPhoneModels(latest.content);
   // The generic subject detector only has the current sentence. A planner
   // reference to the one active phone already identifies the subject.
-  const decision = input.decision?.plan;
+  const refinement =
+    input.decision?.plan === null &&
+    prior?.targets.length === 1 &&
+    !latestModels.length
+      ? explicitPhoneRefinement(latest.content, prior.targets[0].model)
+      : undefined;
+  const decision = input.decision?.plan ?? refinement;
   const target = decision?.targets[0];
   const resolvedReference =
     decision?.intent === 'lookup' &&
@@ -119,7 +126,7 @@ export async function runPhoneShoppingTurn(input: {
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
   if (
-    !input.decision?.plan &&
+    !decision &&
     hasContext &&
     !latestModels.length &&
     !localBudget.price &&
@@ -135,7 +142,7 @@ export async function runPhoneShoppingTurn(input: {
     rechecksCurrentPhoneChoice(latest.content)
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null;
-  const selectedPlan = explanationPlan ?? lookupPlan;
+  const selectedPlan = refinement ?? explanationPlan ?? lookupPlan;
   const { admitted: paidBudget, plan: proposed } =
     input.decision ??
     (hasContext && !selectedPlan

@@ -65,3 +65,14 @@ it('checks a new selection after a general card and a failed exploration', async
   expect(result?.reply.text).toContain('used');
   expect(mock.snapshot).toHaveBeenCalled();
 });
+
+it.each([
+  'What about purple 512GB?',
+  'Can I get yellow with 512GB used instead?',
+])('still checks an explicit configuration if the model times out: %s', async (question) => {
+  mock.plan.mockResolvedValue(null);
+  const result = await orchestrateShoppingTurn(request(question));
+  expect(result?.reply.text).toContain('512 GB');
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.state?.targets).toEqual(prior.targets);
+});

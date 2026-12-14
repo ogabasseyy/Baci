@@ -6,7 +6,10 @@ import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import { catalogAlternativeSubject } from '@/app/api/chat/starts-fresh-catalog-search';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import {
+  type ShoppingPlan,
+  shoppingPlanSchema,
+} from '@/schemas/ekaette-shopping-plan';
 import { phoneOptionWords } from './phone-option-words';
 
 const PREFERENCE =
@@ -19,21 +22,15 @@ export function readPhoneOptionEvidence(
 ) {
   // A reference identifies the phone. Only accept unquoted changes from
   // a direct shopping subject consisting entirely of configuration options.
-  const subject =
-    referenced &&
-    (getPhoneLookupSubject(clause)?.value ?? catalogAlternativeSubject(clause));
-  if (subject) {
-    const request = stripTerminalCatalogAlternative(subject);
-    if (isPhoneOptionOnlyText(omitPhoneOptions(request))) {
-      const attached = parseRequestedPhoneOptions(request);
-      return {
-        storage: target.storage.filter((v) => attached.storage.includes(v)),
-        colors: target.colors.filter((v) => attached.colors.includes(v)),
-        conditions: target.conditions.filter((v) =>
-          attached.conditions.includes(v)
-        ),
-      };
-    }
+  const attached = referenced && requestedOptions(clause);
+  if (attached) {
+    return {
+      storage: target.storage.filter((v) => attached.storage.includes(v)),
+      colors: target.colors.filter((v) => attached.colors.includes(v)),
+      conditions: target.conditions.filter((v) =>
+        attached.conditions.includes(v)
+      ),
+    };
   }
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
@@ -63,4 +60,33 @@ export function readPhoneOptionEvidence(
       conditions.includes(condition)
     ),
   };
+}
+
+function requestedOptions(clause: string, whole = false) {
+  const subject =
+    getPhoneLookupSubject(clause)?.value ?? catalogAlternativeSubject(clause);
+  if (
+    !subject ||
+    (whole && !phoneOptionWords(clause).endsWith(phoneOptionWords(subject)))
+  )
+    return;
+  const request = stripTerminalCatalogAlternative(subject);
+  if (!isPhoneOptionOnlyText(omitPhoneOptions(request))) return;
+  return parseRequestedPhoneOptions(request);
+}
+
+// When the planner is unavailable, only a complete configuration question
+// for one active device can be resolved without guessing the subject.
+export function explicitPhoneRefinement(latest: string, model: string) {
+  const options = requestedOptions(latest, true);
+  if (!options) return;
+  const { storage, conditions, colors } = options;
+  if (!storage.length && !conditions.length && !colors.length) return;
+  const result = shoppingPlanSchema.safeParse({
+    intent: 'lookup',
+    targets: [{ model, storage, colors, conditions, reference: 0 }],
+    budget: null,
+    priority: 'stock',
+  });
+  return result.success ? result.data : undefined;
 }

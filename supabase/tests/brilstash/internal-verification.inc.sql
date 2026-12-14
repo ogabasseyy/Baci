@@ -42,6 +42,15 @@ BEGIN
   IF fixture.read_brilstash_page('verify_' || repeat('b',64), 1, 100, 250000)->>'status'
     IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'expired verification served'; END IF;
 END $$;
+INSERT INTO private.brilstash_internal_verifications (installation_id, approval_id, token_hash)
+SELECT installation_id, id, sha256(convert_to('brilstash:verify:v1:verify_' || repeat('e', 64), 'UTF8'))
+FROM private.brilstash_candidate_approvals WHERE candidate_id = '71000000-0000-4000-8000-000000000003';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM private.brilstash_internal_verifications
+    WHERE issued_at <= statement_timestamp() - interval '2 minutes')
+  THEN RAISE EXCEPTION 'expired verification retained on issuance'; END IF;
+END $$;
 ROLLBACK TO verification_drift;
 DELETE FROM private.brilstash_internal_verifications;
 DO $$
@@ -57,6 +66,46 @@ SELECT installation_id, id, sha256(convert_to('brilstash:verify:v1:verify_' || r
 FROM private.brilstash_candidate_approvals WHERE candidate_id = '71000000-0000-4000-8000-000000000003';
 
 SAVEPOINT policy_change;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET catalogue_revision = catalogue_revision + 1
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored catalogue_revision drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET single_page_only = false
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored single_page_only drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+ALTER TABLE private.brilstash_installations DISABLE TRIGGER protect_brilstash_installation;
+UPDATE private.brilstash_installations SET source_on_demand = false
+WHERE id = '30000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_installations ENABLE TRIGGER protect_brilstash_installation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored source_on_demand drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
+ALTER TABLE private.brilstash_generations DISABLE TRIGGER protect_brilstash_generation;
+UPDATE private.brilstash_generations SET payload_digest = repeat('f',64)
+WHERE id = '71000000-0000-4000-8000-000000000003';
+ALTER TABLE private.brilstash_generations ENABLE TRIGGER protect_brilstash_generation;
+DO $$
+BEGIN
+  IF fixture.read_brilstash_page('verify_' || repeat('c',64), 1, 100, 250000)->>'status'
+    IS DISTINCT FROM 'unauthorized' THEN RAISE EXCEPTION 'ignored payload_digest drift'; END IF;
+END $$;
+ROLLBACK TO policy_change;
 UPDATE private.brilstash_drain_policies SET protected_until = statement_timestamp() + interval '27 hours'
 WHERE installation_id = '30000000-0000-4000-8000-000000000003';
 DO $$

@@ -15,6 +15,20 @@ CREATE POLICY brilstash_no_direct_access ON private.brilstash_internal_verificat
 REVOKE ALL ON private.brilstash_internal_verifications
   FROM PUBLIC, anon, authenticated, service_role, baci_brilstash_reader;
 
+-- Backstop for interrupted maintenance. The GET reader stays read-only.
+CREATE FUNCTION private.brilstash_purge_expired_verifications()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+BEGIN
+  DELETE FROM private.brilstash_internal_verifications
+  WHERE issued_at <= statement_timestamp() - interval '2 minutes';
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_purge_expired_verifications()
+  FROM PUBLIC, anon, authenticated, service_role, baci_brilstash_reader;
+CREATE TRIGGER purge_expired_verifications BEFORE INSERT ON private.brilstash_internal_verifications
+  FOR EACH STATEMENT EXECUTE FUNCTION private.brilstash_purge_expired_verifications();
+
 CREATE FUNCTION private.brilstash_verify_approved_page(p_bearer text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE claim record;

@@ -42,6 +42,7 @@ export function isPublicShoppingText(text: string): boolean {
     .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
+    /\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
     // An introduction can contain a name even if typed entirely in lowercase.
     /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
     // Preserve case for this check. Consecutive capitalised words can be

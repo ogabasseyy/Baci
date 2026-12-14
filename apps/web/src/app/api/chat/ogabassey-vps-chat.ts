@@ -32,6 +32,8 @@ export async function tryOgabasseyVpsChat(
   remainingMs: number
 ): Promise<Response | null> {
   const token = process.env.OGABASSEY_VPS_CHAT_TOKEN?.trim();
+  // Host and Origin limit browser routing. This remains a public shopping
+  // endpoint subject to the route's pre-provider IP limit, not browser auth.
   const h = request.headers;
   const host = h.get('host')?.toLowerCase();
   const last = messages.at(-1);

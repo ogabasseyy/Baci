@@ -43,8 +43,8 @@ export function createCartActions(
     product: Product,
     quantity = 1,
     options?: AddToCartOptions
-  ): void {
-    if (!enabled) return;
+  ): number {
+    if (!enabled) return 0;
     // Mirror gateAddToCart exactly: an award id alone (no token yet)
     // exempts the reserved unit from the stock guard and pins quantity.
     const productRecord = product as unknown as Record<string, unknown>;
@@ -55,9 +55,9 @@ export function createCartActions(
         productRecord.isQuizPrize
     );
     if (product.manage_stock && product.stock <= 0 && !isVoucherProduct) {
-      return;
+      return 0;
     }
-    if (options?.variantRequired && !options?.variantId) return;
+    if (options?.variantRequired && !options?.variantId) return 0;
     const current = stateRef.current;
     const santaOffer = options?.santaOffer;
     if (
@@ -70,7 +70,7 @@ export function createCartActions(
         current.confirmed?.currency ?? merchantCurrency
       )
     )
-      return;
+      return 0;
     const key = cartLineIdentity(
       cartItemToIdentity({
         condition: options?.condition,
@@ -119,7 +119,7 @@ export function createCartActions(
       sendQuantity,
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
     );
-    if (sendQuantity <= 0) return;
+    if (sendQuantity <= 0) return 0;
     tempCounterRef.current += 1;
     const tempId = `t${tempCounterRef.current}-${Date.now().toString(36)}`;
     dispatch({
@@ -149,6 +149,7 @@ export function createCartActions(
           }
         : {}),
     });
+    return sendQuantity;
   }
 
   function removeFromCart(

@@ -56,7 +56,7 @@ function setup() {
     removeFromCart: vi.fn(() => {
       calls.push('remove');
     }),
-    addToCart: vi.fn(),
+    addToCart: vi.fn((_product: unknown, quantity = 1) => quantity),
     clearCart: vi.fn(),
     toggleAssurance: vi.fn(),
   };
@@ -228,4 +228,29 @@ it('retains a queued add across provider renders until this tab publishes the op
   expect(render().addToCart(product, 1, options)).toBe(1);
   expect(render().addToCart(product, 1, options)).toBe(0);
   expect(shared.addToCart).toHaveBeenCalledTimes(2);
+});
+it('reserves only the quantity actually enqueued and lets rejected commands retry', () => {
+  const { actions, shared } = setup();
+  const product = {
+    ...shared.cart[0],
+    id: 'phone',
+    manage_stock: true,
+    stock: 2,
+  };
+  const options = { variantId: 'sku', verifiedVariant: true };
+  shared.addToCart
+    .mockReturnValueOnce(0)
+    .mockImplementationOnce(() => {
+      throw new Error('queue unavailable');
+    })
+    .mockReturnValueOnce(1)
+    .mockReturnValueOnce(1);
+  expect(actions.addToCart(product, 2, options)).toBe(0);
+  expect(() => actions.addToCart(product, 2, options)).toThrow(
+    'queue unavailable'
+  );
+  expect(actions.addToCart(product, 2, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(1);
+  expect(actions.addToCart(product, 1, options)).toBe(0);
+  expect(shared.addToCart).toHaveBeenCalledTimes(4);
 });

@@ -75,7 +75,9 @@ describe('useSharedCart actions', () => {
     const { result } = await linkedHook();
 
     await act(async () => {
-      result.current.addToCart(product({ id: 'prod-9', price: 100 }), 2);
+      expect(
+        result.current.addToCart(product({ id: 'prod-9', price: 100 }), 2)
+      ).toBe(2);
     });
 
     expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
@@ -552,7 +554,9 @@ describe('useSharedCart actions', () => {
     const { result } = await linkedHook();
 
     await act(async () => {
-      result.current.addToCart(product({ manage_stock: true, stock: 0 }), 1);
+      expect(
+        result.current.addToCart(product({ manage_stock: true, stock: 0 }), 1)
+      ).toBe(0);
       result.current.addToCart(product({ id: 'prod-var' }), 1, {
         variantRequired: true,
       } as never);

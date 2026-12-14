@@ -177,32 +177,36 @@ export function createDelegatedCartActions(
       );
       if (sendQuantity <= 0) return 0;
       const sku = options?.variantId;
-      if (sku) {
-        // This tab's reducer keeps the immutable display until it applies
-        // the optimistic command. Unrelated renders must share reservations.
-        const queued = pending.get(commandCart) ?? [];
-        if (
-          options?.verifiedVariant === true &&
-          !canAddVerifiedVariant(
-            [...commandCart, ...queued],
-            product,
-            sku,
-            sendQuantity
-          )
+      // The reducer owns an immutable display per tab. Until the enqueue
+      // renders, include commands accepted against this same snapshot.
+      const queued = pending.get(commandCart) ?? [];
+      if (
+        sku &&
+        options?.verifiedVariant === true &&
+        !canAddVerifiedVariant(
+          [...commandCart, ...queued],
+          product,
+          sku,
+          sendQuantity
         )
-          return 0;
+      )
+        return 0;
+      voidDelegatedGroupDeal();
+      // Reserve only after dispatch returns. Disabled, capped or throwing
+      // commands must never consume headroom.
+      const sent = shared.addToCart(product, sendQuantity, options);
+      if (!Number.isSafeInteger(sent) || sent <= 0) return 0;
+      if (sku) {
         pending.set(commandCart, queued);
         queued.push({
           id: product.id,
           price: product.price,
           image: product.image,
           variantId: sku,
-          quantity: sendQuantity,
+          quantity: sent,
         });
       }
-      voidDelegatedGroupDeal();
-      shared.addToCart(product, sendQuantity, options);
-      return sendQuantity;
+      return sent;
     },
     clearCart() {
       setCartWideNegotiationActive(false);

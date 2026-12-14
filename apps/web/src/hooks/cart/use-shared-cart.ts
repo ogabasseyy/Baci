@@ -170,7 +170,7 @@ export function useSharedCart(
 
   if (!enabled || bindingPending) {
     return {
-      addToCart: noop,
+      addToCart: () => 0,
       cart: [],
       cartCount: 0,
       cartId: null,

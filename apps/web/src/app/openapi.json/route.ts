@@ -5,6 +5,7 @@ import {
   buildOpenApiComponents,
   buildOpenApiInfo,
   buildOpenApiUnavailableResponse,
+  IDEMPOTENCY_KEY_PARAMETER_REF,
   isServedByAgenticHandlers,
   RESOURCE_ERROR_RESPONSES,
   STANDARD_ERROR_RESPONSES,
@@ -110,7 +111,10 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
           operationId: 'createCheckoutSession',
           summary: 'Create a signed checkout session',
           security: [{ agenticBearerHmac: [] }],
-          parameters: [API_VERSION_PARAMETER_REF],
+          parameters: [
+            API_VERSION_PARAMETER_REF,
+            IDEMPOTENCY_KEY_PARAMETER_REF,
+          ],
           requestBody: {
             required: true,
             content: {
@@ -147,6 +151,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
           parameters: [
             { $ref: '#/components/parameters/SessionId' },
             API_VERSION_PARAMETER_REF,
+            IDEMPOTENCY_KEY_PARAMETER_REF,
           ],
           requestBody: {
             required: true,
@@ -174,6 +179,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
           parameters: [
             { $ref: '#/components/parameters/SessionId' },
             API_VERSION_PARAMETER_REF,
+            IDEMPOTENCY_KEY_PARAMETER_REF,
           ],
           ...(paystackDvaPaused
             ? {}

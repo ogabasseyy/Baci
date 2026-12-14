@@ -1,14 +1,18 @@
 import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-complete-request-schema';
 import {
   buildStorefrontOpenApiSecuritySchemes,
+  IDEMPOTENCY_KEY_PARAMETER_REF,
   OPENAPI_COMPONENT_HEADERS,
   OPENAPI_DEPRECATION_POLICY,
+  OPENAPI_IDEMPOTENCY_KEY_PARAMETER,
   OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
 } from '@/app/openapi.json/openapi-policy';
 import {
   AGENTIC_API_VERSION,
   SUPPORTED_AGENTIC_API_VERSIONS,
 } from '@/lib/agentic/api-versions';
+
+export { IDEMPOTENCY_KEY_PARAMETER_REF };
 
 export const OPENAPI_CONTRACT_VERSION = AGENTIC_API_VERSION;
 
@@ -58,6 +62,7 @@ export function buildOpenApiComponents(
         required: true,
         schema: { type: 'string' },
       },
+      IdempotencyKey: OPENAPI_IDEMPOTENCY_KEY_PARAMETER,
       ApiVersion: {
         name: 'Api-Version',
         in: 'header',

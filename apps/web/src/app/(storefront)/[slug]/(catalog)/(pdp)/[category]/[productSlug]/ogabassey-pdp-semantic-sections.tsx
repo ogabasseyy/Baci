@@ -20,10 +20,8 @@ import {
   loadPdpBrandHubEligibilityInventorySafely,
   PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
 } from '@/lib/storefront-product/load-pdp-brand-hub-eligibility-inventory-safely';
-import {
-  resolveSemanticCandidateStock,
-  resolveSemanticInventoryTracking,
-} from '@/lib/storefront-product/resolve-semantic-candidate-stock';
+import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
+import { resolveSemanticInventoryTracking } from '@/lib/storefront-product/resolve-semantic-inventory-tracking';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 
 interface OgabasseyPdpSemanticMerchant {

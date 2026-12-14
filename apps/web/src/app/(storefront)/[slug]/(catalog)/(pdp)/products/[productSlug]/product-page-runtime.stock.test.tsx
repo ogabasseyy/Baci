@@ -5,6 +5,7 @@ import {
   type ReactNode,
 } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mapDetailedCachedProductToProduct } from './detailed-product-mapper';
 
 const {
   getCachedProductRatingStats,
@@ -150,27 +151,31 @@ describe('ProductPageBelowFold semantic model stock resolution', () => {
       expectedCopy:
         'Review your selected options and delivery timing at checkout.',
     },
-  ])('uses effective variant policy $policy before the local strict policy on an unmanaged parent', async ({
+  ])('applies mapped policy $policy on an unmanaged parent', async ({
     policy,
     expectedCopy,
   }) => {
-    const unmanagedProduct = {
-      ...(product as ProductPageBelowFoldProduct),
-      manage_stock: false,
-      stock: 0,
-      stock_quantity: 0,
-      variants: [
-        {
-          id: 'variant-1',
-          product_id: 'product-1',
-          merchant_id: 'merchant-1',
-          attributes: {},
-          stock_quantity: 0,
-          inventory_tracking_policy: 'serialized_strict',
-          effective_policy: policy,
-        },
-      ],
-    };
+    const unmanagedProduct = mapDetailedCachedProductToProduct(
+      {
+        id: 'product-1',
+        name: 'Anchor Flagship',
+        slug: 'anchor-flagship',
+        price: 500,
+        manage_stock: false,
+        stock_quantity: 0,
+        product_variants: [
+          {
+            id: 'variant-1',
+            attributes: { storage: '128GB' },
+            stock_quantity: 0,
+            inventory_tracking_policy:
+              policy === 'standard' ? 'off' : 'serialized_strict',
+            effective_policy: policy,
+          },
+        ],
+      },
+      'merchant-1'
+    );
 
     const tree = (await ProductPageBelowFold({
       baseUrl: 'https://ogabassey.com',

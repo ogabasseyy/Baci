@@ -76,7 +76,7 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
     });
     expect(claimCacheInvalidations).toHaveBeenNthCalledWith(
       1,
-      5,
+      20,
       expect.stringMatching(/^next-cron-/)
     );
     const finishArgs = finishCacheInvalidation.mock.calls[0]?.[0];
@@ -193,19 +193,19 @@ describe('GET /api/cron/drain-cache-invalidations', () => {
   it('stops at the fixed target budget even while full batches remain ready', async () => {
     let nextIndex = 1;
     claimCacheInvalidations.mockImplementation(() =>
-      Promise.resolve(Array.from({ length: 2 }, () => makeClaim(nextIndex++)))
+      Promise.resolve(Array.from({ length: 5 }, () => makeClaim(nextIndex++)))
     );
 
     const response = await GET(request());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      claimed: 10,
-      completed: 10,
+      claimed: 60,
+      completed: 60,
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(claimCacheInvalidations).toHaveBeenCalledTimes(5);
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(12);
   });
 
   it('stops claiming when the invocation reaches the reserved time cutoff', async () => {

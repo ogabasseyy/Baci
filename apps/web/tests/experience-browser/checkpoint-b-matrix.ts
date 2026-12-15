@@ -34,7 +34,12 @@ export async function runCaptureMatrix<T extends object>(
     const originPairs = [];
     for (const hostOrigin of origins) {
       const result = await captureOrigin({ ...input, hostOrigin }, browser);
-      assert.ok('captures' in result);
+      assert.ok(
+        'captures' in result &&
+          Array.isArray(result.captures) &&
+          result.captures.length === 2,
+        'INVALID_CAPTURE_PAIR'
+      );
       originPairs.push({ hostOrigin, captures: result.captures });
     }
     return { originPairs };

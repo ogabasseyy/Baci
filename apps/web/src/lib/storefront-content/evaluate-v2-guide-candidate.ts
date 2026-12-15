@@ -34,6 +34,7 @@ export interface EvaluateV2GuideCandidateContext {
   categorySlug?: string | null;
   categoryId?: string | null;
   brandKey?: string | null;
+  brandKeys?: readonly string[] | null;
   validCategoryIds?: string[];
   validCategorySlugs?: string[];
 }
@@ -220,9 +221,19 @@ export function evaluateV2GuideCandidate(
     }
 
     // Brand match
-    const targetBrand = normalizeSlug(context.brandKey);
-    const applicableBrands = (candidate.applicable_brands ?? []).map(
-      normalizeSlug
+    const targetBrands = Array.from(
+      new Set(
+        [context.brandKey, ...(context.brandKeys ?? [])]
+          .map(normalizeSlug)
+          .filter(Boolean)
+      )
+    );
+    const primaryTargetBrand = targetBrands[0] ?? '';
+    const applicableBrands = (candidate.applicable_brands ?? [])
+      .map(normalizeSlug)
+      .filter(Boolean);
+    const hasBrandMatch = targetBrands.some((target) =>
+      applicableBrands.includes(target)
     );
 
     if (candidate.guide_scope === 'brand_family_guide') {
@@ -233,10 +244,10 @@ export function evaluateV2GuideCandidate(
             'brand_family_guide requires at least 1 applicable brand',
         };
       }
-      if (!targetBrand || !applicableBrands.includes(targetBrand)) {
+      if (!hasBrandMatch) {
         return {
           eligible: false,
-          exclusionReason: `brand mismatch: target "${targetBrand}" not in [${applicableBrands.join(', ')}]`,
+          exclusionReason: `brand mismatch: target "${primaryTargetBrand}" not in [${applicableBrands.join(', ')}]`,
         };
       }
       return { eligible: true, reason: 'brand_family_guide' };
@@ -246,10 +257,10 @@ export function evaluateV2GuideCandidate(
       if (applicableBrands.length === 0) {
         return { eligible: true, reason: 'category_guide' };
       }
-      if (!targetBrand || !applicableBrands.includes(targetBrand)) {
+      if (!hasBrandMatch) {
         return {
           eligible: false,
-          exclusionReason: `category_guide restricted to brands [${applicableBrands.join(', ')}], target "${targetBrand}" does not match`,
+          exclusionReason: `category_guide restricted to brands [${applicableBrands.join(', ')}], target "${primaryTargetBrand}" does not match`,
         };
       }
       return { eligible: true, reason: 'category_guide' };

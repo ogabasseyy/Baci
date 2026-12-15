@@ -1,5 +1,6 @@
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
 import type React from 'react';
 import { GadgetPattern } from './components/GadgetPattern';
 import { type V2ThemeMode } from './providers/v2-theme-context';
@@ -18,6 +19,7 @@ interface OgabasseyLayoutProps {
   initialTheme?: V2ThemeMode;
   /** Whether to hide navigation (header/footer) - e.g. for checkout or auth pages */
   hideNavigation?: boolean;
+  navigationCategories?: readonly CategoryNavItem[];
 }
 
 export function OgabasseyLayout({
@@ -25,6 +27,7 @@ export function OgabasseyLayout({
   merchant,
   initialTheme,
   hideNavigation = false,
+  navigationCategories,
 }: OgabasseyLayoutProps) {
   const basePath = getOgabasseyBasePath(merchant?.slug);
   const shouldEnableGoogleStoreWidget =
@@ -59,6 +62,7 @@ export function OgabasseyLayout({
             merchant={merchant}
             basePath={basePath}
             hideNavigation={hideNavigation}
+            navigationCategories={navigationCategories}
             section="footer"
           />
           <StorefrontChromeRuntime

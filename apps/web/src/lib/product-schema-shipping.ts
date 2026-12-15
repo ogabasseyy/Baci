@@ -126,6 +126,7 @@ export function buildOfferShippingDetailsFromRates(
 ): ProductSchemaShippingDetails | undefined {
   const shippingPolicy = trustProfile?.shippingPolicy;
   const details: OfferShippingDetails[] = [];
+  const seenDetailKeys = new Set<string>();
 
   for (const rate of rates) {
     const normalizedCountry = normalizeCountryCode(rate.addressCountry);
@@ -159,12 +160,18 @@ export function buildOfferShippingDetailsFromRates(
       continue;
     }
     const roundedPrice = Math.round(rate.price * 100) / 100;
+    const normalizedPrice = Object.is(roundedPrice, -0) ? 0 : roundedPrice;
+    const dedupeKey = `${normalizedCountry}|${normalizedRegion ?? ''}|${normalizedPrice}|${normalizedCurrency}|${handlingMin}-${handlingMax}|${transitMin}-${transitMax}`;
+    if (seenDetailKeys.has(dedupeKey)) {
+      continue;
+    }
+    seenDetailKeys.add(dedupeKey);
 
     details.push({
       '@type': 'OfferShippingDetails',
       shippingRate: {
         '@type': 'MonetaryAmount',
-        value: Object.is(roundedPrice, -0) ? 0 : roundedPrice,
+        value: normalizedPrice,
         currency: normalizedCurrency,
       },
       shippingDestination: {

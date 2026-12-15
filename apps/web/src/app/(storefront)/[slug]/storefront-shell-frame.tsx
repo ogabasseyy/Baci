@@ -30,7 +30,7 @@ export function StorefrontShellFrame({
     notFound();
   }
 
-  const { merchant, routingMode } = shellSnapshot;
+  const { merchant, navigationCategories, routingMode } = shellSnapshot;
   const merchantSlug = merchant.slug || '';
   const chatwootConfig = getStorefrontChatwootWidgetConfig(merchant.id);
   const analyticsSettings = buildMerchantAnalyticsSettings(merchant);
@@ -92,6 +92,7 @@ export function StorefrontShellFrame({
         >
           <Layout
             merchant={merchant}
+            navigationCategories={navigationCategories}
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >

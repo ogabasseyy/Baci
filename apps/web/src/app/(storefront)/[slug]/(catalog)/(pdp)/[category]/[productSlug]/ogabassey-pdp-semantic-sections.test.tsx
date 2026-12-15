@@ -92,7 +92,11 @@ describe('OgabasseyPdpSemanticSections', () => {
     expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
       expect.objectContaining({
         categorySlug: 'laptops',
-        currentProduct: expect.objectContaining({ slug: 'lenovo-legion' }),
+        currentProduct: expect.objectContaining({
+          id: 'prod-1',
+          category_id: null,
+          slug: 'lenovo-legion',
+        }),
         guidePosts: [
           { slug: 'lenovo-legion-guide', title: 'Lenovo Legion Guide' },
           { slug: 'best-laptops', title: 'Best laptops' },
@@ -189,6 +193,7 @@ describe('OgabasseyPdpSemanticSections', () => {
   it('passes the display name to the guide prefilter when a legacy slug differs', async () => {
     const legacyProduct = {
       ...product,
+      category_id: 'cat-laptops-uuid',
       slug: 'legacy-item-42',
       name: 'Lenovo Legion 5 Pro',
     } as Product;
@@ -217,5 +222,13 @@ describe('OgabasseyPdpSemanticSections', () => {
       productSlug: 'legacy-item-42',
       storeSlug: 'ogabassey',
     });
+    expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentProduct: expect.objectContaining({
+          id: 'prod-1',
+          category_id: 'cat-laptops-uuid',
+        }),
+      })
+    );
   });
 });

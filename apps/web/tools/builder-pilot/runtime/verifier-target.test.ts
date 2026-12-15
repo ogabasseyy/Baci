@@ -74,3 +74,24 @@ it('propagates an enrollment lookup failure without admitting the request', asyn
     'Enrollment database unavailable'
   );
 });
+
+it('requires a completed allocation for the exact self-service actor and store', async () => {
+  const query = vi.fn().mockResolvedValue({ rows: [{ admitted: false }] });
+  const match = createVerifierTargetMatcher(
+    { query } as unknown as Pick<Pool, 'query'>,
+    { ownerId, merchantId, enrollmentId, selfService: true }
+  );
+  expect(await match(enrolledActor, enrolledMerchant)).toBe(false);
+  const allocated = query.mock.calls[1]?.[1];
+  expect(allocated).toEqual([
+    expect.any(String),
+    enrolledActor,
+    enrolledMerchant,
+  ]);
+  expect(allocated[0]).not.toBe(enrollmentId);
+  query
+    .mockResolvedValueOnce({ rows: [{ admitted: false }] })
+    .mockResolvedValueOnce({ rows: [{ admitted: true }] });
+  expect(await match(enrolledActor, enrolledMerchant)).toBe(true);
+  expect(query.mock.calls[3]?.[1]).toEqual(allocated);
+});

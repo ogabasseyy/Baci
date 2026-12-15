@@ -1,6 +1,8 @@
 import { X509Certificate } from 'node:crypto';
 import { createPilotAuthPool } from '../builder-auth/pilot-pool.ts';
 import { createBuilderAuthRuntime } from '../builder-auth/runtime.ts';
+import { selfServiceId } from '../builder-auth/self-service-id.ts';
+import { getLinkedUser } from '../builder-auth/user-client.ts';
 import { authDatabaseDeadlines } from './auth-database-deadlines';
 import {
   createEnrolledPilotStore,
@@ -47,7 +49,7 @@ export async function openPilotAuth(
     const onboarding = config.onboarding;
     if (onboarding && !provisionDraft)
       throw Error('MISSING_PILOT_DRAFT_PROVISIONER');
-    const enrolled =
+    const legacy =
       onboarding && provisionDraft
         ? createEnrolledPilotStore(
             pool,
@@ -63,6 +65,42 @@ export async function openPilotAuth(
             provisionDraft
           )
         : undefined;
+    const allocation = (actor: string, email: string) => {
+      if (!onboarding || !provisionDraft) throw Error('Missing provisioning');
+      const id = selfServiceId(onboarding.enrollmentId, actor);
+      return createEnrolledPilotStore(
+        pool,
+        config.supabase,
+        {
+          enrollmentId: id,
+          notBefore: onboarding.notBefore,
+          email,
+          businessName: 'My private store',
+          requestedSlug: `store-${id}`,
+        },
+        config.pilot.actorUserId,
+        provisionDraft
+      );
+    };
+    const enrolled =
+      onboarding?.selfService && legacy
+        ? {
+            async readTarget(actor?: string) {
+              const old = await legacy.readTarget();
+              if (!actor || old?.actorUserId === actor) return old;
+              return allocation(actor, onboarding.email).readTarget();
+            },
+            async provision(actor: string, token: string) {
+              const { user } = await getLinkedUser(config.supabase, token);
+              if (user.id !== actor || !user.email_confirmed_at || !user.email)
+                throw Error('Unverified owner');
+              const email = user.email.toLowerCase();
+              return (
+                email === onboarding.email ? legacy : allocation(actor, email)
+              ).provision(actor, token);
+            },
+          }
+        : legacy;
     const authRuntime = await deps.createRuntime({
       pool,
       pilot: config.pilot,
@@ -74,6 +112,7 @@ export async function openPilotAuth(
               enrollmentId: onboarding.enrollmentId,
               notBefore: onboarding.notBefore,
               email: onboarding.email,
+              ...(onboarding.selfService ? { selfService: true } : {}),
               provision: enrolled.provision,
             },
           }

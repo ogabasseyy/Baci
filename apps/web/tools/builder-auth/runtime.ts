@@ -38,6 +38,7 @@ export async function createBuilderAuthRuntime(settings: {
   onboarding?: {
     key: string;
     email: string;
+    selfService?: boolean;
     enrollmentId: string;
     notBefore: number;
     provision: (actorUserId: string, accessToken: string) => Promise<string>;
@@ -117,6 +118,7 @@ export async function createBuilderAuthRuntime(settings: {
         webOrigin: 'https://usebaci.com',
         key: onboarding.key,
         email: onboarding.email,
+        selfService: onboarding.selfService,
         enrollmentId: onboarding.enrollmentId,
         notBefore: onboarding.notBefore,
       })
@@ -171,16 +173,29 @@ export async function createBuilderAuthRuntime(settings: {
             state,
             clientId,
           }) => {
+            const identity = onboarding.selfService
+              ? await getLinkedUser(settings.supabase, accessToken)
+              : null;
             if (
-              !(await onboardingFlow.takeApprovedReceipt({
-                subject,
-                state,
-                clientId,
-              }))
+              identity &&
+              (identity.user.id !== subject ||
+                !identity.user.email_confirmed_at ||
+                !identity.user.email)
+            )
+              throw Error('Invalid onboarding identity');
+            if (
+              !(await onboardingFlow.takeApprovedReceipt(
+                {
+                  subject,
+                  state,
+                  clientId,
+                },
+                identity?.user.email?.toLowerCase()
+              ))
             )
               return null;
             const merchantId = await onboarding.provision(subject, accessToken);
-            const target = await readEnrolledTarget();
+            const target = await readEnrolledTarget(subject);
             return target?.actorUserId === subject &&
               target.merchantId === merchantId
               ? merchantId
@@ -198,7 +213,8 @@ export async function createBuilderAuthRuntime(settings: {
         storage.listActiveEditConnections(
           after,
           limit,
-          await settings.readEnrolledTarget?.()
+          await settings.readEnrolledTarget?.(),
+          onboarding?.selfService
         ),
       readConnection,
       resolveLinkedAccessToken,

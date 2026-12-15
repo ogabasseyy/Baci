@@ -287,6 +287,25 @@ test('pilot edit discovery selects only an existing-store connection for the con
       expected,
     ]);
     assert.deepEqual(await pilot.listActiveEditConnections(expected, 1), []);
+    assert.deepEqual(
+      await pilot.listActiveEditConnections(null, 10, null, true),
+      [expected]
+    );
+    const allocation = '20000000-0000-4000-8000-000000000009';
+    await fixture.providerPool.query(
+      `INSERT INTO builder_authorization.connections
+    (id,actor_user_id,provider_grant_id,scopes,allow_create_store,allowed_merchant_ids,expires_at,status,revoked_at)
+    VALUES($1,$2,$3,ARRAY['storefront.read','storefront.write'],true,ARRAY[$4::uuid],now(),'revoked',now())`,
+      [allocation, other, `pilot-private-store:${allocation}`, merchant]
+    );
+    assert.deepEqual(
+      await pilot.listActiveEditConnections(null, 10, null, false),
+      [expected]
+    );
+    assert.deepEqual(
+      await pilot.listActiveEditConnections(null, 10, null, true),
+      [connection, expected]
+    );
   } finally {
     await fixture.close();
   }

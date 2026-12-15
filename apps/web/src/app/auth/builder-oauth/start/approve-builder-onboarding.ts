@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
+import { onboardingEmailSchema } from '@/schemas/builder-onboarding-config';
 import { SITE_ORIGIN } from '../authorize/authorization';
 import { readIntent } from '../onboarding-intent';
 import { ONBOARDING_PATH } from '../onboarding-path';
@@ -11,8 +12,9 @@ import { sendVerificationEmail } from './send-verification-email';
 
 export async function approveBuilderOnboarding(form: FormData) {
   if ((await headers()).get('origin') !== SITE_ORIGIN) notFound();
-  const flow = readIntent(form.get('intent'));
-  const email = form.get('email');
+  const intent = readIntent(form.get('intent'));
+  const email = onboardingEmailSchema.safeParse(form.get('email')).data;
+  const flow = intent?.selfService && email ? { ...intent, email } : intent;
   if (
     !flow ||
     typeof email !== 'string' ||

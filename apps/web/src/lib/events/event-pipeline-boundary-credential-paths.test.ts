@@ -29,16 +29,13 @@ const modulePath = resolve(
   process.cwd(),
   'src/lib/events/event-pipeline-boundary-manifest.ts'
 );
-
 describe('event pipeline credential-path authority', () => {
   it('pins every reviewed credential path, including compare preflight', async () => {
     expect(existsSync(modulePath), 'boundary manifest is missing').toBe(true);
     if (!existsSync(modulePath)) return;
-
     const { eventPipelineBoundaryManifest: manifest } = await import(
       /* @vite-ignore */ pathToFileURL(modulePath).href
     );
-
     expect(manifest.authority.credentialPaths).toEqual([
       ...eventPipelineCartCredentialPaths,
       ...eventPipelineChatwootCartCredentialPaths,

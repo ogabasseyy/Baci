@@ -21,6 +21,18 @@ describe('isProductVariantPurchasable', () => {
     expect(isProductVariantPurchasable(true, { stock_quantity: 0 })).toBe(
       false
     );
+    expect(isProductVariantPurchasable(true, { stock_quantity: '0' })).toBe(
+      false
+    );
+    expect(isProductVariantPurchasable(true, { stock_quantity: '5' })).toBe(
+      true
+    );
+    expect(isProductVariantPurchasable(null, { stock_quantity: 0 })).toBe(
+      false
+    );
+    expect(isProductVariantPurchasable(undefined, { stock_quantity: 0 })).toBe(
+      false
+    );
     expect(isProductVariantPurchasable(true, { in_stock: false })).toBe(false);
     expect(isProductVariantPurchasable(undefined, {})).toBe(true);
   });
@@ -75,6 +87,17 @@ describe('isProductVariantPurchasable', () => {
       isProductVariantPurchasable(true, {
         effective_policy: 'serialized_then_unlimited',
         stock_quantity: 0,
+      })
+    ).toBe(true);
+  });
+
+  it('keeps non-serialized RPC variants purchasable when available_units is 0 and scalar stock is positive', () => {
+    expect(
+      isProductVariantPurchasable(true, {
+        is_purchasable: true,
+        effective_policy: 'off',
+        stock_quantity: 5,
+        available_units: 0,
       })
     ).toBe(true);
   });

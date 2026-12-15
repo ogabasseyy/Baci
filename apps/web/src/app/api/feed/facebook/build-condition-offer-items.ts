@@ -10,13 +10,13 @@ import {
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
 } from '@/lib/gmc-feed-images';
-import { getEffectiveStock } from '@/lib/product-stock';
 import { resolveOfferFeedImages } from '@/lib/resolve-offer-feed-images';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
 import { FEED_CONSTANTS } from '../google-merchant/feed-constants';
 import { getFeedStockCount } from '../google-merchant/feed-stock';
 import type { FeedProduct } from '../google-merchant/feed-types';
+import { getFeedConditionOfferStockCount } from '../google-merchant/get-feed-condition-offer-stock-count';
 
 const VALID_FACEBOOK_CONDITIONS = new Set([
   'new',
@@ -35,16 +35,8 @@ function truncate(value: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength - 3).trimEnd()}...`;
 }
 
-function isUnmanagedStock(manageStock: boolean | null | undefined): boolean {
-  return manageStock === false || manageStock == null;
-}
-
 function getProductStockCount(product: FeedProduct): number {
-  if (isUnmanagedStock(product.manage_stock)) {
-    return FEED_CONSTANTS.UNLIMITED_STOCK_QUANTITY;
-  }
-
-  return getEffectiveStock(product);
+  return getFeedStockCount(product);
 }
 
 function toFacebookCondition(condition?: string | null) {
@@ -223,7 +215,9 @@ export function buildConditionOfferItems(args: {
       compareAtPrice: offer.compare_at_price,
       condition: toFacebookCondition(offer.condition),
       availability:
-        getFeedStockCount(product, offer) > 0 ? 'in stock' : 'out of stock',
+        getFeedConditionOfferStockCount(product, offer) > 0
+          ? 'in stock'
+          : 'out of stock',
       link: url.toString(),
     });
   });

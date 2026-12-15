@@ -25,6 +25,7 @@ import {
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -122,7 +123,9 @@ export async function ProductsPageContent({
       url: productsPageUrl,
       products: currentProductIndex.products,
       merchantName: merchant.business_name,
+      country: merchant.country || 'NG',
       currency: payoutCurrency,
+      trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
     });
   const formatProductPrice = (amount: number) =>
     formatDisplayCurrency(amount, payoutCurrency, {

@@ -1,32 +1,26 @@
-export interface ProductInventoryLike {
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  manage_stock?: boolean | null;
-  low_stock_threshold?: number | string | null;
-}
+import { catalogAvailabilityInternals } from './catalog-availability-internals';
+import type {
+  ProductInventoryLike,
+  ProductStockBucket,
+} from './product-inventory-types';
+import { resolveCatalogProductAvailability } from './resolve-catalog-product-availability';
 
-export type ProductStockBucket =
-  | 'in_stock'
-  | 'low_stock'
-  | 'out_of_stock'
-  | 'unmanaged';
+const { toFiniteInteger } = catalogAvailabilityInternals;
+
+export type {
+  CatalogAvailabilityMode,
+  CatalogAvailabilityOptions,
+  InventoryTrackingPolicy,
+  ProductInventoryLike,
+  ProductStockBucket,
+  ResolvedCatalogAvailability,
+  VariantInventoryLike,
+} from './product-inventory-types';
+export { resolveCatalogProductAvailability } from './resolve-catalog-product-availability';
+export { resolveCatalogVariantAvailability } from './resolve-catalog-variant-availability';
+export { UNBOUNDED_CATALOG_STOCK_QUANTITY } from './unbounded-catalog-stock-quantity';
 
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
-
-function toFiniteInteger(
-  value: number | string | null | undefined
-): number | null {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? Math.trunc(value) : null;
-  }
-
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
-  }
-
-  return null;
-}
 
 export function toNonNegativeInteger(
   value: number | string | null | undefined
@@ -61,19 +55,29 @@ export function getProductLowStockThreshold(
   return Math.max(0, threshold);
 }
 
+/**
+ * Classifies physical inventory buckets (`in_stock`, `low_stock`, `out_of_stock`,
+ * `unmanaged`) independently of publication `status` so merchant admin views
+ * (`ProductItem.tsx`, draft stock filters) reflect physical shelf stock accurately.
+ * Public storefront/feed/schema callers should use `resolveCatalogProductAvailability`.
+ */
 export function getProductStockBucket(
   product: ProductInventoryLike
 ): ProductStockBucket {
-  if (product.manage_stock !== true) {
+  const resolved = resolveCatalogProductAvailability({
+    ...product,
+    status: 'active',
+  });
+
+  if (!resolved.tracksOnHand) {
     return 'unmanaged';
   }
 
-  const stock = getEffectiveProductStock(product);
-  if (stock <= 0) {
+  if (!resolved.isPurchasable || resolved.onHandQuantity <= 0) {
     return 'out_of_stock';
   }
 
-  if (stock <= getProductLowStockThreshold(product)) {
+  if (resolved.onHandQuantity <= getProductLowStockThreshold(product)) {
     return 'low_stock';
   }
 

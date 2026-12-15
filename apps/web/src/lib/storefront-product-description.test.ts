@@ -142,4 +142,24 @@ describe('stripVolatileProductPriceSentences edge cases', () => {
       )
     ).toBe('Line one.\n\nLine two with extra spacing.');
   });
+
+  it('removes legacy confirm-live-availability boilerplate sentences', () => {
+    expect(
+      stripVolatileProductPriceSentences(
+        'Flagship OLED display. Confirm selected variant price, colour, storage, device condition, and live availability before checkout. Official warranty included.'
+      )
+    ).toBe('Flagship OLED display. Official warranty included.');
+    expect(
+      stripVolatileProductPriceSentences(
+        '<p>Fast charging phone. Confirm live availability before checkout.</p>'
+      )
+    ).toBe('<p>Fast charging phone.</p>');
+    expect(
+      stripVolatileProductPriceSentences(
+        '<p><strong>USB-C </strong>charging and <em>fast </em>delivery.</p>'
+      )
+    ).toBe(
+      '<p><strong>USB-C </strong>charging and <em>fast </em>delivery.</p>'
+    );
+  });
 });

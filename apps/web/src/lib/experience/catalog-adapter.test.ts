@@ -225,3 +225,26 @@ it('derives canonical paths from live identity despite stale stored canonical UR
     expect(catalog.products[0].canonicalPath).toBe('/new/device');
   }
 });
+
+it('marks partner-backed continue and serialized_then_unlimited simple products available at zero shelf stock', () => {
+  const catalog = projectExperienceCatalog(merchant, [
+    {
+      ...row,
+      id: 'p-continue',
+      manage_stock: true,
+      inventory_tracking_policy: 'continue',
+      stock: 0,
+      stock_quantity: 0,
+    },
+    {
+      ...row,
+      id: 'p-serialized-unlimited',
+      manage_stock: true,
+      inventory_tracking_policy: 'serialized_then_unlimited',
+      available_units: 0,
+      stock: 0,
+      stock_quantity: 0,
+    },
+  ]);
+  expect(catalog.products.map((p) => p.available)).toEqual([true, true]);
+});

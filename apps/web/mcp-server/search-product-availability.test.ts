@@ -260,9 +260,10 @@ describe('hydrateSearchProductAvailability', () => {
       discovery_metadata: { product_type: 'smartphone' },
     }], { rpc: vi.fn(async () => await offerQuery) } as unknown as SupabaseClient, 'merchant-1');
 
-    // The first row survives hydration so selection's first-row dedupe sees
-    // the same row the PDP resolves; the later in-stock duplicate stays hidden.
-    expect(row.availableOffers).toHaveLength(2);
+    // Sold-out first rows are excluded from availableOffers while surviving in
+    // resolvableOffers so selection's first-row dedupe matches the PDP.
+    expect(row.availableOffers).toHaveLength(1);
+    expect(row.resolvableOffers).toHaveLength(2);
     expect(selectStructuredDiscoveryOffer(row, { alternatives: [{}] })).toBeUndefined();
   });
 

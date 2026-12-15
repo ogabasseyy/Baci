@@ -90,5 +90,12 @@ describe('productSchemaOfferShippingEligibility', () => {
         }
       )
     ).toBe(false);
+    expect(
+      productSchemaOfferShippingEligibility.isBaseProductOfferEligible({
+        ...baseProduct,
+        status: 'archived',
+        stock: 10,
+      })
+    ).toBe(false);
   });
 });

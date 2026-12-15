@@ -1,4 +1,3 @@
-import type { PostgrestError } from '@supabase/supabase-js';
 import type { MetadataRoute } from 'next';
 import { getCachedCategoryProductCounts } from '@/lib/cached-category-product-counts';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
@@ -9,18 +8,12 @@ import {
   resolveMerchantContextIdentifier,
   resolveRouteIdentifier,
 } from '@/lib/storefront-route-identifier';
-import { buildProductSeoDecision } from '@/lib/storefront-seo/build-product-seo-decision';
-import { isSeoSitemapEligible } from '@/lib/storefront-seo/is-seo-sitemap-eligible';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
-import { toProductIndexingFacts } from '@/lib/storefront-seo/to-product-indexing-facts';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { getBrandAuthoritySitemapEntries } from './brand-authority-sitemap';
 import { buildCategorySitemapEntries } from './build-category-sitemap-entries';
-import {
-  buildProductSitemapEntry,
-  type ProductWithCategory,
-} from './build-product-sitemap-entry';
 import { getCommercialSupportSitemapEntries } from './get-commercial-support-sitemap-entries';
+import { getProductSitemapEntries } from './get-product-sitemap-entries';
 import { getStaticSitemapEntries } from './get-static-sitemap-entries';
 import { getTrustPolicySitemapEntries } from './get-trust-policy-sitemap-entries';
 
@@ -29,13 +22,9 @@ export {
   SITEMAP_COMMERCIAL_SUPPORT_CATEGORY_CONCURRENCY,
   SITEMAP_MAX_COMMERCIAL_SUPPORT_URLS,
 } from './get-commercial-support-sitemap-entries';
+export { getProductSitemapEntries } from './get-product-sitemap-entries';
 export { getStaticSitemapEntries } from './get-static-sitemap-entries';
 export { getTrustPolicySitemapEntries } from './get-trust-policy-sitemap-entries';
-
-const SITEMAP_QUERY_PAGE_SIZE = 1000;
-// Sitemap spec caps a single file at 50,000 URLs. Leave headroom so the
-// products child sitemap stays comfortably under the limit.
-const SITEMAP_MAX_PRODUCT_URLS = 45_000;
 export interface StorefrontSitemapContext {
   merchant: NonNullable<Awaited<ReturnType<typeof getMerchantByIdentifier>>>;
   storeUrl: string;
@@ -193,74 +182,6 @@ export function getStaticAndTrustSitemapEntries(
     ...getStaticSitemapEntries(context),
     ...getTrustPolicySitemapEntries(context),
   ];
-}
-
-export async function getProductSitemapEntries({
-  supabase,
-  merchant,
-  storeUrl,
-}: StorefrontSitemapContext): Promise<MetadataRoute.Sitemap> {
-  if (!isStorefrontSitemapPublished(merchant)) {
-    return [];
-  }
-
-  const products: ProductWithCategory[] = [];
-  let from = 0;
-
-  while (products.length < SITEMAP_MAX_PRODUCT_URLS) {
-    const remaining = SITEMAP_MAX_PRODUCT_URLS - products.length;
-    const pageSize = Math.min(SITEMAP_QUERY_PAGE_SIZE, remaining);
-    const { data, error } = (await supabase
-      .from('products')
-      .select(
-        'id, name, slug, category, canonical_url, images, updated_at, category_id, categories:category_id(slug, is_active), product_categories:product_categories(category_id, categories(slug, is_active))'
-      )
-      .eq('merchant_id', merchant.id)
-      .eq('status', 'active')
-      .order('category_id', {
-        ascending: true,
-        referencedTable: 'product_categories',
-      })
-      .order('id', { ascending: true })
-      .range(from, from + pageSize - 1)) as {
-      data: ProductWithCategory[] | null;
-      error: PostgrestError | null;
-    };
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data || data.length === 0) {
-      break;
-    }
-
-    products.push(...data);
-
-    if (data.length < pageSize) {
-      break;
-    }
-
-    from += pageSize;
-  }
-
-  if (products.length === 0) {
-    return [];
-  }
-
-  return products.flatMap((product) => {
-    const entry = buildProductSitemapEntry({ product, storeUrl });
-    const decision = buildProductSeoDecision(
-      toProductIndexingFacts({
-        isStorePublished: merchant.is_published,
-        status: 'active',
-        name: product.name,
-        canonicalUrl: entry.url,
-      })
-    );
-
-    return isSeoSitemapEligible(decision) ? [entry] : [];
-  });
 }
 
 export async function getCategorySitemapEntries({

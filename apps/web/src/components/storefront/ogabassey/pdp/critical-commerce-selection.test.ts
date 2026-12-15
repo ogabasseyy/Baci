@@ -157,7 +157,8 @@ describe('critical commerce selection helpers', () => {
     );
 
     expect(selectedCartProduct.manage_stock).toBe(true);
-    expect(selectedCartProduct.stock).toBe(Number.POSITIVE_INFINITY);
+    expect(selectedCartProduct.stock).toBe(9999);
+    expect(JSON.parse(JSON.stringify(selectedCartProduct)).stock).toBe(9999);
   });
 
   it('returns the original cart product when no variant selection exists', () => {

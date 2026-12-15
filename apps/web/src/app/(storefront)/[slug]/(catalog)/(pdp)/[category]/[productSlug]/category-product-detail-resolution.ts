@@ -75,7 +75,17 @@ export async function resolveCategoryProductForMerchant(
     .variant_attributes as VariantAttributeSource;
   const normalizedVariantAttributes =
     normalizeVariantAttributes(rawVariantAttributes);
-  const manageStock = product.manage_stock ?? true;
+  const isArchived = product.status === 'archived';
+  const manageStock = isArchived ? true : (product.manage_stock ?? true);
+  const effectiveStock = isArchived ? 0 : getEffectiveStock(product);
+  const rawVariants = normalizeStorefrontProductVariants(
+    product.product_variants,
+    {
+      merchantId: product.merchant_id || merchant.id,
+      productId: product.id,
+      parentStock: effectiveStock,
+    }
+  );
 
   const productWithCategorySlug: Product = {
     ...product,
@@ -91,7 +101,12 @@ export async function resolveCategoryProductForMerchant(
         ? Number.parseFloat(product.compare_at_price) || undefined
         : product.compare_at_price,
     manage_stock: manageStock,
-    stock: getEffectiveStock(product),
+    stock: effectiveStock,
+    stock_quantity: isArchived ? 0 : product.stock_quantity,
+    inventory_tracking_policy: isArchived
+      ? 'off'
+      : product.inventory_tracking_policy,
+    effective_policy: isArchived ? 'off' : product.effective_policy,
     image: primaryImage,
     imageLarge: primaryImage,
     imageHint: product.imageHint || product.name,
@@ -100,20 +115,27 @@ export async function resolveCategoryProductForMerchant(
     fulfillmentFields: product.fulfillmentFields || [],
     category: dbCategoryName || product.category,
     category_slug: dbCategorySlug,
-    offers: product.product_offers?.filter((offer) => {
-      const offerCondition = normalizeProductCondition(offer.condition);
-      const productCondition = normalizeProductCondition(product.condition);
-      return (
-        offerCondition !== undefined &&
-        offerCondition !== productCondition &&
-        offer.status === 'active'
-      );
-    }),
-    variants: normalizeStorefrontProductVariants(product.product_variants, {
-      merchantId: product.merchant_id || merchant.id,
-      productId: product.id,
-      parentStock: getEffectiveStock(product),
-    }),
+    offers: product.product_offers
+      ?.filter((offer) => {
+        const offerCondition = normalizeProductCondition(offer.condition);
+        const productCondition = normalizeProductCondition(product.condition);
+        return (
+          offerCondition !== undefined &&
+          offerCondition !== productCondition &&
+          offer.status === 'active'
+        );
+      })
+      .map((offer) => (isArchived ? { ...offer, stock_quantity: 0 } : offer)),
+    variants: isArchived
+      ? rawVariants.map((variant) => ({
+          ...variant,
+          stock_quantity: 0,
+          inventory_tracking_policy: 'off',
+          effective_policy: 'off',
+          available_units: 0,
+          is_purchasable: false,
+        }))
+      : rawVariants,
     has_variant_matrix:
       Array.isArray(product.product_variants) &&
       product.product_variants.length > 0,

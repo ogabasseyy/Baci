@@ -13,6 +13,12 @@ vi.mock('@/lib/feed-identifier', () => ({
   MerchantNotFoundError: class extends Error {},
 }));
 vi.mock('./feed-data', () => ({ getCachedGoogleMerchantFeedData: feedData }));
+vi.mock('./hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (
+    _merchantId: string,
+    products: unknown
+  ) => products,
+}));
 vi.mock('@/lib/logger', () => ({ logger: { warn, error: vi.fn() } }));
 
 beforeEach(() => {

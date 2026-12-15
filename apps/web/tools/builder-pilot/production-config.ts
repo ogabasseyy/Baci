@@ -91,6 +91,7 @@ export function parseProductionAuthConfig(input: unknown) {
         resource: BUILDER_PILOT_RESOURCE,
         callback: config.callback,
         clientId: config.clientId,
+        ...(config.enableLocalCodex ? { enableLocalCodex: true } : {}),
         cookieKeys: config.cookieKeys,
         jwks: { keys: config.signingKeys },
       },

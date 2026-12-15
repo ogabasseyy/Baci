@@ -17,6 +17,7 @@ import {
 } from '@/lib/storefront-pagination';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   buildCategoryPageHubModel,
   getCategoryPageProductSlots,
@@ -205,6 +206,7 @@ export async function CategoryPageContent({
       parent,
       products: collectionSchemaProducts,
       seoPageName,
+      trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
     });
   const comparisonLinks = hubContent.comparisonLinks ?? [];
 

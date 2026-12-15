@@ -8,9 +8,10 @@ import {
 import { logger } from '@/lib/logger';
 import { generateGoogleMerchantFeed } from './feed-builder';
 import { getCachedGoogleMerchantFeedData } from './feed-data';
+import { hydrateGoogleMerchantFeedProducts } from './hydrate-google-feed-inventory';
 import { buildMerchantBaseUrl } from './route-utils';
 
-const GOOGLE_MERCHANT_FEED_XML_CACHE_VERSION = 'google-merchant-xml-v1';
+const GOOGLE_MERCHANT_FEED_XML_CACHE_VERSION = 'google-merchant-xml-v2';
 
 async function getCachedGoogleMerchantFeedXml(
   resolvedMerchant: FeedMerchantRecord,
@@ -26,6 +27,10 @@ async function getCachedGoogleMerchantFeedXml(
       resolvedMerchant.id,
       resolvedMerchant.slug
     );
+  const hydratedProducts = await hydrateGoogleMerchantFeedProducts(
+    resolvedMerchant.id,
+    products
+  );
 
   const merchant = {
     ...resolvedMerchant,
@@ -38,7 +43,7 @@ async function getCachedGoogleMerchantFeedXml(
     merchant.gmc_variants_enabled === false
   ) {
     return generateGoogleMerchantFeed(
-      products,
+      hydratedProducts,
       merchant,
       baseUrl,
       imageManifest
@@ -48,7 +53,7 @@ async function getCachedGoogleMerchantFeedXml(
   // Count only variants that passed the builder's eligibility checks.
   const missing = new Set<string>();
   const xml = generateGoogleMerchantFeed(
-    products,
+    hydratedProducts,
     merchant,
     baseUrl,
     imageManifest,

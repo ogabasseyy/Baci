@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import { connectionStyles } from '../../src/lib/builder-connector/connection-design.ts';
 import { renderConsentPage } from './consent-page.ts';
 import type { ConsentState } from './linking.ts';
+import { localCodexCallback } from './pilot-policy.ts';
 
 const styleHash = createHash('sha256')
   .update(connectionStyles)
@@ -16,8 +17,12 @@ export function writeConsentPage(
 ) {
   const callback =
     typeof redirectUri === 'string' ? new URL(redirectUri) : null;
-  // Only this static stylesheet and the validated HTTPS callback are allowed.
-  const target = callback?.protocol === 'https:' ? ` ${callback.origin}` : '';
+  const local = redirectUri === localCodexCallback;
+  const target = local
+    ? ` ${localCodexCallback}`
+    : callback?.protocol === 'https:'
+      ? ` ${callback.origin}`
+      : '';
   // The stable ChatGPT callback redirects dashboard scans to the OpenAI
   // review portal. Chromium checks form-action again on that redirect.
   // Redirect matching ignores the path, so the whole platform.openai.com
@@ -33,5 +38,5 @@ export function writeConsentPage(
   // Preserve the POST Origin while keeping the interaction path out of Referer.
   res.setHeader('referrer-policy', 'strict-origin');
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(renderConsentPage(state, action));
+  res.end(renderConsentPage(state, action, local ? 'local Codex' : 'ChatGPT'));
 }

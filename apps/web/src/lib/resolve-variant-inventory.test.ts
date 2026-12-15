@@ -1,3 +1,4 @@
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from '@baci/shared/lib/product-inventory';
 import { describe, expect, it } from 'vitest';
 import { resolveVariantInventory } from './resolve-variant-inventory';
 
@@ -17,18 +18,20 @@ describe('resolveVariantInventory', () => {
       purchasable: stock > 0,
     });
   });
-  it('keeps unmanaged inventory infinite despite a zero snapshot', () => {
-    expect(
-      resolveVariantInventory(
-        { manage_stock: false, stock: 0 },
-        { effective_policy: 'off', stock_quantity: 0 }
-      )
-    ).toEqual({
+  it('keeps unmanaged inventory unbounded with a JSON-safe finite cap despite a zero snapshot', () => {
+    const resolved = resolveVariantInventory(
+      { manage_stock: false, stock: 0 },
+      { effective_policy: 'off', stock_quantity: 0 }
+    );
+    expect(resolved).toEqual({
       manageStock: false,
       stock: 0,
-      stockQuantity: Number.POSITIVE_INFINITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
       purchasable: true,
     });
+    expect(JSON.parse(JSON.stringify(resolved)).stockQuantity).toBe(
+      UNBOUNDED_CATALOG_STOCK_QUANTITY
+    );
   });
   it('uses exact strict units ahead of stale scalar stock', () => {
     expect(
@@ -42,12 +45,26 @@ describe('resolveVariantInventory', () => {
       )
     ).toMatchObject({ manageStock: true, stock: 0, purchasable: false });
   });
-  it('keeps then-unlimited inventory unbounded', () => {
-    expect(
-      resolveVariantInventory(
-        { manage_stock: false, stock: 0 },
-        { effective_policy: 'serialized_then_unlimited', stock_quantity: 0 }
-      )
-    ).toMatchObject({ stock: Number.POSITIVE_INFINITY, purchasable: true });
+  it('keeps then-unlimited inventory unbounded with a JSON-safe finite cap', () => {
+    const resolved = resolveVariantInventory(
+      { manage_stock: false, stock: 0 },
+      { effective_policy: 'serialized_then_unlimited', stock_quantity: 0 }
+    );
+    expect(resolved).toMatchObject({
+      stock: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      stockQuantity: UNBOUNDED_CATALOG_STOCK_QUANTITY,
+      purchasable: true,
+    });
+    expect(JSON.parse(JSON.stringify(resolved)).stock).toBe(
+      UNBOUNDED_CATALOG_STOCK_QUANTITY
+    );
+  });
+  it('fails closed when parent manages stock and neither parent nor variant carries a quantity', () => {
+    expect(resolveVariantInventory({ manage_stock: true }, {})).toEqual({
+      manageStock: true,
+      stock: 0,
+      stockQuantity: 0,
+      purchasable: false,
+    });
   });
 });

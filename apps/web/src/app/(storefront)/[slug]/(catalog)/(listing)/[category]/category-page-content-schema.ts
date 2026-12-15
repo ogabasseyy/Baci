@@ -6,6 +6,7 @@ import {
   generateFAQSchema,
 } from '@/lib/seo-utils';
 import type { CategoryHubModel } from '@/lib/storefront-category/category-hub-types';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import type { toCollectionSchemaProduct } from './category-page-content-helpers';
 
 interface CategoryPageContentSchemaInput {
@@ -21,6 +22,7 @@ interface CategoryPageContentSchemaInput {
   parent: { name: string; slug: string } | null;
   products: ReturnType<typeof toCollectionSchemaProduct>[];
   seoPageName?: string;
+  trustProfile: MerchantTrustProfile;
 }
 
 export interface CategoryPageContentSchemas {
@@ -42,6 +44,7 @@ export function buildCategoryPageContentSchemas({
   parent,
   products,
   seoPageName,
+  trustProfile,
 }: CategoryPageContentSchemaInput): CategoryPageContentSchemas {
   const collectionSchema = generateCollectionPageSchema({
     name: seoPageName ?? categoryName,
@@ -51,6 +54,7 @@ export function buildCategoryPageContentSchemas({
     merchantName: merchantBusinessName,
     country: country || 'NG',
     currency: currencyCode,
+    trustProfile,
   }) as unknown as JsonLdData<CollectionPage>;
 
   const breadcrumbItems = [{ name: merchantBusinessName, url: baseUrl }];

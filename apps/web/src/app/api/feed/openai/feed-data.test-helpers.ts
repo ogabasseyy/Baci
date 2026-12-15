@@ -70,10 +70,10 @@ export interface FeedDataHarnessState {
     data: ReviewFixture[] | null;
     error: unknown;
   }>;
+  rpcResult: { data: unknown[] | null; error: unknown };
   productQueryMode: 'non_null' | 'null';
 }
 
-/** Shared mutable fixture state (per test file via module registry). */
 export const harness = {
   productsResult: null,
   nullCreatedAtProductsResult: null,
@@ -81,9 +81,11 @@ export const harness = {
   offersResult: null,
   reviewsResult: null,
   reviewPageResults: null,
+  rpcResult: null,
   productQueryMode: null,
 } as unknown as FeedDataHarnessState;
 
+export const mockRpc = vi.fn();
 export const mockProductSelect = vi.fn();
 export const mockProductsGt = vi.fn();
 export const mockProductsIs = vi.fn();
@@ -128,12 +130,7 @@ export function createMockSupabase() {
                 mockProductsOr(filter);
                 return query;
               },
-              order: (
-                column: string,
-                options?: {
-                  ascending: boolean;
-                }
-              ) => {
+              order: (column: string, options?: { ascending: boolean }) => {
                 mockProductsOrder(column, options);
                 return query;
               },
@@ -152,12 +149,7 @@ export function createMockSupabase() {
                 mockReviewsIn(column, values);
                 return query;
               },
-              order: (
-                column: string,
-                options?: {
-                  ascending: boolean;
-                }
-              ) => {
+              order: (column: string, options?: { ascending: boolean }) => {
                 mockReviewsOrder(column, options);
                 return query;
               },
@@ -192,12 +184,7 @@ export function createMockSupabase() {
                 mockManifestIn(column, values);
                 return query;
               },
-              order: (
-                column: string,
-                options?: {
-                  ascending: boolean;
-                }
-              ) => {
+              order: (column: string, options?: { ascending: boolean }) => {
                 mockManifestOrder(column, options);
                 return query;
               },
@@ -209,11 +196,13 @@ export function createMockSupabase() {
       }
       throw new Error(`Unexpected table: ${table}`);
     },
+    rpc: (...args: unknown[]) => mockRpc(...args),
   };
 }
 
 export function resetFeedDataHarness() {
   vi.clearAllMocks();
+  mockRpc.mockReset();
   mockProductSelect.mockReset();
   mockProductsOr.mockReset();
   mockProductsNot.mockReset();
@@ -288,6 +277,8 @@ export function resetFeedDataHarness() {
   harness.reviewsResult = { data: [], error: null };
   harness.offersResult = { data: [], error: null };
   harness.reviewPageResults = [];
+  harness.rpcResult = { data: [], error: null };
+  mockRpc.mockImplementation(() => Promise.resolve(harness.rpcResult));
   mockManifestRange.mockImplementation(() =>
     Promise.resolve(harness.manifestResult)
   );

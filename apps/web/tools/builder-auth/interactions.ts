@@ -13,6 +13,7 @@ import { getOwnedMerchantDetails } from './owned-merchant.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
+  localCodexId,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import { readForm } from './read-form.ts';
@@ -166,6 +167,7 @@ export function createInteractionHandler(deps: {
         const { url: location, transaction } = await upstream.begin();
         const start =
           deps.pilot &&
+          clientId !== localCodexId &&
           deps.verifyApprovedOnboarding &&
           onboardingScope &&
           clientId

@@ -1,11 +1,3 @@
-import { buildBaseItemXml } from './build-base-feed-item';
-/**
- * Google Merchant Center feed XML builder.
- *
- * Pure XML builder using product data and a prevalidated image manifest.
- * All image URLs come exclusively from the `product_feed_images` manifest.
- */
-
 import {
   normalizeCanonicalProductCondition,
   toGoogleListingCondition,
@@ -18,6 +10,7 @@ import { resolveOfferFeedImages } from '@/lib/resolve-offer-feed-images';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
+import { buildBaseItemXml } from './build-base-feed-item';
 import { buildFeedDescription } from './build-feed-description';
 import { buildGoogleVariantFeedItems } from './build-google-variant-feed-items';
 import {
@@ -31,6 +24,7 @@ import type {
   GoogleMerchantListing,
   ImageManifestMap,
 } from './feed-types';
+import { getFeedConditionOfferStockCount } from './get-feed-condition-offer-stock-count';
 import { resolveFeedImages } from './resolve-feed-images';
 
 export type {
@@ -227,7 +221,7 @@ export function generateGoogleMerchantFeed(
           renderXml
         );
         if (!offerImages) return '';
-        const offerStock = getFeedStockCount(product, offer);
+        const offerStock = getFeedConditionOfferStockCount(product, offer);
         const offerAvailability = offerStock > 0 ? 'in_stock' : 'out_of_stock';
 
         const url = `${productUrl}?condition=${normalizeCanonicalProductCondition(offer.condition) || offer.condition}`;

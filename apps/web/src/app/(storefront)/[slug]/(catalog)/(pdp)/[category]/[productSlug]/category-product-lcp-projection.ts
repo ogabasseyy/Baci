@@ -23,6 +23,7 @@ import { buildLcpRouteProductProjection } from './lcp-route-product-projection';
 import { parseRouteProductNumber } from './parse-route-product-number';
 
 export interface LcpRouteProduct {
+  available_units?: number | null;
   base_price?: number | null;
   baseImage?: string;
   brand: string;
@@ -35,7 +36,9 @@ export interface LcpRouteProduct {
   compare_at_price?: number;
   default_variant_id?: string;
   description: string;
+  effective_policy?: string | null;
   gtin: string;
+  has_publication_history?: boolean | null;
   has_variant_matrix?: boolean;
   has_variants?: boolean;
   id: string;
@@ -58,6 +61,7 @@ export interface LcpRouteProduct {
     status?: string | null;
     stock_quantity: number;
   }>;
+  parent_product_id?: string | null;
   price?: number | null;
   sale_price?: number | null;
   schema_markup?: Product['schema_markup'];
@@ -71,6 +75,10 @@ export interface LcpRouteProduct {
 }
 
 type CategorizedPdpLcpHint = CachedProductLcpHint & {
+  available_units?: number | null;
+  effective_policy?: string | null;
+  has_publication_history?: boolean | null;
+  parent_product_id?: string | null;
   status?: string | null;
 };
 
@@ -157,10 +165,11 @@ export function mapCachedProductLcpHintToRouteProduct(
     : rawFallbackCategory;
   const primaryCategory = canonicalCategory ?? fallbackCategory;
   const legacyPrices = getLcpRouteLegacyPrices(cachedProduct);
-  const manageStock = cachedProduct.manage_stock ?? true;
-  const effectiveStock = getEffectiveStock(cachedProduct);
-  const canUseDenormalizedVariantPrices = manageStock === false;
-  const variants = normalizeStorefrontProductVariants(
+  const isArchived = cachedProduct.status === 'archived';
+  const manageStock = isArchived ? true : (cachedProduct.manage_stock ?? true);
+  const effectiveStock = isArchived ? 0 : getEffectiveStock(cachedProduct);
+  const canUseDenormalizedVariantPrices = !isArchived && manageStock === false;
+  const rawVariants = normalizeStorefrontProductVariants(
     cachedProduct.product_variants,
     {
       merchantId: cachedProduct.merchant_id || OGABASSEY_MERCHANT_ID,
@@ -168,20 +177,49 @@ export function mapCachedProductLcpHintToRouteProduct(
       parentStock: effectiveStock,
     }
   );
+  const variants = isArchived
+    ? rawVariants.map((variant) => ({
+        ...variant,
+        stock_quantity: 0,
+        inventory_tracking_policy: 'off',
+        effective_policy: 'off',
+        available_units: 0,
+        is_purchasable: false,
+      }))
+    : rawVariants;
   const primaryImage =
     getCachedProductRoutePrimaryImage(cachedProduct, variants) || '';
   const baseImage = getCachedProductLcpHintPrimaryImage(cachedProduct) || '';
   const {
     condition: productCondition,
     hasVariantMatrix,
-    offers,
+    offers: rawOffers,
   } = buildLcpRouteProductProjection({
     condition: cachedProduct.condition,
     product_offers: cachedProduct.product_offers,
     product_variants: cachedProduct.product_variants,
   });
+  const offers =
+    isArchived && rawOffers
+      ? rawOffers.map((offer) => ({ ...offer, stock_quantity: 0 }))
+      : rawOffers;
+  const rawSchema = cachedProduct.schema_markup;
+  const schemaMarkup =
+    isArchived &&
+    rawSchema !== null &&
+    typeof rawSchema === 'object' &&
+    !Array.isArray(rawSchema) &&
+    'offers' in rawSchema
+      ? (({ offers: _o, ...rest }: Record<string, unknown>) =>
+          rest as Product['schema_markup'])(
+          rawSchema as Record<string, unknown>
+        )
+      : (rawSchema as Product['schema_markup']);
 
   return {
+    available_units: isArchived
+      ? 0
+      : (cachedProduct.available_units ?? undefined),
     base_price: legacyPrices.basePrice,
     baseImage,
     brand: cachedProduct.brand ?? '',
@@ -194,7 +232,13 @@ export function mapCachedProductLcpHintToRouteProduct(
     compare_at_price: legacyPrices.compareAtPrice ?? undefined,
     default_variant_id: cachedProduct.default_variant_id ?? undefined,
     description: cachedProduct.meta_description ?? '',
+    effective_policy: isArchived
+      ? 'off'
+      : (cachedProduct.effective_policy ?? undefined),
     gtin: '',
+    has_publication_history:
+      cachedProduct.has_publication_history === true &&
+      Boolean(cachedProduct.slug?.trim()),
     has_variants: Boolean(cachedProduct.has_variants) || variants.length > 0,
     has_variant_matrix: hasVariantMatrix,
     id: cachedProduct.id,
@@ -202,7 +246,9 @@ export function mapCachedProductLcpHintToRouteProduct(
     image: primaryImage,
     imageHint: cachedProduct.name,
     imageLarge: primaryImage,
-    inventory_tracking_policy: cachedProduct.inventory_tracking_policy ?? null,
+    inventory_tracking_policy: isArchived
+      ? 'off'
+      : (cachedProduct.inventory_tracking_policy ?? null),
     manage_stock: manageStock,
     max_variant_price: canUseDenormalizedVariantPrices
       ? (parseRouteProductNumber(cachedProduct.max_variant_price) ?? undefined)
@@ -215,11 +261,17 @@ export function mapCachedProductLcpHintToRouteProduct(
     mpn: '',
     name: cachedProduct.name,
     offers,
+    parent_product_id: cachedProduct.parent_product_id ?? null,
     price: legacyPrices.price,
     sale_price: legacyPrices.salePrice,
-    schema_markup: cachedProduct.schema_markup as Product['schema_markup'],
+    schema_markup: schemaMarkup,
     slug: cachedProduct.slug ?? cachedProduct.id,
-    status: cachedProduct.status === 'active' ? 'active' : 'archived',
+    status:
+      cachedProduct.status === 'archived'
+        ? 'archived'
+        : cachedProduct.status === 'active' || cachedProduct.status == null
+          ? 'active'
+          : 'draft',
     stock: effectiveStock,
     stock_quantity: effectiveStock,
     updated_at: cachedProduct.updated_at,

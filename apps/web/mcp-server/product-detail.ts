@@ -1,13 +1,17 @@
+import { resolveCatalogProductAvailability } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/server";
 import type { z } from 'zod';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { resolveMcpDetailOffers } from './resolve-mcp-detail-offers';
+import { resolveMcpSimpleProductAnchorPolicy } from './resolve-mcp-simple-product-anchor-policy';
 import { getMcpOfferAvailability } from './product-offer-availability';
+import { getMcpVariantAvailability } from './product-variant-availability';
 import { getMcpProductStockSummary } from './product-stock-summary';
 import { MCP_OPTION_COLOR_EVIDENCE_GUIDANCE } from './option-color-evidence-guidance';
 import { getMcpVariantAttributeTextValue } from './variant-attribute-text-value';
 import { getMcpVariantColorValue } from './variant-color-value';
+import { hasInvalidMcpTrackedStock } from './has-invalid-mcp-tracked-stock';
 import { getMcpProductCatalogColors } from './product-catalog-colors';
 import { formatMcpCatalogColors } from './format-mcp-catalog-colors';
 import { buildMcpCatalogColorsPayload } from './build-mcp-catalog-colors-payload';
@@ -16,12 +20,16 @@ interface ProductDetailSource {
   id: string;
   name: string;
   slug: string | null;
+  status?: string | null;
   price: number;
   compare_at_price: number | null;
   images: Array<string | { url?: string }> | null;
   description: string | null;
   stock_quantity: number | null;
   manage_stock: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
   condition: string | null;
   condition_detail: string | null;
   brand: string | null;
@@ -44,6 +52,7 @@ export async function buildMcpProductDetail({
   formatPrice,
   getSafeCatalogImageUrl,
   merchantId,
+  verifiedPublishedMerchant = false,
 }: {
   product: ProductDetailSource;
   supabase: SupabaseClient;
@@ -54,6 +63,7 @@ export async function buildMcpProductDetail({
   // identical call — unscoped here would silently drop offers the
   // sibling returns (or vice versa).
   merchantId: string;
+  verifiedPublishedMerchant?: boolean;
 }): Promise<ProductDetailResult> {
   // Fetch variants if product has variants
   let variants: Array<{
@@ -64,6 +74,9 @@ export async function buildMcpProductDetail({
     stock_quantity: number;
     condition: string;
     images: unknown[];
+    effective_policy?: string | null;
+    inventory_tracking_policy?: string | null;
+    available_units?: number | null;
   }> = [];
   let variantLookupFailed = false;
   if (product.has_variants) {
@@ -95,18 +108,36 @@ export async function buildMcpProductDetail({
     getSafeCatalogImageUrl,
   });
 
-  const stockSummary = getMcpProductStockSummary(
-    product,
-    product.has_variants && !variantLookupFailed ? variants : undefined,
-    product.has_condition_offers && !offerLookupFailed ? conditionOffers : undefined
-  );
-  const basePurchasable = !product.has_variants &&
-    (product.manage_stock !== true || Number(product.stock_quantity ?? 0) > 0);
+  const { product: effectiveProduct, lookupFailed: anchorLookupFailed } =
+    await resolveMcpSimpleProductAnchorPolicy({
+      product,
+      supabase,
+      merchantId,
+      verifiedPublishedMerchant,
+    });
+
+  const baseAvailability = resolveCatalogProductAvailability(effectiveProduct);
+  const hasConfirmedOffer =
+    !offerLookupFailed &&
+    conditionOffers.some((offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable);
+  const stockSummary =
+    anchorLookupFailed && !hasConfirmedOffer
+      ? { confidence: 'unconfirmed' as const, inStock: null, level: 'Temporarily unverified' }
+      : getMcpProductStockSummary(
+          anchorLookupFailed
+            ? { ...effectiveProduct, manage_stock: true, stock_quantity: 0, inventory_tracking_policy: 'off' }
+            : effectiveProduct,
+          product.has_variants && !variantLookupFailed ? variants : undefined,
+          product.has_condition_offers && !offerLookupFailed ? conditionOffers : undefined
+        );
+  const basePurchasable = !product.has_variants && !anchorLookupFailed && baseAvailability.isPurchasable;
   const purchasablePrices = [
-    ...variants.filter((variant) => product.manage_stock !== true || variant.stock_quantity > 0)
+    ...variants
+      .filter((variant) => getMcpVariantAvailability(effectiveProduct, variant).isPurchasable)
       .map((variant) => ({ price: variant.price_override ?? product.price,
         condition: variant.condition || product.condition || 'new' })),
-    ...conditionOffers.filter((offer) => product.manage_stock !== true || offer.stock_quantity > 0)
+    ...conditionOffers
+      .filter((offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable)
       .map((offer) => ({ price: offer.price, condition: offer.condition || product.condition || 'new' })),
     ...(basePurchasable ? [{ price: product.price, condition: product.condition || 'new' }] : []),
   ].filter((option) => Number.isFinite(option.price) && option.price >= 0);
@@ -126,9 +157,7 @@ export async function buildMcpProductDetail({
     price: displayPrice,
     base_price: product.price,
     base_condition: product.condition || 'new',
-    base_in_stock: product.manage_stock === true
-      ? Number(product.stock_quantity ?? 0) > 0
-      : null,
+    base_in_stock: basePurchasable,
     // Unmasked parent comparison price: the generic compare_at_price is
     // nulled when the display price comes from an option, but option
     // branches need the authoritative parent value for PDP parity.
@@ -188,9 +217,9 @@ export async function buildMcpProductDetail({
 
   // Variants summary
   if (variants.length > 0) {
-    const availableVariants = product.manage_stock
-      ? variants.filter((variant) => Number(variant.stock_quantity ?? 0) > 0)
-      : variants;
+    const availableVariants = variants.filter(
+      (variant) => getMcpVariantAvailability(effectiveProduct, variant).isPurchasable
+    );
     const colors = [
       ...new Set(availableVariants.map((v) => getMcpVariantColorValue(v.attributes)).filter(Boolean)),
     ];
@@ -206,20 +235,19 @@ export async function buildMcpProductDetail({
   }
 
   // Condition offers summary
-  const availableOffers = product.manage_stock
-    ? conditionOffers.filter((offer) => Number(offer.stock_quantity ?? 0) > 0)
-    : conditionOffers;
+  const availableOffers = conditionOffers.filter(
+    (offer) => getMcpOfferAvailability(offer.stock_quantity).isPurchasable
+  );
   if (availableOffers.length > 0) {
     text += '\n\n**Available Conditions:**\n';
     for (const offer of availableOffers) {
       text += `• ${offer.condition}${offer.grade ? ` (Grade ${offer.grade})` : ''}: ${formatPrice(offer.price)}`;
-      text += ` - ${getMcpOfferAvailability(product.manage_stock, offer.stock_quantity).label}`;
-      text += '\n';
+      text += ` - ${getMcpOfferAvailability(offer.stock_quantity).label}\n`;
     }
   }
 
   // Stock & Link
-  text += `\n**Availability:** ${formatted.in_stock === true ? 'In Stock' : formatted.in_stock === false ? 'Out of Stock' : 'Confirm at checkout'}`;
+  text += `\n**Availability:** ${formatted.in_stock === true ? 'In Stock' : formatted.in_stock === false ? 'Out of Stock' : 'Temporarily unverified'}`;
   const productPageUrl = `https://ogabassey.com/products/${encodeURIComponent(product.slug || product.id)}`;
   text += `\n\n🔗 [View Product](${productPageUrl})`;
 
@@ -228,30 +256,36 @@ export async function buildMcpProductDetail({
     structuredContent: {
       products: [formatted],
       catalog_colors: buildMcpCatalogColorsPayload(catalogColors, 'Stored product color labels and safely projected color images; they do not establish selectable variant or stock combinations.'),
-      variants: variants.map((v) => ({
-        option_id: v.id,
-        attributes: v.attributes,
-        price: v.price_override ?? product.price,
-        compare_at_price: v.compare_at_price,
-        stock: product.manage_stock ? v.stock_quantity : null,
-        availability: getMcpOfferAvailability(product.manage_stock, v.stock_quantity).availability,
-        condition: v.condition,
-      })),
-      condition_offers: conditionOffers.map((offer) => ({
-        ...offer,
-        stock_quantity: product.manage_stock ? offer.stock_quantity : null,
-        availability: getMcpOfferAvailability(product.manage_stock, offer.stock_quantity).availability,
-      })),
+      variants: variants.map((v) => {
+        const resolved = getMcpVariantAvailability(effectiveProduct, v);
+        return {
+          option_id: v.id,
+          attributes: v.attributes,
+          price: v.price_override ?? product.price,
+          compare_at_price: v.compare_at_price,
+          stock: resolved.publicQuantity,
+          availability: resolved.availability,
+          condition: v.condition,
+        };
+      }),
+      condition_offers: conditionOffers.map((offer) => {
+        const resolved = getMcpOfferAvailability(offer.stock_quantity);
+        return { ...offer, stock_quantity: resolved.publicQuantity, availability: resolved.availability };
+      }),
       variant_lookup_failed: variantLookupFailed,
       offer_lookup_failed: offerLookupFailed,
     },
   };
-  const trackedBaseStockInvalid = product.manage_stock === true &&
-    product.has_variants !== true && product.has_condition_offers !== true &&
-    (!Number.isFinite(product.stock_quantity) || Number(product.stock_quantity) < 0);
-  const trackedStockMissing = product.manage_stock === true &&
-    [...variants, ...conditionOffers].some((option) => !Number.isFinite(option.stock_quantity));
-  if (trackedBaseStockInvalid || trackedStockMissing || !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success) {
+  if (
+    hasInvalidMcpTrackedStock({
+      product,
+      effectiveProduct,
+      baseAvailability,
+      variants,
+      conditionOffers,
+    }) ||
+    !mcpToolOutputSchemas.get_product.safeParse(result.structuredContent).success
+  ) {
     const message = 'Product details are temporarily unavailable.';
     return {
       content: [{ type: 'text', text: message }],

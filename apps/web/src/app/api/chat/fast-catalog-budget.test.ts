@@ -279,3 +279,16 @@ it('still identifies an explicit ALL currency instead of reusing naira', () => {
     analyzeFastCatalogBudget('Show phones within my budget, ALL 5000', 'NGN')
   ).toMatchObject({ invalid: true, unsupportedCurrency: true });
 });
+it('requires an amount before treating a comparison as a budget range', () => {
+  for (const text of [
+    'Choose between a used iPhone 11 and a used iPhone 12',
+    'Pick between iPhone 11 and iPhone 12 for ₦350k max',
+  ])
+    expect(analyzeFastCatalogBudget(text, 'NGN').invalid).toBe(false);
+  for (const text of [
+    'between ₦300k and ₦400k',
+    'between 300000 and 400000',
+    'between USD 300 and 400',
+  ])
+    expect(analyzeFastCatalogBudget(text, 'NGN').invalid).toBe(true);
+});

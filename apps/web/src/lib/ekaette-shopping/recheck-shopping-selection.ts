@@ -17,7 +17,24 @@ export async function recheckShoppingSelection(
   const { plan, prior, tenant } = input;
   const index =
     plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
-  const target = index === undefined ? undefined : prior?.targets[index];
+  const saved = index === undefined ? undefined : prior?.targets[index];
+  const pick = prior?.suggestion;
+  // Never override a verified Options selection or a hard requirement.
+  const suggested =
+    saved &&
+    pick &&
+    pick.index === index &&
+    !prior?.selectedSkus?.[pick.index] &&
+    (!saved.storage.length || saved.storage.includes(pick.gb)) &&
+    (!saved.conditions.length ||
+      (pick.condition && saved.conditions.includes(pick.condition)));
+  const target = suggested
+    ? {
+        ...saved,
+        storage: [pick.gb],
+        conditions: pick.condition ? [pick.condition] : saved.conditions,
+      }
+    : saved;
   const clarify = {
     reply: {
       events: [],
@@ -57,6 +74,11 @@ export async function recheckShoppingSelection(
   );
   if (!intent) return clarify;
   const checked = await executePhoneShopping(input, intent);
+  if (checked && suggested)
+    return {
+      reply: checked.reply,
+      state: { ...prior, focusedIndex: pick.index },
+    };
   if (!checked || prior.targets.length !== 2 || index === undefined)
     return checked;
   // A read changes focus, not the order or option constraints of the comparison.

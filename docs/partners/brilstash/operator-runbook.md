@@ -100,3 +100,13 @@ The internal GET is read-only. Anyone holding the temporary bearer can repeat th
 Each installation permits one grant at a time. If issuance conflicts, check the existing operation and let its grant expire or revoke it by ID before retrying. The final authorization check observes revocation, activation and credential creation committed before that check. A response already authorized and in transit cannot be recalled.
 
 The verifier compares two complete reads, each using a consistent database snapshot. The second read checks sources, grant liveness, expiry, installation state, credentials and the freshness horizon together. A commit after that statement begins may overlap the in-flight response. Run `bash supabase/tests/brilstash/verification-concurrency.sh` as a non-root local user with PostgreSQL tools to test revocation, activation, credential creation and source changes from another session in a disposable cluster.
+
+## Keeping the initial seven products available
+
+When the first approved single-page, on-demand generation no longer covers the freshness window, each partner request rereads all seven sources in the same database snapshot. The reader serves the original approved payload only when its approval, revision, source identities, reviewed facts, images, display, prices and 100-unit quantities still match. The live read must cover the protection horizon. A mismatch returns 503 and requires investigation before a new catalogue can be approved. No daily sign-in or credential rotation is needed for unchanged data.
+
+This check never extends the stored timestamp, changes a listing, or starts an import. Temporary verification grants, paginated catalogues, replacement generations, promotion and recovery still use their existing freshness rules. The expiry of a one-time credential delivery link is independent of feed availability.
+
+Treat a successful read after snapshot expiry as dry-test evidence only. Before requalifying a saved connection, enabling imports or issuing a new handoff, promote a freshly staged and approved replacement under the normal controls. Repeat the probe and saved configuration checks on that generation. A 200 response cannot replace the operator probe or extend a release deadline.
+
+If a held pull used an expired generation, leave it held and confirm cancellation or discard with the partner. Never release that result or reuse its evidence for a replacement. After requalification, obtain and verify a new held attempt with its own identifiers and sufficient lifetime through application before recording any release request.

@@ -246,6 +246,7 @@ BEGIN
   );
 END $$;
 RESET ROLE;
+\ir live-refresh.inc.sql
 \if :brilstash_on_demand
 \ir on-demand-withdrawal-hold.inc.sql
 \ir paged-reader-on-demand.inc.sql

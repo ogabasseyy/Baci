@@ -1,0 +1,130 @@
+-- Re-read all seven approved sources in the reader's statement snapshot.
+-- Never rewrite a generation or renew its age for promotion or recovery.
+CREATE OR REPLACE FUNCTION private.brilstash_live_refresh(p_installation uuid, p_generation uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE claim record;
+DECLARE sources jsonb;
+DECLARE current_manifest jsonb;
+BEGIN
+  SELECT i.id, i.merchant_id, g.payload, g.payload_digest, g.source_manifest
+  INTO claim
+  FROM private.brilstash_installations i
+  JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = i.active_generation_id
+  JOIN private.brilstash_candidate_approvals a ON a.installation_id = i.id AND a.candidate_id = g.id
+  JOIN private.brilstash_first_activations f ON f.installation_id = i.id AND f.approval_id = a.id
+    AND f.generation_id = g.id
+  WHERE i.id = p_installation AND g.id = p_generation
+    AND i.admission = 'open' AND i.retired_at IS NULL AND i.activated_at IS NOT NULL
+    AND i.single_page_only AND i.source_on_demand AND g.expected_active_generation_id IS NULL
+    AND g.catalogue_revision = i.catalogue_revision AND a.catalogue_revision = i.catalogue_revision
+    AND a.payload_digest = g.payload_digest AND g.source_read_at <= statement_timestamp()
+    -- Apply the same protection horizon to the live read.
+    AND private.brilstash_read_is_fresh(i.id, statement_timestamp(), statement_timestamp());
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  SELECT jsonb_agg(s.row) INTO sources FROM private.brilstash_source_rows(claim.id, claim.merchant_id) s(row);
+  -- Rebuild the exact staging manifest. Wire equality alone misses a
+  -- remapped source or a newer review with identical display text.
+  SELECT jsonb_agg(jsonb_build_object(
+    'externalId', l.external_id, 'sourceKind', l.source_kind, 'sourceId', l.source_id,
+    'parentProductId', l.parent_product_id, 'reviewedIdentity', l.reviewed_identity,
+    'factsRevision', l.approved_facts_revision::text,
+    'stockWithdrawalId', source.row->'inventory'->'approvalId',
+    'display', private.brilstash_source_display(source.row)
+  ) ORDER BY l.external_id COLLATE "C")
+  INTO current_manifest FROM private.brilstash_listings l
+  JOIN jsonb_array_elements(sources) source(row) ON source.row->>'externalId' = l.external_id
+  WHERE l.installation_id = claim.id AND l.retired_at IS NULL
+    AND source.row->>'factsRevision' = l.approved_facts_revision::text;
+
+  IF jsonb_array_length(claim.payload) IS DISTINCT FROM 7
+    OR jsonb_array_length(current_manifest) IS DISTINCT FROM 7
+    OR current_manifest IS DISTINCT FROM claim.source_manifest
+    OR encode(sha256(convert_to(private.brilstash_canonical_json(claim.payload), 'UTF8')), 'hex')
+      IS DISTINCT FROM claim.payload_digest
+    OR private.brilstash_payload_has_wire_shape(claim.payload) IS NOT TRUE
+    OR private.brilstash_candidate_matches_sources(claim.payload, sources) IS NOT TRUE
+    OR private.brilstash_candidate_display_is_authoritative(claim.merchant_id, claim.payload, sources) IS NOT TRUE
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(claim.payload) item
+      WHERE item->'stock_quantity' IS DISTINCT FROM '100'::jsonb
+        OR ((item->>'price_naira')::numeric >= 250000) IS NOT TRUE)
+  THEN RETURN false; END IF;
+
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_live_refresh(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION private.brilstash_live_refresh(uuid, uuid) TO baci_brilstash_reader;
+
+CREATE OR REPLACE FUNCTION public.read_brilstash_page(p_bearer text, p_page integer, p_limit integer, p_min_price numeric)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE access_claim record;
+DECLARE page_result jsonb;
+BEGIN
+  IF p_bearer IS NULL OR octet_length(p_bearer) NOT BETWEEN 32 AND 256
+    OR p_bearer !~ '^[A-Za-z0-9_-]+$' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF NOT private.brilstash_ingress_is_authorized(p_bearer) THEN
+    RETURN jsonb_build_object('status', 'ingress_unavailable');
+  END IF;
+  SELECT i.id AS installation_id, i.admission, i.retired_at, i.single_page_only, i.source_on_demand,
+    c.id AS credential_id, g.id AS generation_id, g.source_read_at, g.payload, g.payload_digest
+  INTO access_claim
+  FROM private.brilstash_credentials c
+  JOIN private.brilstash_installations i ON i.id = c.installation_id
+  LEFT JOIN private.brilstash_generations g ON g.installation_id = i.id AND g.id = i.active_generation_id
+  WHERE c.bearer_digest = sha256(convert_to(p_bearer, 'UTF8'))
+    AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp());
+  IF NOT FOUND THEN
+    -- Existing partner bearers take precedence regardless of their format.
+    IF p_bearer ~ '^verify_[0-9a-f]{64}$' AND p_page = 1 AND p_limit = 100 AND p_min_price = 250000 THEN
+      RETURN private.brilstash_verify_approved_page(p_bearer);
+    END IF;
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
+  IF p_page IS NULL OR p_page < 1 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+    OR p_min_price IS NULL OR p_min_price NOT BETWEEN 0 AND 9007199254740991
+    OR (access_claim.single_page_only AND (
+      p_page <> 1 OR p_limit < 7
+      OR p_min_price <> CASE WHEN access_claim.source_on_demand THEN 250000 ELSE 0 END
+    ))
+  THEN RETURN jsonb_build_object('status', 'invalid_query'); END IF;
+
+  IF access_claim.admission <> 'open' OR access_claim.retired_at IS NOT NULL
+    OR access_claim.generation_id IS NULL
+    OR (CASE
+      WHEN private.brilstash_read_is_fresh(access_claim.installation_id, access_claim.source_read_at, statement_timestamp()) THEN false
+      WHEN access_claim.single_page_only AND access_claim.source_on_demand
+        THEN private.brilstash_live_refresh(access_claim.installation_id, access_claim.generation_id) IS NOT TRUE
+      ELSE true
+    END)
+    OR NOT private.brilstash_active_generation_is_eligible(access_claim.installation_id, access_claim.generation_id)
+  THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
+
+  -- A filtered subset would make BrilStash remove otherwise active listings.
+  IF access_claim.single_page_only AND p_min_price = 250000 AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(access_claim.payload) item
+    WHERE CASE WHEN jsonb_typeof(item->'price_naira') = 'number'
+      THEN (item->>'price_naira')::numeric < p_min_price
+      ELSE true END
+  ) THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
+
+  WITH matched AS MATERIALIZED (
+    SELECT item, ord FROM jsonb_array_elements(access_claim.payload) WITH ORDINALITY rows(item, ord)
+    WHERE (item->>'price_naira')::numeric >= p_min_price
+  ), paged AS (
+    SELECT item, ord FROM matched
+    ORDER BY ord LIMIT p_limit OFFSET ((p_page::bigint - 1) * p_limit)
+  )
+  SELECT jsonb_build_object(
+    'status', 'ok', 'products', COALESCE((SELECT jsonb_agg(item ORDER BY ord) FROM paged), '[]'::jsonb),
+    'totalCount', count(*), 'totalPages', (count(*) + p_limit - 1) / p_limit,
+    'generationId', access_claim.generation_id, 'credentialId', access_claim.credential_id,
+    'payloadDigest', access_claim.payload_digest
+  ) INTO page_result FROM matched;
+  RETURN page_result;
+END;
+$$;

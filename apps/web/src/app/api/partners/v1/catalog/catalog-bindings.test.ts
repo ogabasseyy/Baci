@@ -32,6 +32,35 @@ describe('CrossRem catalog configuration', () => {
     });
   });
 
+  it('reserves the moved 42mm watch and generic adapter IDs without changing the 46mm watch', () => {
+    const byId = new Map(
+      crossRemCatalogConfig.bindings.map((row) => [row.listingId, row])
+    );
+    const watch = 'a33ff0b8-0d4f-4b39-80d2-e1f9675c3422';
+    const moved = '84f2e95f-769c-48ce-bfe4-2ff07ac347d7';
+    const retained = '4ce033c3-7bc4-4158-bee3-255395fce319';
+    const adapter = 'c72eb64d-4197-4e1f-8270-c1b2dd9e1138';
+    expect(byId.get(moved)).toStrictEqual({
+      listingId: moved,
+      productId: watch,
+      variantId: moved,
+      condition: 'new',
+      retired: true,
+    });
+    expect(byId.get(retained)).toStrictEqual({
+      listingId: retained,
+      productId: watch,
+      variantId: retained,
+      condition: 'new',
+    });
+    expect(byId.get(adapter)).toStrictEqual({
+      listingId: adapter,
+      productId: adapter,
+      condition: 'new',
+      retired: true,
+    });
+  });
+
   it('pins the reviewed active and retired counts and rejects duplicate identities', () => {
     const { bindings } = crossRemCatalogConfig;
     const active = bindings.filter((row) => !row.retired);
@@ -49,6 +78,7 @@ describe('CrossRem catalog configuration', () => {
       '5bcde4ec-6929-44f7-b09e-0636def919de',
       '727ecd59-79a7-4a5c-b761-30d006c6ff6c',
       '841c0a60-2c79-424f-a70c-32f2481caa97',
+      '84f2e95f-769c-48ce-bfe4-2ff07ac347d7',
       '9731dad8-ca74-4dfd-8af0-ab2c30e23cf7',
       '9b1b3858-a825-4241-89f1-87a91b6c8f59',
       'aa3afc9e-82cd-4012-ac1f-b14ed1ba9b70',
@@ -60,6 +90,7 @@ describe('CrossRem catalog configuration', () => {
       'bde386de-cda5-4d8f-93de-55fe5721fd72',
       'c0579bfe-8c46-4100-88ad-970f512f1f82',
       'c3ec72c5-32aa-46bf-bdff-c9fbeace087c',
+      'c72eb64d-4197-4e1f-8270-c1b2dd9e1138',
       'caf2702f-9b16-49f0-b97c-142538a37c1b',
       'cbe3c0bf-0d28-4622-b38a-04a1599a75b0',
       'd6b58ad5-860e-495e-8ba9-5ac5ca8f366a',
@@ -68,7 +99,7 @@ describe('CrossRem catalog configuration', () => {
       'e87827be-7d02-4e28-a1bc-e7e3cdcc5ca2',
       'eb80e17d-a97c-4e54-b426-e041efcda902',
     ]);
-    expect(active).toHaveLength(4473);
+    expect(active).toHaveLength(4471);
     expect(new Set(bindings.map((row) => row.listingId)).size).toBe(
       bindings.length
     );

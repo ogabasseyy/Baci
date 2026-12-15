@@ -12,10 +12,67 @@ import { cacheInvalidationDrainCronResponseSchemas } from '@/schemas/cache-inval
 export const maxDuration = 60;
 const BATCH_SIZE = 50;
 const TARGET_BUDGET = 50;
+const BROAD_DRAIN_CONCURRENCY = 5;
 const PRODUCT_DRAIN_CONCURRENCY = 10;
 const CLAIM_CUTOFF_MS = 30_000;
 // Report current dead-letter presence on every request. The VPS scheduler owns
 // durable transition detection and repeated-alert suppression.
+
+function chunkBroadClaims(
+  claims: readonly CacheInvalidationClaim[]
+): CacheInvalidationClaim[][] {
+  const groups = new Map<string, CacheInvalidationClaim[]>();
+  for (const claim of claims) {
+    const key = cacheInvalidationPurgeCausalKey(claim);
+    const existing = groups.get(key);
+    if (existing) existing.push(claim);
+    else groups.set(key, [claim]);
+  }
+  const chunks: CacheInvalidationClaim[][] = [];
+  let current: CacheInvalidationClaim[] = [];
+  for (const group of groups.values()) {
+    if (group.length > BROAD_DRAIN_CONCURRENCY) {
+      if (current.length > 0) {
+        chunks.push(current);
+        current = [];
+      }
+      for (
+        let offset = 0;
+        offset < group.length;
+        offset += BROAD_DRAIN_CONCURRENCY
+      ) {
+        chunks.push(group.slice(offset, offset + BROAD_DRAIN_CONCURRENCY));
+      }
+      continue;
+    }
+    if (
+      current.length > 0 &&
+      current.length + group.length > BROAD_DRAIN_CONCURRENCY
+    ) {
+      chunks.push(current);
+      current = [];
+    }
+    current.push(...group);
+  }
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}
+
+function chunkProductClaims(
+  claims: readonly CacheInvalidationClaim[]
+): CacheInvalidationClaim[][] {
+  const chunks: CacheInvalidationClaim[][] = [];
+  for (
+    let offset = 0;
+    offset < claims.length;
+    offset += PRODUCT_DRAIN_CONCURRENCY
+  ) {
+    chunks.push(claims.slice(offset, offset + PRODUCT_DRAIN_CONCURRENCY));
+  }
+  return chunks;
+}
 
 export async function GET(request: Request): Promise<NextResponse> {
   if (!hasValidCronSecret(request.headers, process.env.CRON_SECRET)) {
@@ -88,62 +145,59 @@ export async function GET(request: Request): Promise<NextResponse> {
       (claim) => claim.target_kind === 'storefront_product'
     );
 
-    // Drain broad targets concurrently so generation-fenced SingleFlight can
-    // coalesce equivalent slug/hostname rows from one merchant mutation, then
-    // drain exact product targets with bounded concurrency.
-    const drained = await Promise.all(broadClaims.map(drainClaim));
-    for (
-      let offset = 0;
-      offset < productClaims.length;
-      offset += PRODUCT_DRAIN_CONCURRENCY
-    ) {
-      const chunk = productClaims.slice(
-        offset,
-        offset + PRODUCT_DRAIN_CONCURRENCY
-      );
-      drained.push(...(await Promise.all(chunk.map(drainClaim))));
-    }
+    // Drain broad targets in bounded causal-key chunks (preserving
+    // SingleFlight coalescing for same-merchant slug/hostname siblings), then
+    // drain exact product targets in bounded chunks. Persist finish outcomes
+    // after each chunk so earlier completed work survives a later timeout or
+    // persistence error.
+    const chunks = [
+      ...chunkBroadClaims(broadClaims),
+      ...chunkProductClaims(productClaims),
+    ];
 
-    const finishInputs: FinishCacheInvalidationInput[] = drained.map(
-      ({ claim, result }) => ({
-        claimToken: claim.claim_token,
-        generation: claim.generation,
-        merchantId: claim.merchant_id,
-        succeeded: result.ok,
-        targetId: claim.target_id,
-        targetKind: claim.target_kind,
-        ...(result.ok ? {} : { errorCode: result.errorCode }),
-        ...(result.ok || result.retryAfterSeconds === undefined
-          ? {}
-          : { retryAfterSeconds: result.retryAfterSeconds }),
-      })
-    );
+    for (const chunk of chunks) {
+      const drainedChunk = await Promise.all(chunk.map(drainClaim));
+      const finishInputs: FinishCacheInvalidationInput[] = drainedChunk.map(
+        ({ claim, result }) => ({
+          claimToken: claim.claim_token,
+          generation: claim.generation,
+          merchantId: claim.merchant_id,
+          succeeded: result.ok,
+          targetId: claim.target_id,
+          targetKind: claim.target_kind,
+          ...(result.ok ? {} : { errorCode: result.errorCode }),
+          ...(result.ok || result.retryAfterSeconds === undefined
+            ? {}
+            : { retryAfterSeconds: result.retryAfterSeconds }),
+        })
+      );
 
-    let persistedResults: boolean[];
-    try {
-      persistedResults = writer.finishCacheInvalidations
-        ? await writer.finishCacheInvalidations(finishInputs)
-        : await Promise.all(
-            finishInputs.map((input) => writer.finishCacheInvalidation(input))
-          );
-    } catch {
-      return NextResponse.json(
-        { error: 'Failed to persist invalidation outcome' },
-        { status: 500 }
-      );
-    }
-    if (
-      persistedResults.length !== finishInputs.length ||
-      persistedResults.some((persisted) => !persisted)
-    ) {
-      return NextResponse.json(
-        { error: 'Failed to persist invalidation outcome' },
-        { status: 500 }
-      );
-    }
-    for (const { result } of drained) {
-      if (result.ok) completed += 1;
-      else failed += 1;
+      let persistedResults: boolean[];
+      try {
+        persistedResults = writer.finishCacheInvalidations
+          ? await writer.finishCacheInvalidations(finishInputs)
+          : await Promise.all(
+              finishInputs.map((input) => writer.finishCacheInvalidation(input))
+            );
+      } catch {
+        return NextResponse.json(
+          { error: 'Failed to persist invalidation outcome' },
+          { status: 500 }
+        );
+      }
+      if (
+        persistedResults.length !== finishInputs.length ||
+        persistedResults.some((persisted) => !persisted)
+      ) {
+        return NextResponse.json(
+          { error: 'Failed to persist invalidation outcome' },
+          { status: 500 }
+        );
+      }
+      for (const { result } of drainedChunk) {
+        if (result.ok) completed += 1;
+        else failed += 1;
+      }
     }
   }
 

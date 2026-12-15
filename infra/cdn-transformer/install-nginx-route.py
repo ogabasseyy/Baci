@@ -4,12 +4,24 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nginx_route_templates import (  # noqa: E402
+    DEFAULT_PROXY_CACHE_DIR,
+    build_media_storage_block as render_media_storage_block,
+    build_proxy_cache_conf,
+    build_transformer_block as render_transformer_block,
+    upgrade_legacy_route_block,
+)
 
 paths = [
     Path('/etc/nginx/sites-enabled/cdn.ogabassey.com'),
     Path('/etc/nginx/sites-available/cdn.ogabassey.com'),
 ]
+cache_conf_default_path = Path('/etc/nginx/conf.d/baci-cdn-proxy-cache.conf')
+cache_dir_default_path = Path(DEFAULT_PROXY_CACHE_DIR)
 backup_dir = Path('/etc/nginx/backup/cdn-transformer')
 marker_text = '# Images - auto-serve WebP if supported'
 nginx_test_timeout_seconds = 10
@@ -26,13 +38,10 @@ hostname_pattern = re.compile(
 
 def normalize_transformer_host(raw_host):
     host = raw_host.strip()
-
     if not host:
         raise SystemExit('CDN_TRANSFORMER_HOST must not be empty')
-
     if any(character in host for character in ';\r\n\t {}'):
         raise SystemExit(f'Invalid CDN_TRANSFORMER_HOST "{host}"')
-
     if host.startswith('[') and host.endswith(']'):
         host = host[1:-1]
 
@@ -45,7 +54,6 @@ def normalize_transformer_host(raw_host):
 
     if ip_address.version == 6:
         return f'[{ip_address.compressed}]'
-
     return ip_address.compressed
 
 
@@ -54,18 +62,15 @@ def get_transformer_upstream():
         os.environ.get('CDN_TRANSFORMER_HOST', default_transformer_host)
     )
     raw_port = os.environ.get('CDN_TRANSFORMER_PORT', default_transformer_port)
-
     if not re.fullmatch(r'[0-9]+', raw_port):
         raise SystemExit(
             f'Invalid CDN_TRANSFORMER_PORT "{raw_port}": expected an integer from 1 to 65535'
         )
-
     port = int(raw_port)
     if port < 1 or port > 65535:
         raise SystemExit(
             f'Invalid CDN_TRANSFORMER_PORT "{raw_port}": expected an integer from 1 to 65535'
         )
-
     return f'{host}:{port}'
 
 
@@ -74,7 +79,6 @@ def get_media_storage_origin():
         'CDN_MEDIA_STORAGE_ORIGIN',
         default_media_storage_origin,
     ).strip()
-
     if any(character in raw_origin for character in ';\r\n\t {}'):
         raise SystemExit(f'Invalid CDN_MEDIA_STORAGE_ORIGIN "{raw_origin}"')
 
@@ -87,10 +91,8 @@ def get_media_storage_origin():
         or parsed.fragment
         or parsed.username
         or parsed.password
+        or parsed.hostname is None
     ):
-        raise SystemExit(f'Invalid CDN_MEDIA_STORAGE_ORIGIN "{raw_origin}"')
-
-    if parsed.hostname is None:
         raise SystemExit(f'Invalid CDN_MEDIA_STORAGE_ORIGIN "{raw_origin}"')
 
     media_path = '/storage/v1/object/public/media'
@@ -113,56 +115,11 @@ def get_media_storage_origin():
 
 
 def build_transformer_block(upstream=None):
-    if upstream is None:
-        upstream = get_transformer_upstream()
-
-    return f"""
-    # Responsive image transformer for Next.js srcset variants.
-    # Cloudflare reserves /cdn-cgi/image unless Image Transformations are enabled,
-    # so app-generated responsive URLs use this origin-owned path instead.
-    location ^~ /image/ {{
-        limit_req zone=cdn_limit burst=50 nodelay;
-        proxy_pass http://{upstream};
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_buffering on;
-        proxy_buffer_size 16k;
-        proxy_buffers 8 32k;
-    }}
-
-"""
+    return render_transformer_block(upstream or get_transformer_upstream())
 
 
 def build_media_storage_block(origin=None):
-    if origin is None:
-        origin = get_media_storage_origin()
-
-    return f"""
-    # Public media bucket origin for merchant-uploaded blog assets.
-    # The app persists /media/<bucket path> CDN URLs; nginx maps them to Supabase.
-    location ^~ /media/ {{
-        limit_req zone=cdn_limit burst=100 nodelay;
-        proxy_pass {origin['url']}/;
-        proxy_http_version 1.1;
-        proxy_ssl_server_name on;
-        proxy_ssl_name {origin['sni_host']};
-        proxy_set_header Host {origin['host']};
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_hide_header Access-Control-Allow-Origin;
-        proxy_hide_header Set-Cookie;
-        proxy_buffering on;
-        proxy_buffer_size 16k;
-        proxy_buffers 8 32k;
-        add_header Cache-Control "public, max-age=31536000, immutable" always;
-        add_header Access-Control-Allow-Origin "*" always;
-    }}
-
-"""
+    return render_media_storage_block(origin or get_media_storage_origin())
 
 
 def read_config(path):
@@ -175,9 +132,7 @@ def read_config(path):
 
 
 def resolve_write_path(path):
-    if path.is_symlink():
-        return path.resolve()
-    return path
+    return path.resolve() if path.is_symlink() else path
 
 
 def find_marker_index(text):
@@ -191,24 +146,25 @@ def find_marker_index(text):
 
 def build_missing_route_blocks(text):
     blocks = []
-    has_image_route = re.search(r'(?m)^\s*location\s+\^~\s+/image/', text)
-    has_media_route = re.search(r'(?m)^\s*location\s+\^~\s+/media/', text)
-    if not has_image_route:
+    if not re.search(r'(?m)^\s*location\s+\^~\s+/image/', text):
         blocks.append(build_transformer_block())
-    if not has_media_route:
+    if not re.search(r'(?m)^\s*location\s+\^~\s+/media/', text):
         blocks.append(build_media_storage_block())
     return ''.join(blocks)
 
 
-def atomic_write(path, text, file_stat):
+def atomic_write(path, text, file_stat=None):
     temp_path = path.with_name(f'.{path.name}.tmp-{os.getpid()}')
     try:
         with temp_path.open('w', encoding='utf-8') as file:
             file.write(text)
             file.flush()
             os.fsync(file.fileno())
-        os.chown(temp_path, file_stat.st_uid, file_stat.st_gid)
-        os.chmod(temp_path, file_stat.st_mode)
+        if file_stat is not None:
+            os.chown(temp_path, file_stat.st_uid, file_stat.st_gid)
+            os.chmod(temp_path, file_stat.st_mode)
+        else:
+            os.chmod(temp_path, 0o644)
         temp_path.replace(path)
     except Exception:
         temp_path.unlink(missing_ok=True)
@@ -226,38 +182,54 @@ def validate_nginx_or_restore(path, original_text, file_stat):
         )
     except subprocess.TimeoutExpired as error:
         atomic_write(path, original_text, file_stat)
-        stdout = error.stdout or ''
-        stderr = error.stderr or ''
         raise SystemExit(
             f'{path}: nginx -t timed out after {error.timeout}s; '
-            'restored original config\n'
-            f'stdout:\n{stdout}\n'
-            f'stderr:\n{stderr}'
+            f'restored original config\nstdout:\n{error.stdout or ""}\n'
+            f'stderr:\n{error.stderr or ""}'
         ) from error
     except OSError as error:
         atomic_write(path, original_text, file_stat)
         raise SystemExit(
-            f'{path}: nginx -t could not run; restored original config\n'
-            f'error:\n{error}'
+            f'{path}: nginx -t could not run; restored original config\nerror:\n{error}'
         ) from error
 
     if result.returncode == 0:
         return
 
     atomic_write(path, original_text, file_stat)
-    message = (
+    raise SystemExit(
         f'{path}: nginx -t failed after update; restored original config\n'
-        f'stdout:\n{result.stdout}\n'
-        f'stderr:\n{result.stderr}'
+        f'stdout:\n{result.stdout}\nstderr:\n{result.stderr}'
     )
-    raise SystemExit(message)
 
 
-def configure_paths(config_paths=None, config_backup_dir=None):
-    if config_paths is None:
-        config_paths = paths
-    if config_backup_dir is None:
-        config_backup_dir = backup_dir
+def ensure_proxy_cache_conf(cache_conf_path, cache_dir_path):
+    cache_dir_path.mkdir(parents=True, exist_ok=True)
+    cache_conf_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = build_proxy_cache_conf(str(cache_dir_path))
+    if cache_conf_path.exists() and read_config(cache_conf_path) == rendered:
+        return
+    original = read_config(cache_conf_path) if cache_conf_path.exists() else None
+    stat = cache_conf_path.stat() if cache_conf_path.exists() else None
+    atomic_write(cache_conf_path, rendered, stat)
+    if original is not None:
+        validate_nginx_or_restore(cache_conf_path, original, stat)
+
+
+def configure_paths(
+    config_paths=None,
+    config_backup_dir=None,
+    cache_conf_path=None,
+    cache_dir_path=None,
+):
+    is_default_system_run = config_paths is None
+    config_paths = paths if config_paths is None else config_paths
+    config_backup_dir = backup_dir if config_backup_dir is None else config_backup_dir
+    if cache_conf_path is not None or is_default_system_run:
+        ensure_proxy_cache_conf(
+            cache_conf_path or cache_conf_default_path,
+            cache_dir_path or cache_dir_default_path,
+        )
 
     processed_targets = set()
     stamp = datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')
@@ -270,20 +242,29 @@ def configure_paths(config_paths=None, config_backup_dir=None):
             continue
 
         text = read_config(target_path)
-        route_blocks = build_missing_route_blocks(text)
-        if not route_blocks:
+        updated_text, img_upgraded = upgrade_legacy_route_block(
+            text, '/image/', build_transformer_block()
+        )
+        updated_text, media_upgraded = upgrade_legacy_route_block(
+            updated_text, '/media/', build_media_storage_block()
+        )
+        route_blocks = build_missing_route_blocks(updated_text)
+        if not route_blocks and not img_upgraded and not media_upgraded:
             print(f'{path}: already configured target={target_path}')
             processed_targets.add(target_path)
             continue
 
-        marker_index = find_marker_index(text)
-        if marker_index == -1:
-            raise SystemExit(f'{path}: marker not found: {marker_text}')
+        if route_blocks:
+            marker_index = find_marker_index(updated_text)
+            if marker_index == -1:
+                raise SystemExit(f'{path}: marker not found: {marker_text}')
+            updated_text = (
+                f'{updated_text[:marker_index]}{route_blocks}{updated_text[marker_index:]}'
+            )
 
         file_stat = target_path.stat()
         backup = config_backup_dir / f'{path.parent.name}-{path.name}.bak-{stamp}'
         backup.write_text(text, encoding='utf-8')
-        updated_text = f'{text[:marker_index]}{route_blocks}{text[marker_index:]}'
         atomic_write(target_path, updated_text, file_stat)
         validate_nginx_or_restore(target_path, text, file_stat)
         processed_targets.add(target_path)

@@ -5,17 +5,20 @@ import process from 'node:process';
 import sharp from 'sharp';
 import {
   CACHE_ROOT,
-  MAX_CONCURRENT_TRANSFORMS,
   MAX_TRANSFORM_SIZE_BYTES,
   TRANSFORM_TIMEOUT_MS,
 } from './config.mjs';
+import {
+  acquireTransformSlot,
+  isUnsupportedSourceCodecError,
+  logCleanupError,
+  MAX_PENDING_TRANSFORMS,
+} from './transform-slot-queue.mjs';
 
 export { MAX_CONCURRENT_TRANSFORMS } from './config.mjs';
+export { isUnsupportedSourceCodecError, MAX_PENDING_TRANSFORMS };
 
 const transformInProgress = new Map();
-const transformQueue = [];
-export const MAX_PENDING_TRANSFORMS = MAX_CONCURRENT_TRANSFORMS * 4;
-let activeTransforms = 0;
 
 const defaultTransformDeps = {
   maxTransformSizeBytes: MAX_TRANSFORM_SIZE_BYTES,
@@ -26,42 +29,6 @@ const defaultTransformDeps = {
   transformTimeoutMs: TRANSFORM_TIMEOUT_MS,
   unlink,
 };
-
-function createTransformQueueFullError() {
-  const error = new Error('Image transform queue is full');
-  error.statusCode = 503;
-  return error;
-}
-
-function releaseTransformSlot() {
-  activeTransforms = Math.max(0, activeTransforms - 1);
-  const nextTransform = transformQueue.shift();
-  if (nextTransform) {
-    nextTransform();
-  }
-}
-
-function logCleanupError(error) {
-  console.warn('Failed to remove temporary transform file', error);
-}
-
-function acquireTransformSlot() {
-  if (activeTransforms < MAX_CONCURRENT_TRANSFORMS) {
-    activeTransforms += 1;
-    return releaseTransformSlot;
-  }
-
-  if (transformQueue.length >= MAX_PENDING_TRANSFORMS) {
-    return Promise.reject(createTransformQueueFullError());
-  }
-
-  return new Promise((resolve) => {
-    transformQueue.push(() => {
-      activeTransforms += 1;
-      resolve(releaseTransformSlot);
-    });
-  });
-}
 
 function writeImageWithTimeout(image, tempPath, timeoutMs) {
   let timeoutId;
@@ -168,6 +135,7 @@ function startTransformImage(
       const image = deps
         .sharpFactory(sourcePath, {
           animated: shouldPreserveAnimation,
+          failOn: 'error',
         })
         .rotate()
         .resize({

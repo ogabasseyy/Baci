@@ -13,6 +13,7 @@ import { EVENT_PIPELINE_FUNCTION_NAMES } from '@/lib/events/event-pipeline-funct
 import { eventPipelineGatewayCronAdminPaths } from '@/lib/events/event-pipeline-gateway-cron-admin-paths';
 import { eventPipelineGatewayCronCredentialPaths } from '@/lib/events/event-pipeline-gateway-cron-credential-paths';
 import { eventPipelineImmediateOrderCredentialPaths } from '@/lib/events/event-pipeline-immediate-order-credential-paths';
+import * as insuranceNotifyPaths from '@/lib/events/event-pipeline-insurance-notification-paths';
 import { eventPipelineJumiaCredentialPaths } from '@/lib/events/event-pipeline-jumia-credential-paths';
 import { eventPipelineLegacySdkImporters } from '@/lib/events/event-pipeline-legacy-sdk-importers';
 import { eventPipelineManualOrderDocumentCredentialPaths } from '@/lib/events/event-pipeline-manual-order-document-credential-paths';
@@ -139,16 +140,11 @@ export const EVENT_PIPELINE_BOUNDARY = {
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
     adminImporters: [...eventPipelineAdminImporters, ...vpsCronWorkerAuthority.adminImporters],
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
-    adminPaths: [...eventPipelineGatewayCronAdminPaths, ...amendmentPaths.eventPipelinePaidOrderAmendmentAdminPaths, ...eventPipelineVtuReplayAdminPaths, ...onboardingEmailWorkerAuthority.adminPaths, ...vpsCronWorkerAuthority.adminPaths],
-    bareClientImporters: [
-      ...Object.keys(eventPipelineFrozenRoutes),
-      'apps/web/src/app/api/analytics/conversion/route.ts',
-      'apps/web/src/app/api/events/route.ts',
-      'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts',
-      'apps/web/src/lib/merchant-feature-gates.ts',
-    ],
+    adminPaths: [...eventPipelineGatewayCronAdminPaths, ...amendmentPaths.eventPipelinePaidOrderAmendmentAdminPaths, ...eventPipelineVtuReplayAdminPaths, ...onboardingEmailWorkerAuthority.adminPaths, ...vpsCronWorkerAuthority.adminPaths, ...insuranceNotifyPaths.eventPipelineInsuranceNotificationAdminPaths],
+    // biome-ignore format: compact list preserves the 300-line runtime ceiling.
+    bareClientImporters: [...Object.keys(eventPipelineFrozenRoutes), 'apps/web/src/app/api/analytics/conversion/route.ts', 'apps/web/src/app/api/events/route.ts', 'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts', 'apps/web/src/lib/merchant-feature-gates.ts'],
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
-    credentialPaths: [...eventPipelineCartCredentialPaths, ...eventPipelineChatwootCartCredentialPaths, ...eventPipelineCredentialPaths, ...eventPipelineImmediateOrderCredentialPaths, ...eventPipelineJumiaCredentialPaths, ...eventPipelinePiggyvestCredentialPaths, ...eventPipelineRepairPickupCredentialPaths, ...eventPipelineRedvaultCredentialPaths, ...eventPipelineShippingCredentialPaths, ...eventPipelineChatCredentialPaths, ...eventPipelinePaystackRefundCredentialPaths, ...eventPipelineGatewayCronCredentialPaths, ...eventPipelineManualOrderDocumentCredentialPaths, ...eventPipelineFeedbackCredentialPaths, ...onboardingEmailWorkerAuthority.credentialPaths, ...eventPipelineChatPushCredentialPaths, ...eventPipelineChatDvaCredentialPaths, ...amendmentPaths.eventPipelinePaidOrderAmendmentCredentialPaths, ...vpsCronWorkerAuthority.credentialPaths],
+    credentialPaths: [...eventPipelineCartCredentialPaths, ...eventPipelineChatwootCartCredentialPaths, ...eventPipelineCredentialPaths, ...eventPipelineImmediateOrderCredentialPaths, ...eventPipelineJumiaCredentialPaths, ...eventPipelinePiggyvestCredentialPaths, ...eventPipelineRepairPickupCredentialPaths, ...eventPipelineRedvaultCredentialPaths, ...eventPipelineShippingCredentialPaths, ...eventPipelineChatCredentialPaths, ...eventPipelinePaystackRefundCredentialPaths, ...eventPipelineGatewayCronCredentialPaths, ...eventPipelineManualOrderDocumentCredentialPaths, ...eventPipelineFeedbackCredentialPaths, ...onboardingEmailWorkerAuthority.credentialPaths, ...eventPipelineChatPushCredentialPaths, ...eventPipelineChatDvaCredentialPaths, ...amendmentPaths.eventPipelinePaidOrderAmendmentCredentialPaths, ...vpsCronWorkerAuthority.credentialPaths, ...insuranceNotifyPaths.eventPipelineInsuranceNotificationCredentialPaths],
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
     factoryModules: ['apps/web/src/lib/aws-ses/email-worker-client.ts', 'apps/web/src/lib/supabase/admin.ts', 'apps/web/src/lib/supabase/server.ts', 'apps/web/src/lib/supabase/service.ts'],
     legacySdkImporters: eventPipelineLegacySdkImporters,

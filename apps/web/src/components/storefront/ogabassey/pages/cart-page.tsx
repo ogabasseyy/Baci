@@ -15,6 +15,8 @@ import {
 } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isProductNegotiable } from '@baci/shared/lib';
+import { AssuranceOptOutModal } from '../components/AssuranceOptOutModal';
+import { useAssuranceOptOut } from '../components/use-assurance-opt-out';
 import { CheckoutIdentityModal } from '../components/CheckoutIdentityModal';
 import {
   deriveCartLineNegotiationProps,
@@ -84,6 +86,13 @@ export const CartPage: React.FC<CartPageProps> = ({
   const [showNegotiateWarning, setShowNegotiateWarning] = useState(false);
   const [pendingNegotiateItem, setPendingNegotiateItem] =
     useState<CartItem | null>(null);
+  const assuranceOptOut = useAssuranceOptOut({
+    displayCart,
+    cart,
+    merchantId: merchant?.id,
+    toggleAssurance,
+    addToCart: cartState.addToCart,
+  });
   const router = useRouter();
   const podSplit = useCartPagePodSplit({
     basePath,
@@ -164,6 +173,9 @@ export const CartPage: React.FC<CartPageProps> = ({
 
   const handleCheckoutClick = (e: React.MouseEvent) =>
     podSplit.startCheckout(e, 'all');
+  const firstRealImageIndex = displayCart.findIndex((item) =>
+    Boolean(cleanUsableImage(item.image))
+  );
 
   const renderCartLineItem = (
     item: CartItem,
@@ -181,7 +193,7 @@ export const CartPage: React.FC<CartPageProps> = ({
       merchantSlug={merchantSlug ?? undefined}
       onOpenItemNegotiation={openItemNegotiation}
       onRemove={removeFromCart}
-      onToggleAssurance={toggleAssurance}
+      onToggleAssurance={assuranceOptOut.handleToggleAssurance}
       onUpdateQuantity={updateQuantity}
       productHref={getStorefrontProductHref(item, basePath)}
       shippingInsuranceEnabled={Boolean(settings?.shipping_insurance_enabled)}
@@ -214,18 +226,9 @@ export const CartPage: React.FC<CartPageProps> = ({
                   renderCartLineItem={renderCartLineItem}
                 />
               ) : (
-                (() => {
-                  const firstRealImageIndex = displayCart.findIndex((item) =>
-                    Boolean(cleanUsableImage(item.image))
-                  );
-                  return displayCart.map((item, index) =>
-                    renderCartLineItem(
-                      item,
-                      index,
-                      index === firstRealImageIndex
-                    )
-                  );
-                })()
+                displayCart.map((item, index) =>
+                  renderCartLineItem(item, index, index === firstRealImageIndex)
+                )
               )}
               <CartInFeedAd />
             </div>
@@ -290,6 +293,8 @@ export const CartPage: React.FC<CartPageProps> = ({
         onOpenTotalNegotiation={openTotalNegotiation}
         pendingItem={pendingNegotiateItem}
       />
+
+      <AssuranceOptOutModal {...assuranceOptOut.modalProps} />
     </div>
   );
 };

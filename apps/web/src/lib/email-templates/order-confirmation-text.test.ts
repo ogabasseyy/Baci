@@ -42,4 +42,19 @@ describe('generateOrderConfirmationText', () => {
     expect(text).toContain('Proforma Invoice');
     expect(text).not.toContain('Order Confirmed!');
   });
+
+  it('labels Ogabassey Assurance as included in totals and includes activation steps', () => {
+    const text = generateOrderConfirmationText({
+      ...baseData(),
+      subtotal: 21000,
+      assuranceFee: 1000,
+      total: 22500,
+      hasAssurance: true,
+    });
+
+    expect(text).toContain('Ogabassey Assurance (included):');
+    expect(text).toContain(
+      'Manage Assurance: https://store.example.com/account/assurance'
+    );
+  });
 });

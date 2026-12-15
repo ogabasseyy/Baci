@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   insuranceOrderIdParamSchema,
+  insurancePoliciesQuerySchema,
   orderPolicyRouteParamsSchema,
 } from './insurance-route-params';
 
@@ -23,5 +24,33 @@ describe('insuranceOrderIdParamSchema', () => {
       true
     );
     expect(insuranceOrderIdParamSchema.safeParse('').success).toBe(false);
+  });
+});
+
+describe('insurancePoliciesQuerySchema', () => {
+  it('accepts omitted, blank, or trimmed valid uuid merchantId', () => {
+    expect(insurancePoliciesQuerySchema.safeParse({})).toEqual({
+      success: true,
+      data: { merchantId: undefined },
+    });
+    expect(
+      insurancePoliciesQuerySchema.safeParse({ merchantId: '   ' })
+    ).toEqual({
+      success: true,
+      data: { merchantId: undefined },
+    });
+    expect(
+      insurancePoliciesQuerySchema.safeParse({ merchantId: ` ${VALID_UUID} ` })
+    ).toEqual({
+      success: true,
+      data: { merchantId: VALID_UUID },
+    });
+  });
+
+  it('rejects non-uuid merchantId values', () => {
+    expect(
+      insurancePoliciesQuerySchema.safeParse({ merchantId: 'not-a-uuid' })
+        .success
+    ).toBe(false);
   });
 });

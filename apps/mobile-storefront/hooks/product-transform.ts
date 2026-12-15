@@ -196,6 +196,11 @@ export function transformProduct(item: unknown): Product | null {
     variantMetadata.galleryImages && variantMetadata.galleryImages.length > 0
       ? variantMetadata.galleryImages
       : images;
+  const primaryCategory = Array.isArray(product.categories)
+    ? (product.categories[0] as Category | undefined)
+    : product.categories != null
+      ? (product.categories as unknown as Category)
+      : undefined;
 
   return {
     id: String(product.id ?? ''),
@@ -208,13 +213,8 @@ export function transformProduct(item: unknown): Product | null {
     image: galleryImages[0] ?? getPrimaryProductImage(product.images),
     images: galleryImages,
     brand: product.brand as string | undefined,
-    category: Array.isArray(product.categories)
-      ? product.categories.length > 0
-        ? (product.categories[0] as Category).name
-        : ''
-      : product.categories != null
-        ? (product.categories as unknown as Category).name
-        : '',
+    category: primaryCategory?.name ?? '',
+    category_slug: primaryCategory?.slug || undefined,
     specifications: normalizeProductSpecifications(product.specifications),
     condition:
       Array.isArray(product.available_conditions) &&

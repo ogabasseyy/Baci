@@ -11,6 +11,7 @@ import {
   InsuranceCardHeader,
   InsuranceClaimRow,
   InsuranceValueRow,
+  OptionBActivationCard,
 } from './OrderDetailsInsuranceCard.primitives';
 import { INSURANCE_COLORS, styles } from './OrderDetailsInsuranceCard.styles';
 import type {
@@ -26,6 +27,7 @@ interface OrderDetailsInsuranceCardProps {
   insurancePolicy: OrderDetailsInsurancePolicy | null;
   isDelivered: boolean;
   isPaid: boolean;
+  onActivateProtection?: () => void;
   onCompleteInspection?: (inspectionUrl: string) => void;
   onFileClaim?: (claimUrl: string) => void;
   onFileClaimFallback?: () => void;
@@ -38,6 +40,7 @@ export function OrderDetailsInsuranceCard({
   insurancePolicy,
   isDelivered,
   isPaid,
+  onActivateProtection,
   onCompleteInspection,
   onFileClaim,
   onFileClaimFallback,
@@ -49,21 +52,11 @@ export function OrderDetailsInsuranceCard({
     }
 
     return (
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <InsuranceCardHeader
-          colors={colors}
-          iconColor={colors.textSecondary}
-          iconName="shield-outline"
-        />
-        <Text
-          style={[
-            styles.insuranceProvider,
-            { color: colors.textSecondary, marginTop: 12 },
-          ]}
-        >
-          Your shipping protection is being processed…
-        </Text>
-      </View>
+      <OptionBActivationCard
+        colors={colors}
+        isDelivered={isDelivered}
+        onActivateProtection={onActivateProtection}
+      />
     );
   }
 
@@ -173,7 +166,7 @@ export function OrderDetailsInsuranceCard({
         <Text
           style={[styles.insuranceProvider, { color: colors.textSecondary }]}
         >
-          Protected by MyCover.ai /{' '}
+          Underwritten by{' '}
           {insurancePolicy.provider_name || 'Sovereign Trust Insurance Plc'}
         </Text>
         {certificateUrl && (
@@ -241,7 +234,7 @@ export function OrderDetailsInsuranceCard({
               { color: colors.textSecondary, marginTop: 12 },
             ]}
           >
-            Protection activation is pending while MyCover prepares your device
+            Protection activation is pending while we prepare your device
             inspection link.
           </Text>
         )}

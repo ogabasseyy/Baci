@@ -29,6 +29,14 @@ export function getAccountMenuSections({
           color: palette.red[500],
         },
         {
+          id: 'assurance',
+          icon: 'shield-checkmark-outline',
+          label: 'Ogabassey Assurance',
+          subLabel: 'Activate protection & file damage claims',
+          route: '/assurance',
+          color: '#059669',
+        },
+        {
           id: 'receipts',
           icon: 'document-text-outline',
           label: 'Receipts & Invoices',

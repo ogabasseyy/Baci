@@ -265,33 +265,68 @@ describe('CartItemCard', () => {
     {
       label: 'opt-in when the merchant enables insurance',
       data: { shipping_insurance_enabled: true },
-      hasAssurance: false,
+      overrides: { hasAssurance: false, price: 250_000 },
       shown: true,
+    },
+    {
+      label: 'no opt-in for accessories',
+      data: { shipping_insurance_enabled: true },
+      overrides: {
+        hasAssurance: false,
+        name: 'iPhone 13 Pro Case',
+        category: 'Accessories',
+        price: 150_000,
+      },
+      shown: false,
+      expectedLabel: 'Toggle Ogabassey Assurance for iPhone 13 Pro Case',
+    },
+    {
+      label: 'opt-out for an already-assured accessory',
+      data: { shipping_insurance_enabled: true },
+      overrides: {
+        hasAssurance: true,
+        name: 'iPhone 13 Pro Case',
+        category: 'Accessories',
+        price: 150_000,
+      },
+      shown: true,
+      expectedLabel: 'Toggle Ogabassey Assurance for iPhone 13 Pro Case',
+    },
+    {
+      label: 'no opt-in for sub-threshold phones',
+      data: { shipping_insurance_enabled: true },
+      overrides: { hasAssurance: false, price: 50_000 },
+      shown: false,
     },
     {
       label: 'opt-out for an assured line when the merchant disables it',
       data: { shipping_insurance_enabled: false },
-      hasAssurance: true,
+      overrides: { hasAssurance: true },
       shown: true,
     },
     {
       label: 'no opt-in when the merchant disables insurance',
       data: { shipping_insurance_enabled: false },
-      hasAssurance: false,
+      overrides: { hasAssurance: false, price: 250_000 },
       shown: false,
     },
     {
       label: 'no opt-in while the setting is unknown',
       data: null,
-      hasAssurance: false,
+      overrides: { hasAssurance: false, price: 250_000 },
       shown: false,
     },
-  ])('gates the assurance toggle: $label', ({ data, hasAssurance, shown }) => {
+  ])('gates the assurance toggle: $label', ({
+    data,
+    overrides,
+    shown,
+    expectedLabel,
+  }) => {
     mockPaymentSettings.data = data;
     try {
-      renderCard(createItem({ hasAssurance }));
+      renderCard(createItem(overrides));
       const toggle = screen.queryByLabelText(
-        'Toggle Ogabassey Assurance for iPhone 13 Pro'
+        expectedLabel ?? 'Toggle Ogabassey Assurance for iPhone 13 Pro'
       );
       expect(!!toggle).toBe(shown);
     } finally {

@@ -3,6 +3,7 @@ import { getMerchantForUser } from '@/lib/merchant-server';
 import { shouldShowOrderRefundPanel } from '@/lib/orders/should-show-order-refund-panel';
 import { getOrder, type Order } from '../actions';
 import OrderDetailsClientPage from './client-page';
+import { getInitialOrderPolicies } from './initial-order-policies';
 import { getInitialRefundSummary } from './initial-refund-summary';
 
 export const metadata = {
@@ -41,9 +42,12 @@ export default async function OrderDetailsPage({ params }: Props) {
   const initialRefundSummary = shouldShowOrderRefundPanel(order)
     ? await getInitialRefundSummary(order.id, merchant.id)
     : null;
+  const initialPolicies = await getInitialOrderPolicies(order.id, merchant.id);
+
   return (
     <OrderDetailsClientPage
       initialOrder={order}
+      initialPolicies={initialPolicies}
       initialRefundSummary={initialRefundSummary}
     />
   );

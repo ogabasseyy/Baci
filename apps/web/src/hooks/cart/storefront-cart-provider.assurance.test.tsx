@@ -54,7 +54,7 @@ describe('StorefrontCartProvider', () => {
     name: 'Test Product',
     description: '',
     status: 'active' as const,
-    price: 100,
+    price: 100_000,
     manage_stock: true,
     stock: 10,
     image: '',
@@ -94,14 +94,14 @@ describe('StorefrontCartProvider', () => {
       merchantSlug === 'ogabassey'
     );
     if (merchantSlug === 'ogabassey') {
-      expect(result.current.cartTotal).toBe(105);
+      expect(result.current.cartTotal).toBe(105_000);
       act(() =>
         result.current.toggleAssurance?.(result.current.cart[0].cartItemId)
       );
-      expect(result.current.cartTotal).toBe(100);
+      expect(result.current.cartTotal).toBe(100_000);
       act(() => result.current.addToCart(mockProduct));
       expect(result.current.cart[0].hasAssurance).toBe(false);
-      expect(result.current.cartTotal).toBe(200);
+      expect(result.current.cartTotal).toBe(200_000);
     }
   });
 
@@ -127,7 +127,7 @@ describe('StorefrontCartProvider', () => {
       result.current.addToCart(mockProduct);
     });
     expect(result.current.cart[0].hasAssurance).toBe(true);
-    expect(result.current.cartTotal).toBe(105);
+    expect(result.current.cartTotal).toBe(105_000);
   });
 
   it('rehydrates a saved opt-out without charging Assurance on a subsequent merge', async () => {
@@ -148,7 +148,7 @@ describe('StorefrontCartProvider', () => {
       hasAssurance: false,
       quantity: 2,
     });
-    expect(result.current.cartTotal).toBe(200);
+    expect(result.current.cartTotal).toBe(200_000);
   });
 
   it('applies the latest explicit assurance choice when lines merge', async () => {
@@ -186,7 +186,7 @@ describe('StorefrontCartProvider', () => {
       result.current.addToCart(mockProduct, 1, { hasAssurance: false })
     );
     expect(result.current.cart[0].hasAssurance).toBe(false);
-    expect(result.current.cartTotal).toBe(100);
+    expect(result.current.cartTotal).toBe(100_000);
   });
 
   it('forces quiz voucher lines to opt out without an explicit choice', async () => {
@@ -293,6 +293,6 @@ describe('StorefrontCartProvider', () => {
     // context merchant mismatches, so the default must stay off
     // there too: no fee without a visible removal control.
     expect(result.current.cart[0].hasAssurance).toBe(expected);
-    expect(result.current.cartTotal).toBe(expected ? 105 : 100);
+    expect(result.current.cartTotal).toBe(expected ? 105_000 : 100_000);
   });
 });

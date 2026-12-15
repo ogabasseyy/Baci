@@ -1,4 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import {
@@ -16,6 +17,7 @@ export interface FastCatalogReply {
   catalogChecked?: boolean;
   verifiedSources?: string[];
   targetProductIds?: string[];
+  suggestion?: ShoppingState['suggestion'];
 }
 
 export async function buildFastCatalogReply(

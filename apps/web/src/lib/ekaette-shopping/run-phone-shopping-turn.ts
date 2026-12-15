@@ -66,6 +66,34 @@ export async function runPhoneShoppingTurn(input: {
     // Rebase only an unambiguous model onto the current single-item state.
     // Explicit ordinals and different models still require normal grounding.
     const ordinals = readPhoneOrdinals(latest.content);
+    // The transcript may still contain a discarded comparison. Keep the
+    // sole explicit state reference when the planner also emitted a stale peer.
+    if (
+      proposed?.intent === 'recommend' &&
+      proposed.buyingGoal &&
+      proposed.targets.length === 2 &&
+      prior?.targets.length === 1 &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
+    ) {
+      const active = proposed.targets.filter(
+        (t) =>
+          t.reference === 0 && t.model.toLowerCase() === prior.targets[0].model
+      );
+      const stale = proposed.targets.find(
+        (t) =>
+          t.reference === undefined &&
+          t.model.toLowerCase() !== prior.targets[0].model
+      );
+      if (
+        active.length === 1 &&
+        stale &&
+        !stale.budget &&
+        !stale.unverifiedRequirements
+      )
+        return { ...proposed, targets: active };
+    }
     return proposed?.targets.length === 1 &&
       prior?.targets.length === 1 &&
       choice?.reference === 1 &&
@@ -141,7 +169,7 @@ export async function runPhoneShoppingTurn(input: {
       ({ role, content }) => role === 'user' && !isPhoneShoppingRetry(content)
     )?.content;
   const explanationPlan =
-    prior && budgetChange === undefined
+    !decision && prior && budgetChange === undefined
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
   if (

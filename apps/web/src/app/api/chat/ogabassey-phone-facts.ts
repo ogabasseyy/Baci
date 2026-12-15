@@ -23,6 +23,12 @@ export function summarizePhoneFacts(
   min?: number;
   failure?: 'out_of_stock' | 'over_budget';
   storage: number[];
+  offers?: {
+    color?: string;
+    gb: number;
+    price: number;
+    condition?: keyof typeof CONDITION_LABEL;
+  }[];
   selection?: StorefrontAgentUiProduct['selection'];
 } {
   const listing = parsePhoneOptions(card.name);
@@ -216,5 +222,11 @@ export function summarizePhoneFacts(
     line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
     min,
     storage,
+    offers: eligible.map((variant) => ({
+      color: selection.colors.length === 1 ? colorOf(variant) : undefined,
+      gb: storageOf(variant),
+      price: variant.price,
+      condition: conditionOf(variant),
+    })),
   };
 }

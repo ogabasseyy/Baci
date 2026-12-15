@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <div className="container max-w-3xl prose-baci">
             <h1>Privacy Policy</h1>
             <p className="text-lg text-muted-foreground">
-              Last updated: October 4, 2026
+              Last updated: December 15, 2026
             </p>
 
             <p>
@@ -115,7 +115,7 @@ export default function PrivacyPage() {
               </li>
             </ul>
 
-            <h2>Merchant AI connectors</h2>
+            <h2>Merchant analytics connectors</h2>
             <p>
               A merchant owner can connect an AI service such as Muse to read
               selected information from that merchant&apos;s Baci store. Each
@@ -147,6 +147,37 @@ export default function PrivacyPage() {
               its systems. Review the service&apos;s privacy information and use
               its account controls for requests to delete information held
               there. For questions about Baci connector records, contact{' '}
+              <a href="mailto:privacy@usebaci.com">privacy@usebaci.com</a>.
+            </p>
+
+            <h2>Baci Storefront Builder</h2>
+            <p>
+              When you connect your store to ChatGPT, it can see your store name
+              and relevant catalog information, read and edit your private
+              storefront code, request builds, view test results and generate
+              private preview links. If you start a new store through this flow,
+              Baci uses your email to verify your identity and set up your
+              account and private store.
+            </p>
+            <p>
+              Keep preview links private. A preview session lasts up to ten
+              minutes. An authorized owner can reopen a valid link to start
+              another session. Shopping is simulated. The builder cannot publish
+              your store, create orders or take payments.
+            </p>
+            <p>
+              Baci saves drafts and build records so you can resume your work.
+              ChatGPT can renew its connection automatically. Disconnecting
+              stops future access through that connection. It does not delete
+              saved work, sign you out of Baci or erase previous conversations.
+            </p>
+            <p>
+              ChatGPT handles information it receives under{' '}
+              <a href="https://openai.com/policies/privacy-policy/">
+                OpenAI&apos;s privacy policy
+              </a>
+              . Use ChatGPT controls to manage conversations. For help accessing
+              or deleting information Baci holds, email{' '}
               <a href="mailto:privacy@usebaci.com">privacy@usebaci.com</a>.
             </p>
 

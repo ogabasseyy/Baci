@@ -30,3 +30,9 @@ it('does not restore a different phone or guess between duplicate models', () =>
     restoreUnavailableChoice({ ...prior, targets: [target, target] }, next)
   ).toBe(next);
 });
+it('keeps the payment preference when narrowing a comparison to an unavailable capacity', () => {
+  const journey = { situation: 'no_credit' as const, creditDeclined: true };
+  const restored = restoreUnavailableChoice({ ...prior, journey }, next);
+  expect(restored.journey).toEqual(journey);
+  expect(restored.targets).toMatchObject([target]);
+});

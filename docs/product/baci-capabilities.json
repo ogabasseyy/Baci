@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T07:05:23Z",
-  "source_revision": "517acb5186e31794d957dbda4aa103aab627cead",
-  "evidence_digest": "870c25f4b1a9eadadeb9cd0b3171c9b180f47306324b5fad69585f1acd13ca3a",
-  "claims_digest": "76d66ef5e3932cfce671b136b6b1f70173de4396d1e46ab906676d5b58c88f1b",
-  "review_scope": "Source evidence only. Rechecked the opt-in standalone Codex pilot client, loopback callback, grant binding and existing ChatGPT client separation. No change to general availability.",
+  "reviewed_at": "2026-12-15T08:17:15Z",
+  "source_revision": "6908bce27f5d99ab965018e22338aaf073e64993",
+  "evidence_digest": "b76334e1f69cbe3528bc9945fbc1be7db066490832129aa0b8e3eb44f171f089",
+  "claims_digest": "758b37df6506b1ae23b1c87da9908cad6a98919b961358314ecceba97151cb42",
+  "review_scope": "Source evidence only. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing origin/main (e7faae33c4), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

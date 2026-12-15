@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
+`6908bce27f5d99ab965018e22338aaf073e64993`. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing `origin/main` (`e7faae33c4`), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
 `517acb5186e31794d957dbda4aa103aab627cead`. The pilot can opt in to a separate local Codex OAuth client with a loopback callback for the existing synthetic owner. The hosted ChatGPT callback remains separate.
 The private storefront builder can recover the saved draft and its latest job.
 

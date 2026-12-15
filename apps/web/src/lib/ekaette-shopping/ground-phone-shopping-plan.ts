@@ -20,7 +20,7 @@ import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
-import { verifiesFamilySuffix } from './verifies-family-suffix';
+import { addVerifiedSuffix, expandPhoneSuffix } from './verifies-family-suffix';
 
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
@@ -154,23 +154,20 @@ export function groundPhoneShoppingPlan({
   const sharedFamily =
     plan.intent === 'recommend' &&
     plan.buyingGoal &&
-    named.length === 1 &&
-    named[0].model === models[0] &&
-    verifiesFamilySuffix(models, text.slice(named[0].end));
-  const expected = sharedFamily
-    ? models
-    : (expandedModels ??
-      (priorPair
-        ? previous.map(({ model }) => model)
-        : named.length
-          ? named.map(({ model }) => model)
-          : ordinal !== undefined && previous[ordinal]
-            ? [previous[ordinal].model]
-            : previous.length
-              ? models.length === previous.length
-                ? previous.map(({ model }) => model)
-                : undefined
-              : historyIntent?.targets));
+    addVerifiedSuffix(named, models, text);
+  const expected =
+    expandedModels ??
+    (priorPair
+      ? previous.map(({ model }) => model)
+      : named.length
+        ? named.map(({ model }) => model)
+        : ordinal !== undefined && previous[ordinal]
+          ? [previous[ordinal].model]
+          : previous.length
+            ? models.length === previous.length
+              ? previous.map(({ model }) => model)
+              : undefined
+            : historyIntent?.targets);
   if (expected) {
     if (
       expected.length !== models.length ||
@@ -197,11 +194,16 @@ export function groundPhoneShoppingPlan({
   const mixed = namedPeer
     ? getMixedPhoneComparisonClauses(scoped, named[0], models)
     : undefined;
-  const sameModelPair =
-    namedPeer && models.every((model) => model === namedPeer);
+  const sameModelPair = namedPeer && models[0] === models[1];
   function clauseFor(index: number) {
     if (expandedModels && referenceClauses) return referenceClauses[index];
     if (mixed) return mixed[index];
+    if (sharedFamily && index === 1)
+      return expandPhoneSuffix(
+        models[1],
+        scoped.slice(named[1].end),
+        plan.targets[1].colors
+      );
     if (named.length === 2)
       return getOgabasseyComparisonClause(scoped, named, index);
     if (namedPeer && namedPeer !== models[index]) return '';

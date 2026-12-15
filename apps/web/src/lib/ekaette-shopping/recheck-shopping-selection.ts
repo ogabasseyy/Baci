@@ -74,7 +74,11 @@ export async function recheckShoppingSelection(
   );
   if (!intent) return clarify;
   const checked = await executePhoneShopping(input, intent);
-  if (checked && suggested) return { reply: checked.reply, state: prior };
+  if (checked && suggested)
+    return {
+      reply: checked.reply,
+      state: { ...prior, focusedIndex: pick.index },
+    };
   if (!checked || prior.targets.length !== 2 || index === undefined)
     return checked;
   // A read changes focus, not the order or option constraints of the comparison.

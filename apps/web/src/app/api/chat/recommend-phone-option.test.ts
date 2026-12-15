@@ -161,4 +161,14 @@ it('explains the saving against the other model when asked why', async () => {
   expect(reply?.text).toContain('30,000');
   expect(reply?.text).toContain('iPhone 12');
   expect(reply?.text).not.toContain('I’d pick');
+
+  pair[1].products[0].id = pair[0].products[0].id;
+  pair[1].facts.offers[0].gb = 128;
+  const same = recommendPhoneOption(
+    pair,
+    { use: 'savings', preferredGB: null },
+    new Intl.NumberFormat('en-NG')
+  );
+  expect(same?.events[0].products[0].price).toBe(270000);
+  expect(same?.suggestion?.index).toBe(0);
 });

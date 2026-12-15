@@ -63,6 +63,7 @@ it('rechecks the suggested capacity instead of quoting the base phone', async ()
     version: 1 as const,
     targets: [{ model: 'iphone 15', storage: [], conditions: [], colors: [] }],
     budget: null,
+    focusedIndex: 1,
     suggestion: { index: 0, gb: 256 },
   };
   const result = await recheckShoppingSelection({
@@ -78,5 +79,6 @@ it('rechecks the suggested capacity instead of quoting the base phone', async ()
     prior,
   });
   expect(result?.reply.text).toContain('256 GB');
+  expect(result?.state?.focusedIndex).toBe(0);
   expect(result?.state?.targets[0].storage).toEqual([]);
 });

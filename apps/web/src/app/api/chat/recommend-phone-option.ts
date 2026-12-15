@@ -100,8 +100,8 @@ export function recommendPhoneOption(
   }
   for (const result of results)
     if (result.facts?.failure) lines.push(result.line);
-  const cards = results.map((result, index) =>
-    index === best.index
+  const cards = results.map((result) =>
+    result.products[0]?.id === results[best.index].products[0]?.id
       ? {
           ...result,
           products: result.products.map((product) => ({

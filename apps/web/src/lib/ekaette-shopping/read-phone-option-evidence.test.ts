@@ -49,3 +49,47 @@ it('requires a current preference instead of an incidental value from the same t
     )
   ).toEqual({ storage: [], colors: [], conditions: [] });
 });
+
+it('checks only the requested options inside a referenced subject', () => {
+  const request = 'What about blue 256 GB? My other phone was used.';
+  expect(readPhoneOptionEvidence(request, target, true)).toEqual({
+    storage: [256],
+    colors: ['blue'],
+    conditions: [],
+  });
+  expect(readPhoneOptionEvidence(request, target, false)).toEqual({
+    storage: [],
+    colors: [],
+    conditions: [],
+  });
+});
+
+it('accepts capacity-first and finish-first alternatives equally', () => {
+  expect(
+    readPhoneOptionEvidence('What about 256 GB in blue?', target, true)
+  ).toEqual({ storage: [256], colors: ['blue'], conditions: [] });
+});
+
+it('combines options from the direct subject with independent evidence for other preferences', () => {
+  const ask = 'What about blue? I prefer 256 GB. I only want a used phone.';
+  expect(
+    readPhoneOptionEvidence(
+      ask,
+      {
+        ...target,
+        optionEvidence: {
+          storage: 'I prefer 256 GB',
+          conditions: 'I only want a used phone',
+        },
+      },
+      true
+    )
+  ).toEqual({ storage: [256], colors: ['blue'], conditions: ['used'] });
+  expect(
+    readPhoneOptionEvidence(
+      'What about 256GB? I prefer blue as the finish.',
+      target,
+      true
+    )
+  ).toEqual({ storage: [256], colors: ['blue'], conditions: [] });
+});

@@ -32,3 +32,18 @@ it('leaves an iPhone cover to the accessory responder', () => {
     true
   );
 });
+it('uses a resolved model reference for a configuration and keeps independent product guards', () => {
+  expect(
+    shouldDeferPhoneIntent(
+      'Can I get yellow with 256GB used instead?',
+      false,
+      true
+    )
+  ).toBe(false);
+  expect(
+    shouldDeferPhoneIntent('Can I get a yellow iPhone 15 case?', false, true)
+  ).toBe(true);
+  expect(shouldDeferPhoneIntent('How much is an Oppo A58?', false, true)).toBe(
+    true
+  );
+});

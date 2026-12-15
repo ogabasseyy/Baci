@@ -107,3 +107,9 @@ it('can still offer verified savings if the lending check fails', async () => {
   expect(reply).toContain('Savings Wallet');
   expect(reply).not.toContain('Pay Small Small');
 });
+it('directs eligible customers to the app instead of the web balance page', async () => {
+  const text = await read('save_first');
+  expect(text).toContain('Ogabassey app');
+  expect(text).toContain('Start Savings');
+  expect(text).not.toContain('/wallet');
+});

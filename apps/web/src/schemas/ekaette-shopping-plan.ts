@@ -58,6 +58,14 @@ export const shoppingPlanSchema = z.strictObject({
     'cart',
     'offer',
   ]),
+  selectionIndex: z.number().int().min(0).max(1).optional(),
+  checks: z
+    .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
+    .min(1)
+    .max(3)
+    .optional(),
+  targets: z.array(target).max(2),
+  budget: budget.nullable(),
   journey: z
     .strictObject({
       situation: z.enum([
@@ -71,14 +79,6 @@ export const shoppingPlanSchema = z.strictObject({
       creditDeclined: z.boolean(),
     })
     .optional(),
-  selectionIndex: z.number().int().min(0).max(1).optional(),
-  checks: z
-    .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
-    .min(1)
-    .max(3)
-    .optional(),
-  targets: z.array(target).max(2),
-  budget: budget.nullable(),
   priority: z
     .enum([
       'price',

@@ -4,8 +4,9 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { CheckoutIdentityModal } from '@/components/checkout/checkout-identity';
 import { PatternedBackground } from '@/components/storefront/PatternedBackground';
 import { palette, SPACING } from '@/constants/Colors';
+import type { AddToCartInput } from '@/hooks/cart-stock';
 import type { ThemeColors } from '@/hooks/useTheme';
-import { type CartItem, useCartStore } from '@/stores/cart-store';
+import type { CartItem } from '@/stores/cart-store';
 import AssuranceOptOutModal from './AssuranceOptOutModal';
 import { toAccessoryCartItem } from './assurance-opt-out-helpers';
 import CartCheckoutFooter from './CartCheckoutFooter';
@@ -16,6 +17,7 @@ import styles from './styles';
 import type { CartPodSplitState } from './use-cart-pod-split';
 
 interface CartLoadedViewProps {
+  addToCart: (item: AddToCartInput) => void;
   checkoutGroupTarget?: 'pod' | 'prepaid' | 'all';
   colorScheme: 'light' | 'dark';
   colors: ThemeColors;
@@ -65,6 +67,7 @@ function getItemLayout(
 }
 
 export default function CartLoadedView({
+  addToCart,
   checkoutGroupTarget = 'all',
   colorScheme,
   colors,
@@ -117,7 +120,6 @@ export default function CartLoadedView({
   const [pendingOptOutItem, setPendingOptOutItem] = useState<CartItem | null>(
     null
   );
-  const addItem = useCartStore((state) => state.addItem);
   const handleToggleAssurance = (itemId: string) => {
     const target = items.find((entry) => entry.id === itemId);
     if (target?.hasAssurance) {
@@ -289,7 +291,7 @@ export default function CartLoadedView({
           if (pendingOptOutItem) toggleAssurance(pendingOptOutItem.id);
           setPendingOptOutItem(null);
         }}
-        onAddAccessory={(product) => addItem(toAccessoryCartItem(product))}
+        onAddAccessory={(product) => addToCart(toAccessoryCartItem(product))}
         colors={colors}
       />
     </View>

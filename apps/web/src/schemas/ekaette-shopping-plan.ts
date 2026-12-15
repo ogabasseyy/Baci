@@ -58,6 +58,19 @@ export const shoppingPlanSchema = z.strictObject({
     'cart',
     'offer',
   ]),
+  journey: z
+    .strictObject({
+      situation: z.enum([
+        'save_first',
+        'no_credit',
+        'need_now',
+        'compare_plans',
+        'flexible_budget',
+        'instalments',
+      ]),
+      creditDeclined: z.boolean(),
+    })
+    .optional(),
   selectionIndex: z.number().int().min(0).max(1).optional(),
   checks: z
     .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))

@@ -17,6 +17,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import { merchantJourney } from './merchant-journey';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -157,7 +158,13 @@ export async function orchestrateShoppingTurn(input: {
       const service = plan.intent as ServiceIntent;
       return {
         service,
-        reply: { events: [], text: serviceGuidance[service] },
+        reply: {
+          events: [],
+          text:
+            service === 'payment_help' && plan.journey
+              ? await merchantJourney(tenant, plan.journey, signal)
+              : serviceGuidance[service],
+        },
         ...(await retainChoice()),
       };
     }

@@ -18,6 +18,7 @@
     "test:ranking-parity": "tsx --test sql-bench/archive-ranking-parity.test.ts",
     "test:mixed-bench": "node --test bench/mixed-read-admission-burst.test.mjs bench/local-mixed-burst.test.mjs",
     "test": "vitest run --config vitest.config.ts && pnpm run test:mixed-bench",
+    "typecheck:local": "python3 ../../ci_scripts/local_typecheck.py",
     "typecheck": "mkdir -p .wrangler-types && wrangler types .wrangler-types/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json",
     "typecheck:ci": "mkdir -p .wrangler-types && wrangler types .wrangler-types/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json"
   }

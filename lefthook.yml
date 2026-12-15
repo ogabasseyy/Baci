@@ -45,7 +45,14 @@ pre-push:
         PUPPETEER_CHROME_SKIP_DOWNLOAD: "true"
         PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: "true"
         PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false"
-      run: bash ci_scripts/run-lefthook-pnpm.sh turbo typecheck
+      run: |
+        if command -v python3 >/dev/null && [ "${QUALITY_GATE_FULL:-}" != 1 ]; then
+          base=$(sh ci_scripts/quality-gate-affected-base.sh)
+          unset TURBO_SCM_HEAD TURBO_SCM_BASE
+          env ${base:+TURBO_SCM_BASE=$base} bash ci_scripts/run-lefthook-pnpm.sh turbo run typecheck:local --concurrency=2 ${base:+--affected}
+        else
+          bash ci_scripts/run-lefthook-pnpm.sh turbo typecheck
+        fi
     # Tests intentionally run in CI, where the Quality Gate has the full
     # affected-test context plus build/misc guardrails. Keeping pre-push to
     # typecheck + behind-base avoids local pushes spending several minutes in

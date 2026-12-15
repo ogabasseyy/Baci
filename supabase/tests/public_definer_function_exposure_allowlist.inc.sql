@@ -134,6 +134,8 @@ SELECT * FROM (VALUES
    'public storefront/feed read; anon-safe projection'),
   ('public.get_storefront_discount_code(uuid,text,boolean)',
    'guest or bearer flow; token/secret verified in the body'),
+  ('public.get_storefront_ever_published_archived_sitemap_products(uuid,integer,integer)',
+   'public storefront/feed read; published-merchant gated anon-safe archived PDP sitemap projection'),
   ('public.get_storefront_offer_resolution(uuid,uuid[])',
    'public storefront/feed read; anon-safe projection'),
   ('public.get_storefront_order_quote_validation_context(uuid,uuid,text,text,uuid,boolean)',

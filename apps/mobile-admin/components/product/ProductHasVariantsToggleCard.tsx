@@ -53,7 +53,7 @@ export function ProductHasVariantsToggleCard({
           setFormData((previous) => ({
             ...previous,
             has_variants: value,
-            manage_stock: value ? true : previous.manage_stock,
+            manage_stock: previous.manage_stock,
             variants:
               value && previous.variants.length === 0
                 ? [

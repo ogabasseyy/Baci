@@ -14,6 +14,11 @@ export interface FeedProduct {
   stock: number;
   stock_quantity?: number;
   manage_stock?: boolean | null;
+  status?: string | null;
+  has_variants?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
   condition?: 'new' | 'used' | 'refurbished' | 'open_box' | 'uk_used' | null;
   condition_detail?: string;
   variant_model?: 'legacy' | 'sku_matrix';
@@ -53,6 +58,9 @@ export interface FeedVariant {
   price_override?: number | null;
   sku?: string | null;
   stock_quantity?: number | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
 }
 
 export type FeedDefaultVariant = Omit<FeedVariant, 'attributes'> & {

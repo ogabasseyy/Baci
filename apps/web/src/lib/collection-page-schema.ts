@@ -1,4 +1,7 @@
-import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
+import {
+  type ProductInventoryLike,
+  resolveCatalogProductAvailability,
+} from '@baci/shared/lib/product-inventory';
 import type { CollectionPage, WithContext } from 'schema-dts';
 import {
   isExternalPlaceholderImageUrl,
@@ -6,6 +9,8 @@ import {
 } from './image-utils';
 import { generateMetaDescription } from './meta-description';
 import { normalizeOgabasseyCdnImageUrl } from './ogabassey-cdn-image-url';
+import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
+import { buildOfferShippingDetails } from './product-schema-shipping';
 import { getProductUrl } from './product-url';
 import { escapeHtml } from './sanitize-core';
 import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
@@ -18,19 +23,16 @@ const { normalizeParentProductIdentifiers } = productManufacturerIdentifiers;
 export type CollectionPageJsonLdSchema = WithContext<CollectionPage> &
   Record<string, unknown>;
 
-export type CollectionPageProduct = Parameters<typeof getProductUrl>[0] & {
-  brand?: string | null;
-  description?: string | null;
-  gtin?: string | null;
-  image?: string | null;
-  imageLarge?: string | null;
-  low_stock_threshold?: number | string | null;
-  manage_stock?: boolean | null;
-  mpn?: string | null;
-  price: number;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-};
+export type CollectionPageProduct = Parameters<typeof getProductUrl>[0] &
+  ProductInventoryLike & {
+    brand?: string | null;
+    description?: string | null;
+    gtin?: string | null;
+    image?: string | null;
+    imageLarge?: string | null;
+    mpn?: string | null;
+    price: number;
+  };
 
 export interface CollectionPageData {
   name: string;
@@ -40,6 +42,13 @@ export interface CollectionPageData {
   merchantName: string;
   currency?: string;
   country?: string;
+  /**
+   * Storefront listing routes (`buildCategoryPageContentSchemas`, `/products`,
+   * and home discovery sections) require and pass `buildMerchantTrustProfile`.
+   * When omitted or unconfigured, `generateCollectionPageSchema` intentionally
+   * omits `hasMerchantReturnPolicy` and `shippingDetails` rather than inventing
+   * unverified return windows or free-shipping claims.
+   */
   trustProfile?: MerchantTrustProfile;
 }
 
@@ -88,15 +97,8 @@ function toAbsoluteSchemaImageUrl(
   return '';
 }
 
-function getCollectionProductAvailability(product: {
-  manage_stock?: boolean | null;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  low_stock_threshold?: number | string | null;
-}) {
-  return getProductStockBucket(product) === 'out_of_stock'
-    ? 'https://schema.org/OutOfStock'
-    : 'https://schema.org/InStock';
+function getCollectionProductAvailability(product: ProductInventoryLike) {
+  return resolveCatalogProductAvailability(product).schemaAvailability;
 }
 
 /**
@@ -108,6 +110,9 @@ export function generateCollectionPageSchema(
 ): CollectionPageJsonLdSchema {
   const safeProducts = data.products
     .flatMap((product) => {
+      if (resolveCatalogProductAvailability(product).mode === 'inactive') {
+        return [];
+      }
       const imageCandidates = [product.imageLarge, product.image];
       const productImage = toAbsoluteSchemaImageUrl(
         data.url,
@@ -119,6 +124,13 @@ export function generateCollectionPageSchema(
     .slice(0, 20);
   const absolutePageUrl = toAbsoluteSchemaUrl(data.url, data.url);
   const currency = data.currency || 'NGN';
+  const country = data.country || 'NG';
+  const shippingDetails = data.trustProfile
+    ? buildOfferShippingDetails(country, currency, data.trustProfile)
+    : undefined;
+  const returnPolicy = data.trustProfile
+    ? buildMerchantReturnPolicyFromTrustProfile(country, data.trustProfile)
+    : undefined;
 
   return {
     '@context': 'https://schema.org',
@@ -159,6 +171,8 @@ export function generateCollectionPageSchema(
               priceCurrency: currency,
               availability: getCollectionProductAvailability(product),
               url: productUrl || undefined,
+              ...(shippingDetails && { shippingDetails }),
+              ...(returnPolicy && { hasMerchantReturnPolicy: returnPolicy }),
             },
           },
         };

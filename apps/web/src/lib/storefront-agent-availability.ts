@@ -1,3 +1,7 @@
+import {
+  type ProductInventoryLike,
+  resolveCatalogProductAvailability,
+} from '@baci/shared/lib/product-inventory';
 import { getEffectiveStock, type ManagedStockLike } from '@/lib/product-stock';
 
 export type StorefrontAgentAvailability = {
@@ -17,34 +21,79 @@ export function coerceStorefrontManageStock(
 }
 
 export function isUnmanagedStock(
-  product: Pick<ManagedStockLike, 'manage_stock'>
+  product: Pick<
+    ProductInventoryLike,
+    'manage_stock' | 'inventory_tracking_policy' | 'effective_policy'
+  >
 ): boolean {
+  if (
+    typeof product.manage_stock !== 'boolean' &&
+    product.manage_stock != null
+  ) {
+    return false;
+  }
+  const policy = (
+    product.effective_policy ??
+    product.inventory_tracking_policy ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  if (policy === 'serialized_then_unlimited' || policy === 'continue') {
+    return true;
+  }
+  if (
+    policy === 'serialized_strict' ||
+    policy === 'deny' ||
+    policy === 'standard'
+  ) {
+    return false;
+  }
   return coerceStorefrontManageStock(product.manage_stock) === false;
 }
 
 export function getStorefrontAgentAvailability(
-  product: ManagedStockLike
+  product: ManagedStockLike &
+    Pick<
+      ProductInventoryLike,
+      | 'status'
+      | 'inventory_tracking_policy'
+      | 'effective_policy'
+      | 'available_units'
+    >
 ): StorefrontAgentAvailability {
   const stock = getEffectiveStock(product);
-
-  if (isUnmanagedStock(product)) {
-    return {
-      availability: 'in_stock',
-      inventory_policy: 'untracked',
-      is_purchasable: true,
-      quantity_available: null,
-      stock,
-    };
-  }
-
-  const isPurchasable = stock > 0;
-  const quantityAvailable = Math.max(0, stock);
+  const normalizedManageStock =
+    typeof product.manage_stock === 'boolean' || product.manage_stock == null
+      ? product.manage_stock
+      : true;
+  const resolved = resolveCatalogProductAvailability({
+    ...product,
+    manage_stock: normalizedManageStock,
+    stock,
+    stock_quantity: stock,
+  });
+  const policy = (
+    product.effective_policy ??
+    product.inventory_tracking_policy ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const usesSerializedUnits =
+    (policy === 'serialized_strict' || policy === 'deny') &&
+    typeof product.available_units === 'number';
 
   return {
-    availability: isPurchasable ? 'in_stock' : 'out_of_stock',
-    inventory_policy: 'tracked',
-    is_purchasable: isPurchasable,
-    quantity_available: quantityAvailable,
-    stock,
+    availability: resolved.availability,
+    inventory_policy: resolved.inventoryPolicy,
+    is_purchasable: resolved.isPurchasable,
+    quantity_available: resolved.publicQuantity,
+    stock:
+      resolved.mode === 'inactive'
+        ? 0
+        : usesSerializedUnits
+          ? (resolved.publicQuantity ?? 0)
+          : stock,
   };
 }

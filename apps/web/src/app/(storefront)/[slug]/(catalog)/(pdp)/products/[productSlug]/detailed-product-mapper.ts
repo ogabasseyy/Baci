@@ -76,6 +76,8 @@ export interface DetailedCachedProduct {
   name: string;
   description?: string | null;
   status?: string | null;
+  parent_product_id?: string | null;
+  has_publication_history?: boolean | null;
   slug?: string | null;
   canonical_url?: string | null;
   meta_title?: string | null;
@@ -188,6 +190,10 @@ export function mapDetailedCachedProductToProduct(
     name: detailedProduct.name,
     description: detailedProduct.description || '',
     status: normalizeProductStatus(detailedProduct.status),
+    parent_product_id: detailedProduct.parent_product_id ?? null,
+    has_publication_history:
+      detailedProduct.has_publication_history === true &&
+      Boolean(detailedProduct.slug?.trim()),
     slug: detailedProduct.slug || detailedProduct.id,
     canonical_url: getMappedCanonicalUrl({
       id: detailedProduct.id,

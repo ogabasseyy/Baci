@@ -119,6 +119,34 @@ describe('getProductPriceRange', () => {
       })
     ).toBeNull();
   });
+
+  it('returns null for archived standalone products so unavailable PDPs do not advertise active SERP prices', () => {
+    expect(
+      getProductPriceRange({
+        name: 'Tecno Spark Slim',
+        status: 'archived',
+        price: 215000,
+        manage_stock: false,
+      })
+    ).toBeNull();
+  });
+
+  it('keeps tracked-unlimited (continue / serialized_then_unlimited) items advertisable at 0 shelf units', () => {
+    expect(
+      getProductPriceRange({
+        name: 'iPhone 16',
+        price: 1250000,
+        manage_stock: true,
+        inventory_tracking_policy: 'continue',
+        stock: 0,
+        stock_quantity: 0,
+      })
+    ).toEqual({
+      min: 1250000,
+      max: 1250000,
+      hasRange: false,
+    });
+  });
 });
 
 describe('formatProductPriceRange', () => {

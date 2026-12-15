@@ -1,8 +1,5 @@
 import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
-import {
-  getEffectiveProductStock,
-  getProductStockBucket,
-} from '@baci/shared/lib/product-inventory';
+import { getEffectiveProductStock } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
 import { PRODUCT_SCHEMA_DESCRIPTION_MAX_LENGTH } from '@/config/product-schema';
@@ -28,7 +25,9 @@ import {
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
+import { getProductSchemaAvailability } from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
+import { getConditionOfferSchemaAvailability } from './product-schema-condition-offer-availability';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
 import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
@@ -39,6 +38,7 @@ import type { ProductSchemaShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
+import { getVariantSchemaAvailability } from './product-schema-variant-availability';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
 import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
 import { resolveProductSchemaOfferPolicies } from './resolve-product-schema-offer-policies';
@@ -73,17 +73,6 @@ function getSchemaItemCondition(condition?: string | null) {
   }
 
   return toSchemaItemConditionUri(condition);
-}
-
-function getSchemaAvailability(product: {
-  manage_stock?: boolean | null;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  low_stock_threshold?: number | string | null;
-}) {
-  return getProductStockBucket(product) === 'out_of_stock'
-    ? 'https://schema.org/OutOfStock'
-    : 'https://schema.org/InStock';
 }
 
 /**
@@ -535,10 +524,7 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability({
-              manage_stock: product.manage_stock,
-              stock_quantity: offer.stock_quantity,
-            }),
+            availability: getConditionOfferSchemaAvailability(product, offer),
             itemCondition: getSchemaItemCondition(offer.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
@@ -556,7 +542,7 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability(product),
+            availability: getProductSchemaAvailability(product),
             itemCondition: getSchemaItemCondition(product.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
@@ -885,9 +871,7 @@ export function generateProductSchema(
           price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
-          availability: variantShippingEligibility[variantIndex]
-            ? 'https://schema.org/InStock'
-            : 'https://schema.org/OutOfStock',
+          availability: getVariantSchemaAvailability(product, variant),
           itemCondition: variantCondition,
           seller: variantOfferSeller(variantIndex),
           ...variantOfferPolicies(variantIndex, {

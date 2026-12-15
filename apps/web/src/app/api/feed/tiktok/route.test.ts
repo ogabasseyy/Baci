@@ -21,6 +21,11 @@ vi.mock('../google-merchant/feed-data', () => ({
     mockGetCachedGoogleMerchantFeedData(...args),
 }));
 
+vi.mock('@/app/api/feed/google-merchant/hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
+}));
+
 function makeRequest(path: string) {
   return new NextRequest(`https://ogabassey.com${path}`, {
     headers: { host: 'ogabassey.com' },

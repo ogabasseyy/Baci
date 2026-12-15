@@ -16,7 +16,9 @@ describe('BlogRelatedProducts pricing', () => {
       screen.getByText(/Historical and other quoted prices remain as written/)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Open the product page to confirm the current price/)
+      screen.getByText(
+        /Open the product page to select your preferred variant and view current pricing/
+      )
     ).toBeInTheDocument();
   });
 

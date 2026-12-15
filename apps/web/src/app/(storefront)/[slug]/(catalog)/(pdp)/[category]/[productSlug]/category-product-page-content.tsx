@@ -253,6 +253,28 @@ export async function CategoryProductPageContent({
         />
       </Suspense>
       <JsonLd data={breadcrumbSchema} />
+      {renderableProduct.status === 'archived' ? (
+        <section
+          aria-label="Product availability notice"
+          className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8"
+          role="status"
+        >
+          <div className="rounded-xl border border-[var(--store-border,rgba(0,0,0,0.12))] bg-[var(--store-background,#fff)] p-4 text-sm text-[var(--store-background-text,#111)] shadow-xs">
+            <p className="font-semibold">Currently Unavailable</p>
+            <p className="mt-1 opacity-80">
+              {renderableProduct.name} is currently out of stock.{' '}
+              <a
+                className="font-medium underline underline-offset-2"
+                href={`${baseUrl}/${resolvedCategorySlug}`}
+              >
+                Browse available {renderableProduct.category || 'catalog'}{' '}
+                options
+              </a>
+              .
+            </p>
+          </div>
+        </section>
+      ) : null}
       {genericRouteSummary}
 
       {productPage}

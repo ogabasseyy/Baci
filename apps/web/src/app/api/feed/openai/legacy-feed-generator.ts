@@ -1,5 +1,8 @@
 import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
-import { getEffectiveStock } from '@/lib/product-stock';
+import {
+  resolveCatalogProductAvailability,
+  resolveCatalogVariantAvailability,
+} from '@baci/shared/lib/product-inventory';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { stripHtmlTags } from '@/lib/sanitize-core';
 import {
@@ -23,7 +26,6 @@ import type {
 } from './feed-types';
 import { resolveLegacyFeedImages } from './legacy-feed-images';
 
-const UNLIMITED_STOCK_QUANTITY = 9999;
 const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
   productManufacturerIdentifiers;
 
@@ -42,17 +44,16 @@ function resolveOpenAIFeedCondition(
   );
 }
 
-function getVariantStockCount(
-  product: Pick<Product, 'manage_stock'>,
-  variant: OpenAIFeedVariant
-) {
-  if (product.manage_stock === false) {
-    return UNLIMITED_STOCK_QUANTITY;
-  }
-
-  return typeof variant.stock_quantity === 'number'
-    ? Math.max(0, variant.stock_quantity)
-    : 0;
+function toLegacyPolicyAwareProductInput(product: Product) {
+  return {
+    status: product.status,
+    manage_stock: product.manage_stock !== false,
+    stock: product.stock,
+    stock_quantity: product.stock_quantity,
+    inventory_tracking_policy: product.inventory_tracking_policy,
+    effective_policy: product.effective_policy,
+    available_units: product.available_units,
+  };
 }
 
 function buildPlainDescription(product: Product) {
@@ -100,9 +101,14 @@ function buildVariantFeedItem({
 
   const finalPrice = normalizeFeedPrice(rawFinalPrice, currency);
 
-  const stockCount = getVariantStockCount(product, variant);
+  const resolvedAvailability = resolveCatalogVariantAvailability(
+    toLegacyPolicyAwareProductInput(product),
+    variant,
+    { missingVariantStockPolicy: 'zero' }
+  );
+  const stockCount = resolvedAvailability.stockQuantity;
   const availability: OpenAIFeedItem['availability'] =
-    stockCount > 0 ? 'in_stock' : 'out_of_stock';
+    resolvedAvailability.availability;
   const color = variant.attributes?.color || variant.attributes?.Color;
   const size = variant.attributes?.size || variant.attributes?.Size;
   const identifiers = resolveVariantProductIdentifiers(variant.attributes);
@@ -156,12 +162,12 @@ function buildSimpleFeedItem({
 
   const productIdentifiers = normalizeParentProductIdentifiers(product);
 
-  const stockCount =
-    product.manage_stock === false
-      ? UNLIMITED_STOCK_QUANTITY
-      : getEffectiveStock(product);
+  const resolvedAvailability = resolveCatalogProductAvailability(
+    toLegacyPolicyAwareProductInput(product)
+  );
+  const stockCount = resolvedAvailability.stockQuantity;
   const availability: OpenAIFeedItem['availability'] =
-    stockCount > 0 ? 'in_stock' : 'out_of_stock';
+    resolvedAvailability.availability;
   const normalizedPrice = normalizeFeedPrice(product.price, currency);
   const normalizedCompareAtPrice =
     product.compare_at_price && product.compare_at_price > product.price

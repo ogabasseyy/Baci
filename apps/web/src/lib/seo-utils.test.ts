@@ -3565,7 +3565,7 @@ describe('generateCollectionPageSchema', () => {
     ]);
   });
 
-  it('includes brand and identifiers on collection-page product offers and omits per-item shipping and return policy', () => {
+  it('includes brand, identifiers, and self-contained shipping and return policies on every collection-page product offer', () => {
     const schema = generateCollectionPageSchema({
       name: 'Smartphones',
       description: 'Shop smartphones',
@@ -3599,17 +3599,22 @@ describe('generateCollectionPageSchema', () => {
           gtin: '0123456789012',
           image: '/images/galaxy-s25-edge.jpg',
         }),
+        makeProduct({
+          id: 'p2',
+          name: 'iPhone 16',
+          brand: 'Apple',
+          image: '/images/iphone-16.jpg',
+        }),
       ],
     });
 
-    const listItem = (
-      (schema.mainEntity as Record<string, unknown>).itemListElement as Record<
-        string,
-        unknown
-      >[]
-    )[0];
+    const items = (schema.mainEntity as Record<string, unknown>)
+      .itemListElement as Record<string, unknown>[];
+    const listItem = items[0];
     const product = listItem.item as Record<string, unknown>;
     const offer = product.offers as Record<string, unknown>;
+    const secondOffer = (items[1].item as Record<string, unknown>)
+      .offers as Record<string, unknown>;
     const brand = product.brand as Record<string, unknown>;
 
     expect(brand).toEqual({
@@ -3617,8 +3622,15 @@ describe('generateCollectionPageSchema', () => {
       name: 'Samsung',
     });
     expect(product.gtin).toBe('0123456789012');
-    expect(offer.shippingDetails).toBeUndefined();
-    expect(offer.hasMerchantReturnPolicy).toBeUndefined();
+    for (const candidateOffer of [offer, secondOffer]) {
+      expect(candidateOffer.shippingDetails).toMatchObject({
+        '@type': 'OfferShippingDetails',
+      });
+      expect(candidateOffer.hasMerchantReturnPolicy).toMatchObject({
+        '@type': 'MerchantReturnPolicy',
+        merchantReturnDays: 10,
+      });
+    }
   });
 
   it('keeps unmanaged products InStock in collection offers', () => {
@@ -3767,7 +3779,7 @@ describe('generateProductSchema - condition mapping', () => {
     expect(secondOffer.itemCondition).toBe('https://schema.org/NewCondition');
   });
 
-  it('keeps condition offers as InStock when manage_stock is disabled', () => {
+  it('binds finite zero condition-offer stock even when manage_stock is disabled', () => {
     const schema = generateProductSchema(
       makeProduct({
         manage_stock: false,
@@ -3790,7 +3802,7 @@ describe('generateProductSchema - condition mapping', () => {
       (schema.offers as Record<string, unknown>[])[0] as Record<string, unknown>
     ).availability;
 
-    expect(availability).toBe('https://schema.org/InStock');
+    expect(availability).toBe('https://schema.org/OutOfStock');
   });
 
   it('keeps variant offers as InStock when manage_stock is disabled', () => {

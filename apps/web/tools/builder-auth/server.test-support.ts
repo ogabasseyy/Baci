@@ -5,7 +5,7 @@ import { BUILDER_PILOT_ISSUER } from '../../src/lib/builder-connector/resource.t
 import { withBrokerFixture } from './server-fixture.test-support.ts';
 import { createTestBrowser, requireString } from './test-browser.ts';
 
-export async function exerciseBroker(isPilot: boolean) {
+export async function exerciseBroker(isPilot: boolean, localClient = false) {
   await withBrokerFixture(
     isPilot,
     async ({
@@ -13,8 +13,8 @@ export async function exerciseBroker(isPilot: boolean) {
       pilot,
       issuer,
       resource,
-      clientId,
-      callback,
+      clientId: primaryId,
+      callback: primaryCallback,
       transportOrigin,
       publicKey,
       db,
@@ -22,6 +22,10 @@ export async function exerciseBroker(isPilot: boolean) {
       upstreamState,
       changeOwnedTarget,
     }) => {
+      const clientId = localClient ? 'baci-codex-local-v1' : primaryId;
+      const callback = localClient
+        ? 'http://127.0.0.1:31589/callback'
+        : primaryCallback;
       const { jar, send } = createTestBrowser(issuer, transportOrigin);
       if (pilot) {
         const discovery = await send('/.well-known/oauth-authorization-server');
@@ -42,13 +46,36 @@ export async function exerciseBroker(isPilot: boolean) {
         assert(!metadata.scopes_supported.includes('storefront.publish'));
       }
       const verifier = randomBytes(32).toString('base64url');
-      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: 'openid offline_access storefront.read storefront.write', state: 'outer-state', nonce: 'outer-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource, prompt: 'consent' })}`;
+      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: localClient ? 'storefront.read storefront.write' : 'openid offline_access storefront.read storefront.write', state: 'outer-state', ...(localClient ? {} : { nonce: 'outer-nonce', prompt: 'consent' }), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource })}`;
+      if (isPilot) {
+        const wrong = new URL(authPath, issuer);
+        wrong.searchParams.set(
+          'redirect_uri',
+          localClient ? primaryCallback : 'http://127.0.0.1:31589/callback'
+        );
+        assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
+        if (!localClient) {
+          wrong.searchParams.set('client_id', 'baci-codex-local-v1');
+          assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
+        }
+        if (localClient) {
+          wrong.searchParams.set(
+            'redirect_uri',
+            'http://127.0.0.1:31590/callback'
+          );
+          assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
+        }
+      }
       async function authorize(
         failure?: 'changed-target' | 'create' | 'deny' | 'upstream-state'
       ) {
         const start = await send(authPath);
         assert.equal(start.status, 303);
         const interaction = requireString(start.location);
+        assert.equal(
+          new URL(interaction, issuer).searchParams.get('error_description'),
+          null
+        );
         const login = await send(interaction);
         assert.equal(
           new URL(requireString(login.location)).origin,
@@ -83,10 +110,14 @@ export async function exerciseBroker(isPilot: boolean) {
         assert.equal(consent.referrerPolicy, 'strict-origin');
         assert.match(
           consent.contentSecurityPolicy ?? '',
-          isPilot
-            ? /form-action 'self' https:\/\/chatgpt\.com https:\/\/platform\.openai\.com\/apps-manage\/oauth;/
-            : /form-action 'self' https:\/\/chatgpt\.com;/
+          localClient
+            ? /form-action 'self' http:\/\/127\.0\.0\.1:31589\/callback;/
+            : isPilot
+              ? /form-action 'self' https:\/\/chatgpt\.com https:\/\/platform\.openai\.com\/apps-manage\/oauth;/
+              : /form-action 'self' https:\/\/chatgpt\.com;/
         );
+        if (localClient)
+          assert.match(consent.text, /Connect Baci to local Codex/);
         assert(!consent.text.includes('dedicated-upstream'));
         assert(!consent.text.includes('refreshToken'));
         if (pilot) {
@@ -226,7 +257,7 @@ export async function exerciseBroker(isPilot: boolean) {
         grant_type: 'refresh_token',
         refresh_token: second.refresh_token,
       });
-      assert.notEqual(noResource.status, 200);
+      assert.equal(noResource.status === 200, localClient);
       await db.storage.revoke(secondId);
       assert.equal(
         (await db.storage.readConnection(secondId))?.status,
@@ -243,6 +274,7 @@ export async function exerciseBroker(isPilot: boolean) {
         new URL(requireString(login.location)).origin,
         'https://upstream.invalid'
       );
-    }
+    },
+    localClient
   );
 }

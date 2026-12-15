@@ -9,6 +9,8 @@ import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
+  localCodexCallback,
+  localCodexId,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
@@ -17,6 +19,7 @@ export interface ProviderSettings {
   resource: string;
   callback: string;
   clientId: string;
+  enableLocalCodex?: boolean;
   cookieKeys: string[];
   jwks: JWKS;
 }
@@ -42,12 +45,14 @@ export function createBuilderProvider(
     throw new Error('Invalid provider configuration');
   https(settings.resource);
   https(settings.callback);
+  const localEnabled = Boolean(pilot && settings.enableLocalCodex === true);
   const resourceScopes = pilot
     ? builderPilotScopes
     : ['storefront.read', 'storefront.write', 'storefront.publish'];
   const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
     Boolean(pilot) &&
-    clientId === settings.clientId &&
+    (clientId === settings.clientId ||
+      (localEnabled && clientId === localCodexId)) &&
     scopes !== undefined &&
     scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
     builderPilotScopes.every((scope) => scopes.has(scope));
@@ -56,15 +61,17 @@ export function createBuilderProvider(
     jwks: settings.jwks,
     cookies: { keys: settings.cookieKeys },
     clients: [
-      {
-        client_id: settings.clientId,
-        redirect_uris: [settings.callback],
-        response_types: ['code'],
-        grant_types: ['authorization_code', 'refresh_token'],
-        token_endpoint_auth_method: 'none',
-        id_token_signed_response_alg: 'ES256',
-      },
-    ],
+      { client_id: settings.clientId, redirect_uris: [settings.callback] },
+      ...(localEnabled
+        ? [{ client_id: localCodexId, redirect_uris: [localCodexCallback] }]
+        : []),
+    ].map((client): NonNullable<Configuration['clients']>[number] => ({
+      ...client,
+      response_types: ['code'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'none',
+      id_token_signed_response_alg: 'ES256',
+    })),
     clientAuthMethods: ['none'],
     scopes: ['openid', 'offline_access', ...resourceScopes],
     pkce: { required: () => true },
@@ -111,7 +118,13 @@ export function createBuilderProvider(
         Date.parse(row.expiresAt) <= Date.now() ||
         row.actorUserId !== token.accountId ||
         (pilot &&
-          !(await matchesPilotConnection(row, pilot, readEnrolledTarget))) ||
+          !(await matchesPilotConnection(
+            row,
+            pilot,
+            ctx.oidc.client?.clientId === localCodexId
+              ? undefined
+              : readEnrolledTarget
+          ))) ||
         [...token.scopes].some(
           (scope) => !row.scopes.includes(scope as ConnectionScope)
         )

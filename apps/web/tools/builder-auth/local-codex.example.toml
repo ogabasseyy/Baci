@@ -1,0 +1,7 @@
+[mcp_servers.baci]
+url="https://builder-mcp.usebaci.com/builder/mcp"
+scopes=["storefront.read","storefront.write"]
+[mcp_servers.baci.oauth]
+client_id="baci-codex-local-v1"
+callback_port=31589
+callback_url="http://127.0.0.1:31589/callback"

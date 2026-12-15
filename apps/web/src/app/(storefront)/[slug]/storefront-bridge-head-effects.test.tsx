@@ -4,9 +4,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockPrefetchDNS = vi.fn();
 const mockPreconnect = vi.fn();
-const mockChromeRuntime = vi.fn(({ section }: { section: string }) => (
-  <div data-testid={`chrome-${section}`} />
-));
+const mockChromeRuntime = vi.fn(
+  ({
+    navigationCategories,
+    section,
+  }: {
+    navigationCategories?: ReadonlyArray<{ name: string; slug: string }>;
+    section: string;
+  }) => (
+    <div
+      data-category-count={
+        navigationCategories ? String(navigationCategories.length) : undefined
+      }
+      data-testid={`chrome-${section}`}
+    />
+  )
+);
 
 vi.mock('react-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-dom')>();
@@ -111,7 +124,10 @@ describe('StorefrontBridgeHeadEffects', () => {
           routingMode: 'path',
           basePath: '/acme',
           chatgptPixelId: 'gpt-1',
-          navigationCategories: [],
+          navigationCategories: [
+            { name: 'Smartphones', slug: 'smartphones' },
+            { name: 'Laptops', slug: 'laptops' },
+          ],
         }}
       />
     );
@@ -119,7 +135,10 @@ describe('StorefrontBridgeHeadEffects', () => {
     expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
     expect(mockPreconnect).not.toHaveBeenCalled();
     // Analytics must suspend independently of the tenant and visual shell.
-    expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();
+    expect(screen.getByTestId('chrome-footer')).toHaveAttribute(
+      'data-category-count',
+      '2'
+    );
     expect(screen.queryByTestId('google-analytics')).toBeNull();
     expect(await screen.findByTestId('google-analytics')).toHaveTextContent(
       'G-ACME123'

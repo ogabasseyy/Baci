@@ -260,7 +260,7 @@ describe('buildProductGuideLinks - priority validation and ranking', () => {
     expect(ps5Links).toHaveLength(0);
   });
 
-  it('permits same-category guide with different brand as fallback when not flagged as priority', () => {
+  it('rejects same-category guide with different brand even when provided as non-priority fallback', () => {
     const samsungGuide = makePost(
       'samsung-galaxy-s26-ultra-buyer-guide',
       'Samsung Galaxy S26 Ultra Buyer Guide',
@@ -268,7 +268,6 @@ describe('buildProductGuideLinks - priority validation and ranking', () => {
       ['smartphones', 'samsung']
     );
 
-    // When flagged as priority on an Apple iPhone PDP, brand mismatch drops it from priority
     const priorityLinks = buildProductGuideLinks(
       makeInput({
         priorityGuidePostSlugs: [samsungGuide.slug],
@@ -277,16 +276,12 @@ describe('buildProductGuideLinks - priority validation and ranking', () => {
     );
     expect(priorityLinks).toHaveLength(0);
 
-    // When provided solely as fallback, same-category guide is retained via category scoring
     const fallbackLinks = buildProductGuideLinks(
       makeInput({
         priorityGuidePostSlugs: [],
         guidePosts: [samsungGuide],
       })
     );
-    expect(fallbackLinks).toHaveLength(1);
-    expect(fallbackLinks[0].href).toBe(
-      'https://ogabassey.com/blog/samsung-galaxy-s26-ultra-buyer-guide'
-    );
+    expect(fallbackLinks).toEqual([]);
   });
 });

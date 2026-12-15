@@ -6,23 +6,30 @@ const SPEC_LABEL_TO_KEY: Record<string, string> = {
   '3 5mm jack': 'has_headphone_jack',
   android: 'android_version',
   'android version': 'android_version',
+  'back camera': 'main_camera_mp',
   'battery capacity': 'battery_mah',
   bluetooth: 'bluetooth_version',
   build: 'build_materials',
   'card slot': 'card_slot_type',
   'card slot type': 'card_slot_type',
+  'charging port': 'usb_type',
+  'charging speed': 'charging_watt',
+  chip: 'chipset',
   chipset: 'chipset',
   charging: 'charging_watt',
   colors: 'available_colors',
+  connector: 'usb_type',
   cpu: 'cpu_cores',
   dimensions: 'dimensions_mm',
   'display protection': 'display_protection',
   'display resolution': 'display_resolution',
   'display type': 'display_type',
+  'fast charge': 'charging_watt',
   'fast charging': 'charging_watt',
   fingerprint: 'fingerprint_type',
   'fingerprint sensor': 'fingerprint_type',
   'fm radio': 'has_fm_radio',
+  'front camera': 'front_camera_mp',
   radio: 'has_fm_radio',
   gpu: 'gpu',
   'has ois': 'has_ois',
@@ -30,7 +37,9 @@ const SPEC_LABEL_TO_KEY: Record<string, string> = {
   'ip rating': 'ip_rating',
   'main camera': 'main_camera_mp',
   'dual camera': 'main_camera_mp',
+  'primary camera': 'main_camera_mp',
   'quad camera': 'main_camera_mp',
+  'rear camera': 'main_camera_mp',
   'single camera': 'main_camera_mp',
   'triple camera': 'main_camera_mp',
   'memory card slot': 'card_slot_type',
@@ -52,10 +61,14 @@ const SPEC_LABEL_TO_KEY: Record<string, string> = {
   sim: 'sim_type',
   'sim type': 'sim_type',
   'sd card slot': 'card_slot_type',
+  soc: 'chipset',
   speakers: 'has_stereo_speakers',
   storage: 'storage_gb',
+  'storage options': 'storage_gb',
+  'usb port': 'usb_type',
   'video recording': 'rear_camera_video',
   wifi: 'wifi_bands',
+  'wired charging': 'charging_watt',
   'wireless charging': 'wireless_charging_watt',
   usb: 'usb_type',
 };
@@ -214,6 +227,23 @@ export function resolveProductSchemaSpecConcept(
 
   if (normalizedLabel === 'display') {
     return resolveDisplayLabelConcept(value, normalizedSection);
+  }
+  const isDisplaySection =
+    normalizedSection === 'display' || normalizedSection?.includes('screen');
+  if (isDisplaySection && normalizedLabel === 'type') {
+    return 'display_type';
+  }
+  if (isDisplaySection && normalizedLabel === 'size') {
+    return 'screen_size_inches';
+  }
+  if (normalizedLabel === 'brightness') {
+    return 'display_peak_brightness';
+  }
+  if (
+    (normalizedSection === 'battery' || normalizedSection?.includes('power')) &&
+    normalizedLabel === 'capacity'
+  ) {
+    return 'battery_mah';
   }
   if (normalizedLabel === 'protection') {
     return normalizedSection === 'display' ||

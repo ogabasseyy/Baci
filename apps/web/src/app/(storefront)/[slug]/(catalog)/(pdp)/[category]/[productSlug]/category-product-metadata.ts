@@ -32,6 +32,7 @@ import {
   formatOgabasseySerpStartingPrice,
   textMentionsCurrencyAmount,
 } from './ogabassey-pdp-serp-price-copy';
+import { ogabasseyPilotCopy } from './ogabassey-pilot-copy';
 
 const OGABASSEY_SERP_TITLE_MAX_LENGTH = 60;
 
@@ -62,6 +63,15 @@ export function buildCategoryProductMetadata({
     currency,
     country: merchant.country,
   });
+  const isOgabasseyStorefront =
+    baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey';
+  const pilot =
+    isOgabasseyStorefront &&
+    currency === 'NGN' &&
+    priceSeoCopy.range &&
+    !hasExplicitPdpSelectionQueryParams(product, searchParams)
+      ? ogabasseyPilotCopy(product, priceSeoCopy.range)
+      : null;
   const productDescription = getDurableProductSeoText({
     text: product.description,
     product,
@@ -70,8 +80,6 @@ export function buildCategoryProductMetadata({
     text: product.meta_description,
     product,
   });
-  const isOgabasseyStorefront =
-    baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey';
   const guidance = isOgabasseyStorefront
     ? buyingGuidance(product.categories?.slug || product.category_slug)
     : undefined;
@@ -119,10 +127,12 @@ export function buildCategoryProductMetadata({
     (priceSeoCopy.priceText
       ? generatedSeoDescription
       : productDescriptionFallback);
-  const seoDescription = generateMetaDescription(seoDescriptionSource, 160, {
-    minLength: 110,
-    fallback: productDescriptionFallback,
-  });
+  const seoDescription =
+    pilot?.description ??
+    generateMetaDescription(seoDescriptionSource, 160, {
+      minLength: 110,
+      fallback: productDescriptionFallback,
+    });
   const socialMetadata = getStorefrontProductSocialMetadata(
     baseUrl,
     product,
@@ -162,7 +172,7 @@ export function buildCategoryProductMetadata({
     buildStorefrontMetadataTitle({
       dropSuffixWhenTooLong: true,
       separator: resolveStorefrontSeoTitleSeparator(merchant),
-      title: metadataTitleSource,
+      title: pilot?.title ?? metadataTitleSource,
       suffix: merchantDisplayName,
       fallback:
         normalizeSeoProductText(product.name, product) || productCategoryName,

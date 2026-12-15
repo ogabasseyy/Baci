@@ -89,6 +89,9 @@ BEGIN
   INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, v_user_id, 'assurance-test@example.com', 'Ada', 'Okafor');
 
+  INSERT INTO public.products (id, merchant_id, name, price, status)
+  VALUES (v_product_id, v_merchant_id, 'iPhone 16 Pro', 500000, 'active');
+
   INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
   VALUES (v_order_id, v_merchant_id, v_customer_id, 'Ada Okafor', 'assurance-test@example.com', 'paid', 'delivered', 500000, 500000);
 
@@ -239,6 +242,8 @@ DECLARE
   v_merchant_id uuid := gen_random_uuid();
   v_customer_id uuid := gen_random_uuid();
   v_order_id uuid := gen_random_uuid();
+  v_product_retry_id uuid := gen_random_uuid();
+  v_product_stale_id uuid := gen_random_uuid();
   v_item_retry_id uuid := gen_random_uuid();
   v_item_stale_id uuid := gen_random_uuid();
   v_retry_policy_id uuid := gen_random_uuid();
@@ -273,13 +278,18 @@ BEGIN
   INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-rls@example.com', 'Bola', 'Ade');
 
+  INSERT INTO public.products (id, merchant_id, name, price, status)
+  VALUES
+    (v_product_retry_id, v_merchant_id, 'iPhone 16', 500000, 'active'),
+    (v_product_stale_id, v_merchant_id, 'MacBook Air', 1200000, 'active');
+
   INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
   VALUES (v_order_id, v_merchant_id, v_customer_id, 'Bola Ade', 'buyer-rls@example.com', 'paid', 'delivered', 500000, 500000);
 
   INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
   VALUES
-    (v_item_retry_id, v_order_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
-    (v_item_stale_id, v_order_id, gen_random_uuid(), 'MacBook Air', 1200000, 1, true, 60000);
+    (v_item_retry_id, v_order_id, v_product_retry_id, 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_stale_id, v_order_id, v_product_stale_id, 'MacBook Air', 1200000, 1, true, 60000);
 
   -- Failed policy with stale provider/hosted columns
   INSERT INTO public.order_insurance_policies (
@@ -416,9 +426,11 @@ DECLARE
   v_merchant_id uuid := gen_random_uuid();
   v_customer_id uuid := gen_random_uuid();
   v_order_active_id uuid := gen_random_uuid();
+  v_product_active_id uuid := gen_random_uuid();
   v_item_active_id uuid := gen_random_uuid();
   v_legacy_active_policy_id uuid := gen_random_uuid();
   v_order_proc_id uuid := gen_random_uuid();
+  v_product_proc_id uuid := gen_random_uuid();
   v_item_proc_id uuid := gen_random_uuid();
   v_legacy_proc_policy_id uuid := gen_random_uuid();
   v_legacy_res jsonb;
@@ -440,6 +452,11 @@ BEGIN
   INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-legacy@example.com', 'Tolu', 'Ola');
 
+  INSERT INTO public.products (id, merchant_id, name, price, status)
+  VALUES
+    (v_product_active_id, v_merchant_id, 'iPhone 16', 500000, 'active'),
+    (v_product_proc_id, v_merchant_id, 'iPhone 16 Pro', 500000, 'active');
+
   INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
   VALUES
     (v_order_active_id, v_merchant_id, v_customer_id, 'Tolu Ola', 'buyer-legacy@example.com', 'paid', 'delivered', 500000, 500000),
@@ -447,8 +464,8 @@ BEGIN
 
   INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
   VALUES
-    (v_item_active_id, v_order_active_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
-    (v_item_proc_id, v_order_proc_id, gen_random_uuid(), 'iPhone 16 Pro', 500000, 1, true, 25000);
+    (v_item_active_id, v_order_active_id, v_product_active_id, 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_proc_id, v_order_proc_id, v_product_proc_id, 'iPhone 16 Pro', 500000, 1, true, 25000);
 
   INSERT INTO public.order_insurance_policies (
     id, order_id, order_item_id, customer_id, merchant_id,
@@ -505,6 +522,8 @@ DECLARE
   v_merchant_id uuid := gen_random_uuid();
   v_customer_id uuid := gen_random_uuid();
   v_order_id uuid := gen_random_uuid();
+  v_product_id uuid := gen_random_uuid();
+  v_merch_product_id uuid := gen_random_uuid();
   v_item_id uuid := gen_random_uuid();
   v_merch_item_id uuid := gen_random_uuid();
   v_policy_id uuid := gen_random_uuid();
@@ -539,13 +558,18 @@ BEGIN
   INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-enrich@example.com', 'Chidi', 'Obi');
 
+  INSERT INTO public.products (id, merchant_id, name, price, status)
+  VALUES
+    (v_product_id, v_merchant_id, 'iPhone 16 Plus', 500000, 'active'),
+    (v_merch_product_id, v_merchant_id, 'iPhone 16 Pro Max', 500000, 'active');
+
   INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
   VALUES (v_order_id, v_merchant_id, v_customer_id, 'Chidi Obi', 'buyer-enrich@example.com', 'paid', 'delivered', 500000, 500000);
 
   INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
   VALUES
-    (v_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Plus', 500000, 1, true, 25000),
-    (v_merch_item_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro Max', 500000, 1, true, 25000);
+    (v_item_id, v_order_id, v_product_id, 'iPhone 16 Plus', 500000, 1, true, 25000),
+    (v_merch_item_id, v_order_id, v_merch_product_id, 'iPhone 16 Pro Max', 500000, 1, true, 25000);
 
   -- Webhook marked row active via request_id before polling received mycover_policy_id
   INSERT INTO public.order_insurance_policies (
@@ -699,6 +723,9 @@ DECLARE
   v_merchant_id uuid := gen_random_uuid();
   v_customer_id uuid := gen_random_uuid();
   v_order_id uuid := gen_random_uuid();
+  v_product_uninit_id uuid := gen_random_uuid();
+  v_product_init_id uuid := gen_random_uuid();
+  v_product_active_id uuid := gen_random_uuid();
   v_item_uninit_id uuid := gen_random_uuid();
   v_item_init_id uuid := gen_random_uuid();
   v_item_active_id uuid := gen_random_uuid();
@@ -750,14 +777,20 @@ BEGIN
   INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-merch-fail@example.com', 'Sade', 'Bello');
 
+  INSERT INTO public.products (id, merchant_id, name, price, status)
+  VALUES
+    (v_product_uninit_id, v_merchant_id, 'iPhone 16', 500000, 'active'),
+    (v_product_init_id, v_merchant_id, 'iPhone 16 Pro', 500000, 'active'),
+    (v_product_active_id, v_merchant_id, 'iPhone 16 Pro Max', 500000, 'active');
+
   INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
   VALUES (v_order_id, v_merchant_id, v_customer_id, 'Sade Bello', 'buyer-merch-fail@example.com', 'paid', 'delivered', 1500000, 1500000);
 
   INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
   VALUES
-    (v_item_uninit_id, v_order_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
-    (v_item_init_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro', 500000, 1, true, 25000),
-    (v_item_active_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro Max', 500000, 1, true, 25000);
+    (v_item_uninit_id, v_order_id, v_product_uninit_id, 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_init_id, v_order_id, v_product_init_id, 'iPhone 16 Pro', 500000, 1, true, 25000),
+    (v_item_active_id, v_order_id, v_product_active_id, 'iPhone 16 Pro Max', 500000, 1, true, 25000);
 
   INSERT INTO public.order_insurance_policies (
     id, order_id, order_item_id, customer_id, merchant_id,

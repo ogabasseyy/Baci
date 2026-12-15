@@ -1,5 +1,6 @@
 import { getBlogAuthorSlugs } from '@/lib/blog-authors';
 import {
+  addStorefrontHtmlPurgeUrls,
   dedupePathSegmentsPreservingCasing,
   resolvePurgeHostnames,
 } from '@/lib/storefront-purge-shared';
@@ -33,11 +34,14 @@ export function buildStorefrontBlogPurgeUrls(
 
   for (const identifier of identifiers) {
     for (const hostname of resolvePurgeHostnames(identifier)) {
-      urls.add(`https://${hostname}/blog`);
+      addStorefrontHtmlPurgeUrls(urls, `https://${hostname}/blog`);
       urls.add(`https://${hostname}/blog/news-sitemap.xml`);
       urls.add(`https://${hostname}/blog/sitemap.xml`);
       for (const slug of dedupedSlugs) {
-        urls.add(`https://${hostname}/blog/${encodeURIComponent(slug)}`);
+        addStorefrontHtmlPurgeUrls(
+          urls,
+          `https://${hostname}/blog/${encodeURIComponent(slug)}`
+        );
         urls.add(
           `https://${hostname}/blog/${encodeURIComponent(slug)}/opengraph-image`
         );
@@ -46,12 +50,14 @@ export function buildStorefrontBlogPurgeUrls(
       // listing page (/blog/category/<slug>), which shares the same raised
       // edge TTL as /blog and the per-post URLs, so it must be evicted too.
       for (const categorySlug of dedupedCategorySlugs) {
-        urls.add(
+        addStorefrontHtmlPurgeUrls(
+          urls,
           `https://${hostname}/blog/category/${encodeURIComponent(categorySlug)}`
         );
       }
       for (const authorSlug of authorSlugs) {
-        urls.add(
+        addStorefrontHtmlPurgeUrls(
+          urls,
           `https://${hostname}/blog/author/${encodeURIComponent(authorSlug)}`
         );
       }

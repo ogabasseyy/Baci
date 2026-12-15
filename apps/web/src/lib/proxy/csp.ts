@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import { BUILDER_PREVIEW_SESSION_URL } from '@/lib/builder-connector/resource';
 import {
   normalizeHttpsOrigin,
@@ -57,6 +58,12 @@ export function generateCSP(
 
   // Exact browser SDK/collector origins; account configuration and consent still
   // control whether any provider is loaded. Keep these out of admin/auth CSP.
+  // Client-side checkout navigation retains the entry document's CSP.
+  // The loader and its module bundle are requested only on order success.
+  const surveyScripts =
+    storefrontHostname === OGABASSEY_DOMAIN
+      ? ' https://apis.google.com/js/platform.js https://apis.google.com/_/scs/abc-static/'
+      : '';
   const socialScripts =
     'https://connect.facebook.net https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us https://sc-static.net https://tr.snapchat.com https://static.ads-twitter.com';
   const socialCollectors =
@@ -82,7 +89,7 @@ export function generateCSP(
             // blob: the swap device check reads still frames from the clip the
             // shopper just picked. An https: source does not cover blob:.
             'media-src': "'self' blob: https:",
-            'script-src': `'self' 'unsafe-inline'${storefrontUnsafeEval} ${socialScripts} https://challenges.cloudflare.com https://bzrcdn.openai.com https://vercel.live https://va.vercel-scripts.com https://static.cloudflareinsights.com https://*.myhuaweicloud.com https://js.useklump.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://securepubads.g.doubleclick.net https://www.googletagservices.com https://pagead2.googlesyndication.com https://www.google.com https://www.gstatic.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://ad.doubleclick.net https://pubads.g.doubleclick.net https://tpc.googlesyndication.com https://cdn.ampproject.org https://*.adtrafficquality.google https://cm.g.doubleclick.net${chatwootOrigin ? ` ${chatwootOrigin}` : ''}`,
+            'script-src': `'self' 'unsafe-inline'${storefrontUnsafeEval} ${socialScripts}${surveyScripts} https://challenges.cloudflare.com https://bzrcdn.openai.com https://vercel.live https://va.vercel-scripts.com https://static.cloudflareinsights.com https://*.myhuaweicloud.com https://js.useklump.com https://asset.useklump.com https://checkout.useklump.com https://checkout-v2.useklump.com https://directdebit.useklump.com https://checkout.creditdirect.ng https://app.creditdirect.ng https://cdl.test.lendastack.io https://sdk.mycover.ai https://securepubads.g.doubleclick.net https://www.googletagservices.com https://pagead2.googlesyndication.com https://www.google.com https://www.gstatic.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://ad.doubleclick.net https://pubads.g.doubleclick.net https://tpc.googlesyndication.com https://cdn.ampproject.org https://*.adtrafficquality.google https://cm.g.doubleclick.net${chatwootOrigin ? ` ${chatwootOrigin}` : ''}`,
             'style-src': "'self' 'unsafe-inline' https://fonts.googleapis.com",
             // wss://*.supabase.co: the shared cart's private Realtime channel.
             // An https: source does not cover wss:, so without it browsers

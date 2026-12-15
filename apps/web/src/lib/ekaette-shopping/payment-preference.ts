@@ -5,15 +5,12 @@ export function paymentPreference(
   prior?: ShoppingState
 ) {
   const { situation, creditDeclined, reopensCredit } = goal;
-  const reconsidered =
-    reopensCredit &&
-    (situation === 'instalments' || situation === 'compare_plans');
   const journey = {
     situation,
     creditDeclined:
       situation === 'no_credit' ||
       creditDeclined ||
-      (prior?.journey?.creditDeclined === true && !reconsidered),
+      (prior?.journey?.creditDeclined === true && !reopensCredit),
   };
   const state = {
     version: 1,

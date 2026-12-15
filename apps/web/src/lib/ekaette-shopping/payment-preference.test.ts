@@ -31,7 +31,15 @@ it('reopens only for explicit reconsideration, never an urgent need alone', () =
   const prior = paymentPreference(refused);
   const change = { creditDeclined: false, reopensCredit: true as const };
   expect(
+    paymentPreference({ creditDeclined: false, situation: 'need_now' }, prior)
+      .journey.creditDeclined
+  ).toBe(true);
+  expect(
     paymentPreference({ ...change, situation: 'need_now' }, prior).journey
+      .creditDeclined
+  ).toBe(false);
+  expect(
+    paymentPreference({ ...change, situation: 'no_credit' }, prior).journey
       .creditDeclined
   ).toBe(true);
   expect(

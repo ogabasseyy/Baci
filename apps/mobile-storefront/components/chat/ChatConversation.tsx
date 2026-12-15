@@ -41,7 +41,7 @@ export function ChatConversation({
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
   const letterRequest = useUIStore((state) => state.letterRequest);
-  const [completedRequest, setCompletedRequest] = useState(0);
+  const [completedRequest, setCompletedRequest] = useState<number | null>(0);
   const newLetter = letterRequest !== completedRequest;
   const [staged, setStaged] = useState<string>();
   const draftKey = campaign?.draftKey;
@@ -76,7 +76,14 @@ export function ChatConversation({
   return (
     <ChatModal
       festive={festive}
-      onWriteLetter={phase ? onWriteLetter : undefined}
+      onWriteLetter={
+        phase && onWriteLetter
+          ? () => {
+              setCompletedRequest(null);
+              onWriteLetter();
+            }
+          : undefined
+      }
       onBackToChat={letter?.onQuestion}
       visible={visible}
       santaMode={santaMode}

@@ -65,6 +65,14 @@ export async function resolveFocusedPhone(
       : (prior.selectedSkus?.[i] ?? null)
   );
   const state = { ...prior, targets, selectedSkus };
+  // An Options change can reverse the comparison shown in the cards.
+  const previous = prior.selectedSkus?.[index];
+  if (
+    previous?.productId !== verified.id ||
+    previous.variantId !== verified.selection.variant_id
+  ) {
+    delete state.lowerStartingPriceIndex;
+  }
   if (targets.length === 1) state.productIds = [verified.id];
   else state.focusedIndex = index;
   return state;

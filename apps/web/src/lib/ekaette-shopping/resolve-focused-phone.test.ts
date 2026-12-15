@@ -152,3 +152,38 @@ it('accepts a different verified listing for a single active model only', async 
     await resolveFocusedPhone(input.merchantId, content, pair, signal)
   ).toBeNull();
 });
+
+it.each([
+  'unset',
+  'changed',
+  'same',
+])('keeps the price order only for the same verified SKU (%s)', async (mode) => {
+  vi.mocked(ogabasseyVpsCard).mockResolvedValue({
+    ...samplePhone,
+    selection: first.selection,
+    option: {
+      attributes: { storage: '256GB', color: 'Yellow' },
+      condition: 'used',
+    },
+  });
+  const pin = {
+    productId: first.id,
+    variantId:
+      mode === 'same' ? first.selection.variant_id : crypto.randomUUID(),
+  };
+  const pair = {
+    ...prior,
+    targets: [target, { ...target, model: 'iphone 12' }],
+    productIds: [first.id, crypto.randomUUID()],
+    lowerStartingPriceIndex: 0 as const,
+    selectedSkus: [mode === 'unset' ? null : pin, null],
+  };
+  const result = await resolveFocusedPhone(
+    input.merchantId,
+    content,
+    pair,
+    signal
+  );
+  expect(result?.focusedIndex).toBe(0);
+  expect(result?.lowerStartingPriceIndex).toBe(mode === 'same' ? 0 : undefined);
+});

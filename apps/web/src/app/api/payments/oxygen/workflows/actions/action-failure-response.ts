@@ -17,6 +17,10 @@ import {
   oxygenExistingBvnMessage,
 } from '@/lib/payments/oxygen/existing-bvn';
 import {
+  oxygenInvalidStatementResponseMessage,
+  oxygenInvalidStatementResponseRejection,
+} from '@/lib/payments/oxygen/invalid-statement-response';
+import {
   oxygenInvalidOtpCode,
   oxygenInvalidOtpMessage,
 } from '@/lib/payments/oxygen/otp-rejection';
@@ -132,6 +136,34 @@ export function mapOxygenActionFailureResponse({
   ) {
     return NextResponse.json(
       { error: oxygenActiveLoanMessage, code: oxygenActiveLoanCode },
+      { status: 409, headers }
+    );
+  }
+
+  const invalidStatementResponse =
+    action === 'refresh_eligibility' &&
+    ((failure instanceof OxygenActionExecutionError &&
+      failure.metadata.errorKind === 'provider_rejected' &&
+      (failure.metadata.operation === undefined ||
+        failure.metadata.operation === 'eligibility') &&
+      oxygenInvalidStatementResponseRejection({
+        operation: 'eligibility',
+        httpStatus: failure.metadata.httpStatus ?? null,
+        outcome: 'rejected',
+        providerMessage: failure.metadata.providerMessage ?? null,
+      })) ||
+      (failure instanceof OxygenProviderFailure &&
+        failure.outcome === 'rejected' &&
+        failure.diagnostic !== undefined &&
+        oxygenInvalidStatementResponseRejection(failure.diagnostic)));
+
+  if (invalidStatementResponse) {
+    return NextResponse.json(
+      {
+        error: oxygenInvalidStatementResponseMessage,
+        providerMessage: oxygenInvalidStatementResponseMessage,
+        code: oxygenProviderRejectionCode,
+      },
       { status: 409, headers }
     );
   }

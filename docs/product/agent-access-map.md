@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
+`6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0`. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.
+
+Previously reviewed 15 December 2026 against source revision
 `12e379f3522510e79336c8c7436e7b9e952984a8`. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.
 
 Previously reviewed 15 December 2026 against source revision

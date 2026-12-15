@@ -2,19 +2,44 @@ import { realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import process from 'node:process';
-import { ALLOWED_EXTENSIONS, HOST, PORT, PUBLIC_ROOT } from './config.mjs';
 import {
+  ALLOWED_EXTENSIONS,
+  CONTENT_TYPES,
+  HOST,
+  PORT,
+  PUBLIC_ROOT,
+} from './config.mjs';
+import {
+  FALLBACK_IMAGE_CACHE_CONTROL,
+  IMAGE_CACHE_CONTROL,
   sendImageHead,
   sendOptions,
   sendText,
   serveFile,
 } from './http-helpers.mjs';
-import { parseRequestPath, pickFormat } from './request-parser.mjs';
-import { buildCachePath, ensureTransformed } from './transform-cache.mjs';
+import {
+  acceptAllowsMimeType,
+  parseRequestPath,
+  pickFormat,
+} from './request-parser.mjs';
+import {
+  buildCachePath,
+  ensureTransformed,
+  isUnsupportedSourceCodecError,
+} from './transform-cache.mjs';
+
+const SOURCE_EXTENSION_FORMATS = {
+  '.avif': 'avif',
+  '.jpeg': 'jpeg',
+  '.jpg': 'jpeg',
+  '.png': 'png',
+  '.webp': 'webp',
+};
 
 const defaultImageRequestDeps = {
   buildCachePath,
   ensureTransformed,
+  isUnsupportedSourceCodecError,
   pickFormat,
   sendImageHead,
   serveFile,
@@ -36,6 +61,24 @@ function createHttpError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+}
+
+function canServeSourcePassthroughFallback(
+  requestedOptionFormat,
+  acceptHeader,
+  sourceFormat
+) {
+  if (!sourceFormat || !CONTENT_TYPES[sourceFormat]) {
+    return false;
+  }
+
+  const normalizedRequested =
+    requestedOptionFormat === 'jpg' ? 'jpeg' : requestedOptionFormat;
+  if (normalizedRequested !== 'auto') {
+    return normalizedRequested === sourceFormat;
+  }
+
+  return acceptAllowsMimeType(acceptHeader, CONTENT_TYPES[sourceFormat]);
 }
 
 function toPublicSourcePath(filePath, rootPath = PUBLIC_ROOT) {
@@ -97,6 +140,11 @@ export async function handleImageRequest(
     sourceStat,
   });
 
+  const isAutoFormat = parsedRequest.options.format === 'auto';
+  let servedFilePath = cachePath;
+  let servedOutputFormat = outputFormat;
+  let cacheControl = IMAGE_CACHE_CONTROL;
+
   try {
     await deps.stat(cachePath);
   } catch (error) {
@@ -104,29 +152,55 @@ export async function handleImageRequest(
       throw error;
     }
 
-    await deps.ensureTransformed(
-      verifiedSource.absoluteSourcePath,
-      cachePath,
-      parsedRequest.options,
-      outputFormat
-    );
+    try {
+      await deps.ensureTransformed(
+        verifiedSource.absoluteSourcePath,
+        cachePath,
+        parsedRequest.options,
+        outputFormat
+      );
+    } catch (transformError) {
+      const sourceFormat = SOURCE_EXTENSION_FORMATS[verifiedSource.extension];
+      const checkUnsupported =
+        deps.isUnsupportedSourceCodecError ?? isUnsupportedSourceCodecError;
+      if (
+        !checkUnsupported(transformError) ||
+        !canServeSourcePassthroughFallback(
+          parsedRequest.options.format,
+          request.headers.accept || '',
+          sourceFormat
+        )
+      ) {
+        throw transformError;
+      }
+
+      console.warn(
+        `Serving bounded-TTL source passthrough after unsupported codec decode: ${verifiedSource.sourcePath}`
+      );
+      servedFilePath = verifiedSource.absoluteSourcePath;
+      servedOutputFormat = sourceFormat;
+      cacheControl = FALLBACK_IMAGE_CACHE_CONTROL;
+    }
   }
 
-  const imageHeaderOptions = {
-    varyAccept: parsedRequest.options.format === 'auto',
-  };
+  const imageHeaderOptions = { cacheControl, varyAccept: isAutoFormat };
 
   if (request.method === 'HEAD') {
     await deps.sendImageHead(
       response,
-      cachePath,
-      outputFormat,
+      servedFilePath,
+      servedOutputFormat,
       imageHeaderOptions
     );
     return;
   }
 
-  await deps.serveFile(response, cachePath, outputFormat, imageHeaderOptions);
+  await deps.serveFile(
+    response,
+    servedFilePath,
+    servedOutputFormat,
+    imageHeaderOptions
+  );
 }
 
 export function createTransformerServer() {

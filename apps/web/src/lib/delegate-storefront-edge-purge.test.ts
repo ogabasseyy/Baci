@@ -114,7 +114,7 @@ describe('delegateStorefrontEdgePurge', () => {
       });
 
       expect(ok).toBe(true);
-      expect(timeoutSpy).toHaveBeenCalledWith(55_000);
+      expect(timeoutSpy).toHaveBeenCalledWith(80_000);
       expect(fetchSpy).toHaveBeenCalledWith(
         new URL('https://usebaci.com/api/internal/revalidate-products'),
         expect.objectContaining({

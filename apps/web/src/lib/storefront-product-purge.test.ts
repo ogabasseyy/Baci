@@ -28,7 +28,10 @@ vi.mock('@/lib/storefront-product-purge-urls', async (importOriginal) => {
   };
 });
 
-import { buildStorefrontProductPurgeUrls } from '@/lib/storefront-product-purge-urls';
+import {
+  buildStorefrontProductPurgeUrls,
+  PURGE_WHOLE_STOREFRONT_URL_THRESHOLD,
+} from '@/lib/storefront-product-purge-urls';
 // ---- Import function AFTER mocks ----
 import { scheduleStorefrontProductPurge } from './storefront-product-purge';
 
@@ -37,28 +40,34 @@ type StorefrontProductPurgeUrlsModule =
 
 // ---- Tests ----
 
+const BOT_QUERY = '?__baci_metadata_cache_bucket=metadata-blocking';
+
+function htmlPair(url: string): [string, string] {
+  return [url, `${url}${BOT_QUERY}`];
+}
+
 describe('scheduleStorefrontProductPurge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('schedules a purge of the built URLs via after()', () => {
+  it('schedules a purge of the built canonical + bot-partition URLs via after()', () => {
     scheduleStorefrontProductPurge('ogabassey', [
       { slug: 'iphone-15', categorySegment: 'smartphones' },
     ]);
 
     expect(mockAfter).toHaveBeenCalledTimes(1);
     expect(mockPurgeCloudflareUrls).toHaveBeenCalledWith([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/smartphones/iphone-15',
-      'https://ogabassey.com/products/iphone-15',
-      'https://ogabassey.com/smartphones',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/smartphones/iphone-15',
-      'https://www.ogabassey.com/products/iphone-15',
-      'https://www.ogabassey.com/smartphones',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://ogabassey.com/smartphones'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/smartphones'),
     ]);
   });
 
@@ -88,8 +97,10 @@ describe('scheduleStorefrontProductPurge', () => {
     expect(mockPurgeCloudflareUrls).toHaveBeenCalledWith(
       expect.arrayContaining([
         'https://ogabassey.com/blog/iphone-guide',
+        `https://ogabassey.com/blog/iphone-guide${BOT_QUERY}`,
         'https://ogabassey.com/blog/iphone-guide/opengraph-image',
         'https://www.ogabassey.com/blog/iphone-guide',
+        `https://www.ogabassey.com/blog/iphone-guide${BOT_QUERY}`,
       ])
     );
   });
@@ -102,11 +113,11 @@ describe('scheduleStorefrontProductPurge', () => {
     );
 
     expect(mockPurgeCloudflareUrls).toHaveBeenCalledWith([
-      'https://ogabassey.com/blog',
-      'https://ogabassey.com/blog/iphone-guide',
+      ...htmlPair('https://ogabassey.com/blog'),
+      ...htmlPair('https://ogabassey.com/blog/iphone-guide'),
       'https://ogabassey.com/blog/iphone-guide/opengraph-image',
-      'https://www.ogabassey.com/blog',
-      'https://www.ogabassey.com/blog/iphone-guide',
+      ...htmlPair('https://www.ogabassey.com/blog'),
+      ...htmlPair('https://www.ogabassey.com/blog/iphone-guide'),
       'https://www.ogabassey.com/blog/iphone-guide/opengraph-image',
     ]);
   });
@@ -146,7 +157,7 @@ describe('scheduleStorefrontProductPurge', () => {
   it('keeps URL purges at the exact bounded target count', () => {
     vi.mocked(buildStorefrontProductPurgeUrls).mockReturnValueOnce(
       Array.from(
-        { length: 300 },
+        { length: PURGE_WHOLE_STOREFRONT_URL_THRESHOLD },
         (_, index) => `https://ogabassey.com/${index}`
       )
     );

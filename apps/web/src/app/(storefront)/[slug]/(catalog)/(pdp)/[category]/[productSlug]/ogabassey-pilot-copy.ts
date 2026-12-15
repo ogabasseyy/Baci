@@ -39,9 +39,12 @@ function modelName(product: LcpRouteProduct) {
 }
 
 function choice(v: ProductVariant) {
-  const { storage, ram, sim_type: sim } = v.attributes;
+  const { storage, ram, sim_type: sim } = v.attributes ?? {};
   if (
     !v.condition ||
+    typeof storage !== 'string' ||
+    (ram !== undefined && typeof ram !== 'string') ||
+    (sim !== undefined && typeof sim !== 'string') ||
     !/^\d{1,4}(GB|TB)$/.test(storage ?? '') ||
     (ram && !/^\d{1,3}GB$/.test(ram)) ||
     (sim && !['eSIM Only', 'Physical + eSIM'].includes(sim))
@@ -100,7 +103,11 @@ export function ogabasseyPilotCopy(
   if (
     !name ||
     product.status !== 'active' ||
+    !Number.isFinite(range.min) ||
+    !Number.isFinite(range.max) ||
     range.min < 1 ||
+    range.max < range.min ||
+    range.hasRange !== (range.min !== range.max) ||
     product.offers?.length
   )
     return null;
@@ -111,7 +118,7 @@ export function ogabasseyPilotCopy(
       range.hasRange ||
       !product.variants?.length ||
       product.variants.some(
-        (v) => v.condition !== 'used' || v.attributes.platform !== 'PS4'
+        (v) => v.condition !== 'used' || v.attributes?.platform !== 'PS4'
       )
     )
       return null;

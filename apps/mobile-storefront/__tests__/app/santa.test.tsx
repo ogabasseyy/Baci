@@ -2,7 +2,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import SantaScreen from '@/app/santa';
 import { useUIStore } from '@/stores/ui-store';
 
+const mockParams: Record<string, string> = {};
+const mockCapture = jest.fn();
+jest.mock('@/services/capture-santa-link', () => ({
+  captureSantaLink: (params: unknown) => mockCapture(params),
+}));
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
+  router: { setParams: jest.fn() },
   Redirect: () => null,
   Stack: { Screen: () => null },
 }));
@@ -14,6 +21,8 @@ jest.mock('@/components/storefront/StorefrontScreenShell', () => ({
 jest.mock('@/lib/config', () => ({ CONFIG: { MERCHANT_SLUG: 'ogabassey' } }));
 
 beforeEach(() => {
+  mockCapture.mockClear();
+  for (const key of Object.keys(mockParams)) delete mockParams[key];
   jest.useFakeTimers();
   useUIStore.setState(useUIStore.getInitialState());
 });
@@ -67,4 +76,44 @@ it('keeps campaign enquiries open after the Lagos wish season ends', () => {
   ).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));
   expect(useUIStore.getState().chatMode).toBe('assistant');
+});
+
+it.each([
+  '2026-12-15',
+  '2026-12-26',
+])('opens the writer directly, once, on %s', (date) => {
+  jest.setSystemTime(new Date(`${date}T12:00:00Z`));
+  Object.assign(mockParams, {
+    intent: 'letter',
+    utm_source: 'ogabassey',
+    utm_medium: 'email',
+    utm_campaign: 'santa_2026',
+    utm_content: '1a_57de19bc',
+    token: 'private',
+  });
+  useUIStore.getState().dismissChat();
+  const view = render(<SantaScreen />);
+  expect(useUIStore.getState()).toMatchObject({
+    chatMode: 'wish',
+    letterRequest: 1,
+    isChatOpen: true,
+    isChatDismissed: false,
+  });
+  expect(mockCapture).toHaveBeenCalledWith({
+    utm_source: 'ogabassey',
+    utm_medium: 'email',
+    utm_campaign: 'santa_2026',
+    utm_content: '1a_57de19bc',
+  });
+  act(() => useUIStore.getState().closeChat());
+  view.rerender(<SantaScreen />);
+  expect(useUIStore.getState().isChatOpen).toBe(false);
+  expect(mockCapture).toHaveBeenCalledTimes(1);
+});
+
+it('does not open a letter from an expired email', () => {
+  jest.setSystemTime(new Date('2027-01-02T12:00:00Z'));
+  mockParams.intent = 'letter';
+  render(<SantaScreen />);
+  expect(useUIStore.getState().isChatOpen).toBe(false);
 });

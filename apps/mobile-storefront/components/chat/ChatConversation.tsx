@@ -3,6 +3,7 @@ import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { santaEvents } from '@/services/santa-events';
+import { useUIStore } from '@/stores/ui-store';
 import { ChatModal } from './ChatModal';
 import { SantaLetterComposer } from './SantaLetterComposer';
 import { useChat } from './use-chat';
@@ -39,7 +40,9 @@ export function ChatConversation({
   const santa = useChat(true, santaMode, undefined);
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
-  const [newLetter, setNewLetter] = useState(false);
+  const letterRequest = useUIStore((state) => state.letterRequest);
+  const [completedRequest, setCompletedRequest] = useState<number | null>(0);
+  const newLetter = letterRequest !== completedRequest;
   const [staged, setStaged] = useState<string>();
   const draftKey = campaign?.draftKey;
   const hasReply =
@@ -76,7 +79,7 @@ export function ChatConversation({
       onWriteLetter={
         phase && onWriteLetter
           ? () => {
-              setNewLetter(true);
+              setCompletedRequest(null);
               onWriteLetter();
             }
           : undefined
@@ -120,9 +123,11 @@ export function ChatConversation({
           error={failed}
           retryText={staged ?? retryText}
           onDraftChange={setStaged}
-          onViewReply={hasReply ? () => setNewLetter(false) : undefined}
+          onViewReply={
+            hasReply ? () => setCompletedRequest(letterRequest) : undefined
+          }
           onSend={(text) => {
-            setNewLetter(false);
+            setCompletedRequest(letterRequest);
             setStaged(undefined);
             chat.handleSend(text, true);
           }}

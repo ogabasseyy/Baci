@@ -181,3 +181,34 @@ it.each([
     screen.getByRole('link', { name: 'Open challenge in the app' })
   ).toHaveAttribute('href', `ogabassey://wallet/savings/santa${expected}`);
 });
+
+it('opens the letter rather than Wallet and only passes campaign attribution', async () => {
+  const params = {
+    filter: 'example',
+    intent: 'letter',
+    utm_source: 'ogabassey',
+    utm_medium: 'email',
+    utm_campaign: 'santa_2026',
+    utm_content: '1a_57de19bc',
+    token: 'private',
+  };
+  const props = {
+    ...makePageProps('ogabassey'),
+    searchParams: Promise.resolve(params),
+  };
+  await renderPage(props);
+  expect((await generateMetadata(props)).title).toEqual({
+    absolute: 'Write my letter to Santa | Ogabassey',
+  });
+  expect(
+    screen.getByRole('link', { name: 'Write my letter to Santa' })
+  ).toHaveAttribute(
+    'href',
+    'ogabassey://santa?intent=letter&utm_source=ogabassey&utm_medium=email&utm_campaign=santa_2026&utm_content=1a_57de19bc'
+  );
+  expect(
+    screen.queryByRole('link', { name: 'Open challenge in the app' })
+  ).toBeNull();
+  expect(screen.getByRole('link', { name: 'App Store' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Google Play' })).toBeVisible();
+});

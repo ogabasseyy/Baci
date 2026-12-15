@@ -8,6 +8,7 @@
 @source "../../components/storefront/ogabassey/pages/product-details-page/**/*.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/BannerCarousel.tsx";
 @source "../../components/storefront/ogabassey/components/banner-carousel-content.ts";

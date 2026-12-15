@@ -9,6 +9,7 @@
   },
   "scripts": {
     "lint": "biome check .",
+    "typecheck:local": "python3 ../../ci_scripts/local_typecheck.py",
     "typecheck": "tsc --noEmit",
     "typecheck:ci": "pnpm run typecheck",
     "test": "vitest run",

@@ -13,8 +13,8 @@ SELECT ('71500000-0000-4000-8000-00000000001'||n)::uuid,
  '2026-12-15 10:00:00+00','2026-12-15 11:02:00+00',3720,true,'live',
  CASE WHEN n=2 THEN 2 ELSE 1 END,'listing-test','pending',60,
  CASE WHEN n=6 THEN 'state_permit' ELSE 'free_skill_competition' END,
- CASE WHEN n=6 THEN '   ' ELSE 'Nigeria' END,
- CASE WHEN n=5 THEN U&'\00A0\FEFF' ELSE 'private-evidence' END,
+ CASE WHEN n=6 THEN U&'\00A0\FEFF' ELSE 'Nigeria' END,
+ CASE WHEN n=5 THEN U&'\00A0\FEFF\0009' ELSE 'private-evidence' END,
  '{"prize_name":"Phone","prize_product_name":"Phone","prize_product_id":"66000000-0000-4000-8000-000000000000","internal":"hidden"}'
 FROM generate_series(1,6) n;
 INSERT INTO public.quiz_question_slots(id,event_id,slot_index,active)

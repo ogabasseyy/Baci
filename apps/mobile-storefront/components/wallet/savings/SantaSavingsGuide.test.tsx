@@ -1,5 +1,14 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SantaSavingsGuide } from './SantaSavingsGuide';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+
+it('opens regular wishes directly from Wallet where the floating chat is hidden', () => {
+  render(<SantaSavingsGuide color="#222" backgroundColor="#fff" />);
+  fireEvent.press(screen.getByRole('link', { name: 'Open Christmas Wishes' }));
+  expect(mockPush).toHaveBeenCalledWith('/santa');
+});
 
 it('distinguishes the savings letter deadline from the regular wish window', () => {
   render(<SantaSavingsGuide color="#222" backgroundColor="#fff" />);

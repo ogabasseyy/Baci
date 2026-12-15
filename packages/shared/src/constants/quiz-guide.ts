@@ -61,7 +61,7 @@ export const SUPERQUIZ_FAQ = [
   {
     title: 'How do I claim a prize?',
     description:
-      'Check the final leaderboard in the app. If you win, open your results, tap “Claim your prize” and complete checkout before the deadline shown. Check the delivery details before you confirm.',
+      'Check the final leaderboard in the app. If you win, make sure your cart is empty. Open your results and tap “Claim your prize”. Check your delivery details and complete checkout before your claim expires.',
   },
 ] as const;
 

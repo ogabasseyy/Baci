@@ -1,8 +1,5 @@
 import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
-import {
-  getEffectiveProductStock,
-  getProductStockBucket,
-} from '@baci/shared/lib/product-inventory';
+import { getEffectiveProductStock } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
 import { PRODUCT_SCHEMA_DESCRIPTION_MAX_LENGTH } from '@/config/product-schema';
@@ -28,18 +25,23 @@ import {
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
+import { getProductSchemaAvailability } from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
+import { getConditionOfferSchemaAvailability } from './product-schema-condition-offer-availability';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
+import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
-import { buildOfferShippingDetails } from './product-schema-shipping';
+import type { ProductSchemaShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
+import { getVariantSchemaAvailability } from './product-schema-variant-availability';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
 import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
+import { resolveProductSchemaOfferPolicies } from './resolve-product-schema-offer-policies';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
@@ -71,17 +73,6 @@ function getSchemaItemCondition(condition?: string | null) {
   }
 
   return toSchemaItemConditionUri(condition);
-}
-
-function getSchemaAvailability(product: {
-  manage_stock?: boolean | null;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  low_stock_threshold?: number | string | null;
-}) {
-  return getProductStockBucket(product) === 'out_of_stock'
-    ? 'https://schema.org/OutOfStock'
-    : 'https://schema.org/InStock';
 }
 
 /**
@@ -231,6 +222,7 @@ export interface ProductSchemaOptions {
   description?: string;
   merchantBaseUrl?: string;
   productUrl?: string;
+  shippingDetails?: ProductSchemaShippingDetails;
 }
 
 interface StorefrontPaymentGatewayConfig {
@@ -478,15 +470,13 @@ export function generateProductSchema(
   const acceptedPaymentMethod = normalizeAcceptedPaymentMethods(
     options.acceptedPaymentMethods
   );
-  const shippingDetails = buildOfferShippingDetails(
-    country,
-    currency,
-    trustProfile
-  );
-  const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(
-    country,
-    trustProfile
-  );
+  const { shippingDetails, hasMerchantReturnPolicy } =
+    resolveProductSchemaOfferPolicies({
+      country,
+      currency,
+      shippingDetails: options.shippingDetails,
+      trustProfile,
+    });
 
   // Extract images — handle both {url: string} objects and plain string entries defensively
   let safeImages: string[] = [];
@@ -534,14 +524,15 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability({
-              manage_stock: product.manage_stock,
-              stock_quantity: offer.stock_quantity,
-            }),
+            availability: getConditionOfferSchemaAvailability(product, offer),
             itemCondition: getSchemaItemCondition(offer.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
+            ...(shippingDetails &&
+              productSchemaOfferShippingEligibility.isConditionOfferEligible(
+                product,
+                offer
+              ) && { shippingDetails }),
             ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
           }))
         : {
@@ -551,11 +542,14 @@ export function generateProductSchema(
             ...(structuredDataProductUrl && {
               url: structuredDataProductUrl.toString(),
             }),
-            availability: getSchemaAvailability(product),
+            availability: getProductSchemaAvailability(product),
             itemCondition: getSchemaItemCondition(product.condition),
             seller,
             ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
+            ...(shippingDetails &&
+              productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
+                product
+              ) && { shippingDetails }),
             ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
           },
   };
@@ -808,13 +802,23 @@ export function generateProductSchema(
     if (variesBy.length > 0) schema.variesBy = variesBy;
     else delete schema.variesBy;
 
-    // Shared seller + payment methods + shipping/return policy for all variant
-    // Offers, defined once and referenced by @id.
+    const variantShippingEligibility = product.variants.map((variant) =>
+      productSchemaOfferShippingEligibility.isVariantOfferEligible(
+        product,
+        variant
+      )
+    );
+    const firstPurchasableVariantIndex =
+      variantShippingEligibility.indexOf(true);
+    // Shared seller + payment methods + shipping/return policy for variant
+    // Offers, defined once and referenced by @id; only purchasable (InStock)
+    // variant Offers receive shippingDetails.
     const variantOfferPolicies = buildSharedOfferPolicies(
       structuredDataProductUrl,
       String(schema.productGroupID),
       shippingDetails,
-      hasMerchantReturnPolicy
+      hasMerchantReturnPolicy,
+      firstPurchasableVariantIndex
     );
     const variantOfferSeller = buildSharedVariantOfferSeller(
       structuredDataProductUrl,
@@ -867,13 +871,12 @@ export function generateProductSchema(
           price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
-          availability: getSchemaAvailability({
-            manage_stock: product.manage_stock,
-            stock_quantity: variant.stock_quantity,
-          }),
+          availability: getVariantSchemaAvailability(product, variant),
           itemCondition: variantCondition,
           seller: variantOfferSeller(variantIndex),
-          ...variantOfferPolicies(variantIndex),
+          ...variantOfferPolicies(variantIndex, {
+            includeShipping: Boolean(variantShippingEligibility[variantIndex]),
+          }),
         },
       };
     });

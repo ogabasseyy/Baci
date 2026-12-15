@@ -156,7 +156,7 @@ export function createCatalogRenderer(
                 compare_at_price: compareAtPrice ?? null,
                 condition,
                 in_stock: availability === 'in_stock' ? true : null,
-                stock_level: availability === 'in_stock' ? 'In Stock' : 'Confirm at checkout',
+                stock_level: availability === 'in_stock' ? 'In Stock' : 'Temporarily unverified',
                 stock_confidence: availability === 'in_stock' ? 'high' : 'unconfirmed',
                 url: url.toString(),
               };
@@ -187,7 +187,7 @@ export function createCatalogRenderer(
       return {
         content: [{
           type: 'text' as const,
-          text: 'Showing selected Ogabassey products. Confirm options and availability before checkout.',
+          text: 'Showing selected Ogabassey products. Select your preferred options at checkout.',
         }],
         structuredContent: { products: rendered },
       };

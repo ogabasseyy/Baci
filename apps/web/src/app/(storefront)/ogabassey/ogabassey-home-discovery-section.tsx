@@ -1,4 +1,4 @@
-import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
+import { resolveCatalogProductAvailability } from '@baci/shared/lib/product-inventory';
 import { selectLaunchProducts } from '@baci/shared/storefront';
 import Link from 'next/link';
 import { mapHomeProductsToTemplateProducts } from '@/app/(storefront)/ogabassey/ogabassey-home-product-adapter';
@@ -20,6 +20,7 @@ import { buildStoreUrl } from '@/lib/store-url';
 import { OGABASSEY_ENTITY } from '@/lib/storefront/ogabassey-entity';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontHomeSemanticGraph } from '@/lib/storefront-home-semantic-graph';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import type { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
 import {
   buildOrganizationGraphSchema,
@@ -104,11 +105,16 @@ export async function OgabasseyHomeDiscoverySection({
       stock: inventory?.stock ?? fallbackStock,
     };
   });
+  const isHomeCandidatePurchasable = (
+    candidate: (typeof dedupedSchemaCandidates)[number]
+  ) =>
+    resolveCatalogProductAvailability({ ...candidate, status: 'active' })
+      .isPurchasable;
   const inStockSchemaProducts = dedupedSchemaCandidates.filter(
-    (product) => getProductStockBucket(product) !== 'out_of_stock'
+    isHomeCandidatePurchasable
   );
   const outOfStockSchemaProducts = dedupedSchemaCandidates.filter(
-    (product) => getProductStockBucket(product) === 'out_of_stock'
+    (product) => !isHomeCandidatePurchasable(product)
   );
   const schemaProducts = [
     ...inStockSchemaProducts,
@@ -129,7 +135,9 @@ export async function OgabasseyHomeDiscoverySection({
           url: baseUrl,
           products: schemaProducts,
           merchantName: merchant.business_name,
+          country: merchant.country || 'NG',
           currency: merchantCurrency.code,
+          trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
         })
       : null;
   const categoryDiscoveryLinks = Array.from(

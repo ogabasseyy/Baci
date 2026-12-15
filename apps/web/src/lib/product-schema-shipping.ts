@@ -2,6 +2,37 @@ import type { OfferShippingDetails } from 'schema-dts';
 import { normalizeCountryCode } from './normalize-country-code';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 
+export type ProductSchemaShippingDetails =
+  | OfferShippingDetails
+  | OfferShippingDetails[];
+
+/**
+ * Google Search / Merchant Center supports `DefinedRegion.addressRegion`
+ * (ISO 3166-2 subdivision suffix) in `OfferShippingDetails` strictly for
+ * US, AU, and JP (`https://support.google.com/merchants/answer/6386198`).
+ * Other countries must emit country-level `DefinedRegion` destinations only.
+ */
+const GOOGLE_REGIONAL_SHIPPING_COUNTRIES = new Set(['US', 'AU', 'JP']);
+
+export function supportsGoogleRegionalShippingSchema(
+  countryCode: string
+): boolean {
+  return GOOGLE_REGIONAL_SHIPPING_COUNTRIES.has(
+    countryCode.trim().toUpperCase()
+  );
+}
+
+export interface ProductSchemaShippingRate {
+  addressCountry: string;
+  addressRegion?: string;
+  price: number;
+  currency: string;
+  handlingDaysMin?: number;
+  handlingDaysMax?: number;
+  transitDaysMin?: number;
+  transitDaysMax?: number;
+}
+
 function isValidShippingDayRange(
   min: number | undefined,
   max: number | undefined
@@ -81,4 +112,87 @@ export function buildOfferShippingDetails(
       },
     },
   };
+}
+
+/**
+ * Builds valid Schema.org `OfferShippingDetails` from concrete shipping rates
+ * (merchant-configured zone rates or cached carrier API quotes).
+ * Never fabricates a rate: entries missing a valid monetary amount, ISO country,
+ * ISO currency, or integer delivery day window are dropped.
+ */
+export function buildOfferShippingDetailsFromRates(
+  rates: readonly ProductSchemaShippingRate[],
+  trustProfile?: MerchantTrustProfile
+): ProductSchemaShippingDetails | undefined {
+  const shippingPolicy = trustProfile?.shippingPolicy;
+  const details: OfferShippingDetails[] = [];
+
+  for (const rate of rates) {
+    const normalizedCountry = normalizeCountryCode(rate.addressCountry);
+    const normalizedCurrency = rate.currency.trim().toUpperCase();
+    if (
+      !normalizedCountry ||
+      !/^[A-Z]{3}$/.test(normalizedCurrency) ||
+      !Number.isFinite(rate.price) ||
+      rate.price < 0
+    ) {
+      continue;
+    }
+
+    const handlingMin = rate.handlingDaysMin ?? shippingPolicy?.handlingDaysMin;
+    const handlingMax = rate.handlingDaysMax ?? shippingPolicy?.handlingDaysMax;
+    const transitMin = rate.transitDaysMin ?? shippingPolicy?.transitDaysMin;
+    const transitMax = rate.transitDaysMax ?? shippingPolicy?.transitDaysMax;
+
+    const hasDeliveryTime =
+      isValidShippingDayRange(handlingMin, handlingMax) &&
+      isValidShippingDayRange(transitMin, transitMax);
+    if (!hasDeliveryTime) {
+      continue;
+    }
+
+    const normalizedRegion = rate.addressRegion?.trim().toUpperCase();
+    if (
+      normalizedRegion &&
+      !supportsGoogleRegionalShippingSchema(normalizedCountry)
+    ) {
+      continue;
+    }
+    const roundedPrice = Math.round(rate.price * 100) / 100;
+
+    details.push({
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        value: Object.is(roundedPrice, -0) ? 0 : roundedPrice,
+        currency: normalizedCurrency,
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: normalizedCountry,
+        ...(normalizedRegion ? { addressRegion: normalizedRegion } : {}),
+      },
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: handlingMin,
+          maxValue: handlingMax,
+          unitCode: 'DAY',
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: transitMin,
+          maxValue: transitMax,
+          unitCode: 'DAY',
+        },
+      },
+    });
+  }
+
+  if (details.length === 0) {
+    return undefined;
+  }
+
+  return details.length === 1 ? details[0] : details;
 }

@@ -5,35 +5,14 @@ import {
   STOREFRONT_SNAPSHOT_OFFER_WINDOW,
   STOREFRONT_SNAPSHOT_VARIANT_WINDOW,
 } from './storefront-snapshot-window';
+import { applySearchSerializedAnchorSummaries } from './apply-search-serialized-anchor-summary';
 import { getMcpProductStockSummary } from './product-stock-summary';
-import { SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY } from '../src/lib/hydrate-public-products';
-import { isPublicVariantPurchasable } from '../src/lib/is-public-variant-purchasable';
+import {
+  resolveSearchRowPurchasability,
+  type SearchHydrationOffer as ProductOffer,
+  type SearchHydrationVariant as ProductVariant,
+} from './resolve-search-row-purchasability';
 import type { PublicSerializedVariantSummary } from '../src/lib/public-serialized-variant-summary';
-
-interface ProductVariant {
-  id?: string;
-  attributes: Record<string, unknown> | null;
-  condition?: string | null;
-  created_at?: string | null;
-  effective_policy?: string | null;
-  price_override?: number | null;
-  product_id: string;
-  stock_quantity?: number | null;
-}
-
-// Variant availability follows the PDP rule against the RPC-projected
-// effective policy, not the parent flag alone: an explicit
-// serialized_strict variant under an unmanaged parent is stock-gated,
-// while rows without a projected policy stay fail-open on the parent.
-function isSearchVariantAvailable(
-  product: McpSearchProductRow,
-  variant: ProductVariant,
-): boolean {
-  return isPublicVariantPurchasable(product, {
-    inventory_tracking_policy: variant.effective_policy ?? undefined,
-    stock_quantity: variant.stock_quantity,
-  });
-}
 
 // Storefront snapshot windows (pdp_core_slug_case_insensitive): the PDP
 // snapshot retains 16 offers by (condition, id) and 128 variants by
@@ -69,19 +48,15 @@ async function runOptionBatches(
   }
 }
 
-interface ProductOffer {
-  id?: string;
-  condition: string | null;
-  price: number | null;
-  compare_at_price?: number | null;
-  stock_quantity: number | null;
-}
-
 export async function hydrateSearchProductAvailability(
   products: McpSearchProductRow[],
   supabase: SupabaseClient,
   merchantId: string,
-  requestedCondition?: string
+  requestedCondition?: string,
+  options?: {
+    browseActivePublishedIds?: ReadonlySet<string>;
+    verifiedPublishedMerchant?: boolean;
+  }
 ) {
   const condition = normalizeCanonicalProductCondition(requestedCondition);
   // Simple serialized products resolve through the anchor projection RPC:
@@ -119,27 +94,12 @@ export async function hydrateSearchProductAvailability(
       }
     });
   }
-  const effectiveProducts = products.map((product) => {
-    const summary = serializedSummaries.get(product.id);
-    if (!summary || product.has_variants === true) return product;
-    // Mirrors hydrate-public-products.ts product-level resolution exactly.
-    const resolvedUnits =
-      summary.inventoryTrackingPolicy === 'serialized_then_unlimited' &&
-      summary.publicAvailableUnits === 0
-        ? SERIALIZED_THEN_UNLIMITED_STOCK_QUANTITY
-        : summary.publicAvailableUnits;
-    return {
-      ...product,
-      stock_quantity: resolvedUnits,
-      manage_stock:
-        summary.inventoryTrackingPolicy === 'serialized_strict'
-          ? true
-          : summary.inventoryTrackingPolicy === 'serialized_then_unlimited' &&
-              product.manage_stock !== false
-            ? false
-            : product.manage_stock,
-    };
-  });
+  const effectiveProducts = applySearchSerializedAnchorSummaries(
+    products,
+    serializedSummaries,
+    serializedLookupFailedIds,
+    options
+  );
   const productIds = products.filter((product) => product.has_variants).map((product) => product.id);
   const variantsMap = new Map<string, ProductVariant[]>();
   // Per-product failure: a failed batch must not invalidate rows whose own
@@ -216,39 +176,24 @@ export async function hydrateSearchProductAvailability(
       .slice(0, STOREFRONT_SNAPSHOT_OFFER_WINDOW)
       .filter((offer) => !condition ||
         normalizeCanonicalProductCondition(offer.condition) === condition);
-    // PDP parity: both PDPs resolve the first row per canonical condition
-    // with no stock check, so the ordered first row survives hydration even
-    // when out of stock. Selection claims the condition on that row and
-    // drops it on stock, instead of advertising a later duplicate the PDP
-    // would never resolve.
-    const seenOfferConditions = new Set<string>();
-    const availableOffers = offers.filter((offer) => {
-      const canonical = normalizeCanonicalProductCondition(offer.condition);
-      const firstOfCondition = canonical !== '' && !seenOfferConditions.has(canonical);
-      if (canonical !== '') seenOfferConditions.add(canonical);
-      return product.manage_stock !== true
-        || Number(offer.stock_quantity ?? 0) > 0
-        || firstOfCondition;
+    const serializedLookupFailed = serializedLookupFailedIds.has(product.id);
+    const {
+      availableOffers,
+      availableVariants,
+      baseInventoryPurchasable,
+      basePurchasable,
+      pricedOptions,
+      resolvableOffers,
+      summaryOffers,
+      summaryProduct,
+    } = resolveSearchRowPurchasability({
+      product,
+      baseCondition,
+      condition,
+      variants,
+      offers,
+      serializedLookupFailed,
     });
-    // A null base condition sells as new on the PDP, so availability must
-    // default it before comparing instead of rejecting it as unrecognized.
-    const basePurchasable = !product.has_variants &&
-      (!condition || baseCondition === condition) &&
-      (product.manage_stock !== true || Number(product.stock_quantity ?? 0) > 0);
-    const pricedOptions = [
-      ...variants.filter((variant) => isSearchVariantAvailable(product, variant))
-        .map((variant) => ({
-          price: variant.price_override ?? product.price,
-          condition: normalizeCanonicalProductCondition(
-            variant.condition
-          ) || baseCondition,
-        })),
-      ...offers.filter((offer) => product.manage_stock !== true || Number(offer.stock_quantity ?? 0) > 0)
-        .map((offer) => ({ price: offer.price,
-          condition: normalizeCanonicalProductCondition(offer.condition) || baseCondition })),
-      ...(basePurchasable ? [{ price: product.price, condition: baseCondition }] : []),
-    ].filter((option): option is { price: number; condition: typeof baseCondition } =>
-      typeof option.price === 'number' && Number.isFinite(option.price) && option.price >= 0);
     const cheapestOption = pricedOptions.reduce<(typeof pricedOptions)[number] | undefined>(
       (cheapest, option) => !cheapest || option.price < cheapest.price ? option : cheapest,
       undefined
@@ -271,23 +216,34 @@ export async function hydrateSearchProductAvailability(
       displayPrice,
       displayCondition: cheapestOption?.condition ?? baseCondition,
       displayCompareAtPrice: displayPrice === product.price ? product.compare_at_price : null,
-      stockSummary: getMcpProductStockSummary(
-        condition && product.has_condition_offers &&
-          normalizeCanonicalProductCondition(product.condition) !== condition
-          ? { ...product, stock_quantity: 0 }
-          : product,
-        product.has_variants && !variantLookupFailedIds.has(product.id) ? variants : undefined,
-        product.has_condition_offers ? offers : undefined
-      ),
+      stockSummary:
+        !product.has_variants && serializedLookupFailed
+          ? {
+              confidence: 'unconfirmed' as const,
+              inStock: null,
+              level: 'Temporarily unverified',
+            }
+          : getMcpProductStockSummary(
+              summaryProduct,
+              product.has_variants && !variantLookupFailedIds.has(product.id)
+                ? variants
+                : undefined,
+              product.has_condition_offers &&
+                !offerLookupFailedIds.has(product.id)
+                ? summaryOffers
+                : undefined
+            ),
       availableOffers,
+      resolvableOffers,
       optionsLookupFailed: optionPriceLookupFailed,
       variantLookupFailed: variantLookupStatus === 'failed',
       offerLookupFailed: offerLookupStatus === 'failed',
-      serializedLookupFailed: serializedLookupFailedIds.has(product.id),
+      serializedLookupFailed,
       variantLookupStatus,
       offerLookupStatus,
+      baseInventoryPurchasable,
       basePurchasable,
-      availableVariants: variants.filter((variant) => isSearchVariantAvailable(product, variant)),
+      availableVariants,
       // Unfiltered by condition but windowed like the snapshot: gates and the
       // condition-axis check see the same 128 the PDP reasons over.
       allVariants: windowedVariants,

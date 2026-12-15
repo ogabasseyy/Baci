@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { ensurePermission } from '@/lib/merchant-server';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { revalidateMerchantShippingRates } from '@/lib/revalidate-merchant-shipping-rates';
 import { createClient } from '@/lib/supabase/server';
 import {
   type RateFormInput,
@@ -84,6 +85,7 @@ export async function upsertRate(
     }
 
     revalidatePath(SHIPPING_SETTINGS_PATH);
+    revalidateMerchantShippingRates(merchant.id);
     return { success: true, rateId: parsed.id };
   }
 
@@ -98,6 +100,7 @@ export async function upsertRate(
   }
 
   revalidatePath(SHIPPING_SETTINGS_PATH);
+  revalidateMerchantShippingRates(merchant.id);
   return { success: true, rateId: created.id };
 }
 
@@ -126,6 +129,7 @@ export async function deleteRate(rateId: string): Promise<{ success: true }> {
   }
 
   revalidatePath(SHIPPING_SETTINGS_PATH);
+  revalidateMerchantShippingRates(merchant.id);
   return { success: true };
 }
 
@@ -158,5 +162,6 @@ export async function toggleRateActive(
   }
 
   revalidatePath(SHIPPING_SETTINGS_PATH);
+  revalidateMerchantShippingRates(merchant.id);
   return { success: true };
 }

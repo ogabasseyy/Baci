@@ -19,6 +19,7 @@ afterEach(() => {
 function enableSyntheticSourceMaps() {
   vi.stubEnv('POSTHOG_API_KEY', 'synthetic-source-map-key');
   vi.stubEnv('POSTHOG_PROJECT_ID', '123');
+  vi.stubEnv('POSTHOG_RELEASE_ID', 'test-release-id');
   vi.stubEnv('TURBOPACK', '1');
   vi.stubEnv('BACI_IMAGE_PILOT_LAB', '');
 }

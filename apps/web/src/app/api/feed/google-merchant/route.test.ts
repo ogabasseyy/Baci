@@ -30,6 +30,11 @@ vi.mock('./feed-data', () => ({
     mockGetCachedGoogleMerchantFeedData(...args),
 }));
 
+vi.mock('./hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
+}));
+
 vi.mock('@/lib/cache-headers', () => ({
   CACHE_HEADERS: {
     LONG: {

@@ -3,11 +3,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockLimit, mockOrder, mockSelect } = vi.hoisted(() => ({
-  mockLimit: vi.fn(),
-  mockOrder: vi.fn(),
-  mockSelect: vi.fn(),
-}));
+const { mockLimit, mockOr, mockOrder, mockRange, mockSelect } = vi.hoisted(
+  () => ({
+    mockLimit: vi.fn(),
+    mockOr: vi.fn(),
+    mockOrder: vi.fn(),
+    mockRange: vi.fn(),
+    mockSelect: vi.fn(),
+  })
+);
 
 vi.mock('next/cache', () => ({
   cacheLife: vi.fn(),
@@ -24,12 +28,16 @@ vi.mock('@/lib/public-supabase-client', () => ({
       eq: () => query,
       in: () => query,
       not: () => query,
-      or: () => query,
+      or: (...args: unknown[]) => {
+        mockOr(...args);
+        return query;
+      },
       order: (...args: unknown[]) => {
         mockOrder(...args);
         return query;
       },
       limit: (...args: unknown[]) => mockLimit(...args),
+      range: (...args: unknown[]) => mockRange(...args),
     };
     return { from: () => query };
   },
@@ -98,6 +106,63 @@ describe('category page product ID cache', () => {
       });
       expect(mockOrder).toHaveBeenNthCalledWith(2, 'id', { ascending: true });
       expect(mockOrder).not.toHaveBeenCalledWith('rating', expect.anything());
+    });
+  });
+
+  describe('legacy category wildcard protection', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockLimit.mockResolvedValue({
+        data: [{ id: 'prod-1' }],
+        error: null,
+      });
+      mockRange.mockResolvedValue({
+        data: [{ id: 'prod-1' }],
+        error: null,
+      });
+    });
+
+    it.each([
+      '*',
+      '***',
+      '%',
+      '_',
+      '(),.%*',
+    ])('returns empty results without querying Supabase for wildcard-only category %j', async (wildcard) => {
+      const ids = await categoryPageProductIdCache.getLegacyProductIds({
+        merchantId: 'merchant-1',
+        scope: { kind: 'legacy', categoryName: wildcard },
+      });
+      const count = await categoryPageProductIdCache.getLegacyProductTotalCount(
+        {
+          merchantId: 'merchant-1',
+          scope: { kind: 'legacy', categoryName: wildcard },
+        }
+      );
+      const windowIds = await categoryPageProductIdCache.fetchProductIdWindow({
+        merchantId: 'merchant-1',
+        scope: { kind: 'legacy', categoryName: wildcard },
+        from: 0,
+        to: 19,
+      });
+
+      expect(ids).toEqual([]);
+      expect(count).toBe(0);
+      expect(windowIds).toEqual([]);
+      expect(mockSelect).not.toHaveBeenCalled();
+      expect(mockOr).not.toHaveBeenCalled();
+    });
+
+    it('double-quotes PostgREST .or() terms while escaping literal SQL wildcards in legacy category names', async () => {
+      const ids = await categoryPageProductIdCache.getLegacyProductIds({
+        merchantId: 'merchant-1',
+        scope: { kind: 'legacy', categoryName: '100% Cotton_Wear()' },
+      });
+
+      expect(ids).toEqual(['prod-1']);
+      expect(mockOr).toHaveBeenCalledWith(
+        'category.ilike."%100\\\\% Cotton\\\\_Wear()%",brand.ilike."%100\\\\% Cotton\\\\_Wear()%",name.ilike."%100\\\\% Cotton\\\\_Wear()%"'
+      );
     });
   });
 });

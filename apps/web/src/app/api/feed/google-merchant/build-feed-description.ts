@@ -1,5 +1,6 @@
 import type { ProductKeySpecs } from '@/lib/products';
 import { stripHtmlTags } from '@/lib/sanitize-core';
+import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { getFirstAcceptedSpecValue } from './get-first-accepted-spec-value';
 
 interface FeedDescriptionInput {
@@ -35,13 +36,9 @@ function normalizeDescriptionText(value: unknown) {
 
 function removeFeedOnlyBoilerplate(value: string) {
   return (
-    value
+    stripVolatileProductPriceSentences(value)
       .replace(
         /\bCurrent listed price is\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?(?:\.)?[ \t]*/gi,
-        ''
-      )
-      .replace(
-        /\bConfirm selected variant price,[ \t]*colou?r,[ \t]*storage,[ \t]*device condition,[ \t]*and live availability before checkout(?:\.)?[ \t]*/gi,
         ''
       )
       // Removing full sentences can leave doubled horizontal spacing; keep

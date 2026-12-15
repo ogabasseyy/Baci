@@ -126,12 +126,13 @@ function ProductDetailClientContent({
     quantity,
   });
 
-  // Product is guaranteed to exist by server component, but guard against archived status
-  // Note: Can't call notFound() after hooks in client components, so we render null
-  // The server component already handles the notFound() case for missing products
-  if (!product || product.status === 'archived') {
+  if (!product) {
     return null;
   }
+  const isArchivedProduct = product.status === 'archived';
+  const effectiveIsOutOfStock = isArchivedProduct || isOutOfStock;
+  const effectiveIsStockManaged = isArchivedProduct || isStockManaged;
+  const effectiveCurrentStock = isArchivedProduct ? 0 : currentStock;
 
   const handleQuantityChange = (newQuantity: number) => {
     const moq = product.minimum_order_quantity || 1;
@@ -239,22 +240,22 @@ function ProductDetailClientContent({
 
               <ProductDetailStockPanel
                 product={product}
-                isOutOfStock={isOutOfStock}
-                isStockManaged={isStockManaged}
-                currentStock={currentStock}
+                isOutOfStock={effectiveIsOutOfStock}
+                isStockManaged={effectiveIsStockManaged}
+                currentStock={effectiveCurrentStock}
               />
 
               <ProductDetailPurchasePanel
                 awaitingTenantBinding={awaitingTenantBinding}
                 product={product}
-                cartItem={cartItem}
+                cartItem={isArchivedProduct ? undefined : cartItem}
                 hasEffectiveVariant={Boolean(effectiveVariant)}
                 effectiveVariantId={effectiveVariantId}
                 quantity={quantity}
                 onQuantityChange={handleQuantityChange}
                 updateQuantity={updateQuantity}
                 getHref={getHref}
-                isOutOfStock={isOutOfStock}
+                isOutOfStock={effectiveIsOutOfStock}
                 routeOfferMissing={routeOfferMissing}
                 routeVariantMissing={routeVariantMissing}
                 hasCurrentVariantSelection={Boolean(currentVariantSelection)}
@@ -276,9 +277,11 @@ function ProductDetailClientContent({
         }
         selectedOfferId={selectedOffer?.id}
         selectedPrice={currentPrice}
-        selectedStock={currentStock}
+        selectedStock={effectiveCurrentStock}
         selectedVariant={currentVariantSelection?.variant ?? effectiveVariant}
-        purchaseDisabled={routeOfferMissing || routeVariantMissing}
+        purchaseDisabled={
+          isArchivedProduct || routeOfferMissing || routeVariantMissing
+        }
       />
     </>
   );

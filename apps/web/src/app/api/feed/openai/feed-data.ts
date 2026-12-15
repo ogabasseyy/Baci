@@ -6,17 +6,16 @@ import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import { fetchActiveFeedOffers } from '../google-merchant/fetch-active-feed-offers';
 import { fetchVerifiedOpenAIImageManifest } from './feed-image-manifest';
 import { hydrateOpenAIFeedProductsWithReviewSignals } from './feed-review-signals';
+import { hydrateOpenAIFeedSerializedInventory } from './hydrate-openai-feed-serialized-inventory';
 
 const OPENAI_FEED_PRODUCTS_PAGE_SIZE = 1000;
-// Keep parity with Google feed product coverage until variant hydration supports
-// catalogs above 10k products across both machine-readable surfaces.
 const MAX_OPENAI_FEED_PRODUCTS = 10_000;
-const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, slug, canonical_url, price, compare_at_price, images,
-       brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, condition, has_condition_offers, google_product_category, category,
+const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, status, slug, canonical_url, price, compare_at_price, images,
+       brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, has_variants, inventory_tracking_policy, condition, has_condition_offers, google_product_category, category,
        weight_value, weight_unit, created_at, updated_at,
        categories:category_id(name, slug),
        product_categories(categories(name, slug)),
-       variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image)`;
+       variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image, inventory_tracking_policy, is_inventory_anchor)`;
 
 export interface OpenAIFeedVariant {
   id: string;
@@ -26,12 +25,17 @@ export interface OpenAIFeedVariant {
   stock_quantity?: number;
   sku?: string;
   primary_image?: string;
+  is_inventory_anchor?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
 }
 
 export interface OpenAIFeedProduct {
   id: string;
   name: string;
   description: string;
+  status?: string | null;
   slug?: string;
   canonical_url?: string | null;
   price: number;
@@ -44,6 +48,10 @@ export interface OpenAIFeedProduct {
   stock: number;
   stock_quantity?: number;
   manage_stock?: boolean | null;
+  has_variants?: boolean | null;
+  inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
   condition?: 'new' | 'used' | 'refurbished';
   has_condition_offers?: boolean | null;
   offers?: Array<{ images?: unknown }>;
@@ -106,9 +114,15 @@ function normalizeOpenAIFeedProducts(
   return products.map((product) => {
     const { product_categories: _productCategories, ...rest } = product;
     const joinedCategory = getJoinedCategory(product);
+    const selectableVariants = rest.variants?.filter(
+      (variant) => variant.is_inventory_anchor !== true
+    );
 
     return {
       ...rest,
+      ...(selectableVariants !== undefined
+        ? { variants: selectableVariants }
+        : {}),
       categories: joinedCategory ?? null,
       category_slug: joinedCategory?.slug ?? null,
       category: rest.category ?? joinedCategory?.name ?? undefined,
@@ -209,11 +223,7 @@ async function fetchActiveOpenAIFeedProducts(
 }
 
 /**
- * Cached data fetcher for OpenAI product feed.
- * Uses `'use cache'` with the `products` cache profile.
- *
- * Must use `createAnonClient()` (stateless, no request-scoped state)
- * because `'use cache'` functions must not capture request context.
+ * Cached data fetcher for OpenAI product feed (`createAnonClient()` avoids request context).
  */
 export async function getCachedOpenAIFeedData(
   merchantId: string,
@@ -228,9 +238,7 @@ export async function getCachedOpenAIFeedData(
 
   const supabase = createAnonClient();
   const products = await fetchActiveOpenAIFeedProducts(supabase, merchantId);
-  // Offer-claimed image URLs must be excluded from product-level images,
-  // mirroring the Google/Facebook/TikTok builders. Fetch offers only for
-  // flagged products so the common no-offers case adds no queries.
+  await hydrateOpenAIFeedSerializedInventory(supabase, merchantId, products);
   const offerProductIds = products
     .filter((product) => product.has_condition_offers)
     .map((product) => product.id);
@@ -252,8 +260,6 @@ export async function getCachedOpenAIFeedData(
       rowsByProduct.set(offer.product_id, list);
     }
     for (const product of products) {
-      // Same eligible-offers predicate as Google/Facebook/TikTok, so
-      // non-emittable offers never reach the generators' claim sets.
       const eligible = getEligibleConditionOffers(
         rowsByProduct.get(product.id),
         product.condition

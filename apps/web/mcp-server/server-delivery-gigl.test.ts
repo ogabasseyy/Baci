@@ -23,6 +23,7 @@ it('quotes through the real MCP transport, anonymous catalog and GIG HTTP provid
       if (url.pathname === '/rest/v1/rpc/get_mcp_guest_cart' && (req.headers.authorization ?? '').startsWith('Bearer ')) { res.end('[]'); return; }
       if (req.headers.authorization !== 'Bearer test-anon-key') { res.writeHead(403).end('{}'); return; }
       if (url.pathname === '/rest/v1/merchants') res.end(JSON.stringify({ id: 'merchant-1' }));
+      else if (url.pathname === '/rest/v1/rpc/storefront_search_merchant_is_visible') res.end(JSON.stringify(true));
       else if (url.pathname === '/rest/v1/rpc/resolve_storefront_public_snapshot_v2') res.end(JSON.stringify([{ resolution_status: 'found', merchant_data: { id: 'merchant-1', country: 'NG', payout_currency: 'NGN' }, feature_settings: { shipping_providers: ['gigl'] } }]));
       else if (url.pathname === '/rest/v1/rpc/get_storefront_shipping_sender') res.end(JSON.stringify({ business_name: 'Ogabassey', business_address: '2 Olaide Tomori Street, Ikeja, Lagos', state_code: 'LA', country: 'NG' }));
       else if (url.pathname === '/rest/v1/rpc/get_storefront_pdp_core_v2') {
@@ -92,6 +93,7 @@ it('quotes through the real MCP transport, anonymous catalog and GIG HTTP provid
     expect(shipmentBodies).toHaveLength(pricedBeforeMismatch);
     const allowedRequests = new Set([
       'GET /rest/v1/merchants',
+      'POST /rest/v1/rpc/storefront_search_merchant_is_visible',
       // Startup capability probe: one read-only cart-get before listening.
       'POST /rest/v1/rpc/get_mcp_guest_cart',
       'POST /rest/v1/rpc/resolve_storefront_public_snapshot_v2',

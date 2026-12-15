@@ -131,4 +131,45 @@ describe('category PDP structured data assembly', () => {
       }),
     ]);
   });
+
+  it('nests shippingDetails directly inside Offer nodes of the single Product JSON-LD graph', () => {
+    const { productSchema } = buildCategoryProductStructuredData({
+      product: makeSeoProduct({
+        slug: 'test-product',
+        category: 'Phones',
+        category_slug: 'phones',
+      }),
+      merchant,
+      baseUrl,
+      currency: 'NGN',
+      trustProfile: buildMerchantTrustProfile({}, baseUrl),
+      acceptedPaymentMethods: ['Bank transfer'],
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 4500,
+          currency: 'NGN',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+        },
+      },
+    });
+
+    expect(productSchema.offers).toMatchObject({
+      '@type': 'Offer',
+      price: 100,
+      priceCurrency: 'NGN',
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: 4500,
+          currency: 'NGN',
+        },
+      },
+    });
+  });
 });

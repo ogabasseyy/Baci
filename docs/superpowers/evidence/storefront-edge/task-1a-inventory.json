@@ -14,11 +14,11 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "c21539038a6bead2f6d6c88aab51a19700c6db1f",
+  "originMainSha": "864fd5d999661f0641301e5199abc08527a40ece",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": ["baci-edge-pilot.usebaci.com"],
-  "routeTreeSha256": "93c9a1c9add3f0bb0312e805412581d1442f99a28332d885210eb2a01acf2e7c",
-  "routingProxyInputSha256": "c89bed6a445095f1dfa74c97f37fc8054efecf46c461ea1152a717c6d6c9b774",
+  "routeTreeSha256": "f775e77f7758abad5845041cb2018c7fa47b2ae0fa545f4aeaa6934b3f3d241b",
+  "routingProxyInputSha256": "a096e8efd99f50a1f1360922f2bd95cb26c6b6ac292e293774527d565919bf56",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -4854,15 +4854,6 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(customer)/account/assurance/page.tsx",
-      "methods": ["GET", "HEAD"],
-      "routePattern": "/account/assurance",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/assurance/page.tsx"
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/callback/route.ts",
       "methods": ["GET", "HEAD"],
       "routePattern": "/account/callback",
@@ -6241,19 +6232,6 @@
       "routePattern": "/{storefrontIdentifier}/account/addresses",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/addresses/page.tsx",
-      "hostCondition": {
-        "hostKind": "platform_root_domain",
-        "precedence": "before_path_decision"
-      }
-    },
-    {
-      "decision": "origin_dynamic",
-      "reason": "request_state_or_origin_action_required",
-      "id": "storefront:(customer)/account/assurance/page.tsx:slug-prefixed",
-      "methods": ["GET", "HEAD"],
-      "routePattern": "/{storefrontIdentifier}/account/assurance",
-      "sourceKind": "storefront_entrypoint",
-      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(customer)/account/assurance/page.tsx",
       "hostCondition": {
         "hostKind": "platform_root_domain",
         "precedence": "before_path_decision"
@@ -7677,5 +7655,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "4522e58459dd4b2ce9c3409b3d52e1a9606e30cb8ab57067de05eabfeb1e7592"
+  "inventorySha256": "7459a3d1e2307d133bc17fbbc5364398e364d42eab593b114f9bee157673c61d"
 }

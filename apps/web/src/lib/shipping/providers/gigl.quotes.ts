@@ -3,6 +3,7 @@ import type { QuoteRequest, ShippingQuote } from '../types';
 import type { GiglApiClient } from './gigl.auth';
 import {
   GIGL_QUOTE_TIMEOUT_MS,
+  GiglDeliveryType,
   type GiglQuoteIo,
   isGiglAbortError,
   PickupOptions,
@@ -26,12 +27,15 @@ export function getGiglQuotes(
   if (request.shipmentType === 'international') {
     return getGiglInternationalQuotes(apiClient, io, request);
   }
+  const timeoutSignal = AbortSignal.timeout(GIGL_QUOTE_TIMEOUT_MS);
   return getQuotesWithinTimeout(
     apiClient,
     stationsService,
     io,
     request,
-    AbortSignal.timeout(GIGL_QUOTE_TIMEOUT_MS)
+    request.signal
+      ? AbortSignal.any([timeoutSignal, request.signal])
+      : timeoutSignal
   );
 }
 async function getQuotesWithinTimeout(
@@ -61,14 +65,26 @@ async function getQuotesWithinTimeout(
       });
       return [];
     }
-    const receiverResolution = await stationsService.resolveStationForLocation(
-      request.receiver,
-      {
-        preferNearest: request.deliveryPreference === 'pickup_station',
-        timeout: GIGL_QUOTE_TIMEOUT_MS,
-        signal,
-      }
-    );
+    const hasPinnedBenchmarkStationId =
+      request.standardDoorOnly === true &&
+      typeof request.receiver.stationId === 'number' &&
+      Number.isFinite(request.receiver.stationId);
+    const pinnedStation = hasPinnedBenchmarkStationId
+      ? await stationsService.findStationById(
+          request.receiver.stationId as number,
+          GIGL_QUOTE_TIMEOUT_MS,
+          signal
+        )
+      : null;
+    const receiverResolution = hasPinnedBenchmarkStationId
+      ? pinnedStation
+        ? { station: pinnedStation }
+        : null
+      : await stationsService.resolveStationForLocation(request.receiver, {
+          preferNearest: request.deliveryPreference === 'pickup_station',
+          timeout: GIGL_QUOTE_TIMEOUT_MS,
+          signal,
+        });
     const receiverStation = receiverResolution?.station ?? null;
 
     if (!receiverStation) {
@@ -131,6 +147,17 @@ async function getQuotesWithinTimeout(
         (quote): quote is ShippingQuote => quote !== null
       );
       return (await Promise.all(stationQuotes.map(expandStationQuote))).flat();
+    }
+    if (request.standardDoorOnly) {
+      const quoteResults = await fetchSelections(receiverStation, [
+        {
+          deliveryType: GiglDeliveryType.GoStandard,
+          pickupOption: PickupOptions.HomeDelivery,
+        },
+      ]);
+      return quoteResults.filter(
+        (quote): quote is ShippingQuote => quote !== null
+      );
     }
     const pickupController = new AbortController();
     const pickupSignal = AbortSignal.any([signal, pickupController.signal]);

@@ -104,7 +104,7 @@ describe('buildMcpProductDetail', () => {
         has_variants: false,
         color_images: { Graphite: ['https://cdn.example/graphite.jpg'] },
       },
-      supabase: { rpc: vi.fn() } as unknown as SupabaseClient,
+      supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) } as unknown as SupabaseClient,
       formatPrice: String,
       getSafeCatalogImageUrl: (url) => url?.startsWith('https://') ? url : undefined, merchantId: 'merchant-1',
     });
@@ -142,7 +142,7 @@ describe('buildMcpProductDetail', () => {
     for (const color_images of [null, [], 'bad', {}]) {
       const result = await buildMcpProductDetail({
         product: { ...product, has_variants: false, color_images },
-        supabase: { rpc: vi.fn() } as unknown as SupabaseClient,
+        supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) } as unknown as SupabaseClient,
         formatPrice: String, getSafeCatalogImageUrl: () => undefined, merchantId: 'merchant-1',
       });
       expect(result.structuredContent).toMatchObject({

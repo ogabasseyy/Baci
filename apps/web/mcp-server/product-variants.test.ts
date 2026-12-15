@@ -86,7 +86,7 @@ describe('loadMcpProductVariants', () => {
       expect.anything(),
     );
     expect(supabase.query.select).toHaveBeenCalledWith(
-      'id, name, has_variants, has_condition_offers, manage_stock, color, color_images',
+      'id, name, status, has_variants, has_condition_offers, manage_stock, inventory_tracking_policy, color, color_images',
     );
   });
 

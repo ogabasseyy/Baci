@@ -715,6 +715,7 @@ describe('generateGoogleMerchantFeed — multi-condition offers', () => {
     const xml = generateGoogleMerchantFeed(
       [
         product({
+          stock: 0,
           has_condition_offers: true,
           offers: [offerWithoutStockQuantity],
         }),

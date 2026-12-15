@@ -121,6 +121,7 @@ export interface Product {
   // Anchor-derived effective policy (preferred over the row policy by
   // the offer-stock helpers); undefined on cache-fed projections.
   effective_policy?: string | null;
+  available_units?: number | null;
   videoUrl?: string; // YouTube URL for unboxing/review
   // Technical specs from API (optional but typed)
   product_key_specs?: ProductKeySpecs;
@@ -151,6 +152,8 @@ export function normalizeProductCondition(
 export interface ProductVariant {
   id: string;
   inventory_tracking_policy?: string | null;
+  effective_policy?: string | null;
+  available_units?: number | null;
   name?: string;
   condition?: ProductCondition;
   price_override?: number;

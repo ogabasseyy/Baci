@@ -45,6 +45,11 @@ vi.mock('@/app/api/feed/google-merchant/feed-data', () => ({
     mockGetCachedGoogleMerchantFeedData(...args),
 }));
 
+vi.mock('@/app/api/feed/google-merchant/hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
+}));
+
 vi.mock('@/lib/logger', () => ({
   logger: {
     error: (payload: unknown) => mockLoggerError(payload),

@@ -7,6 +7,10 @@ it('serves the advertised OAuth MCP transport path without a proxy rewrite', asy
   const merchant = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
   const database = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
+    if (req.url?.startsWith('/rest/v1/rpc/storefront_search_merchant_is_visible')) {
+      res.end(JSON.stringify(true));
+      return;
+    }
     res.end(JSON.stringify(req.url?.startsWith('/rest/v1/merchants') ? { id: merchant } : []));
   });
   await new Promise<void>((resolve) => database.listen(0, '127.0.0.1', resolve));

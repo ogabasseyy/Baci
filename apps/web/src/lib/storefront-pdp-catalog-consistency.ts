@@ -117,16 +117,24 @@ export function reconcilePdpCatalog(
   merchantId: string,
   product: Record<string, Json>
 ): Record<string, Json> {
-  if (
-    merchantId !== OGABASSEY_MERCHANT_ID ||
-    product.merchant_id !== merchantId ||
-    product.status !== 'active'
-  )
+  if (product.merchant_id !== merchantId) {
     return product;
+  }
+  const isArchivedSnapshot = product.status === 'archived';
+  if (
+    !isArchivedSnapshot &&
+    (merchantId !== OGABASSEY_MERCHANT_ID || product.status !== 'active')
+  ) {
+    return product;
+  }
   const result = { ...product };
-  // Pricing, condition, availability and seller come from the live offer builder.
+  // Pricing, condition, availability and seller come from the live offer builder
+  // (and archived snapshots must never leak historical saved InStock offers).
   if (record(product.schema_markup)) {
     result.schema_markup = withoutSavedOffers(product.schema_markup) ?? {};
+  }
+  if (merchantId !== OGABASSEY_MERCHANT_ID) {
+    return result;
   }
   const variants = product.product_variants;
   if (

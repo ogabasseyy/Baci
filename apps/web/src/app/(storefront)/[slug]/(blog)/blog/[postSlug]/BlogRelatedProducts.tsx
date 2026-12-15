@@ -142,8 +142,8 @@ export function BlogRelatedProducts({
       </h2>
       <p className="mb-4 text-sm text-muted-foreground">
         Catalog-linked prices update automatically. Historical and other quoted
-        prices remain as written. Open the product page to confirm the current
-        price, selected variant and availability before buying.
+        prices remain as written. Open the product page to select your preferred
+        variant and view current pricing.
       </p>
       <ul className="grid gap-3 md:grid-cols-2">
         {products.map((product) => {

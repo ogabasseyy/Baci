@@ -101,7 +101,7 @@ describe('ChatProductCards', () => {
     }
   });
 
-  it('uses an availability label for a simple product with unknown counted stock', () => {
+  it('uses a view-details label for a simple product with unknown counted stock', () => {
     const product = { ...events[0].products[1], stock: null };
     render(
       <ChatProductCards
@@ -111,7 +111,7 @@ describe('ChatProductCards', () => {
     );
     expect(
       screen.getByRole('button', {
-        name: 'View Galaxy S22 Ultra, Check availability',
+        name: 'View Galaxy S22 Ultra, View details',
       })
     ).toBeOnTheScreen();
   });

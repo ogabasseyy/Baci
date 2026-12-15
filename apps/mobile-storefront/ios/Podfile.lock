@@ -557,15 +557,13 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - PostHog (3.98.2)
-  - posthog-react-native-plugin (2.13.3):
+  - posthog-react-native-plugin (3.0.0):
     - boost
     - DoubleConversion
     - fast_float
     - fmt
     - glog
     - hermes-engine
-    - PostHog (~> 3.98.1)
     - RCT-Folly
     - RCT-Folly/Fabric
     - RCTRequired
@@ -3895,7 +3893,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - RNSentry (8.28.0):
+  - RNSentry (8.39.0):
     - boost
     - DoubleConversion
     - fast_float
@@ -4329,7 +4327,6 @@ SPEC REPOS:
     - lottie-ios
     - MintegralAdSDK
     - MMKVCore
-    - PostHog
     - PromisesObjC
     - PromisesSwift
     - ReachabilitySwift
@@ -4763,8 +4760,7 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: 5dd8d50e58623bfa58e096435e6b0c0e966809e3
   NitroModules: 3b26faa99ece98b5a7189a608a1953086f5cd672
-  PostHog: 5c282f8dad4937abfe451db73dd42975253b13fa
-  posthog-react-native-plugin: 67e322f9d4d1c90c1fc92a775bb8a047aa735989
+  posthog-react-native-plugin: 4e681c7dfa656f4e4bfd30d5d90a7a93ffb4ab07
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
   RCT-Folly: 36c4f904fb6cd0219dcb76b94e9502d2a72fab0b
@@ -4861,7 +4857,7 @@ SPEC CHECKSUMS:
   RNGoogleMobileAds: 254548048fa3a57387974124b87e1aa8d605b200
   RNReanimated: a3cbc52a02c62a6a42a556ecadc94b144450100d
   RNScreens: f96fb1b25e90da986d1ff83d9ef06f1134cdcf00
-  RNSentry: f2760d3ebef762750b33dde3bf5ece28f3cf8aa3
+  RNSentry: 8a594c7d478fd07b4a922a6537cbaec95befb079
   RNSplashMotion: eb12bddedd48d935e8d493c1d90708059da099c0
   RNSVG: d10e5c9fb6ce170efb5f47d8cfe38a29f740e0a2
   RNWorklets: fc5aff5bf047797acee19f69697aefd416d0a9a0

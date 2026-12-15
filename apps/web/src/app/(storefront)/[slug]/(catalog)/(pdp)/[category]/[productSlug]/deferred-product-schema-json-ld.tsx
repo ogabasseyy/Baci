@@ -1,0 +1,178 @@
+import { JsonLd } from '@/components/seo/json-ld';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { productSchemaOfferShippingEligibility } from '@/lib/product-schema-offer-shipping-eligibility';
+import type { Product } from '@/lib/products';
+import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
+import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
+import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
+import {
+  buildCategoryProductJsonLd,
+  type DerivedProductSpecData,
+} from './category-product-structured-data';
+
+export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
+/**
+ * Tight 150ms synchronous initial-HTML deadline for PDP renders: warm `'use cache'`
+ * hits (<5ms) and normal merchant-zone DB lookups (<100ms) resolve in initial HTML,
+ * while slow cold lookups detach at 150ms without blocking PDP TTFB and finish
+ * warming `'use cache'` in the background via `after()`.
+ */
+export const SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS = 150;
+
+function withOverallSchemaDeadline<T>(
+  factory: (signal: AbortSignal) => Promise<T>,
+  deadlineMs = DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS
+): Promise<T | undefined> {
+  const controller = new AbortController();
+  const promise = factory(controller.signal);
+  void promise.catch(() => undefined);
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const deadlinePromise = new Promise<undefined>((resolve) => {
+    timeoutId = setTimeout(() => {
+      controller.abort(new Error('Product schema shipping budget exceeded'));
+      resolve(undefined);
+    }, deadlineMs);
+  });
+
+  return Promise.race([promise, deadlinePromise]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  });
+}
+
+export interface DeferredProductSchemaJsonLdProps {
+  acceptedPaymentMethods: readonly string[];
+  baseUrl: string;
+  currency: string;
+  deadlineMs?: number;
+  derivedSpecData: DerivedProductSpecData;
+  merchant: CachedMerchant;
+  precheckedZoneRatesPromise?: Promise<
+    Awaited<ReturnType<typeof fetchCachedMerchantZoneSchemaRates>>
+  >;
+  product: Product;
+  productUrl: string;
+  trustProfile: MerchantTrustProfile;
+}
+
+function resolveEmittedSchemaPriceBounds(product: Product): {
+  hasEligibleOffer: boolean;
+  min: number | null;
+  max: number | null;
+} {
+  const candidates: number[] = [];
+  const pushValidPrice = (value: unknown) => {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      candidates.push(value);
+    }
+  };
+
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    for (const variant of product.variants) {
+      if (
+        productSchemaOfferShippingEligibility.isVariantOfferEligible(
+          product,
+          variant
+        )
+      ) {
+        pushValidPrice(
+          variant.price_override ??
+            (variant as { price?: number | null }).price ??
+            product.price
+        );
+      }
+    }
+  } else if (Array.isArray(product.offers) && product.offers.length > 0) {
+    for (const offer of product.offers) {
+      if (
+        productSchemaOfferShippingEligibility.isConditionOfferEligible(
+          product,
+          offer
+        )
+      ) {
+        pushValidPrice(offer.price);
+      }
+    }
+  } else if (
+    productSchemaOfferShippingEligibility.isBaseProductOfferEligible(product)
+  ) {
+    pushValidPrice(product.price);
+  }
+
+  if (candidates.length === 0) {
+    return { hasEligibleOffer: false, min: null, max: null };
+  }
+  return {
+    hasEligibleOffer: true,
+    min: Math.min(...candidates),
+    max: Math.max(...candidates),
+  };
+}
+
+export async function DeferredProductSchemaJsonLd({
+  acceptedPaymentMethods,
+  baseUrl,
+  currency,
+  deadlineMs = DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS,
+  derivedSpecData,
+  merchant,
+  precheckedZoneRatesPromise,
+  product,
+  productUrl,
+  trustProfile,
+}: DeferredProductSchemaJsonLdProps) {
+  const emittedPriceBounds = resolveEmittedSchemaPriceBounds(product);
+  let resolvedSchemaShipping: Awaited<
+    ReturnType<typeof getCachedProductSchemaShipping>
+  >;
+  if (emittedPriceBounds.hasEligibleOffer) {
+    try {
+      resolvedSchemaShipping = await withOverallSchemaDeadline(
+        (signal) =>
+          getCachedProductSchemaShipping({
+            merchantId: merchant.id,
+            country: merchant.country || 'NG',
+            currency,
+            merchantBusinessAddress: merchant.business_address,
+            merchantBusinessName: merchant.business_name,
+            merchantPhone: merchant.phone,
+            merchantRegisteredAddress:
+              merchant.registered_address ??
+              trustProfile.registeredAddress ??
+              null,
+            merchantStateCode:
+              (merchant as CachedMerchant & { state_code?: string | null })
+                .state_code ?? null,
+            productPrice: emittedPriceBounds.min ?? product.price,
+            minProductPrice: emittedPriceBounds.min,
+            maxProductPrice: emittedPriceBounds.max,
+            weightKg: resolveUniformProductSchemaWeightKg(product),
+            trustProfile,
+            signal,
+            ...(precheckedZoneRatesPromise
+              ? { precheckedZoneRatesPromise }
+              : {}),
+          }),
+        deadlineMs
+      );
+    } catch {
+      resolvedSchemaShipping = undefined;
+    }
+  }
+
+  const productSchema = buildCategoryProductJsonLd({
+    product,
+    derivedSpecData,
+    productUrl,
+    merchant,
+    baseUrl,
+    currency,
+    trustProfile,
+    acceptedPaymentMethods,
+    shippingDetails: resolvedSchemaShipping,
+  });
+
+  return <JsonLd data={productSchema} />;
+}

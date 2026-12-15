@@ -208,3 +208,38 @@ it('drops phantom labels from mixed option lists just as the storefront ignores 
     { param: 'RAM', options: ['16GB RAM'] },
   ]);
 });
+it('strips saved InStock schema_markup offers from recovered archived PDP snapshots across merchants', async () => {
+  const archivedOgabassey = await snapshot({
+    ...product,
+    status: 'archived',
+    schema_markup: {
+      offers: {
+        '@type': 'Offer',
+        availability: 'https://schema.org/InStock',
+        price: 850000,
+      },
+      brand: { name: 'HP' },
+    },
+  });
+  expect(archivedOgabassey.schema_markup).toEqual({ brand: { name: 'HP' } });
+
+  const archivedOtherMerchant = await snapshot(
+    {
+      ...product,
+      merchant_id: 'other-merchant',
+      status: 'archived',
+      schema_markup: {
+        offers: {
+          '@type': 'Offer',
+          availability: 'https://schema.org/InStock',
+          price: 500000,
+        },
+        brand: { name: 'Samsung' },
+      },
+    },
+    'other-merchant'
+  );
+  expect(archivedOtherMerchant.schema_markup).toEqual({
+    brand: { name: 'Samsung' },
+  });
+});

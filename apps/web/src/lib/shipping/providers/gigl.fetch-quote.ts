@@ -54,18 +54,19 @@ async function waitForQuoteRetryDelay(
 async function fetchGiglQuoteWithRetry(
   io: GiglQuoteIo,
   signal: AbortSignal,
+  maxAttempts: number,
   requestEnvelope: () => ReturnType<
     GiglApiClient['safeFetchEnvelopeWithAccessToken']
   >
 ) {
-  for (let attempt = 0; attempt < GIGL_QUOTE_MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const { envelope, response } = await requestEnvelope();
     if (response.ok) {
       return { envelope, response };
     }
 
     const canRetry =
-      attempt + 1 < GIGL_QUOTE_MAX_ATTEMPTS &&
+      attempt + 1 < maxAttempts &&
       RETRYABLE_GIGL_QUOTE_STATUSES.has(response.status) &&
       !signal.aborted;
     if (canRetry) {
@@ -108,51 +109,62 @@ export async function fetchGiglQuote(
   totalWeight: number,
   signal: AbortSignal
 ): Promise<ShippingQuote | null> {
+  // Disable per-destination retries for unauthenticated schema benchmark probes
+  // so 1 reserved quote-budget unit equals at most 1 `/price/v3` HTTP request.
+  const maxAttempts = request.standardDoorOnly ? 1 : GIGL_QUOTE_MAX_ATTEMPTS;
   try {
-    const { envelope } = await fetchGiglQuoteWithRetry(io, signal, () =>
-      apiClient.safeFetchEnvelopeWithAccessToken(
-        `${apiClient.baseUrl}/price/v3`,
-        apiClient.currentToken ?? tokenData,
-        () => ({
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            SenderStationId: senderStation.StationId,
-            ReceiverStationId: receiverStation.StationId,
-            SenderLocation: {
-              Latitude:
-                request.sender?.latitude ?? senderStation.Latitude ?? 6.5244,
-              Longitude:
-                request.sender?.longitude ?? senderStation.Longitude ?? 3.3792,
+    const { envelope } = await fetchGiglQuoteWithRetry(
+      io,
+      signal,
+      maxAttempts,
+      () =>
+        apiClient.safeFetchEnvelopeWithAccessToken(
+          `${apiClient.baseUrl}/price/v3`,
+          apiClient.currentToken ?? tokenData,
+          () => ({
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
             },
-            ReceiverLocation: {
-              Latitude:
-                request.receiver.latitude ?? receiverStation.Latitude ?? 6.5244,
-              Longitude:
-                request.receiver.longitude ??
-                receiverStation.Longitude ??
-                3.3792,
-            },
-            VehicleType: getVehicleTypeForWeight(totalWeight),
-            PickUpOptions: pickupOption,
-            IsPriorityShipment: deliveryType === GiglDeliveryType.GoFaster,
-            ShipmentItems: request.items.map((item) => ({
-              ItemName: item.name,
-              Description: item.description || item.name,
-              Quantity: item.quantity,
-              Weight: item.weight,
-              Value: item.value,
-              IsVolumetric: false,
-              ShipmentType: ShipmentType.Regular,
-              SpecialPackageId: GIGL_DEFAULT_SPECIAL_PACKAGE_ID,
-            })),
-          }),
-          timeout: GIGL_QUOTE_TIMEOUT_MS,
-          signal,
-        })
-      )
+            body: JSON.stringify({
+              SenderStationId: senderStation.StationId,
+              ReceiverStationId: receiverStation.StationId,
+              SenderLocation: {
+                Latitude:
+                  request.sender?.latitude ?? senderStation.Latitude ?? 6.5244,
+                Longitude:
+                  request.sender?.longitude ??
+                  senderStation.Longitude ??
+                  3.3792,
+              },
+              ReceiverLocation: {
+                Latitude:
+                  request.receiver.latitude ??
+                  receiverStation.Latitude ??
+                  6.5244,
+                Longitude:
+                  request.receiver.longitude ??
+                  receiverStation.Longitude ??
+                  3.3792,
+              },
+              VehicleType: getVehicleTypeForWeight(totalWeight),
+              PickUpOptions: pickupOption,
+              IsPriorityShipment: deliveryType === GiglDeliveryType.GoFaster,
+              ShipmentItems: request.items.map((item) => ({
+                ItemName: item.name,
+                Description: item.description || item.name,
+                Quantity: item.quantity,
+                Weight: item.weight,
+                Value: item.value,
+                IsVolumetric: false,
+                ShipmentType: ShipmentType.Regular,
+                SpecialPackageId: GIGL_DEFAULT_SPECIAL_PACKAGE_ID,
+              })),
+            }),
+            timeout: GIGL_QUOTE_TIMEOUT_MS,
+            signal,
+          })
+        )
     );
     if (envelope?.status !== 200) {
       throw new Error(

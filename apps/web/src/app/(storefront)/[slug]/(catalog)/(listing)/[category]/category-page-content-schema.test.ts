@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CategoryHubModel } from '@/lib/storefront-category/category-hub-types';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   type StorefrontCategoryProduct,
   toCollectionSchemaProduct,
@@ -37,6 +38,28 @@ function buildProduct() {
   } as StorefrontCategoryProduct);
 }
 
+const BASE_TRUST_PROFILE: MerchantTrustProfile = {
+  returnPolicy: {
+    summary: '7-day returns',
+    windowDays: 7,
+    returnMethod: 'mail',
+    returnFees: 'free',
+    localRoute: '/returns',
+  },
+  shippingPolicy: {
+    summary: 'Free nationwide delivery',
+    regions: ['NG'],
+    handlingDaysMin: 0,
+    handlingDaysMax: 1,
+    transitDaysMin: 1,
+    transitDaysMax: 3,
+    shippingFeeType: 'free',
+    localRoute: '/shipping',
+  },
+  socialLinks: {},
+  derivedLinks: {},
+};
+
 const BASE_INPUT = {
   baseUrl: 'https://ogabassey.com',
   canonicalCategoryUrl: 'https://ogabassey.com/gaming-laptops',
@@ -48,6 +71,7 @@ const BASE_INPUT = {
   paginatedCategoryUrl: 'https://ogabassey.com/gaming-laptops',
   parent: null,
   products: [buildProduct()],
+  trustProfile: BASE_TRUST_PROFILE,
 } as const;
 
 describe('buildCategoryPageContentSchemas', () => {

@@ -114,9 +114,7 @@ export class ShippingService {
     return await this.aggregator.getQuotes(request, allowedProviderCodes);
   }
 
-  /**
-   * Get quotes from a specific provider
-   */
+  /** Get quotes from a specific provider */
   async getProviderQuotes(
     provider: ShippingProviderCode,
     request: QuoteRequest
@@ -214,6 +212,19 @@ export class ShippingService {
     return await providerInstance.cancelShipment(shipmentId);
   }
 
+  /** Get domestic locations for a specific provider. */
+  async getProviderLocations(
+    provider: ShippingProviderCode,
+    countryCode = 'NG',
+    options?: { signal?: AbortSignal }
+  ): Promise<UnifiedLocation[]> {
+    return (
+      (await this.registry
+        .get(provider)
+        ?.getLocations?.(countryCode, options)) ?? []
+    );
+  }
+
   /**
    * Get Nigerian locations from all providers
    */
@@ -274,15 +285,7 @@ export class ShippingService {
   }
 }
 
-// =============================================================================
-// SINGLETON INSTANCE
-// =============================================================================
-
 export const shippingService = new ShippingService();
-
-// =============================================================================
-// RE-EXPORTS
-// =============================================================================
 
 export * from './aggregator';
 export {

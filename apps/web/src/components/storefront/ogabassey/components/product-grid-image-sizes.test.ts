@@ -18,8 +18,9 @@ describe('product-grid-image-sizes', () => {
   it('exposes a mobile-first sizes ladder and [128..640] square dimension bounds for home product cards', () => {
     // Shared by the static fallback, the interactive card, and the parity
     // suite: a single source so all three resolve byte-identical candidates.
-    expect(HOME_PRODUCT_GRID_CARD_IMAGE_SIZES).toContain('40vw');
-    expect(HOME_PRODUCT_GRID_CARD_IMAGE_SIZES).toContain('20vw');
+    expect(HOME_PRODUCT_GRID_CARD_IMAGE_SIZES).toBe(
+      '(max-width: 480px) 32vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw'
+    );
     expect(HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH).toBe(640);
     expect(HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT).toBe(640);
     expect(HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH).toBe(128);

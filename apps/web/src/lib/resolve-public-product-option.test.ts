@@ -1,3 +1,4 @@
+import { UNBOUNDED_CATALOG_STOCK_QUANTITY } from '@baci/shared/lib/product-inventory';
 import { describe, expect, it } from 'vitest';
 import { resolvePublicProductOption } from './resolve-public-product-option';
 
@@ -100,14 +101,17 @@ describe('public option resolution', () => {
     expect(depleted.stockQuantity).toBe(0);
     expect(depleted.purchasable).toBe(false);
   });
-  it('keeps unlimited tracking enabled without a finite count', () => {
+  it('keeps unlimited tracking enabled with a JSON-safe finite unbounded cap', () => {
     const option = resolvePublicProductOption(parent, {
       variant: {
         effective_policy: 'serialized_then_unlimited',
         stock_quantity: 0,
       },
     });
-    expect(option.stockQuantity).toBe(Number.POSITIVE_INFINITY);
+    expect(option.stockQuantity).toBe(UNBOUNDED_CATALOG_STOCK_QUANTITY);
+    expect(JSON.parse(JSON.stringify(option)).stockQuantity).toBe(
+      UNBOUNDED_CATALOG_STOCK_QUANTITY
+    );
     expect(option.purchasable).toBe(true);
   });
   it('caps offer stock by strict serialized base units', () => {
@@ -139,7 +143,7 @@ describe('public option resolution', () => {
     expect(option.stockQuantity).toBe(0);
     expect(option.purchasable).toBe(false);
   });
-  it('returns infinite variant stock only when parent stock is unmanaged', () => {
+  it('returns finite unbounded variant stock only when parent stock is unmanaged', () => {
     const option = resolvePublicProductOption(
       { ...parent, manage_stock: false, stock_quantity: 0 },
       {
@@ -149,7 +153,10 @@ describe('public option resolution', () => {
         },
       }
     );
-    expect(option.stockQuantity).toBe(Number.POSITIVE_INFINITY);
+    expect(option.stockQuantity).toBe(UNBOUNDED_CATALOG_STOCK_QUANTITY);
+    expect(JSON.parse(JSON.stringify(option)).stockQuantity).toBe(
+      UNBOUNDED_CATALOG_STOCK_QUANTITY
+    );
     expect(option.purchasable).toBe(true);
 
     const managedOption = resolvePublicProductOption(
@@ -189,7 +196,7 @@ describe('public option resolution', () => {
       offer: { price: 80000, stock_quantity: null },
       condition: 'used',
     });
-    expect(option.stockQuantity).toBe(Number.POSITIVE_INFINITY);
+    expect(option.stockQuantity).toBe(UNBOUNDED_CATALOG_STOCK_QUANTITY);
     expect(option.purchasable).toBe(true);
   });
 });

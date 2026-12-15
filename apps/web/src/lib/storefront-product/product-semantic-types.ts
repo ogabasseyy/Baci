@@ -1,9 +1,11 @@
+import type { FAQItem } from '@/lib/seo-utils';
 import type { CommercialSupportLink } from '@/lib/storefront-compare/build-commercial-support-links';
 import type {
   InformationalGuideLink,
   PublishedClusterPost,
 } from '@/lib/storefront-content/content-cluster-types';
 import type { EligibleHubProductInput } from '@/lib/storefront-content/eligible-hub-destinations';
+import type { ProductVariantPriceRow } from '@/lib/storefront-product/build-product-pdp-faqs';
 
 export interface ProductSemanticCandidate {
   id?: string | null;
@@ -40,6 +42,8 @@ export interface ProductSemanticSection {
 
 export interface ProductSemanticModel {
   contextParagraphs?: string[];
+  priceRows?: ProductVariantPriceRow[];
+  faqs?: FAQItem[];
   trustBullets: string[];
   supportLinks: CommercialSupportLink[];
   guideLinks: InformationalGuideLink[];

@@ -2,6 +2,8 @@ import type { MetadataRoute } from 'next';
 import { hasImeiServicePages } from '@/config/has-imei-service-pages';
 import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import { getIndexableGiftCardPaths } from '@/lib/gift-cards/catalog-pages';
+import { isGiftCardPreviewEnabled } from '@/lib/gift-cards/preview-catalog';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { hasAnyRenderedAboutField } from '@/types/about-page';
@@ -50,6 +52,14 @@ export function getStaticSitemapEntries({
       ...IMEI_SERVICE_PAGES.map(({ slug }) => ({
         url: `${checkerUrl}/${slug}`,
         ...imeiPageMetadata,
+      }))
+    );
+  }
+
+  if (isGiftCardPreviewEnabled(merchant.slug)) {
+    entries.push(
+      ...getIndexableGiftCardPaths().map((path) => ({
+        url: `${storeUrl}${path}`,
       }))
     );
   }

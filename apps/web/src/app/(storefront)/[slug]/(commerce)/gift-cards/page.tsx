@@ -1,10 +1,12 @@
-import type { Metadata } from 'next';
+import { getGiftCardHubMetadata } from './gift-card-catalog-metadata';
 import { type GiftCardPageProps, GiftCardView } from './gift-card-view';
 
-export const metadata: Metadata = {
-  title: 'Gift Cards',
-  robots: { index: false, follow: true },
-};
+export async function generateMetadata({
+  params,
+}: Pick<GiftCardPageProps, 'params'>) {
+  const { slug } = await params;
+  return getGiftCardHubMetadata(slug);
+}
 
 export default function GiftCardPage(
   props: Omit<GiftCardPageProps, 'replacementSlug'>

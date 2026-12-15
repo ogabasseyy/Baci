@@ -1,6 +1,11 @@
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
+import {
+  getGiftCardCatalogPath,
+  giftCardFamilies,
+} from '@/lib/gift-cards/catalog-pages';
 import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
 import { getGiftCardReplacement } from '@/lib/gift-cards/get-gift-card-replacement';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';
@@ -205,6 +210,21 @@ export async function GiftCardPreview({
           <p>Preview US gift cards and check the current naira price.</p>
           {checkout}
         </div>
+        <nav aria-label="Browse gift cards by brand" className="space-y-2">
+          <h2 className="text-xl font-semibold">Browse by brand and country</h2>
+          <ul className="flex flex-wrap gap-x-4">
+            {giftCardFamilies.map((family) => (
+              <li key={family.slug}>
+                <Link
+                  className="inline-flex min-h-11 items-center underline"
+                  href={asRoute(`${prefix}${getGiftCardCatalogPath(family)}`)}
+                >
+                  {family.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
         {catalog.length > 0 && (
           <GiftCardCatalogDetails cards={catalog} prefix={prefix} />
         )}

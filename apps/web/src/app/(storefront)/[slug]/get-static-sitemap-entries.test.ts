@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '@/config/imei-document-cache-policy';
 import { getStaticSitemapEntries } from './get-static-sitemap-entries';
 
@@ -270,4 +270,32 @@ describe('getStaticSitemapEntries', () => {
       false
     );
   });
+});
+
+it('adds only approved gift-card paths for the enabled Ogabassey catalog', () => {
+  const merchant = {
+    slug: 'ogabassey',
+    is_published: true,
+    business_name: 'Ogabassey',
+  };
+  const storeUrl = 'https://ogabassey.com';
+  const matches = () =>
+    getStaticSitemapEntries({ merchant, storeUrl })
+      .map(({ url }) => url)
+      .filter((url) => url.includes('/gift-cards'));
+
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'false');
+  try {
+    expect(matches()).toEqual([]);
+    vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true');
+    expect(matches()).toHaveLength(7);
+    expect(matches()).toContain(
+      'https://ogabassey.com/gift-cards/nintendo-eshop/us'
+    );
+    expect(matches()).not.toContain(
+      'https://ogabassey.com/gift-cards/nintendo-eshop/fr'
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

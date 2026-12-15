@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
+`12e379f3522510e79336c8c7436e7b9e952984a8`. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.
+
+Previously reviewed 15 December 2026 against source revision
 `116d22557a090c8723304ee2424af2d812b41c2d`. Re-reviewed after requiring Vault HMAC server attestation for `fail_merchant_insurance_claim`, removing direct authenticated failure transitions on `order_insurance_policies`, and syncing `origin/main` (`1747113721`); no production capability promotion or agent access change.
 
 Previously reviewed 15 December 2026 against source revision

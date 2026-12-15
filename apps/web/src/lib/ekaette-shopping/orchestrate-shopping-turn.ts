@@ -109,7 +109,10 @@ export async function orchestrateShoppingTurn(input: {
         )
       : saved;
   if (signal.aborted) return null;
-  const prior = focused ?? saved;
+  const prior =
+    focused && saved?.journey && focused !== saved
+      ? { ...focused, journey: saved.journey }
+      : (focused ?? saved);
   const retainChoice = async () => ({
     state: prior,
     checkpoint:
@@ -156,14 +159,33 @@ export async function orchestrateShoppingTurn(input: {
     }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
+      if (service === 'payment_help' && plan.journey) {
+        const { situation, creditDeclined, reopensCredit } = plan.journey;
+        const journey = {
+          situation,
+          creditDeclined:
+            situation === 'no_credit' ||
+            creditDeclined ||
+            (prior?.journey?.creditDeclined === true && !reopensCredit),
+        };
+        const state: ShoppingState = {
+          version: 1,
+          targets: [],
+          budget: null,
+          ...prior,
+          journey,
+        };
+        const [text, checkpoint] = await Promise.all([
+          merchantJourney(tenant, journey, signal),
+          store.write(state),
+        ]);
+        return { service, state, checkpoint, reply: { text, events: [] } };
+      }
       return {
         service,
         reply: {
           events: [],
-          text:
-            service === 'payment_help' && plan.journey
-              ? await merchantJourney(tenant, plan.journey, signal)
-              : serviceGuidance[service],
+          text: serviceGuidance[service],
         },
         ...(await retainChoice()),
       };
@@ -182,7 +204,15 @@ export async function orchestrateShoppingTurn(input: {
       signal,
       cartCardsEnabled: false,
     });
-    return reply && !reply.unavailable ? { reply } : null;
+    if (!reply || reply.unavailable) return null;
+    if (!prior?.journey) return { reply };
+    const state: ShoppingState = {
+      version: 1,
+      targets: [],
+      budget: null,
+      journey: prior.journey,
+    };
+    return { reply, state, checkpoint: await store.write(state) };
   }
   // A failed SKU lookup affects references to that choice only. Let the
   // planner route a new search, advice or service turn independently.
@@ -251,7 +281,16 @@ export async function orchestrateShoppingTurn(input: {
     });
   }
   if (signal.aborted) return null;
-  if (!result?.state) return result;
+  if (!result) return null;
+  if (prior?.journey)
+    result.state = {
+      version: 1,
+      targets: [],
+      budget: null,
+      ...result.state,
+      journey: prior.journey,
+    };
+  if (!result.state) return result;
   const next = result.state;
   const sameSelection =
     prior?.targets.length === next.targets.length &&

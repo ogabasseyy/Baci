@@ -77,6 +77,7 @@ export const shoppingPlanSchema = z.strictObject({
         'instalments',
       ]),
       creditDeclined: z.boolean(),
+      reopensCredit: z.literal(true).optional(),
     })
     .optional(),
   priority: z

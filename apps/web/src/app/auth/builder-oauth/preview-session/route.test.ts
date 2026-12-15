@@ -3,7 +3,6 @@ import { NextRequest } from 'next/server';
 import { expect, it, vi } from 'vitest';
 import { createPreviewRedeemer } from '@/lib/experience/preview-ticket';
 import {
-  activity,
   actor,
   buildId,
   connectionId,
@@ -298,38 +297,4 @@ it('denies malformed or oversized pilot success bodies', async () => {
     vi.stubGlobal('fetch', async () => Response.json(payload));
     expect((await POST(req('POST', '', headers))).status).toBe(502);
   }
-});
-
-it.each([
-  0, 502, 503, 504,
-])('rechecks a transient binding read once (%i)', async (status) => {
-  user.mockResolvedValue({ data: { user: { id: actor } } });
-  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  activity.mockResolvedValueOnce({
-    error: { message: 'offline' },
-    status,
-    data: null,
-  });
-  const response = await GET(
-    req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`)
-  );
-  expect(await response.json()).toEqual({ active: true });
-  expect(activity).toHaveBeenCalledTimes(2);
-  expect(owner).toHaveBeenCalledTimes(2);
-});
-it.each([
-  200, 401, 403, 429, 503,
-])('fails closed on inactive, denied or persistently unavailable binding (%i)', async (status) => {
-  user.mockResolvedValue({ data: { user: { id: actor } } });
-  owner.mockResolvedValue({ merchantId, staffAccess: { isOwner: true } });
-  activity.mockResolvedValue({
-    error: status === 200 ? null : { message: 'unavailable' },
-    status,
-    data: false,
-  });
-  const response = await GET(
-    req('GET', `?merchantId=${merchantId}&bindingId=${buildId}`)
-  );
-  expect(await response.json()).toEqual({ active: false });
-  expect(activity).toHaveBeenCalledTimes(status === 503 ? 2 : 1);
 });

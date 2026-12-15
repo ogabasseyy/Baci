@@ -1,16 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import {
-  type Browser,
-  chromium,
-  firefox,
-  selectors,
-  webkit,
-} from 'playwright-core';
+import { type Browser, selectors } from 'playwright-core';
 import { digestBytes } from '../../src/lib/experience/manifest-digest';
 import { createPreviewVault } from '../../src/lib/experience/preview-service';
 import { productionOrigin } from '../../src/lib/experience/production-origins';
-import { browserProcessPolicy } from '../../tools/experience-runner/browser-process-policy';
 import { startPreviewGateway } from '../../tools/experience-runner/preview-gateway';
 import {
   collectSemanticNodes,
@@ -18,9 +11,14 @@ import {
 } from '../../tools/experience-runner/semantic-snapshot';
 import { startCheckpointHost } from './checkpoint-b-host-server';
 import type { CheckpointBInput } from './checkpoint-b-input';
+import { launchBrowser, runCaptureMatrix } from './checkpoint-b-matrix';
 import { routeOfflineHttps } from './route-offline-https';
 import { verifyCheckpointRoutes } from './verify-checkpoint-routes';
-export async function runCheckpointB(input: CheckpointBInput) {
+
+export function runCheckpointB(input: CheckpointBInput) {
+  return runCaptureMatrix(input, captureOrigin);
+}
+async function captureOrigin(input: CheckpointBInput, shared?: Browser) {
   if (input.semanticCapture)
     await selectors.register('baciSemantic', semanticEngine, {
       contentScript: true,
@@ -107,11 +105,7 @@ export async function runCheckpointB(input: CheckpointBInput) {
   let browser: Browser | undefined;
   try {
     phase('browser-launch');
-    browser = await { chromium, firefox, webkit }[input.engine].launch({
-      ...browserProcessPolicy(input.engine, process.env),
-      headless: true,
-      ...(input.engine === 'chromium' ? { chromiumSandbox: true } : {}),
-    });
+    browser = shared ?? (await launchBrowser(input));
     phase('browser-launched');
     const capture = async (instance: Browser, width: number) => {
       const context = await instance.newContext({
@@ -272,7 +266,7 @@ export async function runCheckpointB(input: CheckpointBInput) {
     return { captures };
   } finally {
     phase('browser-close');
-    await browser?.close();
+    if (!shared) await browser?.close();
     phase('browser-closed');
     host.closeAllConnections();
     await new Promise<void>((resolve) => host.close(() => resolve()));

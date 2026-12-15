@@ -35,6 +35,7 @@ export function restoreUnavailableChoice(
     version: 1,
     budget: next.budget,
     priority: prior.priority,
+    ...(prior.journey ? { journey: prior.journey } : {}),
     targets: [retain(index, 0)],
     ...(id ? { productIds: [id] } : {}),
     ...(pin ? { selectedSkus: [pin] } : {}),

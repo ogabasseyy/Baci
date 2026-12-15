@@ -100,17 +100,19 @@ export function recommendPhoneOption(
   }
   for (const result of results)
     if (result.facts?.failure) lines.push(result.line);
-  const cards = results.map((result) =>
-    result.products[0]?.id === results[best.index].products[0]?.id
-      ? {
-          ...result,
-          products: result.products.map((product) => ({
-            ...product,
-            price: best.price,
-          })),
-        }
-      : result
-  );
+  // Quote the actual tiers in the comparison. One card per product ID,
+  // with the recommended tier winning if both targets share that ID.
+  const prices = new Map<string, number>();
+  for (const offer of [peer, best]) {
+    if (offer) prices.set(results[offer.index].products[0].id, offer.price);
+  }
+  const cards = results.map((result) => ({
+    ...result,
+    products: result.products.map((product) => ({
+      ...product,
+      price: prices.get(product.id) ?? product.price,
+    })),
+  }));
   return {
     ...presentPhoneShoppingReply(cards, []),
     text: lines.join(' '),

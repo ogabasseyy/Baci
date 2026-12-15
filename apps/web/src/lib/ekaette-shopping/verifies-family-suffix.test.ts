@@ -15,6 +15,7 @@ it.each([
   ['iphone 12', ' for 12 months'],
   ['iphone 12', ' and 120k'],
   ['iphone 12', ' and 13'],
+  ['iphone 12', ' and 12 Pro for photos'],
   ['iphone 12', ' for ₦12'],
 ])('rejects unrelated suffixes for %s %s', (second, tail) => {
   expect(verifiesFamilySuffix(['iphone 11', second], tail)).toBeFalsy();

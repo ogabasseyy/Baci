@@ -1,3 +1,4 @@
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 // The planner supplies both identifiers. Validate a shared family only for
 // simple models with a distinct, independently supplied second model number.
 export function verifiesFamilySuffix(
@@ -24,6 +25,8 @@ export function verifiesFamilySuffix(
   for (const { segment, isWordLike, index } of tokens) {
     if (isWordLike && Number.isFinite(Number(segment)))
       return segment === secondId &&
+        matchOgabasseyPhoneModels([family, remainder.slice(index)].join(' '))[0]
+          ?.model === models[1] &&
         /(?:\b(?:and|or|vs|versus|against)|,)\s+$/iu.test(
           remainder.slice(0, index)
         )

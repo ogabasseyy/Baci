@@ -162,6 +162,24 @@ it('explains the saving against the other model when asked why', async () => {
   expect(reply?.text).toContain('iPhone 12');
   expect(reply?.text).not.toContain('I’d pick');
 
+  const tiers = pair.map((r, i) => ({
+    ...r,
+    facts: {
+      ...r.facts,
+      offers: [
+        ...r.facts.offers,
+        { gb: 128, condition: 'used' as const, price: 320000 + 10000 * i },
+      ],
+    },
+  }));
+  const compared = recommendPhoneOption(
+    tiers,
+    goal,
+    new Intl.NumberFormat('en-NG')
+  );
+  expect(compared?.events[0].products.map((p) => p.price)).toEqual([
+    320000, 330000,
+  ]);
   pair[1].products[0].id = pair[0].products[0].id;
   pair[1].facts.offers[0].gb = 128;
   const same = recommendPhoneOption(

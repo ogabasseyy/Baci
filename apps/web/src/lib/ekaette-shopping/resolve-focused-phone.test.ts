@@ -120,3 +120,35 @@ it('verifies a scrollback selection on its own turn without relying on the label
     await resolveFocusedPhone(input.merchantId, hint, prior, signal)
   ).toBeNull();
 });
+it('accepts a different verified listing for a single active model only', async () => {
+  vi.mocked(ogabasseyVpsCard).mockResolvedValue({
+    ...samplePhone,
+    selection: first.selection,
+    option: {
+      attributes: { storage: '256GB', color: 'Yellow' },
+      condition: 'used',
+    },
+  });
+  const old = { ...prior, productIds: [crypto.randomUUID()] };
+  const next = await resolveFocusedPhone(
+    input.merchantId,
+    content,
+    old,
+    signal
+  );
+  expect(next).toMatchObject({
+    budget,
+    productIds: [first.id],
+    selectedSkus: [
+      { productId: first.id, variantId: first.selection.variant_id },
+    ],
+  });
+  const pair = {
+    ...old,
+    targets: [target, target],
+    productIds: [...old.productIds, crypto.randomUUID()],
+  };
+  expect(
+    await resolveFocusedPhone(input.merchantId, content, pair, signal)
+  ).toBeNull();
+});

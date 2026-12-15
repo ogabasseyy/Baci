@@ -125,3 +125,36 @@ it('keeps a single exact SKU while the other comparison listing remains unresolv
     variantId: physical,
   });
 });
+it('suggests a compatible size within budget without substituting it for the requested phone', () => {
+  const products: ChatwootProductCard = {
+    ...card,
+    variants: [
+      {
+        ...card.variants[0],
+        attributes: { storage: '512GB', color: 'Blue' },
+        price: 600000,
+        condition: 'used',
+      },
+      {
+        ...card.variants[1],
+        attributes: { storage: '256GB', color: 'Blue' },
+        price: 350000,
+        condition: 'used',
+      },
+    ],
+  };
+  const choice = { storage: [512], colors: ['blue'], conditions: ['used'] };
+  const budget = { amount: 400000, exclusive: false };
+  const facts = summarizePhoneFacts(products, choice, budget, money);
+  expect(facts.line).toContain('256 GB');
+  expect(facts.failure).toBe('over_budget');
+  expect(facts.selection).toBeUndefined();
+  expect(
+    summarizePhoneFacts(
+      products,
+      { ...choice, variantId: physical },
+      budget,
+      money
+    ).line
+  ).not.toContain('256 GB');
+});

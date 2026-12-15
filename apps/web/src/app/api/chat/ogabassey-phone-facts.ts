@@ -161,11 +161,7 @@ export function summarizePhoneFacts(
         : 'Out of stock for the requested options.';
     return {
       name,
-      line: [
-        `${name}.`,
-        reason,
-        !selection.variantId && !available.length && other,
-      ]
+      line: [`${name}.`, reason, !selection.variantId && other]
         .filter(Boolean)
         .join(' '),
       storage: [],

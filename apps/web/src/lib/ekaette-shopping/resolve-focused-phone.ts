@@ -45,7 +45,9 @@ export async function resolveFocusedPhone(
   if (!prior) return choice;
   const matches = prior.targets.flatMap((target, index) =>
     target.model === selected.model &&
-    (!prior.productIds?.[index] || prior.productIds[index] === verified.id)
+    (prior.targets.length === 1 ||
+      !prior.productIds?.[index] ||
+      prior.productIds[index] === verified.id)
       ? [index]
       : []
   );

@@ -91,3 +91,19 @@ it('recognizes the manufacturer prefix of a verified phone without accepting acc
   ])
     expect(state(name)).toBeUndefined();
 });
+it('treats spelling variants of a grey finish consistently', () => {
+  const state = (color: string) =>
+    readShoppingStateHeader(
+      vpsShoppingState([
+        {
+          ...product,
+          name: 'iPhone 11 (Grey)',
+          selection: { variant_id: variantId },
+          option: { attributes: { color } },
+        },
+      ]) ?? null
+    );
+  expect(state('Grey')?.targets[0].colors).toEqual(['gray']);
+  expect(state('Gray')?.targets[0].colors).toEqual(['gray']);
+  expect(state('Blue')).toBeUndefined();
+});

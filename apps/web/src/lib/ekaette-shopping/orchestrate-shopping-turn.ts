@@ -20,6 +20,7 @@ import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
+import { restoreUnavailableChoice } from './restore-unavailable-choice';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { santaLetterReply } from './santa-letter-reply';
 import { shoppingCheckpoint } from './shopping-checkpoint';
@@ -244,27 +245,18 @@ export async function orchestrateShoppingTurn(input: {
   }
   if (signal.aborted) return null;
   if (!result?.state) return result;
+  const next = result.state;
   const sameSelection =
-    prior?.targets.length === result.state.targets.length &&
-    result.state.targets.every(
-      (target, index) => prior?.targets[index].model === target.model
+    prior?.targets.length === next.targets.length &&
+    next.targets.every(
+      (target, index) => prior.targets[index].model === target.model
     );
-  // Exploring a combination the shop cannot supply is not a new selection.
-  // Keep the unsuccessful request in the transcript, outside the active choice.
-  if (sameSelection && prior && result.reply.unavailableConfiguration) {
-    const next = result.state;
-    result.state = {
-      ...prior,
-      // A recheck can change which existing choice is in focus even
-      // when the requested variant is no longer available.
-      focusedIndex: next.focusedIndex ?? prior.focusedIndex,
-      budget: next.budget,
-      targets: prior.targets.map((hardware, index) => ({
-        ...hardware,
-        budget: next.targets[index].budget,
-        originalBudgetExclusive: next.targets[index].originalBudgetExclusive,
-      })),
-    };
+  if (prior && result.reply.unavailableConfiguration) {
+    result.state = restoreUnavailableChoice(
+      prior,
+      next,
+      plan?.targets[0]?.reference
+    );
   }
   const priority =
     plan?.targets.length === result.state.targets.length && plan.priority

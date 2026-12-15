@@ -124,6 +124,15 @@ export async function reconcileSharedCartCommand(
           : sum,
       0
     );
-  if (variantId && quantity(snapshot) >= quantity(before) + intent.quantity)
-    intent.options[verifiedCartReceipt]();
+  const latest = context.stateRef.current.confirmed;
+  const expected = quantity(before) + intent.quantity;
+  if (!variantId || quantity(snapshot) < expected) return;
+  if (
+    latest &&
+    (!sameCart(latest, snapshot) ||
+      (latest.version >= snapshot.version &&
+        (latest.state !== 'active' || quantity(latest) < expected)))
+  )
+    return;
+  intent.options[verifiedCartReceipt]();
 }

@@ -42,7 +42,10 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
     const capacity = attrs?.storage ?? attrs?.capacity;
     const storage = capacity ? parsePhoneOptions(capacity).storage : [];
     if (capacity && storage.length !== 1) return;
-    const finish = (attrs?.color ?? attrs?.colour)?.trim().toLowerCase();
+    const finish = (attrs?.color ?? attrs?.colour)
+      ?.trim()
+      .toLowerCase()
+      .replace(/\bgrey\b/g, 'gray');
     // A title may repeat the SKU attributes. It cannot supply new ones.
     const suffix = name.slice(models[0].end).trim();
     if (suffix) {

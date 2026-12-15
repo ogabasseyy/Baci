@@ -78,3 +78,40 @@ it.each([
   expect(result?.reply.events).toEqual([]);
   expect(result?.state?.targets).toEqual(prior.targets);
 });
+it('restores the referenced SKU if an unavailable request narrows a comparison', async () => {
+  const selected = {
+    productId: '22222222-2222-4222-8222-222222222222',
+    variantId: crypto.randomUUID(),
+  };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [
+      {
+        ...target,
+        reference: 1,
+        storage: [512],
+        optionEvidence: { storage: 'I prefer 512GB' },
+      },
+    ],
+    budget: { amount: 600000, exclusive: false, currency: 'NGN' },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...request('For the second one, I prefer 512GB. My budget is ₦600,000.'),
+    prior: {
+      ...prior,
+      targets: [{ ...target, model: 'iphone 14' }, target],
+      productIds: [crypto.randomUUID(), selected.productId],
+      selectedSkus: [null, selected],
+    },
+  });
+  expect(result?.reply.unavailableConfiguration).toBe(true);
+  expect(result?.reply.text).toContain('512 GB');
+  expect(result?.state?.targets).toMatchObject([
+    { model: 'iphone 15', storage: [128] },
+  ]);
+  expect(result?.state?.selectedSkus).toEqual([selected]);
+  expect(result?.state?.productIds).toEqual([selected.productId]);
+  expect(
+    result?.state?.budget?.amount ?? result?.state?.targets[0].budget?.amount
+  ).toBe(600000);
+});

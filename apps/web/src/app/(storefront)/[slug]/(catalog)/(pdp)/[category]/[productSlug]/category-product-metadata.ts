@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { OGABASSEY_URL } from '@/config/ogabassey';
+import { OGABASSEY_PRICE_TITLE_IDS } from '@/config/ogabassey-price-title-cohort';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { getDurableProductSeoText } from '@/lib/get-durable-product-seo-text';
@@ -25,6 +26,7 @@ import {
 } from '@/lib/storefront-seo-defaults';
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import type { LcpRouteProduct } from './category-product-lcp-projection';
+import { compactOgabasseyPriceTitle } from './compact-ogabassey-price-title';
 import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selection';
 import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 import {
@@ -65,11 +67,13 @@ export function buildCategoryProductMetadata({
   });
   const isOgabasseyStorefront =
     baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey';
-  const pilot =
+  const isCanonicalOgabasseyOffer =
     isOgabasseyStorefront &&
     currency === 'NGN' &&
     priceSeoCopy.range &&
-    !hasExplicitPdpSelectionQueryParams(product, searchParams)
+    !hasExplicitPdpSelectionQueryParams(product, searchParams);
+  const pilot =
+    isCanonicalOgabasseyOffer && priceSeoCopy.range
       ? ogabasseyPilotCopy(product, priceSeoCopy.range)
       : null;
   const productDescription = getDurableProductSeoText({
@@ -168,12 +172,25 @@ export function buildCategoryProductMetadata({
     titleWithPrice && titleWithPrice.length <= OGABASSEY_SERP_TITLE_MAX_LENGTH
       ? titleWithPrice
       : baseTitleSource;
+  const compactTitle =
+    isCanonicalOgabasseyOffer &&
+    !pilot &&
+    product.status === 'active' &&
+    OGABASSEY_PRICE_TITLE_IDS.has(product.id) &&
+    ogabasseyPriceInfo &&
+    !baseTitleAlreadyMentionsPrice
+      ? compactOgabasseyPriceTitle(
+          baseTitleSource,
+          ogabasseyPriceInfo,
+          OGABASSEY_SERP_TITLE_MAX_LENGTH
+        )
+      : null;
   const { metadataTitle, title: metadataTitleText } =
     buildStorefrontMetadataTitle({
       dropSuffixWhenTooLong: true,
       separator: resolveStorefrontSeoTitleSeparator(merchant),
-      title: pilot?.title ?? metadataTitleSource,
-      suffix: merchantDisplayName,
+      title: pilot?.title ?? compactTitle ?? metadataTitleSource,
+      suffix: compactTitle ? undefined : merchantDisplayName,
       fallback:
         normalizeSeoProductText(product.name, product) || productCategoryName,
     });

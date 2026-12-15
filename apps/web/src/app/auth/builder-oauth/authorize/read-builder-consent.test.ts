@@ -81,5 +81,11 @@ it('checks the actor allocation through RLS on self-service reconnect', async ()
   await expect(
     readBuilderConsent(supabase, authorizationId, otherId)
   ).resolves.toEqual({ kind: 'pending' });
-  expect(checkEnrollment).toHaveBeenCalledTimes(2);
+  expect(checkEnrollment.mock.calls).toEqual([
+    ['is_builder_pilot_enrolled', { p_enrollment: enrollmentId }],
+    [
+      'is_builder_pilot_enrolled',
+      { p_enrollment: '346dd028-2da4-561d-923a-743623440900' },
+    ],
+  ]);
 });

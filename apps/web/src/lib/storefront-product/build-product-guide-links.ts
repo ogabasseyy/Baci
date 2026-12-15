@@ -7,12 +7,10 @@ import type {
   SupportedClusterCategory,
 } from '@/lib/storefront-content/content-cluster-types';
 import { evaluateV2GuideCandidate } from '@/lib/storefront-content/evaluate-v2-guide-candidate';
-import {
-  expandConfiguredV2ApplicableBrands,
-  hasConfiguredPostBrandMismatch,
-  resolveConfiguredProductBrandKeys,
-} from './has-configured-post-brand-mismatch';
+import { expandConfiguredV2ApplicableBrands } from './expand-configured-v2-applicable-brands';
+import { hasConfiguredPostBrandMismatch } from './has-configured-post-brand-mismatch';
 import type { BuildProductSemanticModelInput } from './product-semantic-types';
+import { resolveConfiguredProductBrandKeys } from './resolve-configured-product-brand-keys';
 
 function dedupeGuideLinks(links: InformationalGuideLink[]) {
   const seen = new Set<string>();

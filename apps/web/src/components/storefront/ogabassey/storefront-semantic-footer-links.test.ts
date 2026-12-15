@@ -1,3 +1,4 @@
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { describe, expect, it } from 'vitest';
 import type { MerchantData } from '@/hooks/merchant/types';
 import {
@@ -36,12 +37,16 @@ describe('buildFooterCategoryLinks', () => {
   });
 
   it('normalizes legacy category aliases and prefers canonical category labels when deduplicating', () => {
-    const aliasFirst = buildFooterCategoryLinks([
-      { name: 'Phones', slug: 'phones' },
-      { name: 'Smartphones', slug: 'smartphones' },
-      { name: 'Laptop', slug: 'laptop' },
-      { name: 'Accesories', slug: 'accesories' },
-    ]);
+    const aliasFirst = buildFooterCategoryLinks(
+      [
+        { name: 'Phones', slug: 'phones' },
+        { name: 'Smartphones', slug: 'smartphones' },
+        { name: 'Laptop', slug: 'laptop' },
+        { name: 'Accesories', slug: 'accesories' },
+      ],
+      undefined,
+      OGABASSEY_MERCHANT_ID
+    );
 
     expect(aliasFirst).toEqual([
       ['Smartphones', '/smartphones'],
@@ -49,10 +54,14 @@ describe('buildFooterCategoryLinks', () => {
       ['Accesories', '/accessories'],
     ]);
 
-    const canonicalFirst = buildFooterCategoryLinks([
-      { name: 'Smartphones', slug: 'smartphones' },
-      { name: 'Phones', slug: 'phone' },
-    ]);
+    const canonicalFirst = buildFooterCategoryLinks(
+      [
+        { name: 'Smartphones', slug: 'smartphones' },
+        { name: 'Phones', slug: 'phone' },
+      ],
+      undefined,
+      OGABASSEY_MERCHANT_ID
+    );
 
     expect(canonicalFirst).toEqual([['Smartphones', '/smartphones']]);
   });

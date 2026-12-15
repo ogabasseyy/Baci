@@ -9,8 +9,7 @@ import {
 } from './normalize-product-review-schema-text';
 import { merchantZoneSchemaWarming } from './run-merchant-zone-schema-lookup';
 
-const PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE = 500;
-const MAX_PRODUCT_SCHEMA_REVIEW_PAGES = 10;
+const MAX_APPROVED_REVIEWS = 5_000;
 const MAX_PRODUCT_SCHEMA_REVIEWS = 5;
 
 export interface ProductSchemaReviewSignals {
@@ -26,11 +25,6 @@ interface ApprovedProductReviewRow {
   title?: string | null;
   body?: string | null;
   created_at?: string | null;
-}
-
-interface ApprovedProductRatingOnlyRow {
-  id: string;
-  rating: number | string | null;
 }
 
 function toValidStarRating(value: unknown): number | null {
@@ -64,29 +58,36 @@ async function fetchCachedApprovedProductSchemaReviews(
   }
 
   const supabase = getPublicSupabaseClient();
-  const firstPageResult = await supabase
+  const result = await supabase
     .from('product_reviews')
-    .select('id, rating, customer_name, title, body, created_at')
+    .select('id, rating, customer_name, title, body, created_at', {
+      count: 'exact',
+    })
     .eq('merchant_id', merchantId)
     .eq('product_id', productId)
     .eq('status', 'approved')
     .order('rating', { ascending: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
-    .range(0, PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE - 1);
+    .range(0, MAX_APPROVED_REVIEWS - 1);
 
-  if (firstPageResult.error) {
-    throw firstPageResult.error;
+  if (result.error) {
+    throw result.error;
   }
 
-  const firstPageRows = (firstPageResult.data ??
-    []) as ApprovedProductReviewRow[];
+  const rows = (result.data ?? []) as ApprovedProductReviewRow[];
+
+  // PostgREST can cap a range below the requested size. Never combine
+  // moderation snapshots or publish a rating from a partial result.
+  if (result.count !== rows.length) {
+    return { rating: null, reviewCount: 0, reviews: [] };
+  }
 
   let validCount = 0;
   let ratingSum = 0;
   const reviews: Review[] = [];
 
-  for (const row of firstPageRows) {
+  for (const row of rows) {
     const rating = toValidStarRating(row.rating);
     if (rating === null) continue;
     validCount += 1;
@@ -115,50 +116,7 @@ async function fetchCachedApprovedProductSchemaReviews(
     }
   }
 
-  let hasMoreThanMax = false;
-  if (firstPageRows.length === PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE) {
-    let offset = firstPageRows.length;
-    for (let page = 1; page < MAX_PRODUCT_SCHEMA_REVIEW_PAGES; page += 1) {
-      const isFinalPage = page === MAX_PRODUCT_SCHEMA_REVIEW_PAGES - 1;
-      const rangeEnd = isFinalPage
-        ? offset + PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE
-        : offset + PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE - 1;
-      const pageResult = await supabase
-        .from('product_reviews')
-        .select('id, rating')
-        .eq('merchant_id', merchantId)
-        .eq('product_id', productId)
-        .eq('status', 'approved')
-        .order('rating', { ascending: false })
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: true })
-        .range(offset, rangeEnd);
-
-      if (pageResult.error) {
-        throw pageResult.error;
-      }
-
-      const rows = (pageResult.data ?? []) as ApprovedProductRatingOnlyRow[];
-      if (rows.length === 0) break;
-
-      if (isFinalPage && rows.length > PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE) {
-        hasMoreThanMax = true;
-        break;
-      }
-
-      for (const row of rows) {
-        const rating = toValidStarRating(row.rating);
-        if (rating === null) continue;
-        validCount += 1;
-        ratingSum += rating;
-      }
-
-      offset += rows.length;
-      if (rows.length < PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE) break;
-    }
-  }
-
-  if (validCount === 0 || hasMoreThanMax) {
+  if (validCount === 0) {
     return {
       rating: null,
       reviewCount: 0,

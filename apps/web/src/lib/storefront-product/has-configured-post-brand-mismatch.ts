@@ -4,20 +4,25 @@ import type {
   PublishedClusterPost,
   SupportedClusterCategory,
 } from '@/lib/storefront-content/content-cluster-types';
-import { getContextBrandKeys } from '@/lib/storefront-content/get-context-brand-keys';
 import { getPostTokenGroups } from '@/lib/storefront-content/get-post-token-groups';
 import { hasPhrase } from '@/lib/storefront-content/has-content-cluster-phrase';
 import { inferContentClusterContext } from '@/lib/storefront-content/infer-content-cluster-context';
 import { normalizeClusterText } from '@/lib/storefront-content/normalize-cluster-text';
-import { isNonBrandPlaceholderKey } from '@/schemas/blog-guide-metadata';
-import { getProductGuideBrandAliases } from './product-guide-brand-aliases';
+import { resolveConfiguredProductBrandKeys } from './resolve-configured-product-brand-keys';
 
 function inferConfiguredBrandsFromText(
   text: string | null | undefined,
   categorySlug: SupportedClusterCategory,
   brandAliases: Record<string, readonly string[]>
 ): string[] {
-  const haystack = normalizeClusterText(text ?? '');
+  const normalized = normalizeClusterText(text ?? '');
+  const haystack =
+    categorySlug === 'laptops' || categorySlug === 'gaming-laptops'
+      ? normalized.replace(
+          /\bmicrosoft (?:office|365|excel|word|teams|powerpoint|windows)\b/g,
+          ' '
+        )
+      : normalized;
   if (!haystack) {
     return [];
   }
@@ -33,73 +38,6 @@ function inferConfiguredBrandsFromText(
       )
     )
     .map(([brand]) => brand);
-}
-
-export function resolveConfiguredProductBrandKeys(
-  categorySlug: string,
-  productBrand: string | null | undefined,
-  productName: string,
-  merchantBusinessName?: string | null
-): {
-  brandAliases: Record<string, readonly string[]>;
-  configuredProductBrands: string[];
-  normalizedBrands: string[];
-  v2BrandKeys: string[];
-} {
-  const brandAliases = getProductGuideBrandAliases(categorySlug);
-  const normalizedExplicitBrand = generateSlug(productBrand ?? '');
-  const normalizedMerchantBrand = generateSlug(merchantBusinessName ?? '');
-  const hasMeaningfulExplicitBrand =
-    Boolean(normalizedExplicitBrand) &&
-    !isNonBrandPlaceholderKey(normalizedExplicitBrand) &&
-    normalizedExplicitBrand !== normalizedMerchantBrand;
-  const productBrands =
-    hasMeaningfulExplicitBrand && productBrand ? [productBrand] : [];
-  const normalizedBrands = getContextBrandKeys(
-    productBrands,
-    [productName],
-    brandAliases
-  );
-  const configuredProductBrands = normalizedBrands.filter(
-    (brand) => brand in brandAliases
-  );
-  const explicitBrandClusterKeys =
-    hasMeaningfulExplicitBrand && productBrand
-      ? getContextBrandKeys([productBrand], [], brandAliases)
-      : [];
-  const v2BrandKeys = hasMeaningfulExplicitBrand
-    ? Array.from(
-        new Set([normalizedExplicitBrand, ...explicitBrandClusterKeys])
-      )
-    : configuredProductBrands;
-
-  return {
-    brandAliases,
-    configuredProductBrands,
-    normalizedBrands,
-    v2BrandKeys,
-  };
-}
-
-export function expandConfiguredV2ApplicableBrands(
-  applicableBrands: readonly string[] | null | undefined,
-  brandAliases: Record<string, readonly string[]>
-): string[] | null | undefined {
-  if (!applicableBrands || applicableBrands.length === 0) {
-    return applicableBrands ? [...applicableBrands] : applicableBrands;
-  }
-  if (applicableBrands.some(isNonBrandPlaceholderKey)) {
-    return [...applicableBrands];
-  }
-
-  return Array.from(
-    new Set(
-      applicableBrands.flatMap((brand) => [
-        brand,
-        ...getContextBrandKeys([brand], [], brandAliases),
-      ])
-    )
-  );
 }
 
 /**

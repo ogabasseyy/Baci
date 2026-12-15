@@ -32,6 +32,7 @@ interface MockReviewRow {
 
 function buildMockReviewsClient(options: {
   rows?: MockReviewRow[];
+  cap?: number;
   error?: Error | null;
   onSelect?: (columns: string, selectOptions?: unknown) => void;
   onFilters?: (filters: [string, unknown][]) => void;
@@ -54,7 +55,11 @@ function buildMockReviewsClient(options: {
       }
       const allRows = options.rows ?? [];
       return {
-        data: allRows.slice(start, end + 1),
+        data: allRows.slice(
+          start,
+          Math.min(options.cap ?? Number.POSITIVE_INFINITY, end + 1)
+        ),
+        count: allRows.length,
         error: null,
       };
     },
@@ -125,7 +130,7 @@ describe('getCachedProductSchemaReviews', () => {
     );
     expect(selectedCalls[0]?.[0]).not.toContain('*');
     expect(selectedCalls[0]?.[0]).not.toContain('customer_email');
-    expect(selectedCalls[0]?.[1]).toBeUndefined();
+    expect(selectedCalls[0]?.[1]).toEqual({ count: 'exact' });
     expect(appliedFilters).toEqual([
       ['merchant_id', 'merchant-ogabassey'],
       ['product_id', 'prod-iphone-13'],
@@ -171,7 +176,31 @@ describe('getCachedProductSchemaReviews', () => {
     });
   });
 
-  it('publishes exact 5,000 approved reviews across 10 pages and omits truncated biased aggregates when 5,001+ reviews exist', async () => {
+  it('samples text beyond row 500 in one snapshot and suppresses a server-capped result', async () => {
+    const rows = Array.from({ length: 501 }, (_, i) => ({
+      id: String(i),
+      rating: 5,
+      body: i === 500 ? 'Helpful review' : null,
+    }));
+    const client = buildMockReviewsClient({ rows });
+    mockGetPublicSupabaseClient.mockReturnValue(client);
+    const result = await getCachedProductSchemaReviews({
+      merchantId: 'm',
+      productId: 'p',
+    });
+    expect(result?.reviews[0]?.reviewBody).toBe('Helpful review');
+    expect(client.from).toHaveBeenCalledTimes(1);
+    mockGetPublicSupabaseClient.mockReturnValue(
+      buildMockReviewsClient({ rows, cap: 500 })
+    );
+    expect(
+      await getCachedProductSchemaReviews({
+        merchantId: 'm',
+        productId: 'other',
+      })
+    ).toEqual({ reviewCount: 0, rating: null, reviews: [] });
+  });
+  it('publishes exact 5,000 approved reviews from a complete snapshot and omits truncated biased aggregates when 5,001+ reviews exist', async () => {
     const exactFiveThousand: MockReviewRow[] = Array.from(
       { length: 5_000 },
       (_, idx) => ({

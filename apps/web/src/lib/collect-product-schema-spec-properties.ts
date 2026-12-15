@@ -54,15 +54,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
   const keySpecs = product.product_key_specs;
   const populatedSpecKeys = new Set<string>();
   seedVariantVaryingSpecKeys(product, populatedSpecKeys);
-  const emittedLongValues = new Set<string>();
-  const recordEmittedValue = (rawValue: unknown) => {
-    if (typeof rawValue !== 'string') return;
-    const normalized = rawValue.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (normalized.length >= 12) {
-      emittedLongValues.add(normalized);
-    }
-  };
-
   if (keySpecs && !Array.isArray(keySpecs)) {
     const mappings: SpecMapping[] = [
       { key: 'network_technology', name: 'Network Technology' },
@@ -193,7 +184,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
               : 'Single';
       const formattedCamera = `${cameraType} ${keySpecs.main_camera_mp}MP`;
       collector.add('Main Camera', formattedCamera);
-      recordEmittedValue(formattedCamera);
       populatedSpecKeys.add('main_camera_mp');
     }
 
@@ -221,7 +211,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
         ? mapping.format(value)
         : String(value);
       collector.add(mapping.name, formattedValue);
-      recordEmittedValue(formattedValue);
       populatedSpecKeys.add(mapping.key);
     }
   }
@@ -244,15 +233,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const normalizedLabelLower = label.toLowerCase().replace(/\s+/g, ' ');
-        if (
-          normalizedLabelLower === 'connectivity' &&
-          populatedSpecKeys.has('wifi_bands') &&
-          populatedSpecKeys.has('bluetooth_version')
-        ) {
-          continue;
-        }
-
         const specConcept = resolveProductSchemaSpecConcept(
           label,
           sectionName,
@@ -261,17 +241,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
         if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }
-        const normalizedItemValue =
-          typeof item.value === 'string'
-            ? item.value.trim().toLowerCase().replace(/\s+/g, ' ')
-            : '';
-        if (
-          normalizedItemValue.length >= 12 &&
-          emittedLongValues.has(normalizedItemValue)
-        ) {
-          continue;
-        }
-
         if (
           shouldIncludeProductSchemaSpec(product, {
             label,
@@ -282,7 +251,6 @@ export function collectProductSchemaSpecProperties(product: Product) {
           const previousCount = collector.getProperties().length;
           collector.add(label, item.value);
           if (collector.getProperties().length > previousCount) {
-            recordEmittedValue(item.value);
             if (specConcept) {
               populatedSpecKeys.add(specConcept);
             }

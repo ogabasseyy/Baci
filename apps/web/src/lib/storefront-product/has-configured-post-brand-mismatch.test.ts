@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PublishedClusterPost } from '@/lib/storefront-content/content-cluster-types';
-import {
-  expandConfiguredV2ApplicableBrands,
-  hasConfiguredPostBrandMismatch,
-  resolveConfiguredProductBrandKeys,
-} from './has-configured-post-brand-mismatch';
+import { expandConfiguredV2ApplicableBrands } from './expand-configured-v2-applicable-brands';
+import { hasConfiguredPostBrandMismatch } from './has-configured-post-brand-mismatch';
+import { resolveConfiguredProductBrandKeys } from './resolve-configured-product-brand-keys';
 
 function makePost(
   overrides: Partial<PublishedClusterPost> & { slug: string; title: string }
@@ -90,4 +88,21 @@ describe('has-configured-post-brand-mismatch', () => {
       )
     ).toBe(false);
   });
+});
+
+it('distinguishes Office software from Surface hardware on laptop guides', () => {
+  const check = (title: string) =>
+    hasConfiguredPostBrandMismatch(
+      makePost({
+        title,
+        slug: title.toLowerCase().replaceAll(' ', '-'),
+        category: 'Laptops',
+        excerpt: 'Dell Latitude models',
+      }),
+      'laptops',
+      'Dell',
+      'Dell Latitude 5420'
+    );
+  expect(check('Best laptops for Microsoft Office')).toBe(false);
+  expect(check('Microsoft Surface Laptop guide')).toBe(true);
 });

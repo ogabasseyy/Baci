@@ -1,3 +1,4 @@
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { storefrontRouteSegments } from '@/config/storefront-route-segments';
 import type { CategoryNavItem } from '@/lib/cached-categories';
 import { normalizeStorefrontCategorySlug } from '@/lib/normalize-storefront-category-slug';
@@ -28,7 +29,8 @@ const RESERVED_STOREFRONT_CATEGORY_SLUGS = new Set<string>([
 
 export function buildFooterCategoryLinks(
   navigationCategories?: readonly CategoryNavItem[] | null,
-  maxLinks: number = MAX_FOOTER_CATEGORY_LINKS
+  maxLinks: number = MAX_FOOTER_CATEGORY_LINKS,
+  merchantId?: string
 ): SemanticFooterLink[] {
   if (
     !navigationCategories ||
@@ -51,7 +53,10 @@ export function buildFooterCategoryLinks(
       continue;
     }
 
-    const normalizedSlug = normalizeStorefrontCategorySlug(rawSlug);
+    const normalizedSlug =
+      merchantId === OGABASSEY_MERCHANT_ID
+        ? normalizeStorefrontCategorySlug(rawSlug)
+        : rawSlug;
     if (
       !normalizedSlug ||
       normalizedSlug.length > MAX_CATEGORY_SLUG_LENGTH ||

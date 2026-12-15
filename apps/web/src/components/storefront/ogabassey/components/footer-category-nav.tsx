@@ -7,6 +7,7 @@ import {
 } from '../build-footer-category-links';
 
 interface FooterCategoryNavProps {
+  merchantId?: string;
   basePath: string;
   categoryLinks?: readonly SemanticFooterLink[];
   footerLinkClassName: string;
@@ -15,12 +16,14 @@ interface FooterCategoryNavProps {
 
 export function FooterCategoryNav({
   basePath,
+  merchantId,
   categoryLinks,
   footerLinkClassName,
   navigationCategories,
 }: FooterCategoryNavProps) {
   const resolvedCategoryLinks =
-    categoryLinks ?? buildFooterCategoryLinks(navigationCategories);
+    categoryLinks ??
+    buildFooterCategoryLinks(navigationCategories, undefined, merchantId);
 
   if (resolvedCategoryLinks.length === 0) {
     return null;

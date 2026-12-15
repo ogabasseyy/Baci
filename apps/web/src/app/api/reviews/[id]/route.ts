@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { hasPermission } from '@/lib/api-auth';
@@ -95,6 +96,22 @@ export async function GET(
   }
 }
 
+// The moderation transaction already committed. Report tag expiry separately
+// so a cache failure never tells the client to retry a successful mutation.
+function expireReviewTags(productId: string | null) {
+  if (!productId) return 'skipped';
+  let failed = false;
+  for (const tag of [`reviews-${productId}`, `rating-stats-${productId}`]) {
+    try {
+      revalidateTag(tag, { expire: 0 });
+    } catch {
+      failed = true;
+      console.warn('Review cache invalidation failed', { tag });
+    }
+  }
+  return failed ? 'failed' : 'requested';
+}
+
 // PATCH - Update review (moderate or respond)
 export async function PATCH(
   request: NextRequest,
@@ -130,7 +147,7 @@ export async function PATCH(
     // Get the review and verify ownership
     const { data: review, error: reviewError } = await supabase
       .from('product_reviews')
-      .select('id, merchant_id')
+      .select('id, merchant_id, product_id')
       .eq('id', id)
       .single();
 
@@ -191,6 +208,7 @@ export async function PATCH(
     return NextResponse.json({
       success: true,
       review: updatedReview,
+      reviewCacheInvalidation: expireReviewTags(review.product_id),
     });
   } catch (error) {
     console.error('Review PATCH error:', error);
@@ -233,7 +251,7 @@ export async function DELETE(
     // Get the review and verify ownership
     const { data: review, error: reviewError } = await supabase
       .from('product_reviews')
-      .select('id, merchant_id')
+      .select('id, merchant_id, product_id')
       .eq('id', id)
       .single();
 
@@ -267,7 +285,10 @@ export async function DELETE(
       );
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      reviewCacheInvalidation: expireReviewTags(review.product_id),
+    });
   } catch (error) {
     console.error('Review DELETE error:', error);
     return NextResponse.json(

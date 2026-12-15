@@ -36,7 +36,13 @@ export function StorefrontChromeRuntime({
     <OgabasseyLayoutChrome
       basePath={basePath}
       categoryFooterLinks={
-        isFooter ? buildFooterCategoryLinks(navigationCategories) : undefined
+        isFooter
+          ? buildFooterCategoryLinks(
+              navigationCategories,
+              undefined,
+              merchant?.id
+            )
+          : undefined
       }
       hideNavigation={hideNavigation}
       merchant={merchant}

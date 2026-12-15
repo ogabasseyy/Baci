@@ -107,6 +107,7 @@ export const Footer: React.FC<FooterProps> = ({
 
       <div className="relative z-10 px-4 md:px-6">
         <FooterCategoryNav
+          merchantId={merchant?.id}
           basePath={basePath}
           categoryLinks={categoryLinks}
           footerLinkClassName={FOOTER_TEXT_LINK_CLASS}

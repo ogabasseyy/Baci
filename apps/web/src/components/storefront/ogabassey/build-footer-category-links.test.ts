@@ -1,3 +1,4 @@
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { describe, expect, it } from 'vitest';
 import {
   buildFooterCategoryLinks,
@@ -10,19 +11,26 @@ describe('buildFooterCategoryLinks (direct module)', () => {
     expect(buildFooterCategoryLinks(undefined)).toEqual([]);
     expect(buildFooterCategoryLinks([])).toEqual([]);
     expect(
-      buildFooterCategoryLinks([{ name: 'Smartphones', slug: 'smartphones' }], 0)
+      buildFooterCategoryLinks(
+        [{ name: 'Smartphones', slug: 'smartphones' }],
+        0
+      )
     ).toEqual([]);
   });
 
   it('normalizes legacy category aliases, prefers canonical labels on duplicate normalized paths, and blocks reserved routes', () => {
-    const links = buildFooterCategoryLinks([
-      { name: 'Phones', slug: 'phones' },
-      { name: 'Smartphones', slug: 'smartphones' },
-      { name: 'Checkout Collision', slug: 'checkout' },
-      { name: 'Admin Collision', slug: 'admin' },
-      { name: 'Traversal', slug: '../evil' },
-      { name: ' Gaming ', slug: ' gaming ' },
-    ]);
+    const links = buildFooterCategoryLinks(
+      [
+        { name: 'Phones', slug: 'phones' },
+        { name: 'Smartphones', slug: 'smartphones' },
+        { name: 'Checkout Collision', slug: 'checkout' },
+        { name: 'Admin Collision', slug: 'admin' },
+        { name: 'Traversal', slug: '../evil' },
+        { name: ' Gaming ', slug: ' gaming ' },
+      ],
+      undefined,
+      OGABASSEY_MERCHANT_ID
+    );
 
     expect(links).toEqual([
       ['Smartphones', '/smartphones'],
@@ -41,4 +49,14 @@ describe('buildFooterCategoryLinks (direct module)', () => {
     );
     expect(buildFooterCategoryLinks(categories, 4)).toHaveLength(4);
   });
+});
+
+it('does not invent a canonical category absent from tenant navigation', () => {
+  expect(
+    buildFooterCategoryLinks(
+      [{ name: 'Phones', slug: 'phones' }],
+      undefined,
+      'other'
+    )
+  ).toEqual([['Phones', '/phones']]);
 });

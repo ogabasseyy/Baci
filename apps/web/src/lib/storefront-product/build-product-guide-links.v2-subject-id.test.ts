@@ -16,7 +16,7 @@ describe('buildProductGuideLinks — V2 subject_ and category_id matching on iPh
       metadata_source_revision: 'rev-iphone13-1',
     };
 
-    const links = buildProductGuideLinks({
+    const input = {
       storeUrl: 'https://ogabassey.com',
       merchantBusinessName: 'Ogabassey',
       categorySlug: 'smartphones',
@@ -94,8 +94,25 @@ describe('buildProductGuideLinks — V2 subject_ and category_id matching on iPh
           ],
         },
       ],
-    });
-
+    } satisfies Parameters<typeof buildProductGuideLinks>[0];
+    const links = buildProductGuideLinks(input);
+    const family = input.guidePosts.filter(
+      (post) => post.guide_scope === 'brand_family_guide'
+    );
+    expect(
+      buildProductGuideLinks({ ...input, guidePosts: family }).map(
+        (link) => link.href
+      )
+    ).toEqual(['https://ogabassey.com/blog/best-apple-iphones-nigeria']);
+    expect(
+      buildProductGuideLinks({
+        ...input,
+        guidePosts: family.map((post) => ({
+          ...post,
+          cluster_category_id: 'other',
+        })),
+      })
+    ).toEqual([]);
     expect(links.map((link) => link.href)).toEqual([
       'https://ogabassey.com/blog/iphone-13-long-term-buyer-guide',
       'https://ogabassey.com/blog/iphone-13-vs-iphone-14-comparison',

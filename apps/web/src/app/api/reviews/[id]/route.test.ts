@@ -1,6 +1,10 @@
+import { revalidateTag } from 'next/cache';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, PATCH } from './route';
+
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
+
+import { DELETE, GET, PATCH } from './route';
 
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: vi.fn().mockResolvedValue({ valid: true }),
@@ -43,13 +47,14 @@ function buildSupabase({
     eq: vi.fn().mockReturnThis(),
     single: vi.fn().mockResolvedValue(
       reviewLookup ?? {
-        data: { id: REVIEW_ID, merchant_id: MERCHANT_ID },
+        data: { id: REVIEW_ID, merchant_id: MERCHANT_ID, product_id: 'p1' },
         error: null,
       }
     ),
   };
 
   const updateBuilder = {
+    delete: vi.fn().mockReturnThis(),
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
@@ -159,6 +164,10 @@ describe('PATCH /api/reviews/[id] response shape', () => {
     expect(res.status).toBe(200);
     const body = await readJson(res);
     expect(body.success).toBe(true);
+    expect(revalidateTag).toHaveBeenCalledWith('reviews-p1', { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith('rating-stats-p1', {
+      expire: 0,
+    });
     // The response review must be the partial shape — not full row.
     expect(Object.keys(body.review).sort()).toEqual([
       'id',
@@ -251,4 +260,25 @@ describe('GET /api/reviews/[id] response shape', () => {
       MERCHANT_ID
     );
   });
+});
+
+it('reports cache expiry separately from a committed delete', async () => {
+  vi.clearAllMocks();
+  const supabase = buildSupabase();
+  const mod = await import('@/lib/supabase/server');
+  vi.mocked(mod.createClient).mockReturnValue(supabase as never);
+  vi.mocked(revalidateTag).mockImplementationOnce(() => {
+    throw new Error('cache offline');
+  });
+  const res = await DELETE(
+    new NextRequest('https://example.com/api/reviews/review-1', {
+      method: 'DELETE',
+    }),
+    { params: Promise.resolve({ id: REVIEW_ID }) }
+  );
+  expect(await res.json()).toMatchObject({
+    success: true,
+    reviewCacheInvalidation: 'failed',
+  });
+  expect(revalidateTag).toHaveBeenCalledWith('rating-stats-p1', { expire: 0 });
 });

@@ -1,3 +1,4 @@
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { render, screen, within } from '@testing-library/react';
 import type React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -92,7 +93,7 @@ import { StorefrontChromeRuntime } from '../storefront-chrome-runtime';
 import { Footer } from './Footer';
 
 const merchantFixture = {
-  id: 'merchant-1',
+  id: OGABASSEY_MERCHANT_ID,
   user_id: 'user-1',
   business_name: 'Ogabassey',
   business_type: 'electronics',

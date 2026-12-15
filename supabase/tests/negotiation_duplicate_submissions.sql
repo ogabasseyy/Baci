@@ -56,10 +56,20 @@ FROM (VALUES
 ) AS offers(session_key,phone,price,filename);
 RESET ROLE;
 
+SET LOCAL ROLE anon;
+INSERT INTO public.negotiation_requests (
+  id, merchant_id, session_id, customer_phone, type, item_info, offered_price, evidence_url
+) VALUES (
+  'fe154d43-0000-4000-8000-000000000105', 'fe154d43-0000-4000-8000-000000000101',
+  'mobile-lost', '2348031234567', 'single', '{"id":"a"}', 9000,
+  'fe154d43-0000-4000-8000-000000000101/b.jpg'
+);
+RESET ROLE;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.negotiation_requests
-      WHERE merchant_id = 'fe154d43-0000-4000-8000-000000000101') <> 5 THEN
+      WHERE merchant_id = 'fe154d43-0000-4000-8000-000000000101' AND type = 'single') <> 5 THEN
     RAISE EXCEPTION 'Only the repeated upload should be suppressed';
   END IF;
 END;
@@ -82,6 +92,45 @@ BEGIN
     WHERE merchant_id = 'fe154d43-0000-4000-8000-000000000101'
       AND session_id = 'mobile-first' AND status = 'rejected') THEN
     RAISE EXCEPTION 'Replay changed the original decision';
+  END IF;
+END;
+$$;
+-- A suppressed second ID must remain a no-op after the original is resolved.
+SET LOCAL ROLE anon;
+INSERT INTO public.negotiation_requests (
+  id, merchant_id, session_id, customer_phone, type, item_info, offered_price, evidence_url
+) VALUES (
+  'fe154d43-0000-4000-8000-000000000105', 'fe154d43-0000-4000-8000-000000000101',
+  'mobile-lost', '2348031234567', 'single', '{"id":"a"}', 9000,
+  'fe154d43-0000-4000-8000-000000000101/b.jpg'
+);
+RESET ROLE;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM public.negotiation_requests
+    WHERE id = 'fe154d43-0000-4000-8000-000000000105') THEN
+    RAISE EXCEPTION 'Suppressed retry reopened a resolved offer';
+  END IF;
+END;
+$$;
+
+-- A changed price with that ID must not match the receipt.
+SET LOCAL ROLE anon;
+INSERT INTO public.negotiation_requests (
+  id, merchant_id, session_id, customer_phone, type, item_info, offered_price, evidence_url
+) VALUES (
+  'fe154d43-0000-4000-8000-000000000105', 'fe154d43-0000-4000-8000-000000000101',
+  'mobile-lost', '2348031234567', 'single', '{"id":"a"}', 9200,
+  'fe154d43-0000-4000-8000-000000000101/b.jpg'
+);
+RESET ROLE;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM public.negotiation_requests
+    WHERE id = 'fe154d43-0000-4000-8000-000000000105' AND offered_price = 9200) THEN
+    RAISE EXCEPTION 'Receipt suppressed a changed price';
   END IF;
 END;
 $$;

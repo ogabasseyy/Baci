@@ -39,6 +39,7 @@ export function useNegotiationModalController({
   const [offer, setOffer] = useState('');
   const attempt = useRef<NegotiationAttempt | null>(null);
   const submittingReview = useRef(false);
+  const [reviewPending, setReviewPending] = useState(false);
   const [status, setStatus] = useState<NegotiationStatus>('input');
   const [message, setMessage] = useState('');
   const [attemptCount, setAttemptCount] = useState(0);
@@ -50,7 +51,7 @@ export function useNegotiationModalController({
   const [prevVisible, setPrevVisible] = useState(visible);
   if (visible !== prevVisible) {
     setPrevVisible(visible);
-    if (visible) {
+    if (visible && !reviewPending) {
       setOffer('');
       setMessage('');
       setAttemptCount(0);
@@ -218,6 +219,7 @@ export function useNegotiationModalController({
 
     // A second press can arrive before React replaces the upload form.
     submittingReview.current = true;
+    setReviewPending(true);
     try {
       setStatus('processing');
       const customerContact = await getNegotiationCustomerContact(phone);
@@ -237,6 +239,7 @@ export function useNegotiationModalController({
       setStatus('upload');
     } finally {
       submittingReview.current = false;
+      setReviewPending(false);
     }
   };
 

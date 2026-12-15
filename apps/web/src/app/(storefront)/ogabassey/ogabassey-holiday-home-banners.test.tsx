@@ -18,7 +18,7 @@ describe('Ogabassey holiday home banners', () => {
     vi.useRealTimers();
   });
 
-  it('shows different home destinations for the two campaigns', () => {
+  it('shows different home destinations for all three campaigns', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
 
@@ -30,6 +30,9 @@ describe('Ogabassey holiday home banners', () => {
     expect(
       screen.getByRole('link', { name: /explore the challenge/i })
     ).toHaveAttribute('href', '/ogabassey/santa-savings');
+    expect(
+      screen.getByRole('link', { name: /Santa.s SuperQuiz.*free.*18/i })
+    ).toHaveAttribute('href', '/ogabassey/quiz');
     expect(
       screen.getByText('Santa starts taking wishes on December 25.')
     ).toBeVisible();

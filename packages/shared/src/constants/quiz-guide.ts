@@ -51,3 +51,19 @@ export function getSuperQuizOfficialRules(
     'Winners are ranked by score, shortest completion time, then earliest valid submission. There is no random draw or random tie-breaker.',
   ];
 }
+
+export const SUPERQUIZ_FAQ = [
+  {
+    title: 'When is the next round?',
+    description:
+      'Sign in and open SuperQuiz to see available rounds, start times and prizes. If no round is listed, check back later. You don’t need to join the Savings Challenge to play.',
+  },
+  {
+    title: 'How do I claim a prize?',
+    description:
+      'Check the final leaderboard in the app. If you win, open your results, tap “Claim your prize” and complete checkout before the deadline shown. Check the delivery details before you confirm.',
+  },
+] as const;
+
+export const SUPERQUIZ_ENQUIRIES =
+  'mailto:support@ogabassey.com?subject=SuperQuiz%20enquiry';

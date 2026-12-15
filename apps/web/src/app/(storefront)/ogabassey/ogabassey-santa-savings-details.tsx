@@ -1,3 +1,4 @@
+import { SANTA_SAVINGS_GUIDE } from '@baci/shared/constants';
 import {
   getSantaHolidayState,
   getSantaSavingsEnrollmentPhase,
@@ -52,19 +53,32 @@ export function OgabasseySantaSavingsDetails({
           />
         }
         joinSteps={
-          <ol className="list-decimal space-y-2 pl-6">
-            <li>
-              Sign in to the Ogabassey app and open the challenge in Wallet.
-            </li>
-            <li>
-              Choose your device and savings target, then make manual
-              contributions.
-            </li>
-            <li>
-              Saving a little each day is one way to show Santa the effort
-              behind your wish. You choose how often to save.
-            </li>
-          </ol>
+          <>
+            <ol className="list-decimal space-y-2 pl-6">
+              <li>
+                Sign in to the Ogabassey app and open the challenge in Wallet.
+              </li>
+              <li>
+                Choose your device and savings target, then make manual
+                contributions.
+              </li>
+              <li>
+                Saving a little each day is one way to show Santa the effort
+                behind your wish. You choose how often to save.
+              </li>
+            </ol>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {SANTA_SAVINGS_GUIDE.map(({ title, description }) => (
+                <div
+                  key={title}
+                  className="rounded-2xl border border-store-border p-4"
+                >
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="mt-2 text-sm leading-6">{description}</p>
+                </div>
+              ))}
+            </div>
+          </>
         }
       >
         <div className="flex flex-wrap items-center gap-3">

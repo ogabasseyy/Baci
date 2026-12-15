@@ -22,7 +22,7 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers());
 
-it('shows two distinct entry points on December 1 in Lagos, before enrollment', () => {
+it('shows three distinct entry points on December 1 in Lagos, before enrollment', () => {
   jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
   render(<HomeSantaBanners />);
 
@@ -30,7 +30,14 @@ it('shows two distinct entry points on December 1 in Lagos, before enrollment', 
   fireEvent.press(
     screen.getByRole('button', { name: /Santa Savings Challenge/i })
   );
-  expect(mockPush.mock.calls).toEqual([['/santa'], ['/wallet/savings/santa']]);
+  fireEvent.press(
+    screen.getByRole('button', { name: /Santa.s SuperQuiz.*free.*18/i })
+  );
+  expect(mockPush.mock.calls).toEqual([
+    ['/santa'],
+    ['/wallet/savings/santa'],
+    ['/quiz'],
+  ]);
   expect(screen.getByText('7–25 December 2026')).toBeTruthy();
 });
 

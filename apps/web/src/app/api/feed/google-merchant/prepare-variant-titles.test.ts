@@ -81,13 +81,16 @@ it.each([
   }
 });
 
-it('keeps one display label when the picker repeats the descriptive touch type', () => {
+it.each([
+  ['HP EliteBook', 'FHD '],
+  ['X'.repeat(130), ''],
+])('keeps the most specific display label that fits for %s', (name, prefix) => {
   const rows = ['Non-Touch', 'Touchscreen'].map((display, i) => ({
     ...variants[i],
     attributes: { display, display_type: `FHD ${display}` },
   }));
   const xml = generateGoogleMerchantFeed(
-    [{ ...game, name: 'HP EliteBook', variants: rows }],
+    [{ ...game, name, variants: rows }],
     merchant,
     'https://example.org',
     images
@@ -97,7 +100,7 @@ it('keeps one display label when the picker repeats the descriptive touch type',
     (m) => m[1]
   );
   expect(titles).toEqual([
-    'HP EliteBook - FHD Non-Touch - New',
-    'HP EliteBook - FHD Touchscreen - New',
+    `${name} - ${prefix}Non-Touch - New`,
+    `${name} - ${prefix}Touchscreen - New`,
   ]);
 });

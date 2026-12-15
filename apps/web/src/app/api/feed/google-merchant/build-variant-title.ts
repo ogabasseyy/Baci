@@ -89,6 +89,7 @@ export function buildVariantTitle(
     // Some laptop pickers repeat a shorter label for the same display.
     if (
       typeof detail === 'string' &&
+      name.length + ' - '.length + detail.length <= budget &&
       /^(non-touch|touchscreen)$/i.test(label) &&
       touchDisplayPattern.test(detail) &&
       ` ${tokens(detail)} `.includes(` ${tokens(label)} `) &&

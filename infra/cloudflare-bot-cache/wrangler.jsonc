@@ -27,10 +27,6 @@
     {
       "pattern": "www.ogabassey.com/*",
       "zone_name": "ogabassey.com"
-    },
-    {
-      "pattern": "blog.ogabassey.com/*",
-      "zone_name": "ogabassey.com"
     }
   ]
 }

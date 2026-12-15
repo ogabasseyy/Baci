@@ -12,7 +12,6 @@ export const BOT_HTML_EDGE_TTL_SECONDS = 1800;
 export const ELIGIBLE_STOREFRONT_HOSTS = new Set([
   'ogabassey.com',
   'www.ogabassey.com',
-  'blog.ogabassey.com',
 ]);
 
 export const NEXT_DOM_METADATA_BOT_USER_AGENT_PATTERN = '.*Googlebot';
@@ -178,13 +177,21 @@ export function isMetadataBlockingBotUserAgent(userAgent = '') {
   return STOREFRONT_METADATA_BLOCKING_BOT_USER_AGENT_REGEX.test(userAgent);
 }
 
+const NON_HTML_METADATA_IMAGE_SUFFIXES = [
+  '/opengraph-image',
+  '/twitter-image',
+  '/icon',
+  '/apple-icon',
+];
+
 export function isCacheablePublicStorefrontHtmlPath(pathname) {
   if (
     !pathname ||
     pathname.includes('.') ||
     pathname.includes('/best-under/') ||
     pathname.startsWith('/blog/news-sitemap') ||
-    (pathname.length > 1 && pathname.endsWith('/'))
+    (pathname.length > 1 && pathname.endsWith('/')) ||
+    NON_HTML_METADATA_IMAGE_SUFFIXES.some((suffix) => pathname.endsWith(suffix))
   ) {
     return false;
   }

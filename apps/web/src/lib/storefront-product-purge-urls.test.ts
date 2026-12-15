@@ -230,24 +230,30 @@ describe('countDistinctProductPurgeEntries', () => {
   });
 });
 
+const BOT_QUERY = '?__baci_metadata_cache_bucket=metadata-blocking';
+
+function htmlPair(url: string): [string, string] {
+  return [url, `${url}${BOT_QUERY}`];
+}
+
 describe('buildStorefrontProductPurgeUrls', () => {
-  it('emits canonical PDP, fallback PDP, category listing, and home per hostname', () => {
+  it('emits canonical PDP, fallback PDP, category listing, and home (with bot-partition siblings) per hostname', () => {
     const urls = buildStorefrontProductPurgeUrls(
       ['ogabassey'],
       [{ slug: 'iphone-15', categorySegment: 'smartphones' }]
     );
 
     expect(urls).toEqual([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/smartphones/iphone-15',
-      'https://ogabassey.com/products/iphone-15',
-      'https://ogabassey.com/smartphones',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/smartphones/iphone-15',
-      'https://www.ogabassey.com/products/iphone-15',
-      'https://www.ogabassey.com/smartphones',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://ogabassey.com/smartphones'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/smartphones'),
     ]);
   });
 
@@ -262,7 +268,11 @@ describe('buildStorefrontProductPurgeUrls', () => {
     expect(
       urls.filter((url) => url === 'https://ogabassey.com/products')
     ).toEqual(['https://ogabassey.com/products']);
+    expect(
+      urls.filter((url) => url === `https://ogabassey.com/products${BOT_QUERY}`)
+    ).toEqual([`https://ogabassey.com/products${BOT_QUERY}`]);
     expect(urls).toContain('https://www.ogabassey.com/products');
+    expect(urls).toContain(`https://www.ogabassey.com/products${BOT_QUERY}`);
   });
 
   it('emits only the fallback PDP, products listing, and home when the category is unknown', () => {
@@ -272,12 +282,12 @@ describe('buildStorefrontProductPurgeUrls', () => {
     );
 
     expect(urls).toEqual([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/products/mystery-box',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/products/mystery-box',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/products/mystery-box'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/products/mystery-box'),
     ]);
   });
 
@@ -294,26 +304,26 @@ describe('buildStorefrontProductPurgeUrls', () => {
     // The two smartphones collapse to a single /smartphones listing; each PDP
     // (canonical + fallback) is still emitted.
     expect(urls).toEqual([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/smartphones/iphone-15',
-      'https://ogabassey.com/products/iphone-15',
-      'https://ogabassey.com/smartphones/galaxy-s24',
-      'https://ogabassey.com/products/galaxy-s24',
-      'https://ogabassey.com/tablets/ipad-air',
-      'https://ogabassey.com/products/ipad-air',
-      'https://ogabassey.com/smartphones',
-      'https://ogabassey.com/tablets',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/smartphones/iphone-15',
-      'https://www.ogabassey.com/products/iphone-15',
-      'https://www.ogabassey.com/smartphones/galaxy-s24',
-      'https://www.ogabassey.com/products/galaxy-s24',
-      'https://www.ogabassey.com/tablets/ipad-air',
-      'https://www.ogabassey.com/products/ipad-air',
-      'https://www.ogabassey.com/smartphones',
-      'https://www.ogabassey.com/tablets',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://ogabassey.com/smartphones/galaxy-s24'),
+      ...htmlPair('https://ogabassey.com/products/galaxy-s24'),
+      ...htmlPair('https://ogabassey.com/tablets/ipad-air'),
+      ...htmlPair('https://ogabassey.com/products/ipad-air'),
+      ...htmlPair('https://ogabassey.com/smartphones'),
+      ...htmlPair('https://ogabassey.com/tablets'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/smartphones/galaxy-s24'),
+      ...htmlPair('https://www.ogabassey.com/products/galaxy-s24'),
+      ...htmlPair('https://www.ogabassey.com/tablets/ipad-air'),
+      ...htmlPair('https://www.ogabassey.com/products/ipad-air'),
+      ...htmlPair('https://www.ogabassey.com/smartphones'),
+      ...htmlPair('https://www.ogabassey.com/tablets'),
     ]);
   });
 
@@ -324,16 +334,16 @@ describe('buildStorefrontProductPurgeUrls', () => {
     );
 
     expect(urls).toEqual([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/Smartphones/IPhone-15',
-      'https://ogabassey.com/products/IPhone-15',
-      'https://ogabassey.com/Smartphones',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/Smartphones/IPhone-15',
-      'https://www.ogabassey.com/products/IPhone-15',
-      'https://www.ogabassey.com/Smartphones',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/Smartphones/IPhone-15'),
+      ...htmlPair('https://ogabassey.com/products/IPhone-15'),
+      ...htmlPair('https://ogabassey.com/Smartphones'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/Smartphones/IPhone-15'),
+      ...htmlPair('https://www.ogabassey.com/products/IPhone-15'),
+      ...htmlPair('https://www.ogabassey.com/Smartphones'),
     ]);
   });
 
@@ -352,22 +362,22 @@ describe('buildStorefrontProductPurgeUrls', () => {
     // URLs are two distinct cached entries, so BOTH must be purged. Exact
     // duplicates and blank slugs are dropped.
     expect(urls).toEqual([
-      'https://ogabassey.com/',
-      'https://ogabassey.com/products',
-      'https://ogabassey.com/smartphones/iphone-15',
-      'https://ogabassey.com/products/iphone-15',
-      'https://ogabassey.com/SMARTPHONES/IPHONE-15',
-      'https://ogabassey.com/products/IPHONE-15',
-      'https://ogabassey.com/smartphones',
-      'https://ogabassey.com/SMARTPHONES',
-      'https://www.ogabassey.com/',
-      'https://www.ogabassey.com/products',
-      'https://www.ogabassey.com/smartphones/iphone-15',
-      'https://www.ogabassey.com/products/iphone-15',
-      'https://www.ogabassey.com/SMARTPHONES/IPHONE-15',
-      'https://www.ogabassey.com/products/IPHONE-15',
-      'https://www.ogabassey.com/smartphones',
-      'https://www.ogabassey.com/SMARTPHONES',
+      ...htmlPair('https://ogabassey.com/'),
+      ...htmlPair('https://ogabassey.com/products'),
+      ...htmlPair('https://ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://ogabassey.com/SMARTPHONES/IPHONE-15'),
+      ...htmlPair('https://ogabassey.com/products/IPHONE-15'),
+      ...htmlPair('https://ogabassey.com/smartphones'),
+      ...htmlPair('https://ogabassey.com/SMARTPHONES'),
+      ...htmlPair('https://www.ogabassey.com/'),
+      ...htmlPair('https://www.ogabassey.com/products'),
+      ...htmlPair('https://www.ogabassey.com/smartphones/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/products/iphone-15'),
+      ...htmlPair('https://www.ogabassey.com/SMARTPHONES/IPHONE-15'),
+      ...htmlPair('https://www.ogabassey.com/products/IPHONE-15'),
+      ...htmlPair('https://www.ogabassey.com/smartphones'),
+      ...htmlPair('https://www.ogabassey.com/SMARTPHONES'),
     ]);
   });
 

@@ -5,6 +5,7 @@ import {
   BOT_HTML_EDGE_TTL_SECONDS,
   buildCloudflareBotExclusionExpression,
   CLOUDFLARE_RULE_LOWER_BOT_SUBSTRINGS,
+  ELIGIBLE_STOREFRONT_HOSTS,
   isCacheablePublicStorefrontHtmlPath,
   isEligibleBotHtmlCacheRequest,
   OGABASSEY_CACHEABLE_CATEGORY_SEGMENTS,
@@ -68,6 +69,15 @@ test('bot-cache-policy matches storefront-metadata-cache-bots.ts and storefront-
       true
     );
   }
+
+  const hostBlockMatch = webCacheSource.match(
+    /customHostnames:\s*\[([\s\S]*?)\]/
+  );
+  assert.ok(hostBlockMatch, 'expected customHostnames in storefront-cache.ts');
+  const webHosts = [...hostBlockMatch[1].matchAll(/'([^']+)'/g)].map(
+    (m) => m[1]
+  );
+  assert.deepEqual([...ELIGIBLE_STOREFRONT_HOSTS], webHosts);
 
   const blockMatch = webCacheSource.match(
     /cacheableCategorySegments:\s*\[([\s\S]*?)\]/
@@ -221,6 +231,12 @@ test('bypasses disallowed shapes, sanitizes redirect Location, and builds valid 
     }),
     new Request('https://ogabassey.com/smartphones', {
       headers: { cookie: 'sb-auth-token=secret', 'user-agent': GOOGLEBOT_UA },
+    }),
+    new Request('https://ogabassey.com/blog/post-a/opengraph-image', {
+      headers: { 'user-agent': 'Twitterbot/1.0' },
+    }),
+    new Request('https://blog.ogabassey.com/legacy-post', {
+      headers: { 'user-agent': GOOGLEBOT_UA },
     }),
   ]) {
     assert.equal(isEligibleBotHtmlCacheRequest(req), false);

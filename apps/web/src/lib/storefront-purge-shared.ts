@@ -1,4 +1,8 @@
 import { STOREFRONT_PUBLIC_CACHE_POLICIES } from '@/config/storefront-cache';
+import {
+  STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
+  type StorefrontMetadataCacheBucket,
+} from '@/config/storefront-metadata-cache-bots';
 
 /**
  * Shared helpers for building the canonical public URLs to evict from Cloudflare
@@ -64,4 +68,37 @@ export function dedupePathSegmentsPreservingCasing(
     deduped.push(trimmed);
   }
   return deduped;
+}
+
+const BOT_HTML_CACHE_BUCKET: StorefrontMetadataCacheBucket =
+  'metadata-blocking';
+
+/**
+ * Derive the bot-partitioned Cloudflare edge cache key URL for a canonical
+ * storefront HTML URL (`?__baci_metadata_cache_bucket=metadata-blocking`),
+ * matching `infra/cloudflare-bot-cache/worker.mjs` (`buildBucketedBotSubrequest`)
+ * byte-for-byte via `URL` + `searchParams.set`.
+ */
+export function buildBotPartitionedStorefrontHtmlUrl(
+  canonicalHtmlUrl: string
+): string {
+  const partitionedUrl = new URL(canonicalHtmlUrl);
+  partitionedUrl.searchParams.set(
+    STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
+    BOT_HTML_CACHE_BUCKET
+  );
+  return partitionedUrl.toString();
+}
+
+/**
+ * Add both the canonical human HTML URL and its bot-partitioned sibling URL to
+ * a Cloudflare single-file purge target set. Do NOT call this for non-HTML
+ * targets (`.xml` sitemaps, `/opengraph-image`, static assets).
+ */
+export function addStorefrontHtmlPurgeUrls(
+  urls: Set<string>,
+  canonicalHtmlUrl: string
+): void {
+  urls.add(canonicalHtmlUrl);
+  urls.add(buildBotPartitionedStorefrontHtmlUrl(canonicalHtmlUrl));
 }

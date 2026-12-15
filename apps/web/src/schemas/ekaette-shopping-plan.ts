@@ -82,6 +82,20 @@ export const shoppingPlanSchema = z.strictObject({
     .optional(),
   targets: z.array(target).max(2),
   budget: budget.nullable(),
+  journey: z
+    .strictObject({
+      situation: z.enum([
+        'save_first',
+        'no_credit',
+        'need_now',
+        'compare_plans',
+        'flexible_budget',
+        'instalments',
+      ]),
+      creditDeclined: z.boolean(),
+      reopensCredit: z.literal(true).optional(),
+    })
+    .optional(),
   priority: z
     .enum([
       'price',

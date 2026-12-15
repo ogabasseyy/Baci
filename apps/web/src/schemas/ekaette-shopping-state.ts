@@ -10,6 +10,10 @@ export const checkpointSchema = z
 /** Carries shopping preferences. Prices and stock are always checked again. */
 export const shoppingStateSchema = z.strictObject({
   version: z.literal(1),
+  journey: shoppingPlanSchema.shape.journey
+    .unwrap()
+    .omit({ reopensCredit: true })
+    .optional(),
   checkpoint: checkpointSchema.optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),
   suggestion: z

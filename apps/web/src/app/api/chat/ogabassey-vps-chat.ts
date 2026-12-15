@@ -95,6 +95,7 @@ export async function tryOgabasseyVpsChat(
     if (
       !saved ||
       saved.checkpoint ||
+      saved.journey ||
       saved.budget ||
       saved.targets.some((t) => t.budget || t.unverifiedRequirements)
     )

@@ -5,13 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockFrom = vi.fn();
 const mockAuthGetUser = vi.fn();
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: { getUser: mockAuthGetUser },
-      from: mockFrom,
-    })
-  ),
+vi.mock('@/lib/api-auth', () => ({
+  authenticateApiRequest: vi.fn(async () => {
+    const res = await mockAuthGetUser();
+    return {
+      user: res?.data?.user ?? null,
+      error: res?.data?.user ? null : 'Unauthorized',
+      supabase: res?.data?.user ? { from: mockFrom } : null,
+    };
+  }),
 }));
 
 // Import after mocks
@@ -85,8 +87,12 @@ function mockDb({
                         scopedByCustomer &&
                         shippingStatus !== null
                           ? {
+                              id: ORDER_ID,
+                              order_number: 'ORD-100',
                               customer_id: orderCustomerId,
                               shipping_status: shippingStatus,
+                              payment_status: 'paid',
+                              order_items: [],
                             }
                           : null,
                       error: ordersError,

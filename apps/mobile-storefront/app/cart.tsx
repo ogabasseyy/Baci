@@ -22,6 +22,7 @@ import { warmCheckoutEntry } from '@/components/checkout/checkout-entry-prefetch
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
+import { useCart } from '@/hooks/use-cart';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
 import { isValidCartStore } from '@/lib/cart-validation';
@@ -100,6 +101,7 @@ export default function CartScreen({
     ? unavailableCartActions.toggleAssurance
     : cartStore.toggleAssurance;
   const { isAuthenticated } = useAuthStatus();
+  const { addToCart } = useCart();
   const enableNegotiationModal =
     getTemplateConfig(CONFIG.BUSINESS_TYPE, CONFIG.TEMPLATE_ID).features
       ?.negotiationModal ?? true;
@@ -217,6 +219,7 @@ export default function CartScreen({
       <SharedCartStatusPanel />
       <NativeCartAccountPanel />
       <CartLoadedView
+        addToCart={addToCart}
         checkoutGroupTarget={checkoutGroupTarget}
         colorScheme={colorScheme}
         colors={colors}

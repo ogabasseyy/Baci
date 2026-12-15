@@ -9,12 +9,45 @@ vi.mock('@/lib/insurance/notify-activate-protection', () => ({
 import {
   handlePolicyExpired,
   handlePolicyPurchased,
-  handlePolicyRenewed,
-  handlePolicyUpdated,
+  handlePolicyPurchaseFailed,
 } from './webhook-policy-handlers';
 
-/** A from()/update()/eq()/select()/maybeSingle() chain returning `result`. */
-function makePolicyChain(result: { data: unknown; error: unknown }) {
+function makePolicyChain(
+  result: { data: unknown; error: unknown },
+  selectResult?: { data: unknown; error: unknown }
+) {
+  let lastOp: 'select' | 'update' = 'select';
+  const calls: { update?: Record<string, unknown>; eq?: [string, unknown] } =
+    {};
+  const chain = {
+    update: (payload: Record<string, unknown>) => {
+      lastOp = 'update';
+      calls.update = payload;
+      return chain;
+    },
+    eq: (column: string, value: unknown) => {
+      calls.eq = [column, value];
+      return chain;
+    },
+    neq: () => chain,
+    select: () => {
+      if (calls.update) lastOp = 'update';
+      return chain;
+    },
+    maybeSingle: () =>
+      Promise.resolve(
+        lastOp === 'select' && selectResult !== undefined
+          ? selectResult
+          : result
+      ),
+  };
+  return {
+    calls,
+    supabase: { from: () => chain } as unknown as SupabaseClient,
+  };
+}
+
+function makeExpireChain(result: { data: unknown; error: unknown }) {
   const calls: { update?: Record<string, unknown>; eq?: [string, unknown] } =
     {};
   const chain = {
@@ -43,27 +76,6 @@ describe('MyCover policy webhook handlers', () => {
 
     expect(supabase.from).not.toHaveBeenCalled();
   });
-
-  function makeExpireChain(result: { data: unknown; error: unknown }) {
-    const calls: { update?: Record<string, unknown>; eq?: [string, unknown] } =
-      {};
-    const chain = {
-      update: (payload: Record<string, unknown>) => {
-        calls.update = payload;
-        return chain;
-      },
-      eq: (column: string, value: unknown) => {
-        calls.eq = [column, value];
-        return chain;
-      },
-      select: () => chain,
-      maybeSingle: () => Promise.resolve(result),
-    };
-    return {
-      calls,
-      supabase: { from: () => chain } as unknown as SupabaseClient,
-    };
-  }
 
   it('expires the matching policy by mycover_policy_id', async () => {
     const { supabase, calls } = makeExpireChain({
@@ -116,8 +128,60 @@ describe('MyCover policy webhook handlers', () => {
         'policy.activated'
       );
 
-      expect(calls.update).toMatchObject({ status: 'active' });
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        expiry_reminder_sent_at: null,
+      });
       expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
+    });
+
+    it('ignores out-of-order purchase webhooks when policy is already expired', async () => {
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'expired', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyPurchased(
+        supabase,
+        {
+          policy_id: 'pol-1',
+          policy_number: 'MC-9',
+          expiration_date: '2028-06-30',
+        },
+        'purchase.successful'
+      );
+
+      expect(calls.update).toBeUndefined();
+      warnSpy.mockRestore();
+    });
+
+    it('records expired status instead of active when purchase payload has a past expiry date', async () => {
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'processing', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyPurchased(
+        supabase,
+        {
+          policy_id: 'pol-1',
+          policy_number: 'MC-9',
+          expiration_date: '2024-01-01T00:00:00.000Z',
+        },
+        'policy.activated'
+      );
+
+      expect(calls.update).toMatchObject({ status: 'expired' });
+      expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
     });
 
     it('throws when the purchase webhook matches no stored policy', async () => {
@@ -148,67 +212,40 @@ describe('MyCover policy webhook handlers', () => {
     });
   });
 
-  describe('handlePolicyRenewed', () => {
-    it('renews the matched policy by its stored policy id', async () => {
-      const { supabase, calls } = makePolicyChain({
-        data: { id: 'row-1', order_id: 'order-1' },
-        error: null,
+  describe('handlePolicyPurchaseFailed', () => {
+    it('marks only processing policies as failed with failure_reason', async () => {
+      const calls: {
+        update?: Record<string, unknown>;
+        eqCalls: [string, unknown][];
+      } = { eqCalls: [] };
+      const chain = {
+        update: (payload: Record<string, unknown>) => {
+          calls.update = payload;
+          return chain;
+        },
+        eq: (column: string, value: unknown) => {
+          calls.eqCalls.push([column, value]);
+          return chain;
+        },
+        select: () => chain,
+        maybeSingle: () =>
+          Promise.resolve({ data: { id: 'row-1' }, error: null }),
+      };
+      const supabase = { from: () => chain } as unknown as SupabaseClient;
+
+      await handlePolicyPurchaseFailed(supabase, {
+        reference_id: 'baci-act-1',
+        failure_reason: 'Invalid serial number',
       });
 
-      await handlePolicyRenewed(
-        supabase,
-        { policy_id: 'pol-1', expiration_date: '2027-06-30' },
-        'policy.renewed',
-        'cfg-secret'
-      );
-
-      expect(calls.update).toMatchObject({ status: 'active' });
-      expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
-    });
-
-    it('throws when the renewal matches no stored policy or identifier', async () => {
-      const { supabase } = makePolicyChain({ data: null, error: null });
-
-      await expect(
-        handlePolicyRenewed(supabase, {}, 'policy.renewed', '')
-      ).rejects.toThrow(/missing stored policy or purchase identifier/);
-    });
-  });
-
-  describe('handlePolicyUpdated', () => {
-    it('applies certificate / policy detail updates', async () => {
-      const { supabase, calls } = makePolicyChain({
-        data: { id: 'row-1', order_id: 'order-1' },
-        error: null,
-      });
-
-      await handlePolicyUpdated(supabase, {
-        policy_id: 'pol-1',
-        certificate_url: 'https://mycover.ai/cert.pdf',
-      });
-
+      expect(calls.eqCalls).toEqual([
+        ['mycover_reference_id', 'baci-act-1'],
+        ['status', 'processing'],
+      ]);
       expect(calls.update).toMatchObject({
-        certificate_url: 'https://mycover.ai/cert.pdf',
+        status: 'failed',
+        activation_failure_reason: 'Invalid serial number',
       });
-    });
-
-    it('is a no-op when no policy identifier is present', async () => {
-      const supabase = { from: vi.fn() } as unknown as SupabaseClient;
-
-      await handlePolicyUpdated(supabase, {});
-
-      expect(supabase.from).not.toHaveBeenCalled();
-    });
-
-    it('rethrows a Supabase error', async () => {
-      const { supabase } = makePolicyChain({
-        data: null,
-        error: { message: 'db down' },
-      });
-
-      await expect(
-        handlePolicyUpdated(supabase, { policy_id: 'pol-1' })
-      ).rejects.toMatchObject({ message: 'db down' });
     });
   });
 });

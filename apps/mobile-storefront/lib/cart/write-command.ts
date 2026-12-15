@@ -4,6 +4,7 @@ import type {
   CartSnapshot,
 } from '@baci/shared/cart';
 import { exactSantaMinorUnits } from '@baci/shared/lib';
+import { isNativeLineAssuranceEligible } from '@/stores/cart-assurance-default';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import { nativeCartInput } from './display';
 import { NativeCartError } from './shared-cart-client';
@@ -50,10 +51,21 @@ export function nativeWriteCommand(
   if (action.type === 'assurance') {
     const line = snapshot.lines.find((entry) => entry.id === action.id);
     if (!line) return null;
+    if (
+      action.expectedNegotiatedUnitPriceMinor !== undefined &&
+      line.negotiatedUnitPriceMinor !== action.expectedNegotiatedUnitPriceMinor
+    ) {
+      return null;
+    }
+    const nextHasAssurance =
+      action.hasAssurance !== undefined
+        ? action.hasAssurance
+        : !line.hasAssurance;
+    if (Boolean(line.hasAssurance) === nextHasAssurance) return null;
     return {
       type: 'set_assurance',
       lineId: action.id,
-      hasAssurance: !line.hasAssurance,
+      hasAssurance: nextHasAssurance,
     };
   }
   if (action.type === 'remove' || action.type === 'quantity') {
@@ -95,16 +107,34 @@ export function nativeWriteCommand(
       throw new NativeCartError('invalid_request');
     return {
       type: 'replace',
-      lines: snapshotInputLines(snapshot).map((line, index) => ({
-        ...line,
-        negotiatedUnitPriceMinor: Math.round(
-          ((snapshot.lines[index].negotiatedUnitPriceMinor ??
-            snapshot.lines[index].unitPriceMinor) *
+      lines: snapshotInputLines(snapshot).map((line, index) => {
+        const snapshotLine = snapshot.lines[index];
+        const nextNegotiatedUnitPriceMinor = Math.round(
+          ((snapshotLine.negotiatedUnitPriceMinor ??
+            snapshotLine.unitPriceMinor) *
             total) /
             original
-        ),
-        negotiationStatus: 'accepted',
-      })),
+        );
+        const nextHasAssurance = line.hasAssurance
+          ? isNativeLineAssuranceEligible(
+              {
+                ...action.lineAssuranceMeta?.[snapshotLine.id],
+                price: snapshotLine.unitPriceMinor / 100,
+                voucher_token: snapshotLine.voucherToken,
+                voucher_award_id: snapshotLine.voucherAwardId,
+              },
+              nextNegotiatedUnitPriceMinor / 100
+            )
+          : line.hasAssurance;
+        return {
+          ...line,
+          negotiatedUnitPriceMinor: nextNegotiatedUnitPriceMinor,
+          negotiationStatus: 'accepted',
+          ...(nextHasAssurance !== undefined
+            ? { hasAssurance: nextHasAssurance }
+            : {}),
+        };
+      }),
     };
   }
   return null;

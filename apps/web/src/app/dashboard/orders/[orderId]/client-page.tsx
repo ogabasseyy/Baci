@@ -55,14 +55,20 @@ import ConfirmInsuranceDialog, {
 import { summarizeInsuranceConfirmation } from './insurance-confirmation-summary';
 import { OrderPaymentSummary } from './OrderPaymentSummary';
 import { OrderAmendmentPanel } from './order-amendment-panel';
+import {
+  type DashboardOrderPolicySummary,
+  OrderAssuranceCard,
+} from './order-assurance-card';
 import { OrderRefundSection } from './order-refund-section';
 import { PiggyvestOrderAccountCard } from './piggyvest-order-account-card';
 import { ShipmentDetailsCard } from './shipment-details-card';
 import { useOrderCancellation } from './use-order-cancellation';
 
-// Type definitions
+export type { DashboardOrderPolicySummary };
+
 interface OrderDetailsClientPageProps {
   initialOrder: Order;
+  initialPolicies?: DashboardOrderPolicySummary[];
   initialRefundSummary?: RefundSummary | null;
 }
 // Helper function
@@ -130,6 +136,7 @@ function FulfillmentDialog({
 
 export default function OrderDetailsClientPage({
   initialOrder,
+  initialPolicies = [],
   initialRefundSummary,
 }: OrderDetailsClientPageProps) {
   const { toast } = useToast();
@@ -598,6 +605,11 @@ export default function OrderDetailsClientPage({
                 )}
               </CardContent>
             </Card>
+
+            <OrderAssuranceCard
+              hasAssuranceItems={displayItems.some((item) => item.hasAssurance)}
+              policies={initialPolicies}
+            />
 
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">

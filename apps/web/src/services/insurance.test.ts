@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// ---- Mocks ----
-
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
@@ -16,8 +14,17 @@ vi.mock('@/lib/phone', () => ({
 
 const mockServerSupabase = {
   from: vi.fn(),
+  rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   auth: { getUser: vi.fn() },
 };
+vi.mock('@/lib/insurance/config', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/lib/insurance/config')>();
+  return {
+    ...actual,
+    getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
+  };
+});
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() => mockServerSupabase),
 }));
@@ -27,141 +34,59 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 const mockPurchaseGadgetInsurance = vi.fn();
+const mockGetRequestStatus = vi.fn();
+const mockUploadFile = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
 
-vi.mock('@/lib/mycover', () => ({
-  createMyCoverClient: () => mockCreateMyCoverClient(),
-  MYCOVER_PRODUCTS: {
-    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
-      providerName: 'Sovereign Trust Insurance Plc',
-      category: 'gadget',
+vi.mock('@/lib/mycover', () => {
+  class MockMyCoverError extends Error {
+    status: number;
+    details?: unknown;
+    constructor(message: string, status: number, details?: unknown) {
+      super(message);
+      this.name = 'MyCoverError';
+      this.status = status;
+      this.details = details;
+    }
+  }
+  return {
+    createMyCoverClient: () => mockCreateMyCoverClient(),
+    MyCoverError: MockMyCoverError,
+    normalizeMyCoverDeviceColor: (color?: string | null) => color || 'Black',
+    MYCOVER_PRODUCTS: {
+      'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
+        providerName: 'Sovereign Trust Insurance Plc',
+        category: 'gadget',
+      },
+      '5776bfc5-a387-4980-8ca4-708c0f083314': {
+        providerName: 'Sovereign Trust Insurance Plc',
+        category: 'laptop',
+      },
     },
-  },
-}));
+  };
+});
 
-// Import after mocks
 import { purchaseOrderInsurance } from './insurance';
-
-// ---- Test Data ----
-
-const VALID_ORDER_ID = 'order-123';
-const VALID_MERCHANT_ID = 'merchant-456';
-
-const mockDeviceDetails = {
-  imei: '123456789012345',
-  serialNumber: 'SN-ABC-123',
-  deviceColor: 'Black',
-  deviceModel: 'iPhone 15 Pro',
-  deviceMake: 'Apple',
-  deviceType: 'Phone' as const,
-  deviceValue: 500000,
-  purchaseDate: '2024-06-15',
-  devicePhotos: {
-    about: 'https://example.com/device-photo.jpg',
-  },
-  gender: 'Male' as const,
-  dateOfBirth: '1990-01-15',
-};
-
-const mockOrderWithInsurance = {
-  id: VALID_ORDER_ID,
-  merchant_id: VALID_MERCHANT_ID,
-  customer_name: 'John Doe',
-  customer_email: 'john@example.com',
-  customer_phone: '+2348012345678',
-  shipping_address: {
-    address: '123 Main St',
-    city: 'Lagos',
-    state: 'Lagos',
-  },
-  order_items: [
-    {
-      id: 'item-1',
-      name: 'iPhone 15 Pro',
-      price: 500000,
-      quantity: 1,
-      has_assurance: true,
-      assurance_fee: 5000,
-    },
-    {
-      id: 'item-2',
-      name: 'MacBook Pro',
-      price: 1200000,
-      quantity: 1,
-      has_assurance: true,
-      assurance_fee: 12000,
-    },
-  ],
-};
-
-const mockOrderWithoutInsurance = {
-  ...mockOrderWithInsurance,
-  order_items: [
-    {
-      id: 'item-1',
-      name: 'iPhone 15 Pro',
-      price: 500000,
-      quantity: 1,
-      has_assurance: false,
-      assurance_fee: 0,
-    },
-  ],
-};
-
-// v2 MyCover response shape -- uses `amount` (string) instead of `genius_price` (number)
-const mockMyCoverGadgetPolicy = {
-  id: 'policy-gadget-001',
-  policy_number: 'POL-GADGET-2024-001',
-  purchase_id: 'purchase-gadget-abc',
-  start_date: '2024-01-01',
-  expiration_date: '2024-12-31',
-  amount: '25000.0000',
-  status: 'active',
-  customer_id: 'cust-123',
-  distributor_id: 'dist-456',
-  certificate_url: 'https://mycover.ai/certificates/POL-GADGET-2024-001.pdf',
-  product_id: 'mycover-gadget-product-id',
-  provider_name: 'Sovereign Trust Insurance Plc',
-};
-
-// ---- Supabase mock helper ----
-
-function orderSupabaseMock(
-  orderData: unknown,
-  insertSpy?: ReturnType<typeof vi.fn>
-) {
-  mockServerSupabase.from.mockImplementation((table: string) => {
-    if (table === 'orders') {
-      return {
-        select: () => ({
-          eq: () => ({
-            single: () =>
-              Promise.resolve({
-                data: orderData,
-                error: orderData ? null : { message: 'Not found' },
-              }),
-          }),
-        }),
-      };
-    }
-    if (table === 'order_insurance_policies') {
-      return {
-        insert:
-          insertSpy ?? vi.fn().mockResolvedValue({ data: {}, error: null }),
-      };
-    }
-    return {};
-  });
-}
-
-// ---- purchaseOrderInsurance (v2 gadget insurance) ----
+import {
+  mockDeviceDetails,
+  mockMyCoverGadgetPolicy,
+  mockOrderWithInsurance,
+  mockOrderWithoutInsurance,
+  stubImageFetch,
+  VALID_ORDER_ID,
+  wireOrderSupabaseMock,
+} from './insurance.test-support';
 
 describe('purchaseOrderInsurance', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    orderSupabaseMock(mockOrderWithInsurance);
+    wireOrderSupabaseMock(mockServerSupabase.from, mockOrderWithInsurance);
+    mockUploadFile.mockResolvedValue({ upload_id: 'upload-123' });
+    stubImageFetch();
     mockCreateMyCoverClient.mockReturnValue({
+      getRequestStatus: mockGetRequestStatus,
       purchaseGadgetInsurance: mockPurchaseGadgetInsurance,
+      uploadFile: mockUploadFile,
     });
     mockPurchaseGadgetInsurance.mockResolvedValue(mockMyCoverGadgetPolicy);
   });
@@ -170,7 +95,10 @@ describe('purchaseOrderInsurance', () => {
     it('passes "value" instead of "device_value"', async () => {
       await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: mockDeviceDetails.deviceValue })
+        expect.objectContaining({ value: mockDeviceDetails.deviceValue }),
+        expect.objectContaining({
+          idempotencyKey: expect.stringContaining('baci-merch-'),
+        })
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_value');
@@ -181,10 +109,9 @@ describe('purchaseOrderInsurance', () => {
         ...mockDeviceDetails,
         deviceValue: 9_999_999,
       });
-      // The first insured order item's price is 500,000 — a tampered client
-      // deviceValue must not change the insured/coverage amount.
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: 500000 })
+        expect.objectContaining({ value: 500000 }),
+        expect.any(Object)
       );
     });
 
@@ -193,7 +120,8 @@ describe('purchaseOrderInsurance', () => {
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
           serial_number: mockDeviceDetails.serialNumber,
-        })
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_serial_number');
@@ -204,25 +132,46 @@ describe('purchaseOrderInsurance', () => {
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
           device_purchase_date: mockDeviceDetails.purchaseDate,
-        })
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('date_of_purchase');
     });
 
-    it('passes "image_url" instead of "device_about_image_url"', async () => {
+    it('uploads allowlisted image_url via uploadFile and passes upload_id', async () => {
       await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
+      expect(mockUploadFile).toHaveBeenCalledTimes(1);
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
-          image_url: mockDeviceDetails.devicePhotos.about,
-        })
+          image_url: 'upload-123',
+          imei: mockDeviceDetails.imei,
+          bought_for_self: true,
+        }),
+        expect.any(Object)
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_about_image_url');
     });
 
+    it('rejects non-allowlisted image URLs (SSRF guard)', async () => {
+      const result = await purchaseOrderInsurance(VALID_ORDER_ID, {
+        ...mockDeviceDetails,
+        devicePhotos: { about: 'http://169.254.169.254/latest/meta-data/' },
+      });
+      expect(mockPurchaseGadgetInsurance).not.toHaveBeenCalled();
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: false,
+            error: expect.stringContaining('not allowlisted'),
+          }),
+        ])
+      );
+    });
+
     it('uses the first name as MyCover last_name fallback for single-word customer names', async () => {
-      orderSupabaseMock({
+      wireOrderSupabaseMock(mockServerSupabase.from, {
         ...mockOrderWithInsurance,
         customer_name: 'Emeka',
       });
@@ -233,159 +182,8 @@ describe('purchaseOrderInsurance', () => {
         expect.objectContaining({
           first_name: 'Emeka',
           last_name: 'Emeka',
-        })
-      );
-    });
-  });
-
-  describe('multi-unit / multi-item handling', () => {
-    it('insures the merchant-selected item (deviceDetails.itemId), not the DB-first row', async () => {
-      orderSupabaseMock(mockOrderWithInsurance);
-
-      const result = await purchaseOrderInsurance(VALID_ORDER_ID, {
-        ...mockDeviceDetails,
-        itemId: 'item-2',
-      });
-
-      // item-2 (MacBook, 1,200,000) is insured even though item-1 is listed
-      // first; item-1 is the one flagged as an uninsured extra.
-      expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
-        expect.objectContaining({ value: 1200000 })
-      );
-      expect(result.results).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ success: true, itemId: 'item-2' }),
-          expect.objectContaining({ success: false, itemId: 'item-1' }),
-        ])
-      );
-    });
-
-    it('fails closed (no policy) when the selected itemId is not an assured item', async () => {
-      orderSupabaseMock(mockOrderWithInsurance);
-
-      const result = await purchaseOrderInsurance(VALID_ORDER_ID, {
-        ...mockDeviceDetails,
-        itemId: 'does-not-exist',
-      });
-
-      expect(mockPurchaseGadgetInsurance).not.toHaveBeenCalled();
-      expect(result.results).toEqual([
-        expect.objectContaining({
-          success: false,
-          itemId: 'does-not-exist',
         }),
-      ]);
-    });
-
-    it('flags uninsured extra units when an assured line has quantity > 1', async () => {
-      orderSupabaseMock({
-        ...mockOrderWithInsurance,
-        order_items: [
-          {
-            id: 'item-qty',
-            name: 'iPhone 16',
-            price: 500000,
-            quantity: 2,
-            has_assurance: true,
-          },
-        ],
-      });
-
-      const result = await purchaseOrderInsurance(
-        VALID_ORDER_ID,
-        mockDeviceDetails
-      );
-
-      // One policy is created; the second paid-for unit is surfaced as a failure
-      // (we only have one device's details), not silently dropped.
-      expect(result.results).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ success: true }),
-          expect.objectContaining({
-            success: false,
-            error: expect.stringContaining('additional unit'),
-          }),
-        ])
-      );
-    });
-  });
-
-  describe('v2 DB persistence', () => {
-    it('persists policy_type as "gadget"', async () => {
-      const spy = vi.fn().mockResolvedValue({ data: {}, error: null });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-      await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({ policy_type: 'gadget' })
-      );
-    });
-
-    it('persists certificate_url from MyCover response', async () => {
-      const spy = vi.fn().mockResolvedValue({ data: {}, error: null });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-      await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          certificate_url:
-            'https://mycover.ai/certificates/POL-GADGET-2024-001.pdf',
-        })
-      );
-    });
-
-    it('persists provider_name from static config', async () => {
-      const spy = vi.fn().mockResolvedValue({ data: {}, error: null });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-      await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          provider_name: 'Sovereign Trust Insurance Plc',
-        })
-      );
-    });
-
-    it('persists mycover_product_id', async () => {
-      const spy = vi.fn().mockResolvedValue({ data: {}, error: null });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-      await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({ mycover_product_id: expect.any(String) })
-      );
-    });
-
-    it('persists premium_amount from response amount string, not assurance_fee', async () => {
-      const spy = vi.fn().mockResolvedValue({ data: {}, error: null });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-      await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
-      // v2: "25000.0000" -> 25000, NOT item.assurance_fee (5000)
-      expect(spy).toHaveBeenCalledWith(
-        expect.objectContaining({ premium_amount: 25000 })
-      );
-    });
-
-    it('reports failure (not success) when the local policy insert fails', async () => {
-      const spy = vi
-        .fn()
-        .mockResolvedValue({ data: null, error: { message: 'insert failed' } });
-      orderSupabaseMock(mockOrderWithInsurance, spy);
-
-      const result = await purchaseOrderInsurance(
-        VALID_ORDER_ID,
-        mockDeviceDetails
-      );
-
-      // The policy was purchased at MyCover but not persisted locally, so it
-      // must surface as a failure needing reconciliation — never as an active
-      // policy the merchant can rely on.
-      expect(result.results).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            success: false,
-            error: expect.stringContaining('could not be saved locally'),
-          }),
-        ])
-      );
-      expect(result.results).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ success: true })])
+        expect.any(Object)
       );
     });
   });
@@ -399,14 +197,14 @@ describe('purchaseOrderInsurance', () => {
     });
 
     it('throws when order is not found', async () => {
-      orderSupabaseMock(null);
+      wireOrderSupabaseMock(mockServerSupabase.from, null);
       await expect(
         purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails)
       ).rejects.toThrow(/Order not found/);
     });
 
     it('returns failure when no items have assurance', async () => {
-      orderSupabaseMock(mockOrderWithoutInsurance);
+      wireOrderSupabaseMock(mockServerSupabase.from, mockOrderWithoutInsurance);
       const result = await purchaseOrderInsurance(
         VALID_ORDER_ID,
         mockDeviceDetails

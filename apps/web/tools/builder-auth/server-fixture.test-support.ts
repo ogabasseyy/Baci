@@ -37,7 +37,8 @@ type BrokerFixture = {
 
 export async function withBrokerFixture(
   isPilot: boolean,
-  exercise: (fixture: BrokerFixture) => Promise<void>
+  exercise: (fixture: BrokerFixture) => Promise<void>,
+  localClient = false
 ) {
   const pilot = isPilot ? pilotTarget : undefined;
   const resource = pilot
@@ -95,6 +96,7 @@ export async function withBrokerFixture(
         resource,
         callback,
         clientId,
+        enableLocalCodex: localClient,
         cookieKeys: [randomBytes(32).toString('base64url')],
         jwks: {
           keys: [

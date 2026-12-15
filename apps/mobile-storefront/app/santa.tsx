@@ -1,9 +1,11 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SantaAvatar } from '@/components/chat/SantaAvatar';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
 import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { CONFIG } from '@/lib/config';
+import { captureSantaLink } from '@/services/capture-santa-link';
 import { useUIStore } from '@/stores/ui-store';
 
 const wishTitle = {
@@ -18,17 +20,34 @@ const wishStatus = {
   wishes: 'Santa is taking wishes through 31 December, Lagos time.',
 };
 
+const openChat = (mode: 'assistant' | 'wish') => {
+  const chat = useUIStore.getState();
+  chat.resetChatDismissal();
+  chat.openChat(undefined, mode);
+};
+
 export default function SantaScreen() {
   const { phase } = useSantaHoliday();
+  const { intent, utm_source, utm_medium, utm_campaign, utm_content } =
+    useLocalSearchParams();
+  const consumed = useRef(false);
+  useEffect(() => {
+    if (intent !== 'letter') {
+      consumed.current = false;
+      return;
+    }
+    if (consumed.current || CONFIG.MERCHANT_SLUG !== 'ogabassey') return;
+    consumed.current = true;
+    // Consume the link once. Returning to chat or crossing midnight must not reopen it.
+    router.setParams({ intent: undefined });
+    if (phase === 'off') return;
+    openChat('wish');
+    captureSantaLink({ utm_source, utm_medium, utm_campaign, utm_content });
+  }, [intent, phase, utm_source, utm_medium, utm_campaign, utm_content]);
   if (CONFIG.MERCHANT_SLUG !== 'ogabassey') return <Redirect href="/" />;
 
   const wishesOpen = phase === 'wishes';
   const title = wishTitle[phase];
-  const openChat = (mode: 'assistant' | 'wish') => {
-    const chat = useUIStore.getState();
-    chat.resetChatDismissal();
-    chat.openChat(undefined, mode);
-  };
 
   return (
     <StorefrontScreenShell themeBackground>

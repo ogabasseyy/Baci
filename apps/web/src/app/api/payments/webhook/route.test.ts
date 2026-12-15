@@ -6007,7 +6007,7 @@ describe('POST /api/payments/webhook', () => {
       });
       const selectArg = orderSelect.mock.calls[0]?.[0];
       expect(selectArg).toContain(
-        'order_items(id, product_id, condition, name, price, quantity, variant_name)'
+        'order_items(id, product_id, condition, name, price, quantity, variant_name, has_assurance, assurance_fee)'
       );
       const orderItemsProjection =
         selectArg?.match(/order_items\(([^)]*)\)/)?.[1] ?? '';

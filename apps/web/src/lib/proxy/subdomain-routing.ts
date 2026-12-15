@@ -31,7 +31,10 @@ import {
 } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
-import { STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS } from '@/lib/proxy/routing-constants';
+import {
+  INSURANCE_SDK_CLAIM_BRIDGE_PATH,
+  STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS,
+} from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
   isBrilStashFeedPath,
@@ -151,6 +154,17 @@ async function runSubdomainRoutingInternal(
     });
   if (matchesMainAppRoute(pathname))
     return NextResponse.redirect(new URL(pathname, `https://${ROOT_DOMAIN}`));
+  if (pathname === INSURANCE_SDK_CLAIM_BRIDGE_PATH) {
+    const headers = buildProxyRequestHeaders(request);
+    headers.set('x-merchant-slug', subdomain);
+    return decorate(
+      NextResponse.next({ request: { headers } }),
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
   const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
     pathname,

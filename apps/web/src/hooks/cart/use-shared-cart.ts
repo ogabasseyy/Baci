@@ -24,6 +24,7 @@ import { useCartPeerPreview } from './use-cart-peer-preview';
 import { useCartSendQueue } from './use-cart-send-queue';
 import { useCartSubscription } from './use-cart-subscription';
 import { useSharedCartRuntime } from './use-shared-cart-runtime';
+import { useVerifiedCartRecovery } from './use-verified-cart-recovery';
 
 export type {
   UseSharedCartOptions,
@@ -113,6 +114,7 @@ export function useSharedCart(
     ensureCart: provisioning.ensureCart,
     realtimeConnected: runtime.realtimeConnected || connected,
   });
+  const restoring = useVerifiedCartRecovery(runtime, snapshots.refreshNow);
   useCartSendQueue({ ...runtime, ...snapshots, ...provisioning });
   // Actions always work from this tab's own state. A sibling's preview is
   // a display hint only: commands and capacity checks built on it could be
@@ -214,7 +216,7 @@ export function useSharedCart(
     importConflicts: state.importConflicts,
     importStatus: state.importStatus,
     importWarnings: state.importWarnings,
-    isHydrated: hydrated,
+    isHydrated: hydrated && !restoring,
     isTerminal: state.confirmed ? isTerminalCart(state.confirmed) : false,
     removeFromCart,
     repriceLine,

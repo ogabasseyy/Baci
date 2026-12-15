@@ -1,4 +1,8 @@
 import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
+import {
   isProductNegotiable,
   type ProductConditionLabelPreset,
 } from '@baci/shared/lib';
@@ -54,6 +58,19 @@ export function CartPageLineItem({
   const itemTotal = priceToUse * itemQuantity;
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: priceToUse,
+    isQuizGift,
+  };
+  const showAssuranceControl =
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
   const assuranceCost = item.hasAssurance ? itemTotal * assuranceRate : 0;
   const itemIsNegotiable = isProductNegotiable({
     brand: item.brand,
@@ -158,16 +175,14 @@ export function CartPageLineItem({
         </div>
       </div>
 
-      {(shippingInsuranceEnabled ||
-        item.hasAssurance ||
-        (hasPriceNegotiation && !isQuizGift)) && (
+      {(showAssuranceControl || (hasPriceNegotiation && !isQuizGift)) && (
         <fieldset
           aria-label="Product extras"
           className="ogabassey-cart-page__line-actions"
         >
           {/* An assured line keeps its removal control even when the
             setting is off, so the fee stays removable pre-checkout. */}
-          {(shippingInsuranceEnabled || item.hasAssurance) &&
+          {showAssuranceControl &&
             (merchantSlug === 'ogabassey' ? (
               <CartAssuranceRow
                 hasAssurance={item.hasAssurance}

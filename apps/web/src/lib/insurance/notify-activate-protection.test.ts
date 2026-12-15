@@ -251,4 +251,31 @@ describe('maybeNotifyActivateProtection', () => {
     expect(mockFrom).toHaveBeenCalledTimes(1);
     expect(mockNotifyActivateProtection).not.toHaveBeenCalled();
   });
+
+  it('sends the push for Option B delivered paid orders with assured items and no policy yet', async () => {
+    mockNotifyActivateProtection.mockResolvedValue(SENT_OK);
+    resultQueue = [
+      {
+        data: {
+          ...ORDER,
+          payment_status: 'paid',
+          assurance_activation_reminder_sent_at: null,
+        },
+      }, // order lookup
+      { data: [] }, // no pending inspection policies
+      { data: [{ id: 'item-1' }] }, // assured order_items
+      { data: [] }, // no existing active/processing policies
+      { data: CUSTOMER }, // customer lookup
+      { data: { id: 'order-1' } }, // atomic orders claim succeeds
+    ];
+
+    await maybeNotifyActivateProtection('order-1', 'merchant-1');
+
+    expect(mockNotifyActivateProtection).toHaveBeenCalledWith(
+      'user-1',
+      'order-1',
+      'OG-1001',
+      { merchantId: 'merchant-1' }
+    );
+  });
 });

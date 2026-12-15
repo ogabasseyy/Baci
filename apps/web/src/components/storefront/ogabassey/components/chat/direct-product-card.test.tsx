@@ -10,6 +10,7 @@ vi.mock('next/link', () => ({ default: 'a' }));
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   hydrated: true,
+  sync: undefined as string | undefined,
   slug: 'ogabassey',
   addToCart: vi.fn(),
   cart: [] as { id: string; variantId: string; quantity: number; price?: number }[],
@@ -22,6 +23,7 @@ vi.mock('@/hooks/cart', () => ({
     merchantSlug: mocks.slug,
     isHydrated: mocks.hydrated,
     cart: mocks.cart,
+    syncStatus: mocks.sync,
     setIsCartOpen: mocks.open,
   }),
 }));
@@ -40,6 +42,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
   mocks.cart.length = 0;
+  mocks.sync = undefined;
   mocks.hydrated = true;
   mocks.slug = 'ogabassey';
   vi.clearAllMocks();
@@ -281,4 +284,16 @@ it('shows the verified price of a selected card without opening Options', () => 
   showCard({ ...phone, price: yellow.price, imageUrl: yellow.image, selection: { variant_id: yellow.id } });
   expect(screen.getByText(/306,818/)).toBeVisible();
   expect(mocks.load).not.toHaveBeenCalled();
+});
+
+it('waits for the confirmed variant before opening the shared cart', async () => {
+  mocks.sync = 'synced';
+  const user = await start();
+  mocks.addToCart.mockImplementationOnce(()=>{mocks.sync='pending';return 'applied'});
+  await user.click(screen.getByRole('button',{name:'Add to cart'}));
+  expect(mocks.open).not.toHaveBeenCalled();
+  mocks.cart.push({id,variantId:yellow.id,quantity:1,price:yellow.price});
+  mocks.sync='synced';
+  user.refreshCart();
+  expect(mocks.open).toHaveBeenCalledWith(true);
 });

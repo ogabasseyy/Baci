@@ -58,6 +58,9 @@ export type FulfillmentShippingStatus =
 export interface FulfillmentOrderItemRecord {
   name: string | null;
   quantity: number | null;
+  price?: number | string | null;
+  has_assurance?: boolean | null;
+  assurance_fee?: number | string | null;
 }
 
 export interface FulfillmentOrderRecord {

@@ -64,10 +64,11 @@ function groundedColors(text: string, parsed: string[], proposed: string[]) {
 
 function groundedPhoneOptions(
   clause: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  referenced = false
 ) {
   const options = parseRequestedPhoneOptions(clause);
-  const evidenced = readPhoneOptionEvidence(clause, target);
+  const evidenced = readPhoneOptionEvidence(clause, target, referenced);
   const colors = groundedColors(clause, options.colors, target.colors);
   return {
     ...options,
@@ -227,7 +228,15 @@ export function groundPhoneShoppingPlan({
           historySelection)
         : undefined;
       const options = fillMissingOptions(
-        groundedPhoneOptions(clauseFor(index), target),
+        groundedPhoneOptions(
+          clauseFor(index),
+          target,
+          !named.length &&
+            plan.intent === 'lookup' &&
+            models.length === 1 &&
+            previous.length === 1 &&
+            target.reference === 0
+        ),
         groundedPhoneOptions(shared, target)
       );
       const storage = targetFields.storage.safeParse(

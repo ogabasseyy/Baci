@@ -86,3 +86,23 @@ it('does not attach the range to a different merchant or an unknown phone', () =
   expect(read('Battery health?', prior, 'another-shop')).toBeUndefined();
   expect(read('Battery health?')).toBeUndefined();
 });
+it('keeps the selected SKU when only the budget changes during battery advice', () => {
+  const productId = crypto.randomUUID();
+  const selected = {
+    ...prior,
+    productIds: [productId],
+    selectedSkus: [{ productId, variantId: crypto.randomUUID() }],
+  };
+  const budget = { amount: 400000, currency: 'NGN', exclusive: false };
+  expect(
+    read('Battery health?', selected, 'ogabassey', budget)?.state
+  ).toMatchObject({
+    budget,
+    selectedSkus: selected.selectedSkus,
+    productIds: selected.productIds,
+  });
+  expect(
+    read('What’s the battery health of the blue used iPhone 15?', selected)
+      ?.state?.selectedSkus
+  ).toBeUndefined();
+});

@@ -7,6 +7,9 @@ export interface CartItem {
   variant_attributes?: Record<string, string>;
   name: string;
   brand?: string;
+  category?: string;
+  category_slug?: string;
+  is_gift?: boolean;
   price: number;
   /** Unit price before discounts and vouchers, used for merchant shipping rates. */
   catalog_price?: number;

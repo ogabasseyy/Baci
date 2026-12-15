@@ -78,6 +78,19 @@ describe('proxy response headers', () => {
     expect(product.headers.get('Permissions-Policy')).toContain('camera=()');
   });
 
+  it('delegates camera and microphone access to sdk.mycover.ai on assurance SDK routes', () => {
+    const sdkClaim = applySecurityHeaders(
+      NextResponse.next(),
+      '/insurance/sdk-claim',
+      'Mozilla',
+      'storefront',
+      false
+    );
+    const policy = sdkClaim.headers.get('Permissions-Policy') ?? '';
+    expect(policy).toContain('camera=(self "https://sdk.mycover.ai")');
+    expect(policy).toContain('microphone=(self "https://sdk.mycover.ai")');
+  });
+
   it('preserves accepted nested-listing cache headers without downstream expansion', () => {
     const response = applySecurityHeaders(
       NextResponse.next(),

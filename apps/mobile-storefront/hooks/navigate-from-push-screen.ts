@@ -69,6 +69,9 @@ export function navigateFromPushScreen(
     case 'orders':
       router.push('/orders');
       break;
+    case 'assurance':
+      router.push('/assurance');
+      break;
     case 'repairs':
       router.push('/repairs');
       break;

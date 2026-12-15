@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T11:50:29Z",
-  "source_revision": "12e379f3522510e79336c8c7436e7b9e952984a8",
-  "evidence_digest": "7fa84d85433068bd168e71bd78baf60353bb55c560bc49293e72140a6cc8f5fb",
-  "claims_digest": "0d4605f16fe4aec88a5c0e6b790e022b1de4398d19dfcb10051a2249dc0002b1",
-  "review_scope": "Source evidence only. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.",
+  "reviewed_at": "2026-12-15T13:26:41Z",
+  "source_revision": "b27088a12d6e316524a19ce9703341743dd30a4f",
+  "evidence_digest": "c541d2c2b87829c0d04d795226ead971e02a0c38c404b00ad9ef2e68e9f5a493",
+  "claims_digest": "0d9912fc15b5c8648e4c33a01d8f2a3c382c4dd9062787fde05cf538e7a02f0f",
+  "review_scope": "Source evidence only. Rechecked single-route browser proof grouping. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.",
   "capabilities": [
     {
       "id": "payments",

@@ -13,6 +13,11 @@ it('ships utility layout styles without scanning dashboard sources', async () =>
     await readFile(from, 'utf8'),
     { from, map: false }
   );
+  // The direct Santa email landing must include the themed ticket and button.
+  expect(result.css).toContain(
+    '.shadow-\\[4px_4px_0_var\\(--store-foreground\\)\\]'
+  );
+  expect(result.css).toContain('.text-store-primary-text');
   expect(result.css.length).toBeLessThan(200_000);
   for (const parts of [
     ['min-h', 'screen'],

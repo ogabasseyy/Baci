@@ -57,7 +57,7 @@ pnpm turbo dev        # Start dev server
 pnpm turbo build      # Production build
 pnpm turbo lint       # Biome linting
 pnpm format           # Code formatting
-pnpm turbo typecheck  # TypeScript check
+pnpm turbo run typecheck:local --filter=@baci/web --concurrency=2  # Example for web
 pnpm turbo test       # Run tests (Vitest for web/mobile-admin, Jest for mobile-storefront)
 ```
 

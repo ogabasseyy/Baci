@@ -113,7 +113,12 @@ LINT_RESULT=$(run_turbo lint) || block "Lint errors detected in $ACTIVE_DIR. Fix
 $(echo "$LINT_RESULT" | tail -30)"
 
 # 3. Typecheck
-if ! TYPE_RESULT=$(run_turbo typecheck); then
+type_task=typecheck
+if [ -f "$ACTIVE_DIR/ci_scripts/local_typecheck.py" ] && [ "${QUALITY_GATE_FULL:-}" != 1 ] && command -v python3 >/dev/null; then
+  type_task=typecheck:local
+  export TURBO_CONCURRENCY="${TURBO_CONCURRENCY:-2}"
+fi
+if ! TYPE_RESULT=$(run_turbo "$type_task"); then
   if echo "$TYPE_RESULT" | grep -q 'Command "turbo" not found'; then
     block "Cannot run typecheck: turbo is not installed in $ACTIVE_DIR. Run \`pnpm install\` there."
   fi

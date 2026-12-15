@@ -73,7 +73,6 @@
 @source "../../components/storefront/ogabassey/pages/crypto-checkout.tsx";
 @source "../../components/storefront/ogabassey/providers";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
-@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";

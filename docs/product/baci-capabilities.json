@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T11:32:30Z",
-  "source_revision": "116d22557a090c8723304ee2424af2d812b41c2d",
-  "evidence_digest": "01bb2885e91829cf26bc419e27a056a3adcec5acb0eac2c232d29115d296c8ba",
-  "claims_digest": "9046f166e68d6098143fb977b4d8a676e7cc70fd30afec1fe64fb74c66d58a73",
-  "review_scope": "Source evidence only. Re-reviewed after requiring Vault HMAC server attestation for fail_merchant_insurance_claim, removing direct authenticated failure transitions on order_insurance_policies, and syncing origin/main (1747113721); no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-15T11:50:29Z",
+  "source_revision": "12e379f3522510e79336c8c7436e7b9e952984a8",
+  "evidence_digest": "7fa84d85433068bd168e71bd78baf60353bb55c560bc49293e72140a6cc8f5fb",
+  "claims_digest": "0d4605f16fe4aec88a5c0e6b790e022b1de4398d19dfcb10051a2249dc0002b1",
+  "review_scope": "Source evidence only. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.",
   "capabilities": [
     {
       "id": "payments",

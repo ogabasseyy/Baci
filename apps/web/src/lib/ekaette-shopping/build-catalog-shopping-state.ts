@@ -7,6 +7,7 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
+import { comparisonPriceOrder } from '@/lib/ekaette-shopping/comparison-price-order';
 import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 
 export function buildCatalogShoppingState(
@@ -47,6 +48,10 @@ export function buildCatalogShoppingState(
   const result = shoppingStateSchema.safeParse({
     version: 1,
     productIds,
+    ...comparisonPriceOrder(
+      productIds,
+      events.flatMap((event) => event.products)
+    ),
     targets: intent.targets.map((model, index) => {
       const { storage, colors, conditions } = intent.selectionFor(model, index);
       const limit = perPhoneBudget?.[index];

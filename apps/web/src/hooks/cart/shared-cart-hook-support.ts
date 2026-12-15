@@ -115,7 +115,7 @@ export const RETRY_BASE_MS = 1_000;
 
 export const RETRY_MAX_MS = 30_000;
 
-export const MAX_AUTO_RETRIES = 5;
+export { MAX_AUTO_RETRIES } from './shared-cart-display';
 
 export const ADOPT_RETRY_BASE_MS = 1_000;
 

@@ -5,7 +5,7 @@ import type { ChatMessage } from './types';
 /** Product references are conversation context, never current catalog authority. */
 export function chatHistoryContent(message: ChatMessage): string {
   if (message.role !== 'model') return message.text;
-  const choice = message.directChoice;
+  const choice = message.directChoice && { ...message.directChoice, focused: true };
   let matched = false;
   const cards = (message.uiEvents ?? [])
     .slice(0, storefrontAgentUiContract.maxEvents)
@@ -16,7 +16,7 @@ export function chatHistoryContent(message: ChatMessage): string {
             parsed.data.products.map(({ id, name, slug, selection }) => {
               if (!matched && choice && choice.id === id && (!slug || choice.slug === slug)) {
                 matched = true;
-                return { ...choice, focused: true };
+                return choice;
               }
               return {
                 id,

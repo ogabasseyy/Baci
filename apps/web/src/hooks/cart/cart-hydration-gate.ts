@@ -2,6 +2,7 @@ import { readCustomerSessionHint } from '@/contexts/customer-session-hint';
 import { hasActiveCartDeviceSession } from './cart-device-session-markers';
 import { readCartSessionHint } from './cart-session-hint';
 import { getSharedCartImportReceipt } from './cart-storage';
+import { verifiedCartJournal } from './verified-cart-journal';
 
 export interface CartHydrationGateInput {
   merchantId?: string | null;
@@ -18,6 +19,14 @@ export interface CartHydrationGateInput {
 export function shouldSkipEmptyGuestCartFetch(
   input: CartHydrationGateInput
 ): boolean {
+  if (
+    input.merchantId &&
+    verifiedCartJournal({
+      merchantId: input.merchantId,
+      merchantSlug: input.merchantSlug,
+    }).read()
+  )
+    return false;
   if (input.cachedCount > 0 || readCustomerSessionHint() === '1') {
     return false;
   }

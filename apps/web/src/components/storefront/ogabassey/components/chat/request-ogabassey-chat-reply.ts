@@ -80,7 +80,7 @@ export async function requestOgabasseyChatReply(
       preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
   }) : undefined;
   const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
-  const validHistory = history.filter((message) => !message.requestFailed);
+  const validHistory = history.filter((message) => !message.requestFailed && !message.localGreeting);
   // The route validates the request before choosing a backend. Reserve one slot for this question.
   const turns = !isSanta && useShoppingState
     ? validHistory.slice(1 - MAX_CHAT_MESSAGES)

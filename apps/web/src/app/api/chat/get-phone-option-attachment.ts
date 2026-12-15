@@ -1,3 +1,4 @@
+import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
@@ -44,10 +45,14 @@ export function getPhoneOptionAttachment(
         }
         if (start >= subject.end) {
           const gap = text.slice(subject.end, start);
+          const tail = omitOptions(text.slice(end, end + 96));
           return (
             gap.length <= 48 &&
             BETWEEN.test(omitOptions(gap)) &&
-            AFTER.test(omitOptions(text.slice(end, end + 96)))
+            (AFTER.test(tail) ||
+              getFastCatalogBudgetCues(tail).cues.some(
+                (cue) => tail.slice(0, cue.start).trim().toLowerCase() === 'for'
+              ))
           );
         }
         return false;

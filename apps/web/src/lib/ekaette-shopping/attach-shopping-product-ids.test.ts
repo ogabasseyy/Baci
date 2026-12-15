@@ -80,3 +80,20 @@ it('leaves state alone when the shopper has yet to clarify a model', () => {
     )
   ).toEqual(intent.state);
 });
+
+it('maps relative cost to the original target order independently of presentation order', () => {
+  const reply = {
+    ...cards([second, first]),
+    targetProductIds: [first, second],
+  };
+  reply.events[0].products[0].price = 5;
+  expect(attachShoppingProductIds(intent, reply)?.lowerStartingPriceIndex).toBe(
+    1
+  );
+  expect(
+    attachShoppingProductIds(intent, {
+      ...reply,
+      targetProductIds: [first, first],
+    })?.lowerStartingPriceIndex
+  ).toBeUndefined();
+});

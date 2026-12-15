@@ -201,6 +201,7 @@ it('gives the planner the active selection independently of comparison order', a
     })),
     budget: null,
     focusedIndex: 1,
+    lowerStartingPriceIndex: 0,
   };
   await planShoppingTurn({
     currency: 'NGN',
@@ -211,4 +212,30 @@ it('gives the planner the active selection independently of comparison order', a
   expect(JSON.parse(mock.generate.mock.lastCall?.[0].prompt).previous).toEqual(
     prior
   );
+});
+
+it.each([
+  [1, 4800],
+  [2, 2500],
+])('reserves time for other providers only when needed with %i configured', async (count, limit) => {
+  mock.providers.mockReturnValue(
+    Array.from({ length: count }, (_, i) => ({ name: `provider-${i}` }))
+  );
+  mock.generate.mockResolvedValue({
+    object: { intent: 'clarify', targets: [], budget: null, priority: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'I have ₦400k. Compare iPhone 12 and iPhone 13.',
+      },
+    ],
+    timeoutMs: 4800,
+  });
+  expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
+    overallTimeoutMs: 4800,
+    perProviderTimeoutMs: limit,
+  });
 });

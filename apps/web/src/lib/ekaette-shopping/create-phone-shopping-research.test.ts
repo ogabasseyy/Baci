@@ -106,3 +106,34 @@ it.each([
     timeoutSpy.mockRestore();
   }
 });
+
+it('leaves time for the verified cart cards when optional research stalls', async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.research.mockReturnValue(new Promise(() => {}));
+    const turn = new AbortController();
+    const lookup = createPhoneShoppingResearch(
+      'merchant-1',
+      turn.signal,
+      true,
+      Date.now() + 2000
+    );
+    const result = lookup(product, topic);
+    const done = vi.fn();
+    void result.then(done);
+    await vi.advanceTimersByTimeAsync(1750);
+    expect(done).toHaveBeenCalledWith(null);
+    expect(turn.signal.aborted).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('skips optional research after the response deadline reserve is reached', async () => {
+  await createPhoneShoppingResearch(
+    'merchant-1',
+    new AbortController().signal,
+    true,
+    Date.now() + 100
+  )(product, topic);
+  expect(mocks.research).not.toHaveBeenCalled();
+});

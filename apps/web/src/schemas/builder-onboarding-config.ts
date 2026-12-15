@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+export const onboardingEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email().max(254));
 export const builderOnboardingConfigSchema = z.object({
   clientId: z.uuid(),
   email: z.email().max(254),

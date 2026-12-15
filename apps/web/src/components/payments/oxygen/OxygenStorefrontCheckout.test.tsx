@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   OXYGEN_TEST_ORDER_ID as id,
@@ -202,9 +202,10 @@ it('resumes the merchant-scoped order and displays persisted totals and checkout
   expect(
     screen.getByRole('region', { name: 'Saved order summary' })
   ).toHaveTextContent('₦400,000.00');
-  expect(
-    await screen.findByText(`Verify ${id} for Ada`, {}, { timeout: 10000 })
-  ).toBeVisible();
+  await waitFor(
+    () => expect(screen.getByText(`Verify ${id} for Ada`)).toBeVisible(),
+    { timeout: 10000 }
+  );
   expect(screen.getByText('Plan amount: 400000')).toBeVisible();
   expect(
     screen.getByText(

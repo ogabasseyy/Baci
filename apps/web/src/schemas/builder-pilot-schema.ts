@@ -20,7 +20,9 @@ const privateKey = z.strictObject({
 export const builderPilotSchema = z.strictObject({
   databaseUrl: z.string().min(1).max(4096),
   pilot: z.strictObject({ actorUserId: z.uuid(), merchantId: z.uuid() }),
-  onboarding: pilotEnrollmentSchema.extend({ key: bytes32 }).optional(),
+  onboarding: pilotEnrollmentSchema
+    .extend({ key: bytes32, selfService: z.boolean().optional() })
+    .optional(),
   clientId: z.literal('baci-chatgpt-builder-v1'),
   enableLocalCodex: z.boolean().optional(),
   callback: z.string().url(),

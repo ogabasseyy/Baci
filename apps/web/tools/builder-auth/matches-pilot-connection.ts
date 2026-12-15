@@ -12,6 +12,6 @@ export async function matchesPilotConnection(
   if (matchesBuilderPilotTarget(row, pilot)) return true;
   if (!readEnrolledTarget || row.actorUserId === pilot.actorUserId)
     return false;
-  const enrolled = await readEnrolledTarget();
+  const enrolled = await readEnrolledTarget(row.actorUserId);
   return enrolled !== null && matchesBuilderPilotTarget(row, enrolled);
 }

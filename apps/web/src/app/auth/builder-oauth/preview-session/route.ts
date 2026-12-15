@@ -83,7 +83,8 @@ async function ownerRequest(
     if (
       data.user.id !== pilot.ownerId &&
       (!data.user.email_confirmed_at ||
-        data.user.email?.trim().toLowerCase() !== enrollment.email)
+        (process.env.BACI_BUILDER_SELF_SERVICE !== 'true' &&
+          data.user.email?.trim().toLowerCase() !== enrollment.email))
     )
       return unavailable(403);
     const selection =

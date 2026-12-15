@@ -6,6 +6,8 @@ it.each([
   ['Show me an iPhone 15 that has 256 GB.', true],
   ['I can buy the iPhone 15 if it has 256 GB.', true],
   ['Can I get the second one with 256 GB?', true],
+  ['Can I get the second one with 256 GB for under ₦600,000?', true],
+  ['Can I get the second one with 256 GB for my old phone?', false],
   ['256 GB please.', true],
   ['I want 256 GB.', true],
   ['We need 256 GB.', true],

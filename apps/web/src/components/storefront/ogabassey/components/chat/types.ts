@@ -42,6 +42,7 @@ export function resolveSuggestionNavigationPath(
 }
 
 export interface ChatMessage {
+  localGreeting?: true;
   role: 'user' | 'model';
   text: string;
   /** Server-attested tenant slug of the reply, when the server sent one. */

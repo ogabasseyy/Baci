@@ -46,3 +46,13 @@ it('keeps the experience command port alongside saved-cart recovery fields', () 
   expect(value.sharedCartRef).toBeNull();
   expect(value.importStatus).toBe('done');
 });
+it('exposes this tab’s lines separately from a sibling preview', () => {
+  const ownCart = [{ quantity: 1 }];
+  expect(
+    delegatedCartValue(true, {
+      ...(shared as object),
+      ownCart,
+      cart: [{ quantity: 3 }],
+    } as never)
+  ).toHaveProperty('ownCart', ownCart);
+});

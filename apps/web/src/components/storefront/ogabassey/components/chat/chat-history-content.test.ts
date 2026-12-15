@@ -100,5 +100,5 @@ it('keeps the comparison in order and marks the current selection',()=>{
  const text=chatHistoryContent({role:'model',text:'Which colour?',uiEvents:[event],directChoice});
  expect(JSON.parse(text.slice(text.indexOf('[[{')))).toEqual([[{ ...directChoice, focused:true }, {id:'second',name:'second phone'}]]);
  const hint=chatHistoryContent({role:'model',text:'Selected configuration',directChoice});
- expect(JSON.parse(hint.slice(hint.indexOf('[[{')))).toEqual([[directChoice]]);
+ expect(JSON.parse(hint.slice(hint.indexOf('[[{')))).toEqual([[{...directChoice,focused:true}]]);
 });

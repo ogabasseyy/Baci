@@ -1,6 +1,6 @@
 import './page.test-support';
 import { render, screen } from '@testing-library/react';
-import { Suspense } from 'react';
+import { Fragment, Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORY_HUB_DEFAULTS } from '@/config/category-hub-defaults';
 import {
@@ -159,18 +159,30 @@ describe('category page route', () => {
         category: 'smartphones',
       }),
       searchParams: Promise.resolve({}),
-    });
-    const runtimeElement = (
-      ui as {
-        props: {
-          children: {
-            type: (props: unknown) => Promise<React.ReactElement>;
-            props: unknown;
-          };
-        };
-      }
-    ).props.children;
+    }) as {
+      type: unknown;
+      props: {
+        children: [
+          { type: unknown; props: { params: unknown } },
+          {
+            type: unknown;
+            props: {
+              children: {
+                type: (props: unknown) => Promise<React.ReactElement>;
+                props: unknown;
+              };
+            };
+          },
+        ];
+      };
+    };
 
+    expect(ui.type).toBe(Fragment);
+    const [preloadElement, suspenseElement] = ui.props.children;
+    expect(preloadElement.props).toHaveProperty('params');
+    expect(suspenseElement.type).toBe(Suspense);
+
+    const runtimeElement = suspenseElement.props.children;
     render(await runtimeElement.type(runtimeElement.props));
 
     expect(screen.getByText('Category page content')).toBeInTheDocument();

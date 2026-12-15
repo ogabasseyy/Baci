@@ -1,4 +1,9 @@
+import { Fragment, Suspense } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('./model-family-lead-image-preload', () => ({
+  ModelFamilyLeadImagePreload: () => null,
+}));
 
 const mockLoadIndexablePage = vi.fn();
 const mockRender = vi.fn();
@@ -53,5 +58,24 @@ describe('model family authority page', () => {
         images: ['https://store.test/opengraph-image'],
       },
     });
+  });
+
+  it('hoists ModelFamilyLeadImagePreload outside Suspense', async () => {
+    const { default: ModelFamilyPage } = await import('./page');
+    const ui = ModelFamilyPage({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+        familySlug: 'galaxy-s',
+      }),
+    }) as {
+      type: unknown;
+      props: { children: [{ props: { params: unknown } }, { type: unknown }] };
+    };
+
+    expect(ui.type).toBe(Fragment);
+    expect(ui.props.children[0].props).toHaveProperty('params');
+    expect(ui.props.children[1].type).toBe(Suspense);
   });
 });

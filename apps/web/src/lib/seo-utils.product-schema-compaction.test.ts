@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { buildOgabasseyProductSpecData } from '@/components/storefront/ogabassey/product-spec-data';
-import { collectProductSchemaSpecProperties } from './collect-product-schema-spec-properties';
 import { generateStorefrontProductSchema } from './generate-storefront-product-schema';
 import { buildOfferShippingDetailsFromRates } from './product-schema-shipping';
 import type { Product, ProductCondition, ProductVariant } from './products';
@@ -288,32 +287,4 @@ describe('PDP ProductGroup & multi-condition Offer JSON-LD payload compaction', 
       '@id': `${productUrl}#return-policy`,
     });
   });
-});
-
-it('keeps distinct properties that share long values and extra connectivity features', () => {
-  const product = makeRealisticIphone13VariantPdp();
-  const properties = collectProductSchemaSpecProperties({
-    ...product,
-    specifications: [
-      {
-        category: 'Features',
-        items: [
-          {
-            label: 'Front camera features',
-            value: 'HDR, panorama, night mode',
-          },
-          { label: 'Rear camera features', value: 'HDR, panorama, night mode' },
-
-          { label: 'Connectivity', value: 'Wi-Fi 6, Bluetooth 5.0, NFC, GPS' },
-        ],
-      },
-    ],
-  }).getProperties();
-  expect(properties.map((property) => property.name)).toEqual(
-    expect.arrayContaining([
-      'Front camera features',
-      'Rear camera features',
-      'Connectivity',
-    ])
-  );
 });

@@ -47,7 +47,12 @@ function buildSupabase({
     eq: vi.fn().mockReturnThis(),
     single: vi.fn().mockResolvedValue(
       reviewLookup ?? {
-        data: { id: REVIEW_ID, merchant_id: MERCHANT_ID, product_id: 'p1' },
+        data: {
+          id: REVIEW_ID,
+          merchant_id: MERCHANT_ID,
+          product_id: 'p1',
+          status: 'approved',
+        },
         error: null,
       }
     ),
@@ -278,7 +283,8 @@ it('reports cache expiry separately from a committed delete', async () => {
   );
   expect(await res.json()).toMatchObject({
     success: true,
-    reviewCacheInvalidation: 'failed',
+    publicationCacheInvalidated: false,
+    markupWithdrawalConfirmed: false,
   });
   expect(revalidateTag).toHaveBeenCalledWith('rating-stats-p1', { expire: 0 });
 });

@@ -1,3 +1,4 @@
+import { touchDisplayPattern } from '@/config/variant-description';
 import { FEED_CONSTANTS } from './feed-constants';
 
 const titleKeys = [
@@ -60,7 +61,8 @@ function titleValue(key: string, value: string, name: string) {
 export function buildVariantTitle(
   name: string,
   attributes: Record<string, string | number>,
-  condition: string
+  condition: string,
+  options?: { display: boolean; warranty: boolean }
 ) {
   const ukUsed =
     condition === 'Used' &&
@@ -75,12 +77,30 @@ export function buildVariantTitle(
   let result = name;
   const nameTokens = ` ${tokens(name)} `;
   const seen = new Set<string>();
+  // Reserve space for a varying laptop option before lengthy finish and GPU details.
+  const priority: string[] = [];
+  if (
+    options?.display &&
+    typeof attributes.display === 'string' &&
+    touchDisplayPattern.test(attributes.display)
+  )
+    priority.push('display');
+  const years =
+    options?.warranty && typeof attributes.warranty === 'string'
+      ? attributes.warranty.match(/^([1-5])-year$/i)?.[1]
+      : undefined;
+  if (years) priority.push('warranty');
   const extra = Object.keys(attributes)
-    .filter((key) => !titleKeys.includes(key))
+    .filter((key) => !titleKeys.includes(key) && !priority.includes(key))
     .sort();
-  for (const key of [...titleKeys, ...extra]) {
-    const raw = attributes[key];
-    if (typeof raw !== 'string' || excludedKeys.has(key.replaceAll('_', '')))
+  for (const key of [...priority, ...titleKeys, ...extra]) {
+    const raw =
+      key === 'warranty' && years ? `${years}-year warranty` : attributes[key];
+    if (
+      typeof raw !== 'string' ||
+      (excludedKeys.has(key.replaceAll('_', '')) &&
+        !(key === 'warranty' && years))
+    )
       continue;
     if (key === 'condition_detail' && ukUsed) continue;
     if (

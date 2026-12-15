@@ -132,8 +132,19 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   const hasVariantColors = [...finishes.values()].some(
     (finish) => finish?.name || finish?.hex
   );
+  const options = ogabassey
+    ? variants.map((variant) =>
+        canonicalAttributes(variant, finishes.get(variant))
+      )
+    : [];
+  const varies = (key: string) =>
+    new Set(options.map((v) => text(v[key]).toLowerCase()).filter(Boolean))
+      .size > 1;
+  const titleOptions = ogabassey
+    ? { display: varies('display'), warranty: varies('warranty') }
+    : undefined;
   const rows = variants
-    .map((variant) => {
+    .map((variant, index) => {
       const condition = toGoogleListingCondition(variant.condition);
       const price = variant.price_override ?? variant.price ?? product.price;
       if (!variant.id || !condition || !Number.isFinite(price) || price <= 0)
@@ -161,7 +172,8 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         return null;
       }
 
-      const attributes = canonicalAttributes(variant, finishes.get(variant));
+      const attributes =
+        options[index] ?? canonicalAttributes(variant, finishes.get(variant));
       const url = new URL(productUrl);
       url.searchParams.set('variantId', variant.id);
       url.searchParams.set(
@@ -190,7 +202,8 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
             ? 'Refurbished'
             : condition === 'used'
               ? 'Used'
-              : 'New'
+              : 'New',
+        titleOptions
       );
       const id = input.familyRow ? product.id : variant.id;
       const listingUrl = url.toString();

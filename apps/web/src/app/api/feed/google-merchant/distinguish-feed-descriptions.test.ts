@@ -270,3 +270,72 @@ it('retries with a numeric memory alias when the leading value is unknown and th
     [8, 16, 24].map((n) => `New, ${n}GB RAM. Pick your edition.`)
   );
 });
+
+it('distinguishes public option letters without exposing supplier notes', () => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: {
+      configuration: ['Option A', 'Option B', 'Option C'][i],
+      storage: '512GB',
+      ram: '16GB',
+    },
+  }));
+  const result = descriptions(
+    generateGoogleMerchantFeed(
+      [{ ...game, variants: rows }],
+      merchant,
+      'https://example.org',
+      images
+    )
+  );
+  expect(new Set(result).size).toBe(3);
+  for (const [i, letter] of ['A', 'B', 'C'].entries())
+    expect(result[i]).toContain(`Option ${letter}`);
+});
+
+it.each([
+  [
+    { warranty: '1-Year' },
+    { warranty: '3-Year' },
+    '1-year warranty',
+    '3-year warranty',
+  ],
+  [
+    { display: '15.6-inch FHD+ 1920x1200 Non-Touch' },
+    { display: '15.6-inch UHD+ 3840x2400 Touch' },
+    'Non-Touch',
+    'Touch',
+  ],
+] as const)('keeps the laptop option in bounded titles for %o', (a, b, first, second) => {
+  const rows = [a, b].map((attrs, i) => ({
+    id: String(i),
+    condition: 'used' as const,
+    price_override: 100,
+    attributes: {
+      ...attrs,
+      color: 'Titan Gray / black carbon-fiber palmrest',
+      storage: '1TB SSD',
+      ram: '16GB DDR4',
+      processor: '10th Gen Intel Core i7',
+      graphics: 'NVIDIA Quadro T2000 4GB',
+      condition_detail: 'UK Used',
+    },
+  }));
+  const xml = generateGoogleMerchantFeed(
+    [{ ...game, name: 'Dell Precision 5550', variants: rows }],
+    merchant,
+    'https://example.org',
+    images
+  );
+  const titles = Array.from(
+    xml.matchAll(/<g:title>(.*?)<\/g:title>/g),
+    (match) => match[1]
+  );
+  expect(titles).toHaveLength(2);
+  expect(titles[0]).toContain(first);
+  expect(titles[1]).toContain(second);
+  for (const value of titles) {
+    expect(value.length).toBeLessThanOrEqual(150);
+    expect(value.endsWith(' - UK Used')).toBe(true);
+  }
+});

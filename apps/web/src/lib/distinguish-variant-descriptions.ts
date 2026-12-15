@@ -12,7 +12,10 @@ function details({ attributes }: Variant) {
     if (!value || value.length > 90) return undefined;
     return value.match(format)?.[1];
   }
-  const configuration = read('configuration', /^(Standard|Premium)$/i);
+  const configuration = read(
+    'configuration',
+    /^(Standard|Premium|Option [A-Z])$/i
+  );
   const warranty = read('warranty', /^([1-5])-year$/i);
   const series = read('series', /^(Premium)$/i);
   return [
@@ -31,7 +34,10 @@ function details({ attributes }: Variant) {
     ),
     read('graphics', /^((?:Integrated|Intel Iris Xe) Graphics)$/i),
     read('gpu', /^(\d{1,2}GB (?:VRAM|Radeon))$/i)?.replace(/vram$/i, 'VRAM'),
-    configuration && `${configuration} configuration`,
+    configuration &&
+      (/^Option /i.test(configuration)
+        ? configuration
+        : `${configuration} configuration`),
     warranty && `${warranty}-year warranty option`,
     read('resolution', /^(HD|FHD|UHD|4K|8K)$/i),
     series && `${series} series`,

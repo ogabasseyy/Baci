@@ -65,6 +65,7 @@ export async function resolveFocusedPhone(
       : (prior.selectedSkus?.[i] ?? null)
   );
   const state = { ...prior, targets, selectedSkus };
+  delete state.suggestion;
   // An Options change can reverse the comparison shown in the cards.
   const previous = prior.selectedSkus?.[index];
   if (

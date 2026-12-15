@@ -268,3 +268,33 @@ it.each([
   });
   expect(Boolean(grounded)).toBe(allowed);
 });
+
+it('validates a planner-expanded family against the distinct model numbers supplied', () => {
+  const plan = {
+    intent: 'recommend' as const,
+    priority: 'storage' as const,
+    buyingGoal: { use: 'offline' as const, preferredGB: 256 },
+    budget: null,
+    targets: ['iPhone 11', 'iPhone 12'].map((model) => ({
+      model,
+      storage: [],
+      colors: [],
+      conditions: [],
+    })),
+  };
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Pick between iPhone 11 and 12 for trips',
+      plan,
+    })?.targets
+  ).toHaveLength(2);
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Pick between iPhone 11 and 13 for trips',
+      plan,
+    })
+  ).toBeNull();
+  expect(
+    groundPhoneShoppingPlan({ latest: 'Pick iPhone 11 for ₦120k', plan })
+  ).toBeNull();
+});

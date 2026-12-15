@@ -48,12 +48,15 @@ export function makeInsertSupabase(result: {
     ),
   };
   const update = vi.fn(() => updateChain);
+  const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
   return {
     insert,
     update,
     eqStatus,
+    rpc,
     supabase: {
       from: vi.fn(() => ({ insert, update })),
+      rpc,
     } as unknown as SupabaseClient,
   };
 }

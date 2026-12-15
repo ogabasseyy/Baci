@@ -14,8 +14,17 @@ vi.mock('@/lib/phone', () => ({
 
 const mockServerSupabase = {
   from: vi.fn(),
+  rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   auth: { getUser: vi.fn() },
 };
+vi.mock('@/lib/insurance/config', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/lib/insurance/config')>();
+  return {
+    ...actual,
+    getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
+  };
+});
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() => mockServerSupabase),
 }));

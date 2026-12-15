@@ -81,7 +81,10 @@ export function makeClaimSupabase(options: {
     return updateChain;
   });
 
+  const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+
   const supabase = {
+    rpc,
     from: vi.fn(() => {
       const selectState = { isLegacy: false, isFailed: false };
       const selectChain = {
@@ -123,5 +126,5 @@ export function makeClaimSupabase(options: {
     }),
   } as unknown as SupabaseClient;
 
-  return { supabase, insert, update, eqStatus };
+  return { supabase, insert, update, eqStatus, rpc };
 }

@@ -12,6 +12,11 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+const mockGetHmacSecret = vi.fn(() => 'test-service-secret' as string | null);
+vi.mock('@/lib/insurance/config', () => ({
+  getInsuranceActivationFinalizeHmacSecret: () => mockGetHmacSecret(),
+}));
+
 vi.mock('@/lib/mycover', () => {
   class MockMyCoverError extends Error {
     status: number;
@@ -31,9 +36,10 @@ vi.mock('@/lib/mycover', () => {
 describe('insurance-purchase-persistence error & duplicate handling', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetHmacSecret.mockReturnValue('test-service-secret');
   });
 
-  it('marks the processing claim as failed for explicit 4xx or pre-initiation errors', async () => {
+  it('marks the processing claim as failed via attested RPC for explicit 4xx or pre-initiation errors', async () => {
     const { MyCoverError } = await import('@/lib/mycover');
     const explicit400 = makeInsertSupabase({ error: null });
 
@@ -49,11 +55,20 @@ describe('insurance-purchase-persistence error & duplicate handling', () => {
     });
 
     expect(explicit400.insert).not.toHaveBeenCalled();
-    expect(explicit400.update).toHaveBeenCalledWith({
-      status: 'failed',
-      activation_failure_reason: 'Invalid serial number',
-    });
-    expect(explicit400.eqStatus).toHaveBeenCalledWith('status');
+    expect(explicit400.update).not.toHaveBeenCalled();
+    expect(explicit400.rpc).toHaveBeenCalledWith(
+      'fail_merchant_insurance_claim',
+      {
+        p_merchant_id: basePolicyRow.merchant_id,
+        p_order_id: 'order-1',
+        p_reference_id: basePolicyRow.mycover_reference_id,
+        p_failure_reason: 'Invalid serial number',
+        p_server_proof: expect.objectContaining({
+          version: 'insurance-activation-finalize:v1',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      }
+    );
     expect(res400).toEqual({
       success: false,
       error: 'Invalid serial number',
@@ -71,13 +86,50 @@ describe('insurance-purchase-persistence error & duplicate handling', () => {
       itemId: 'item-1',
       initiationAttempted: false,
     });
-    expect(preInit.update).toHaveBeenCalledWith({
-      status: 'failed',
-      activation_failure_reason: 'Photo URL not allowlisted',
-    });
+    expect(preInit.rpc).toHaveBeenCalledWith(
+      'fail_merchant_insurance_claim',
+      expect.objectContaining({
+        p_failure_reason: 'Photo URL not allowlisted',
+        p_server_proof: expect.objectContaining({
+          version: 'insurance-activation-finalize:v1',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      })
+    );
     expect(resPre).toEqual({
       success: false,
       error: 'Photo URL not allowlisted',
+      itemId: 'item-1',
+    });
+  });
+
+  it('fails closed without calling fail_merchant_insurance_claim when HMAC secret is unavailable', async () => {
+    const { MyCoverError } = await import('@/lib/mycover');
+    const { logger } = await import('@/lib/logger');
+    mockGetHmacSecret.mockReturnValueOnce(null);
+    const missingSecret = makeInsertSupabase({ error: null });
+
+    const res = await handleMerchantPurchaseError({
+      supabase: missingSecret.supabase,
+      error: new MyCoverError('Invalid serial number', 400),
+      basePolicyRow,
+      referenceId: basePolicyRow.mycover_reference_id,
+      insuredValue: 500_000,
+      orderId: 'order-1',
+      itemId: 'item-1',
+      initiationAttempted: true,
+    });
+
+    expect(missingSecret.rpc).not.toHaveBeenCalled();
+    expect(missingSecret.update).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Failed to sign merchant insurance claim failure proof',
+      })
+    );
+    expect(res).toEqual({
+      success: false,
+      error: 'Invalid serial number',
       itemId: 'item-1',
     });
   });
@@ -91,7 +143,9 @@ describe('insurance-purchase-persistence error & duplicate handling', () => {
       new MyCoverError('Request timeout', 408),
       new MyCoverError('Rate limited', 429),
     ]) {
-      const { supabase, insert, update } = makeInsertSupabase({ error: null });
+      const { supabase, insert, update, rpc } = makeInsertSupabase({
+        error: null,
+      });
       const res = await handleMerchantPurchaseError({
         supabase,
         error: err,
@@ -105,6 +159,7 @@ describe('insurance-purchase-persistence error & duplicate handling', () => {
 
       expect(insert).not.toHaveBeenCalled();
       expect(update).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
       expect(res).toEqual({
         success: false,
         status: 'processing',

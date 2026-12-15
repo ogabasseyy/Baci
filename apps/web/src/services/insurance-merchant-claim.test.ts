@@ -12,6 +12,10 @@ vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
+vi.mock('@/lib/insurance/config', () => ({
+  getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
+}));
+
 vi.mock('./insurance-activation-provider', () => ({
   pollRequestOnceOrTwice: vi.fn(),
 }));
@@ -180,8 +184,8 @@ describe('insurance-merchant-claim slot reservation', () => {
     });
   });
 
-  it('marks an aborted merchant processing claim as failed', async () => {
-    const { supabase, update, eqStatus } = makeClaimSupabase({});
+  it('marks an aborted merchant processing claim as failed via attested RPC', async () => {
+    const { supabase, update, rpc } = makeClaimSupabase({});
 
     await markMerchantClaimFailed({
       supabase,
@@ -191,10 +195,16 @@ describe('insurance-merchant-claim slot reservation', () => {
       errorMessage: 'Provider rejected image',
     });
 
-    expect(update).toHaveBeenCalledWith({
-      status: 'failed',
-      activation_failure_reason: 'Provider rejected image',
+    expect(update).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith('fail_merchant_insurance_claim', {
+      p_merchant_id: 'merch-1',
+      p_order_id: 'order-1',
+      p_reference_id: 'baci-merch-order-1-item-1',
+      p_failure_reason: 'Provider rejected image',
+      p_server_proof: expect.objectContaining({
+        version: 'insurance-activation-finalize:v1',
+        signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
     });
-    expect(eqStatus).toHaveBeenCalledWith('status', 'processing');
   });
 });

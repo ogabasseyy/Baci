@@ -14,8 +14,17 @@ vi.mock('@/lib/phone', () => ({
 
 const mockServerSupabase = {
   from: vi.fn(),
+  rpc: vi.fn(),
   auth: { getUser: vi.fn() },
 };
+vi.mock('@/lib/insurance/config', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/lib/insurance/config')>();
+  return {
+    ...actual,
+    getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
+  };
+});
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() => mockServerSupabase),
 }));
@@ -70,6 +79,7 @@ import {
 describe('purchaseOrderInsurance claim & recovery states', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockServerSupabase.rpc.mockResolvedValue({ data: true, error: null });
     wireOrderSupabaseMock(mockServerSupabase.from, mockOrderWithInsurance);
     mockUploadFile.mockResolvedValue({ upload_id: 'upload-123' });
     stubImageFetch();
@@ -209,15 +219,8 @@ describe('purchaseOrderInsurance claim & recovery states', () => {
     );
   });
 
-  it('marks the pre-claimed processing slot as failed on explicit 4xx MyCover rejection or pre-initiation failure', async () => {
+  it('marks the pre-claimed processing slot as failed via attested RPC on explicit 4xx MyCover rejection', async () => {
     const { MyCoverError } = await import('@/lib/mycover');
-    const updateSpy400 = vi.fn();
-    wireOrderSupabaseMock(
-      mockServerSupabase.from,
-      mockOrderWithInsurance,
-      undefined,
-      { updateSpy: updateSpy400 }
-    );
     mockPurchaseGadgetInsurance.mockRejectedValueOnce(
       new MyCoverError('Invalid serial number', 400)
     );
@@ -227,10 +230,19 @@ describe('purchaseOrderInsurance claim & recovery states', () => {
       mockDeviceDetails
     );
 
-    expect(updateSpy400).toHaveBeenCalledWith({
-      status: 'failed',
-      activation_failure_reason: 'Invalid serial number',
-    });
+    expect(mockServerSupabase.rpc).toHaveBeenCalledWith(
+      'fail_merchant_insurance_claim',
+      expect.objectContaining({
+        p_merchant_id: 'merchant-456',
+        p_order_id: VALID_ORDER_ID,
+        p_reference_id: `baci-merch-${VALID_ORDER_ID}-item-1`,
+        p_failure_reason: 'Invalid serial number',
+        p_server_proof: expect.objectContaining({
+          version: 'insurance-activation-finalize:v1',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      })
+    );
     expect(res400.results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -244,13 +256,6 @@ describe('purchaseOrderInsurance claim & recovery states', () => {
 
   it('preserves the processing slot without marking failed on ambiguous network or 5xx initiation failures', async () => {
     const { MyCoverError } = await import('@/lib/mycover');
-    const updateSpy = vi.fn();
-    wireOrderSupabaseMock(
-      mockServerSupabase.from,
-      mockOrderWithInsurance,
-      undefined,
-      { updateSpy }
-    );
     mockPurchaseGadgetInsurance.mockRejectedValueOnce(
       new MyCoverError('Gateway timeout', 504)
     );
@@ -260,7 +265,7 @@ describe('purchaseOrderInsurance claim & recovery states', () => {
       mockDeviceDetails
     );
 
-    expect(updateSpy).not.toHaveBeenCalled();
+    expect(mockServerSupabase.rpc).not.toHaveBeenCalled();
     expect(result.results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

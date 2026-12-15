@@ -688,4 +688,243 @@ BEGIN
 END;
 $$;
 
+-- 6. Verify merchant_confirm processing -> failed requires Vault-HMAC attestation
+--    via fail_merchant_insurance_claim and direct writes cannot fail or clear initiated refs.
+DO $$
+DECLARE
+  v_secret text;
+  v_owner_id uuid := gen_random_uuid();
+  v_staff_view_id uuid := gen_random_uuid();
+  v_buyer_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
+  v_item_uninit_id uuid := gen_random_uuid();
+  v_item_init_id uuid := gen_random_uuid();
+  v_item_active_id uuid := gen_random_uuid();
+  v_uninit_policy_id uuid := gen_random_uuid();
+  v_init_policy_id uuid := gen_random_uuid();
+  v_active_policy_id uuid := gen_random_uuid();
+  v_uninit_ref text := 'baci-merch-' || v_order_id::text || '-' || v_item_uninit_id::text;
+  v_init_ref text := 'baci-merch-' || v_order_id::text || '-' || v_item_init_id::text;
+  v_active_ref text := 'baci-merch-' || v_order_id::text || '-' || v_item_active_id::text;
+  v_issued_at text := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  v_canonical text;
+  v_sig text;
+  v_wrong_canonical text;
+  v_wrong_sig text;
+  v_failed_ok boolean;
+  v_active_ok boolean;
+  v_init_row RECORD;
+  v_active_status text;
+BEGIN
+  RESET ROLE;
+  PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
+
+  SELECT decrypted_secret INTO v_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'insurance_activation_finalize_hmac_secret'
+  LIMIT 1;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES
+    (v_owner_id, 'owner-merch-fail@example.com', 'x', now(), now(), now()),
+    (v_staff_view_id, 'staff-view-merch@example.com', 'x', now(), now(), now()),
+    (v_buyer_id, 'buyer-merch-fail@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_owner_id, 'Merch Fail Guard', 'merch-fail-' || substr(v_merchant_id::text, 1, 8), 'owner-merch-fail@example.com');
+
+  INSERT INTO public.staff_members (id, merchant_id, user_id, email, role, permissions, status)
+  VALUES (
+    gen_random_uuid(),
+    v_merchant_id,
+    v_staff_view_id,
+    'staff-view-merch@example.com',
+    'sales_rep',
+    '{"orders":{"view":true,"edit":false}}'::jsonb,
+    'active'
+  );
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-merch-fail@example.com', 'Sade', 'Bello');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES (v_order_id, v_merchant_id, v_customer_id, 'Sade Bello', 'buyer-merch-fail@example.com', 'paid', 'delivered', 1500000, 1500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES
+    (v_item_uninit_id, v_order_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_init_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro', 500000, 1, true, 25000),
+    (v_item_active_id, v_order_id, gen_random_uuid(), 'iPhone 16 Pro Max', 500000, 1, true, 25000);
+
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_uninit_policy_id, v_order_id, v_item_uninit_id, v_customer_id, v_merchant_id,
+    NULL, 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', v_uninit_ref,
+    500000, 25000, 'processing', '{"product_name":"iPhone 16"}'::jsonb, 'merchant_confirm'
+  );
+
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_request_id, mycover_provider_reference_id,
+    mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_init_policy_id, v_order_id, v_item_init_id, v_customer_id, v_merchant_id,
+    NULL, 'req_merch_init_1', 'prov_merch_init_1',
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', v_init_ref,
+    500000, 25000, 'processing', '{"product_name":"iPhone 16 Pro"}'::jsonb, 'merchant_confirm'
+  );
+
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_policy_number, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source
+  ) VALUES (
+    v_active_policy_id, v_order_id, v_item_active_id, v_customer_id, v_merchant_id,
+    'mc_pol_merch_active_1', 'MCA-MERCH-ACTIVE-1', 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', v_active_ref,
+    500000, 25000, 'active', '{"product_name":"iPhone 16 Pro Max"}'::jsonb, 'merchant_confirm'
+  );
+
+  -- Build valid signed proof (`status = 'merchant_failed'`) and wrong-status proof (`status = 'failed'`)
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_order_id::text
+    || E'\n' || 'merchant_failed'
+    || E'\n' || v_init_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'Provider rejected request'
+    || E'\n\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+
+  v_wrong_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_order_id::text
+    || E'\n' || 'failed'
+    || E'\n' || v_init_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'Provider rejected request'
+    || E'\n\n' || v_issued_at;
+  v_wrong_sig := encode(extensions.hmac(v_wrong_canonical, v_secret, 'sha256'), 'hex');
+
+  -- Authenticated merchant owner cannot fail uninitiated or initiated rows directly,
+  -- nor clear initiated provider references, nor call fail_merchant_insurance_claim without valid proof.
+  PERFORM set_config('request.jwt.claim.sub', v_owner_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'failed'
+    WHERE id = v_uninit_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner directly fails uninitiated processing policy';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET status = 'failed'
+    WHERE id = v_init_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner directly fails initiated processing policy';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET mycover_request_id = NULL
+    WHERE id = v_init_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner directly clears mycover_request_id on processing policy';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.order_insurance_policies
+    SET mycover_provider_reference_id = NULL
+    WHERE id = v_init_policy_id;
+    ASSERT false, 'expected 42501 when merchant owner directly clears mycover_provider_reference_id on processing policy';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM public.fail_merchant_insurance_claim(
+      v_merchant_id, v_order_id, v_init_ref, 'Provider rejected request', NULL
+    );
+    ASSERT false, 'expected 42501 for NULL proof on fail_merchant_insurance_claim';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM public.fail_merchant_insurance_claim(
+      v_merchant_id, v_order_id, v_init_ref, 'Provider rejected request',
+      jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_wrong_sig)
+    );
+    ASSERT false, 'expected 42501 for wrong-status proof on fail_merchant_insurance_claim';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  -- View-only staff cannot fail even with a valid proof
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_staff_view_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  BEGIN
+    PERFORM public.fail_merchant_insurance_claim(
+      v_merchant_id, v_order_id, v_init_ref, 'Provider rejected request',
+      jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+    );
+    ASSERT false, 'expected 42501 when orders:view-only staff calls fail_merchant_insurance_claim';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  -- Merchant owner with valid Vault HMAC proof transitions initiated processing -> failed,
+  -- and active policies return false without mutating.
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_owner_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  v_failed_ok := public.fail_merchant_insurance_claim(
+    v_merchant_id, v_order_id, v_init_ref, 'Provider rejected request',
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  );
+  ASSERT v_failed_ok = true, 'attested fail_merchant_insurance_claim must transition processing row to failed';
+
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_order_id::text
+    || E'\n' || 'merchant_failed'
+    || E'\n' || v_active_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'Attempted active fail'
+    || E'\n\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_active_ok := public.fail_merchant_insurance_claim(
+    v_merchant_id, v_order_id, v_active_ref, 'Attempted active fail',
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  );
+  ASSERT v_active_ok = false, 'fail_merchant_insurance_claim must return false for active policy';
+
+  RESET ROLE;
+  SELECT status, activation_failure_reason
+  INTO v_init_row
+  FROM public.order_insurance_policies
+  WHERE id = v_init_policy_id;
+  ASSERT v_init_row.status = 'failed', 'initiated processing row must now have status = failed';
+  ASSERT v_init_row.activation_failure_reason = 'Provider rejected request',
+    'initiated processing row must persist trimmed activation_failure_reason';
+
+  SELECT status INTO v_active_status
+  FROM public.order_insurance_policies
+  WHERE id = v_active_policy_id;
+  ASSERT v_active_status = 'active', 'active merchant policy must remain active';
+END;
+$$;
+
 ROLLBACK;

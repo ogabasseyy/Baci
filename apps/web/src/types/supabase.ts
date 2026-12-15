@@ -16598,6 +16598,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      fail_merchant_insurance_claim: {
+        Args: {
+          p_failure_reason?: string;
+          p_merchant_id: string;
+          p_order_id: string;
+          p_reference_id: string;
+          p_server_proof?: Json;
+        };
+        Returns: boolean;
+      };
       finalize_customer_insurance_activation: {
         Args: {
           p_certificate_url?: string;

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createInsuranceActivationPreflightProof,
   createInsuranceActivationServerProof,
+  createMerchantClaimFailureServerProof,
   INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID,
   INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
 } from './activation-server-proof';
@@ -120,5 +121,47 @@ describe('createInsuranceActivationServerProof', () => {
     expect(proof.signature).toBe(
       createHmac('sha256', testSecret).update(expectedCanonical).digest('hex')
     );
+  });
+
+  it('signs domain-separated merchant failure proofs distinct from customer failed proofs', () => {
+    const merchantProof = createMerchantClaimFailureServerProof({
+      orderId: 'order-1',
+      referenceId: 'baci-merch-order-1-item-1',
+      failureReason: 'Provider rejected image',
+      issuedAt: '2026-12-07T12:00:00.000Z',
+      secret: testSecret,
+    });
+    const customerFailedProof = createInsuranceActivationServerProof({
+      policyId: 'order-1',
+      status: 'failed',
+      referenceId: 'baci-merch-order-1-item-1',
+      failureReason: 'Provider rejected image',
+      issuedAt: '2026-12-07T12:00:00.000Z',
+      secret: testSecret,
+    });
+
+    const expectedCanonical = [
+      INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
+      'order-1',
+      'merchant_failed',
+      'baci-merch-order-1-item-1',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'Provider rejected image',
+      '',
+      '2026-12-07T12:00:00.000Z',
+    ].join('\n');
+
+    expect(merchantProof.signature).toBe(
+      createHmac('sha256', testSecret).update(expectedCanonical).digest('hex')
+    );
+    expect(merchantProof.signature).not.toBe(customerFailedProof.signature);
   });
 });

@@ -17,6 +17,10 @@ vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
+vi.mock('@/lib/insurance/config', () => ({
+  getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
+}));
+
 vi.mock('./insurance-activation-provider', () => ({
   pollRequestOnceOrTwice: (...args: unknown[]) => mockPollRequest(...args),
 }));
@@ -193,10 +197,20 @@ describe('insurance-merchant-claim reclaim & resume', () => {
         itemId: 'item-1',
       })
     ).toEqual({ success: false, error: 'Provider declined', itemId: 'item-1' });
-    expect(failedSup.update).toHaveBeenCalledWith({
-      status: 'failed',
-      activation_failure_reason: 'Provider declined',
-    });
+    expect(failedSup.update).not.toHaveBeenCalled();
+    expect(failedSup.rpc).toHaveBeenCalledWith(
+      'fail_merchant_insurance_claim',
+      expect.objectContaining({
+        p_merchant_id: basePolicyRow.merchant_id,
+        p_order_id: 'order-1',
+        p_reference_id: 'baci-merch-prev',
+        p_failure_reason: 'Provider declined',
+        p_server_proof: expect.objectContaining({
+          version: 'insurance-activation-finalize:v1',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      })
+    );
 
     mockPollRequest.mockResolvedValueOnce({ state: 'processing' });
     expect(

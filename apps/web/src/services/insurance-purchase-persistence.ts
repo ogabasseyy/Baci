@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createMerchantClaimFailureServerProof } from '@/lib/insurance/activation-server-proof';
 import { logger } from '@/lib/logger';
 import { MyCoverError, type MyCoverPolicy } from '@/lib/mycover';
 import type {
@@ -223,17 +224,30 @@ export async function markMerchantClaimFailed(params: {
   merchantId: string;
   errorMessage: string;
 }): Promise<void> {
-  const { error } = await params.supabase
-    .from('order_insurance_policies')
-    .update({
-      status: 'failed',
-      activation_failure_reason: params.errorMessage,
-    })
-    .eq('mycover_reference_id', params.referenceId)
-    .eq('order_id', params.orderId)
-    .eq('merchant_id', params.merchantId)
-    .eq('source', 'merchant_confirm')
-    .eq('status', 'processing');
+  let serverProof: Record<string, string>;
+  try {
+    serverProof = createMerchantClaimFailureServerProof({
+      orderId: params.orderId,
+      referenceId: params.referenceId,
+      failureReason: params.errorMessage,
+    });
+  } catch (error) {
+    logger.error({
+      message: 'Failed to sign merchant insurance claim failure proof',
+      error,
+      orderId: params.orderId,
+      referenceId: params.referenceId,
+    });
+    return;
+  }
+
+  const { error } = await params.supabase.rpc('fail_merchant_insurance_claim', {
+    p_merchant_id: params.merchantId,
+    p_order_id: params.orderId,
+    p_reference_id: params.referenceId,
+    p_failure_reason: params.errorMessage,
+    p_server_proof: serverProof,
+  });
 
   if (error) {
     logger.warn({

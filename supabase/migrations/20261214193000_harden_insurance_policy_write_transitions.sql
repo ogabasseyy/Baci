@@ -104,13 +104,18 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF NEW.status = 'failed' AND OLD.status IS DISTINCT FROM 'failed'
-     AND NOT (
-       OLD.source = 'merchant_confirm'
-       AND OLD.status = 'processing'
-       AND OLD.mycover_policy_id IS NULL
-     ) THEN
+  IF NEW.status = 'failed' AND OLD.status IS DISTINCT FROM 'failed' THEN
     RAISE EXCEPTION 'Direct failure transition on insurance policy is not permitted'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF OLD.status = 'processing' AND (
+    (OLD.mycover_reference_id IS NOT NULL AND NEW.mycover_reference_id IS DISTINCT FROM OLD.mycover_reference_id)
+    OR (OLD.mycover_request_id IS NOT NULL AND NEW.mycover_request_id IS DISTINCT FROM OLD.mycover_request_id)
+    OR (OLD.mycover_provider_reference_id IS NOT NULL AND NEW.mycover_provider_reference_id IS DISTINCT FROM OLD.mycover_provider_reference_id)
+    OR (OLD.mycover_purchase_id IS NOT NULL AND NEW.mycover_purchase_id IS DISTINCT FROM OLD.mycover_purchase_id)
+  ) THEN
+    RAISE EXCEPTION 'Initiated MyCover provider references cannot be cleared or modified directly'
       USING ERRCODE = '42501';
   END IF;
 
@@ -254,3 +259,75 @@ $$;
 REVOKE ALL ON FUNCTION "public"."insurance_activation_server_proof_valid"(
   "jsonb", "uuid", "text", "text", "text", "text", "text", "text", "text", numeric, timestamp with time zone, timestamp with time zone, "text", "text", "text"
 ) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION "public"."fail_merchant_insurance_claim"(
+  "p_merchant_id" "uuid",
+  "p_order_id" "uuid",
+  "p_reference_id" "text",
+  "p_failure_reason" "text" DEFAULT NULL,
+  "p_server_proof" "jsonb" DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE "plpgsql"
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_trimmed_ref text := pg_catalog.btrim(COALESCE(p_reference_id, ''));
+  v_policy_id uuid;
+BEGIN
+  IF v_uid IS NULL OR NOT public.check_staff_permission(v_uid, p_merchant_id, 'orders'::text, 'edit'::text) THEN
+    RAISE EXCEPTION 'forbidden'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_trimmed_ref = '' THEN
+    RETURN false;
+  END IF;
+
+  IF NOT public.insurance_activation_server_proof_valid(
+    p_proof => p_server_proof,
+    p_policy_id => p_order_id,
+    p_status => 'merchant_failed',
+    p_reference_id => v_trimmed_ref,
+    p_failure_reason => p_failure_reason
+  ) THEN
+    RAISE EXCEPTION 'forbidden_unattested_merchant_failure'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT p.id
+  INTO v_policy_id
+  FROM public.order_insurance_policies p
+  WHERE p.merchant_id = p_merchant_id
+    AND p.order_id = p_order_id
+    AND p.mycover_reference_id = v_trimmed_ref
+    AND p.source = 'merchant_confirm'
+    AND p.status = 'processing'
+    AND p.mycover_policy_id IS NULL
+  FOR UPDATE;
+
+  IF v_policy_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.order_insurance_policies
+  SET
+    status = 'failed',
+    activation_failure_reason = NULLIF(pg_catalog.btrim(COALESCE(p_failure_reason, '')), ''),
+    updated_at = pg_catalog.now()
+  WHERE id = v_policy_id
+    AND status = 'processing'
+    AND mycover_policy_id IS NULL;
+
+  RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."fail_merchant_insurance_claim"(
+  "uuid", "uuid", "text", "text", "jsonb"
+) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION "public"."fail_merchant_insurance_claim"(
+  "uuid", "uuid", "text", "text", "jsonb"
+) TO authenticated;

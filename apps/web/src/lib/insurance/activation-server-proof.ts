@@ -9,7 +9,7 @@ export const INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID =
 
 export interface InsuranceActivationServerProofInput {
   policyId: string;
-  status: 'preflight' | 'processing' | 'active' | 'failed';
+  status: 'preflight' | 'processing' | 'active' | 'failed' | 'merchant_failed';
   referenceId: string;
   mycoverRequestId?: string;
   mycoverPolicyId?: string;
@@ -104,5 +104,27 @@ export function createInsuranceActivationPreflightProof(
     referenceId,
     issuedAt: options?.issuedAt,
     secret: options?.secret,
+  });
+}
+
+/**
+ * Signs a domain-separated merchant claim failure proof (`status: 'merchant_failed'`)
+ * so `fail_merchant_insurance_claim` requires server attestation before releasing a
+ * processing `merchant_confirm` row.
+ */
+export function createMerchantClaimFailureServerProof(input: {
+  orderId: string;
+  referenceId: string;
+  failureReason: string;
+  issuedAt?: string;
+  secret?: string;
+}): Record<string, string> {
+  return createInsuranceActivationServerProof({
+    policyId: input.orderId,
+    status: 'merchant_failed',
+    referenceId: input.referenceId,
+    failureReason: input.failureReason,
+    issuedAt: input.issuedAt,
+    secret: input.secret,
   });
 }

@@ -101,3 +101,9 @@ it('explains the timing tradeoff when the shopper declines credit', async () => 
   expect(text).toContain('pay in full');
   expect(text).not.toContain('Pay Small Small');
 });
+it('can still offer verified savings if the lending check fails', async () => {
+  mock.oxygen.mockRejectedValueOnce(new Error('provider unavailable'));
+  const reply = await read('compare_plans');
+  expect(reply).toContain('Savings Wallet');
+  expect(reply).not.toContain('Pay Small Small');
+});

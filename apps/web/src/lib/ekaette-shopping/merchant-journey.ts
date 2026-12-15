@@ -56,10 +56,25 @@ export async function merchantJourney(
       signal,
       timeoutMs: 1600,
     });
-    const { data, error } = await client.rpc(
-      'resolve_storefront_public_snapshot_v2',
-      { p_identifier: tenant.merchantSlug }
-    );
+    const { situation } = goal;
+    const declined = goal.creditDeclined || situation === 'no_credit';
+    const immediate =
+      'If you need the phone now without borrowing, you can pay in full or tell me your budget so I can find a cheaper option.';
+    if (declined && situation === 'need_now') return immediate;
+    const checkCredit =
+      !declined &&
+      situation !== 'save_first' &&
+      tenant.agenticCheckoutEnabled === true;
+    const [{ data, error }, creditAvailable] = await Promise.all([
+      client.rpc('resolve_storefront_public_snapshot_v2', {
+        p_identifier: tenant.merchantSlug,
+      }),
+      checkCredit
+        ? isChatOxygenMerchantAvailable(client, tenant.merchantId).catch(
+            () => false
+          )
+        : false,
+    ]);
     if (error || !Array.isArray(data) || data.length !== 1) return unavailable;
     const row = snapshot.parse(data[0]);
     if (
@@ -67,22 +82,13 @@ export async function merchantJourney(
       row.merchant_data.slug !== tenant.merchantSlug
     )
       return unavailable;
-    const { situation } = goal;
-    const declined = goal.creditDeclined || situation === 'no_credit';
-    const immediate =
-      'If you need the phone now without borrowing, you can pay in full or tell me your budget so I can find a cheaper option.';
-    if (declined && situation === 'need_now') return immediate;
     const enabled = {
       device_savings:
         row.feature_settings.customer_device_savings_enabled === true &&
         situation !== 'instalments' &&
         situation !== 'need_now',
       instalments:
-        !declined &&
-        situation !== 'save_first' &&
-        tenant.agenticCheckoutEnabled === true &&
-        row.feature_settings.oxygen_enabled === true &&
-        (await isChatOxygenMerchantAvailable(client, tenant.merchantId)),
+        creditAvailable && row.feature_settings.oxygen_enabled === true,
     };
     if (!enabled.device_savings && !enabled.instalments) return unavailable;
     const response = await fetch(

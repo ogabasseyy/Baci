@@ -16,16 +16,24 @@ vi.mock(
   () => ({
     ProductIndexCard: ({
       formattedPrice,
+      imageLoading,
+      imagePriority,
       product,
     }: {
       formattedPrice: string;
+      imageLoading?: 'eager' | 'lazy';
+      imagePriority?: boolean;
       product: {
         name: string;
         condition: string;
         has_condition_offers?: boolean;
       };
     }) => (
-      <div>
+      <div
+        data-loading={imageLoading ?? 'default'}
+        data-priority={String(Boolean(imagePriority))}
+        data-product={product.name}
+      >
         <span>{product.name}</span>
         <span>{product.condition}</span>
         <span>{formattedPrice}</span>
@@ -240,5 +248,71 @@ describe('PriceBandPageContent', () => {
     });
 
     expect(result).toBeNull();
+  });
+
+  it('prioritizes card 0 and marks first two cards eager only for ogabassey', async () => {
+    mockLoadPriceBandPage.mockResolvedValueOnce({
+      ...priceBandPageModel,
+      products: [
+        ...priceBandPageModel.products,
+        {
+          ...priceBandPageModel.products[0],
+          id: 'product-e',
+          slug: 'redmi-note-14',
+          name: 'Redmi Note 14',
+        },
+      ],
+    });
+    const { PriceBandPageContent } = await import('./price-band-page-content');
+
+    const { container, unmount } = render(
+      (await PriceBandPageContent({
+        params: Promise.resolve({
+          slug: 'ogabassey',
+          category: 'smartphones',
+          priceBandSlug: 'under-500k',
+        }),
+      })) as ReactElement
+    );
+
+    expect(
+      container.querySelector('[data-product="Galaxy A56"]')
+    ).toHaveAttribute('data-priority', 'true');
+    expect(
+      container.querySelector('[data-product="Galaxy A56"]')
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      container.querySelector('[data-product="iPhone 16e"]')
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      container.querySelector('[data-product="iPhone 16e"]')
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      container.querySelector('[data-product="Redmi Note 14"]')
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      container.querySelector('[data-product="Redmi Note 14"]')
+    ).toHaveAttribute('data-loading', 'default');
+    unmount();
+
+    mockLoadPriceBandPage.mockResolvedValueOnce({
+      ...priceBandPageModel,
+      merchant: { slug: 'other-store' },
+    });
+    const other = render(
+      (await PriceBandPageContent({
+        params: Promise.resolve({
+          slug: 'other-store',
+          category: 'smartphones',
+          priceBandSlug: 'under-500k',
+        }),
+      })) as ReactElement
+    );
+    expect(
+      other.container.querySelector('[data-product="Galaxy A56"]')
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      other.container.querySelector('[data-product="Galaxy A56"]')
+    ).toHaveAttribute('data-loading', 'default');
   });
 });

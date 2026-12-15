@@ -10,6 +10,7 @@ export type CheckpointBInput = {
   manifest: ExperienceManifest;
   bootstrap: PublicBootstrap;
   verificationOnly?: boolean;
+  secondHostOrigin?: string;
   pairWidths?: boolean;
   semanticCapture?: boolean;
   reducedMotion?: boolean;

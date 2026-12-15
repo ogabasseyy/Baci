@@ -28,10 +28,20 @@ it('retains refusal after history isolation and a new phone until explicit recon
   const phone = await ask('How much is an iPhone 15?', first?.checkpoint);
   expect(phone?.state?.journey?.creditDeclined).toBe(true);
   payment({ situation: 'compare_plans', creditDeclined: false });
-  const compare = await ask(
-    'What other plans are available?',
-    phone?.checkpoint
-  );
+  const compare = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: phone?.checkpoint,
+    messages: [
+      { role: 'assistant', checkoutNameRequested: true, content: 'Name?' },
+      user('Ada Example'),
+      { role: 'assistant', content: 'Proceed to checkout.' },
+      user('What other plans are available?'),
+    ],
+  });
+  expect(mock.plan.mock.lastCall?.[0].messages).toEqual([
+    user('What other plans are available?'),
+  ]);
+  expect(phone?.state?.targets).toHaveLength(1);
   expect(answer.mock.lastCall?.[1].creditDeclined).toBe(true);
   expect(compare?.state?.targets).toEqual(phone?.state?.targets);
   payment({

@@ -83,7 +83,9 @@ it('filters out disabled features independently', async () => {
 });
 it('rejects wrong stores, untrusted service IDs and unavailable policy', async () => {
   settings(true, true, 'other');
-  expect(await read('save_first')).not.toContain('/wallet');
+  expect(await read('save_first')).toContain(
+    'I can’t confirm a payment plan for this store'
+  );
   expect(mock.post).not.toHaveBeenCalled();
   settings(true, true);
   for (const result of [
@@ -91,10 +93,14 @@ it('rejects wrong stores, untrusted service IDs and unavailable policy', async (
     { location: 'one', version: 1, actions: ['https://example.org'] },
   ]) {
     mock.post.mockResolvedValueOnce(Response.json(result));
-    expect(await read('save_first')).not.toContain('/wallet');
+    expect(await read('save_first')).toContain(
+      'I can’t confirm a payment plan for this store'
+    );
   }
   mock.post.mockRejectedValueOnce(Error());
-  expect(await read('save_first')).not.toContain('/wallet');
+  expect(await read('save_first')).toContain(
+    'I can’t confirm a payment plan for this store'
+  );
 });
 it('explains the timing tradeoff when the shopper declines credit', async () => {
   const text = await read('no_credit');

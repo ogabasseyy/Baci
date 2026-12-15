@@ -1,10 +1,10 @@
 import 'server-only';
 import { preload } from 'react-dom';
-import { cleanUsableImage } from '@/components/storefront/ogabassey/components/category-recent-carousel-images';
 import {
   STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
   STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import { cleanUsableImage } from '@/lib/category-recent-carousel-selection';
 import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { PRODUCT_INDEX_CARD_IMAGE_SIZES } from './products/product-index-card';

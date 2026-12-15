@@ -4,10 +4,13 @@ name: iOS Admin App Store Catch-up
 # is free. It builds nothing: ios-release.yml builds and uploads to TestFlight.
 # It never withdraws or cancels a review. To pause it, disable this workflow.
 
-# Every 3 hours, off the hour because GitHub delays top-of-hour schedules.
+# Once daily, off the hour because GitHub delays top-of-hour schedules.
+# Scheduled macos-26 runs are skipped on private repositories (10x minute
+# multiplier) unless BACI_PRIVATE_IOS_CATCH_UP_ENABLED is 'true'; manual
+# workflow_dispatch runs remain enabled regardless of repository visibility.
 on:
   schedule:
-    - cron: '23 */3 * * *'
+    - cron: '23 6 * * *'
   workflow_dispatch:
 
 # Its own group: joining ios-release's would cancel a release build.
@@ -27,7 +30,7 @@ jobs:
   catch-up:
     name: Send the newest main build if the slot is free
     # This job holds the App Store Connect key, so it runs main's code only.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (!github.event.repository.private || github.event_name == 'workflow_dispatch' || vars.BACI_PRIVATE_IOS_CATCH_UP_ENABLED == 'true')
     runs-on: macos-26
     timeout-minutes: 45
 

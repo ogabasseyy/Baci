@@ -34,8 +34,8 @@ export function SantaLetterLink({
     }
   }, [href]);
   return (
-    <section className="mx-auto my-10 max-w-lg rounded-3xl border-2 border-[#1F1210] bg-[#FFFBF5] p-6 text-[#1F1210] shadow-[4px_4px_0_#1F1210]">
-      <p className="font-bold text-[#B51621] text-sm uppercase tracking-wide">
+    <section className="mx-auto my-10 max-w-lg rounded-3xl border-2 border-store-foreground bg-store-background p-6 text-store-background-text shadow-[4px_4px_0_var(--store-foreground)]">
+      <p className="font-bold text-store-primary text-sm uppercase tracking-wide">
         Christmas at Ogabassey
       </p>
       <h1 className="my-4 font-bold text-3xl">Dear Santa…</h1>
@@ -45,7 +45,7 @@ export function SantaLetterLink({
       </p>
       <Button
         asChild
-        className="my-5 min-h-12 w-full rounded-full bg-[#D62027] font-bold text-white hover:bg-[#B51621]"
+        className="my-5 min-h-12 w-full rounded-full bg-store-primary font-bold text-store-primary-text hover:bg-store-primary/90"
       >
         <a href={href}>Write my letter to Santa</a>
       </Button>

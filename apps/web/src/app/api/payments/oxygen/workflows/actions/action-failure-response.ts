@@ -17,6 +17,10 @@ import {
   oxygenExistingBvnMessage,
 } from '@/lib/payments/oxygen/existing-bvn';
 import {
+  oxygenInvalidStatementResponseMessage,
+  oxygenInvalidStatementResponseRejection,
+} from '@/lib/payments/oxygen/invalid-statement-response';
+import {
   oxygenInvalidOtpCode,
   oxygenInvalidOtpMessage,
 } from '@/lib/payments/oxygen/otp-rejection';
@@ -27,8 +31,6 @@ import {
 } from '@/lib/payments/oxygen/payment-origin-error';
 import { OxygenProviderFailure } from '@/lib/payments/oxygen/provider';
 import {
-  oxygenInvalidStatementResponseMessage,
-  oxygenInvalidStatementResponseRejection,
   oxygenStatementLinkSentCode,
   oxygenStatementLinkSentMessage,
 } from '@/lib/payments/oxygen/statement-linking';

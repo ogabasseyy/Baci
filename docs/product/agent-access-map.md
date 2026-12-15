@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
+`4bda5da944a76c93f0610e5262d7475a6140da95`. Re-reviewed after preserving category metadata during shared-cart hydration, routing protective accessory upsells through `useCart().addToCart`, and syncing `origin/main` (`93a65bc26a`); no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
 `6908bce27f5d99ab965018e22338aaf073e64993`. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing `origin/main` (`e7faae33c4`), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.
 
 Previously reviewed 15 December 2026 against source revision

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T08:17:15Z",
-  "source_revision": "6908bce27f5d99ab965018e22338aaf073e64993",
-  "evidence_digest": "b76334e1f69cbe3528bc9945fbc1be7db066490832129aa0b8e3eb44f171f089",
-  "claims_digest": "758b37df6506b1ae23b1c87da9908cad6a98919b961358314ecceba97151cb42",
-  "review_scope": "Source evidence only. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing origin/main (e7faae33c4), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-15T10:50:45Z",
+  "source_revision": "4bda5da944a76c93f0610e5262d7475a6140da95",
+  "evidence_digest": "8f3be68e5380f6df54468632e3819e3456a859a8f9a81897759eec6ebec02184",
+  "claims_digest": "0f42f5a83e078a8d1fabad8ed27c08b2d2762bca2a2c98645d64865ce71c0770",
+  "review_scope": "Source evidence only. Re-reviewed after preserving category metadata during shared-cart hydration, routing protective accessory upsells through useCart().addToCart, and syncing origin/main (93a65bc26a); no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

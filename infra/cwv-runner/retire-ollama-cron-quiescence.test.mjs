@@ -129,9 +129,9 @@ test('read-only cron boundaries block concurrent owner-spool and system-cron wri
   const periodic = ['hourly', 'daily', 'weekly', 'monthly'].map((name) =>
     join(directory, name)
   );
+  await mkdir(spool);
   await Promise.all([
     mkdir(systemDir),
-    mkdir(spool),
     ...periodic.map((path) => mkdir(path)),
     writeFile(system, '0 * * * * root /usr/bin/true\n'),
     writeFile(anacron, '1 5 cron.daily run-parts /etc/cron.daily\n'),

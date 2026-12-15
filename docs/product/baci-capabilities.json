@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T10:05:33Z",
-  "source_revision": "82da6dad31793e1d096e3f3391c5c1132118e7ce",
-  "evidence_digest": "1c75accb7eba648fc4507ec86ca1ffbd4afb06ced6f25423dac2d6af64853b3f",
-  "claims_digest": "426811349cb844fd70b1b14b56914af2716e8ef5a7ff5d0f4c323270d984ea94",
-  "review_scope": "Source evidence only. Rechecked private preview status retries, owner and binding checks, expiry and launch separation. No change to pilot access.",
+  "reviewed_at": "2026-12-15T11:14:44Z",
+  "source_revision": "cb7222bec30f89ee3ad46d39fe12194238c9201a",
+  "evidence_digest": "da2d236db14c5c5f62f80cd3cfa18b2c2acfdeecc2e3efcfe1c907c1d21bf796",
+  "claims_digest": "6e62dc887a39d5875f705a9d19332c45ed77772e498b00873eef686fe80c0bba",
+  "review_scope": "Source evidence only. Rechecked transient binding probes and explicit pilot account switching after a failed preview launch. No change to owner permissions or eligibility.",
   "capabilities": [
     {
       "id": "payments",

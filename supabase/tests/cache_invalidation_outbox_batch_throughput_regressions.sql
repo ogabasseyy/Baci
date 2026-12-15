@@ -1,5 +1,5 @@
--- Regression: claim_cache_invalidations allows batches up to 50 so bulk
--- storefront_product backlogs drain ahead of repeated broad re-enqueues while
+-- Regression: claim_cache_invalidations caps broad targets at 5 per claim
+-- while allowing storefront_product targets to fill up to 20 total claims,
 -- preserving the default batch size (5), broad-first ordering, and restricted
 -- writer grants.
 BEGIN;
@@ -8,7 +8,7 @@ SELECT set_config('request.jwt.claim.role', 'service_role', true);
 DO $$
 DECLARE
   v_user uuid := 'f9000000-0000-4000-8000-000000000000';
-  v_merchant uuid := 'f9000000-0000-4000-8000-000000000001';
+  v_merchant uuid;
   v_fn regprocedure := 'public.claim_cache_invalidations(integer,text)'::regprocedure;
   v_claimed_count integer;
   v_broad_count integer;
@@ -40,40 +40,59 @@ BEGIN
     VALUES (v_user, 'batch-throughput@example.com', '{}', '{}');
   END IF;
 
-  INSERT INTO public.merchants (id, user_id, email, business_name, slug)
-  VALUES (
-    v_merchant,
-    v_user,
-    'batch-throughput@example.com',
-    'Batch Throughput Shop',
-    'batch-throughput-shop'
-  );
+  -- Park pre-existing rows so only this test's merchants are due.
+  UPDATE public.cache_invalidation_outbox
+  SET next_attempt_at = pg_catalog.now() + interval '1 hour';
 
-  PERFORM public.enqueue_storefront_cache_targets(v_merchant);
-  FOR i IN 1..60 LOOP
+  -- Seed 8 merchants with broad targets only: a 20-row claim must cap broad
+  -- rows at 5 so heavy purges never exceed one bounded concurrency window.
+  FOR i IN 1..8 LOOP
+    v_merchant := ('f9000000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid;
+    INSERT INTO public.merchants (id, user_id, email, business_name, slug)
+    VALUES (
+      v_merchant,
+      v_user,
+      'broad-cap-' || i || '@example.com',
+      'Broad Cap Shop ' || i,
+      'broad-cap-shop-' || i
+    );
+    PERFORM public.enqueue_storefront_cache_targets(v_merchant);
+  END LOOP;
+
+  SELECT
+    count(*),
+    count(*) FILTER (WHERE target_kind <> 'storefront_product'),
+    count(*) FILTER (WHERE target_kind = 'storefront_product')
+  INTO v_claimed_count, v_broad_count, v_product_count
+  FROM public.claim_cache_invalidations(20, 'throughput-broad-cap');
+
+  IF v_claimed_count <> 5 OR v_broad_count <> 5 OR v_product_count <> 0 THEN
+    RAISE EXCEPTION
+      'expected broad-only claim capped at 5, got % (% broad + % products)',
+      v_claimed_count,
+      v_broad_count,
+      v_product_count;
+  END IF;
+
+  -- Now seed 30 storefront_product rows on merchant 8: requesting 30 must cap
+  -- total at 20, taking the 3 remaining broad targets plus 17 product targets.
+  FOR i IN 1..30 LOOP
     PERFORM public.enqueue_storefront_product_cache_target(
       v_merchant,
       'product-' || lpad(i::text, 3, '0')
     );
   END LOOP;
 
-  UPDATE public.cache_invalidation_outbox
-  SET next_attempt_at = pg_catalog.now() + interval '1 hour'
-  WHERE merchant_id <> v_merchant;
-
-  -- Requesting >50 must cap at 50 and include the broad target plus 49 products.
   SELECT
     count(*),
     count(*) FILTER (WHERE target_kind <> 'storefront_product'),
     count(*) FILTER (WHERE target_kind = 'storefront_product')
   INTO v_claimed_count, v_broad_count, v_product_count
-  FROM public.claim_cache_invalidations(60, 'throughput-worker-cap');
+  FROM public.claim_cache_invalidations(30, 'throughput-mixed-cap');
 
-  IF v_claimed_count <> 50
-    OR v_broad_count <> 1
-    OR v_product_count <> 49 THEN
+  IF v_claimed_count <> 20 OR v_broad_count <> 3 OR v_product_count <> 17 THEN
     RAISE EXCEPTION
-      'expected 50 claimed (1 broad + 49 products), got % (% broad + % products)',
+      'expected 20 claimed (3 broad + 17 products), got % (% broad + % products)',
       v_claimed_count,
       v_broad_count,
       v_product_count;

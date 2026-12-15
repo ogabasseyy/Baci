@@ -70,14 +70,24 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
     hasCacheInvalidationDeadLetters.mockResolvedValue(false);
   });
 
-  it('claims up to 50 targets, bounds product concurrency, and persists finishes per chunk', async () => {
-    const batch = [
-      makeBroadClaim('storefront_slug', 'ogabassey', 1),
-      makeBroadClaim('storefront_hostname', 'ogabassey.com', 2),
-      makeBroadClaim('storefront_hostname', 'www.ogabassey.com', 3),
-      ...Array.from({ length: 47 }, (_, index) => makeProductClaim(index + 4)),
+  it('claims batches of 20 up to 60 total, bounds product concurrency, and persists finishes per chunk', async () => {
+    let nextProduct = 1;
+    const makeMixedBatch = (generation: number) => [
+      { ...makeBroadClaim('storefront_slug', 'ogabassey', 1), generation },
+      {
+        ...makeBroadClaim('storefront_hostname', 'ogabassey.com', 2),
+        generation,
+      },
+      {
+        ...makeBroadClaim('storefront_hostname', 'www.ogabassey.com', 3),
+        generation,
+      },
+      ...Array.from({ length: 17 }, () => makeProductClaim(nextProduct++)),
     ];
-    claimCacheInvalidations.mockResolvedValueOnce(batch);
+    claimCacheInvalidations
+      .mockResolvedValueOnce(makeMixedBatch(42))
+      .mockResolvedValueOnce(makeMixedBatch(43))
+      .mockResolvedValueOnce(makeMixedBatch(44));
 
     let activeProducts = 0;
     let peakProductConcurrency = 0;
@@ -113,57 +123,79 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      claimed: 50,
-      completed: 50,
+      claimed: 60,
+      completed: 60,
       failed: 0,
       deadLettersPresent: false,
     });
-    expect(claimCacheInvalidations).toHaveBeenCalledTimes(1);
-    expect(claimCacheInvalidations).toHaveBeenCalledWith(
-      50,
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(3);
+    expect(claimCacheInvalidations).toHaveBeenNthCalledWith(
+      1,
+      20,
       expect.stringMatching(/^next-cron-/)
     );
-    // All 3 broad targets run concurrently so SingleFlight coalesces them,
-    // while product drains stay bounded to 10 in flight at a time and each
-    // chunk persists immediately (1 broad chunk of 3 + 5 product chunks).
     expect(peakBroadConcurrency).toBe(3);
     expect(peakProductConcurrency).toBeGreaterThan(1);
     expect(peakProductConcurrency).toBeLessThanOrEqual(10);
+    // Each 20-row batch persists as 3 broad + 10 products + 7 products.
     expect(finishCacheInvalidations.mock.calls.map(([c]) => c.length)).toEqual([
-      3, 10, 10, 10, 10, 7,
+      3, 10, 7, 3, 10, 7, 3, 10, 7,
     ]);
     expect(finishCacheInvalidation).not.toHaveBeenCalled();
   });
 
-  it('bounds multi-merchant broad concurrency to 5 while keeping same-merchant siblings together', async () => {
-    const claims = [];
-    let index = 1;
-    for (let m = 1; m <= 12; m++) {
-      const merchantId = `22222222-2222-4222-8222-${m.toString().padStart(12, '0')}`;
-      const slug = `shop-${m}`;
-      const host = `shop-${m}.example.com`;
-      claims.push(
-        makeBroadClaim('storefront_slug', slug, index++, merchantId, [
-          slug,
-          host,
-        ]),
-        makeBroadClaim('storefront_hostname', host, index++, merchantId, [
-          slug,
-          host,
-        ])
-      );
-    }
-    claimCacheInvalidations.mockResolvedValueOnce(claims).mockResolvedValue([]);
+  it('stops claiming additional broad-only batches once the execution time cutoff is reached', async () => {
+    const now = vi
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(1_000)
+      .mockReturnValueOnce(1_000)
+      .mockReturnValueOnce(15_000)
+      .mockReturnValue(31_500);
+    let nextIndex = 1;
+    claimCacheInvalidations.mockImplementation(() =>
+      Promise.resolve(
+        Array.from({ length: 5 }, (_, slot) => {
+          const id = nextIndex++;
+          const merchantId = `22222222-2222-4222-8222-${id.toString().padStart(12, '0')}`;
+          return makeBroadClaim(
+            'storefront_slug',
+            `shop-${slot}-${id}`,
+            id,
+            merchantId,
+            [`shop-${slot}-${id}`]
+          );
+        })
+      )
+    );
+    mocks.drain.mockResolvedValue({ ok: true });
 
-    let activeBroad = 0;
-    let peakBroadConcurrency = 0;
-    mocks.drain.mockImplementation(async () => {
-      activeBroad += 1;
-      peakBroadConcurrency = Math.max(peakBroadConcurrency, activeBroad);
-      await Promise.resolve();
-      activeBroad -= 1;
-      return { ok: true };
+    const response = await GET(
+      new Request(
+        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
+        { headers: { Authorization: 'Bearer cron-secret' } }
+      )
+    );
+    now.mockRestore();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      claimed: 10,
+      completed: 10,
+      failed: 0,
+      deadLettersPresent: false,
     });
+    expect(claimCacheInvalidations).toHaveBeenCalledTimes(2);
+    expect(finishCacheInvalidations.mock.calls.map(([c]) => c.length)).toEqual([
+      5, 5,
+    ]);
+  });
+
+  it('rejects a malformed claim batch exceeding 5 broad targets', async () => {
+    claimCacheInvalidations.mockResolvedValueOnce(
+      Array.from({ length: 6 }, (_, index) =>
+        makeBroadClaim('storefront_slug', `shop-${index}`, index + 1)
+      )
+    );
 
     const response = await GET(
       new Request(
@@ -172,28 +204,9 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       )
     );
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      claimed: 24,
-      completed: 24,
-      failed: 0,
-      deadLettersPresent: false,
-    });
-    expect(peakBroadConcurrency).toBeLessThanOrEqual(5);
-    // Pairs of 2 siblings pack into chunks of 4 (never splitting a merchant's pair).
-    for (const [chunk] of finishCacheInvalidations.mock.calls) {
-      expect(chunk.length).toBeLessThanOrEqual(5);
-      const countsByMerchant = new Map<string, number>();
-      for (const item of chunk as Array<{ merchantId: string }>) {
-        countsByMerchant.set(
-          item.merchantId,
-          (countsByMerchant.get(item.merchantId) ?? 0) + 1
-        );
-      }
-      for (const count of countsByMerchant.values()) {
-        expect(count).toBe(2);
-      }
-    }
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Invalid claim payload' });
+    expect(mocks.drain).not.toHaveBeenCalled();
   });
 
   it('persists earlier chunks before a later chunk fails so completed progress is not lost', async () => {

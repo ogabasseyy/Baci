@@ -10,55 +10,12 @@ import type { CacheInvalidationClaim } from '@/schemas/cache-invalidation-claim'
 import { cacheInvalidationDrainCronResponseSchemas } from '@/schemas/cache-invalidation-drain-cron';
 
 export const maxDuration = 60;
-const BATCH_SIZE = 50;
-const TARGET_BUDGET = 50;
-const BROAD_DRAIN_CONCURRENCY = 5;
+const BATCH_SIZE = 20;
+const TARGET_BUDGET = 60;
 const PRODUCT_DRAIN_CONCURRENCY = 10;
 const CLAIM_CUTOFF_MS = 30_000;
 // Report current dead-letter presence on every request. The VPS scheduler owns
 // durable transition detection and repeated-alert suppression.
-
-function chunkBroadClaims(
-  claims: readonly CacheInvalidationClaim[]
-): CacheInvalidationClaim[][] {
-  const groups = new Map<string, CacheInvalidationClaim[]>();
-  for (const claim of claims) {
-    const key = cacheInvalidationPurgeCausalKey(claim);
-    const existing = groups.get(key);
-    if (existing) existing.push(claim);
-    else groups.set(key, [claim]);
-  }
-  const chunks: CacheInvalidationClaim[][] = [];
-  let current: CacheInvalidationClaim[] = [];
-  for (const group of groups.values()) {
-    if (group.length > BROAD_DRAIN_CONCURRENCY) {
-      if (current.length > 0) {
-        chunks.push(current);
-        current = [];
-      }
-      for (
-        let offset = 0;
-        offset < group.length;
-        offset += BROAD_DRAIN_CONCURRENCY
-      ) {
-        chunks.push(group.slice(offset, offset + BROAD_DRAIN_CONCURRENCY));
-      }
-      continue;
-    }
-    if (
-      current.length > 0 &&
-      current.length + group.length > BROAD_DRAIN_CONCURRENCY
-    ) {
-      chunks.push(current);
-      current = [];
-    }
-    current.push(...group);
-  }
-  if (current.length > 0) {
-    chunks.push(current);
-  }
-  return chunks;
-}
 
 function chunkProductClaims(
   claims: readonly CacheInvalidationClaim[]
@@ -145,13 +102,12 @@ export async function GET(request: Request): Promise<NextResponse> {
       (claim) => claim.target_kind === 'storefront_product'
     );
 
-    // Drain broad targets in bounded causal-key chunks (preserving
-    // SingleFlight coalescing for same-merchant slug/hostname siblings), then
-    // drain exact product targets in bounded chunks. Persist finish outcomes
-    // after each chunk so earlier completed work survives a later timeout or
-    // persistence error.
-    const chunks = [
-      ...chunkBroadClaims(broadClaims),
+    // Broad claims are capped at 5 per batch by the RPC and schema so one
+    // concurrent chunk stays bounded while letting SingleFlight coalesce
+    // same-merchant siblings. Product claims drain in bounded chunks of 10.
+    // Persist outcomes per chunk so completed work survives a later timeout.
+    const chunks: CacheInvalidationClaim[][] = [
+      ...(broadClaims.length > 0 ? [broadClaims] : []),
       ...chunkProductClaims(productClaims),
     ];
 

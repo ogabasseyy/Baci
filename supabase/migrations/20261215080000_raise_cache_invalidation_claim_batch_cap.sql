@@ -1,8 +1,10 @@
--- Raise the claim_cache_invalidations upper batch cap from 5 to 50 so bulk
--- product catalog mutations (which enqueue two storefront_product rows per
--- product) do not starve behind repeated broad-target re-enqueues. Preserves
--- the default batch size (5), broad-first rollout fairness ordering,
--- dead-letter barriers, and baci_cache_invalidation_writer authorization.
+-- Raise the claim_cache_invalidations total batch cap from 5 to 20 while
+-- keeping broad targets (storefront_slug / storefront_hostname) capped at 5
+-- per claim. Bulk storefront_product backlogs (2 rows per product update) can
+-- now fill the remaining slots without risking unbounded heavy broad purges or
+-- exceeding the cron invocation deadline. Preserves the default batch size (5),
+-- broad-first rollout fairness ordering, dead-letter barriers, and
+-- baci_cache_invalidation_writer authorization.
 CREATE OR REPLACE FUNCTION public.claim_cache_invalidations(
   p_batch_size integer DEFAULT 5,
   p_worker_id text DEFAULT 'cache-invalidation-cron'::text
@@ -22,7 +24,8 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 DECLARE
-  v_batch_size integer := greatest(1, least(coalesce(p_batch_size, 5), 50));
+  v_batch_size integer := greatest(1, least(coalesce(p_batch_size, 5), 20));
+  v_broad_limit integer := least(v_batch_size, 5);
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -59,31 +62,54 @@ BEGIN
     AND outbox.attempts >= outbox.max_attempts
     AND outbox.claimed_at < pg_catalog.now() - interval '2 minutes';
 
-  RETURN QUERY WITH candidates AS MATERIALIZED (
+  RETURN QUERY WITH broad_candidates AS MATERIALIZED (
     SELECT outbox.merchant_id, outbox.target_kind, outbox.target_id
     FROM public.cache_invalidation_outbox AS outbox
-    WHERE outbox.attempts < outbox.max_attempts
+    WHERE outbox.target_kind <> 'storefront_product'
+      AND outbox.attempts < outbox.max_attempts
       AND (
         (outbox.status IN ('pending', 'failed')
           AND outbox.next_attempt_at <= pg_catalog.now())
         OR (outbox.status = 'claimed'
           AND outbox.claimed_at < pg_catalog.now() - interval '2 minutes')
       )
-      AND (
-        outbox.target_kind = 'storefront_product'
-        OR NOT EXISTS (
-          SELECT 1
-          FROM public.cache_invalidation_outbox AS product_target
-          WHERE product_target.merchant_id = outbox.merchant_id
-            AND product_target.target_kind = 'storefront_product'
-            AND product_target.status = 'dead_letter'
-        )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.cache_invalidation_outbox AS product_target
+        WHERE product_target.merchant_id = outbox.merchant_id
+          AND product_target.target_kind = 'storefront_product'
+          AND product_target.status = 'dead_letter'
       )
-    ORDER BY
-      CASE WHEN outbox.target_kind = 'storefront_product' THEN 1 ELSE 0 END,
-      outbox.next_attempt_at, outbox.updated_at
-    LIMIT v_batch_size
+    ORDER BY outbox.next_attempt_at, outbox.updated_at
+    LIMIT v_broad_limit
     FOR UPDATE SKIP LOCKED
+  ), product_candidates AS MATERIALIZED (
+    SELECT outbox.merchant_id, outbox.target_kind, outbox.target_id
+    FROM public.cache_invalidation_outbox AS outbox
+    WHERE outbox.target_kind = 'storefront_product'
+      AND outbox.attempts < outbox.max_attempts
+      AND (
+        (outbox.status IN ('pending', 'failed')
+          AND outbox.next_attempt_at <= pg_catalog.now())
+        OR (outbox.status = 'claimed'
+          AND outbox.claimed_at < pg_catalog.now() - interval '2 minutes')
+      )
+    ORDER BY outbox.next_attempt_at, outbox.updated_at
+    LIMIT greatest(
+      v_batch_size - (SELECT count(*)::integer FROM broad_candidates),
+      0
+    )
+    FOR UPDATE SKIP LOCKED
+  ), candidates AS MATERIALIZED (
+    SELECT broad_candidates.merchant_id,
+      broad_candidates.target_kind,
+      broad_candidates.target_id
+    FROM broad_candidates
+    UNION ALL
+    SELECT product_candidates.merchant_id,
+      product_candidates.target_kind,
+      product_candidates.target_id
+    FROM product_candidates
   ), claimed AS (
     UPDATE public.cache_invalidation_outbox AS outbox
     SET status = 'claimed', claim_token = gen_random_uuid(),

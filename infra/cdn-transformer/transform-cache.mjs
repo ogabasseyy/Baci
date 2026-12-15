@@ -12,6 +12,7 @@ import {
   acquireTransformSlot,
   isUnsupportedSourceCodecError,
   logCleanupError,
+  MAX_PENDING_QUEUE_WAVES,
   MAX_PENDING_TRANSFORMS,
 } from './transform-slot-queue.mjs';
 
@@ -124,7 +125,10 @@ function startTransformImage(
         throw error;
       }
 
-      release = await acquireTransformSlot();
+      const queueTimeoutMs =
+        deps.queueTimeoutMs ??
+        MAX_PENDING_QUEUE_WAVES * deps.transformTimeoutMs;
+      release = await acquireTransformSlot(queueTimeoutMs);
       tempPath = `${cachePath}.${process.pid}.${Date.now()}.tmp`;
       await deps.mkdir(path.dirname(cachePath), { recursive: true });
 

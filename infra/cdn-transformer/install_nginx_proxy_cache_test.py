@@ -70,6 +70,36 @@ class InstallNginxProxyCacheTest(unittest.TestCase):
                 vhost_text.count('limit_req zone=cdn_limit burst=150 nodelay;'),
                 2,
             )
+            # Default 15s transform timeout across 4 queued waves + 1 active wave + 5s buffer = 80s.
+            self.assertIn('proxy_read_timeout 80s;', vhost_text)
+            self.assertIn('proxy_cache_lock_age 80s;', vhost_text)
+            self.assertIn('proxy_cache_lock_timeout 80s;', vhost_text)
+
+    def test_scales_transformer_proxy_timeout_with_configured_transform_timeout(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            backup = root / 'backup'
+            vhost = root / 'cdn.ogabassey.com'
+            vhost.write_text(
+                'server {\n'
+                '    listen 443 ssl;\n'
+                '    # Images - auto-serve WebP if supported\n'
+                '}\n',
+                encoding='utf-8',
+            )
+
+            with patch.dict(
+                self.module.os.environ,
+                {'CDN_TRANSFORMER_TIMEOUT_MS': '10000'},
+            ):
+                with patch.object(self.module, 'validate_nginx_or_restore'):
+                    self.module.configure_paths([vhost], backup)
+
+            vhost_text = vhost.read_text(encoding='utf-8')
+            # (4 queued + 1 active) * 10s + 5s = 55s.
+            self.assertIn('proxy_read_timeout 55s;', vhost_text)
+            self.assertIn('proxy_cache_lock_age 55s;', vhost_text)
+            self.assertIn('proxy_cache_lock_timeout 55s;', vhost_text)
 
     def test_upgrades_legacy_image_and_media_blocks_in_place(self):
         with tempfile.TemporaryDirectory() as temp_dir:

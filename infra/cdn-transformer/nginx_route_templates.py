@@ -4,6 +4,20 @@ IMAGE_CACHE_CONTROL = (
 )
 PROXY_CACHE_ZONE_NAME = 'baci_cdn_images'
 DEFAULT_PROXY_CACHE_DIR = '/var/cache/nginx/baci_cdn_images'
+DEFAULT_TRANSFORM_TIMEOUT_MS = 15_000
+MAX_PENDING_QUEUE_WAVES = 4
+PROXY_TIMEOUT_BUFFER_SECONDS = 5
+
+
+def compute_transformer_proxy_timeout_seconds(
+    transform_timeout_ms=DEFAULT_TRANSFORM_TIMEOUT_MS,
+    queue_waves=MAX_PENDING_QUEUE_WAVES,
+    buffer_seconds=PROXY_TIMEOUT_BUFFER_SECONDS,
+):
+    """Budgets nginx read/lock timeouts across queued + active transform waves."""
+    clamped_ms = max(1000, min(120_000, int(transform_timeout_ms)))
+    per_wave_seconds = (clamped_ms + 999) // 1000
+    return (queue_waves + 1) * per_wave_seconds + buffer_seconds
 
 
 def build_proxy_cache_conf(cache_dir=DEFAULT_PROXY_CACHE_DIR):
@@ -20,7 +34,13 @@ proxy_cache_path {cache_dir} levels=1:2 keys_zone={PROXY_CACHE_ZONE_NAME}:32m ma
 """
 
 
-def build_transformer_block(upstream):
+def build_transformer_block(
+    upstream,
+    transform_timeout_ms=DEFAULT_TRANSFORM_TIMEOUT_MS,
+):
+    proxy_timeout_s = compute_transformer_proxy_timeout_seconds(
+        transform_timeout_ms
+    )
     return f"""
     # Responsive image transformer for Next.js srcset variants.
     # Cloudflare reserves /cdn-cgi/image unless Image Transformations are enabled,
@@ -34,7 +54,7 @@ def build_transformer_block(upstream):
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 5s;
-        proxy_read_timeout 20s;
+        proxy_read_timeout {proxy_timeout_s}s;
         proxy_buffering on;
         proxy_buffer_size 16k;
         proxy_buffers 8 32k;
@@ -42,7 +62,8 @@ def build_transformer_block(upstream):
         proxy_cache_key "$scheme$proxy_host$request_uri|$baci_cdn_accept_norm";
         proxy_cache_valid 200 30d;
         proxy_cache_lock on;
-        proxy_cache_lock_timeout 15s;
+        proxy_cache_lock_age {proxy_timeout_s}s;
+        proxy_cache_lock_timeout {proxy_timeout_s}s;
         proxy_cache_background_update on;
         proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
     }}
@@ -130,7 +151,7 @@ def upgrade_legacy_route_block(text, route_prefix, replacement_block):
     if end_index < len(text) and text[end_index] == '\n':
         end_index += 1
     existing_block = text[match.start():end_index]
-    if 'proxy_pass ' not in existing_block or 'proxy_cache_use_stale' in existing_block:
-        return text, False
     cleaned = replacement_block.strip('\n') + '\n'
+    if 'proxy_pass ' not in existing_block or existing_block.strip() == cleaned.strip():
+        return text, False
     return f'{text[:match.start()]}{cleaned}{text[end_index:]}', True

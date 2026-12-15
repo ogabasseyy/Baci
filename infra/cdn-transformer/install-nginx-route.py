@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nginx_route_templates import (  # noqa: E402
     DEFAULT_PROXY_CACHE_DIR,
+    DEFAULT_TRANSFORM_TIMEOUT_MS,
     build_media_storage_block as render_media_storage_block,
     build_proxy_cache_conf,
     build_transformer_block as render_transformer_block,
@@ -114,8 +115,22 @@ def get_media_storage_origin():
     }
 
 
+def get_transform_timeout_ms():
+    raw_timeout = os.environ.get('CDN_TRANSFORMER_TIMEOUT_MS', '').strip()
+    if not raw_timeout:
+        return DEFAULT_TRANSFORM_TIMEOUT_MS
+    try:
+        parsed = int(raw_timeout, 10)
+    except ValueError:
+        return DEFAULT_TRANSFORM_TIMEOUT_MS
+    return max(1000, min(120_000, parsed))
+
+
 def build_transformer_block(upstream=None):
-    return render_transformer_block(upstream or get_transformer_upstream())
+    return render_transformer_block(
+        upstream or get_transformer_upstream(),
+        transform_timeout_ms=get_transform_timeout_ms(),
+    )
 
 
 def build_media_storage_block(origin=None):

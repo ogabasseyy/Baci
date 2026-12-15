@@ -14,11 +14,18 @@ describe('PlatformSchemas', () => {
       '@graph': Record<string, unknown>[];
     };
     const org = parsed['@graph'].find(
-      (node) =>
-        node['@type'] === 'OnlineStore' || node['@type'] === 'Organization'
+      (node) => node['@type'] === 'Organization'
     );
 
     expect(org).toBeDefined();
+    expect(org?.['@type']).toBe('Organization');
+    expect(org?.logo).toMatchObject({
+      '@type': 'ImageObject',
+      url: expect.stringMatching(/\/baci-logo\.png$/),
+      width: 1024,
+      height: 1024,
+    });
+    expect(org?.image).toMatch(/\/baci-logo\.png$/);
     expect(org?.email).toBe('support@usebaci.com');
     expect(org?.telephone).toBe('+2349169449282');
     expect(org?.contactPoint).toMatchObject({

@@ -260,3 +260,12 @@ describe('Ogabassey category guidance', () => {
     expect(other.description).not.toContain('₦500,000');
   });
 });
+
+it('keeps the full authored snippet and starting price when only a short prefix fits', () => {
+  const text =
+    'Compare UK used and open-box iPhone 13 prices for 128GB, 256GB and 512GB. Select the same storage size to see what the change in condition costs.';
+  const m = buildCategoryProductMetadata(input({ meta_description: text }));
+  expect(m.description).toBe(`From ₦390,500. ${text}`);
+  expect(m.description?.length).toBeLessThanOrEqual(160);
+  expect(m.openGraph?.description).toEqual(m.description);
+});

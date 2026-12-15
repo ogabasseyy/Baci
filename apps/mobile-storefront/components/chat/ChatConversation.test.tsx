@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react-native';
 import { isValidElement } from 'react';
+import { useUIStore } from '@/stores/ui-store';
 import { ChatConversation } from './ChatConversation';
 import { ChatModal } from './ChatModal';
 import { useChat } from './use-chat';
@@ -66,20 +67,19 @@ it('reopens the composer for each letter request without losing an earlier reply
     timestamp: new Date(),
   };
   jest.mocked(useChat).mockReturnValue({ ...mockChat, messages: [reply] });
-  const show = (letterRequest: number) => (
+  useUIStore.setState(useUIStore.getInitialState());
+  render(
     <ChatConversation
       visible
       hidden={false}
       santaMode
       onClose={jest.fn()}
-      letterRequest={letterRequest}
       letter={{ draftKey: 'letter', canSend: true, onQuestion: jest.fn() }}
     />
   );
   const modal = () => jest.mocked(ChatModal).mock.calls.at(-1)?.[0];
-  const { rerender } = render(show(0));
   expect(modal()?.children).toBeNull();
-  rerender(show(1));
+  act(() => useUIStore.getState().openChat(undefined, 'wish'));
   const editor = modal()?.children;
   expect(editor).toBeTruthy();
   if (!isValidElement<{ onViewReply: () => void }>(editor))
@@ -87,7 +87,7 @@ it('reopens the composer for each letter request without losing an earlier reply
   act(() => editor.props.onViewReply());
   expect(modal()?.children).toBeNull();
   expect(modal()?.messages).toEqual([reply]);
-  rerender(show(2));
+  act(() => useUIStore.getState().openChat(undefined, 'wish'));
   expect(modal()?.children).toBeTruthy();
   expect(mockChat.handleSend).not.toHaveBeenCalled();
 });

@@ -3,6 +3,7 @@ import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { santaEvents } from '@/services/santa-events';
+import { useUIStore } from '@/stores/ui-store';
 import { ChatModal } from './ChatModal';
 import { SantaLetterComposer } from './SantaLetterComposer';
 import { useChat } from './use-chat';
@@ -13,7 +14,6 @@ export function ChatConversation({
   visible,
   santaMode,
   letter: campaign,
-  letterRequest = 0,
   onWriteLetter,
   onClose,
 }: {
@@ -21,7 +21,6 @@ export function ChatConversation({
   hidden: boolean;
   visible: boolean;
   santaMode: boolean;
-  letterRequest?: number;
   letter?: Omit<
     ComponentProps<typeof SantaLetterComposer>,
     'onSend' | 'onViewReply'
@@ -41,6 +40,7 @@ export function ChatConversation({
   const santa = useChat(true, santaMode, undefined);
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
+  const letterRequest = useUIStore((state) => state.letterRequest);
   const [completedRequest, setCompletedRequest] = useState(0);
   const newLetter = letterRequest !== completedRequest;
   const [staged, setStaged] = useState<string>();

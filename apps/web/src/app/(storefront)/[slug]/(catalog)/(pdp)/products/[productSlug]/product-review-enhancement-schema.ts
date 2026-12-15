@@ -1,11 +1,13 @@
-import { stripHtmlTags } from '@/lib/sanitize-core';
 import {
   type AggregateRatingSchema,
   generateAggregateRating,
 } from '@/lib/seo-utils';
-
-const MAX_REVIEW_BODY_LENGTH = 280;
-const MAX_REVIEW_AUTHOR_LENGTH = 80;
+import {
+  MAX_PRODUCT_REVIEW_AUTHOR_LENGTH,
+  MAX_PRODUCT_REVIEW_BODY_LENGTH,
+  normalizePlainReviewText,
+  normalizeProductReviewDate,
+} from '@/lib/storefront-product/normalize-product-review-schema-text';
 
 interface PdpReviewStats {
   averageRating: number;
@@ -40,31 +42,6 @@ export interface ProductReviewEnhancementSchema {
   url: string;
   aggregateRating?: AggregateRatingSchema;
   review?: ProductReviewSchema[];
-}
-
-function normalizePlainReviewText(
-  value: string | null | undefined,
-  maxLength: number
-): string {
-  if (!value) return '';
-  const cleaned = stripHtmlTags(value).replace(/\s+/g, ' ').trim();
-  if (cleaned.length <= maxLength) {
-    return cleaned;
-  }
-  const sliced = cleaned.slice(0, maxLength - 3);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > maxLength * 0.6 ? sliced.slice(0, lastSpace) : sliced).trim()}...`;
-}
-
-function normalizeReviewDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return /^\d{4}-\d{2}-\d{2}/.test(trimmed) ? trimmed.slice(0, 10) : '';
-  }
-  return trimmed;
 }
 
 /**
@@ -103,20 +80,20 @@ export function buildProductReviewEnhancementSchema(input: {
             const reviewBody =
               normalizePlainReviewText(
                 entry.review_text,
-                MAX_REVIEW_BODY_LENGTH
+                MAX_PRODUCT_REVIEW_BODY_LENGTH
               ) ||
               normalizePlainReviewText(
                 entry.review_title,
-                MAX_REVIEW_BODY_LENGTH
+                MAX_PRODUCT_REVIEW_BODY_LENGTH
               );
             if (!reviewBody) {
               return [];
             }
-            const datePublished = normalizeReviewDate(entry.created_at);
+            const datePublished = normalizeProductReviewDate(entry.created_at);
             const authorName =
               normalizePlainReviewText(
                 entry.reviewer_name,
-                MAX_REVIEW_AUTHOR_LENGTH
+                MAX_PRODUCT_REVIEW_AUTHOR_LENGTH
               ) || 'Anonymous';
             return [
               {

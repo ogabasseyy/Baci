@@ -171,9 +171,9 @@ describe('getCachedProductSchemaReviews', () => {
     });
   });
 
-  it('paginates beyond 500 approved reviews and caps total fetched pages at 10 (5,000 rows max)', async () => {
-    const manyRows: MockReviewRow[] = Array.from(
-      { length: 5_600 },
+  it('publishes exact 5,000 approved reviews across 10 pages and omits truncated biased aggregates when 5,001+ reviews exist', async () => {
+    const exactFiveThousand: MockReviewRow[] = Array.from(
+      { length: 5_000 },
       (_, idx) => ({
         id: `rev-${idx}`,
         rating: idx % 2 === 0 ? 5 : 4,
@@ -183,17 +183,42 @@ describe('getCachedProductSchemaReviews', () => {
       })
     );
     mockGetPublicSupabaseClient.mockReturnValue(
-      buildMockReviewsClient({ rows: manyRows })
+      buildMockReviewsClient({ rows: exactFiveThousand })
     );
 
-    const result = await getCachedProductSchemaReviews({
+    const exactResult = await getCachedProductSchemaReviews({
       merchantId: 'merchant-1',
-      productId: 'prod-popular',
+      productId: 'prod-exact-5000',
     });
 
-    expect(result?.reviewCount).toBe(5_000);
-    expect(result?.rating).toBe(4.5);
-    expect(result?.reviews).toHaveLength(5);
+    expect(exactResult?.reviewCount).toBe(5_000);
+    expect(exactResult?.rating).toBe(4.5);
+    expect(exactResult?.reviews).toHaveLength(5);
+
+    const overflowRows: MockReviewRow[] = [
+      ...exactFiveThousand,
+      {
+        id: 'rev-5000',
+        rating: 1,
+        customer_name: 'Tail Buyer',
+        body: 'Overflow tail review beyond 5,000-row budget.',
+        created_at: '2026-09-01T12:00:00.000Z',
+      },
+    ];
+    mockGetPublicSupabaseClient.mockReturnValue(
+      buildMockReviewsClient({ rows: overflowRows })
+    );
+
+    const overflowResult = await getCachedProductSchemaReviews({
+      merchantId: 'merchant-1',
+      productId: 'prod-overflow-5001',
+    });
+
+    expect(overflowResult).toEqual({
+      rating: null,
+      reviewCount: 0,
+      reviews: [],
+    });
   });
 
   it('fails open to undefined when the database query errors so failures are never cached', async () => {

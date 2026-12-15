@@ -1,14 +1,17 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import type { Review } from '@/lib/products';
 import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
-import { stripHtmlTags } from '@/lib/sanitize-core';
+import {
+  MAX_PRODUCT_REVIEW_AUTHOR_LENGTH,
+  MAX_PRODUCT_REVIEW_BODY_LENGTH,
+  normalizePlainReviewText,
+  normalizeProductReviewDate,
+} from './normalize-product-review-schema-text';
 import { merchantZoneSchemaWarming } from './run-merchant-zone-schema-lookup';
 
 const PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE = 500;
 const MAX_PRODUCT_SCHEMA_REVIEW_PAGES = 10;
 const MAX_PRODUCT_SCHEMA_REVIEWS = 5;
-const MAX_REVIEW_BODY_LENGTH = 280;
-const MAX_REVIEW_AUTHOR_LENGTH = 80;
 
 export interface ProductSchemaReviewSignals {
   rating: number | null;
@@ -38,32 +41,6 @@ function toValidStarRating(value: unknown): number | null {
     return null;
   }
   return parsed;
-}
-
-function normalizePlainReviewText(
-  value: string | null | undefined,
-  maxLength: number
-): string {
-  if (!value) return '';
-  const cleaned = stripHtmlTags(value).replace(/\s+/g, ' ').trim();
-  if (cleaned.length <= maxLength) {
-    return cleaned;
-  }
-  const sliced = cleaned.slice(0, maxLength - 3);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > maxLength * 0.6 ? sliced.slice(0, lastSpace) : sliced).trim()}...`;
-}
-
-function normalizeIsoReviewDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const trimmed = value.trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    return trimmed.slice(0, 10);
-  }
-  const parsed = new Date(trimmed);
-  return Number.isNaN(parsed.getTime())
-    ? ''
-    : parsed.toISOString().slice(0, 10);
 }
 
 async function fetchCachedApprovedProductSchemaReviews(
@@ -117,14 +94,16 @@ async function fetchCachedApprovedProductSchemaReviews(
 
     if (reviews.length < MAX_PRODUCT_SCHEMA_REVIEWS) {
       const reviewBody =
-        normalizePlainReviewText(row.body, MAX_REVIEW_BODY_LENGTH) ||
-        normalizePlainReviewText(row.title, MAX_REVIEW_BODY_LENGTH);
+        normalizePlainReviewText(row.body, MAX_PRODUCT_REVIEW_BODY_LENGTH) ||
+        normalizePlainReviewText(row.title, MAX_PRODUCT_REVIEW_BODY_LENGTH);
       if (reviewBody) {
-        const datePublished = normalizeIsoReviewDate(row.created_at);
+        const datePublished = normalizeProductReviewDate(row.created_at, {
+          dateOnly: true,
+        });
         const author =
           normalizePlainReviewText(
             row.customer_name,
-            MAX_REVIEW_AUTHOR_LENGTH
+            MAX_PRODUCT_REVIEW_AUTHOR_LENGTH
           ) || 'Anonymous';
         reviews.push({
           author,
@@ -136,9 +115,14 @@ async function fetchCachedApprovedProductSchemaReviews(
     }
   }
 
+  let hasMoreThanMax = false;
   if (firstPageRows.length === PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE) {
     let offset = firstPageRows.length;
     for (let page = 1; page < MAX_PRODUCT_SCHEMA_REVIEW_PAGES; page += 1) {
+      const isFinalPage = page === MAX_PRODUCT_SCHEMA_REVIEW_PAGES - 1;
+      const rangeEnd = isFinalPage
+        ? offset + PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE
+        : offset + PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE - 1;
       const pageResult = await supabase
         .from('product_reviews')
         .select('id, rating')
@@ -148,7 +132,7 @@ async function fetchCachedApprovedProductSchemaReviews(
         .order('rating', { ascending: false })
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
-        .range(offset, offset + PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE - 1);
+        .range(offset, rangeEnd);
 
       if (pageResult.error) {
         throw pageResult.error;
@@ -156,6 +140,11 @@ async function fetchCachedApprovedProductSchemaReviews(
 
       const rows = (pageResult.data ?? []) as ApprovedProductRatingOnlyRow[];
       if (rows.length === 0) break;
+
+      if (isFinalPage && rows.length > PRODUCT_SCHEMA_REVIEWS_PAGE_SIZE) {
+        hasMoreThanMax = true;
+        break;
+      }
 
       for (const row of rows) {
         const rating = toValidStarRating(row.rating);
@@ -169,7 +158,7 @@ async function fetchCachedApprovedProductSchemaReviews(
     }
   }
 
-  if (validCount === 0) {
+  if (validCount === 0 || hasMoreThanMax) {
     return {
       rating: null,
       reviewCount: 0,

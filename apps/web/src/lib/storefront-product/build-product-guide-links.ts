@@ -8,6 +8,7 @@ import type {
 } from '@/lib/storefront-content/content-cluster-types';
 import { evaluateV2GuideCandidate } from '@/lib/storefront-content/evaluate-v2-guide-candidate';
 import {
+  expandConfiguredV2ApplicableBrands,
   hasConfiguredPostBrandMismatch,
   resolveConfiguredProductBrandKeys,
 } from './has-configured-post-brand-mismatch';
@@ -101,7 +102,7 @@ export function buildProductGuideLinks(
   const categorySlug = input.categorySlug as SupportedClusterCategory;
   const priorityGuidePostSlugs = new Set(input.priorityGuidePostSlugs ?? []);
 
-  const { configuredProductBrands } = resolveConfiguredProductBrandKeys(
+  const { brandAliases, v2BrandKeys } = resolveConfiguredProductBrandKeys(
     input.categorySlug,
     input.currentProduct.brand,
     input.currentProduct.name,
@@ -111,7 +112,8 @@ export function buildProductGuideLinks(
     productId: input.currentProduct.id,
     categorySlug: input.categorySlug,
     categoryId: input.currentProduct.category_id,
-    brandKey: configuredProductBrands[0] ?? input.currentProduct.brand,
+    brandKey: v2BrandKeys[0] ?? input.currentProduct.brand,
+    brandKeys: v2BrandKeys,
     validCategorySlugs: input.currentProduct.category_slugs ?? undefined,
   };
 
@@ -120,7 +122,16 @@ export function buildProductGuideLinks(
   for (let i = 0; i < posts.length; i++) {
     const post = posts[i];
     if (hasV2Metadata(post)) {
-      const evalResult = evaluateV2GuideCandidate(post, v2Context);
+      const normalizedV2Post = post.applicable_brands?.length
+        ? {
+            ...post,
+            applicable_brands: expandConfiguredV2ApplicableBrands(
+              post.applicable_brands,
+              brandAliases
+            ),
+          }
+        : post;
+      const evalResult = evaluateV2GuideCandidate(normalizedV2Post, v2Context);
       const hasBrandlessCategoryGuideBrandMismatch =
         evalResult.eligible &&
         evalResult.reason === 'category_guide' &&

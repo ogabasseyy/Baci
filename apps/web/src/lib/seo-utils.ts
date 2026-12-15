@@ -1,4 +1,3 @@
-import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
 import { getEffectiveProductStock } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
@@ -25,13 +24,16 @@ import {
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
-import { getProductSchemaAvailability } from './product-schema-availability';
 import { getVariantSchemaColor } from './product-schema-color';
-import { getConditionOfferSchemaAvailability } from './product-schema-condition-offer-availability';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
 import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
+import {
+  buildBaseProductSchemaOffers,
+  getSchemaItemCondition,
+} from './product-schema-offers';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
+import { buildProductSchemaReviews } from './product-schema-reviews';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
 import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
 import type { ProductSchemaShippingDetails } from './product-schema-shipping';
@@ -66,14 +68,6 @@ const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
 export { generateStorefrontSlug as generateSlug } from './generate-storefront-slug';
 // Re-export escapeHtml for use in other modules
 export { escapeHtml, generateMetaDescription, getEffectiveProductStock };
-
-function getSchemaItemCondition(condition?: string | null) {
-  if (!condition || condition.trim() === '') {
-    return 'https://schema.org/NewCondition';
-  }
-
-  return toSchemaItemConditionUri(condition);
-}
 
 /**
  * Generates a full product slug including condition
@@ -504,43 +498,16 @@ export function generateProductSchema(
         ? [merchantLogo]
         : undefined;
 
-  const hasVariants = Boolean(product.variants && product.variants.length > 0);
-  const conditionOffers = !hasVariants ? product.offers : undefined;
-  const hasMultipleConditionOffers = Boolean(
-    conditionOffers && conditionOffers.length > 1
-  );
-  const conditionOfferFallbackGroupId = isValidMerchantIdentifier(product.slug)
-    ? String(product.slug)
-    : isValidMerchantIdentifier(product.id)
-      ? String(product.id)
-      : 'product';
-  const conditionOfferShippingEligibility = conditionOffers?.map((offer) =>
-    productSchemaOfferShippingEligibility.isConditionOfferEligible(
+  const { offers: baseProductOffers, hasMultipleConditionOffers } =
+    buildBaseProductSchemaOffers({
       product,
-      offer
-    )
-  );
-  const firstPurchasableConditionOfferIndex =
-    conditionOfferShippingEligibility?.indexOf(true) ?? -1;
-  const sharedConditionOfferPolicies = hasMultipleConditionOffers
-    ? buildSharedOfferPolicies(
-        structuredDataProductUrl,
-        conditionOfferFallbackGroupId,
-        shippingDetails,
-        hasMerchantReturnPolicy,
-        firstPurchasableConditionOfferIndex
-      )
-    : undefined;
-  const sharedConditionOfferSeller =
-    hasMultipleConditionOffers && conditionOffers
-      ? buildSharedVariantOfferSeller(
-          structuredDataProductUrl,
-          conditionOfferFallbackGroupId,
-          conditionOffers.length,
-          seller,
-          acceptedPaymentMethod
-        )
-      : undefined;
+      currency,
+      structuredDataProductUrl,
+      seller,
+      acceptedPaymentMethod,
+      shippingDetails,
+      hasMerchantReturnPolicy,
+    });
 
   const schema: ProductSchemaMarkup & Record<string, unknown> = {
     '@context': 'https://schema.org',
@@ -553,69 +520,7 @@ export function generateProductSchema(
       '@type': 'Brand',
       name: safeBrand,
     },
-    ...(!hasVariants && {
-      offers:
-        conditionOffers && conditionOffers.length > 0
-          ? conditionOffers.map((offer, offerIndex) => {
-              const isEligibleForShipping = Boolean(
-                conditionOfferShippingEligibility?.[offerIndex]
-              );
-              if (sharedConditionOfferPolicies && sharedConditionOfferSeller) {
-                return {
-                  '@type': 'Offer',
-                  price: normalizeSeoCurrencyPrice(offer.price, currency),
-                  priceCurrency: currency,
-                  ...(structuredDataProductUrl && {
-                    url: structuredDataProductUrl.toString(),
-                  }),
-                  availability: getConditionOfferSchemaAvailability(
-                    product,
-                    offer
-                  ),
-                  itemCondition: getSchemaItemCondition(offer.condition),
-                  seller: sharedConditionOfferSeller(offerIndex),
-                  ...sharedConditionOfferPolicies(offerIndex, {
-                    includeShipping: isEligibleForShipping,
-                  }),
-                };
-              }
-              return {
-                '@type': 'Offer',
-                price: normalizeSeoCurrencyPrice(offer.price, currency),
-                priceCurrency: currency,
-                ...(structuredDataProductUrl && {
-                  url: structuredDataProductUrl.toString(),
-                }),
-                availability: getConditionOfferSchemaAvailability(
-                  product,
-                  offer
-                ),
-                itemCondition: getSchemaItemCondition(offer.condition),
-                seller,
-                ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-                ...(shippingDetails &&
-                  isEligibleForShipping && { shippingDetails }),
-                ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-              };
-            })
-          : {
-              '@type': 'Offer',
-              price: normalizeSeoCurrencyPrice(product.price, currency),
-              priceCurrency: currency,
-              ...(structuredDataProductUrl && {
-                url: structuredDataProductUrl.toString(),
-              }),
-              availability: getProductSchemaAvailability(product),
-              itemCondition: getSchemaItemCondition(product.condition),
-              seller,
-              ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-              ...(shippingDetails &&
-                productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
-                  product
-                ) && { shippingDetails }),
-              ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-            },
-    }),
+    ...(baseProductOffers && { offers: baseProductOffers }),
   };
 
   // Product identifiers are important for Google Merchant Center.
@@ -703,21 +608,6 @@ export function generateProductSchema(
     schema.color = product.color;
   }
 
-  // Compare at price (for sales)
-  if (
-    product.compare_at_price &&
-    product.compare_at_price > product.price &&
-    schema.offers &&
-    !Array.isArray(schema.offers)
-  ) {
-    schema.offers.priceSpecification = {
-      '@type': 'PriceSpecification',
-      price: normalizeSeoCurrencyPrice(product.price, currency),
-      priceCurrency: currency,
-      valueAddedTaxIncluded: product.taxable !== false,
-    };
-  }
-
   // Add aggregateRating if product has reviews (improves Google rich results)
   // Only add if we have valid rating data to avoid empty/invalid schema
   if (
@@ -735,47 +625,9 @@ export function generateProductSchema(
     };
   }
 
-  // Add individual reviews if available - [NEW 2025]
-  // Never emit individual reviews when review_count is explicitly 0, and omit
-  // reviews with empty reviewBody to prevent Merchant Center empty-body warnings.
-  if (
-    (product.review_count === undefined || product.review_count > 0) &&
-    product.reviews &&
-    product.reviews.length > 0
-  ) {
-    const validReviews = product.reviews.filter(
-      (review) =>
-        typeof review.reviewBody === 'string' &&
-        review.reviewBody.trim().length > 0 &&
-        Number.isFinite(review.reviewRating) &&
-        review.reviewRating >= 1 &&
-        review.reviewRating <= 5
-    );
-    if (validReviews.length > 0) {
-      // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-      const sortedReviews = [...validReviews].sort(
-        (a, b) => b.reviewRating - a.reviewRating
-      );
-
-      schema.review = sortedReviews.map((review) => {
-        const datePublished = review.datePublished?.trim();
-        return {
-          '@type': 'Review',
-          author: {
-            '@type': 'Person',
-            name: review.author.trim() || 'Anonymous',
-          },
-          ...(datePublished && { datePublished }),
-          reviewBody: review.reviewBody.trim(),
-          reviewRating: {
-            '@type': 'Rating',
-            ratingValue: review.reviewRating,
-            bestRating: '5',
-            worstRating: '1',
-          },
-        };
-      });
-    }
+  const normalizedReviews = buildProductSchemaReviews(product);
+  if (normalizedReviews) {
+    schema.review = normalizedReviews;
   }
 
   // Merge custom schema markup if provided (e.g. aggregateRating)

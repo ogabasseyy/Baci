@@ -102,4 +102,76 @@ describe('buildProductGuideLinks — V2 subject_ and category_id matching on iPh
       'https://ogabassey.com/blog/iphone-13-battery-drain-troubleshooting',
     ]);
   });
+
+  it('matches V2 playstation-5 guides declaring applicable_brands ["sony"] or ["playstation"] on a Sony PS5 PDP while rejecting Microsoft/Xbox guides', () => {
+    const baseV2 = {
+      excerpt: 'Verified PS5 V2 guide',
+      category: 'PlayStation 5',
+      tags: [] as string[],
+      keywords: [] as string[],
+      featured_image_url: null,
+      published_at: '2026-07-01T00:00:00.000Z',
+      reading_time_minutes: 5,
+      metadata_status: 'verified' as const,
+      metadata_contract_version: 2,
+      metadata_source_revision: 'rev-ps5-1',
+      cluster_category_slug: 'playstation-5',
+      guide_kind: 'buyer-guide' as const,
+    };
+
+    const links = buildProductGuideLinks({
+      storeUrl: 'https://ogabassey.com',
+      merchantBusinessName: 'Ogabassey',
+      categorySlug: 'playstation-5',
+      categoryName: 'PlayStation 5',
+      currentProduct: {
+        id: 'prod-ps5-slim-uuid',
+        slug: 'sony-playstation-5-slim',
+        name: 'Sony PlayStation 5 Slim Console',
+        price: 780_000,
+        brand: 'Sony',
+        condition: 'new',
+        stock: 4,
+        category_id: 'cat-ps5-uuid',
+        category_slug: 'playstation-5',
+        product_key_specs: {},
+      },
+      inventory: [],
+      guidePosts: [
+        {
+          ...baseV2,
+          slug: 'playstation-5-guide',
+          title: 'PlayStation 5 Buyer Guide in Nigeria',
+          guide_scope: 'brand_family_guide' as const,
+          applicable_brands: ['sony'],
+        },
+        {
+          ...baseV2,
+          slug: 'ps5-slim-vs-pro-family-guide',
+          title: 'Best PlayStation 5 Consoles & Bundles',
+          guide_scope: 'brand_family_guide' as const,
+          applicable_brands: ['playstation'],
+        },
+        {
+          ...baseV2,
+          slug: 'xbox-series-x-buyer-guide',
+          title: 'Xbox Series X Buyer Guide',
+          guide_scope: 'brand_family_guide' as const,
+          applicable_brands: ['microsoft'],
+        },
+        {
+          ...baseV2,
+          slug: 'xbox-controller-guide',
+          title: 'Best Xbox Controllers',
+          guide_scope: 'category_guide' as const,
+          applicable_brands: ['xbox'],
+        },
+      ],
+    });
+
+    expect(links.map((link) => link.href)).toEqual([
+      'https://ogabassey.com/blog/playstation-5-guide',
+      'https://ogabassey.com/blog/ps5-slim-vs-pro-family-guide',
+    ]);
+  });
 });

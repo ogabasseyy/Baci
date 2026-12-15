@@ -44,6 +44,7 @@ export function resolveConfiguredProductBrandKeys(
   brandAliases: Record<string, readonly string[]>;
   configuredProductBrands: string[];
   normalizedBrands: string[];
+  v2BrandKeys: string[];
 } {
   const brandAliases =
     (categorySlug in CONTENT_CLUSTER_SUPPORT
@@ -66,12 +67,43 @@ export function resolveConfiguredProductBrandKeys(
   const configuredProductBrands = normalizedBrands.filter(
     (brand) => brand in brandAliases
   );
+  const explicitBrandClusterKeys =
+    hasMeaningfulExplicitBrand && productBrand
+      ? getContextBrandKeys([productBrand], [], brandAliases)
+      : [];
+  const v2BrandKeys = hasMeaningfulExplicitBrand
+    ? Array.from(
+        new Set([normalizedExplicitBrand, ...explicitBrandClusterKeys])
+      )
+    : configuredProductBrands;
 
   return {
     brandAliases,
     configuredProductBrands,
     normalizedBrands,
+    v2BrandKeys,
   };
+}
+
+export function expandConfiguredV2ApplicableBrands(
+  applicableBrands: readonly string[] | null | undefined,
+  brandAliases: Record<string, readonly string[]>
+): string[] | null | undefined {
+  if (!applicableBrands || applicableBrands.length === 0) {
+    return applicableBrands ? [...applicableBrands] : applicableBrands;
+  }
+  if (applicableBrands.some(isNonBrandPlaceholderKey)) {
+    return [...applicableBrands];
+  }
+
+  return Array.from(
+    new Set(
+      applicableBrands.flatMap((brand) => [
+        brand,
+        ...getContextBrandKeys([brand], [], brandAliases),
+      ])
+    )
+  );
 }
 
 /**

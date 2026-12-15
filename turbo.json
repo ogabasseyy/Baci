@@ -162,6 +162,17 @@
         "$TURBO_ROOT$/biome.json"
       ]
     },
+    "typecheck:inputs": {
+      "dependsOn": ["^typecheck:inputs"]
+    },
+    "typecheck:local": {
+      "dependsOn": ["^typecheck:inputs"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/ci_scripts/local_typecheck.py",
+        "$TURBO_ROOT$/tsconfig*.json"
+      ]
+    },
     "typecheck": {
       "inputs": [
         "$TURBO_DEFAULT$",

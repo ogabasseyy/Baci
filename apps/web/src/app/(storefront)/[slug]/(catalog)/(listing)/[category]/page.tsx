@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { CategoryLeadImagePreload } from './category-lead-image-preload';
 import { CategoryPageContent } from './category-page-content';
 import {
   type CategoryStaticParam,
@@ -44,8 +45,11 @@ async function CategoryListingRuntime(props: PageProps) {
 
 export default function CategoryPageRoute(props: PageProps) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <CategoryListingRuntime {...props} />
-    </Suspense>
+    <>
+      <CategoryLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <CategoryListingRuntime {...props} />
+      </Suspense>
+    </>
   );
 }

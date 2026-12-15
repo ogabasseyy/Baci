@@ -7,6 +7,7 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
+import { BrandAuthorityLeadImagePreload } from './brand-authority-lead-image-preload';
 import { brandAuthorityPageRuntime } from './brand-authority-page-runtime';
 import {
   type BrandAuthorityStaticParam,
@@ -75,8 +76,11 @@ export default function BrandAuthorityPage(
   props: BrandAuthorityPageRouteProps
 ) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <BrandAuthorityPageRuntime {...props} />
-    </Suspense>
+    <>
+      <BrandAuthorityLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <BrandAuthorityPageRuntime {...props} />
+      </Suspense>
+    </>
   );
 }

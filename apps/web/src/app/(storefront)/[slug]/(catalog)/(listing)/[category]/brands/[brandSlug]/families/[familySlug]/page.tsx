@@ -7,6 +7,7 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
+import { ModelFamilyLeadImagePreload } from './model-family-lead-image-preload';
 import {
   type ModelFamilyPageRouteProps,
   modelFamilyPageRuntime,
@@ -67,8 +68,11 @@ function ModelFamilyPageRuntime(props: ModelFamilyPageRouteProps) {
 
 export default function ModelFamilyPage(props: ModelFamilyPageRouteProps) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <ModelFamilyPageRuntime {...props} />
-    </Suspense>
+    <>
+      <ModelFamilyLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <ModelFamilyPageRuntime {...props} />
+      </Suspense>
+    </>
   );
 }

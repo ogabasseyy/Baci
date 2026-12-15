@@ -13,6 +13,7 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
+import { PriceBandLeadImagePreload } from './price-band-lead-image-preload';
 import { PriceBandPageContent } from './price-band-page-content';
 
 interface PriceBandPageRouteProps {
@@ -110,8 +111,11 @@ async function PriceBandPageRuntime({ params }: PriceBandPageRouteProps) {
 
 export default function PriceBandPage(props: PriceBandPageRouteProps) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <PriceBandPageRuntime {...props} />
-    </Suspense>
+    <>
+      <PriceBandLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <PriceBandPageRuntime {...props} />
+      </Suspense>
+    </>
   );
 }

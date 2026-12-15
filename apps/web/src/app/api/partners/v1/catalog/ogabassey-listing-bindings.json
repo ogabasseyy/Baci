@@ -13849,7 +13849,8 @@
     "listingId": "84f2e95f-769c-48ce-bfe4-2ff07ac347d7",
     "productId": "a33ff0b8-0d4f-4b39-80d2-e1f9675c3422",
     "variantId": "84f2e95f-769c-48ce-bfe4-2ff07ac347d7",
-    "condition": "new"
+    "condition": "new",
+    "retired": true
   },
   {
     "listingId": "84f966da-2556-4683-ae11-8f5cb7ef8de4",
@@ -20885,7 +20886,8 @@
   {
     "listingId": "c72eb64d-4197-4e1f-8270-c1b2dd9e1138",
     "productId": "c72eb64d-4197-4e1f-8270-c1b2dd9e1138",
-    "condition": "new"
+    "condition": "new",
+    "retired": true
   },
   {
     "listingId": "c75731d9-f1ef-4ae4-b341-344726fad136",

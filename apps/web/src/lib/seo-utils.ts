@@ -504,6 +504,44 @@ export function generateProductSchema(
         ? [merchantLogo]
         : undefined;
 
+  const hasVariants = Boolean(product.variants && product.variants.length > 0);
+  const conditionOffers = !hasVariants ? product.offers : undefined;
+  const hasMultipleConditionOffers = Boolean(
+    conditionOffers && conditionOffers.length > 1
+  );
+  const conditionOfferFallbackGroupId = isValidMerchantIdentifier(product.slug)
+    ? String(product.slug)
+    : isValidMerchantIdentifier(product.id)
+      ? String(product.id)
+      : 'product';
+  const conditionOfferShippingEligibility = conditionOffers?.map((offer) =>
+    productSchemaOfferShippingEligibility.isConditionOfferEligible(
+      product,
+      offer
+    )
+  );
+  const firstPurchasableConditionOfferIndex =
+    conditionOfferShippingEligibility?.indexOf(true) ?? -1;
+  const sharedConditionOfferPolicies = hasMultipleConditionOffers
+    ? buildSharedOfferPolicies(
+        structuredDataProductUrl,
+        conditionOfferFallbackGroupId,
+        shippingDetails,
+        hasMerchantReturnPolicy,
+        firstPurchasableConditionOfferIndex
+      )
+    : undefined;
+  const sharedConditionOfferSeller =
+    hasMultipleConditionOffers && conditionOffers
+      ? buildSharedVariantOfferSeller(
+          structuredDataProductUrl,
+          conditionOfferFallbackGroupId,
+          conditionOffers.length,
+          seller,
+          acceptedPaymentMethod
+        )
+      : undefined;
+
   const schema: ProductSchemaMarkup & Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -515,43 +553,69 @@ export function generateProductSchema(
       '@type': 'Brand',
       name: safeBrand,
     },
-    offers:
-      product.offers && product.offers.length > 0
-        ? product.offers.map((offer) => ({
-            '@type': 'Offer',
-            price: normalizeSeoCurrencyPrice(offer.price, currency),
-            priceCurrency: currency,
-            ...(structuredDataProductUrl && {
-              url: structuredDataProductUrl.toString(),
-            }),
-            availability: getConditionOfferSchemaAvailability(product, offer),
-            itemCondition: getSchemaItemCondition(offer.condition),
-            seller,
-            ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails &&
-              productSchemaOfferShippingEligibility.isConditionOfferEligible(
-                product,
-                offer
-              ) && { shippingDetails }),
-            ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-          }))
-        : {
-            '@type': 'Offer',
-            price: normalizeSeoCurrencyPrice(product.price, currency),
-            priceCurrency: currency,
-            ...(structuredDataProductUrl && {
-              url: structuredDataProductUrl.toString(),
-            }),
-            availability: getProductSchemaAvailability(product),
-            itemCondition: getSchemaItemCondition(product.condition),
-            seller,
-            ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails &&
-              productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
-                product
-              ) && { shippingDetails }),
-            ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-          },
+    ...(!hasVariants && {
+      offers:
+        conditionOffers && conditionOffers.length > 0
+          ? conditionOffers.map((offer, offerIndex) => {
+              const isEligibleForShipping = Boolean(
+                conditionOfferShippingEligibility?.[offerIndex]
+              );
+              if (sharedConditionOfferPolicies && sharedConditionOfferSeller) {
+                return {
+                  '@type': 'Offer',
+                  price: normalizeSeoCurrencyPrice(offer.price, currency),
+                  priceCurrency: currency,
+                  ...(structuredDataProductUrl && {
+                    url: structuredDataProductUrl.toString(),
+                  }),
+                  availability: getConditionOfferSchemaAvailability(
+                    product,
+                    offer
+                  ),
+                  itemCondition: getSchemaItemCondition(offer.condition),
+                  seller: sharedConditionOfferSeller(offerIndex),
+                  ...sharedConditionOfferPolicies(offerIndex, {
+                    includeShipping: isEligibleForShipping,
+                  }),
+                };
+              }
+              return {
+                '@type': 'Offer',
+                price: normalizeSeoCurrencyPrice(offer.price, currency),
+                priceCurrency: currency,
+                ...(structuredDataProductUrl && {
+                  url: structuredDataProductUrl.toString(),
+                }),
+                availability: getConditionOfferSchemaAvailability(
+                  product,
+                  offer
+                ),
+                itemCondition: getSchemaItemCondition(offer.condition),
+                seller,
+                ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
+                ...(shippingDetails &&
+                  isEligibleForShipping && { shippingDetails }),
+                ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
+              };
+            })
+          : {
+              '@type': 'Offer',
+              price: normalizeSeoCurrencyPrice(product.price, currency),
+              priceCurrency: currency,
+              ...(structuredDataProductUrl && {
+                url: structuredDataProductUrl.toString(),
+              }),
+              availability: getProductSchemaAvailability(product),
+              itemCondition: getSchemaItemCondition(product.condition),
+              seller,
+              ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
+              ...(shippingDetails &&
+                productSchemaOfferShippingEligibility.isBaseProductOfferEligible(
+                  product
+                ) && { shippingDetails }),
+              ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
+            },
+    }),
   };
 
   // Product identifiers are important for Google Merchant Center.
@@ -672,27 +736,46 @@ export function generateProductSchema(
   }
 
   // Add individual reviews if available - [NEW 2025]
-  if (product.reviews && product.reviews.length > 0) {
-    // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-    const sortedReviews = [...product.reviews].sort(
-      (a, b) => b.reviewRating - a.reviewRating
+  // Never emit individual reviews when review_count is explicitly 0, and omit
+  // reviews with empty reviewBody to prevent Merchant Center empty-body warnings.
+  if (
+    (product.review_count === undefined || product.review_count > 0) &&
+    product.reviews &&
+    product.reviews.length > 0
+  ) {
+    const validReviews = product.reviews.filter(
+      (review) =>
+        typeof review.reviewBody === 'string' &&
+        review.reviewBody.trim().length > 0 &&
+        Number.isFinite(review.reviewRating) &&
+        review.reviewRating >= 1 &&
+        review.reviewRating <= 5
     );
+    if (validReviews.length > 0) {
+      // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
+      const sortedReviews = [...validReviews].sort(
+        (a, b) => b.reviewRating - a.reviewRating
+      );
 
-    schema.review = sortedReviews.map((review) => ({
-      '@type': 'Review',
-      author: {
-        '@type': 'Person',
-        name: review.author,
-      },
-      datePublished: review.datePublished,
-      reviewBody: review.reviewBody,
-      reviewRating: {
-        '@type': 'Rating',
-        ratingValue: review.reviewRating,
-        bestRating: '5',
-        worstRating: '1',
-      },
-    }));
+      schema.review = sortedReviews.map((review) => {
+        const datePublished = review.datePublished?.trim();
+        return {
+          '@type': 'Review',
+          author: {
+            '@type': 'Person',
+            name: review.author.trim() || 'Anonymous',
+          },
+          ...(datePublished && { datePublished }),
+          reviewBody: review.reviewBody.trim(),
+          reviewRating: {
+            '@type': 'Rating',
+            ratingValue: review.reviewRating,
+            bestRating: '5',
+            worstRating: '1',
+          },
+        };
+      });
+    }
   }
 
   // Merge custom schema markup if provided (e.g. aggregateRating)
@@ -716,7 +799,11 @@ export function generateProductSchema(
       schema,
       buildProductSchemaEntityIdentity(structuredDataProductUrl)
     );
-    if ('offers' in schema && schema.offers !== undefined) {
+    if (
+      'offers' in schema &&
+      schema.offers !== undefined &&
+      (!hasMultipleConditionOffers || 'offers' in customSchemaFields)
+    ) {
       schema.offers = applyOfferSellerEntity(
         schema.offers,
         seller
@@ -801,6 +888,9 @@ export function generateProductSchema(
     const variesBy = getVariantSchemaVariesBy(product.variants);
     if (variesBy.length > 0) schema.variesBy = variesBy;
     else delete schema.variesBy;
+    if (variesBy.includes('https://schema.org/color')) {
+      delete schema.color;
+    }
 
     const variantShippingEligibility = product.variants.map((variant) =>
       productSchemaOfferShippingEligibility.isVariantOfferEligible(
@@ -849,7 +939,7 @@ export function generateProductSchema(
       const variantImages = resolveVariantSeoImages(
         variant,
         variantFallbackImages
-      );
+      )?.slice(0, 1);
 
       return {
         '@type': 'Product',

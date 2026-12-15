@@ -2,10 +2,12 @@ import type { ClusterSupport } from './storefront-content-cluster-shared';
 
 const gamingBrands = {
   asus: ['asus', 'rog'],
-  playstation: ['playstation', 'ps5', 'ps4', 'sony'],
+  playstation: ['playstation', 'ps5', 'ps4', 'sony', 'dualsense', 'dualshock'],
   nintendo: ['nintendo', 'switch'],
   xbox: ['xbox', 'microsoft'],
-  steam: ['steam'],
+  steam: ['steam', 'steam deck', 'valve'],
+  lenovo: ['lenovo', 'legion go'],
+  msi: ['msi', 'msi claw'],
 } as const;
 
 export const GAMING_CONTENT_CLUSTER_SUPPORT = {
@@ -110,11 +112,12 @@ export const GAMING_CONTENT_CLUSTER_SUPPORT = {
       'code',
     ],
     brandTokens: {
-      steam: ['steam'],
+      steam: ['steam', 'valve'],
       apple: ['apple', 'itunes'],
-      playstation: ['playstation', 'psn'],
-      xbox: ['xbox'],
-      google: ['google play'],
+      playstation: ['playstation', 'psn', 'ps5', 'ps4', 'sony'],
+      xbox: ['xbox', 'microsoft'],
+      nintendo: ['nintendo', 'switch', 'eshop'],
+      google: ['google', 'google play'],
     },
     priceBandAliases: {},
   },

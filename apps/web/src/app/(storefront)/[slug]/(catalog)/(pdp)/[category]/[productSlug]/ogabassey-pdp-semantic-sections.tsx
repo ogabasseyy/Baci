@@ -111,7 +111,7 @@ export async function OgabasseyPdpSemanticSections({
     condition: product.condition,
     price: product.price,
     stock: resolveSemanticCandidateStock(product),
-    category_id: product.category_id ?? null,
+    category_id: product.category_id ?? product.categories?.id ?? null,
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
     manage_stock: resolveSemanticInventoryTracking(product),

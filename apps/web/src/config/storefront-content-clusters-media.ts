@@ -1,9 +1,12 @@
 import type { ClusterSupport } from './storefront-content-cluster-shared';
 
 const gamingBrands = {
-  playstation: ['playstation', 'ps5', 'ps4', 'sony'],
+  playstation: ['playstation', 'ps5', 'ps4', 'sony', 'dualsense', 'dualshock'],
   nintendo: ['nintendo', 'switch'],
   xbox: ['xbox', 'microsoft'],
+  asus: ['asus', 'rog'],
+  razer: ['razer'],
+  logitech: ['logitech'],
 } as const;
 
 const tvBrands = {
@@ -12,6 +15,36 @@ const tvBrands = {
   hisense: ['hisense'],
   tcl: ['tcl'],
   sony: ['sony'],
+} as const;
+
+const audioBrands = {
+  apple: ['apple', 'airpods', 'beats'],
+  jbl: ['jbl'],
+  samsung: ['samsung', 'galaxy buds'],
+  riversong: ['riversong'],
+  sony: ['sony'],
+  'harman-kardon': ['harman', 'kardon'],
+  google: ['google', 'pixel buds'],
+  xiaomi: ['xiaomi', 'redmi', 'redmi buds', 'poco'],
+  bose: ['bose'],
+  anker: ['anker', 'soundcore'],
+  oraimo: ['oraimo'],
+  huawei: ['huawei', 'freebuds'],
+  tecno: ['tecno'],
+  infinix: ['infinix'],
+  itel: ['itel'],
+} as const;
+
+const wearableBrands = {
+  apple: ['apple', 'apple watch'],
+  samsung: ['samsung', 'galaxy watch', 'galaxy fit', 'galaxy ring'],
+  google: ['google', 'pixel', 'pixel watch', 'fitbit'],
+  xiaomi: ['xiaomi', 'redmi', 'redmi watch', 'mi band'],
+  garmin: ['garmin'],
+  huawei: ['huawei', 'watch gt', 'watch fit'],
+  oraimo: ['oraimo'],
+  amazfit: ['amazfit'],
+  riversong: ['riversong'],
 } as const;
 
 export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
@@ -29,15 +62,7 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
       'bluetooth',
       'battery',
     ],
-    brandTokens: {
-      apple: ['apple', 'airpods'],
-      jbl: ['jbl'],
-      samsung: ['samsung', 'galaxy buds'],
-      riversong: ['riversong'],
-      sony: ['sony'],
-      'harman-kardon': ['harman', 'kardon'],
-      google: ['google', 'pixel buds'],
-    },
+    brandTokens: audioBrands,
     priceBandAliases: {
       'under-100k': ['budget', 'cheap'],
       'under-300k': ['premium', 'anc'],
@@ -55,13 +80,7 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
       'battery',
       'case',
     ],
-    brandTokens: {
-      apple: ['apple', 'airpods'],
-      samsung: ['samsung', 'galaxy buds'],
-      google: ['google', 'pixel buds'],
-      riversong: ['riversong'],
-      jbl: ['jbl'],
-    },
+    brandTokens: audioBrands,
     priceBandAliases: {
       'under-100k': ['budget', 'cheap'],
       'under-300k': ['anc', 'premium'],
@@ -79,12 +98,7 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
       'galaxy watch',
       'apple watch',
     ],
-    brandTokens: {
-      apple: ['apple', 'apple watch'],
-      samsung: ['samsung', 'galaxy watch'],
-      google: ['google', 'pixel watch'],
-      riversong: ['riversong'],
-    },
+    brandTokens: wearableBrands,
     priceBandAliases: {
       'under-100k': ['budget', 'fitness'],
       'under-300k': ['premium'],
@@ -101,12 +115,7 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
       'battery',
       'health',
     ],
-    brandTokens: {
-      apple: ['apple'],
-      samsung: ['samsung'],
-      google: ['google', 'pixel'],
-      riversong: ['riversong'],
-    },
+    brandTokens: wearableBrands,
     priceBandAliases: {
       'under-100k': ['budget', 'fitness'],
       'under-300k': ['premium'],
@@ -148,10 +157,14 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
     ],
     brandTokens: {
       samsung: ['samsung'],
-      hp: ['hp'],
-      dell: ['dell'],
+      hp: ['hp', 'omen'],
+      dell: ['dell', 'alienware'],
+      lenovo: ['lenovo', 'legion'],
       lg: ['lg'],
       msi: ['msi'],
+      asus: ['asus', 'rog', 'tuf'],
+      acer: ['acer', 'predator', 'nitro'],
+      apple: ['apple', 'studio display'],
     },
     priceBandAliases: {
       'under-300k': ['budget', 'office'],
@@ -172,9 +185,20 @@ export const MEDIA_CONTENT_CLUSTER_SUPPORT = {
       'power bank',
     ],
     brandTokens: {
-      apple: ['apple'],
-      samsung: ['samsung'],
-      xiaomi: ['xiaomi', 'redmi'],
+      apple: ['apple', 'magsafe', 'airtag'],
+      samsung: ['samsung', 'galaxy'],
+      google: ['google', 'pixel'],
+      xiaomi: ['xiaomi', 'redmi', 'poco'],
+      sony: ['sony', 'playstation'],
+      microsoft: ['microsoft', 'xbox', 'surface'],
+      nintendo: ['nintendo', 'switch'],
+      dell: ['dell'],
+      lenovo: ['lenovo'],
+      anker: ['anker'],
+      oraimo: ['oraimo'],
+      tecno: ['tecno'],
+      infinix: ['infinix'],
+      itel: ['itel'],
       riversong: ['riversong'],
       targus: ['targus'],
       logitech: ['logitech'],

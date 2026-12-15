@@ -27,10 +27,41 @@ function normalizeLegacySpecSectionName(value: unknown): string | undefined {
     : undefined;
 }
 
+function seedVariantVaryingSpecKeys(product: Product, keys: Set<string>) {
+  if (!Array.isArray(product.variants) || product.variants.length <= 1) return;
+  const storages = new Set<string>();
+  const rams = new Set<string>();
+  const colors = new Set<string>();
+  for (const { attributes } of product.variants) {
+    const s = (attributes?.storage ?? attributes?.Storage)
+      ?.trim()
+      .toLowerCase();
+    const r = (attributes?.ram ?? attributes?.RAM)?.trim().toLowerCase();
+    const c = (attributes?.color ?? attributes?.Color ?? attributes?.colour)
+      ?.trim()
+      .toLowerCase();
+    if (s) storages.add(s);
+    if (r) rams.add(r);
+    if (c) colors.add(c);
+  }
+  if (storages.size > 1) keys.add('storage_gb');
+  if (rams.size > 1) keys.add('ram_gb');
+  if (colors.size > 1) keys.add('available_colors');
+}
+
 export function collectProductSchemaSpecProperties(product: Product) {
   const collector = createProductSchemaAdditionalPropertyCollector();
   const keySpecs = product.product_key_specs;
   const populatedSpecKeys = new Set<string>();
+  seedVariantVaryingSpecKeys(product, populatedSpecKeys);
+  const emittedLongValues = new Set<string>();
+  const recordEmittedValue = (rawValue: unknown) => {
+    if (typeof rawValue !== 'string') return;
+    const normalized = rawValue.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (normalized.length >= 12) {
+      emittedLongValues.add(normalized);
+    }
+  };
 
   if (keySpecs && !Array.isArray(keySpecs)) {
     const mappings: SpecMapping[] = [
@@ -160,14 +191,16 @@ export function collectProductSchemaSpecProperties(product: Product) {
             : keySpecs.has_dual_camera === true
               ? 'Dual'
               : 'Single';
-      collector.add(
-        'Main Camera',
-        `${cameraType} ${keySpecs.main_camera_mp}MP`
-      );
+      const formattedCamera = `${cameraType} ${keySpecs.main_camera_mp}MP`;
+      collector.add('Main Camera', formattedCamera);
+      recordEmittedValue(formattedCamera);
       populatedSpecKeys.add('main_camera_mp');
     }
 
     for (const mapping of mappings) {
+      if (populatedSpecKeys.has(mapping.key)) {
+        continue;
+      }
       const value = keySpecs[mapping.key] as unknown;
       if (!hasPresentSpecValue(value)) {
         continue;
@@ -184,10 +217,11 @@ export function collectProductSchemaSpecProperties(product: Product) {
         continue;
       }
 
-      collector.add(
-        mapping.name,
-        mapping.format ? mapping.format(value) : String(value)
-      );
+      const formattedValue = mapping.format
+        ? mapping.format(value)
+        : String(value);
+      collector.add(mapping.name, formattedValue);
+      recordEmittedValue(formattedValue);
       populatedSpecKeys.add(mapping.key);
     }
   }
@@ -210,12 +244,31 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
+        const normalizedLabelLower = label.toLowerCase().replace(/\s+/g, ' ');
+        if (
+          normalizedLabelLower === 'connectivity' &&
+          populatedSpecKeys.has('wifi_bands') &&
+          populatedSpecKeys.has('bluetooth_version')
+        ) {
+          continue;
+        }
+
         const specConcept = resolveProductSchemaSpecConcept(
           label,
           sectionName,
           item.value
         );
         if (specConcept && populatedSpecKeys.has(specConcept)) {
+          continue;
+        }
+        const normalizedItemValue =
+          typeof item.value === 'string'
+            ? item.value.trim().toLowerCase().replace(/\s+/g, ' ')
+            : '';
+        if (
+          normalizedItemValue.length >= 12 &&
+          emittedLongValues.has(normalizedItemValue)
+        ) {
           continue;
         }
 
@@ -228,8 +281,11 @@ export function collectProductSchemaSpecProperties(product: Product) {
         ) {
           const previousCount = collector.getProperties().length;
           collector.add(label, item.value);
-          if (specConcept && collector.getProperties().length > previousCount) {
-            populatedSpecKeys.add(specConcept);
+          if (collector.getProperties().length > previousCount) {
+            recordEmittedValue(item.value);
+            if (specConcept) {
+              populatedSpecKeys.add(specConcept);
+            }
           }
         }
       }

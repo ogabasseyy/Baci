@@ -1,31 +1,24 @@
-import {
-  buildCartSnapshot,
-  MAX_AUTO_NEGOTIATION_DISCOUNT_RATE,
-  summarizeCartForItemInfo,
-} from '@baci/shared/lib';
+import { MAX_AUTO_NEGOTIATION_DISCOUNT_RATE } from '@baci/shared/lib';
 import type { ImpactFeedbackStyle } from 'expo-haptics';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { createLogger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
+import { buildNegotiationPayload } from './build-negotiation-payload';
 import type { NegotiationStatus } from './NegotiationModalView';
 import { NEGOTIATION_CHEAPER_BUTTON_THRESHOLD } from './negotiation.constants';
 import { getNegotiationCustomerContact } from './negotiation-customer-auth';
 import type { NegotiationCustomerContact } from './negotiation-customer-contact';
 import {
-  createNegotiationSessionId,
-  uploadNegotiationEvidence,
-} from './negotiation-evidence';
-import {
   ensureNegotiationNativeModules,
   getNegotiationHapticsModule,
   getNegotiationImagePickerModule,
 } from './negotiation-native-modules';
+import { computeCounterOffer } from './negotiation-offer-helpers';
 import {
-  buildNegotiationRequestItemInfo,
-  computeCounterOffer,
-  toNegotiationCartLine,
-} from './negotiation-offer-helpers';
+  type NegotiationAttempt,
+  prepareNegotiationAttempt,
+} from './prepare-negotiation-attempt';
 import type { UseNegotiationModalControllerParams } from './useNegotiationModalController.types';
 
 const log = createLogger('NegotiationModal');
@@ -44,6 +37,8 @@ export function useNegotiationModalController({
   prefillPhone,
 }: UseNegotiationModalControllerParams) {
   const [offer, setOffer] = useState('');
+  const attempt = useRef<NegotiationAttempt | null>(null);
+  const submittingReview = useRef(false);
   const [status, setStatus] = useState<NegotiationStatus>('input');
   const [message, setMessage] = useState('');
   const [attemptCount, setAttemptCount] = useState(0);
@@ -143,17 +138,13 @@ export function useNegotiationModalController({
   };
 
   const submitMerchantRequest = async (
-    evidenceUrl: string | undefined,
+    link: string,
     customerContact: NegotiationCustomerContact
   ) => {
     if (!merchantId) {
       Alert.alert('Error', 'Unable to identify merchant. Please try again.');
       return;
     }
-
-    setStatus('processing');
-    const offerAmount =
-      Number.parseFloat(offer.replace(/[^0-9.]/g, '')) || currentPrice * 0.9;
 
     const handleSubmitFailure = (
       error: unknown,
@@ -164,39 +155,36 @@ export function useNegotiationModalController({
       setStatus('upload');
     };
 
+    const payload = buildNegotiationPayload({
+      currentPrice,
+      itemInfo,
+      type,
+      cartItems,
+      merchantId,
+      customerContact,
+      offer,
+    });
+    if (!payload) {
+      handleSubmitFailure(
+        new Error('Missing cart snapshot'),
+        'Whole-cart negotiations require at least one cart item.'
+      );
+      return;
+    }
+    const prepared = await prepareNegotiationAttempt(
+      attempt.current,
+      payload,
+      link,
+      uploadFile
+    );
+    attempt.current = prepared;
+    const { id, session_id, evidence_url } = prepared;
     try {
-      const cartSnapshot =
-        type === 'total' && cartItems
-          ? buildCartSnapshot(cartItems.map(toNegotiationCartLine))
-          : [];
-      if (type === 'total' && cartSnapshot.length === 0) {
-        handleSubmitFailure(
-          new Error('Missing cart snapshot'),
-          'Whole-cart negotiations require at least one cart item.'
-        );
-        return;
-      }
-      const totalItemInfo =
-        type === 'total'
-          ? summarizeCartForItemInfo(cartSnapshot, currentPrice)
-          : null;
-
       const { error } = await supabase.from('negotiation_requests').insert({
-        merchant_id: merchantId,
-        session_id: createNegotiationSessionId(),
-        customer_id: customerContact.userId,
-        customer_email: customerContact.normalizedEmail,
-        type,
-        item_info: buildNegotiationRequestItemInfo({
-          itemInfo,
-          totalItemInfo,
-          type,
-        }),
-        cart_snapshot: cartSnapshot.length > 0 ? cartSnapshot : null,
-        offered_price: offerAmount,
-        evidence_url: evidenceUrl || null,
-        customer_phone: customerContact.normalizedPhone,
-        status: 'pending',
+        ...payload,
+        id,
+        session_id,
+        evidence_url,
       });
 
       if (error) {
@@ -204,6 +192,7 @@ export function useNegotiationModalController({
         return;
       }
 
+      attempt.current = null;
       setStatus('submitted');
       setMessage(
         "Request submitted! We'll notify you as soon as the merchant reviews your offer."
@@ -215,17 +204,22 @@ export function useNegotiationModalController({
   };
 
   const handleUploadSubmit = async () => {
+    if (submittingReview.current) return;
     const normalizedLink = uploadLink.trim();
     if (!uploadFile && !normalizedLink) {
       Alert.alert('Evidence Required', 'Please add a photo or link as proof.');
       return;
     }
 
+    if (!merchantId) {
+      Alert.alert('Error', 'Unable to identify merchant. Please try again.');
+      return;
+    }
+
+    // A second press can arrive before React replaces the upload form.
+    submittingReview.current = true;
     try {
-      if (!merchantId) {
-        Alert.alert('Error', 'Unable to identify merchant. Please try again.');
-        return;
-      }
+      setStatus('processing');
       const customerContact = await getNegotiationCustomerContact(phone);
       if (customerContact.errorMessage) {
         setStatus('upload');
@@ -233,11 +227,7 @@ export function useNegotiationModalController({
         return;
       }
 
-      let evidenceUrl = normalizedLink;
-      if (!evidenceUrl && uploadFile) {
-        evidenceUrl = await uploadNegotiationEvidence(uploadFile, merchantId);
-      }
-      await submitMerchantRequest(evidenceUrl || undefined, customerContact);
+      await submitMerchantRequest(normalizedLink, customerContact);
     } catch (error) {
       log.error('Failed to upload negotiation evidence:', error);
       Alert.alert(
@@ -245,6 +235,8 @@ export function useNegotiationModalController({
         'Unable to upload evidence image. Please try again or use a link.'
       );
       setStatus('upload');
+    } finally {
+      submittingReview.current = false;
     }
   };
 
@@ -266,6 +258,7 @@ export function useNegotiationModalController({
     });
 
     if (!result.canceled && result.assets[0]) {
+      attempt.current = null;
       setUploadFile(result.assets[0].uri);
       triggerHaptic();
     }

@@ -44,6 +44,13 @@ const mockLaunchImageLibraryAsync =
     }) => Promise<{ canceled: boolean; assets: Array<{ uri: string }> }>
   >();
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import('node:crypto')>('node:crypto')
+      .randomUUID(),
+}));
+
 jest.mock('@/lib/logger', () => ({
   createLogger: () => ({
     error: mockLogError,
@@ -177,6 +184,78 @@ describe('useNegotiationModalController', () => {
     );
     expect(mockFrom).not.toHaveBeenCalled();
     expect(result.current.status).toBe('upload');
+  });
+
+  it('uploads and submits only once for rapid taps, allowing retry after failure', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    mockGetUser.mockResolvedValue({
+      data: { user: { email: 'buyer@example.com', id: 'customer-1' } },
+    });
+    mockLaunchImageLibraryAsync.mockResolvedValue({
+      assets: [{ uri: 'file:///proof.png' }],
+      canceled: false,
+    });
+    mockUploadNegotiationEvidence.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderController();
+    act(() => {
+      result.current.openUpload();
+      result.current.setOffer('82000');
+    });
+    await act(async () => {
+      await result.current.pickImage();
+    });
+    await act(async () => {
+      await result.current.handleUploadSubmit();
+    });
+    expect(result.current.status).toBe('upload');
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    await act(async () => {
+      const submit = result.current.handleUploadSubmit;
+      await Promise.all(Array.from({ length: 10 }, () => submit()));
+    });
+    expect(mockUploadNegotiationEvidence).toHaveBeenCalledTimes(2);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('submitted');
+  });
+
+  it('retries an uncertain insert with the same ID and photo until the offer changes', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    mockGetUser.mockResolvedValue({
+      data: { user: { email: 'buyer@example.com', id: 'customer-1' } },
+    });
+    mockLaunchImageLibraryAsync.mockResolvedValue({
+      assets: [{ uri: 'file:///proof.png' }],
+      canceled: false,
+    });
+    mockInsert
+      .mockRejectedValueOnce(new Error('lost response'))
+      .mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderController();
+    act(() => {
+      result.current.openUpload();
+      result.current.setOffer('82000');
+    });
+    await act(async () => {
+      await result.current.pickImage();
+    });
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        await result.current.handleUploadSubmit();
+      });
+    }
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    const first = mockInsert.mock.calls[0][0];
+    expect(first.id).toEqual(expect.any(String));
+    expect(mockInsert.mock.calls[1][0]).toEqual(first);
+    expect(mockUploadNegotiationEvidence).toHaveBeenCalledTimes(1);
+    expect(mockCreateNegotiationSessionId).toHaveBeenCalledTimes(1);
+    act(() => result.current.setOffer('83000'));
+    await act(async () => {
+      await result.current.handleUploadSubmit();
+    });
+    expect(mockInsert.mock.calls[2][0].id).not.toBe(first.id);
+    expect(result.current.status).toBe('submitted');
   });
 
   it('submits single-item review requests with selected variant details', async () => {
@@ -339,6 +418,7 @@ describe('useNegotiationModalController', () => {
       },
       merchant_id: 'merchant-1',
       offered_price: 1950000,
+      id: expect.any(String),
       session_id: 'session-123',
       status: 'pending',
       type: 'total',

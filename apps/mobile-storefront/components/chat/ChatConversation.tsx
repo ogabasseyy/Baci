@@ -13,6 +13,7 @@ export function ChatConversation({
   visible,
   santaMode,
   letter: campaign,
+  letterRequest = 0,
   onWriteLetter,
   onClose,
 }: {
@@ -20,6 +21,7 @@ export function ChatConversation({
   hidden: boolean;
   visible: boolean;
   santaMode: boolean;
+  letterRequest?: number;
   letter?: Omit<
     ComponentProps<typeof SantaLetterComposer>,
     'onSend' | 'onViewReply'
@@ -39,7 +41,8 @@ export function ChatConversation({
   const santa = useChat(true, santaMode, undefined);
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
-  const [newLetter, setNewLetter] = useState(false);
+  const [completedRequest, setCompletedRequest] = useState(0);
+  const newLetter = letterRequest !== completedRequest;
   const [staged, setStaged] = useState<string>();
   const draftKey = campaign?.draftKey;
   const hasReply =
@@ -73,14 +76,7 @@ export function ChatConversation({
   return (
     <ChatModal
       festive={festive}
-      onWriteLetter={
-        phase && onWriteLetter
-          ? () => {
-              setNewLetter(true);
-              onWriteLetter();
-            }
-          : undefined
-      }
+      onWriteLetter={phase ? onWriteLetter : undefined}
       onBackToChat={letter?.onQuestion}
       visible={visible}
       santaMode={santaMode}
@@ -120,9 +116,11 @@ export function ChatConversation({
           error={failed}
           retryText={staged ?? retryText}
           onDraftChange={setStaged}
-          onViewReply={hasReply ? () => setNewLetter(false) : undefined}
+          onViewReply={
+            hasReply ? () => setCompletedRequest(letterRequest) : undefined
+          }
           onSend={(text) => {
-            setNewLetter(false);
+            setCompletedRequest(letterRequest);
             setStaged(undefined);
             chat.handleSend(text, true);
           }}

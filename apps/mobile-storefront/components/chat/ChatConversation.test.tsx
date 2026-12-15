@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
+import { isValidElement } from 'react';
 import { ChatConversation } from './ChatConversation';
 import { ChatModal } from './ChatModal';
 import { useChat } from './use-chat';
@@ -55,4 +56,38 @@ it('keeps the chat session mounted while withholding the modal on a hidden scree
 
   expect(useChat).toHaveBeenCalledWith(false, true, undefined);
   expect(ChatModal).not.toHaveBeenCalled();
+});
+
+it('reopens the composer for each letter request without losing an earlier reply', () => {
+  const reply = {
+    id: 'ai-1',
+    role: 'model' as const,
+    text: 'Dear Ada',
+    timestamp: new Date(),
+  };
+  jest.mocked(useChat).mockReturnValue({ ...mockChat, messages: [reply] });
+  const show = (letterRequest: number) => (
+    <ChatConversation
+      visible
+      hidden={false}
+      santaMode
+      onClose={jest.fn()}
+      letterRequest={letterRequest}
+      letter={{ draftKey: 'letter', canSend: true, onQuestion: jest.fn() }}
+    />
+  );
+  const modal = () => jest.mocked(ChatModal).mock.calls.at(-1)?.[0];
+  const { rerender } = render(show(0));
+  expect(modal()?.children).toBeNull();
+  rerender(show(1));
+  const editor = modal()?.children;
+  expect(editor).toBeTruthy();
+  if (!isValidElement<{ onViewReply: () => void }>(editor))
+    throw new Error('Expected letter composer');
+  act(() => editor.props.onViewReply());
+  expect(modal()?.children).toBeNull();
+  expect(modal()?.messages).toEqual([reply]);
+  rerender(show(2));
+  expect(modal()?.children).toBeTruthy();
+  expect(mockChat.handleSend).not.toHaveBeenCalled();
 });

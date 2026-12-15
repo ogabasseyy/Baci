@@ -35,6 +35,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const {
     isChatOpen,
     chatMode,
+    letterRequest,
     openChat,
     closeChat,
     isChatDismissed,
@@ -44,6 +45,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
     useShallow((state) => ({
       isChatOpen: state.isChatOpen,
       chatMode: state.chatMode,
+      letterRequest: state.letterRequest,
       openChat: state.openChat,
       closeChat: state.closeChat,
       isChatDismissed: state.isChatDismissed,
@@ -288,6 +290,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
             ? () => openChat(undefined, 'wish')
             : undefined
         }
+        letterRequest={letterRequest}
         letter={letter}
         hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}

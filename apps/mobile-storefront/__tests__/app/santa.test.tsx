@@ -95,6 +95,7 @@ it.each([
   const view = render(<SantaScreen />);
   expect(useUIStore.getState()).toMatchObject({
     chatMode: 'wish',
+    letterRequest: 1,
     isChatOpen: true,
     isChatDismissed: false,
   });

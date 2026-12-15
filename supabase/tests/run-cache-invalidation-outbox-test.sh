@@ -55,7 +55,7 @@ main() {
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/migrations/20260727195209_allow_platform_admin_read_product_category_archive.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
-    < "$repo_root/supabase/migrations/20261215080000_raise_cache_invalidation_claim_batch_cap.sql"
+    < "$repo_root/supabase/migrations/20261215113000_raise_cache_invalidation_claim_batch_cap.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/tests/cache_invalidation_outbox.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \

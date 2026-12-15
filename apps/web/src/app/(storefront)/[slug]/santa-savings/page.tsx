@@ -17,6 +17,7 @@ import { isDomainIdentifier } from '@/lib/validation';
 import CategoryPage, {
   generateMetadata as generateCategoryMetadata,
 } from '../(catalog)/(listing)/[category]/page';
+import { SantaLetterLink } from './santa-letter-link';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -40,13 +41,19 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     return generateCategoryMetadata(asCategoryProps(props));
   }
 
-  const canonical = `${buildRequestScopedStoreUrl(merchant, await headers())}/santa-savings`;
-  const title = 'Santa Savings Challenge | Ogabassey';
-  const description =
-    'Pick a device, set your savings target and write to Santa in the Ogabassey app. Join the challenge from 7–25 December 2026.';
+  const isLetter = (await props.searchParams).intent === 'letter';
+  const canonical = `${buildRequestScopedStoreUrl(merchant, await headers())}/santa-savings${isLetter ? '?intent=letter' : ''}`;
+  const title = isLetter
+    ? 'Write my letter to Santa | Ogabassey'
+    : 'Santa Savings Challenge | Ogabassey';
+  const description = isLetter
+    ? 'Open your letter in the Ogabassey app. Saving is optional.'
+    : 'Pick a device, set your savings target and write to Santa in the Ogabassey app. Join the challenge from 7–25 December 2026.';
   const image = {
     url: OGABASSEY_SANTA_SOCIAL_IMAGE_URL,
-    alt: 'Santa Savings Challenge, 7–25 December 2026, in the Ogabassey app',
+    alt: isLetter
+      ? 'Write to Santa in the Ogabassey app'
+      : 'Santa Savings Challenge, 7–25 December 2026, in the Ogabassey app',
   };
   return {
     title: { absolute: title },
@@ -80,7 +87,11 @@ async function SantaSavingsRuntime(props: PageProps) {
 
   const context = resolveMerchantContextIdentifier(await headers());
   const pathPrefix = context || isDomainIdentifier(slug) ? '' : `/${slug}`;
-  const attribution = santaEmailAttribution(await props.searchParams);
+  const params = await props.searchParams;
+  const attribution = santaEmailAttribution(params);
+  if (params.intent === 'letter') {
+    return <SantaLetterLink attribution={attribution} />;
+  }
   return (
     <OgabasseySantaSavingsDetails
       pathPrefix={pathPrefix}

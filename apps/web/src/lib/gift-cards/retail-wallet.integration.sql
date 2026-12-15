@@ -15,6 +15,7 @@ DECLARE
   v_order uuid := '50000000-0000-4000-8000-000000000111';
   v_payload jsonb;
   v_signature text;
+  v_display_signature text;
   v_signature_unlisted text;
   v_unlisted jsonb;
   v_order_status text;
@@ -41,6 +42,16 @@ BEGIN
   END IF;
 
   INSERT INTO vault.decrypted_secrets VALUES ('gift_card_public_checkout_enabled', 'true');
+  v_display_signature := encode(extensions.hmac('baci:gift-card-retail-display:v1' || chr(10) || v_payload::text, repeat('q',48), 'sha256'),'hex');
+  BEGIN
+    SET LOCAL ROLE authenticated;
+    PERFORM public.confirm_gift_card_wallet_quote(v_payload::text, v_display_signature);
+    RAISE EXCEPTION 'The displayed price proof could debit the wallet';
+  EXCEPTION WHEN invalid_parameter_value THEN RESET ROLE; END;
+  IF (SELECT available_balance FROM public.customer_wallets) <> 9000
+     OR EXISTS (SELECT FROM public.gift_card_wallet_orders) THEN
+    RAISE EXCEPTION 'Displayed price proof mutated the wallet or recorded an order';
+  END IF;
   BEGIN
     SET LOCAL ROLE authenticated;
     PERFORM public.confirm_gift_card_wallet_quote(v_unlisted::text, v_signature_unlisted);

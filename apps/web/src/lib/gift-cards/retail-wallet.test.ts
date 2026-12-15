@@ -93,7 +93,7 @@ describe('retail gift card wallet', () => {
     await expect(
       confirmRetailWalletQuote({ token, productId, userId })
     ).resolves.toEqual({ order_id: id, order_status: 'paid' });
-    expect(deps.confirm).toHaveBeenCalledExactlyOnceWith(proof);
+    expect(deps.confirm).toHaveBeenCalledExactlyOnceWith(proof, true);
   });
 
   it('rejects a price change without confirming or placing a new order', async () => {

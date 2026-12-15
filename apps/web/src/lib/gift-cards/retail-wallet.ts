@@ -128,5 +128,5 @@ export async function confirmRetailWalletQuote(input: {
   }
   // Debit with the ORIGINAL order ID. Replays of this confirmation cannot
   // debit again even when the quote displayed to the buyer was refreshed.
-  return confirmAuthenticatedGiftCardQuote(quote.proof);
+  return confirmAuthenticatedGiftCardQuote(quote.proof, true);
 }

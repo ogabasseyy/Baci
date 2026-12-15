@@ -11,6 +11,7 @@
 @source "../../components/themed/themed-button.tsx";
 @source "../../components/ui/button.tsx";
 @source "./[slug]/(utility)";
+@source "./[slug]/santa-savings/santa-letter-link.tsx";
 @source "./[slug]/customer-auth-layout.tsx";
 @source "./[slug]/storefront-loading-ui.tsx";
 @source "../../components/address-autocomplete*.tsx";

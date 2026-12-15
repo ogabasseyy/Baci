@@ -1,5 +1,8 @@
 'use client';
 
+import '@/app/(storefront)/storefront-core.css';
+import '@/app/(storefront)/storefront-utility.css';
+
 import type { santaEmailAttribution } from '@baci/shared/lib/santa-email-attribution';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';

@@ -1,7 +1,22 @@
 import { render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SantaLetterLink } from './santa-letter-link';
+
+const loaded = vi.hoisted(() => ({ core: vi.fn(), utility: vi.fn() }));
+vi.mock('@/app/(storefront)/storefront-core.css', () => {
+  loaded.core();
+  return {};
+});
+vi.mock('@/app/(storefront)/storefront-utility.css', () => {
+  loaded.utility();
+  return {};
+});
+const { SantaLetterLink } = await import('./santa-letter-link');
+
+it('loads the storefront theme and utilities on a direct visit', () => {
+  expect(loaded.core).toHaveBeenCalledOnce();
+  expect(loaded.utility).toHaveBeenCalledOnce();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

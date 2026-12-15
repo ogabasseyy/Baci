@@ -25,7 +25,7 @@ describe('platform privacy policy', () => {
     render(<PrivacyPage />);
 
     expect(
-      screen.getByRole('heading', { name: 'Merchant AI connectors' })
+      screen.getByRole('heading', { name: 'Merchant analytics connectors' })
     ).toBeInTheDocument();
     expect(
       screen.getByText(/cannot create or change orders, products, inventory/)
@@ -35,6 +35,24 @@ describe('platform privacy policy', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(/does not control how the service separately retains/)
+    ).toBeInTheDocument();
+  });
+
+  it('explains draft access, disconnection and the preview boundary', () => {
+    render(<PrivacyPage />);
+    expect(
+      screen.getByRole('heading', { name: 'Baci Storefront Builder' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/read and edit your private storefront code/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Disconnecting stops future access/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /cannot publish your store, create orders or take payments/
+      )
     ).toBeInTheDocument();
   });
 });

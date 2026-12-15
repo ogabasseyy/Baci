@@ -1,6 +1,6 @@
 import type { CartSnapshot } from '@baci/shared/cart';
-import { verifiedCartAddSchema } from '@/schemas/verified-cart-add';
 import { getCartCookieEpoch } from './cart-cross-tab-lock';
+import { parseVerifiedCartAdd } from './parse-verified-cart-add';
 import { isTerminalCart } from './shared-cart-queue';
 import type {
   SharedCartIntent,
@@ -19,7 +19,8 @@ export function verifiedCartJournal(scope: {
     try {
       const raw = sessionStorage.getItem(key);
       if (!raw || raw.length > 8192) return null;
-      const item = verifiedCartAddSchema.parse(JSON.parse(raw));
+      const item = parseVerifiedCartAdd(JSON.parse(raw));
+      if (!item) return null;
       const age = Date.now() - item.createdAt;
       return item.merchantId === merchantId &&
         item.epoch === getCartCookieEpoch(merchantSlug) &&
@@ -33,7 +34,9 @@ export function verifiedCartJournal(scope: {
   }
   function save(input: unknown) {
     try {
-      const raw = JSON.stringify(verifiedCartAddSchema.parse(input));
+      const parsed = parseVerifiedCartAdd(input);
+      if (!parsed) return;
+      const raw = JSON.stringify(parsed);
       if (raw.length <= 8192) sessionStorage.setItem(key, raw);
     } catch {
       /* Restricted storage still uses the normal confirmed cart path. */

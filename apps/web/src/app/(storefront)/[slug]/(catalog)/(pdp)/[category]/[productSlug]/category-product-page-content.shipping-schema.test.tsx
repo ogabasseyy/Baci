@@ -15,6 +15,9 @@ vi.mock(
       mockFetchCachedMerchantZoneSchemaRates(...args),
   })
 );
+vi.mock('@/lib/storefront-product/get-cached-product-schema-reviews', () => ({
+  getCachedProductSchemaReviews: () => Promise.resolve(undefined),
+}));
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {

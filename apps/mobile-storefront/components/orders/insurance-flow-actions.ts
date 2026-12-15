@@ -4,15 +4,54 @@ import {
   normalizeInsuranceFlowUrl,
 } from './insurance-link-safety';
 
+interface InsuranceFlowActionOptions {
+  onOpenInAppUrl?: (url: string, title: string) => void;
+  onOpenSdkClaim?: () => void;
+}
+
+async function openUrlExternally(safeUrl: string) {
+  try {
+    await Linking.openURL(safeUrl);
+  } catch {
+    Alert.alert(
+      'Unable to open link',
+      'Please try again or contact support if the issue continues.'
+    );
+  }
+}
+
 /**
- * Insurance hosted-flow openers for the order details screen. Each opener
- * validates the URL against the MyCover allowlist before handing it to the OS,
- * and the claim fallback routes to support when no hosted link exists.
+ * Validates and opens an insurance certificate PDF via the system browser/PDF
+ * viewer rather than an in-app WebView, since Android WebView cannot render PDFs.
  */
-export function createInsuranceFlowActions(handleContactSupport: () => void) {
+export async function openExternalInsuranceCertificateUrl(url: string) {
+  const safeUrl = normalizeInsuranceCertificateUrl(url);
+
+  if (!safeUrl) {
+    Alert.alert(
+      'Unable to open link',
+      'This insurance link is not available. Please contact support if the issue continues.'
+    );
+    return;
+  }
+
+  await openUrlExternally(safeUrl);
+}
+
+/**
+ * Insurance hosted-flow openers for the order details screen.
+ * Validates URLs against the MyCover allowlist and prefers opening hosted
+ * flows inside the in-app WebView modal when `onOpenInAppUrl` is provided,
+ * while PDF certificates always open externally via `Linking.openURL`.
+ */
+export function createInsuranceFlowActions(
+  handleContactSupport: () => void,
+  options?: InsuranceFlowActionOptions
+) {
   const openSafeInsuranceUrl = async (
     url: string,
-    normalizeUrl: (value: string) => string | null
+    normalizeUrl: (value: string) => string | null,
+    title: string
   ) => {
     const safeUrl = normalizeUrl(url);
 
@@ -24,28 +63,26 @@ export function createInsuranceFlowActions(handleContactSupport: () => void) {
       return;
     }
 
-    try {
-      await Linking.openURL(safeUrl);
-    } catch {
-      Alert.alert(
-        'Unable to open link',
-        'Please try again or contact support if the issue continues.'
-      );
+    if (options?.onOpenInAppUrl) {
+      options.onOpenInAppUrl(safeUrl, title);
+      return;
     }
+
+    await openUrlExternally(safeUrl);
   };
 
   const openInsuranceFlowUrl = (url: string) =>
-    openSafeInsuranceUrl(url, normalizeInsuranceFlowUrl);
+    openSafeInsuranceUrl(url, normalizeInsuranceFlowUrl, 'Ogabassey Assurance');
 
   const openInsuranceCertificateUrl = (url: string) =>
-    openSafeInsuranceUrl(url, normalizeInsuranceCertificateUrl);
+    openExternalInsuranceCertificateUrl(url);
 
-  // Legacy policies / missed webhooks may carry no hosted claim link, and mobile
-  // has no embedded MyCover SDK. The web policy page hosts the SDK fallback but
-  // authenticates with web cookies, so app-only customers can't use it — route
-  // them to support (in-session, mobile-safe) instead of a page they'd hit as
-  // Unauthorized.
   const openInsuranceClaimFallback = () => {
+    if (options?.onOpenSdkClaim) {
+      options.onOpenSdkClaim();
+      return;
+    }
+
     Alert.alert(
       'File your claim',
       'We could not find an online claim link for this policy. Our support team can file your claim for you.',

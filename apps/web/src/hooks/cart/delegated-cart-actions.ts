@@ -11,6 +11,7 @@ import {
   planGroupDealVoid,
 } from './storefront-cart-delegation';
 import type { useSharedCart } from './use-shared-cart';
+import { isCartItemAssuranceEligible } from './use-storefront-cart-negotiation-handlers';
 
 export type { PendingCartAdds } from './plan-variant-add';
 
@@ -121,6 +122,9 @@ export function createDelegatedCartActions(
       }
     }
     shared.repriceLine(target, newPrice);
+    if (target.hasAssurance && !isCartItemAssuranceEligible(target, newPrice)) {
+      shared.toggleAssurance(target.cartItemId);
+    }
     return;
   };
   const clearNegotiatedPrice = (cartItemId: string) => {
@@ -140,7 +144,11 @@ export function createDelegatedCartActions(
     if (currentTotal <= 0) return;
     const ratio = newTotal / currentTotal;
     for (const line of commandCart) {
-      shared.repriceLine(line, (line.negotiatedPrice ?? line.price) * ratio);
+      const nextPrice = (line.negotiatedPrice ?? line.price) * ratio;
+      shared.repriceLine(line, nextPrice);
+      if (line.hasAssurance && !isCartItemAssuranceEligible(line, nextPrice)) {
+        shared.toggleAssurance(line.cartItemId);
+      }
     }
     setCartWideNegotiationActive(true);
     return;

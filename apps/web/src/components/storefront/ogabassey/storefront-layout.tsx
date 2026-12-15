@@ -5,6 +5,7 @@ import { ShellChromeLoading } from '@/components/storefront/ogabassey/storefront
 import { StorefrontShellLayout } from '@/components/storefront/ogabassey/storefront-shell-layout';
 import { StorefrontSpeculationRules } from '@/components/storefront/ogabassey/storefront-speculation-rules';
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
 import type React from 'react';
 import { Suspense } from 'react';
 import { type V2ThemeMode } from './providers/v2-theme-context';
@@ -19,6 +20,7 @@ interface OgabasseyStorefrontLayoutProps {
   merchant?: MerchantData;
   initialTheme?: V2ThemeMode;
   hideNavigation?: boolean;
+  navigationCategories?: readonly CategoryNavItem[];
   routingMode?: 'domain' | 'path';
   preloadHeroLcpImages?: boolean;
 }
@@ -28,6 +30,7 @@ export function OgabasseyStorefrontLayout({
   merchant,
   initialTheme,
   hideNavigation = false,
+  navigationCategories,
   routingMode = 'path',
 }: OgabasseyStorefrontLayoutProps) {
   prefetchOgabasseyCdnDns();
@@ -67,6 +70,7 @@ export function OgabasseyStorefrontLayout({
               basePath={basePath}
               hideNavigation={hideNavigation}
               merchant={merchant}
+              navigationCategories={navigationCategories}
               section="footer"
             />
           </Suspense>

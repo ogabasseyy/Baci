@@ -270,3 +270,25 @@ it('retries with a numeric memory alias when the leading value is unknown and th
     [8, 16, 24].map((n) => `New, ${n}GB RAM. Pick your edition.`)
   );
 });
+
+it('distinguishes public option letters without exposing supplier notes', () => {
+  const rows = variants.map((v, i) => ({
+    ...v,
+    attributes: {
+      configuration: ['Option A', 'Option B', 'Option C'][i],
+      storage: '512GB',
+      ram: '16GB',
+    },
+  }));
+  const result = descriptions(
+    generateGoogleMerchantFeed(
+      [{ ...game, variants: rows }],
+      merchant,
+      'https://example.org',
+      images
+    )
+  );
+  expect(new Set(result).size).toBe(3);
+  for (const [i, letter] of ['A', 'B', 'C'].entries())
+    expect(result[i]).toContain(`Option ${letter}`);
+});

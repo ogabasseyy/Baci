@@ -1,4 +1,5 @@
 import {
+  addStorefrontHtmlPurgeUrls,
   dedupePathSegmentsPreservingCasing,
   resolvePurgeHostnames,
 } from './storefront-purge-shared';
@@ -20,9 +21,12 @@ export function buildStorefrontBlogPostPurgeUrls(
   const urls = new Set<string>();
   for (const identifier of identifiers) {
     for (const hostname of resolvePurgeHostnames(identifier)) {
-      urls.add(`https://${hostname}/blog`);
+      addStorefrontHtmlPurgeUrls(urls, `https://${hostname}/blog`);
       for (const slug of normalizedSlugs) {
-        urls.add(`https://${hostname}/blog/${encodeURIComponent(slug)}`);
+        addStorefrontHtmlPurgeUrls(
+          urls,
+          `https://${hostname}/blog/${encodeURIComponent(slug)}`
+        );
         urls.add(
           `https://${hostname}/blog/${encodeURIComponent(slug)}/opengraph-image`
         );

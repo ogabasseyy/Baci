@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T07:05:23Z",
-  "source_revision": "517acb5186e31794d957dbda4aa103aab627cead",
-  "evidence_digest": "870c25f4b1a9eadadeb9cd0b3171c9b180f47306324b5fad69585f1acd13ca3a",
-  "claims_digest": "76d66ef5e3932cfce671b136b6b1f70173de4396d1e46ab906676d5b58c88f1b",
-  "review_scope": "Source evidence only. Rechecked the opt-in standalone Codex pilot client, loopback callback, grant binding and existing ChatGPT client separation. No change to general availability.",
+  "reviewed_at": "2026-12-15T13:31:37Z",
+  "source_revision": "6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0",
+  "evidence_digest": "a7cca0e8e7520ac24d95d1413d9a649c17f3d2dcbc4c843363be313bea149850",
+  "claims_digest": "29124e115d5f316521a2a7332422f771a2de5f35fd00dbdafb8cb654ef8763e6",
+  "review_scope": "Source evidence only. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.",
   "capabilities": [
     {
       "id": "payments",

@@ -11,6 +11,9 @@ vi.mock('@/lib/storefront-product/get-cached-product-schema-shipping', () => ({
   getCachedProductSchemaShipping: (...args: unknown[]) =>
     mockGetCachedProductSchemaShipping(...args),
 }));
+vi.mock('@/lib/storefront-product/get-cached-product-schema-reviews', () => ({
+  getCachedProductSchemaReviews: () => Promise.resolve(undefined),
+}));
 
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 
@@ -246,13 +249,10 @@ describe('DeferredProductSchemaJsonLd', () => {
       trustProfile,
     });
     const { container } = render(node);
-    const script = container.querySelector(
-      'script[type="application/ld+json"]'
-    );
-    const parsed = JSON.parse(script?.textContent ?? '{}') as {
-      '@type': string;
-      name: string;
-    };
+    const parsed = JSON.parse(
+      container.querySelector('script[type="application/ld+json"]')
+        ?.textContent ?? '{}'
+    ) as { '@type': string; name: string };
     expect(parsed['@type']).toBe('Product');
     expect(parsed.name).toBe('iPhone 15');
   });

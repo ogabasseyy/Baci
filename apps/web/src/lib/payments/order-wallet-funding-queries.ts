@@ -27,7 +27,7 @@ const RICH_ORDER_SELECT = [
   'shipping_status',
   'updated_at',
   'ad_tracking',
-  'order_items(id, product_id, condition, name, price, quantity, variant_name)',
+  'order_items(id, product_id, condition, name, price, quantity, variant_name, has_assurance, assurance_fee)',
 ].join(', ');
 const ORDER_TRANSACTION_SELECT = [
   'id',

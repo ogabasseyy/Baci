@@ -69,6 +69,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(commerce)/wishlist/page.tsx',
   '(content)/pages/rewards/page.tsx',
   '(customer)/account/addresses/page.tsx',
+  '(customer)/account/assurance/page.tsx',
   '(customer)/account/callback/route.ts',
   '(customer)/account/checkout-return/page.tsx',
   '(customer)/account/login/page.tsx',

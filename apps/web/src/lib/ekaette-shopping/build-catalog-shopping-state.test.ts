@@ -103,3 +103,15 @@ it('avoids pinning an ambiguous or unverified group', () => {
   ).toBeUndefined();
   expect(buildCatalogShoppingState(messages, 'NGN', [])).toBeUndefined();
 });
+
+it('remembers which listing started lower without copying prices', () => {
+  const events = cards(iphone, galaxy);
+  events[0].products[0].price = 100;
+  events[0].products[1].price = 200;
+  const state = buildCatalogShoppingState(
+    user('Compare iPhone 15 and Galaxy S24'),
+    'NGN',
+    events
+  );
+  expect(state?.lowerStartingPriceIndex).toBe(0);
+});

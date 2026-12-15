@@ -50,6 +50,12 @@ export function presentPhoneShoppingReply(
   }
   return {
     events,
+    ...(results.length === 1 &&
+    results[0].facts?.min === undefined &&
+    results[0].facts &&
+    results[0].facts.failure !== 'over_budget'
+      ? { unavailableConfiguration: true }
+      : {}),
     targetProductIds: targetProductIds.every((id) => id !== undefined)
       ? targetProductIds
       : [],

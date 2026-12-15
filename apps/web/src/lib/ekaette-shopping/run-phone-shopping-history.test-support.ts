@@ -16,6 +16,8 @@ vi.mock('@/lib/tenant-rate-limit', () => ({
 }));
 vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: async () => ({ products: [item] }),
+  handleGetProductDetails: async ({ productId }: { productId: string }) =>
+    productId === item.id ? item : null,
 }));
 vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
   readStorefrontPdpCoreSnapshot: mock.snapshot,

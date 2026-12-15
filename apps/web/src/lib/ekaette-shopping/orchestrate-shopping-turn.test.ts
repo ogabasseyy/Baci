@@ -274,3 +274,15 @@ it('never silently rechecks an unbounded selection when the shopper supplied a m
   expect(mock.snapshot).not.toHaveBeenCalled();
   expect(result?.reply.events).toEqual([]);
 });
+it('keeps the active choice when an explored configuration is unavailable', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...target, reference: 0, storage: [512], colors: ['purple'] }],
+  });
+  const result = await orchestrateShoppingTurn(
+    request('What about purple 512GB?')
+  );
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.reply.text).toContain('512 GB');
+  expect(result?.state?.targets).toEqual([target]);
+});

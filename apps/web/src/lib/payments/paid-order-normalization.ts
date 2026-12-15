@@ -100,6 +100,12 @@ export function toRichPaidOrderItems(
       };
     }
     return {
+      ...(typeof item.has_assurance === 'boolean'
+        ? { has_assurance: item.has_assurance }
+        : {}),
+      ...(item.assurance_fee !== undefined && item.assurance_fee !== null
+        ? { assurance_fee: optionalMoney(item, 'assurance_fee') }
+        : {}),
       condition: optionalString(item, 'condition'),
       id: optionalString(item, 'id'),
       name: optionalString(item, 'name'),

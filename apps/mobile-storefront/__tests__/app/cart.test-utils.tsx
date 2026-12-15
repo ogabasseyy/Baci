@@ -92,6 +92,10 @@ export const createMockCartState = (
   ],
   itemCount: () => 1,
   subtotal: () => 1428000,
+  isLoading: false,
+  addItem: jest.fn(),
+  restoreItems: jest.fn(),
+  getItem: jest.fn(),
   updateQuantity: jest.fn(),
   removeItem: jest.fn(),
   clearCart: jest.fn(),
@@ -119,7 +123,14 @@ export function mockExpoRouterModule(): unknown {
 }
 
 export function mockReactQueryModule(): unknown {
-  return { useQueryClient: () => mockQueryClient };
+  return {
+    useQueryClient: () => mockQueryClient,
+    useMutation: () => ({
+      mutate: jest.fn(),
+      mutateAsync: jest.fn(),
+      isPending: false,
+    }),
+  };
 }
 
 export function mockCheckoutEntryPrefetchModule(): unknown {

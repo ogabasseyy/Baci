@@ -52,6 +52,11 @@ describe('order wallet funding payment queries', () => {
         'shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
       )
     );
+    expect(orderQuery.select).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'order_items(id, product_id, condition, name, price, quantity, variant_name, has_assurance, assurance_fee)'
+      )
+    );
     expect(orderQuery.eq).toHaveBeenCalledWith('id', 'order-1');
     expect(orderQuery.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
     expect(orderQuery.eq).toHaveBeenCalledWith('payment_status', 'paid');

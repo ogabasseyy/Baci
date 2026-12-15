@@ -121,3 +121,15 @@ describe('distinguishVariantDescriptions', () => {
     ).toEqual([undefined, undefined]);
   });
 });
+
+it('accepts complete public configuration labels but excludes longer notes', () => {
+  expect(
+    pair({ configuration: 'Option A' }, { configuration: 'Option B' })
+  ).toEqual(['New, Option A.', 'New, Option B.']);
+  expect(
+    pair(
+      { configuration: 'Option A - internal' },
+      { configuration: 'Option 89' }
+    )
+  ).toEqual(['New.', 'New.']);
+});

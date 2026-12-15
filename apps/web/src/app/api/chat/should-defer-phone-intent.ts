@@ -16,13 +16,17 @@ import { isUnrelatedPhoneDetailQuestion } from './is-unrelated-phone-detail-ques
 const UNRECOGNIZED_MODEL =
   /\b(?:iphone\s*(?:\d|se\b|x\b)|(?:samsung\s+|galaxy\s*)(?:[a-z]|note)\s*\d|(?:google\s+)?pixel\s*\d)/i;
 
-export function shouldDeferPhoneIntent(latest: string, hasModel: boolean) {
+export function shouldDeferPhoneIntent(
+  latest: string,
+  hasModel: boolean,
+  resolvedReference = false
+) {
   return (
     hasUnrecognizedHandset(latest) ||
     resolveWifiOnly(latest).wifiOnly ||
     (!hasModel &&
       (UNRECOGNIZED_MODEL.test(latest) ||
-        isUnrelatedPhoneDetailQuestion(latest))) ||
+        (!resolvedReference && isUnrelatedPhoneDetailQuestion(latest)))) ||
     nonCatalogRequest.test(latest) ||
     hasNegatedBudget(latest) ||
     hasAccessorySignal(latest) ||

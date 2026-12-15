@@ -8,6 +8,7 @@ import {
   generateSlug,
   getValidatedProductUrl,
 } from '@/lib/seo-utils';
+import type { ProductSchemaReviewSignals } from '@/lib/storefront-product/get-cached-product-schema-reviews';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 type StructuredDataMerchant = Pick<
@@ -35,6 +36,7 @@ export interface CategoryProductJsonLdInput {
   trustProfile: MerchantTrustProfile;
   acceptedPaymentMethods: readonly string[];
   shippingDetails?: ProductSchemaShippingDetails;
+  reviewSignals?: ProductSchemaReviewSignals;
 }
 
 interface CategoryProductStructuredDataInput {
@@ -45,6 +47,7 @@ interface CategoryProductStructuredDataInput {
   trustProfile: MerchantTrustProfile;
   acceptedPaymentMethods: readonly string[];
   shippingDetails?: ProductSchemaShippingDetails;
+  reviewSignals?: ProductSchemaReviewSignals;
 }
 
 /**
@@ -79,9 +82,57 @@ export function buildCategoryProductPageFacts({
   };
 }
 
+function applyVerifiedProductSchemaReviewSignals(
+  product: Product,
+  reviewSignals?: ProductSchemaReviewSignals
+): Product {
+  if (!reviewSignals) {
+    return product;
+  }
+
+  let cleanedSchemaMarkup = product.schema_markup;
+  if (
+    cleanedSchemaMarkup &&
+    typeof cleanedSchemaMarkup === 'object' &&
+    !Array.isArray(cleanedSchemaMarkup) &&
+    ('aggregateRating' in cleanedSchemaMarkup ||
+      'review' in cleanedSchemaMarkup)
+  ) {
+    const {
+      aggregateRating: _staleAggregateRating,
+      review: _staleReview,
+      ...restMarkup
+    } = cleanedSchemaMarkup;
+    cleanedSchemaMarkup = restMarkup as Product['schema_markup'];
+  }
+
+  if (
+    reviewSignals.reviewCount > 0 &&
+    reviewSignals.rating !== null &&
+    reviewSignals.rating > 0
+  ) {
+    return {
+      ...product,
+      schema_markup: cleanedSchemaMarkup,
+      rating: reviewSignals.rating,
+      review_count: reviewSignals.reviewCount,
+      reviews: reviewSignals.reviews,
+    };
+  }
+
+  return {
+    ...product,
+    schema_markup: cleanedSchemaMarkup,
+    rating: undefined,
+    review_count: 0,
+    reviews: [],
+  };
+}
+
 /**
  * Builds the single Product/ProductGroup JSON-LD document with
- * `shippingDetails` nested directly inside Offer nodes before serialization.
+ * `shippingDetails` nested directly inside Offer nodes and verified
+ * `aggregateRating`/`review` signals attached before serialization.
  */
 export function buildCategoryProductJsonLd({
   product,
@@ -93,11 +144,16 @@ export function buildCategoryProductJsonLd({
   trustProfile,
   acceptedPaymentMethods,
   shippingDetails,
+  reviewSignals,
 }: CategoryProductJsonLdInput) {
-  const schemaProduct =
+  const productWithSpecs =
     derivedSpecData.detailedSpecs.length > 0
       ? { ...product, specifications: derivedSpecData.detailedSpecs }
       : product;
+  const schemaProduct = applyVerifiedProductSchemaReviewSignals(
+    productWithSpecs,
+    reviewSignals
+  );
 
   return generateStorefrontProductSchema(
     schemaProduct,
@@ -125,6 +181,7 @@ export function buildCategoryProductStructuredData({
   trustProfile,
   acceptedPaymentMethods,
   shippingDetails,
+  reviewSignals,
 }: CategoryProductStructuredDataInput) {
   const { derivedSpecData, productUrl, breadcrumbSchema } =
     buildCategoryProductPageFacts({
@@ -142,6 +199,7 @@ export function buildCategoryProductStructuredData({
     trustProfile,
     acceptedPaymentMethods,
     shippingDetails,
+    reviewSignals,
   });
 
   return {

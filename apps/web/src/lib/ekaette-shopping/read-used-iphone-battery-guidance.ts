@@ -30,19 +30,20 @@ function updateSelectedPreferences(
       budgetChange?.amount === prior.budget?.amount &&
       budgetChange?.currency === prior.budget?.currency &&
       budgetChange?.exclusive === prior.budget?.exclusive);
-  if (
-    sameBudget &&
+  const sameHardware =
     storage.length === previous.storage.length &&
     storage.every((value) => previous.storage.includes(value)) &&
     colors.length === previous.colors.length &&
     colors.every((value) => previous.colors.includes(value)) &&
     conditions.length === previous.conditions.length &&
-    previous.conditions.every((value) => conditions.includes(value))
-  )
-    return prior;
+    previous.conditions.every((value) => conditions.includes(value));
+  if (sameBudget && sameHardware) return prior;
   // A changed preference needs a fresh catalog lookup on the next turn.
   return shoppingStateSchema.safeParse({
     version: prior.version,
+    ...(sameHardware && prior.selectedSkus
+      ? { selectedSkus: prior.selectedSkus, productIds: prior.productIds }
+      : {}),
     budget: budgetChange === undefined ? prior.budget : budgetChange,
     targets: [
       {

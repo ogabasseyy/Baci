@@ -1,13 +1,59 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
+`6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0`. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.
+
+Previously reviewed 15 December 2026 against source revision
+`12e379f3522510e79336c8c7436e7b9e952984a8`. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.
+
+Previously reviewed 15 December 2026 against source revision
+`116d22557a090c8723304ee2424af2d812b41c2d`. Re-reviewed after requiring Vault HMAC server attestation for `fail_merchant_insurance_claim`, removing direct authenticated failure transitions on `order_insurance_policies`, and syncing `origin/main` (`1747113721`); no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
+`4bda5da944a76c93f0610e5262d7475a6140da95`. Re-reviewed after preserving category metadata during shared-cart hydration, routing protective accessory upsells through `useCart().addToCart`, and syncing `origin/main` (`93a65bc26a`); no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
+`6908bce27f5d99ab965018e22338aaf073e64993`. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing `origin/main` (`e7faae33c4`), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
 `517acb5186e31794d957dbda4aa103aab627cead`. The pilot can opt in to a separate local Codex OAuth client with a loopback callback for the existing synthetic owner. The hosted ChatGPT callback remains separate.
 The private storefront builder can recover the saved draft and its latest job.
+
+Previously reviewed 14 December 2026 against source revision
+`8a7dbd9fd397048fbc83ef8f82f1d0a72ecef32d`. Re-reviewed after extracting `reconcilePolicySchema` into `src/schemas/insurance-reconcile.ts` with colocated tests and syncing `main` (`1e70e602b5`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`033e2dc2f43d9b2e418f649f68ccc6f2c88a8738`. Re-reviewed after revalidating delegated shared-cart assurance, adding GIGL deferred-activation reminders, exposing customer processing-activation status reconcile, and syncing `main` (`626c8e13ae`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`5d6103423cd9ddb46323bca20efabd902452e4f5`. Re-reviewed after reclaiming failed merchant insurance attempts with distinct retry references, extracting `resumeExistingMerchantPurchase`, and syncing `main` (`98af8f281a`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`6f1990d3949d73af3c739ddc5dd01a7cdc08e274`. Re-reviewed after merging `main` (`4c07da5861`) and completing assurance negotiation, `/insurance/sdk-claim` proxy passthrough, and activation error test fixes; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8`. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through `/insurance/sdk-claim` across custom domains and subdomains, and syncing `main`; no production capability promotion or agent access change.
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
 owner's Baci session in the same browser when the original build grant is live.
 The pilot redeems a short-lived ticket against that grant. This review covers source only.
 Additional builder references include `apps/web/src/lib/experience/current-draft.ts`, `apps/web/src/lib/experience/tool-policy.ts`, `apps/web/src/app/auth/builder-oauth/preview-session/route.ts`, `apps/web/src/app/api/builder-experience/preview/route.ts`.
+
+Previously reviewed 14 December 2026 against source revision
+`b35b801f2b52382f7849ad6a241217e9ad450d71`. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from `env.ts`, adding server component tests, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`98975f07663bda660ba46f98c597660cc383fa03`. Re-reviewed after recovering webhook-activated assurance metadata on retry, extracting `useAssuranceOptOut` from `CartSidebar` and `CartPage`, selecting assurance fields in paid-order queries, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`d064bbcd06aa82f86f28f4f02f3d4bb55b0e3900`. Re-reviewed after extracting dashboard `ConfirmInsuranceFormFields`, sharing protective accessory selection in `@baci/shared/insurance`, preserving selected `policyId` in policy detail links, and checking assurance eligibility against effective negotiated prices; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`2ea878044b732a3ec3bd42ecfc744406f76c0685`. Re-reviewed after extracting dashboard `OrderAssuranceCard`, opening mobile assurance PDF certificates externally via `Linking.openURL`, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`87c8c932b1fd36d8051a90cf28ab105eeeb24135`. Re-reviewed after syncing `main`
+and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.
 
 Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.

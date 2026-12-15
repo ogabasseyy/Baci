@@ -1,0 +1,1 @@
+supabase/migrations/tests/assurance_activation_finalize_proof.sql

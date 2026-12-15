@@ -13,6 +13,7 @@ on:
       - ".github/scripts/mcp-checkout-tool-schema-contracts.*"
       - ".github/scripts/mcp-tool-inventory.*"
       - ".github/scripts/mcp-retired-tool-inventory.mjs"
+      - ".github/scripts/mcp-validate-tool-schemas.mjs"
       - ".github/workflows/mcp-production-smoke.yml"
       - "apps/web/src/schemas/mcp-delivery-fee-info.*"
   schedule:
@@ -33,6 +34,10 @@ jobs:
     env:
       MCP_HEALTH_URL: ${{ vars.MCP_HEALTH_URL || 'https://mcp.ogabassey.com/health' }}
       MCP_SMOKE_URL: ${{ vars.MCP_SMOKE_URL || 'https://mcp.ogabassey.com/mcp' }}
+      # Public POST /mcp is gated by OpenAI Connector mTLS at nginx (/client);
+      # verify external edge health + mTLS 403 enforcement first, then inspect
+      # live container tools/list via loopback on the baci-deploy origin runner.
+      MCP_LOOPBACK_SMOKE_URL: ${{ vars.MCP_LOOPBACK_SMOKE_URL || 'http://127.0.0.1:8787/mcp' }}
       # Repository variables do not affect this job: the empty value forces
       # the versioned inventory, so do not reintroduce vars.MCP_REQUIRED_TOOLS
       # here. Export MCP_REQUIRED_TOOLS explicitly when running

@@ -218,3 +218,36 @@ it('accepts legacy metadata only when it matches the requested capture', async (
     await qualifyBuildRender({ ...f, execute, pairWidths: true })
   ).toHaveLength(12);
 });
+
+it('checks twelve frames in three pilot jobs and rejects an incorrectly bound second origin', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  let wrong = false;
+  const execute = vi.fn(async (_kind: string, payload: unknown) => {
+    const { engine, secondHostOrigin } = payload as {
+      engine: string;
+      secondHostOrigin?: string;
+    };
+    expect(secondHostOrigin).toBe(f.hostOrigins[1]);
+    return {
+      ...single,
+      output: {
+        originPairs: f.hostOrigins.map((hostOrigin) => ({
+          hostOrigin: wrong ? f.hostOrigins[0] : hostOrigin,
+          captures: [390, 1440].map((width) => ({
+            ...single.output,
+            width,
+            engine,
+          })),
+        })),
+      },
+    };
+  });
+  const input = { ...f, execute, pairWidths: true };
+  const proofs = await qualifyBuildRender(input);
+  expect(execute).toHaveBeenCalledTimes(3);
+  expect(proofs).toHaveLength(12);
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+  wrong = true;
+  await expect(qualifyBuildRender(input)).rejects.toThrow('BUILD_FAILED');
+});

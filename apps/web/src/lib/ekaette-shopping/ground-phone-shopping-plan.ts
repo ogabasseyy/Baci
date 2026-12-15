@@ -20,6 +20,7 @@ import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
+import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
@@ -94,15 +95,25 @@ export function groundPhoneShoppingPlan({
     'targets' | 'selectionFor'
   >;
 }): ShoppingPlan | null {
-  const text = normalizeCatalogModelPunctuation(latest);
-  const topic = getOgabasseyPhoneSpecTopic(text);
+  const models = plan.targets.map(({ model }) => exactModel(model));
+  const raw = normalizeCatalogModelPunctuation(latest);
+  const text =
+    plan.intent === 'recommend' && plan.buyingGoal
+      ? (verifiesFamilySuffix(models, raw, plan.targets[1]?.colors) ?? raw)
+      : raw;
+  const topic =
+    plan.intent === 'recommend' &&
+    plan.buyingGoal &&
+    (plan.priority === 'storage' || plan.priority === 'price' || !plan.priority)
+      ? undefined
+      : getOgabasseyPhoneSpecTopic(text);
   if (topic === null) return null;
   const named = matchOgabasseyPhoneModels(text);
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
-  const models = plan.targets.map(({ model }) => exactModel(model));
+
   const { scoped, shared } =
     models.length === 2
       ? splitSharedPhoneComparisonOptions(text)
@@ -184,8 +195,7 @@ export function groundPhoneShoppingPlan({
   const mixed = namedPeer
     ? getMixedPhoneComparisonClauses(scoped, named[0], models)
     : undefined;
-  const sameModelPair =
-    namedPeer && models.every((model) => model === namedPeer);
+  const sameModelPair = namedPeer && models[0] === models[1];
   function clauseFor(index: number) {
     if (expandedModels && referenceClauses) return referenceClauses[index];
     if (mixed) return mixed[index];

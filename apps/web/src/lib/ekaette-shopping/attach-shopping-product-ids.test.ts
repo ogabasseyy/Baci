@@ -97,3 +97,21 @@ it('maps relative cost to the original target order independently of presentatio
     })?.lowerStartingPriceIndex
   ).toBeUndefined();
 });
+
+it('remembers a suggestion independently of selected options and prices', () => {
+  const suggestion = { index: 1, gb: 256, condition: 'used' as const };
+  const reply = { ...cards([first, second]), suggestion };
+  const saved = attachShoppingProductIds(intent, reply);
+  expect(saved).toMatchObject({ suggestion, focusedIndex: 1 });
+  expect(saved?.targets[1].storage).toEqual([]);
+});
+it('keeps the suggested tier when the other phone has no affordable card', () => {
+  const suggestion = { index: 1, gb: 128 };
+  const saved = attachShoppingProductIds(intent, {
+    ...cards([second]),
+    targetProductIds: [],
+    suggestion,
+  });
+  expect(saved).toMatchObject({ suggestion, focusedIndex: 1 });
+  expect(saved?.productIds).toBeUndefined();
+});

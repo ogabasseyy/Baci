@@ -36,6 +36,7 @@ export async function startBuilderPilotVerifier(settings: {
   ownerId: string;
   merchantId: string;
   enrollmentId?: string;
+  selfService?: boolean;
   supabase: { url: string; anonKey: string };
   runner: Parameters<typeof createRunnerExecutor>[0];
   canonicalBase(slug: string): string;

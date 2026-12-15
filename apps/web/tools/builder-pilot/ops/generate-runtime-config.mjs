@@ -93,6 +93,7 @@ function generate() {
     databaseUrl,
     ownerId: auth.pilot.actorUserId,
     merchantId: auth.pilot.merchantId,
+    ...(auth.onboarding?.selfService === true ? { selfService: true } : {}),
     ...(auth.onboarding ? { enrollmentId: auth.onboarding.enrollmentId } : {}),
     supabase: auth.supabase,
     runner,

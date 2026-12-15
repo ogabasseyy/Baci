@@ -8,6 +8,7 @@ type Intent = ReturnType<typeof verifyBuilderOnboardingIntent>;
 export type ApprovedFlow = {
   intent: Intent;
   email: string;
+  selfService?: boolean;
   token: string;
   upstreamClientId: string;
 };
@@ -50,6 +51,9 @@ export function readIntent(token: unknown): ApprovedFlow | null {
     return {
       intent,
       email: config.email,
+      ...(process.env.BACI_BUILDER_SELF_SERVICE === 'true'
+        ? { selfService: true }
+        : {}),
       token,
       upstreamClientId: config.clientId,
     };

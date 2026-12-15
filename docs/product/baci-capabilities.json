@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T13:26:41Z",
-  "source_revision": "b27088a12d6e316524a19ce9703341743dd30a4f",
-  "evidence_digest": "c541d2c2b87829c0d04d795226ead971e02a0c38c404b00ad9ef2e68e9f5a493",
-  "claims_digest": "0d9912fc15b5c8648e4c33a01d8f2a3c382c4dd9062787fde05cf538e7a02f0f",
-  "review_scope": "Source evidence only. Rechecked single-route browser proof grouping. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.",
+  "reviewed_at": "2026-12-15T13:31:37Z",
+  "source_revision": "6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0",
+  "evidence_digest": "a7cca0e8e7520ac24d95d1413d9a649c17f3d2dcbc4c843363be313bea149850",
+  "claims_digest": "29124e115d5f316521a2a7332422f771a2de5f35fd00dbdafb8cb654ef8763e6",
+  "review_scope": "Source evidence only. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.",
   "capabilities": [
     {
       "id": "payments",

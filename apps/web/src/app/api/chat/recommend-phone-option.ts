@@ -1,0 +1,119 @@
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { formatPhoneStorage } from './format-phone-storage';
+import type { PhoneShoppingResult } from './phone-shopping-result';
+import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
+
+type Goal = NonNullable<ShoppingPlan['buyingGoal']>;
+const reasons = {
+  photo_library:
+    'I’d leave room for your photos and the occasional video so you won’t have to keep clearing your gallery.',
+  large_files:
+    'Large apps and video files fill a phone quickly. Extra space means less time moving files around.',
+  offline:
+    'Keeping downloads on the phone takes more space, especially when you can’t rely on a connection.',
+  cloud:
+    'If you regularly back up and remove local copies, you can spend less on built-in storage.',
+  growth:
+    'I’d leave room for your apps and files to grow over the next few years.',
+  everyday:
+    'That balances everyday apps and photos with the cost of extra space.',
+  savings:
+    'That has the lowest starting price among the options I could verify.',
+};
+
+// Rank only the intersection of current stock, hard preferences and budget.
+// A suggestion never selects a colour or adds anything to the cart.
+export function recommendPhoneOption(
+  results: PhoneShoppingResult[],
+  goal: Goal,
+  money: Intl.NumberFormat
+) {
+  const offers = results.flatMap(({ facts, products, productName }, index) => {
+    if (!productName || products.length !== 1 || facts?.min === undefined)
+      return [];
+    return (facts.offers ?? [])
+      .filter((o) => o.gb > 0 && o.price > 0 && Number.isFinite(o.price))
+      .map((o) => ({ ...o, index, productName }));
+  });
+  if (
+    !offers.length ||
+    results.some(
+      (r) =>
+        (!r.facts?.failure && r.facts?.min === undefined) ||
+        r.catalogUnavailable
+    )
+  )
+    return null;
+  const floor = goal.use === 'savings' ? 0 : (goal.preferredGB ?? 128);
+  const cheapest = (a: (typeof offers)[number], b: (typeof offers)[number]) =>
+    a.price - b.price || b.gb - a.gb;
+  const best =
+    offers.filter((o) => o.gb >= floor).sort(cheapest)[0] ??
+    offers.sort((a, b) => b.gb - a.gb || a.price - b.price)[0];
+  const size = formatPhoneStorage(best.gb);
+  const name = [best.condition?.replace('_', ' '), best.productName]
+    .filter(Boolean)
+    .join(' ');
+  const lines = goal.explain
+    ? []
+    : [
+        `I’d pick the ${name} with ${size}${best.color ? ` in ${best.color}` : ''}, starting at ${money.format(best.price)}.`,
+      ];
+  if (best.gb < floor)
+    lines.push(
+      `It’s a compromise. That’s the most space I could confirm for your requirements. You’ll need to move files off the phone more often.`
+    );
+  else lines.push(reasons[goal.use]);
+  const peers = offers.filter(
+    (o) => o.index === best.index && o.condition === best.condition
+  );
+  const larger = peers.filter((o) => o.gb > best.gb).sort(cheapest)[0];
+  const smaller = peers
+    .filter((o) => o.gb < best.gb && o.price < best.price)
+    .sort((a, b) => b.gb - a.gb || cheapest(a, b))[0];
+  const others = offers.filter((o) => o.index !== best.index);
+  const peer =
+    others.filter((o) => o.gb >= floor).sort(cheapest)[0] ??
+    others.sort((a, b) => b.gb - a.gb || cheapest(a, b))[0];
+  if (peer) {
+    const difference = peer.price - best.price;
+    const saving =
+      difference > 0
+        ? ` You save ${money.format(difference)} with the ${name}.`
+        : '';
+    lines.push(
+      `The ${peer.productName} with ${formatPhoneStorage(peer.gb)} starts at ${money.format(peer.price)}.${saving}`
+    );
+  } else if (larger && larger.price > best.price && best.gb >= floor) {
+    lines.push(
+      `${formatPhoneStorage(larger.gb)} starts at ${money.format(larger.price)}, ${money.format(larger.price - best.price)} more.`
+    );
+  } else if (smaller && best.gb >= floor) {
+    lines.push(
+      `If you’d rather save ${money.format(best.price - smaller.price)}, ${formatPhoneStorage(smaller.gb)} starts at ${money.format(smaller.price)}.`
+    );
+  }
+  if (goal.explain) {
+    lines.push(
+      `The ${name} with ${size} starts at ${money.format(best.price)}.`
+    );
+  }
+  for (const result of results)
+    if (result.facts?.failure) lines.push(result.line);
+  const cards = results.map((result, index) =>
+    index === best.index
+      ? {
+          ...result,
+          products: result.products.map((product) => ({
+            ...product,
+            price: best.price,
+          })),
+        }
+      : result
+  );
+  return {
+    ...presentPhoneShoppingReply(cards, []),
+    text: lines.join(' '),
+    suggestion: { index: best.index, gb: best.gb, condition: best.condition },
+  };
+}

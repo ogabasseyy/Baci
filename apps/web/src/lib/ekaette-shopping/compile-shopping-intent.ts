@@ -227,16 +227,26 @@ export function compileShoppingIntent(
       ? { amount: plan.budget.amount, exclusive: plan.budget.exclusive }
       : undefined,
     compareStorage: plan.priority === 'storage',
+    buyingGoal:
+      plan.intent === 'recommend' && !topic
+        ? (plan.buyingGoal ?? {
+            use:
+              plan.priority === 'price'
+                ? ('savings' as const)
+                : ('everyday' as const),
+            preferredGB: null,
+          })
+        : undefined,
     qualitative:
       Boolean(topic) &&
-      (plan.intent === 'recommend' ||
-        /\b(?:best|better|stronger|longer|faster|superior)\b/i.test(latest)),
+      (plan.intent === 'recommend' || plan.intent === 'compare'),
     state,
   } satisfies NonNullable<ReturnType<typeof resolvePhoneIntent>> & {
     state: ShoppingState;
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };
     compareStorage: boolean;
+    buyingGoal?: ShoppingPlan['buyingGoal'];
     qualitative: boolean;
   };
 }

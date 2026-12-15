@@ -12,6 +12,14 @@ export const shoppingStateSchema = z.strictObject({
   version: z.literal(1),
   checkpoint: checkpointSchema.optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),
+  suggestion: z
+    .strictObject({
+      index: z.number().int().min(0).max(1),
+      gb: z.number().int().min(16).max(16384),
+      condition:
+        shoppingPlanSchema.shape.targets.element.shape.conditions.element.optional(),
+    })
+    .optional(),
   lowerStartingPriceIndex: shoppingPlanSchema.shape.selectionIndex,
   focusedIndex: shoppingPlanSchema.shape.selectionIndex,
   targets: z

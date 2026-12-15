@@ -20,6 +20,7 @@ import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
+import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
@@ -95,7 +96,12 @@ export function groundPhoneShoppingPlan({
   >;
 }): ShoppingPlan | null {
   const text = normalizeCatalogModelPunctuation(latest);
-  const topic = getOgabasseyPhoneSpecTopic(text);
+  const topic =
+    plan.intent === 'recommend' &&
+    plan.buyingGoal &&
+    (plan.priority === 'storage' || plan.priority === 'price' || !plan.priority)
+      ? undefined
+      : getOgabasseyPhoneSpecTopic(text);
   if (topic === null) return null;
   const named = matchOgabasseyPhoneModels(text);
   if (plan.intent === 'other') return plan;
@@ -145,19 +151,26 @@ export function groundPhoneShoppingPlan({
   )
     return null;
 
-  const expected =
-    expandedModels ??
-    (priorPair
-      ? previous.map(({ model }) => model)
-      : named.length
-        ? named.map(({ model }) => model)
-        : ordinal !== undefined && previous[ordinal]
-          ? [previous[ordinal].model]
-          : previous.length
-            ? models.length === previous.length
-              ? previous.map(({ model }) => model)
-              : undefined
-            : historyIntent?.targets);
+  const sharedFamily =
+    plan.intent === 'recommend' &&
+    plan.buyingGoal &&
+    named.length === 1 &&
+    named[0].model === models[0] &&
+    verifiesFamilySuffix(models, text.slice(named[0].end));
+  const expected = sharedFamily
+    ? models
+    : (expandedModels ??
+      (priorPair
+        ? previous.map(({ model }) => model)
+        : named.length
+          ? named.map(({ model }) => model)
+          : ordinal !== undefined && previous[ordinal]
+            ? [previous[ordinal].model]
+            : previous.length
+              ? models.length === previous.length
+                ? previous.map(({ model }) => model)
+                : undefined
+              : historyIntent?.targets));
   if (expected) {
     if (
       expected.length !== models.length ||

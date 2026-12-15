@@ -57,3 +57,26 @@ it('retains both offers in their original order while rechecking a single config
   expect(result?.state).toMatchObject({ ...prior, focusedIndex: 1 });
   expect(mock.snapshot).toHaveBeenCalledOnce();
 });
+
+it('rechecks the suggested capacity instead of quoting the base phone', async () => {
+  const prior = {
+    version: 1 as const,
+    targets: [{ model: 'iphone 15', storage: [], conditions: [], colors: [] }],
+    budget: null,
+    suggestion: { index: 0, gb: 256 },
+  };
+  const result = await recheckShoppingSelection({
+    ...options(),
+    messages: [user('How much for the one you picked?')],
+    plan: {
+      intent: 'recheck',
+      selectionIndex: 0,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+    prior,
+  });
+  expect(result?.reply.text).toContain('256 GB');
+  expect(result?.state?.targets[0].storage).toEqual([]);
+});

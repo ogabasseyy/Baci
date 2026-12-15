@@ -82,6 +82,7 @@ export const shoppingPlanSchema = z.strictObject({
     .optional(),
   targets: z.array(target).max(2),
   budget: budget.nullable(),
+  paymentQuestion: z.literal('wallet_activity').optional(),
   journey: z
     .strictObject({
       situation: z.enum([

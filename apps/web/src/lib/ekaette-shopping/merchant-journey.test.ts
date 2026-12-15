@@ -119,3 +119,12 @@ it('directs eligible customers to the app instead of the web balance page', asyn
   expect(text).toContain('Start Savings');
   expect(text).not.toContain('/wallet');
 });
+it('answers direct availability questions after a refusal without recommending or reopening credit', async () => {
+  const reply = await read('instalments', true);
+  expect(reply).toContain('Pay Small Small');
+  expect(reply).toContain('borrowing');
+  expect(reply).not.toMatch(/apply|add it to your cart/i);
+  expect(mock.post).not.toHaveBeenCalled();
+  settings(true, false);
+  expect(await read('instalments', true)).not.toContain('Pay Small Small');
+});

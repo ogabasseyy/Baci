@@ -33,7 +33,9 @@ export interface OfferSchema {
   priceCurrency: string;
   availability: string;
   itemCondition?: string;
-  seller?: { '@type': 'Organization'; name: string };
+  seller?:
+    | { '@type': 'Organization'; name: string; '@id'?: string }
+    | { '@id': string };
   priceValidUntil?: string;
   url?: string;
   priceSpecification?: {

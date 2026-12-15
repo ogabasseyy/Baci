@@ -2,6 +2,12 @@ import {
   type AggregateRatingSchema,
   generateAggregateRating,
 } from '@/lib/seo-utils';
+import {
+  MAX_PRODUCT_REVIEW_AUTHOR_LENGTH,
+  MAX_PRODUCT_REVIEW_BODY_LENGTH,
+  normalizePlainReviewText,
+  normalizeProductReviewDate,
+} from '@/lib/storefront-product/normalize-product-review-schema-text';
 
 interface PdpReviewStats {
   averageRating: number;
@@ -11,14 +17,15 @@ interface PdpReviewStats {
 interface PdpRecentReview {
   rating: number;
   reviewer_name: string | null;
+  review_title?: string | null;
   review_text: string | null;
-  created_at: string;
+  created_at?: string | null;
 }
 
 interface ProductReviewSchema {
   '@type': 'Review';
   author: { '@type': 'Person'; name: string };
-  datePublished: string;
+  datePublished?: string;
   reviewBody: string;
   reviewRating: {
     '@type': 'Rating';
@@ -39,14 +46,11 @@ export interface ProductReviewEnhancementSchema {
 
 /**
  * Builds a lean, url-matched Product structured-data block carrying ONLY the
- * live review signals (aggregateRating + review list).
+ * live review signals (aggregateRating + text-bearing review list).
  *
- * It streams BELOW the critical PDP shell so the price/availability (offers)
- * JSON-LD, the core product and the LCP image never await the reviews query.
- * Google consolidates multiple same-url Product blocks, so this preserves the
- * exact review rich-result data the previously-blocking build inlined without
- * duplicating the offers/identity of the base schema. Returns null when there
- * is nothing to enrich (no approved reviews), so no empty block is emitted.
+ * Strips HTML tags, omits star-only entries with empty review text so Google
+ * Rich Results never flags empty `reviewBody: ""`, and guards optional
+ * `datePublished`. Returns null when there is nothing to enrich.
  */
 export function buildProductReviewEnhancementSchema(input: {
   productName: string;
@@ -62,30 +66,58 @@ export function buildProductReviewEnhancementSchema(input: {
         })
       : null;
 
-  const review =
+  const textBearingReviews =
     input.recentReviews && input.recentReviews.length > 0
       ? [...input.recentReviews]
-          .sort((left, right) => right.rating - left.rating)
-          .map(
-            (entry): ProductReviewSchema => ({
-              '@type': 'Review',
-              author: {
-                '@type': 'Person',
-                name: entry.reviewer_name || 'Anonymous',
-              },
-              datePublished: entry.created_at,
-              reviewBody: entry.review_text || '',
-              reviewRating: {
-                '@type': 'Rating',
-                ratingValue: entry.rating,
-                bestRating: '5',
-                worstRating: '1',
-              },
-            })
+          .filter(
+            (entry) =>
+              Number.isFinite(entry.rating) &&
+              entry.rating >= 1 &&
+              entry.rating <= 5
           )
-      : null;
+          .sort((left, right) => right.rating - left.rating)
+          .flatMap((entry): ProductReviewSchema[] => {
+            const reviewBody =
+              normalizePlainReviewText(
+                entry.review_text,
+                MAX_PRODUCT_REVIEW_BODY_LENGTH
+              ) ||
+              normalizePlainReviewText(
+                entry.review_title,
+                MAX_PRODUCT_REVIEW_BODY_LENGTH
+              );
+            if (!reviewBody) {
+              return [];
+            }
+            const datePublished = normalizeProductReviewDate(entry.created_at);
+            const authorName =
+              normalizePlainReviewText(
+                entry.reviewer_name,
+                MAX_PRODUCT_REVIEW_AUTHOR_LENGTH
+              ) || 'Anonymous';
+            return [
+              {
+                '@type': 'Review',
+                author: {
+                  '@type': 'Person',
+                  name: authorName,
+                },
+                ...(datePublished && { datePublished }),
+                reviewBody,
+                reviewRating: {
+                  '@type': 'Rating',
+                  ratingValue: entry.rating,
+                  bestRating: '5',
+                  worstRating: '1',
+                },
+              },
+            ];
+          })
+      : [];
 
-  if (!aggregateRating && (!review || review.length === 0)) {
+  const review = textBearingReviews.length > 0 ? textBearingReviews : null;
+
+  if (!aggregateRating && !review) {
     return null;
   }
 

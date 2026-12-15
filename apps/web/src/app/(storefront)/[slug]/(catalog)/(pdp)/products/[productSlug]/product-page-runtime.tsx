@@ -235,12 +235,14 @@ export async function ProductPageBelowFold({
         category_slug: categorySlug,
       }));
   const currentProduct = {
+    id: String(product.id || ''),
     slug: product.slug || String(product.id),
     name: product.name,
     brand: product.brand,
     condition: product.condition,
     price: product.price,
     stock: resolveSemanticCandidateStock(product),
+    category_id: product.category_id ?? product.categories?.id ?? null,
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
     manage_stock: resolveSemanticInventoryTracking(product),

@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 15 December 2026 against source revision
-`517acb5186e31794d957dbda4aa103aab627cead`. The pilot can opt in to a separate local Codex OAuth client with a loopback callback for the existing synthetic owner. The hosted ChatGPT callback remains separate.
+`82da6dad31793e1d096e3f3391c5c1132118e7ce`. The pilot can opt in to a separate local Codex OAuth client with a loopback callback for the existing synthetic owner. The hosted ChatGPT callback remains separate.
 The private storefront builder can recover the saved draft and its latest job.
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible

@@ -207,7 +207,12 @@ run_check() {
 source "$HOOK_DIR/quality-gate-affected-scope.sh" # sets AFFECTED_ARGS and TURBO_SCM_BASE
 
 run_check "Biome lint" "${TURBO_CMD[@]}" lint ${AFFECTED_ARGS[@]+"${AFFECTED_ARGS[@]}"}
-run_check "TypeScript typecheck" "${TURBO_CMD[@]}" typecheck ${AFFECTED_ARGS[@]+"${AFFECTED_ARGS[@]}"}
+type_task=typecheck
+if [ -f "$ROOT/ci_scripts/local_typecheck.py" ] && [ "${QUALITY_GATE_FULL:-}" != 1 ] && command -v python3 >/dev/null; then
+  type_task=typecheck:local
+  export TURBO_CONCURRENCY="${TURBO_CONCURRENCY:-2}"
+fi
+run_check "TypeScript typecheck" "${TURBO_CMD[@]}" "$type_task" ${AFFECTED_ARGS[@]+"${AFFECTED_ARGS[@]}"}
 run_check "Test suite" "${TURBO_CMD[@]}" test ${AFFECTED_ARGS[@]+"${AFFECTED_ARGS[@]}"}
 
 should_run_coderabbit=0

@@ -51,7 +51,7 @@ for (const [heading, source] of Object.entries(SOURCES)) {
 // Every `pnpm turbo <task> ${base:+--affected}` command, with whatever prefix
 // sets the base (an `env ...` wrapper or a VAR=value assignment).
 const COMMAND =
-  /(?:env \S+ |[A-Z_]+=\S+ )?pnpm turbo \S+ \$\{base:\+--affected\}/g;
+  /(?:env \S+ |[A-Z_]+=\S+ )?pnpm turbo (?:run typecheck:local --concurrency=2|\S+) \$\{base:\+--affected\}/g;
 const DOC_FILES = [
   '.ruler/02-code-standards.md',
   '.ruler/07-testing.md',
@@ -60,7 +60,7 @@ const DOC_FILES = [
 
 function documentedCommands(path) {
   return (read(path).match(COMMAND) ?? []).map((command) =>
-    command.replace('<lint|typecheck|test>', 'lint')
+    command.replace('<lint|typecheck:local|test>', 'lint')
   );
 }
 
@@ -104,11 +104,18 @@ function runDocumented(shell, commands, helperBase) {
   }
 }
 
-const taskOf = (command) => command.match(/pnpm turbo (\S+)/)[1];
+const taskOf = (command) => command.match(/pnpm turbo (.+) \$/)[1];
 
 for (const path of DOC_FILES) {
   test(`${path} documents at least one affected-scope command`, () => {
     assert.ok(documentedCommands(path).length > 0);
+    if (path !== '.ruler/07-testing.md') {
+      assert.ok(
+        documentedCommands(path).some(
+          (cmd) => taskOf(cmd) === 'run typecheck:local --concurrency=2'
+        )
+      );
+    }
   });
 
   for (const shell of shells) {

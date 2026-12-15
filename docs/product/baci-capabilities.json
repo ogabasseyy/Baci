@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T07:05:23Z",
-  "source_revision": "517acb5186e31794d957dbda4aa103aab627cead",
-  "evidence_digest": "870c25f4b1a9eadadeb9cd0b3171c9b180f47306324b5fad69585f1acd13ca3a",
-  "claims_digest": "76d66ef5e3932cfce671b136b6b1f70173de4396d1e46ab906676d5b58c88f1b",
-  "review_scope": "Source evidence only. Rechecked the opt-in standalone Codex pilot client, loopback callback, grant binding and existing ChatGPT client separation. No change to general availability.",
+  "reviewed_at": "2026-12-15T11:50:29Z",
+  "source_revision": "12e379f3522510e79336c8c7436e7b9e952984a8",
+  "evidence_digest": "7fa84d85433068bd168e71bd78baf60353bb55c560bc49293e72140a6cc8f5fb",
+  "claims_digest": "0d4605f16fe4aec88a5c0e6b790e022b1de4398d19dfcb10051a2249dc0002b1",
+  "review_scope": "Source evidence only. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.",
   "capabilities": [
     {
       "id": "payments",

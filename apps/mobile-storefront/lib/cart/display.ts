@@ -59,6 +59,8 @@ export interface CartProductShell {
   image?: string;
   color_images?: Record<string, string[]>;
   brand?: string;
+  category?: string;
+  category_slug?: string;
 }
 export async function hydrateNativeCart(
   snapshot: CartSnapshot,
@@ -113,7 +115,9 @@ export async function hydrateNativeCart(
         product_id: line.item.productId,
         slug: product?.slug ?? previous?.slug ?? line.item.productId,
         name: product?.name ?? previous?.name ?? 'Item unavailable',
-        brand: product?.brand,
+        brand: product?.brand ?? previous?.brand,
+        category: product?.category || previous?.category,
+        category_slug: product?.category_slug || previous?.category_slug,
         image_url: finishImage ?? previous?.image_url ?? product?.image,
         variant_id: line.item.variantId,
         variant_attributes: line.item.options,

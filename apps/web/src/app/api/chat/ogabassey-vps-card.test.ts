@@ -278,3 +278,9 @@ it.each([
     Math.min(6, sizes.length - 1)
   );
 });
+it('keeps the verified attributes for handoff to the local planner only', async () => {
+  setup();
+  expect(await ogabasseyVpsCard(merchantId, ref)).toMatchObject({
+    option: { attributes: { color: 'Yellow', storage: '256GB' } },
+  });
+});

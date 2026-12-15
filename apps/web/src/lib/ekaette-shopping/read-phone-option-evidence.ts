@@ -2,14 +2,19 @@ import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selec
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { phoneOptionWords } from './phone-option-words';
+import { requestedPhoneOptions } from './requested-phone-options';
 
 const PREFERENCE =
   /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|.+\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
 
 export function readPhoneOptionEvidence(
   clause: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  referenced = false
 ) {
+  // A reference identifies the phone. Only accept unquoted changes from
+  // a direct shopping subject consisting entirely of configuration options.
+  const attached = referenced ? requestedPhoneOptions(clause) : undefined;
   const text = phoneOptionWords(clause);
   const quote = (value?: string) => {
     const phrase = phoneOptionWords(value ?? '');
@@ -28,14 +33,19 @@ export function readPhoneOptionEvidence(
     ? parsePhoneOptions(conditionQuote).conditions
     : [];
   return {
-    storage: target.storage.filter((size) => storage.includes(size)),
-    colors: finishQuote
-      ? target.colors.filter((finish) =>
-          phoneOptionWords(finishQuote).includes(phoneOptionWords(finish))
-        )
-      : [],
-    conditions: target.conditions.filter((condition) =>
-      conditions.includes(condition)
+    storage: target.storage.filter(
+      (size) => attached?.storage.includes(size) || storage.includes(size)
+    ),
+    colors: target.colors.filter(
+      (finish) =>
+        attached?.colors.includes(finish) ||
+        (finishQuote &&
+          phoneOptionWords(finishQuote).includes(phoneOptionWords(finish)))
+    ),
+    conditions: target.conditions.filter(
+      (condition) =>
+        attached?.conditions.includes(condition) ||
+        conditions.includes(condition)
     ),
   };
 }

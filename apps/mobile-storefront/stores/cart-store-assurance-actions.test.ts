@@ -47,4 +47,18 @@ describe('createAssuranceActions.reconcilePendingAssuranceLines', () => {
     const next = runReconcile(state, false);
     expect(next).toBe(state);
   });
+
+  it('keeps hasAssurance false during reconciliation when a pending line is ineligible by negotiatedPrice', () => {
+    const next = runReconcile(
+      makeState({
+        price: 110_000,
+        negotiatedPrice: 95_000,
+        hasAssurance: false,
+        assurancePendingSetting: true,
+      }),
+      true
+    );
+    expect(next.items[0]?.hasAssurance).toBe(false);
+    expect(next.items[0]?.assurancePendingSetting).toBeUndefined();
+  });
 });

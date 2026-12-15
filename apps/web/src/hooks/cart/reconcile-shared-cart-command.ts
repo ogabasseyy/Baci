@@ -1,5 +1,6 @@
 import { type CartSnapshot, findUnchangedCartLine } from '@baci/shared/cart';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
+import { verifiedCartReceipt } from './cart-types';
 import {
   cleanUpSantaAdd,
   type ReconcileContext,
@@ -105,4 +106,33 @@ export async function reconcileSharedCartCommand(
   finishImportOp(operationId, { ok: true, snapshot });
   void hydrateMissing(snapshot);
   offer?.onSettled?.('applied');
+  const { intent } = entry;
+  if (
+    intent.kind !== 'add' ||
+    !intent.options?.[verifiedCartReceipt] ||
+    !isCurrent() ||
+    !sameCart(before, snapshot)
+  )
+    return;
+  const { variantId } = intent.options;
+  const quantity = (cart: CartSnapshot) =>
+    cart.lines.reduce(
+      (sum, line) =>
+        line.item.productId === intent.product.id &&
+        line.item.variantId === variantId
+          ? sum + line.quantity
+          : sum,
+      0
+    );
+  const latest = context.stateRef.current.confirmed;
+  const expected = quantity(before) + intent.quantity;
+  if (!variantId || quantity(snapshot) < expected) return;
+  if (
+    latest &&
+    (!sameCart(latest, snapshot) ||
+      (latest.version >= snapshot.version &&
+        (latest.state !== 'active' || quantity(latest) < expected)))
+  )
+    return;
+  intent.options[verifiedCartReceipt]();
 }

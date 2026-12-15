@@ -115,6 +115,7 @@ export interface Product {
   images?: string[];
   brand?: string;
   category?: string;
+  category_slug?: string;
   condition?: ProductCondition | ProductConditionDisplay;
   rating?: number;
   review_count?: number;

@@ -251,3 +251,47 @@ it('keeps the removal notice and add-back action available in the Ogabassey draw
   expect(screen.getByRole('checkbox')).toBeChecked();
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
 });
+
+it('keeps the opt-out control for already-assured accessories while hiding new opt-ins', () => {
+  const { rerender } = render(
+    <CartSidebarLineItem
+      item={makeItem({
+        name: '20W USB-C Charger',
+        category: 'Accessories',
+        hasAssurance: true,
+      })}
+      basePath=""
+      hasPriceNegotiation={false}
+      cartMerchantContextMatches
+      merchantSlug="ogabassey"
+      shippingInsuranceEnabled
+      onRemove={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      onNegotiate={vi.fn()}
+      onToggleAssurance={vi.fn()}
+    />
+  );
+
+  expect(screen.getByRole('checkbox')).toBeChecked();
+
+  rerender(
+    <CartSidebarLineItem
+      item={makeItem({
+        name: '20W USB-C Charger',
+        category: 'Accessories',
+        hasAssurance: false,
+      })}
+      basePath=""
+      hasPriceNegotiation={false}
+      cartMerchantContextMatches
+      merchantSlug="ogabassey"
+      shippingInsuranceEnabled
+      onRemove={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      onNegotiate={vi.fn()}
+      onToggleAssurance={vi.fn()}
+    />
+  );
+
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});

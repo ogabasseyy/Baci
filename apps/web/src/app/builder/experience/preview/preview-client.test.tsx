@@ -251,3 +251,21 @@ it('offers a retry instead of sign-in when the pilot is warming up', async () =>
   expect((await screen.findByRole('alert')).textContent).toContain('Try again');
   expect(screen.queryByRole('link')).toBeNull();
 });
+
+it('offers explicit owner sign-in after a denied pilot launch without replaying it', async () => {
+  apiPost.mockRejectedValue(Error('Forbidden'));
+  render(
+    <PreviewClient
+      merchantId="m"
+      buildId="b"
+      ownerLogin={<h1>Sign in to preview</h1>}
+    />
+  );
+  expect(screen.queryByText('Sign in to preview')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use another Baci account' })
+  );
+  expect(screen.getByText('Sign in to preview')).toBeTruthy();
+  expect(apiPost).toHaveBeenCalledOnce();
+});

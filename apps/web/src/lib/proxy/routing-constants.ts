@@ -87,6 +87,7 @@ export const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
   'feeds',
   'for',
   'forgot-password',
+  'insurance',
   'invite',
   'login',
   'manifest.webmanifest',
@@ -167,3 +168,5 @@ export const CACHEABLE_PUBLIC_STOREFRONT_FIRST_SEGMENTS = new Set([
   'terms-of-service',
   'warranty',
 ]);
+
+export const INSURANCE_SDK_CLAIM_BRIDGE_PATH = '/insurance/sdk-claim';

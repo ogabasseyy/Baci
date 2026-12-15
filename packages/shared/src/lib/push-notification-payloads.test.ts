@@ -282,4 +282,13 @@ describe('getStorefrontNotificationNavigationTarget', () => {
       })
     ).toEqual({ screen: 'home' });
   });
+
+  it('routes assurance_expiring and assurance_active notifications to assurance', () => {
+    expect(
+      getStorefrontNotificationNavigationTarget({ type: 'assurance_expiring' })
+    ).toEqual({ screen: 'assurance' });
+    expect(
+      getStorefrontNotificationNavigationTarget({ type: 'assurance_active' })
+    ).toEqual({ screen: 'assurance' });
+  });
 });

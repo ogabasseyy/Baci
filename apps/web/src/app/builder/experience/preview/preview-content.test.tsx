@@ -60,3 +60,28 @@ it('shows the apex-assisted shell only for valid pilot links without a local ses
     vi.unstubAllEnvs();
   }
 });
+
+it('offers a pilot account switch returning only to the validated preview', async () => {
+  const merchant = '11111111-1111-4111-8111-111111111111';
+  const build = '22222222-2222-4222-8222-222222222222';
+  const searchParams = Promise.resolve({
+    merchant,
+    build,
+    routeId: '/sale',
+    redirect: 'https://other.example',
+  });
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
+  try {
+    const page = await PrivatePreviewContent({ searchParams });
+    expect(page.props.ownerLogin?.props.redirectTo).toBe(
+      `/builder/experience/preview?merchant=${merchant}&build=${build}&routeId=%2Fsale`
+    );
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', '0');
+    expect(
+      (await PrivatePreviewContent({ searchParams })).props.ownerLogin
+    ).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

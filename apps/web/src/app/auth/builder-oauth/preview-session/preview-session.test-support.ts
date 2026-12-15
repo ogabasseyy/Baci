@@ -6,12 +6,14 @@ vi.mock('server-only', () => ({}));
 const connectionId = '44444444-4444-4444-8444-444444444444';
 const actor = '33333333-3333-4333-8333-333333333333';
 beforeEach(() => {
+  activity.mockResolvedValue({ data: true });
   grantCheck.mockResolvedValue({ data: true });
   vi.stubEnv('BACI_BUILDER_ONBOARDING_EMAIL', 'owner@example.com');
   vi.stubEnv('BACI_BUILDER_ONBOARDING_KEY', 'A'.repeat(43));
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_CLIENT_ID', buildId);
   vi.stubEnv('BACI_BUILDER_UPSTREAM_OAUTH_OWNER_ID', actor);
 });
+const activity = vi.hoisted(() => vi.fn());
 const grantCheck = vi.hoisted(() => vi.fn());
 const owner = vi.hoisted(() => vi.fn());
 const user = vi.hoisted(() => vi.fn());
@@ -59,7 +61,7 @@ vi.mock('@/lib/supabase/server', () => ({
       };
     },
     rpc: async (name: string, args: unknown) =>
-      name === 'experience_require_owner' ? grantCheck(args) : { data: true },
+      name === 'experience_require_owner' ? grantCheck(args) : activity(args),
     auth: {
       getUser: user,
       getSession: async () => ({
@@ -112,6 +114,7 @@ const launchBody = {
 };
 
 export {
+  activity,
   actor,
   buildId,
   connectionId,

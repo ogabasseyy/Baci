@@ -106,9 +106,13 @@ export function buildCategoryProductMetadata({
             currency
           )))
   );
+  const pricedDescription = `${ogabasseyStartingPrice} on ${merchantDisplayName}. ${productMetaDescription}`;
+  const compactDescription = `${ogabasseyStartingPrice}. ${productMetaDescription}`;
   const enrichedOgabasseyMetaDescription =
     productMetaDescription && ogabasseyStartingPrice && !alreadyMentionsPrice
-      ? `${ogabasseyStartingPrice} on ${merchantDisplayName}. ${productMetaDescription}`
+      ? pricedDescription.length > 160 && compactDescription.length <= 160
+        ? compactDescription
+        : pricedDescription
       : productMetaDescription;
   const seoDescriptionSource =
     enrichedOgabasseyMetaDescription ||

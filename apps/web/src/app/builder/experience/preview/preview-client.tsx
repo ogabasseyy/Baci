@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ConnectionCard } from '@/components/storefront/experience/ConnectionCard';
 import {
   ExperienceFrame,
@@ -45,11 +45,13 @@ export function PreviewClient({
   merchantId,
   buildId,
   routeId,
+  ownerLogin,
   signInFallback,
 }: {
   merchantId: string;
   buildId: string;
   routeId?: string;
+  ownerLogin?: ReactNode;
   signInFallback?: string;
 }) {
   const [session, setSession] = useState<{
@@ -57,6 +59,7 @@ export function PreviewClient({
     isActive: () => Promise<boolean>;
   } | null>(null);
   const [error, setError] = useState('');
+  const [switchOwner, setSwitchOwner] = useState(false);
   const [busy, setBusy] = useState(false);
   async function launch() {
     setBusy(true);
@@ -103,6 +106,7 @@ export function PreviewClient({
     }
   }
   const notice = 'Demo mode · No real orders or payments';
+  if (switchOwner && ownerLogin) return <>{ownerLogin}</>;
   if (!session) {
     return (
       <ConnectionCard>
@@ -117,6 +121,15 @@ export function PreviewClient({
           {busy ? 'Opening preview…' : 'Open private preview'}
         </button>
         {error ? <p role="alert">{error}</p> : null}
+        {error && ownerLogin ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setSwitchOwner(true)}
+          >
+            Use another Baci account
+          </button>
+        ) : null}
         {error && error !== retryMessage && signInFallback ? (
           <a href={signInFallback}>Sign in to Baci</a>
         ) : null}

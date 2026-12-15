@@ -43,6 +43,7 @@ export type StorefrontNotificationNavigationTarget =
         savingsGoalId?: string;
       };
     }
+  | { screen: 'assurance' }
   | { screen: 'unlock-orders' }
   | { screen: 'home' };
 
@@ -200,6 +201,9 @@ export function getStorefrontNotificationNavigationTarget(
         ? { screen: 'order-details', params: { id: orderId } }
         : { screen: 'orders' };
     }
+    case 'assurance_expiring':
+    case 'assurance_active':
+      return { screen: 'assurance' };
     case 'promotion': {
       const productSlug = readString(payload, 'productSlug', 'product_slug');
       if (productSlug) {

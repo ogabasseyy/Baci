@@ -252,14 +252,45 @@ describe('checkout-order-idempotency', () => {
         id: 'prod-phone',
         product_id: 'prod-phone',
         name: 'Phone',
-        quantity: 2,
+        quantity: 1,
         price: 90_000,
         image_url: 'https://example.com/phone.jpg',
         variant_id: 'variant-phone',
         variant_attributes: { Storage: '256GB' },
         has_assurance: true,
-        assurance_fee: 18_000,
+        assurance_fee: 9_000,
       },
+      {
+        id: 'prod-phone',
+        product_id: 'prod-phone',
+        name: 'Phone',
+        quantity: 1,
+        price: 90_000,
+        image_url: 'https://example.com/phone.jpg',
+        variant_id: 'variant-phone',
+        variant_attributes: { Storage: '256GB' },
+        has_assurance: true,
+        assurance_fee: 9_000,
+      },
+    ]);
+
+    expect(
+      buildMobileCheckoutOrderItems([
+        {
+          name: 'Case',
+          price: 5_000,
+          product_id: 'prod-case',
+          quantity: 2,
+          hasAssurance: false,
+        },
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        id: 'prod-case',
+        quantity: 2,
+        has_assurance: false,
+        assurance_fee: 0,
+      }),
     ]);
   });
 
@@ -320,13 +351,24 @@ describe('checkout-order-idempotency', () => {
         ...baseInput,
         items: [
           {
-            assuranceFee: 100,
+            assuranceFee: 50,
             condition: 'open_box',
             hasAssurance: true,
             id: 'prod-a',
             price: 1000,
             productId: 'prod-a',
-            quantity: 2,
+            quantity: 1,
+            variantAttributes: { Color: 'Blue', Storage: '128GB' },
+            variantId: 'variant-a',
+          },
+          {
+            assuranceFee: 50,
+            condition: 'open_box',
+            hasAssurance: true,
+            id: 'prod-a',
+            price: 1000,
+            productId: 'prod-a',
+            quantity: 1,
             variantAttributes: { Color: 'Blue', Storage: '128GB' },
             variantId: 'variant-a',
           },

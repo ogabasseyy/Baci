@@ -7,7 +7,7 @@ const product = {
   id: 'prod-1',
   merchant_id: 'merch-1',
   name: 'Test Product',
-  price: 100,
+  price: 150000,
   manage_stock: true,
   stock: 10,
 } as Product;
@@ -25,6 +25,7 @@ describe('applyStorefrontCartLineAdd', () => {
   it('checks the cart currency when committing a Santa line', () => {
     const santaProduct = {
       ...product,
+      price: 100,
       slug: 'phone',
       max_discount_percentage: 2,
     };

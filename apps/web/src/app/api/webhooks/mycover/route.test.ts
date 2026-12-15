@@ -158,6 +158,7 @@ function createSupabaseMock({
               mocks.policyEq(column, value);
               return chain;
             }),
+            neq: vi.fn(() => chain),
             error: policyUpdateResult.error,
             maybeSingle: vi.fn().mockResolvedValue(policyUpdateResult),
             select: vi.fn(() => chain),
@@ -219,7 +220,7 @@ describe('POST /api/webhooks/mycover', () => {
       data: {
         amount: 5000,
         id: 'policy-123',
-        policy_expiry_date: '2026-06-20T09:47:22.008Z',
+        policy_expiry_date: '2028-06-20T09:47:22.008Z',
         reference: 'BUY-PSKUEVZSSXVJRPQX',
         status: 'successful',
       },
@@ -234,7 +235,7 @@ describe('POST /api/webhooks/mycover', () => {
     expect(response.status).toBe(200);
     expect(mocks.policyUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        policy_expiry_date: '2026-06-20T09:47:22.008Z',
+        policy_expiry_date: '2028-06-20T09:47:22.008Z',
         status: 'active',
       })
     );
@@ -1465,5 +1466,21 @@ describe('POST /api/webhooks/mycover', () => {
     const response = await POST(request);
 
     expect(response.status).toBe(200);
+  });
+
+  it('acknowledges renewal.failed without marking existing policies as failed', async () => {
+    const payload = {
+      event: 'renewal.failed',
+      data: { policy_id: 'pol-1', reason: 'Insufficient balance' },
+    };
+    const rawBody = JSON.stringify(payload);
+
+    const response = await POST(
+      createRequest(payload, signPayload(rawBody, 'MCASECK|secret'))
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ received: true });
+    expect(mocks.policyUpdate).not.toHaveBeenCalled();
   });
 });

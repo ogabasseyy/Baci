@@ -1,4 +1,3 @@
-import { CONTENT_CLUSTER_SUPPORT } from '@/config/storefront-content-clusters';
 import { AMBIGUOUS_FAMILY_ALIAS_PARENT } from '@/config/storefront-gaming-laptop-taxonomy';
 import { generateSlug } from '@/lib/seo-utils';
 import type {
@@ -11,6 +10,7 @@ import { hasPhrase } from '@/lib/storefront-content/has-content-cluster-phrase';
 import { inferContentClusterContext } from '@/lib/storefront-content/infer-content-cluster-context';
 import { normalizeClusterText } from '@/lib/storefront-content/normalize-cluster-text';
 import { isNonBrandPlaceholderKey } from '@/schemas/blog-guide-metadata';
+import { getProductGuideBrandAliases } from './product-guide-brand-aliases';
 
 function inferConfiguredBrandsFromText(
   text: string | null | undefined,
@@ -46,11 +46,7 @@ export function resolveConfiguredProductBrandKeys(
   normalizedBrands: string[];
   v2BrandKeys: string[];
 } {
-  const brandAliases =
-    (categorySlug in CONTENT_CLUSTER_SUPPORT
-      ? CONTENT_CLUSTER_SUPPORT[categorySlug as SupportedClusterCategory]
-          ?.brandTokens
-      : undefined) ?? {};
+  const brandAliases = getProductGuideBrandAliases(categorySlug);
   const normalizedExplicitBrand = generateSlug(productBrand ?? '');
   const normalizedMerchantBrand = generateSlug(merchantBusinessName ?? '');
   const hasMeaningfulExplicitBrand =
@@ -149,13 +145,20 @@ export function hasConfiguredPostBrandMismatch(
   }
 
   const inferred = inferContentClusterContext(post);
-  const slugBrands = inferConfiguredBrandsFromText(
-    post.slug.replace(/-/g, ' '),
+  const metadataBrands = inferConfiguredBrandsFromText(
+    [
+      post.slug.replace(/-/g, ' '),
+      post.excerpt,
+      ...(post.tags ?? []),
+      ...(post.keywords ?? []),
+    ]
+      .filter(Boolean)
+      .join(' '),
     categorySlug,
     brandAliases
   );
   const candidatePostBrands = Array.from(
-    new Set([...inferred.brands, ...slugBrands])
+    new Set([...inferred.brands, ...metadataBrands])
   );
   const configuredPostBrands = candidatePostBrands.filter(
     (brand) => generateSlug(brand) in brandAliases

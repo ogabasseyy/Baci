@@ -58,7 +58,9 @@ function setup() {
     }),
     addToCart: vi.fn((_product: unknown, quantity = 1) => quantity),
     clearCart: vi.fn(),
-    toggleAssurance: vi.fn(),
+    toggleAssurance: vi.fn((cartItemId: string) => {
+      calls.push(`assurance:${cartItemId}`);
+    }),
   };
   const active = { current: true };
   const setActive = vi.fn((value: boolean) => {
@@ -183,6 +185,39 @@ it('refuses an add that only a sibling tab’s preview has room for', () => {
   );
   expect(accepted).toBe(0);
   expect(s.shared.addToCart).not.toHaveBeenCalled();
+});
+it('disables Assurance on delegated single-item and cart-wide negotiations when price drops below minimum', () => {
+  const s = setup();
+  s.active.current = false;
+  s.shared.cart[0] = {
+    ...s.shared.cart[0],
+    name: 'iPhone 15',
+    price: 120_000,
+    negotiatedPrice: undefined,
+    hasAssurance: true,
+  };
+  s.shared.cart[1] = {
+    ...s.shared.cart[1],
+    name: 'MacBook Case',
+    price: 30_000,
+    quantity: 1,
+    negotiatedPrice: undefined,
+    hasAssurance: false,
+  };
+
+  s.actions.applyNegotiatedPrice('a', 105_000);
+  expect(s.shared.toggleAssurance).not.toHaveBeenCalled();
+
+  s.actions.applyNegotiatedPrice('a', 95_000);
+  expect(s.shared.toggleAssurance).toHaveBeenCalledTimes(1);
+  expect(s.shared.toggleAssurance).toHaveBeenCalledWith('a');
+
+  vi.clearAllMocks();
+  s.calls.length = 0;
+  s.actions.applyCartWideNegotiation(110_000);
+  // Proportionally drops 120k + 30k = 150k -> 110k (88k on phone < 100k minimum)
+  expect(s.shared.toggleAssurance).toHaveBeenCalledTimes(1);
+  expect(s.shared.toggleAssurance).toHaveBeenCalledWith('a');
 });
 it('accounts for verified SKU adds before the shared display updates', () => {
   const { actions, shared } = setup();

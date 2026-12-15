@@ -1,5 +1,12 @@
 import type { CartItem } from './cart-store.types';
 
+export interface SharedCartLineAssuranceMeta {
+  brand?: string | null;
+  category?: string | null;
+  category_slug?: string | null;
+  name?: string | null;
+}
+
 export type SharedCartWrite =
   | {
       type: 'add';
@@ -10,9 +17,18 @@ export type SharedCartWrite =
   | { type: 'quantity'; id: string; quantity: number }
   | { type: 'clear' }
   | { type: 'negotiate'; id: string; price: number }
-  | { type: 'negotiate_group'; total: number }
+  | {
+      type: 'negotiate_group';
+      total: number;
+      lineAssuranceMeta?: Readonly<Record<string, SharedCartLineAssuranceMeta>>;
+    }
   | { type: 'clear_negotiation'; id: string }
-  | { type: 'assurance'; id: string }
+  | {
+      type: 'assurance';
+      id: string;
+      hasAssurance?: boolean;
+      expectedNegotiatedUnitPriceMinor?: number;
+    }
   | { type: 'legacy_restore' | 'legacy_reprice' | 'legacy_generation' };
 interface Owner {
   write(action: SharedCartWrite): Promise<void>;

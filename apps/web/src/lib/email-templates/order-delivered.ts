@@ -11,6 +11,9 @@ interface OrderDeliveredData extends MerchantRegistrationInfo {
   merchantUrl: string;
   supportEmail?: string;
   googlePlaceId?: string | null;
+  hasAssurance?: boolean;
+  insuredItems?: string[];
+  assuranceHubUrl?: string;
 }
 
 /**
@@ -37,6 +40,36 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
   const googleReviewUrl = data.googlePlaceId
     ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(data.googlePlaceId)}`
     : null;
+
+  const resolvedAssuranceHubUrl =
+    (data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') ||
+    `${sanitizeUrl(data.merchantUrl).replace(/\/$/, '')}/account/assurance`;
+  const assuranceCTA = data.hasAssurance
+    ? `
+    <!-- Ogabassey Assurance Post-Delivery Activation -->
+    <div style="background: #ecfdf5; border-radius: 14px; padding: 22px; margin: 24px 0; border: 1px solid #a7f3d0;">
+      <h3 style="margin: 0 0 8px 0; font-size: 18px; color: #065f46; font-weight: 700;">🛡️ Activate Your Ogabassey Assurance</h3>
+      ${
+        data.insuredItems && data.insuredItems.length > 0
+          ? `<p style="margin: 0 0 8px 0; font-size: 13px; color: #047857;">Covered device(s): <strong>${escapeHtmlText(data.insuredItems.join(', '))}</strong></p>`
+          : ''
+      }
+      <p style="margin: 0 0 12px 0; font-size: 14px; color: #065f46; line-height: 1.5;">
+        Now that your device has arrived, complete your 60-second activation so you're fully protected against accidental &amp; screen damage:
+      </p>
+      <ol style="margin: 0 0 16px 18px; padding: 0; font-size: 13px; color: #065f46; line-height: 1.6;">
+        <li>Open <strong>Profile → Ogabassey Assurance</strong> (or tap the button below).</li>
+        <li>Tap <strong>Activate Protection</strong>, confirm your date of birth, gender &amp; IMEI/serial, and snap one quick photo of your device.</li>
+        <li>Finish pre-loss verification to unlock in-app damage claims anytime.</li>
+      </ol>
+      <div style="text-align: center;">
+        <a href="${escapeHtmlAttribute(resolvedAssuranceHubUrl)}" style="background: #059669; color: #ffffff; padding: 12px 26px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; display: inline-block;">
+          Activate Protection Now
+        </a>
+      </div>
+    </div>
+    `
+    : '';
 
   const ratingCTA = googleReviewUrl
     ? `
@@ -96,6 +129,8 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
           ${itemsHtml}
         </table>
       </div>
+
+      ${assuranceCTA}
 
       ${ratingCTA}
 
@@ -160,6 +195,16 @@ ${googleReviewUrl}
 `
     : '';
 
+  const assuranceSection = data.hasAssurance
+    ? `
+🛡️ ACTIVATE YOUR OGABASSEY ASSURANCE
+${data.insuredItems && data.insuredItems.length > 0 ? `Covered device(s): ${data.insuredItems.join(', ')}\n` : ''}1. Open Profile -> Ogabassey Assurance on the app or web.
+2. Tap Activate Protection, confirm your date of birth, gender, IMEI/serial number, and a device photo.
+3. Finish pre-loss verification to unlock in-app claims.
+Activate now: ${(data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') || `${sanitizeUrl(data.merchantUrl).replace(/\/$/, '')}/account/assurance`}
+`
+    : '';
+
   const contactLine = data.supportEmail
     ? `Need help? Contact us at ${data.supportEmail}.`
     : 'Need help? Contact us.';
@@ -173,7 +218,7 @@ Great news! Your order #${data.orderNumber} has been successfully delivered. We 
 
 ITEMS DELIVERED
 ${itemsList}
-
+${assuranceSection}
 ${reviewSection}
 
 ${contactLine}

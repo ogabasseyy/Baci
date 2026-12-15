@@ -1,9 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/env', () => ({
-  getCronSecret: () => 'cron-secret',
-}));
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/services/insurance', () => ({
   syncClaimsStatus: vi.fn(),
@@ -22,10 +18,15 @@ function syncRequest(headers: Record<string, string> = {}) {
 describe('POST /api/insurance/claims/sync', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('CRON_SECRET', 'cron-secret');
     vi.mocked(syncClaimsStatus).mockResolvedValue({
       success: true,
       updated: 2,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('returns 401 when cron authentication is invalid', async () => {

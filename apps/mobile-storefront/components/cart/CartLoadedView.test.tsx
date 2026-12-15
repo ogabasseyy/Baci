@@ -2,7 +2,8 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import Colors from '@/constants/Colors';
-import type { CartItem } from '@/stores/cart-store';
+import { type CartItem, useCartStore } from '@/stores/cart-store';
+import { toAccessoryCartItem } from './assurance-opt-out-helpers';
 import CartLoadedView from './CartLoadedView';
 
 // These isolated screen fixtures represent a focused navigation route.
@@ -34,6 +35,44 @@ jest.mock('@/components/checkout/checkout-identity', () => ({
     return null;
   },
 }));
+
+jest.mock('./AssuranceOptOutModal', () => {
+  const { Pressable, Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return function MockAssuranceOptOutModal({
+    visible,
+    onAddAccessory,
+  }: {
+    visible: boolean;
+    onAddAccessory: (product: {
+      id: string;
+      slug?: string;
+      name: string;
+      price: number;
+      category?: string;
+      category_slug?: string;
+    }) => void;
+  }) {
+    if (!visible) return null;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          onAddAccessory({
+            id: 'acc-1',
+            slug: 'magsafe-case',
+            name: 'MagSafe Case',
+            price: 15000,
+            category: 'Accessories',
+            category_slug: 'accessories',
+          })
+        }
+      >
+        <Text>Add Upsell Accessory</Text>
+      </Pressable>
+    );
+  };
+});
 
 jest.mock('@/components/ads/AdSlot', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -92,6 +131,7 @@ function renderView(
   overrides: Partial<ComponentProps<typeof CartLoadedView>> = {}
 ) {
   const props: ComponentProps<typeof CartLoadedView> = {
+    addToCart: jest.fn(),
     colors: Colors.light,
     colorScheme: 'light',
     enableNegotiationModal: true,
@@ -193,5 +233,35 @@ describe('CartLoadedView', () => {
   it('omits CART_MPU from populated carts to protect checkout conversion', () => {
     renderView();
     expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
+  });
+
+  it('routes opt-out accessory upsells through validated addToCart instead of raw store addItem', () => {
+    const addToCart = jest.fn();
+    const rawAddSpy = jest.spyOn(useCartStore.getState(), 'addItem');
+    const assuredItem: CartItem = { ...item, hasAssurance: true };
+
+    renderView({ addToCart, items: [assuredItem] });
+
+    fireEvent.press(
+      screen.getByRole('switch', {
+        name: 'Toggle Ogabassey Assurance for iPhone 13 Pro',
+      })
+    );
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Add Upsell Accessory' })
+    );
+
+    expect(addToCart).toHaveBeenCalledWith(
+      toAccessoryCartItem({
+        id: 'acc-1',
+        slug: 'magsafe-case',
+        name: 'MagSafe Case',
+        price: 15000,
+        category: 'Accessories',
+        category_slug: 'accessories',
+      })
+    );
+    expect(rawAddSpy).not.toHaveBeenCalled();
+    rawAddSpy.mockRestore();
   });
 });

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T07:05:23Z",
-  "source_revision": "517acb5186e31794d957dbda4aa103aab627cead",
-  "evidence_digest": "870c25f4b1a9eadadeb9cd0b3171c9b180f47306324b5fad69585f1acd13ca3a",
-  "claims_digest": "76d66ef5e3932cfce671b136b6b1f70173de4396d1e46ab906676d5b58c88f1b",
-  "review_scope": "Source evidence only. Rechecked the opt-in standalone Codex pilot client, loopback callback, grant binding and existing ChatGPT client separation. No change to general availability.",
+  "reviewed_at": "2026-12-15T11:32:30Z",
+  "source_revision": "116d22557a090c8723304ee2424af2d812b41c2d",
+  "evidence_digest": "01bb2885e91829cf26bc419e27a056a3adcec5acb0eac2c232d29115d296c8ba",
+  "claims_digest": "9046f166e68d6098143fb977b4d8a676e7cc70fd30afec1fe64fb74c66d58a73",
+  "review_scope": "Source evidence only. Re-reviewed after requiring Vault HMAC server attestation for fail_merchant_insurance_claim, removing direct authenticated failure transitions on order_insurance_policies, and syncing origin/main (1747113721); no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

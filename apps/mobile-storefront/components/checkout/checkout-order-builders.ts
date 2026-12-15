@@ -148,24 +148,37 @@ export function mapCartItemsToOrderItems(
   itemsSnapshot: CartItem[],
   sharedCartBinding?: CartCheckoutBinding
 ): MobileCheckoutOrderItemPayload[] {
-  return itemsSnapshot.map((item) => {
+  return itemsSnapshot.flatMap((item) => {
     const effectivePrice = getCartItemEffectivePrice(item);
-    return {
+    const hasAssurance = item.hasAssurance || false;
+    // Direct/legacy checkouts submit one order item per assured device, while
+    // shared-cart checkouts stay 1:1 with commerce_cart_lines through binding.
+    const splitUnits =
+      !sharedCartBinding && hasAssurance && item.quantity > 1
+        ? Math.max(1, Math.trunc(item.quantity))
+        : 1;
+    const unitQuantity = splitUnits > 1 ? 1 : item.quantity;
+    const unitAssuranceFee =
+      calculateItemAssuranceFeeMinor({ ...item, quantity: unitQuantity }) / 100;
+
+    return Array.from({ length: splitUnits }, () => ({
       id: item.product_id,
       // Canonical line identity: display items carry the server line id.
       ...(sharedCartBinding ? { cart_line_id: item.id } : {}),
       product_id: item.product_id,
       name: item.name,
-      quantity: item.quantity,
+      quantity: unitQuantity,
       price: effectivePrice,
       condition: item.condition,
       image_url: item.image_url,
       variant_id: item.variant_id,
       offer_id: item.offer_id,
       variant_name: item.variant_name,
-      variant_attributes: item.variant_attributes,
-      has_assurance: item.hasAssurance || false,
-      assurance_fee: calculateItemAssuranceFeeMinor(item) / 100,
+      variant_attributes: item.variant_attributes
+        ? { ...item.variant_attributes }
+        : undefined,
+      has_assurance: hasAssurance,
+      assurance_fee: unitAssuranceFee,
       // Quiz prize voucher lines: /api/orders verifies the signed token and
       // compares `condition` against the value baked into it — dropping these
       // here silently broke mobile prize redemption at checkout.
@@ -175,7 +188,7 @@ export function mapCartItemsToOrderItems(
       ...(item.voucher_award_id !== undefined
         ? { voucher_award_id: item.voucher_award_id }
         : {}),
-    };
+    }));
   });
 }
 

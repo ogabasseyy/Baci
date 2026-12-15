@@ -2,6 +2,7 @@ import type React from 'react';
 import { OgabasseyStorefrontLayout } from '@/components/storefront/ogabassey/storefront-layout';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
 
 /**
  * Renders the appropriate layout wrapper based on the merchant's template.
@@ -9,11 +10,13 @@ import type { MerchantData } from '@/hooks/merchant/types';
  */
 export function StorefrontLayoutRenderer({
   merchant,
+  navigationCategories,
   preloadHeroLcpImages,
   routingMode,
   children,
 }: {
   merchant: MerchantData;
+  navigationCategories?: readonly CategoryNavItem[];
   preloadHeroLcpImages: boolean;
   routingMode: 'domain' | 'path';
   children: React.ReactNode;
@@ -33,6 +36,7 @@ export function StorefrontLayoutRenderer({
     return (
       <OgabasseyStorefrontLayout
         merchant={merchant}
+        navigationCategories={navigationCategories}
         preloadHeroLcpImages={preloadHeroLcpImages}
         routingMode={routingMode}
       >

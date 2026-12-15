@@ -3,6 +3,7 @@ import type { CachedMerchant } from '@/lib/cached-data';
 import { productSchemaOfferShippingEligibility } from '@/lib/product-schema-offer-shipping-eligibility';
 import type { Product } from '@/lib/products';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
+import { getCachedProductSchemaReviews } from '@/lib/storefront-product/get-cached-product-schema-reviews';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
 import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
@@ -124,12 +125,12 @@ export async function DeferredProductSchemaJsonLd({
   trustProfile,
 }: DeferredProductSchemaJsonLdProps) {
   const emittedPriceBounds = resolveEmittedSchemaPriceBounds(product);
-  let resolvedSchemaShipping: Awaited<
-    ReturnType<typeof getCachedProductSchemaShipping>
-  >;
-  if (emittedPriceBounds.hasEligibleOffer) {
+  const resolveShippingPromise = async () => {
+    if (!emittedPriceBounds.hasEligibleOffer) {
+      return undefined;
+    }
     try {
-      resolvedSchemaShipping = await withOverallSchemaDeadline(
+      return await withOverallSchemaDeadline(
         (signal) =>
           getCachedProductSchemaShipping({
             merchantId: merchant.id,
@@ -158,9 +159,29 @@ export async function DeferredProductSchemaJsonLd({
         deadlineMs
       );
     } catch {
-      resolvedSchemaShipping = undefined;
+      return undefined;
     }
-  }
+  };
+  const resolveReviewsPromise = async () => {
+    try {
+      return await withOverallSchemaDeadline(
+        (signal) =>
+          getCachedProductSchemaReviews({
+            merchantId: merchant.id,
+            productId: product.id,
+            signal,
+          }),
+        deadlineMs
+      );
+    } catch {
+      return undefined;
+    }
+  };
+
+  const [resolvedSchemaShipping, resolvedReviewSignals] = await Promise.all([
+    resolveShippingPromise(),
+    resolveReviewsPromise(),
+  ]);
 
   const productSchema = buildCategoryProductJsonLd({
     product,
@@ -172,6 +193,7 @@ export async function DeferredProductSchemaJsonLd({
     trustProfile,
     acceptedPaymentMethods,
     shippingDetails: resolvedSchemaShipping,
+    reviewSignals: resolvedReviewSignals,
   });
 
   return <JsonLd data={productSchema} />;

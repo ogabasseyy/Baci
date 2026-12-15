@@ -1,7 +1,11 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ fetchOrder: vi.fn(), reviews: vi.fn() }));
+const m = vi.hoisted(() => ({
+  fetchOrder: vi.fn(),
+  reviews: vi.fn(),
+  slug: 'shop',
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/order-success',
   useSearchParams: () => new URLSearchParams({ orderId: 'order-1' }),
@@ -10,7 +14,7 @@ vi.mock('next/link', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock('@/hooks/use-merchant-client', () => ({
-  useMerchantSafe: () => ({ merchant: { slug: 'shop', country: 'NG' } }),
+  useMerchantSafe: () => ({ merchant: { slug: m.slug, country: 'NG' } }),
 }));
 vi.mock('@/hooks/use-currency', () => ({
   useCurrencyWithCountry: () => ({ formatCurrency: String }),
@@ -46,7 +50,11 @@ vi.mock('./order-success-order-summary', () => ({
 
 import { OrderSuccessContent } from './order-success-content';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  m.slug = 'shop';
+  m.reviews.mockClear();
+  vi.restoreAllMocks();
+});
 
 it('calculates the delivery estimate after order details arrive, even across midnight', async () => {
   const now = vi
@@ -75,4 +83,27 @@ it('calculates the delivery estimate after order details arrive, even across mid
       expect.objectContaining({ deliveryDate: '2026-11-07' })
     )
   );
+});
+
+it.each([
+  ['pending', 'pending', false],
+  ['refunded', 'shipped', false],
+  ['paid', 'cancelled', false],
+  ['paid', 'canceled', false],
+  ['paid', 'pending', true],
+] as const)('Ogabassey review survey for %s payment and %s shipping', async (payment, shipping, eligible) => {
+  m.slug = 'ogabassey';
+  m.fetchOrder.mockResolvedValue({
+    id: 'order-1',
+    payment_status: payment,
+    shipping_status: shipping,
+    customer_email: 'buyer@example.test',
+    items: [],
+    total: 100,
+  });
+  await act(async () => {
+    render(<OrderSuccessContent />);
+  });
+  expect(m.fetchOrder).toHaveBeenCalled();
+  expect(m.reviews.mock.calls.length > 0).toBe(eligible);
 });

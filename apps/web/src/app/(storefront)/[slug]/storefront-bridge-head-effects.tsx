@@ -26,7 +26,7 @@ export function StorefrontBridgeHeadEffects({
 }: {
   shellSnapshot: StorefrontShellSnapshot;
 }) {
-  const { merchant, routingMode } = shellSnapshot;
+  const { merchant, navigationCategories, routingMode } = shellSnapshot;
   const merchantSlug = merchant.slug || '';
   const analyticsSettings = buildMerchantAnalyticsSettings(merchant);
   const pixelSettings = {
@@ -67,6 +67,7 @@ export function StorefrontBridgeHeadEffects({
               <StorefrontChromeRuntime
                 basePath={basePath}
                 merchant={merchant}
+                navigationCategories={navigationCategories}
                 section="footer"
               />
             </Suspense>

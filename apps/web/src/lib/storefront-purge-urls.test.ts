@@ -7,35 +7,52 @@ import { buildStorefrontBlogPurgeUrls } from './storefront-purge-urls';
 // static, ogabassey-gated registry slugs, appended AFTER the /blog, per-post,
 // and per-category URLs for each hostname.
 const AUTHOR_SLUGS = getBlogAuthorSlugs();
+const BOT_QUERY = '?__baci_metadata_cache_bucket=metadata-blocking';
+
+function htmlPair(url: string): [string, string] {
+  return [url, `${url}${BOT_QUERY}`];
+}
 
 function authorUrls(hostname: string): string[] {
-  return AUTHOR_SLUGS.map((slug) => `https://${hostname}/blog/author/${slug}`);
+  return AUTHOR_SLUGS.flatMap((slug) =>
+    htmlPair(`https://${hostname}/blog/author/${slug}`)
+  );
 }
 
 describe('buildStorefrontBlogPurgeUrls', () => {
-  it('purges each post compatibility image alongside its blog page', () => {
+  it('purges each post compatibility image alongside its blog page without bot-bucketing XML or OG images', () => {
     const urls = buildStorefrontBlogPurgeUrls(['ogabassey'], ['post-a']);
 
     expect(urls).toContain('https://ogabassey.com/blog/post-a/opengraph-image');
     expect(urls).toContain(
       'https://www.ogabassey.com/blog/post-a/opengraph-image'
     );
+    expect(urls).toContain(`https://ogabassey.com/blog/post-a${BOT_QUERY}`);
+    expect(urls).not.toContain(
+      `https://ogabassey.com/blog/post-a/opengraph-image${BOT_QUERY}`
+    );
+    expect(urls).not.toContain(
+      `https://ogabassey.com/blog/sitemap.xml${BOT_QUERY}`
+    );
+    expect(urls).not.toContain(
+      `https://ogabassey.com/blog/news-sitemap.xml${BOT_QUERY}`
+    );
   });
 
-  it('builds /blog, per-post, and author-hub URLs for every custom hostname of a matched slug', () => {
+  it('builds /blog, per-post, and author-hub canonical + bot-partition URLs for every custom hostname of a matched slug', () => {
     const urls = buildStorefrontBlogPurgeUrls(['ogabassey'], ['post-a']);
 
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/post-a',
+      ...htmlPair('https://ogabassey.com/blog/post-a'),
       'https://ogabassey.com/blog/post-a/opengraph-image',
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/post-a',
+      ...htmlPair('https://www.ogabassey.com/blog/post-a'),
       'https://www.ogabassey.com/blog/post-a/opengraph-image',
       ...authorUrls('www.ogabassey.com'),
     ]);
@@ -45,7 +62,9 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     const urls = buildStorefrontBlogPurgeUrls(['ogabassey.com'], []);
 
     expect(urls).toContain('https://ogabassey.com/blog');
+    expect(urls).toContain(`https://ogabassey.com/blog${BOT_QUERY}`);
     expect(urls).toContain('https://www.ogabassey.com/blog');
+    expect(urls).toContain(`https://www.ogabassey.com/blog${BOT_QUERY}`);
   });
 
   it('emits an author-hub URL per registered author on every resolved hostname', () => {
@@ -56,7 +75,13 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     expect(AUTHOR_SLUGS.length).toBeGreaterThan(0);
     for (const slug of AUTHOR_SLUGS) {
       expect(urls).toContain(`https://ogabassey.com/blog/author/${slug}`);
+      expect(urls).toContain(
+        `https://ogabassey.com/blog/author/${slug}${BOT_QUERY}`
+      );
       expect(urls).toContain(`https://www.ogabassey.com/blog/author/${slug}`);
+      expect(urls).toContain(
+        `https://www.ogabassey.com/blog/author/${slug}${BOT_QUERY}`
+      );
     }
   });
 
@@ -79,16 +104,16 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     // The slug must NOT be lowercased — purging /blog/best-phones-2026 would miss
     // the actually-cached mixed-case /blog/Best-Phones-2026 entry.
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/Best-Phones-2026',
+      ...htmlPair('https://ogabassey.com/blog/Best-Phones-2026'),
       'https://ogabassey.com/blog/Best-Phones-2026/opengraph-image',
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/Best-Phones-2026',
+      ...htmlPair('https://www.ogabassey.com/blog/Best-Phones-2026'),
       'https://www.ogabassey.com/blog/Best-Phones-2026/opengraph-image',
       ...authorUrls('www.ogabassey.com'),
     ]);
@@ -103,16 +128,16 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     // ogabassey (slug) and ogabassey.com (hostname) resolve to the same policy,
     // so the hostname set is emitted once; the blank slug is dropped.
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/post-a',
+      ...htmlPair('https://ogabassey.com/blog/post-a'),
       'https://ogabassey.com/blog/post-a/opengraph-image',
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/post-a',
+      ...htmlPair('https://www.ogabassey.com/blog/post-a'),
       'https://www.ogabassey.com/blog/post-a/opengraph-image',
       ...authorUrls('www.ogabassey.com'),
     ]);
@@ -126,21 +151,21 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     );
 
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/post-a',
+      ...htmlPair('https://ogabassey.com/blog/post-a'),
       'https://ogabassey.com/blog/post-a/opengraph-image',
-      'https://ogabassey.com/blog/category/buying-guides',
-      'https://ogabassey.com/blog/category/reviews',
+      ...htmlPair('https://ogabassey.com/blog/category/buying-guides'),
+      ...htmlPair('https://ogabassey.com/blog/category/reviews'),
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/post-a',
+      ...htmlPair('https://www.ogabassey.com/blog/post-a'),
       'https://www.ogabassey.com/blog/post-a/opengraph-image',
-      'https://www.ogabassey.com/blog/category/buying-guides',
-      'https://www.ogabassey.com/blog/category/reviews',
+      ...htmlPair('https://www.ogabassey.com/blog/category/buying-guides'),
+      ...htmlPair('https://www.ogabassey.com/blog/category/reviews'),
       ...authorUrls('www.ogabassey.com'),
     ]);
   });
@@ -149,15 +174,15 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     const urls = buildStorefrontBlogPurgeUrls(['ogabassey'], [], ['reviews']);
 
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/category/reviews',
+      ...htmlPair('https://ogabassey.com/blog/category/reviews'),
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/category/reviews',
+      ...htmlPair('https://www.ogabassey.com/blog/category/reviews'),
       ...authorUrls('www.ogabassey.com'),
     ]);
   });
@@ -172,15 +197,15 @@ describe('buildStorefrontBlogPurgeUrls', () => {
     // The CDN path is case-sensitive, so the slug casing is preserved and only
     // normalized duplicates / blanks are dropped.
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
+      ...htmlPair('https://ogabassey.com/blog'),
       'https://ogabassey.com/blog/news-sitemap.xml',
       'https://ogabassey.com/blog/sitemap.xml',
-      'https://ogabassey.com/blog/category/Reviews',
+      ...htmlPair('https://ogabassey.com/blog/category/Reviews'),
       ...authorUrls('ogabassey.com'),
-      'https://www.ogabassey.com/blog',
+      ...htmlPair('https://www.ogabassey.com/blog'),
       'https://www.ogabassey.com/blog/news-sitemap.xml',
       'https://www.ogabassey.com/blog/sitemap.xml',
-      'https://www.ogabassey.com/blog/category/Reviews',
+      ...htmlPair('https://www.ogabassey.com/blog/category/Reviews'),
       ...authorUrls('www.ogabassey.com'),
     ]);
   });

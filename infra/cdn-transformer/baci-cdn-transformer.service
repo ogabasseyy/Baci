@@ -25,7 +25,17 @@ LimitNOFILE=4096
 LimitNPROC=512
 MemoryAccounting=yes
 CPUAccounting=yes
-# Sharp transforms can spike memory during resize/encode; cap at 1G and alert before sustained 80% usage.
+IOAccounting=yes
+# Outrank batch GitHub Actions / Gradle / Docker build workers (CPUWeight=100, Nice=0)
+# so live storefront & Googlebot image requests are never starved during CI builds.
+Nice=-10
+CPUWeight=500
+IOWeight=500
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
+OOMScoreAdjust=-500
+# Sharp transforms can spike memory during resize/encode; cap at 1G and throttle gently above 768M.
+MemoryHigh=768M
 MemoryMax=1G
 NoNewPrivileges=true
 PrivateTmp=true

@@ -11,6 +11,9 @@ vi.mock('@/lib/storefront-product/get-cached-product-schema-shipping', () => ({
   getCachedProductSchemaShipping: (...args: unknown[]) =>
     mockGetCachedProductSchemaShipping(...args),
 }));
+vi.mock('@/lib/storefront-product/get-cached-product-schema-reviews', () => ({
+  getCachedProductSchemaReviews: () => Promise.resolve(undefined),
+}));
 
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 

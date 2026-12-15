@@ -23,6 +23,7 @@ import type {
   FeedVariant,
   GoogleMerchantListing,
 } from './feed-types';
+import { prepareVariantTitles } from './prepare-variant-titles';
 import { resolveFeedFinish } from './resolve-feed-finish';
 
 export interface VariantFeedInput {
@@ -132,17 +133,8 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   const hasVariantColors = [...finishes.values()].some(
     (finish) => finish?.name || finish?.hex
   );
-  const options = ogabassey
-    ? variants.map((variant) =>
-        canonicalAttributes(variant, finishes.get(variant))
-      )
-    : [];
-  const varies = (key: string) =>
-    new Set(options.map((v) => text(v[key]).toLowerCase()).filter(Boolean))
-      .size > 1;
-  const titleOptions = ogabassey
-    ? { display: varies('display'), warranty: varies('warranty') }
-    : undefined;
+  const attrs = (v: FeedVariant) => canonicalAttributes(v, finishes.get(v));
+  const titles = ogabassey ? prepareVariantTitles(variants, attrs) : undefined;
   const rows = variants
     .map((variant, index) => {
       const condition = toGoogleListingCondition(variant.condition);
@@ -172,8 +164,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
         return null;
       }
 
-      const attributes =
-        options[index] ?? canonicalAttributes(variant, finishes.get(variant));
+      const attributes = titles?.attributes[index] ?? attrs(variant);
       const url = new URL(productUrl);
       url.searchParams.set('variantId', variant.id);
       url.searchParams.set(
@@ -203,7 +194,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
             : condition === 'used'
               ? 'Used'
               : 'New',
-        titleOptions
+        titles?.options
       );
       const id = input.familyRow ? product.id : variant.id;
       const listingUrl = url.toString();

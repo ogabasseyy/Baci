@@ -83,8 +83,20 @@ export function buildVariantTitle(
     options?.display &&
     typeof attributes.display === 'string' &&
     touchDisplayPattern.test(attributes.display)
-  )
-    priority.push('display');
+  ) {
+    const detail = attributes.display_type;
+    const label = attributes.display;
+    // Some laptop pickers repeat a shorter label for the same display.
+    if (
+      typeof detail === 'string' &&
+      /^(non-touch|touchscreen)$/i.test(label) &&
+      touchDisplayPattern.test(detail) &&
+      ` ${tokens(detail)} `.includes(` ${tokens(label)} `) &&
+      !(/non[- ]touch/i.test(detail) && /^touch/i.test(label))
+    ) {
+      priority.push('display_type');
+    } else priority.push('display');
+  }
   const years =
     options?.warranty && typeof attributes.warranty === 'string'
       ? attributes.warranty.match(/^([1-5])-year$/i)?.[1]
@@ -94,6 +106,7 @@ export function buildVariantTitle(
     .filter((key) => !titleKeys.includes(key) && !priority.includes(key))
     .sort();
   for (const key of [...priority, ...titleKeys, ...extra]) {
+    if (key === 'display' && priority.includes('display_type')) continue;
     const raw =
       key === 'warranty' && years ? `${years}-year warranty` : attributes[key];
     if (

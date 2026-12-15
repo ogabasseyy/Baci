@@ -1,10 +1,8 @@
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+
 // The planner supplies both identifiers. Validate a shared family only for
 // simple models with a distinct, independently supplied second model number.
-export function verifiesFamilySuffix(
-  models: (string | undefined)[],
-  remainder: string
-) {
+function findSuffix(models: (string | undefined)[], remainder: string) {
   if (models.length !== 2) return false;
   const [family, firstId, ...edition] = models[0]?.split(' ') ?? [];
   const [otherFamily, secondId, ...otherEdition] = models[1]?.split(' ') ?? [];
@@ -38,7 +36,7 @@ export function verifiesFamilySuffix(
 
 // Keep the model-adjacent finish supplied by the planner separate from
 // free-form usage context when restoring an abbreviated model name.
-export function expandPhoneSuffix(
+function expandPhoneSuffix(
   model: string | undefined,
   tail: string,
   colors: string[]
@@ -55,20 +53,19 @@ export function expandPhoneSuffix(
   return [model, value].join(' ');
 }
 
-export function addVerifiedSuffix(
-  named: { model: string; start: number; end: number }[],
+export function verifiesFamilySuffix(
   models: (string | undefined)[],
-  text: string
+  text: string,
+  colors: string[] = []
 ) {
+  const named = matchOgabasseyPhoneModels(text);
   if (named.length !== 1 || named[0].model !== models[0] || !models[1])
-    return false;
+    return undefined;
   const offset = named[0].end;
-  const suffix = verifiesFamilySuffix(models, text.slice(offset));
-  if (!suffix) return false;
-  named.push({
-    model: models[1],
-    start: offset + suffix.start,
-    end: offset + suffix.end,
-  });
-  return true;
+  const suffix = findSuffix(models, text.slice(offset));
+  if (!suffix) return undefined;
+  return (
+    text.slice(0, offset + suffix.start) +
+    expandPhoneSuffix(models[1], text.slice(offset + suffix.end), colors)
+  );
 }

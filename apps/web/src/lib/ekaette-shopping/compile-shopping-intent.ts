@@ -11,6 +11,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
+import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 function sameOptions(
   first: readonly (string | number)[],
@@ -37,7 +38,7 @@ export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
   prior?: ShoppingState,
-  latest = '',
+  message = '',
   inheritedRequests: readonly string[] = [],
   transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
@@ -53,6 +54,11 @@ export function compileShoppingIntent(
   const models = plan.targets.map(
     ({ model }, index) => matchesByTarget[index][0]?.model ?? model
   );
+  const latest =
+    plan.intent === 'recommend' && plan.buyingGoal
+      ? (verifiesFamilySuffix(models, message, plan.targets[1]?.colors) ??
+        message)
+      : message;
   const clauses = resolvePhoneRequirementClauses(latest, models);
   const named = matchOgabasseyPhoneModels(latest);
   const retainsComparison = referencesPreviousComparison(latest);

@@ -20,7 +20,7 @@ import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
-import { addVerifiedSuffix, expandPhoneSuffix } from './verifies-family-suffix';
+import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
 const targetFields = shoppingPlanSchema.shape.targets.element.shape;
@@ -95,7 +95,12 @@ export function groundPhoneShoppingPlan({
     'targets' | 'selectionFor'
   >;
 }): ShoppingPlan | null {
-  const text = normalizeCatalogModelPunctuation(latest);
+  const models = plan.targets.map(({ model }) => exactModel(model));
+  const raw = normalizeCatalogModelPunctuation(latest);
+  const text =
+    plan.intent === 'recommend' && plan.buyingGoal
+      ? (verifiesFamilySuffix(models, raw, plan.targets[1]?.colors) ?? raw)
+      : raw;
   const topic =
     plan.intent === 'recommend' &&
     plan.buyingGoal &&
@@ -108,7 +113,7 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'clarify') return named.length ? null : plan;
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
-  const models = plan.targets.map(({ model }) => exactModel(model));
+
   const { scoped, shared } =
     models.length === 2
       ? splitSharedPhoneComparisonOptions(text)
@@ -151,10 +156,6 @@ export function groundPhoneShoppingPlan({
   )
     return null;
 
-  const sharedFamily =
-    plan.intent === 'recommend' &&
-    plan.buyingGoal &&
-    addVerifiedSuffix(named, models, text);
   const expected =
     expandedModels ??
     (priorPair
@@ -198,12 +199,6 @@ export function groundPhoneShoppingPlan({
   function clauseFor(index: number) {
     if (expandedModels && referenceClauses) return referenceClauses[index];
     if (mixed) return mixed[index];
-    if (sharedFamily && index === 1)
-      return expandPhoneSuffix(
-        models[1],
-        scoped.slice(named[1].end),
-        plan.targets[1].colors
-      );
     if (named.length === 2)
       return getOgabasseyComparisonClause(scoped, named, index);
     if (namedPeer && namedPeer !== models[index]) return '';

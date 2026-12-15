@@ -65,6 +65,7 @@ export function createBuilderOnboarding({
   webOrigin,
   key,
   email,
+  selfService = false,
   enrollmentId,
   notBefore,
 }: {
@@ -73,6 +74,7 @@ export function createBuilderOnboarding({
   webOrigin: string;
   key: string;
   email: string;
+  selfService?: boolean;
   enrollmentId: string;
   notBefore: number;
 }) {
@@ -84,7 +86,7 @@ export function createBuilderOnboarding({
   const matchesEnrollment = (
     proof: ReturnType<typeof verifyBuilderOnboardingReceipt>
   ) =>
-    proof.email === email &&
+    (selfService || proof.email === email) &&
     proof.enrollmentId === enrollmentId &&
     proof.notBefore === notBefore;
   const createOnboardingStart: CreateOnboardingStart = (input) => {
@@ -115,13 +117,14 @@ export function createBuilderOnboarding({
       }
       res.end();
     },
-    async takeApprovedReceipt(input: ReceiptBinding) {
+    async takeApprovedReceipt(input: ReceiptBinding, expectedEmail?: string) {
       const approved = transactionKey('approved', input);
       const stored = await storage.takeTransaction(approved, approved);
       if (typeof stored !== 'string') return false;
       try {
         const proof = verifyBuilderOnboardingReceipt(stored, key);
         return (
+          (!selfService || proof.email === expectedEmail) &&
           proof.state === input.state &&
           proof.subject === input.subject &&
           proof.clientId === input.clientId &&

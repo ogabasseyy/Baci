@@ -46,7 +46,9 @@ export async function completeOnboardingInteraction(
     clientId,
   });
   const enrolled =
-    approvedMerchantId !== null ? null : await deps.readEnrolledTarget?.();
+    approvedMerchantId !== null
+      ? null
+      : await deps.readEnrolledTarget?.(pending.subject);
   const merchantId = builderInteractionMerchantId.safeParse(
     approvedMerchantId ??
       (enrolled?.actorUserId === pending.subject ? enrolled.merchantId : null)

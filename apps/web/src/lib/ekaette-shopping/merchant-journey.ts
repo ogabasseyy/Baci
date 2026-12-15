@@ -45,8 +45,11 @@ export async function merchantJourney(
     const immediate =
       'If you need the phone now without borrowing, you can pay in full or tell me your budget so I can find a cheaper option.';
     if (declined && situation === 'need_now') return immediate;
+    // Public checkout availability is a fact, independent of permission to
+    // recommend credit. Never ask the journey service for a declined offer.
+    const factsOnly = declined && situation === 'instalments';
     const checkCredit =
-      !declined &&
+      (factsOnly || !declined) &&
       situation !== 'save_first' &&
       tenant.agenticCheckoutEnabled === true;
     const [{ data, error }, creditAvailable] = await Promise.all([
@@ -74,6 +77,10 @@ export async function merchantJourney(
       instalments:
         creditAvailable && row.feature_settings.oxygen_enabled === true,
     };
+    if (factsOnly)
+      return enabled.instalments && !signal.aborted
+        ? 'Yes, Pay Small Small is available for eligible purchases. It involves borrowing, and approval and delivery today aren’t guaranteed. I’ll keep your preference to avoid credit.'
+        : unavailable;
     if (!enabled.device_savings && !enabled.instalments) return unavailable;
     const response = await fetch(
       'https://api.ekaette.site/api/v1/journeys/baci',

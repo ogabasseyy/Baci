@@ -33,3 +33,15 @@ it('does not send a code to another address', async () => {
   ).rejects.toThrow('not-found');
   expect(mocks.signInWithOtp).not.toHaveBeenCalled();
 });
+
+it('binds approval to the submitted email only in self-service mode', async () => {
+  mocks.readIntent.mockReturnValue({ ...flow, selfService: true });
+  await expect(
+    approveBuilderOnboarding(
+      form({ intent: 'signed', email: ' Fresh@example.com ' })
+    )
+  ).rejects.toThrow('stage=verify');
+  expect(mocks.saveApprovedIntent).toHaveBeenCalledWith(
+    expect.objectContaining({ email: 'fresh@example.com' })
+  );
+});

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T13:31:37Z",
-  "source_revision": "6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0",
-  "evidence_digest": "a7cca0e8e7520ac24d95d1413d9a649c17f3d2dcbc4c843363be313bea149850",
-  "claims_digest": "29124e115d5f316521a2a7332422f771a2de5f35fd00dbdafb8cb654ef8763e6",
-  "review_scope": "Source evidence only. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.",
+  "reviewed_at": "2026-12-15T17:59:35Z",
+  "source_revision": "439683ed15531ff22da08979938de5abcba4a7d0",
+  "evidence_digest": "915b835f9ed3f86854d4fb267dd536fb0e5184d2bc1c71a6c773a760cfb34a83",
+  "claims_digest": "508c21ddbb528b3d8521ea632bb212d9cd65b8ef44a9a168d432f4d09b6d431d",
+  "review_scope": "Source evidence only. Reviewed opt-in self-service builder enrollment, verified email binding, owner-scoped store creation, reconnect, worker discovery and preview verification. Hosted eligibility and ChatGPT installation remain unverified.",
   "capabilities": [
     {
       "id": "payments",
@@ -269,8 +269,8 @@
       "id": "custom-storefront-mcp",
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
-      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping. Only adopted source appears as the current draft. Clients must refresh tool discovery to edit. Sign-in reuse requires an eligible owner’s Baci session in the same browser and a live grant for the selected build.",
-      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Onboarding requires the enrolled email, start time and verifier enrollment ID. It creates a private store without adopting one. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
+      "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email by default. With self-service enabled, each newly verified owner can create a separate first private store. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping. Only adopted source appears as the current draft. Clients must refresh tool discovery to edit. Sign-in reuse requires an eligible owner’s Baci session in the same browser and a live grant for the selected build.",
+      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Self-service requires apex, broker and verifier opt-in, a stable namespace and a new verified owner. No store adoption. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",

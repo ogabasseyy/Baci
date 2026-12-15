@@ -31,6 +31,7 @@
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/Logo.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";

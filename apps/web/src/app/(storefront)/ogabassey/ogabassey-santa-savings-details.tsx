@@ -67,6 +67,7 @@ export function OgabasseySantaSavingsDetails({
                 behind your wish. You choose how often to save.
               </li>
             </ol>
+            <h2 className="font-semibold text-xl">Savings and letter FAQs</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {SANTA_SAVINGS_GUIDE.map(({ title, description }) => (
                 <div

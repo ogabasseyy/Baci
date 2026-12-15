@@ -277,6 +277,7 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
 @source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
 @source "../../components/storefront/ogabassey/seo/informational-cluster-index.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-loading-ui.tsx";

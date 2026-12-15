@@ -43,6 +43,7 @@
 @source "../../components/storefront/ogabassey/home-product-feed.ts";
 @source "../../components/storefront/ogabassey/pages/home.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";

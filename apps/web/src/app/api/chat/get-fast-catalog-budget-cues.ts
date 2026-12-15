@@ -106,7 +106,10 @@ export function getFastCatalogBudgetCues(text: string) {
       )
     )
       return [];
-    if (NON_MONETARY_LIMIT.test(text.slice(amountStart))) return [];
+    const tail = text.slice(amountStart);
+    if (NON_MONETARY_LIMIT.test(tail)) return [];
+    // A comparison has no monetary range unless the lower bound starts here.
+    if (cue.toLowerCase() === 'between' && !startsBudgetAmount(tail)) return [];
     return [
       {
         phrase,

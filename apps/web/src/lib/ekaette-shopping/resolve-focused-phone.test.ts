@@ -51,9 +51,10 @@ it('uses fresh merchant SKU attributes and keeps shared and per-phone constraint
   const result = await resolveFocusedPhone(
     input.merchantId,
     content,
-    prior,
+    { ...prior, suggestion: { index: 0, gb: 128 } },
     signal
   );
+  expect(result).not.toHaveProperty('suggestion');
   expect(result).toMatchObject({
     ...prior,
     targets: [

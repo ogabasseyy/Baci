@@ -58,6 +58,22 @@ export const shoppingPlanSchema = z.strictObject({
     'cart',
     'offer',
   ]),
+  // A soft preference from the planner, never a customer-selected option.
+  buyingGoal: z
+    .strictObject({
+      use: z.enum([
+        'savings',
+        'everyday',
+        'photo_library',
+        'large_files',
+        'offline',
+        'cloud',
+        'growth',
+      ]),
+      explain: z.boolean().optional(),
+      preferredGB: z.number().int().min(16).max(16384).nullable(),
+    })
+    .optional(),
   selectionIndex: z.number().int().min(0).max(1).optional(),
   checks: z
     .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))

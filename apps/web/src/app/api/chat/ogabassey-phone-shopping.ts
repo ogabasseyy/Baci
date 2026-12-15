@@ -20,6 +20,7 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import type { PhoneShoppingResult } from './phone-shopping-result';
 import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
 import { rankPhoneListings } from './rank-phone-listings';
+import { recommendPhoneOption } from './recommend-phone-option';
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
@@ -270,6 +271,9 @@ export async function answerPhoneShopping(input: {
     firstAvailable === secondAvailable
   )
     return null;
+  const goal = input.plannedIntent?.buyingGoal;
+  const pick = goal && recommendPhoneOption(results, goal, money);
+  if (pick) return pick;
   const comparingStorage =
     input.plannedIntent?.compareStorage ??
     (/\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&

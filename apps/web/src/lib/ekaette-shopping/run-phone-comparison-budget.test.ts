@@ -71,3 +71,35 @@ it('binds an obsolete comparison index to the sole remaining matching model', as
   expect(turn?.reply.text).not.toContain('iPhone 13');
   expect(turn?.reply.events).toEqual([]);
 });
+
+it('does not revive a discarded phone from the transcript during storage advice', async () => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    decision: {
+      admitted: true,
+      plan: {
+        intent: 'recommend',
+        priority: 'storage',
+        budget,
+        buyingGoal: { use: 'photo_library', preferredGB: 256 },
+        targets: [
+          { ...plan.targets[0], reference: 0 },
+          { ...plan.targets[0], model: 'iPhone 13' },
+        ],
+      },
+    },
+    prior: {
+      version: 1,
+      targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+      budget,
+    },
+    messages: [
+      user('Compare iPhone 13 and iPhone 15.'),
+      user('Show the second model.'),
+      user('Which capacity makes sense for my family?'),
+    ],
+  });
+  expect(turn?.state?.targets.map((t) => t.model)).toEqual(['iphone 15']);
+  expect(turn?.state?.budget).toEqual(budget);
+  expect(turn?.reply.text).not.toContain('iPhone 13');
+});

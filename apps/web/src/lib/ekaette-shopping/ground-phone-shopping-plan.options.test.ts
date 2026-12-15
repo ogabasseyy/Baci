@@ -206,3 +206,22 @@ it('checks a colour question and a separate storage preference on the active dev
     colors: ['blue'],
   });
 });
+it('scopes colours to the two models in an abbreviated comparison', () => {
+  const plan = {
+    intent: 'recommend' as const,
+    buyingGoal: { use: 'photo_library' as const, preferredGB: 256 },
+    budget: null,
+    priority: 'storage' as const,
+    targets: ['iPhone 11', 'iPhone 12'].map((model, i) => ({
+      model,
+      colors: [i ? 'white' : 'black'],
+      conditions: [],
+      storage: [],
+    })),
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Pick between iPhone 11 in black and 12 in white for photos',
+    plan,
+  });
+  expect(result?.targets.map((t) => t.colors)).toEqual([['black'], ['white']]);
+});

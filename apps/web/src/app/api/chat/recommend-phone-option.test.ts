@@ -62,8 +62,8 @@ async function ask(
         [256, 340000, 'Blue'],
         [256, 100000, 'Red'],
         [512, 350000, 'Blue'],
-      ].map(([gb, price, color]) => ({
-        id: crypto.randomUUID(),
+      ].map(([gb, price, color], index) => ({
+        id: `e5610dc3-2768-43a9-bcee-64c81632117${index}`,
         price: Number(price),
         condition: 'used' as const,
         availability:
@@ -131,7 +131,7 @@ it('explains the saving against the other model when asked why', async () => {
     line: '',
     products: [
       {
-        id: crypto.randomUUID(),
+        id: `e3ff4382-f0b8-41ab-8098-fc3ad68b40a${index}`,
         name: `iPhone ${11 + index}`,
         price,
         stock: 1,

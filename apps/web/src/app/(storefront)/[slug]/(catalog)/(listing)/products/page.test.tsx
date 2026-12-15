@@ -11,7 +11,7 @@ vi.mock(
 
 import { act, render, screen } from '@testing-library/react';
 import type React from 'react';
-import { Suspense } from 'react';
+import { Fragment, Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getRequestScopedMerchant,
@@ -85,6 +85,10 @@ vi.mock('@/lib/store-url', () => ({
 vi.mock('@/lib/validation', () => ({
   isDomainIdentifier: (v: string) => v.includes('.'),
   isValidMerchantIdentifier: (v: string) => v !== 'images' && v !== 'product',
+}));
+
+vi.mock('./products-lead-image-preload', () => ({
+  ProductsLeadImagePreload: () => null,
 }));
 
 vi.mock('./products-page-content', async (importOriginal) => {
@@ -276,13 +280,22 @@ describe('products index page', () => {
   });
 
   it('renders product listings without calling connection()', async () => {
+    const ui = ProductsPage({
+      params: Promise.resolve({ slug: 'test-store' }),
+      searchParams: Promise.resolve({}),
+    });
+    const element = ui as unknown as {
+      type: unknown;
+      props: {
+        children: [{ props: { params: unknown } }, { type: unknown }];
+      };
+    };
+    expect(element.type).toBe(Fragment);
+    expect(element.props.children[0].props).toHaveProperty('params');
+    expect(element.props.children[1].type).toBe(Suspense);
+
     await act(async () => {
-      render(
-        ProductsPage({
-          params: Promise.resolve({ slug: 'test-store' }),
-          searchParams: Promise.resolve({}),
-        })
-      );
+      render(ui);
     });
 
     expect(screen.getByText('Products page content')).toBeInTheDocument();

@@ -47,6 +47,56 @@ describe('createMcpServerCardResponse', () => {
         url: 'https://mcp.ogabassey.com/mcp',
       },
     ]);
+    expect(body.icon).toBeUndefined();
+    expect(body.icons).toBeUndefined();
+  });
+
+  it('includes branded HTTPS icon and SEP-2127 icons from merchant assets while ignoring non-HTTPS URLs', async () => {
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'ogabassey.com',
+      isOgabasseyHost: true,
+      isStorefrontHost: true,
+      lookupFailed: false,
+      merchant: {
+        id: 'm-1',
+        slug: 'ogabassey',
+        business_name: 'Ogabassey',
+        is_published: true,
+        favicon_apple_touch_url:
+          'https://cdn.ogabassey.com/favicon/apple-touch-icon.png',
+        logo_url: 'https://cdn.ogabassey.com/uploads/logo.png',
+        favicon_png_32_url: 'http://insecure.example.com/favicon-32.png',
+        favicon_svg_url: 'https://cdn.ogabassey.com/favicon/icon.svg',
+      } as never,
+    });
+
+    const response = await createMcpServerCardResponse(
+      new Request('https://ogabassey.com/.well-known/mcp/server-card.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.icon).toBe(
+      'https://cdn.ogabassey.com/favicon/apple-touch-icon.png'
+    );
+    expect(body.icons).toEqual([
+      {
+        src: 'https://cdn.ogabassey.com/favicon/apple-touch-icon.png',
+        mimeType: 'image/png',
+        sizes: ['180x180'],
+      },
+      {
+        src: 'https://cdn.ogabassey.com/uploads/logo.png',
+        mimeType: 'image/png',
+      },
+      {
+        src: 'https://cdn.ogabassey.com/favicon/icon.svg',
+        mimeType: 'image/svg+xml',
+        sizes: ['any'],
+      },
+    ]);
   });
 
   it('returns 404 when a storefront opts out or is a non-Ogabassey host', async () => {

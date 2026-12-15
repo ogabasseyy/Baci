@@ -10,7 +10,7 @@ export const PLATFORM_CONFIG = {
     'Create your e-commerce store in seconds with AI. Launch a professional online store with no coding required.',
   version: '2.0.0',
   currency: 'NGN', // Platform base currency (Nigerian Naira)
-  logo: '/baci-logo.svg',
+  logo: '/baci-logo.png',
   contact: {
     email: 'support@usebaci.com',
     telephone: '+2349169449282',

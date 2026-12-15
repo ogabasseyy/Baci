@@ -1,4 +1,6 @@
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
+import { buildFooterCategoryLinks } from './build-footer-category-links';
 import {
   OgabasseyLayoutChrome,
   type OgabasseyLayoutChromeSection,
@@ -18,6 +20,7 @@ interface StorefrontChromeRuntimeProps {
    * after in-app navigation).
    */
   hideNavigation?: boolean;
+  navigationCategories?: readonly CategoryNavItem[];
 }
 
 export function StorefrontChromeRuntime({
@@ -25,15 +28,21 @@ export function StorefrontChromeRuntime({
   merchant,
   basePath,
   hideNavigation = false,
+  navigationCategories,
 }: StorefrontChromeRuntimeProps) {
+  const isFooter = section === 'footer';
+
   return (
     <OgabasseyLayoutChrome
       basePath={basePath}
+      categoryFooterLinks={
+        isFooter ? buildFooterCategoryLinks(navigationCategories) : undefined
+      }
       hideNavigation={hideNavigation}
       merchant={merchant}
       section={section}
       semanticFooterLinks={
-        section === 'footer'
+        isFooter
           ? buildSemanticFooterFallbackLinks(basePath, merchant)
           : undefined
       }

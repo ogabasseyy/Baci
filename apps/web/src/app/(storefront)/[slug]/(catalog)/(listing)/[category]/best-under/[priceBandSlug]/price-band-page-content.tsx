@@ -115,12 +115,14 @@ export async function PriceBandPageContent({
 
           <h2 className="sr-only">Matching products</h2>
           <ul className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {page.products.map((product) => (
+            {page.products.map((product, index) => (
               <li key={product.id}>
                 <ProductIndexCard
                   formattedPrice={formatProductPrice(product.price)}
                   pathPrefix={page.pathPrefix}
                   modern={isOgabassey}
+                  imagePriority={isOgabassey && index === 0}
+                  imageLoading={isOgabassey && index < 2 ? 'eager' : undefined}
                   headingLevel="h3"
                   product={toProductIndexCardModel(product)}
                 />

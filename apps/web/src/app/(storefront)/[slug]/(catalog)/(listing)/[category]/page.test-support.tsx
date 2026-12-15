@@ -216,6 +216,10 @@ vi.mock('@/lib/storefront-category/get-cached-brand-authority-entries', () => ({
   getCachedBrandAuthorityEntries: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('./category-lead-image-preload', () => ({
+  CategoryLeadImagePreload: () => null,
+}));
+
 vi.mock('./category-page-content', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('./category-page-content')>();

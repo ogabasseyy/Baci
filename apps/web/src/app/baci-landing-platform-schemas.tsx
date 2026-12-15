@@ -12,10 +12,11 @@ import {
  * Includes Organization + WebSite (the two types Google supports without ratings).
  */
 export function PlatformSchemas() {
+  const logoUrl = `${PLATFORM_CONFIG.url}${PLATFORM_CONFIG.logo}`;
   const organizationData: OrganizationData = {
     name: PLATFORM_CONFIG.name,
     url: PLATFORM_CONFIG.url,
-    logo: `${PLATFORM_CONFIG.url}${PLATFORM_CONFIG.logo}`,
+    logo: logoUrl,
     description: PLATFORM_CONFIG.description,
     email: PLATFORM_CONFIG.contact.email,
     telephone: PLATFORM_CONFIG.contact.telephone,
@@ -30,10 +31,19 @@ export function PlatformSchemas() {
     `${PLATFORM_CONFIG.url}/search?q={search_term_string}`
   );
 
-  // Remove @context from individual schemas — @graph provides it once
+  // Remove @context from individual schemas — @graph provides it once.
+  // Baci is a SaaS platform, not a retail OnlineStore, and uses a raster
+  // 1024x1024 PNG logo for Google Organization rich results.
   const { '@context': _orgCtx, ...orgBase } = organizationSchema;
   const orgWithoutContext = {
     ...orgBase,
+    '@type': 'Organization',
+    logo: {
+      '@type': 'ImageObject',
+      url: logoUrl,
+      width: 1024,
+      height: 1024,
+    },
     address: {
       '@type': 'PostalAddress',
       addressLocality: PLATFORM_CONFIG.contact.addressLocality,

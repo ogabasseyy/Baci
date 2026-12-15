@@ -834,7 +834,8 @@ BEGIN
 END;
 $assertions$;
 
-RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
 DO $republish_cycle$
 DECLARE

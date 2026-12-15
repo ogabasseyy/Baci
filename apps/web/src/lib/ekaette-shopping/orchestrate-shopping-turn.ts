@@ -18,6 +18,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { merchantJourney } from './merchant-journey';
+import { paymentPreference } from './payment-preference';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -144,24 +145,24 @@ export async function orchestrateShoppingTurn(input: {
     }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
+      if (
+        service === 'payment_help' &&
+        plan.paymentQuestion === 'wallet_activity' &&
+        tenant.merchantSlug === 'ogabassey'
+      ) {
+        return {
+          service,
+          reply: {
+            events: [],
+            text: 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.',
+          },
+          ...(await retainChoice()),
+        };
+      }
       if (service === 'payment_help' && plan.journey) {
-        const { situation, creditDeclined, reopensCredit } = plan.journey;
-        const journey = {
-          situation,
-          creditDeclined:
-            situation === 'no_credit' ||
-            creditDeclined ||
-            (prior?.journey?.creditDeclined === true && !reopensCredit),
-        };
-        const state: ShoppingState = {
-          version: 1,
-          targets: [],
-          budget: null,
-          ...prior,
-          journey,
-        };
+        const state = paymentPreference(plan.journey, prior);
         const [text, checkpoint] = await Promise.all([
-          merchantJourney(tenant, journey, signal),
+          merchantJourney(tenant, state.journey, signal),
           store.write(state),
         ]);
         return { service, state, checkpoint, reply: { text, events: [] } };

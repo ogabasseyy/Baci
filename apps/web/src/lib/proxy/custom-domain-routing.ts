@@ -27,6 +27,7 @@ import {
   setStorefrontMetadataCacheBucketSearchParam,
 } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
+import { INSURANCE_SDK_CLAIM_BRIDGE_PATH } from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
   isPublicMachineReadablePath,
@@ -146,6 +147,16 @@ async function runCustomDomainRoutingInternal(
         userAgent
       );
   }
+  if (pathname === INSURANCE_SDK_CLAIM_BRIDGE_PATH)
+    return decorate(
+      NextResponse.next({
+        request: { headers: customHeaders(request, context) },
+      }),
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
   if (pathname === `/${domain}` || pathname.startsWith(`/${domain}/`))
     return decorate(
       NextResponse.next({

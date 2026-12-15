@@ -160,9 +160,9 @@ export function useCart() {
 
   return {
     // State
-    items,
-    itemCount: itemCount(),
-    subtotal: subtotal(),
+    items: Array.isArray(items) ? items : [],
+    itemCount: typeof itemCount === 'function' ? itemCount() : 0,
+    subtotal: typeof subtotal === 'function' ? subtotal() : 0,
 
     // Optimistic actions
     addToCart,

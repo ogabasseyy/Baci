@@ -55,6 +55,9 @@ const order = z.object({
       z.object({
         name: z.string().nullable(),
         quantity: z.number().nullable(),
+        price: z.union([z.number(), z.string()]).nullable().optional(),
+        has_assurance: z.boolean().nullable().optional(),
+        assurance_fee: z.union([z.number(), z.string()]).nullable().optional(),
       })
     )
     .nullable(),

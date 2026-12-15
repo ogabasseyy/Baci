@@ -49,6 +49,7 @@ import { scheduleCheckoutProductBlogPurge } from '@/lib/checkout/schedule-checko
 import { selectIdempotencyShippingAddress } from '@/lib/checkout/select-idempotency-shipping-address';
 import { createStorefrontOrderRpcClient } from '@/lib/checkout/storefront-order-rpc-client';
 import { validateLocalAirportDeliveryFee } from '@/lib/checkout/validate-local-airport-delivery-fee';
+import { validateOrderAssuranceItems } from '@/lib/checkout/validate-order-assurance';
 import { validateRedvaultRequest } from '@/lib/checkout/validate-redvault-request';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { recordPlatformOrderCreatedEvent } from '@/lib/events/record-platform-order-created-event';
@@ -73,6 +74,7 @@ import {
   SERVER_ASSURANCE_RATE,
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
+import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
@@ -1056,6 +1058,17 @@ export async function POST(request: NextRequest) {
     if (orderItemsPayload.some((item) => !item.product_id)) {
       return NextResponse.json(
         { error: 'Invalid order items' },
+        { status: 400 }
+      );
+    }
+
+    const assuranceValidationError = validateOrderAssuranceItems(
+      orderItemsPayload,
+      Boolean(shared_cart)
+    );
+    if (assuranceValidationError) {
+      return NextResponse.json(
+        { error: assuranceValidationError },
         { status: 400 }
       );
     }
@@ -3308,7 +3321,13 @@ export async function POST(request: NextRequest) {
           customer_email
         );
 
+        const assuranceSummary = summarizeOrderAssuranceForEmail(
+          orderItemsPayload,
+          merchantUrl
+        );
+
         const emailData = {
+          ...assuranceSummary,
           orderNumber: orderNum,
           customerName: customer_name,
           items: emailItems,

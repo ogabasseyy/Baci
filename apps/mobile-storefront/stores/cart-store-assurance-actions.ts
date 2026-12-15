@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import { isNativeLineAssuranceEligible } from './cart-assurance-default';
 import type { CartState } from './cart-store-state';
 
 export function createAssuranceActions(
@@ -41,7 +42,9 @@ export function createAssuranceActions(
                   // pending-add true to opted-out: no known merchant
                   // service exists to cover the line, and the value was
                   // never an explicit shopper toggle — just a default.
-                  hasAssurance: shippingInsuranceEnabled === true,
+                  hasAssurance:
+                    shippingInsuranceEnabled === true &&
+                    isNativeLineAssuranceEligible(item),
                   assurancePendingSetting: undefined,
                 }
               : item

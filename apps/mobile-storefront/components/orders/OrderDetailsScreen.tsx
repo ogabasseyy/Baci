@@ -3,9 +3,9 @@ import { Stack } from 'expo-router';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OrderDetailsActionsCard } from '@/components/orders/OrderDetailsActionsCard';
+import { OrderDetailsAssuranceSection } from '@/components/orders/OrderDetailsAssuranceModals';
 import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClosedStateCard';
 import { OrderDetailsHeaderCard } from '@/components/orders/OrderDetailsHeaderCard';
-import { OrderDetailsInsuranceCard } from '@/components/orders/OrderDetailsInsuranceCard';
 import { OrderDetailsItemsCard } from '@/components/orders/OrderDetailsItemsCard';
 import { OrderDetailsPaymentResumeCard } from '@/components/orders/OrderDetailsPaymentResumeCard';
 import { OrderDetailsScreenHeader } from '@/components/orders/OrderDetailsScreenHeader';
@@ -40,7 +40,6 @@ import {
   canShowStorefrontRiderContact,
   isStorefrontReceiptAvailable,
 } from '@/lib/post-purchase-actions';
-import { createInsuranceFlowActions } from './insurance-flow-actions';
 import { orderDetailsScreenStyles as styles } from './OrderDetailsScreen.styles';
 import { OxygenOrderResume } from './OxygenOrderResume';
 import { formatOrderDetailsDate } from './order-details.helpers';
@@ -126,11 +125,6 @@ export function OrderDetailsScreen() {
         insurancePolicy?.premium_amount
       ),
     });
-  const {
-    openInsuranceCertificateUrl,
-    openInsuranceClaimFallback,
-    openInsuranceFlowUrl,
-  } = createInsuranceFlowActions(handleContactSupport);
 
   return (
     <>
@@ -205,19 +199,12 @@ export function OrderDetailsScreen() {
             onOpenProduct={handleOpenProduct}
           />
 
-          <OrderDetailsInsuranceCard
+          <OrderDetailsAssuranceSection
             colors={colors}
-            hasAssuranceItems={order.items.some((item) => item.has_assurance)}
             insurancePolicy={insurancePolicy}
-            isDelivered={
-              order.shipping_status === 'delivered' ||
-              order.shipping_status === 'completed'
-            }
-            isPaid={order.payment_status === 'paid'}
-            onCompleteInspection={openInsuranceFlowUrl}
-            onFileClaim={openInsuranceFlowUrl}
-            onFileClaimFallback={openInsuranceClaimFallback}
-            onOpenCertificate={openInsuranceCertificateUrl}
+            onContactSupport={handleContactSupport}
+            onRefresh={refetch}
+            order={order}
           />
 
           <OrderDetailsShippingAddressCard

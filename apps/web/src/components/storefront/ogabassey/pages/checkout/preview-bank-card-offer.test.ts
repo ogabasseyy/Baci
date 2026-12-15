@@ -39,7 +39,14 @@ describe('previewBankCardOffer', () => {
     expect(
       previewBankCardOffer(offer, items, [], Date.parse(offer.endsAt))
     ).toBeNull();
-    expect(previewBankCardOffer(offer, items.slice(1), [], now)).toBeNull();
+    expect(
+      previewBankCardOffer(
+        offer,
+        items.filter((item) => item.product_id === 'cable'),
+        [],
+        now
+      )
+    ).toBeNull();
     expect(previewBankCardOffer(offer, items, [0.001], now)).toBeNull();
     expect(
       previewBankCardOffer(

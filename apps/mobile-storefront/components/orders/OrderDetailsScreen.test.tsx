@@ -81,6 +81,7 @@ function showOrder(
     isCancelling: false,
     isLoading: false,
     merchantInfo: undefined,
+    userEmail: null,
     receiptPreview: {
       isLoading: false,
       isOpen: false,

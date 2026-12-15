@@ -86,6 +86,18 @@ describe('proxy CSP', () => {
     }
   });
 
+  it('allows MyCover SDK scripts, API connections, and claim/inspection frames in storefront CSP', () => {
+    const policy = generateCSP('storefront', false);
+    expect(directive(policy, 'script-src')).toContain('https://sdk.mycover.ai');
+    expect(directive(policy, 'connect-src')).toContain(
+      'https://sdk.mycover.ai'
+    );
+    expect(directive(policy, 'connect-src')).toContain(
+      'https://v2.api.mycover.ai'
+    );
+    expect(directive(policy, 'frame-src')).toContain('https://sdk.mycover.ai');
+  });
+
   it('keeps Chatwoot out of CSP while disabled or configured with an unsafe origin', () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
     vi.stubEnv('EKAETTE_CHATWOOT_WIDGET_ENABLED', 'false');

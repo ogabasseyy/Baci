@@ -41,6 +41,12 @@ const getMenuItems = (storeSlug: string) => {
       link: `${prefix}/account/orders`,
     },
     {
+      icon: Shield,
+      label: 'Ogabassey Assurance',
+      desc: 'Activate protection & file damage claims',
+      link: `${prefix}/account/assurance`,
+    },
+    {
       icon: History,
       label: 'Purchase History',
       desc: 'Browse past items',

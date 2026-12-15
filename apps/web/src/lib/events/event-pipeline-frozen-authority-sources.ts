@@ -143,8 +143,11 @@ export const eventPipelineFrozenRoutes = {
   // Re-pinned for 409 DUPLICATE_OPEN_OXYGEN_ORDER mapping from create_storefront_order
   // (existing caller RLS client; no privileged, payment, notification, credential,
   // or event-dispatch authority).
+  // Re-pinned for Ogabassey Assurance item validation (validateOrderAssuranceItems)
+  // and email summary (summarizeOrderAssuranceForEmail); no privileged, payment,
+  // notification, credential, or event-dispatch authority is added.
   'apps/web/src/app/api/orders/route.ts':
-    'ef3db2b05e599f158124935f18bd29ec684c4ac997cd48b8a94380c021e7e14e',
+    '3960c2188a473ed173c89439469e7b2b50ad5ca48fecac6506ba47e0818e71f6',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.

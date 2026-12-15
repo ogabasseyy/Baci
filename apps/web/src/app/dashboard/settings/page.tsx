@@ -26,8 +26,11 @@ import {
 import { fetchDashboardMerchantContext } from '@/hooks/merchant/fetch-dashboard-merchant-context';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isBaciPaystackSettlementCountry } from '@/lib/checkout/payment-gateway-availability';
+import { isMyCoverTestMode } from '@/lib/insurance/config';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
+import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-count';
+import { AssuranceSyncCard } from './components/assurance-sync-card';
 
 export const metadata: Metadata = {
   title: 'Settings | Baci',
@@ -57,14 +60,16 @@ export default async function SettingsPage() {
   // is revoked at the DB layer so products-only staff cannot bypass redaction).
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const [featureResult, profileResult] = await Promise.all([
-    supabase
-      .from('merchant_feature_settings')
-      .select('blog_enabled')
-      .eq('merchant_id', merchant.id)
-      .maybeSingle(),
-    loadFreshMerchantProfile(supabase),
-  ]);
+  const [featureResult, profileResult, expiringAssuranceCount] =
+    await Promise.all([
+      supabase
+        .from('merchant_feature_settings')
+        .select('blog_enabled')
+        .eq('merchant_id', merchant.id)
+        .maybeSingle(),
+      loadFreshMerchantProfile(supabase),
+      countExpiringAssurancePolicies(supabase, merchant.id),
+    ]);
 
   if (featureResult.error) {
     console.error('Failed to fetch feature settings:', featureResult.error);
@@ -233,6 +238,12 @@ export default async function SettingsPage() {
             </Card>
           ))}
 
+        <AssuranceSyncCard
+          isTestMode={isMyCoverTestMode()}
+          expiringSoonCount={expiringAssuranceCount}
+        />
+
+        {/* Support & Legal */}
         <div className="mt-8 pt-8 border-t">
           <h2 className="text-lg font-semibold mb-4">Support & Legal</h2>
           <div className="grid gap-4">

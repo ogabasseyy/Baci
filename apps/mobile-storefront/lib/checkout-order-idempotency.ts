@@ -194,33 +194,43 @@ export function buildMobileCheckoutFingerprint(
   });
 }
 
+function calcAssuranceFeeMinor(
+  item: MobileCheckoutOrderItemInput,
+  qty: number,
+  defaultRate: number
+): number {
+  if (!item.hasAssurance) return 0;
+  const minor = Math.round((item.negotiatedPrice ?? item.price) * 100);
+  return Math.round(minor * qty * (item.assuranceRate ?? defaultRate));
+}
+
 export function buildMobileCheckoutOrderItems(
   items: readonly MobileCheckoutOrderItemInput[],
   defaultAssuranceRate = 0.05
 ): MobileCheckoutOrderItemPayload[] {
-  return items.map((item) => {
-    const effectivePrice = item.negotiatedPrice ?? item.price;
-    const effectivePriceMinor = Math.round(effectivePrice * 100);
-    return {
+  return items.flatMap((item) => {
+    const hasAssurance = Boolean(item.hasAssurance);
+    const split =
+      hasAssurance && item.quantity > 1
+        ? Math.max(1, Math.trunc(item.quantity))
+        : 1;
+    const unitQty = split > 1 ? 1 : item.quantity;
+    const payload: MobileCheckoutOrderItemPayload = {
       id: item.product_id,
       product_id: item.product_id,
       name: item.name,
-      quantity: item.quantity,
-      price: effectivePrice,
+      quantity: unitQty,
+      price: item.negotiatedPrice ?? item.price,
       condition: item.condition,
       image_url: item.image_url,
       variant_id: item.variant_id,
       variant_name: item.variant_name,
       variant_attributes: item.variant_attributes,
-      has_assurance: item.hasAssurance || false,
-      assurance_fee: item.hasAssurance
-        ? Math.round(
-            effectivePriceMinor *
-              item.quantity *
-              (item.assuranceRate ?? defaultAssuranceRate)
-          ) / 100
-        : 0,
+      has_assurance: hasAssurance,
+      assurance_fee:
+        calcAssuranceFeeMinor(item, unitQty, defaultAssuranceRate) / 100,
     };
+    return Array.from({ length: split }, () => ({ ...payload }));
   });
 }
 
@@ -228,22 +238,11 @@ export function calculateMobileCheckoutAssuranceFee(
   items: readonly MobileCheckoutOrderItemInput[],
   defaultAssuranceRate = 0.05
 ) {
-  const totalMinor = items.reduce((sum, item) => {
-    if (!item.hasAssurance) {
-      return sum;
-    }
-
-    const effectivePrice = item.negotiatedPrice ?? item.price;
-    const effectivePriceMinor = Math.round(effectivePrice * 100);
-    return (
-      sum +
-      Math.round(
-        effectivePriceMinor *
-          item.quantity *
-          (item.assuranceRate ?? defaultAssuranceRate)
-      )
-    );
-  }, 0);
+  const totalMinor = items.reduce(
+    (sum, item) =>
+      sum + calcAssuranceFeeMinor(item, item.quantity, defaultAssuranceRate),
+    0
+  );
   return totalMinor / 100;
 }
 

@@ -1,4 +1,9 @@
+import { Fragment, Suspense } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('./brand-authority-lead-image-preload', () => ({
+  BrandAuthorityLeadImagePreload: () => null,
+}));
 
 const mockLoadBrandAuthorityPage = vi.fn();
 const mockNotFound = vi.fn(() => {
@@ -78,5 +83,23 @@ describe('brand authority page metadata', () => {
         }),
       })
     ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('hoists BrandAuthorityLeadImagePreload outside Suspense', async () => {
+    const { default: BrandAuthorityPage } = await import('./page');
+    const ui = BrandAuthorityPage({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+      }),
+    }) as {
+      type: unknown;
+      props: { children: [{ props: { params: unknown } }, { type: unknown }] };
+    };
+
+    expect(ui.type).toBe(Fragment);
+    expect(ui.props.children[0].props).toHaveProperty('params');
+    expect(ui.props.children[1].type).toBe(Suspense);
   });
 });

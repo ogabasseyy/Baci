@@ -88,6 +88,7 @@ export function resolveInsuranceCta(
   const inspectionPending =
     inspectionStatus !== 'completed' &&
     (hasInspectionLink ||
+      inspectionStatus === 'failed' ||
       (inspectionStatus === 'pending' && claimUrl === null));
 
   if (inspectionPending) {

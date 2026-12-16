@@ -222,4 +222,75 @@ describe('resolveInsurancePolicyState', () => {
       })
     ).toBe(false);
   });
+
+  it('keeps failed pre-loss inspections blocked even without a stored inspection link', () => {
+    const now = new Date('2026-12-07T12:00:00.000Z');
+
+    expect(
+      resolveInsurancePolicyState({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: null,
+        orderDelivered: true,
+        now,
+      }).state
+    ).toBe('activation_pending');
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: null,
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      resolveInsurancePolicyState({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: 'https://mycover.ai/purchase?q=claim',
+        orderDelivered: true,
+        now,
+      }).state
+    ).toBe('activation_pending');
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: 'https://mycover.ai/purchase?q=claim',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      resolveInsurancePolicyState({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: 'https://mycover.ai/purchase?q=retake',
+        orderDelivered: true,
+        now,
+      }).state
+    ).toBe('inspection_required');
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'failed',
+        inspectionLink: 'https://mycover.ai/purchase?q=retake',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+  });
 });

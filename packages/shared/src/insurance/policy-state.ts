@@ -123,6 +123,7 @@ export function resolveInsurancePolicyState(
   const inspectionPending =
     inspectionStatus !== 'completed' &&
     (hasRawInspectionLink ||
+      inspectionStatus === 'failed' ||
       (inspectionStatus === 'pending' && claimUrl === null));
 
   if (inspectionPending) {

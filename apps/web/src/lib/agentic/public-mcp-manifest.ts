@@ -39,10 +39,13 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
     title: 'Search Store Products',
     description:
       'Search active products in this storefront by keyword, category, brand, condition, or price range.',
-    inputSchema: z.toJSONSchema(publicMcpSearchProductsArgsSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
+    inputSchema: {
+      ...z.toJSONSchema(publicMcpSearchProductsArgsSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      required: [],
+    },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
   {
@@ -55,6 +58,7 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
         target: 'draft-7',
         io: 'input',
       }),
+      required: [],
       oneOf: [{ required: ['product_id'] }, { required: ['slug'] }],
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
@@ -64,10 +68,13 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
     title: 'Browse Store Categories',
     description:
       'List active product categories and their canonical storefront URLs.',
-    inputSchema: z.toJSONSchema(publicMcpBrowseCategoriesArgsSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
+    inputSchema: {
+      ...z.toJSONSchema(publicMcpBrowseCategoriesArgsSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      required: [],
+    },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
   {
@@ -75,10 +82,13 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
     title: 'Get Store Information',
     description:
       'Return public store description, support contact channels, shipping, returns, warranty summaries, and policy URLs.',
-    inputSchema: z.toJSONSchema(publicMcpGetStoreInfoArgsSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
+    inputSchema: {
+      ...z.toJSONSchema(publicMcpGetStoreInfoArgsSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      required: [],
+    },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
 ] as const;

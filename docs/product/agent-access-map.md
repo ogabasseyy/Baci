@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
+`bfaf8fd748bd76784a4eb96dd6347c7e5432c78e`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`0c72fabfc4`); no change to authentication policy, permissions, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
 `2da25afb549909c1973d6af72e87c53efb8ea365`. Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.
 
 Previously reviewed 16 December 2026 against source revision

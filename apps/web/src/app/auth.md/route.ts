@@ -49,6 +49,9 @@ use the bearer_hmac contract described in agent-commerce.json.
 The OAuth Authorization Server Metadata includes an \`agent_auth\` block for
 agent registration discovery:
 
+- skill: ${baseUrl}/auth.md
+- identity_endpoint: ${baseUrl}/.well-known/agent-auth
+- claim_endpoint: ${baseUrl}/.well-known/agent-auth/claim
 - register_uri: ${baseUrl}/.well-known/agent-auth
 - claim_uri: ${baseUrl}/.well-known/agent-auth/claim
 - revocation_uri: ${baseUrl}/.well-known/agent-auth/revoke

@@ -96,7 +96,7 @@ BASE_PINS = {
     "vps-workers/baci-editorial-context/test_platform_capability_prompt.py": "0c3b79f20946ecb17bd0684ed54d3cb97b0c2d7dcf3b0cebced76d9c25caccad",
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/prompt_builder.py": "59997648a8c05f9fdbba5d4a9849e96a066ae4d316a2a9d465e0e1ef58aed3ae",
-    "vps-workers/baci-editorial-context/test_capability_gate_contract_exec.py": "9a03c0eb163a4bc42780fd83ea321b792085706d8deccd74080e373e67602b6c",
+    "vps-workers/baci-editorial-context/test_capability_gate_contract_exec.py": "75d7ca165ca1058623cee81bccc9472ae892786e5e4bbf0904d35b732fdc6964",
     "vps-workers/baci-editorial-context/test_capability_gate_contract_scope.py": "211bb8a330a7a565942adf46edd5f6d33ba00d6c081a76dc923c503cb1751ce9",
     "vps-workers/baci-editorial-context/test_capability_register_binding_dirs.py": "7b4ff9c060dda11ebff997c11afe29a990c73e9fc6890cadc4855133624c2a56",
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/platform_capabilities.py": "e384cac8f670c565c2f767cd790d661c8ddad6627ecb17747cb82fa894c5d47b",

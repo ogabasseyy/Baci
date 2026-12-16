@@ -114,4 +114,32 @@ describe('useStorefrontCartNegotiationHandlers', () => {
       hasAssurance: true,
     });
   });
+
+  it('updates local cart in selectAssurancePlan and ignores delegated shared carts', () => {
+    const eligibleCart = [
+      {
+        cartItemId: 'line-1',
+        id: 'prod-1',
+        name: 'iPhone 16 Pro Max',
+        price: 1_800_000,
+        quantity: 1,
+        hasAssurance: false,
+      },
+    ] as CartItem[];
+
+    const local = setup({ cart: eligibleCart });
+    local.result.current.selectAssurancePlan('line-1', 'primeprotect_plus');
+    const updater = local.setCart.mock.calls[0][0] as (
+      prev: CartItem[]
+    ) => CartItem[];
+    expect(updater(eligibleCart)[0]).toMatchObject({
+      hasAssurance: true,
+      assurancePlanId: 'primeprotect_plus',
+    });
+
+    const delegated = setup({ cart: eligibleCart, delegated: true });
+    delegated.result.current.selectAssurancePlan('line-1', 'primeprotect_plus');
+    expect(delegated.setCart).not.toHaveBeenCalled();
+    expect(delegated.delegatedActions.toggleAssurance).not.toHaveBeenCalled();
+  });
 });

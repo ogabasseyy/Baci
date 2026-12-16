@@ -1,4 +1,7 @@
-import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
+import {
+  computeAssuranceFeeForItem,
+  resolveEligibleAssurancePlanId,
+} from '@baci/shared/insurance';
 import { makeOfferLineKey } from '@baci/shared/lib';
 import {
   roundCurrency,
@@ -9,6 +12,7 @@ export type OfferAssuranceLine = {
   product_id?: string | null;
   offer_id?: string | null;
   has_assurance?: boolean | null;
+  assurance_plan_id?: string | null;
   assurance_fee?: number;
   quantity: number;
 };
@@ -51,17 +55,25 @@ export function recomputeOfferAssuranceFees(
     const validatedReduction = discount.applied
       ? (discount.negotiation?.lineDiscounts?.[index]?.merchandiseDiscount ?? 0)
       : 0;
-    const chargedUnit =
-      livePrice - validatedReduction / Math.max(line.quantity, 1);
-    const planId = assurancePlanIds?.[index];
+    const chargedUnit = Math.max(
+      livePrice - validatedReduction / Math.max(line.quantity, 1),
+      0
+    );
+    const planId = resolveEligibleAssurancePlanId({
+      unitPrice: chargedUnit,
+      planId: assurancePlanIds?.[index] ?? line.assurance_plan_id,
+    });
+    if (planId) {
+      line.assurance_plan_id = planId;
+    } else {
+      delete line.assurance_plan_id;
+    }
     line.assurance_fee = planId
       ? computeAssuranceFeeForItem({
-          unitPrice: Math.max(chargedUnit, 0),
+          unitPrice: chargedUnit,
           quantity: line.quantity,
           planId,
         })
-      : roundCurrency(
-          Math.max(chargedUnit, 0) * line.quantity * SERVER_ASSURANCE_RATE
-        );
+      : roundCurrency(chargedUnit * line.quantity * SERVER_ASSURANCE_RATE);
   });
 }

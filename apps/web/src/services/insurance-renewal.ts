@@ -12,6 +12,7 @@ interface RenewalPolicyRow {
   mycover_policy_id: string | null;
   mycover_product_id: string | null;
   mycover_policy_number: string | null;
+  mycover_request_id: string | null;
   status: string | null;
   policy_expiry_date: string | null;
   coverage_amount: number | null;
@@ -48,7 +49,12 @@ export class InsuranceRenewalError extends Error {
   }
 }
 
-const BLOCKED_RENEWAL_STATUSES = new Set(['cancelled', 'processing', 'failed']);
+const BLOCKED_RENEWAL_STATUSES = new Set([
+  'cancelled',
+  'expired',
+  'processing',
+  'failed',
+]);
 
 /**
  * Computes a MyCover v2 renewal quote or initiates policy renewal for a
@@ -62,7 +68,7 @@ export async function renewMerchantInsurancePolicy(
   const { data: policy, error } = await supabase
     .from('order_insurance_policies')
     .select(
-      'id, merchant_id, mycover_policy_id, mycover_product_id, mycover_policy_number, status, policy_expiry_date, coverage_amount, premium_amount'
+      'id, merchant_id, mycover_policy_id, mycover_product_id, mycover_policy_number, mycover_request_id, status, policy_expiry_date, coverage_amount, premium_amount'
     )
     .eq('id', options.policyId)
     .eq('merchant_id', merchantId)
@@ -147,11 +153,15 @@ export async function renewMerchantInsurancePolicy(
   const certificateUrl = renewedPolicy.certificate_url ?? null;
 
   if (newExpiryDate || renewedPolicy.is_active) {
+    const expiryAdvanced = Boolean(
+      newExpiryDate && newExpiryDate !== policy.policy_expiry_date
+    );
     const { error: updateErr } = await supabase
       .from('order_insurance_policies')
       .update({
         status: 'active',
         ...(newExpiryDate ? { policy_expiry_date: newExpiryDate } : {}),
+        ...(expiryAdvanced ? { expiry_reminder_sent_at: null } : {}),
         ...(certificateUrl ? { certificate_url: certificateUrl } : {}),
         updated_at: new Date().toISOString(),
       })
@@ -173,7 +183,7 @@ export async function renewMerchantInsurancePolicy(
   await supabase
     .from('order_insurance_policies')
     .update({
-      ...(response.request_id
+      ...(!policy.mycover_request_id && response.request_id
         ? { mycover_request_id: response.request_id }
         : {}),
       updated_at: new Date().toISOString(),

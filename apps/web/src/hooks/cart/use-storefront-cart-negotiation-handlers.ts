@@ -6,12 +6,7 @@ import {
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
 } from '@baci/shared/insurance';
-import {
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-  useState,
-} from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import type { CartItem } from './cart-types';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
@@ -38,18 +33,12 @@ export function computeCartLineAssuranceCost(
 
 export function buildStorefrontCartView(
   localCart: CartItem[],
-  shared: { cart: CartItem[]; cartTotal: number } | undefined,
-  resolveWithPlans: (items: CartItem[]) => CartItem[]
+  shared: { cart: CartItem[]; cartTotal: number } | undefined
 ): { resolvedCart: CartItem[]; resolvedCartTotal: number } {
-  const baseCart = shared?.cart ?? localCart;
-  const resolvedCart = resolveWithPlans(baseCart);
   if (shared) {
-    const hasFixed = resolvedCart.some(
-      (item) => item.hasAssurance && item.assurancePlanId
-    );
-    if (!hasFixed) return { resolvedCart, resolvedCartTotal: shared.cartTotal };
+    return { resolvedCart: shared.cart, resolvedCartTotal: shared.cartTotal };
   }
-  const resolvedCartTotal = resolvedCart.reduce((total, item) => {
+  const resolvedCartTotal = localCart.reduce((total, item) => {
     const itemPrice = item.negotiatedPrice ?? item.price;
     return (
       total +
@@ -57,7 +46,7 @@ export function buildStorefrontCartView(
       computeCartLineAssuranceCost(item, itemPrice)
     );
   }, 0);
-  return { resolvedCart, resolvedCartTotal };
+  return { resolvedCart: localCart, resolvedCartTotal };
 }
 
 type DelegatedActions = ReturnType<
@@ -104,7 +93,6 @@ export function useStorefrontCartNegotiationHandlers({
   setCart,
   setCartWideNegotiationActive,
   setShowUpsell,
-  sharedCart,
 }: {
   awaitingTenantBindingRef?: RefObject<boolean>;
   cart: CartItem[];
@@ -115,7 +103,6 @@ export function useStorefrontCartNegotiationHandlers({
   setCart: Dispatch<SetStateAction<CartItem[]>>;
   setCartWideNegotiationActive: (active: boolean) => void;
   setShowUpsell: Dispatch<SetStateAction<boolean>>;
-  sharedCart?: CartItem[];
 }) {
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
     if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
@@ -207,10 +194,6 @@ export function useStorefrontCartNegotiationHandlers({
     setCartWideNegotiationActive(true);
   };
 
-  const [delegatedAssurancePlans, setDelegatedAssurancePlans] = useState<
-    Record<string, AssurancePlanId>
-  >({});
-
   const toggleAssurance = (cartItemId: string) => {
     if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
@@ -233,15 +216,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const selectAssurancePlan = (cartItemId: string, planId: AssurancePlanId) => {
-    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
-    if (delegated) {
-      setDelegatedAssurancePlans((prev) => ({ ...prev, [cartItemId]: planId }));
-      const line = (sharedCart ?? cart).find(
-        (item) => item.cartItemId === cartItemId
-      );
-      if (line && !line.hasAssurance) {
-        delegatedActions.toggleAssurance(cartItemId);
-      }
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current || delegated) {
       return;
     }
     setCart((previousCart) =>
@@ -258,18 +233,6 @@ export function useStorefrontCartNegotiationHandlers({
     );
   };
 
-  const resolveCartWithAssurancePlans = (items: CartItem[]): CartItem[] =>
-    delegated
-      ? items.map((item) =>
-          item.hasAssurance && delegatedAssurancePlans[item.cartItemId]
-            ? {
-                ...item,
-                assurancePlanId: delegatedAssurancePlans[item.cartItemId],
-              }
-            : item
-        )
-      : items;
-
   const dismissUpsell = () => {
     setShowUpsell(false);
   };
@@ -278,7 +241,6 @@ export function useStorefrontCartNegotiationHandlers({
     applyNegotiatedPrice,
     clearNegotiatedPrice,
     dismissUpsell,
-    resolveCartWithAssurancePlans,
     selectAssurancePlan,
     toggleAssurance,
   };

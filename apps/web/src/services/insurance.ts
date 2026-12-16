@@ -1,6 +1,6 @@
 import {
-  getPerUnitAssuranceFee,
   isLaptopAssuranceItem,
+  resolveAssuranceCoverageAmount,
   resolveAssuranceMyCoverProductId,
 } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -54,7 +54,7 @@ export async function purchaseOrderInsurance(
     .select(`
       id, merchant_id, customer_id, customer_name, customer_email, customer_phone,
       shipping_address,
-      order_items (id, product_id, name, has_assurance, assurance_fee, price, quantity)
+      order_items (id, product_id, name, has_assurance, assurance_plan_id, assurance_fee, price, quantity)
     `)
     .eq('id', orderId)
     .single();
@@ -158,23 +158,18 @@ export async function purchaseOrderInsurance(
     const isLaptop =
       deviceDetails.deviceType === 'Laptop' ||
       isLaptopAssuranceItem({ name: item.name });
-    const assuranceFee = getPerUnitAssuranceFee(
-      item.assurance_fee,
-      item.quantity
-    );
     const productId = resolveAssuranceMyCoverProductId({
       isLaptop,
       insuredValue,
       gadgetProductId: getMyCoverGadgetProductId(),
       laptopProductId: getMyCoverLaptopProductId(),
-      assuranceFeePerUnit: assuranceFee,
+      assurancePlanId: item.assurance_plan_id,
     });
     const productConfig = MYCOVER_PRODUCTS[productId];
     const resolvedDeviceType = isLaptop ? 'Laptop' : deviceDetails.deviceType;
     const normalizedColor = normalizeMyCoverDeviceColor(
       deviceDetails.deviceColor
     );
-
     const referenceId = `baci-merch-${typedOrder.id}-${item.id}`;
     const basePolicyRow = buildBaseMerchantPolicyRow({
       orderId: typedOrder.id,
@@ -188,6 +183,10 @@ export async function purchaseOrderInsurance(
       itemName: item.name,
       productId,
       referenceId,
+      coverageAmount: resolveAssuranceCoverageAmount({
+        insuredValue,
+        assurancePlanId: item.assurance_plan_id,
+      }),
       insuredValue,
       isLaptop,
       providerName: productConfig?.providerName,

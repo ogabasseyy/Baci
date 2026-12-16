@@ -221,7 +221,6 @@ export function StorefrontCartProvider({
     applyNegotiatedPrice,
     clearNegotiatedPrice,
     dismissUpsell,
-    resolveCartWithAssurancePlans,
     selectAssurancePlan,
     toggleAssurance,
   } = useStorefrontCartNegotiationHandlers({
@@ -234,14 +233,12 @@ export function StorefrontCartProvider({
     setCart,
     setCartWideNegotiationActive,
     setShowUpsell,
-    sharedCart: delegated ? shared.cart : undefined,
   });
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const { resolvedCart, resolvedCartTotal } = buildStorefrontCartView(
     cart,
-    delegated ? shared : undefined,
-    resolveCartWithAssurancePlans
+    delegated ? shared : undefined
   );
 
   const hydrated = awaitingTenantBinding
@@ -273,7 +270,8 @@ export function StorefrontCartProvider({
     clearNegotiatedPrice: enableSmartCartPro ? clearNegotiatedPrice : undefined,
     cartWideNegotiationActive,
     toggleAssurance: enableSmartCartPro ? toggleAssurance : undefined,
-    selectAssurancePlan: enableSmartCartPro ? selectAssurancePlan : undefined,
+    selectAssurancePlan:
+      enableSmartCartPro && !delegated ? selectAssurancePlan : undefined,
     lastAddedProduct,
     showUpsell: enableSmartCartPro ? showUpsell : false,
     dismissUpsell,

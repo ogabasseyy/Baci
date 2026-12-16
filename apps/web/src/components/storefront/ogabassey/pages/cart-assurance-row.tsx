@@ -49,7 +49,8 @@ export function CartAssuranceRow({
     typeof unitPrice === 'number' && unitPrice > 0
       ? getAssurancePlanOptionsForItem({ unitPrice, isLaptop })
       : [];
-  const showPlanSelector = Boolean(hasAssurance) && planOptions.length > 1;
+  const showPlanSelector =
+    Boolean(hasAssurance) && planOptions.length > 1 && Boolean(onSelectPlan);
   const activePlan = selectedPlanId
     ? planOptions.find((option) => option.planId === selectedPlanId)
     : planOptions.find((option) => option.kind === 'full_value');
@@ -83,7 +84,7 @@ export function CartAssuranceRow({
             {hasAssurance ? (
               <>
                 <span className="font-medium text-store-background-text">
-                  {activePlan && planOptions.length > 1
+                  {activePlan && showPlanSelector
                     ? activePlan.name
                     : 'Screen & Liquid Damage'}
                 </span>

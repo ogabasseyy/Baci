@@ -25,6 +25,7 @@ import {
   purchaseMyCoverGadgetInsurance,
   renewMyCoverPolicy,
   uploadMyCoverFile,
+  withQuery,
 } from './mycover-purchase';
 import {
   type ComputeMyCoverPriceParams,
@@ -262,31 +263,35 @@ export class MyCoverClient {
   }
 }
 
-function withQuery(path: string, params: object): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') {
-      search.set(key, String(value));
-    }
-  }
-  const qs = search.toString();
-  return qs ? `${path}?${qs}` : path;
-}
-
 /** Create MyCover client instance from environment variables */
 export function createMyCoverClient(): MyCoverClient | null {
   const secretKey = getMyCoverSecretKey();
   const publicKey = getMyCoverPublicKey();
-
   if (!secretKey) {
     console.warn('MyCover.ai: MYCOVER_SECRET_KEY not configured');
     return null;
   }
-
   return new MyCoverClient({ secretKey, publicKey });
 }
 
-export type * from './mycover-types';
+export type {
+  ComputeMyCoverPriceParams,
+  ListClaimsParams,
+  ListPoliciesParams,
+  MyCoverClaim,
+  MyCoverComputePriceResponse,
+  MyCoverConfig,
+  MyCoverInitiateResponse,
+  MyCoverPolicy,
+  MyCoverProduct,
+  MyCoverProductConfig,
+  MyCoverRenewalResponse,
+  MyCoverRequestStatusResponse,
+  MyCoverResponse,
+  PurchaseGadgetParams,
+  RenewMyCoverPolicyParams,
+  WalletBalance,
+} from './mycover-types';
 export {
   estimateInsurancePremium,
   MYCOVER_PRODUCTS,

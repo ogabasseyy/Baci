@@ -142,6 +142,7 @@ describe('CartAssuranceRow', () => {
         cartItemId="ci-mid"
         unitPrice={200_000}
         quantity={1}
+        onSelectPlan={vi.fn()}
       />
     );
 
@@ -151,5 +152,20 @@ describe('CartAssuranceRow', () => {
     expect(fullValueRadio).toHaveAttribute('aria-checked', 'true');
     expect(fullValueRadio).toHaveTextContent('Recommended');
     expect(screen.getByText('FlexiGuard')).toBeInTheDocument();
+  });
+
+  it('hides the plan selector when onSelectPlan is unavailable (delegated shared cart)', () => {
+    render(
+      <CartAssuranceRow
+        hasAssurance
+        assuranceCost={90_000}
+        cartItemId="ci-delegated"
+        unitPrice={1_800_000}
+        quantity={1}
+      />
+    );
+
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.getByText('Screen & Liquid Damage')).toBeInTheDocument();
   });
 });

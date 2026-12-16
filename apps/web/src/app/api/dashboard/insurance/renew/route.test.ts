@@ -34,7 +34,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/insurance-renewal', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@/services/insurance-renewal')>();
+    (await importOriginal()) as typeof import('@/services/insurance-renewal');
   return {
     InsuranceRenewalError: actual.InsuranceRenewalError,
     renewMerchantInsurancePolicy: (...args: unknown[]) =>

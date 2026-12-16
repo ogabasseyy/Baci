@@ -1,4 +1,7 @@
-import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
+import {
+  computeAssuranceFeeForItem,
+  resolveEligibleAssurancePlanId,
+} from '@baci/shared/insurance';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { getQuizPhaseEnv, getQuizProductionApprovedEnv } from '@/env';
@@ -1029,12 +1032,19 @@ export async function POST(request: NextRequest) {
       const variantName = getOrderItemVariantLabel(item, {
         includeConditionFallback: false,
       });
-      // SECURITY: Recompute assurance_fee server-side — never trust client values (quantity-aware)
+      // SECURITY: Recompute assurance_fee and validate fixed-tier plan server-side
+      const resolvedAssurancePlanId =
+        hasAssurance && !shared_cart
+          ? resolveEligibleAssurancePlanId({
+              unitPrice: itemPrice,
+              planId: item.assurance_plan_id,
+            })
+          : null;
       const assuranceFee = hasAssurance
         ? computeAssuranceFeeForItem({
             unitPrice: itemPrice,
             quantity: item.quantity,
-            planId: item.assurance_plan_id,
+            planId: resolvedAssurancePlanId,
           })
         : 0;
       const voucherAwardId = verifiedQuizVoucherAwardIdsByIndex.get(index);
@@ -1054,6 +1064,9 @@ export async function POST(request: NextRequest) {
         quantity: item.quantity,
         price: itemPrice,
         has_assurance: hasAssurance,
+        ...(resolvedAssurancePlanId
+          ? { assurance_plan_id: resolvedAssurancePlanId }
+          : {}),
         assurance_fee: assuranceFee,
         ...(voucherAwardId ? { voucher_award_id: voucherAwardId } : {}),
       };
@@ -1453,7 +1466,7 @@ export async function POST(request: NextRequest) {
         applied: shouldApplyServerDerivedDiscount,
         negotiation: negotiationDiscount ?? null,
       },
-      items.map((item) => item.assurance_plan_id)
+      shared_cart ? undefined : items.map((item) => item.assurance_plan_id)
     );
 
     let redvaultQuote: Awaited<

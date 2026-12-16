@@ -11,7 +11,7 @@ import {
 const mockCreateMyCoverClient = vi.fn();
 
 vi.mock('@/lib/mycover', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/mycover')>();
+  const actual = (await importOriginal()) as typeof import('@/lib/mycover');
   return {
     ...actual,
     createMyCoverClient: (...args: unknown[]) =>
@@ -111,11 +111,12 @@ describe('renewMerchantInsurancePolicy', () => {
       expect.objectContaining({
         status: 'active',
         policy_expiry_date: '2027-12-30T00:00:00Z',
+        expiry_reminder_sent_at: null,
       })
     );
   });
 
-  it('stores mycover_request_id when renewal is async and rejects cancelled policies', async () => {
+  it('stores mycover_request_id when renewal is async and rejects expired or cancelled policies', async () => {
     const renewPolicy = vi.fn().mockResolvedValue({ request_id: 'req-r1' });
     mockCreateMyCoverClient.mockReturnValue({ renewPolicy });
     const { supabase, update } = makeRenewalSupabase({
@@ -124,8 +125,9 @@ describe('renewMerchantInsurancePolicy', () => {
       mycover_policy_id: 'mc-pol-1',
       mycover_product_id: 'prod-1',
       mycover_policy_number: 'MCA-1',
-      status: 'expired',
-      policy_expiry_date: '2026-12-01T00:00:00Z',
+      mycover_request_id: null,
+      status: 'active',
+      policy_expiry_date: '2026-12-20T00:00:00Z',
       coverage_amount: 500_000,
       premium_amount: 25_000,
     });
@@ -142,6 +144,18 @@ describe('renewMerchantInsurancePolicy', () => {
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ mycover_request_id: 'req-r1' })
     );
+
+    const expired = makeRenewalSupabase({
+      id: 'pol-expired',
+      merchant_id: 'merch-1',
+      mycover_policy_id: 'mc-pol-exp',
+      status: 'expired',
+    });
+    await expect(
+      renewMerchantInsurancePolicy(expired.supabase, 'merch-1', {
+        policyId: 'pol-expired',
+      })
+    ).rejects.toMatchObject({ status: 409 });
 
     const cancelled = makeRenewalSupabase({
       id: 'pol-2',

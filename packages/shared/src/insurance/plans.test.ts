@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   computeAssuranceFeeForItem,
   getAssurancePlanOptionsForItem,
-  resolveAssurancePlanByFeePerUnit,
+  resolveAssuranceCoverageAmount,
+  resolveEligibleAssurancePlanId,
   selectBestFixedAssurancePlan,
 } from './plans';
 
@@ -67,27 +68,43 @@ describe('insurance plans', () => {
     ).toBe(4_000);
   });
 
-  it('resolves fixed plan unambiguously from per-unit stored fee', () => {
+  it('validates eligible fixed plan IDs and resolves capped coverage amounts explicitly', () => {
     expect(
-      resolveAssurancePlanByFeePerUnit({
-        assuranceFeePerUnit: 30_000,
-        insuredValue: 1_800_000,
-      })?.mycoverProductId
-    ).toBe('4ee0455d-2ffb-4b3b-8849-935d6269d9ad');
-
+      resolveEligibleAssurancePlanId({
+        unitPrice: 1_800_000,
+        planId: 'primeprotect_plus',
+      })
+    ).toBe('primeprotect_plus');
     expect(
-      resolveAssurancePlanByFeePerUnit({
-        assuranceFeePerUnit: 90_000,
-        insuredValue: 1_800_000,
+      resolveEligibleAssurancePlanId({
+        unitPrice: 600_000,
+        planId: 'primeprotect_plus',
+      })
+    ).toBeNull();
+    expect(
+      resolveEligibleAssurancePlanId({
+        unitPrice: 1_800_000,
+        planId: 'gadget_v2',
       })
     ).toBeNull();
 
-    // At 600k, 5% equals 30,000, so 30,000 belongs to Gadget V2 rather than PrimeProtect Plus
     expect(
-      resolveAssurancePlanByFeePerUnit({
-        assuranceFeePerUnit: 30_000,
-        insuredValue: 600_000,
+      resolveAssuranceCoverageAmount({
+        insuredValue: 900_000,
+        assurancePlanId: 'primeprotect_plus',
       })
-    ).toBeNull();
+    ).toBe(400_000);
+    expect(
+      resolveAssuranceCoverageAmount({
+        insuredValue: 900_000,
+        assurancePlanId: 'gadget_v2',
+      })
+    ).toBe(900_000);
+    expect(
+      resolveAssuranceCoverageAmount({
+        insuredValue: 610_000,
+        assurancePlanId: null,
+      })
+    ).toBe(610_000);
   });
 });

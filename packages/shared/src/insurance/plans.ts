@@ -135,6 +135,53 @@ export function getAssurancePlanOptionsForItem(options: {
 }
 
 /**
+ * Validates whether a requested planId is an eligible fixed-tier plan for the
+ * given device price, returning the fixed plan ID or null (meaning full value).
+ */
+export function resolveEligibleAssurancePlanId(options: {
+  unitPrice: number;
+  planId?: string | null;
+}): FixedAssurancePlanId | null {
+  const safePrice =
+    Number.isFinite(options.unitPrice) && options.unitPrice > 0
+      ? options.unitPrice
+      : 0;
+  if (!isFixedAssurancePlanId(options.planId)) {
+    return null;
+  }
+  const fixedPlan = getFixedAssurancePlan(options.planId);
+  const fivePercentFee = roundCurrency(safePrice * GADGET_ASSURANCE_RATE);
+  if (
+    safePrice >= fixedPlan.minItemValueNgn &&
+    fixedPlan.fixedFeeNgn < fivePercentFee
+  ) {
+    return fixedPlan.id;
+  }
+  return null;
+}
+
+/**
+ * Returns the persisted coverage cap for fixed-tier plans, or full insured
+ * device value for full-value / legacy plans without a fixed plan ID.
+ */
+export function resolveAssuranceCoverageAmount(options: {
+  insuredValue: number;
+  assurancePlanId?: string | null;
+}): number {
+  const safeValue =
+    Number.isFinite(options.insuredValue) && options.insuredValue > 0
+      ? options.insuredValue
+      : 0;
+  if (isFixedAssurancePlanId(options.assurancePlanId)) {
+    return Math.min(
+      safeValue,
+      getFixedAssurancePlan(options.assurancePlanId).coverageCapNgn
+    );
+  }
+  return safeValue;
+}
+
+/**
  * Computes total assurance fee (quantity-aware) for a line item given its optional
  * selected planId. Preserves 5% default when planId is omitted or ineligible.
  */
@@ -152,66 +199,15 @@ export function computeAssuranceFeeForItem(options: {
       ? options.quantity
       : 0;
 
-  if (isFixedAssurancePlanId(options.planId)) {
-    const fixedPlan = getFixedAssurancePlan(options.planId);
-    const fivePercentFee = roundCurrency(safePrice * GADGET_ASSURANCE_RATE);
-    if (
-      safePrice >= fixedPlan.minItemValueNgn &&
-      fixedPlan.fixedFeeNgn < fivePercentFee
-    ) {
-      return roundCurrency(fixedPlan.fixedFeeNgn * safeQty);
-    }
+  const fixedPlanId = resolveEligibleAssurancePlanId({
+    unitPrice: safePrice,
+    planId: options.planId,
+  });
+  if (fixedPlanId) {
+    return roundCurrency(
+      getFixedAssurancePlan(fixedPlanId).fixedFeeNgn * safeQty
+    );
   }
 
   return roundCurrency(safePrice * safeQty * GADGET_ASSURANCE_RATE);
-}
-
-export function getPerUnitAssuranceFee(
-  totalFee: unknown,
-  quantity: unknown
-): number | null {
-  const numericFee = Number(totalFee);
-  if (!Number.isFinite(numericFee) || numericFee <= 0) return null;
-  const qty = Math.max(Math.trunc(Number(quantity)) || 1, 1);
-  return numericFee / qty;
-}
-
-/**
- * Resolves the fixed-tier plan that matches a stored per-unit assurance fee on
- * an existing order item, returning null when the fee matches 5% full-value cover.
- */
-export function resolveAssurancePlanByFeePerUnit(options: {
-  assuranceFeePerUnit?: number | null;
-  insuredValue: number;
-  isLaptop?: boolean;
-}): FixedAssurancePlanDefinition | null {
-  const fee = options.assuranceFeePerUnit;
-  if (typeof fee !== 'number' || !Number.isFinite(fee) || fee <= 0) {
-    return null;
-  }
-  if (
-    !Number.isFinite(options.insuredValue) ||
-    options.insuredValue < GADGET_PLAN_THRESHOLD_NGN
-  ) {
-    return null;
-  }
-
-  const fivePercentFee = roundCurrency(
-    options.insuredValue * GADGET_ASSURANCE_RATE
-  );
-  if (Math.abs(fee - fivePercentFee) < 0.01) {
-    return null;
-  }
-
-  for (const plan of FIXED_ASSURANCE_PLANS) {
-    if (
-      Math.abs(fee - plan.fixedFeeNgn) < 0.01 &&
-      options.insuredValue >= plan.minItemValueNgn &&
-      plan.fixedFeeNgn < fivePercentFee
-    ) {
-      return plan;
-    }
-  }
-
-  return null;
 }

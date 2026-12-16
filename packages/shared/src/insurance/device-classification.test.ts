@@ -59,8 +59,18 @@ describe('device-classification', () => {
         insuredValue: 1_800_000,
         gadgetProductId: 'gadget-v2',
         laptopProductId: 'laptop-basic',
-        assuranceFeePerUnit: 30_000,
+        assurancePlanId: 'primeprotect_plus',
       })
     ).toBe('4ee0455d-2ffb-4b3b-8849-935d6269d9ad');
+
+    expect(
+      resolveAssuranceMyCoverProductId({
+        isLaptop: false,
+        insuredValue: 610_000,
+        gadgetProductId: 'gadget-v2',
+        laptopProductId: 'laptop-basic',
+        assurancePlanId: null,
+      })
+    ).toBe('gadget-v2');
   });
 });

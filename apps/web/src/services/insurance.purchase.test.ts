@@ -19,7 +19,7 @@ const mockServerSupabase = {
 };
 vi.mock('@/lib/insurance/config', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@/lib/insurance/config')>();
+    (await importOriginal()) as typeof import('@/lib/insurance/config');
   return {
     ...actual,
     getInsuranceActivationFinalizeHmacSecret: () => 'test-service-secret',
@@ -265,7 +265,7 @@ describe('purchaseOrderInsurance multi-item & persistence', () => {
       );
     });
 
-    it('purchases matching fixed-tier Sovereign Trust product when order item paid PrimeProtect Plus fee', async () => {
+    it('purchases matching fixed-tier Sovereign Trust product and caps coverage_amount when assurance_plan_id is set', async () => {
       const fixedPlanOrder = {
         ...mockOrderWithInsurance,
         order_items: [
@@ -274,13 +274,15 @@ describe('purchaseOrderInsurance multi-item & persistence', () => {
             id: 'item-fixed-1',
             name: 'iPhone 16 Pro Max',
             price: 1_800_000,
+            assurance_plan_id: 'primeprotect_plus',
             assurance_fee: 30_000,
             quantity: 1,
             has_assurance: true,
           },
         ],
       };
-      wireOrderSupabaseMock(mockServerSupabase.from, fixedPlanOrder);
+      const spy = vi.fn().mockResolvedValue({ data: null, error: null });
+      wireOrderSupabaseMock(mockServerSupabase.from, fixedPlanOrder, spy);
 
       await purchaseOrderInsurance(VALID_ORDER_ID, {
         ...mockDeviceDetails,
@@ -293,6 +295,50 @@ describe('purchaseOrderInsurance multi-item & persistence', () => {
           value: 1_800_000,
         }),
         expect.any(Object)
+      );
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          coverage_amount: 400_000,
+          mycover_product_id: '4ee0455d-2ffb-4b3b-8849-935d6269d9ad',
+        })
+      );
+    });
+
+    it('preserves full-value Gadget Cover V2 for legacy negotiated orders without assurance_plan_id', async () => {
+      const legacyOrder = {
+        ...mockOrderWithInsurance,
+        order_items: [
+          {
+            ...mockOrderWithInsurance.order_items[0],
+            id: 'item-legacy-1',
+            name: 'iPhone 15',
+            price: 610_000,
+            assurance_plan_id: null,
+            assurance_fee: 30_000,
+            quantity: 1,
+            has_assurance: true,
+          },
+        ],
+      };
+      const spy = vi.fn().mockResolvedValue({ data: null, error: null });
+      wireOrderSupabaseMock(mockServerSupabase.from, legacyOrder, spy);
+
+      await purchaseOrderInsurance(VALID_ORDER_ID, {
+        ...mockDeviceDetails,
+        itemId: 'item-legacy-1',
+      });
+
+      expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
+        expect.objectContaining({
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          value: 610_000,
+        }),
+        expect.any(Object)
+      );
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          coverage_amount: 610_000,
+        })
       );
     });
   });

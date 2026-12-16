@@ -20,7 +20,7 @@ describe('POST /api/payments/juicyway/webhook payment_completed', () => {
     options: { alreadyPaid?: boolean; cancelled?: boolean } = {}
   ) {
     const orderRow = {
-      ad_tracking: null,
+      ad_tracking: { posthog_distinct_id: 'ph-jw-anon-1' },
       cancelled_at: null,
       created_at: '2026-12-16T08:00:00.000Z',
       currency: 'NGN',
@@ -164,7 +164,7 @@ describe('POST /api/payments/juicyway/webhook payment_completed', () => {
         reference: payload.data.reference,
         total: 100000,
       }),
-      'cust-jw-1',
+      'ph-jw-anon-1',
       expect.any(String),
       new Date('2026-12-16T08:20:00.000Z')
     );

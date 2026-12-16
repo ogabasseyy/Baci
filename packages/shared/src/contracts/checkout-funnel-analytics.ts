@@ -21,6 +21,38 @@ export const CHECKOUT_FUNNEL_EVENTS = {
 export type CheckoutFunnelEventName =
   (typeof CHECKOUT_FUNNEL_EVENTS)[keyof typeof CHECKOUT_FUNNEL_EVENTS];
 
+export const POSTHOG_DISTINCT_ID_REGEX = /^[A-Za-z0-9:._-]{1,128}$/;
+
+export function normalizePostHogDistinctId(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.includes('@') ||
+    !POSTHOG_DISTINCT_ID_REGEX.test(trimmed)
+  ) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+export function extractPostHogDistinctIdFromAdTracking(
+  adTracking: unknown
+): string | undefined {
+  if (
+    !adTracking ||
+    typeof adTracking !== 'object' ||
+    Array.isArray(adTracking)
+  ) {
+    return undefined;
+  }
+  return normalizePostHogDistinctId(
+    (adTracking as Record<string, unknown>).posthog_distinct_id
+  );
+}
+
 export type CheckoutPaymentIntent =
   | 'pay_now'
   | 'installments'

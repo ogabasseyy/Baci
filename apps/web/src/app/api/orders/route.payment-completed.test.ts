@@ -74,6 +74,7 @@ async function setupOrdersSupabase() {
   vi.mocked(supabaseMod.createClient).mockImplementation(
     () => supabase as unknown as never
   );
+  return supabase;
 }
 
 describe('POST /api/orders server payment_completed', () => {
@@ -88,13 +89,14 @@ describe('POST /api/orders server payment_completed', () => {
     });
   });
 
-  it('emits payment_completed when wallet redemption fully settles an order', async () => {
-    await setupOrdersSupabase();
+  it('emits payment_completed using ad_tracking distinctId, authUserId fallback, and order:<id> for guests (never customers.id)', async () => {
+    const supabase = await setupOrdersSupabase();
 
     const response = await POST(
       new NextRequest('http://localhost/api/orders', {
         body: JSON.stringify({
           ...baseOrderPayload,
+          ad_tracking: { posthog_distinct_id: 'ph-web-sync-1' },
           use_wallet_credit: true,
           wallet_amount: 1000,
         }),
@@ -113,7 +115,51 @@ describe('POST /api/orders server payment_completed', () => {
         payment_status: 'paid',
         total: 1000,
       }),
-      CUSTOMER_ID,
+      'ph-web-sync-1',
+      expect.any(String),
+      new Date('2026-12-16T08:30:00.000Z')
+    );
+
+    captureServerEventMock.mockClear();
+    await POST(
+      new NextRequest('http://localhost/api/orders', {
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          use_wallet_credit: true,
+          wallet_amount: 1000,
+        }),
+        method: 'POST',
+      })
+    );
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'payment_completed',
+      expect.any(Object),
+      'order:order-sync-1',
+      expect.any(String),
+      new Date('2026-12-16T08:30:00.000Z')
+    );
+
+    captureServerEventMock.mockClear();
+    const authUserId = '99999999-1111-4111-8111-111111111111';
+    vi.mocked(authenticateApiRequest).mockResolvedValueOnce({
+      error: null,
+      supabase: supabase as unknown as never,
+      user: { id: authUserId } as never,
+    });
+    await POST(
+      new NextRequest('http://localhost/api/orders', {
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          use_wallet_credit: true,
+          wallet_amount: 1000,
+        }),
+        method: 'POST',
+      })
+    );
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'payment_completed',
+      expect.any(Object),
+      authUserId,
       expect.any(String),
       new Date('2026-12-16T08:30:00.000Z')
     );

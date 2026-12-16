@@ -273,7 +273,7 @@ export async function POST(request: NextRequest) {
     const { data: orders, error: orderError } = await supabase
       .from('orders')
       .select(
-        'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
+        'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, ad_tracking, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
       )
       .in('payment_method', ['credit_direct', 'klump'])
       .ilike('notes', `%${payload.checkoutTransactionId}%`);
@@ -303,6 +303,7 @@ export async function POST(request: NextRequest) {
       shipping_status: string | null;
       payment_method: string | null;
       cancelled_at?: string | null;
+      ad_tracking?: unknown;
       source?: string | null;
       external_source?: string | null;
       import_job_id?: string | null;
@@ -319,7 +320,7 @@ export async function POST(request: NextRequest) {
       const { data: orderById } = await supabase
         .from('orders')
         .select(
-          'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
+          'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, ad_tracking, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
         )
         .eq('id', payload.metaData)
         .single();

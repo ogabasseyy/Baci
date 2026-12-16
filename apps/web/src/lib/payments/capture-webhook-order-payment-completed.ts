@@ -1,6 +1,7 @@
 import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 
 interface OrderIdentityFields {
+  ad_tracking?: unknown;
   cancelled_at?: string | null;
   created_at?: string | null;
   currency?: string | null;
@@ -52,10 +53,10 @@ export function captureCreditDirectWebhookPaymentCompleted({
   shippingStatus?: string | null;
 }): Promise<boolean> {
   return captureServerCheckoutPaymentCompleted({
+    adTracking: order.ad_tracking,
     cancelledAt: cancelledAt !== undefined ? cancelledAt : order.cancelled_at,
     createdAt: order.created_at,
     currency: order.currency ?? 'NGN',
-    customerId: order.customer_id,
     externalSource: order.external_source,
     gateway: 'credit_direct',
     importJobId: order.import_job_id,
@@ -86,10 +87,10 @@ export function captureKlumpWebhookPaymentCompleted({
   reference: string;
 }): Promise<boolean> {
   return captureServerCheckoutPaymentCompleted({
+    adTracking: order.ad_tracking,
     cancelledAt: order.cancelled_at,
     createdAt: order.created_at,
     currency: order.currency ?? fallbackCurrency ?? 'NGN',
-    customerId: order.customer_id,
     externalSource: order.external_source,
     gateway: 'klump',
     importJobId: order.import_job_id,
@@ -121,10 +122,10 @@ export function captureJuicywayWebhookPaymentCompleted({
   reference: string;
 }): Promise<boolean> {
   return captureServerCheckoutPaymentCompleted({
+    adTracking: order.ad_tracking,
     cancelledAt: order.cancelled_at,
     createdAt: order.created_at,
     currency: order.currency,
-    customerId: order.customer_id,
     externalSource: order.external_source,
     gateway: 'juicyway',
     importJobId: order.import_job_id,
@@ -172,7 +173,6 @@ export function captureChatOrderPaymentCompleted({
   return captureServerCheckoutPaymentCompleted({
     createdAt: chatOrder.created_at,
     currency: 'NGN',
-    customerId: chatOrder.customer_id ?? null,
     gateway,
     itemCount: sumOrderItemQuantity(items),
     merchantId: chatOrder.merchant_id,
@@ -188,8 +188,9 @@ export function captureChatOrderPaymentCompleted({
 }
 
 export function captureSyncOrderPaymentCompleted({
+  adTracking,
+  authUserId,
   currency,
-  customerId,
   items,
   merchantId,
   order,
@@ -199,14 +200,15 @@ export function captureSyncOrderPaymentCompleted({
   source,
   total,
 }: {
+  adTracking?: unknown;
+  authUserId?: string | null;
   currency?: string | null;
-  customerId?: string | null;
   items?: ReadonlyArray<{ quantity?: unknown }> | null;
   merchantId?: string | null;
   order: {
+    ad_tracking?: unknown;
     cancelled_at?: unknown;
     created_at?: unknown;
-    customer_id?: string | null;
     id: string;
     merchant_id?: string | null;
     order_number?: string | null;
@@ -223,10 +225,11 @@ export function captureSyncOrderPaymentCompleted({
   const createdAt = asIsoString(order.created_at);
   const updatedAt = asIsoString(order.updated_at);
   return captureServerCheckoutPaymentCompleted({
+    adTracking: adTracking ?? order.ad_tracking,
+    authUserId: authUserId ?? null,
     cancelledAt: asIsoString(order.cancelled_at),
     createdAt,
     currency: currency ?? 'NGN',
-    customerId: customerId ?? order.customer_id ?? null,
     gateway: paymentMethod,
     itemCount: sumOrderItemQuantity(items),
     merchantId: order.merchant_id ?? merchantId,

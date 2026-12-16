@@ -23,9 +23,10 @@ describe('capture-webhook-order-payment-completed mappers', () => {
     mocks.captureServerCheckoutPaymentCompleted.mockResolvedValue(true);
   });
 
-  it('forwards cancelled_at and timestamps on Credit Direct mapper', async () => {
+  it('forwards cancelled_at, ad_tracking, and timestamps on Credit Direct mapper', async () => {
     await captureCreditDirectWebhookPaymentCompleted({
       order: {
+        ad_tracking: { posthog_distinct_id: 'ph-cd-1' },
         cancelled_at: '2026-12-16T08:02:00.000Z',
         created_at: '2026-12-16T08:00:00.000Z',
         id: 'order-cd-1',
@@ -40,6 +41,7 @@ describe('capture-webhook-order-payment-completed mappers', () => {
 
     expect(mocks.captureServerCheckoutPaymentCompleted).toHaveBeenCalledWith(
       expect.objectContaining({
+        adTracking: { posthog_distinct_id: 'ph-cd-1' },
         cancelledAt: '2026-12-16T08:02:00.000Z',
         createdAt: '2026-12-16T08:00:00.000Z',
         gateway: 'credit_direct',
@@ -55,6 +57,7 @@ describe('capture-webhook-order-payment-completed mappers', () => {
       fallbackCurrency: 'USD',
       fallbackMerchantId: 'merchant-fallback',
       order: {
+        ad_tracking: { posthog_distinct_id: 'ph-klump-1' },
         id: 'order-klump-1',
         total: 250,
         updated_at: '2026-12-16T08:10:00.000Z',
@@ -63,6 +66,7 @@ describe('capture-webhook-order-payment-completed mappers', () => {
     });
     expect(mocks.captureServerCheckoutPaymentCompleted).toHaveBeenCalledWith(
       expect.objectContaining({
+        adTracking: { posthog_distinct_id: 'ph-klump-1' },
         currency: 'USD',
         gateway: 'klump',
         merchantId: 'merchant-fallback',
@@ -115,8 +119,10 @@ describe('capture-webhook-order-payment-completed mappers', () => {
     );
 
     await captureSyncOrderPaymentCompleted({
+      authUserId: 'auth-user-quiz-1',
       items: [{ quantity: 4 }],
       order: {
+        ad_tracking: { posthog_distinct_id: 'ph-quiz-1' },
         cancelled_at: null,
         created_at: '2026-12-16T08:20:00.000Z',
         id: 'order-quiz-1',
@@ -133,6 +139,8 @@ describe('capture-webhook-order-payment-completed mappers', () => {
       mocks.captureServerCheckoutPaymentCompleted
     ).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        adTracking: { posthog_distinct_id: 'ph-quiz-1' },
+        authUserId: 'auth-user-quiz-1',
         cancelledAt: undefined,
         createdAt: '2026-12-16T08:20:00.000Z',
         itemCount: 4,

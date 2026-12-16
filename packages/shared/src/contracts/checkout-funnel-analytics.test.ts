@@ -134,4 +134,29 @@ describe('checkout funnel analytics contract', () => {
       }).currency
     ).toBe('KES');
   });
+
+  it('validates non-PII PostHog distinct IDs and rejects emails or oversized strings', async () => {
+    const {
+      extractPostHogDistinctIdFromAdTracking,
+      normalizePostHogDistinctId,
+    } = await import('./checkout-funnel-analytics');
+
+    expect(
+      normalizePostHogDistinctId(' 019c1e5b-7c45-7000-8000-abcdef123456 ')
+    ).toBe('019c1e5b-7c45-7000-8000-abcdef123456');
+    expect(normalizePostHogDistinctId('order:ord-1')).toBe('order:ord-1');
+    expect(normalizePostHogDistinctId('ada@example.com')).toBeUndefined();
+    expect(normalizePostHogDistinctId('bad value with spaces')).toBeUndefined();
+    expect(normalizePostHogDistinctId('x'.repeat(129))).toBeUndefined();
+    expect(
+      extractPostHogDistinctIdFromAdTracking({
+        posthog_distinct_id: 'ph-anon-123',
+      })
+    ).toBe('ph-anon-123');
+    expect(
+      extractPostHogDistinctIdFromAdTracking({
+        posthog_distinct_id: 'ada@example.com',
+      })
+    ).toBeUndefined();
+  });
 });

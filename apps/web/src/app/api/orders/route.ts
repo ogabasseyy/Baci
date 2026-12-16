@@ -842,7 +842,7 @@ export async function POST(request: NextRequest) {
                 await supabase
                   .from('orders')
                   .select(
-                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, created_at, updated_at, cancelled_at'
+                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, ad_tracking, created_at, updated_at, cancelled_at'
                   )
                   .eq('id', claimedOrderId)
                   .eq('customer_id', soleRow.customer_id)
@@ -902,7 +902,7 @@ export async function POST(request: NextRequest) {
                     await supabase
                       .from('orders')
                       .select(
-                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, created_at, updated_at, cancelled_at'
+                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, ad_tracking, created_at, updated_at, cancelled_at'
                       )
                       .eq('id', claimedOrder.id)
                       .eq('customer_id', soleRow.customer_id)
@@ -930,6 +930,7 @@ export async function POST(request: NextRequest) {
                   }
                   claimedOrder = refreshedOrder;
                   await captureSyncOrderPaymentCompleted({
+                    authUserId: resolvedUserId,
                     order: claimedOrder,
                     paymentMethod: 'quiz_voucher',
                     source,
@@ -3533,8 +3534,9 @@ export async function POST(request: NextRequest) {
 
     if (walletFinalized || storeCreditFinalized || quizVoucherFinalized) {
       await captureSyncOrderPaymentCompleted({
+        adTracking: orderAdTrackingPayload,
+        authUserId: resolvedUserId,
         currency: orderCurrency,
-        customerId: customer_id,
         items: orderItemsPayload,
         merchantId: merchant_id,
         order,

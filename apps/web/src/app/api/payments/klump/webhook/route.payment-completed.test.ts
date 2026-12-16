@@ -65,6 +65,7 @@ function makeRequest(payload: Record<string, unknown>) {
 
 function setupSupabase({
   updatedOrder = {
+    ad_tracking: { posthog_distinct_id: 'ph-klump-anon-1' },
     cancelled_at: null,
     created_at: '2026-12-16T08:00:00.000Z',
     currency: 'NGN',
@@ -205,7 +206,7 @@ describe('POST /api/payments/klump/webhook payment_completed', () => {
         reference: 'BAC-KLUMP-1',
         total: 80000,
       }),
-      'cust-klump-1',
+      'ph-klump-anon-1',
       expect.any(String),
       new Date('2026-12-16T08:12:00.000Z')
     );

@@ -19,6 +19,8 @@ function makeOrder(
   overrides: Partial<CaptureServerCheckoutPaymentCompletedInput> = {}
 ): CaptureServerCheckoutPaymentCompletedInput {
   return {
+    adTracking: { posthog_distinct_id: 'ph-checkout-anon-1' },
+    authUserId: 'auth-user-1',
     cancelledAt: null,
     createdAt: '2026-12-16T08:00:00.000Z',
     currency: 'ngn',
@@ -48,7 +50,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
     mocks.captureServerEvent.mockReset().mockResolvedValue(true);
   });
 
-  it('emits canonical payment_completed with deterministic uuid, timestamp, $insert_id, and non-PII customer distinctId', async () => {
+  it('emits canonical payment_completed with deterministic uuid, timestamp, $insert_id, and ad_tracking distinctId', async () => {
     const result = await captureServerCheckoutPaymentCompleted(makeOrder());
 
     expect(result).toBe(true);
@@ -75,15 +77,32 @@ describe('captureServerCheckoutPaymentCompleted', () => {
         total: 55000,
         value: 55000,
       },
-      'cust-123',
+      'ph-checkout-anon-1',
       deterministicEventUuid('payment_completed:order-123'),
       new Date('2026-12-16T08:05:00.000Z')
     );
   });
 
-  it('uses stable order:<orderId> distinctId for guest orders without customerId', async () => {
+  it('uses authUserId when adTracking distinct ID is absent and rejects invalid/PII distinct IDs', async () => {
     await captureServerCheckoutPaymentCompleted(
-      makeOrder({ customerId: null })
+      makeOrder({ adTracking: { posthog_distinct_id: 'ada@example.com' } })
+    );
+    expect(mocks.captureServerEvent).toHaveBeenLastCalledWith(
+      'payment_completed',
+      expect.any(Object),
+      'auth-user-1',
+      deterministicEventUuid('payment_completed:order-123'),
+      new Date('2026-12-16T08:05:00.000Z')
+    );
+  });
+
+  it('never uses customers.id as distinctId and falls back to order:<orderId>', async () => {
+    await captureServerCheckoutPaymentCompleted(
+      makeOrder({
+        adTracking: null,
+        authUserId: null,
+        customerId: 'cust-never-identified',
+      })
     );
 
     expect(mocks.captureServerEvent).toHaveBeenCalledWith(
@@ -115,7 +134,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
         payment_method: 'credit_direct',
         payment_status: 'paid',
       }),
-      'cust-123',
+      'ph-checkout-anon-1',
       deterministicEventUuid('payment_completed:order-123'),
       new Date('2026-12-16T08:05:00.000Z')
     );
@@ -139,7 +158,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
         payment_method: 'bank_transfer',
         source: 'mobile_app',
       }),
-      'cust-123',
+      'ph-checkout-anon-1',
       deterministicEventUuid('payment_completed:order-123'),
       expect.any(Date)
     );
@@ -159,7 +178,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
         payment_intent: 'pay_now',
         payment_method: 'korapay',
       }),
-      'cust-123',
+      'ph-checkout-anon-1',
       deterministicEventUuid('payment_completed:order-123'),
       expect.any(Date)
     );
@@ -176,7 +195,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
     expect(mocks.captureServerEvent).toHaveBeenCalledWith(
       'payment_completed',
       expect.any(Object),
-      'cust-123',
+      'ph-checkout-anon-1',
       deterministicEventUuid('payment_completed:order-123'),
       new Date('2026-12-16T08:05:01.000Z')
     );

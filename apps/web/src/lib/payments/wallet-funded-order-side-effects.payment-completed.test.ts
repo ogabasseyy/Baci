@@ -65,6 +65,7 @@ describe('runWalletFundedPaidOrderSideEffects telemetry', () => {
 
   it('emits payment_completed with deterministic timestamp for wallet-funded DVA settlement', async () => {
     mocks.fetchPaidOrder.mockResolvedValue({
+      ad_tracking: { posthog_distinct_id: 'ph-dva-anon-1' },
       currency: 'NGN',
       customer_id: 'customer-1',
       id: 'order-1',
@@ -100,7 +101,7 @@ describe('runWalletFundedPaidOrderSideEffects telemetry', () => {
         reference: 'dva-ref-1',
         total: 20_000,
       }),
-      'customer-1',
+      'ph-dva-anon-1',
       expect.any(String),
       new Date('2026-12-16T08:15:00.000Z')
     );

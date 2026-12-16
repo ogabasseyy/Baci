@@ -15,6 +15,7 @@ import {
 } from '@/lib/posthog/config';
 import {
   getPostHogPersistenceKey,
+  hasPostHogOptedOut,
   readPostHogPersistedIdentity,
   readPostHogPersistenceRecord,
 } from '@/lib/posthog/persisted-identity';
@@ -51,30 +52,6 @@ function isDocumentPrerendering(): boolean {
     typeof document !== 'undefined' &&
     (document as Document & { prerendering?: boolean }).prerendering === true
   );
-}
-
-function hasPostHogOptedOut(projectToken: string): boolean {
-  const key = `__ph_opt_in_out_${projectToken}`;
-  const isDenied = (value: string | undefined) =>
-    value === '0' || value === 'false' || value === 'no';
-  try {
-    if (isDenied(globalThis.localStorage?.getItem(key) ?? undefined)) {
-      return true;
-    }
-    return (
-      globalThis.document?.cookie?.split(';')?.some((cookie) => {
-        const trimmed = cookie.trim();
-        const separator = trimmed.indexOf('=');
-        if (separator < 0) return false;
-        return (
-          trimmed.slice(0, separator) === key &&
-          isDenied(trimmed.slice(separator + 1))
-        );
-      }) ?? false
-    );
-  } catch {
-    return false;
-  }
 }
 
 function generateDistinctId(): string {

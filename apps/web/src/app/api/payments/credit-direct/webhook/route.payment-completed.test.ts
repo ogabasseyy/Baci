@@ -197,8 +197,10 @@ describe('POST /api/payments/credit-direct/webhook payment_completed', () => {
     mocks.resolveCreditDirectConfirmationReview.mockResolvedValue(true);
   });
 
-  it('emits payment_completed when customer BNPL checkout is approved and inventory confirmed', async () => {
-    mockSupabase(makeOrder());
+  it('emits payment_completed with persisted ad_tracking.posthog_distinct_id when customer BNPL checkout is approved', async () => {
+    mockSupabase(
+      makeOrder({ ad_tracking: { posthog_distinct_id: 'ph-cd-anon-1' } })
+    );
 
     const res = await POST(makeRequest(customerPayload));
 
@@ -214,7 +216,7 @@ describe('POST /api/payments/credit-direct/webhook payment_completed', () => {
         reference: 'txn-cd-1',
         total: 50000,
       }),
-      'cust-cd-1',
+      'ph-cd-anon-1',
       expect.any(String),
       new Date('2026-12-16T08:05:00.000Z')
     );
@@ -251,7 +253,7 @@ describe('POST /api/payments/credit-direct/webhook payment_completed', () => {
         payment_method: 'credit_direct',
         payment_status: 'paid',
       }),
-      'cust-cd-1',
+      'order:order-cd-1',
       expect.any(String),
       new Date('2026-12-16T09:00:00.000Z')
     );

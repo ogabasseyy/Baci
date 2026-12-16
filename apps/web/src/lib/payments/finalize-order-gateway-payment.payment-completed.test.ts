@@ -82,6 +82,7 @@ describe('finalizeOrderGatewayPayment server payment_completed emission', () => 
         buildSupabase({
           data: {
             ...richOrderRow,
+            ad_tracking: { posthog_distinct_id: 'ph-gateway-anon-1' },
             payment_method: 'bank_transfer',
             source: 'online_store',
           },
@@ -116,9 +117,21 @@ describe('finalizeOrderGatewayPayment server payment_completed emission', () => 
         total: 58290.6,
         value: 58290.6,
       }),
-      'cust-1',
+      'ph-gateway-anon-1',
       expect.any(String),
       new Date('2026-12-16T08:10:00.000Z')
+    );
+
+    mocks.captureServerEvent.mockClear();
+    await finalizeOrderGatewayPayment(
+      baseArgs(buildSupabase({ data: { ...richOrderRow, ad_tracking: null } }))
+    );
+    expect(mocks.captureServerEvent).toHaveBeenCalledWith(
+      'payment_completed',
+      expect.any(Object),
+      'order:order-1',
+      expect.any(String),
+      expect.any(Date)
     );
   });
 

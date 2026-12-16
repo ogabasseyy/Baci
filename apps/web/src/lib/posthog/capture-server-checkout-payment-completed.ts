@@ -1,19 +1,24 @@
 import {
   buildCheckoutFunnelProperties,
   CHECKOUT_FUNNEL_EVENTS,
+  extractPostHogDistinctIdFromAdTracking,
   getCheckoutPaymentIntent,
   isCancelledOrRefundedOrderState,
   isExcludedStorefrontOrderSource,
   isProformaInvoicePaymentMethod,
   isVerifiedSettlementPaymentStatus,
+  normalizePostHogDistinctId,
 } from '@baci/shared/contracts';
 import { deterministicEventUuid } from '@/lib/posthog/deterministic-event-uuid';
 import { captureServerEvent } from '@/lib/posthog/server';
 
 export interface CaptureServerCheckoutPaymentCompletedInput {
+  adTracking?: unknown;
+  authUserId?: string | null;
   cancelledAt?: string | null;
   createdAt?: string | null;
   currency?: string | null;
+  /** @deprecated Ignored for telemetry distinctId; kept only so callers fail safe. */
   customerId?: string | null;
   externalSource?: string | null;
   gateway?: string | null;
@@ -25,6 +30,7 @@ export interface CaptureServerCheckoutPaymentCompletedInput {
   paidAt?: unknown;
   paymentMethod?: string | null;
   paymentStatus: string | null | undefined;
+  posthogDistinctId?: string | null;
   recordedByUserId?: string | null;
   reference?: string | null;
   shippingStatus?: string | null;
@@ -171,8 +177,14 @@ export async function captureServerCheckoutPaymentCompleted(
         : undefined;
     const reference = readTrimmedString(input.reference);
     const orderNumber = readTrimmedString(input.orderNumber);
-    const customerId = readTrimmedString(input.customerId);
-    const distinctId = customerId || `order:${orderId}`;
+    // Preserve the shopper's originating checkout distinct_id (anonymous browser
+    // or mobile distinct ID / identified auth.users.id), falling back to
+    // authenticated authUserId or deterministic `order:<orderId>` — NEVER `customers.id`.
+    const distinctId =
+      normalizePostHogDistinctId(input.posthogDistinctId) ??
+      extractPostHogDistinctIdFromAdTracking(input.adTracking) ??
+      normalizePostHogDistinctId(input.authUserId) ??
+      `order:${orderId}`;
     const insertId = `${CHECKOUT_FUNNEL_EVENTS.paymentCompleted}:${orderId}`;
     const uuid = deterministicEventUuid(insertId);
     const timestamp = resolveEventTimestamp(

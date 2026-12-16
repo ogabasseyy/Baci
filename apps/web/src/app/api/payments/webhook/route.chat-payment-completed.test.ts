@@ -180,7 +180,7 @@ describe('POST /api/payments/webhook CHAT- order payment_completed', () => {
         source: 'web_checkout',
         total: 11000,
       }),
-      'cust-chat-1',
+      'order:order-chat-1',
       expect.any(String),
       new Date('2026-12-16T08:40:00.000Z')
     );
@@ -248,7 +248,7 @@ describe('POST /api/payments/webhook CHAT- order payment_completed', () => {
     expect(mocks.captureServerEvent).toHaveBeenCalledWith(
       'payment_completed',
       expect.objectContaining({ order_id: 'order-chat-2' }),
-      'cust-chat-1',
+      'order:order-chat-2',
       expect.any(String),
       new Date('2026-12-16T08:35:00.000Z')
     );

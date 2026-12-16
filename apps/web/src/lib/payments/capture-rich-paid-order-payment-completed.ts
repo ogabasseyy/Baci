@@ -27,10 +27,10 @@ export function captureRichPaidOrderPaymentCompleted(
   }
 ): Promise<boolean> {
   return captureServerCheckoutPaymentCompleted({
+    adTracking: order.ad_tracking,
     cancelledAt: order.cancelled_at,
     createdAt: order.created_at,
     currency: order.currency,
-    customerId: order.customer_id,
     externalSource: order.external_source,
     gateway: options.gateway,
     importJobId: order.import_job_id,

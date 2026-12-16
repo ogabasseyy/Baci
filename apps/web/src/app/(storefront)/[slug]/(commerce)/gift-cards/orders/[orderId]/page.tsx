@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
-import { getPilotGiftCardOffer } from '@/lib/gift-cards/get-pilot-gift-card-offer';
+import { findPetrockRetailProduct } from '@/lib/gift-cards/petrock-retail-products';
 import { readGiftCardVoucher } from '@/lib/gift-cards/voucher-evidence';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
@@ -14,6 +14,7 @@ import {
   giftCardOrderSchema,
   giftCardVoucherEvidenceSchema,
 } from '@/schemas/gift-card-order';
+import { giftCardRedemption } from '../../gift-card-storefront-details';
 
 export const metadata: Metadata = {
   title: 'Gift card order',
@@ -65,7 +66,7 @@ async function GiftCardOrder({
     }
   }
 
-  const offer = getPilotGiftCardOffer(order.data.product_id);
+  const offer = findPetrockRetailProduct(order.data.product_id);
   const amount = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: 'NGN',
@@ -90,6 +91,17 @@ async function GiftCardOrder({
             Your gift card code
           </h2>
           <code className="block select-all break-all text-lg">{voucher}</code>
+          {offer && (
+            <a
+              href={giftCardRedemption[offer.brand].link}
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Redemption instructions for your{' '}
+              {giftCardRedemption[offer.brand].account}
+            </a>
+          )}
         </section>
       ) : order.data.status === 'fulfilled' ? (
         <p>

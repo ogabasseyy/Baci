@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   confirmAuthenticatedGiftCardQuote,
   issueAuthenticatedGiftCardQuote,
+  verifyRetailWalletQuote,
 } from './authenticated-wallet';
 
 const supabase = vi.hoisted(() => ({
@@ -135,4 +136,47 @@ it('rejects a pilot preview price that differs from the supplier approval before
   } finally {
     warn.mockRestore();
   }
+});
+
+it('keeps the retail display proof separate from the wallet debit signature', async () => {
+  supabase.auth.getUser.mockResolvedValue({ data: { user: { id: userId } } });
+  vi.stubEnv('GIFT_CARD_WALLET_QUOTE_HMAC', hmacKey);
+  vi.stubEnv('JUICYWAY_EXCHANGE_RATE_READ_KEY', 'fixture-rate-key');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_MARKUP_BPS', '1000');
+  vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW_USD_CENTS', '{"3007":500}');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        data: { rate: 147999, symbol: 'USD-NGN', type: 'sell', locked: false },
+      })
+    )
+  );
+  const { proof } = await issueAuthenticatedGiftCardQuote(
+    { cardId: '3007' },
+    undefined,
+    true
+  );
+  const debitSignature = createHmac('sha256', hmacKey)
+    .update(`baci:gift-card-wallet:v1\n${proof.payload}`)
+    .digest('hex');
+  expect(proof.signature).not.toBe(debitSignature);
+  const verified = verifyRetailWalletQuote(proof);
+  expect(verified).toMatchObject({ cardId: '3007', userId });
+  expect(
+    verifyRetailWalletQuote({ ...proof, signature: debitSignature })
+  ).toBeNull();
+  expect(supabase.rpc).not.toHaveBeenCalled();
+
+  supabase.rpc.mockResolvedValue({
+    data: [{ order_id: verified?.id, order_status: 'paid' }],
+  });
+  await confirmAuthenticatedGiftCardQuote(proof, true);
+  expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith(
+    'confirm_gift_card_wallet_quote',
+    {
+      p_payload: proof.payload,
+      p_signature: debitSignature,
+    }
+  );
 });

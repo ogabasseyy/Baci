@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
@@ -11,6 +12,7 @@ import {
 } from '@/lib/gift-cards/preview-catalog';
 import { getGiftCardPreviewQuote } from '@/lib/gift-cards/preview-quote';
 import { getGiftCardQuote } from '@/lib/gift-cards/quote';
+import { isRetailWalletEnabled } from '@/lib/gift-cards/retail-wallet';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -91,14 +93,20 @@ export async function GiftCardPreview({
     paymentPilot ?? (mockCheckout ? null : getGiftCardPilotReviewConfig());
   const pilot =
     configuredPilot?.productId === selected?.id ? configuredPilot : null;
-  const pilotBuyer = pilot
-    ? await createClient()
-        .then((client) => client.auth.getUser())
-        .then(({ data, error }) => !error && data.user?.id === pilot.userId)
-        .catch(() => false)
-    : false;
-
-  const showPreview = !replacement || !pilotBuyer;
+  const retail =
+    !mockCheckout && !!selected && isRetailWalletEnabled(selected.id);
+  const viewer =
+    pilot || retail
+      ? await createClient()
+          .then((client) => client.auth.getUser())
+          .then(({ data, error }) => (error ? null : data.user))
+          .catch(() => null)
+      : null;
+  const pilotBuyer = !!pilot && viewer?.id === pilot.userId;
+  const retailBuyer =
+    retail && !!viewer?.email_confirmed_at && !viewer.is_anonymous;
+  const showPilot = pilotBuyer && (!retailBuyer || !!paymentPilot);
+  const showPreview = !replacement || (!showPilot && !retailBuyer);
   const checkout = (
     <>
       {catalog.length > 0 ? (
@@ -154,11 +162,26 @@ export async function GiftCardPreview({
       ) : (
         <p role="status">Gift cards are temporarily unavailable.</p>
       )}
-      {pilotBuyer && pilot && (
+      {showPilot && pilot && (
         <PilotWalletForm
           productId={pilot.productId}
           reviewOnly={!paymentPilot}
         />
+      )}
+      {retailBuyer && selected && !showPilot && (
+        <PilotWalletForm key={selected.id} productId={selected.id} retail />
+      )}
+      {retail && selected && !viewer && (
+        <Link
+          className="inline-flex min-h-11 items-center underline"
+          href={asRoute(
+            `${prefix}/account/login?redirect=${encodeURIComponent(
+              `${prefix}${getGiftCardProductPath(selected.id)}`
+            )}`
+          )}
+        >
+          Sign in to pay with your wallet
+        </Link>
       )}
       {showPreview && card !== undefined && (
         <div role="status" className="rounded-md border p-4">

@@ -49,3 +49,37 @@ Scheduled reconciliation sends the code to the buyer’s verified email address.
 ## Processing updates
 
 The signed-in order page shows when the order was placed and tells the buyer to expect an email when it is resolved. The reconciliation job can send a processing email on the first scheduled run after the one-hour mark, then at least two hours apart while the order is unsettled. Each reminder is claimed once. A failed or uncertain send is skipped until the next interval. At five hours, qualifying reminders also emit an order-reference-only warning for staff to investigate. Stop reminders at fulfillment or refund. A long wait alone never changes the supplier order or wallet.
+
+## Public wallet checkout rollout
+
+The retail wallet route supports the eight US gift cards in the reviewed
+storefront catalog. The worker validates the exact supplier name, in-stock status, USD cost,
+single quantity field, and reseller balance. Keep the Petrock catalog prices
+aligned with the storefront configuration. Each signed retail quote also binds
+the supplier cost and buyer to an idempotent order ID. The worker uses that cost
+after confirmation, even when prices in the storefront later change.
+
+The legacy pilot retains its existing Vault order-ID and amount checks. Retail
+admission requires both `OGABASSEY_GIFT_CARD_WALLET_CHECKOUT=true` on the
+storefront, a comma-separated `OGABASSEY_GIFT_CARD_WALLET_PRODUCTS` list of
+reviewed product IDs, and one `gift_card_public_checkout_enabled` Vault secret
+with value `true`. Start with `2844` (US $10 PlayStation Store), whose successful
+voucher format is confirmed. An empty product list keeps all cards in preview.
+Coordinate the flags after the migration and scheduled worker are
+deployed and checked with a read-only connectivity probe. Closing either gate
+prevents new retail wallet debits while allowing the worker to finish existing
+orders. For rollback, close the Vault gate first and keep the worker running.
+
+The scheduler reserves up to eight orders per five-minute invocation. Placement
+has a separate permanent attempt claim. Reconcile an unknown attempt by
+supplier reference. A timed-out or interrupted placement is never automatically
+placed again or refunded. An order still paid with no attempt after 30 minutes
+is refunded to the wallet. Verified supplier rejection uses the existing wallet
+refund path. Voucher email, status reminders, and refund email use their
+existing once-only claims. The order page serves encrypted, order-bound
+evidence only to its owner.
+
+The catalog contains additional product groups with their own required payload
+and delivery formats. Verify each group's fields, regional eligibility and
+receipt contract before adding it to retail checkout. In particular, quantity
+alone is not evidence that the result contains a redeemable voucher.

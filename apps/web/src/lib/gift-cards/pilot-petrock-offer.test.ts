@@ -34,6 +34,7 @@ it.each([
           currency: 'USD',
           product: {
             name: 'PlayStation Gift Card [PSN] USA $10',
+            availability: 'in-stock',
             price,
             fields: [
               { name: 'Quantity', type: 'quantity', required: true },
@@ -64,8 +65,9 @@ it('checks the supplier product ID, cost and denomination for the US $4 card', a
         currency: 'USD',
         product: {
           name: 'PlayStation Gift Card [PSN] USA $4',
+          availability: 'in-stock',
           price: '4.4200',
-          fields: [{ name: 'Quantity' }],
+          fields: [{ name: 'Quantity', type: 'quantity' }],
         },
       },
     })
@@ -77,6 +79,35 @@ it('checks the supplier product ID, cost and denomination for the US $4 card', a
   expect(productFetch).toHaveBeenCalledWith(
     'https://api.petrock.biz/products?product_id=3633',
     expect.anything()
+  );
+  await expect(
+    readPilotPetrockOffer('2844', 'https://api.petrock.biz', 'test-token')
+  ).resolves.toBe(false);
+});
+
+it.each([
+  'out-of-stock',
+  undefined,
+])('does not quote stock status %s', async (availability) => {
+  getAccount.mockResolvedValue({
+    ok: true,
+    data: { currency: 'USD', balance: 20 },
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json({
+        data: {
+          currency: 'USD',
+          product: {
+            name: 'PlayStation Gift Card [PSN] USA $10',
+            price: '10.27',
+            availability,
+            fields: [{ name: 'Quantity', type: 'quantity' }],
+          },
+        },
+      })
+    )
   );
   await expect(
     readPilotPetrockOffer('2844', 'https://api.petrock.biz', 'test-token')

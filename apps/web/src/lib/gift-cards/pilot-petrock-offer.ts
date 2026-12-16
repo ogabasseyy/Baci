@@ -3,6 +3,7 @@ import 'server-only';
 import { petrockGiftCardProductSchema } from '@/schemas/petrock-gift-card-product';
 import { createPetrockClient } from '../imei-providers/petrock/petrock-client';
 import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
+import { findPetrockRetailProduct } from './petrock-retail-products';
 
 function toUsdCents(amount: string | number, allowFractionalCents = false) {
   const match = /^(\d{1,6})(?:\.(\d{1,2})(\d*))?$/.exec(String(amount));
@@ -18,6 +19,19 @@ export async function readPilotPetrockOffer(
   token = process.env.PETROCK_API_TOKEN
 ) {
   const offer = getPilotGiftCardOffer(productId);
+  return Boolean(
+    offer &&
+      (await readRetailPetrockOffer(productId, offer.usdCents, baseUrl, token))
+  );
+}
+
+export async function readRetailPetrockOffer(
+  productId: string,
+  expectedUsdCents: number,
+  baseUrl = process.env.PETROCK_API_BASE_URL,
+  token = process.env.PETROCK_API_TOKEN
+) {
+  const offer = findPetrockRetailProduct(productId);
   if (!baseUrl || !token || !offer) return false;
   try {
     const url = new URL(baseUrl);
@@ -47,11 +61,10 @@ export async function readPilotPetrockOffer(
     const balanceCents = toUsdCents(account.data.balance, true);
     return (
       parsed.success &&
-      parsed.data.data.product.name ===
-        `PlayStation Gift Card [PSN] USA $${offer.denomination}` &&
-      toUsdCents(parsed.data.data.product.price) === offer.usdCents &&
+      parsed.data.data.product.name === offer.supplierName &&
+      toUsdCents(parsed.data.data.product.price) === expectedUsdCents &&
       balanceCents !== null &&
-      balanceCents >= offer.usdCents
+      balanceCents >= expectedUsdCents
     );
   } catch {
     return false;

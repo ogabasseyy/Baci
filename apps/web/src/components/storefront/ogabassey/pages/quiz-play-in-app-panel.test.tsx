@@ -80,3 +80,10 @@ describe('QuizPlayInAppPanel', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
+
+it('provides the app’s quiz route even when there is no live round', () => {
+  render(<QuizPlayInAppPanel events={[]} />);
+  expect(
+    screen.getByRole('link', { name: 'Open SuperQuiz in the app' })
+  ).toHaveAttribute('href', 'ogabassey://quiz');
+});

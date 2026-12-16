@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getSuperQuizOfficialRules,
   SUPERQUIZ_ELIGIBILITY_SUMMARY,
+  SUPERQUIZ_FAQ,
   SUPERQUIZ_HOW_IT_WORKS_STEPS,
 } from './quiz-guide';
 
@@ -14,6 +15,12 @@ describe('quiz-guide constants', () => {
     expect(SUPERQUIZ_ELIGIBILITY_SUMMARY).toMatch(/free to enter/i);
     expect(SUPERQUIZ_ELIGIBILITY_SUMMARY).toMatch(/18\+/);
     expect(SUPERQUIZ_ELIGIBILITY_SUMMARY).toMatch(/no purchase/i);
+  });
+
+  it('explains how to redeem a prize as a separate order', () => {
+    const claim = SUPERQUIZ_FAQ.find((item) => item.title.includes('claim'));
+    expect(claim?.description).toMatch(/cart is empty/i);
+    expect(claim?.description).toMatch(/before your claim expires/i);
   });
 
   it('formats the 6 official rules with exact seconds when provided', () => {

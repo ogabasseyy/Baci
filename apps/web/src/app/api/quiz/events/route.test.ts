@@ -2,6 +2,10 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '@/lib/logger';
 import { createClient } from '@/lib/supabase/server';
+import {
+  MERCHANT_ID,
+  mockAuthenticatedSupabase,
+} from './legacy-events.test-support';
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
@@ -16,7 +20,7 @@ vi.mock('@/lib/logger', () => ({
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const QUESTION_ID = '33333333-3333-4333-8333-333333333333';
-const MERCHANT_ID = '55555555-5555-4555-8555-555555555555';
+
 const MERCHANT_SLUG = 'ogabassey';
 const PRIZE_PRODUCT_ID = '66666666-6666-4666-8666-666666666666';
 const PRIZE_VARIANT_ID = '77777777-7777-4777-8777-777777777777';
@@ -27,7 +31,7 @@ function testUuid(index: number) {
 
 function eventRow(overrides: Record<string, unknown> = {}) {
   return {
-    compliance_verified: true,
+    compliance_ready: true,
     ends_at: '2026-05-16T12:00:00.000Z',
     id: EVENT_ID,
     quiz_question_slots: [
@@ -42,138 +46,12 @@ function eventRow(overrides: Record<string, unknown> = {}) {
         ],
       },
     ],
-    regulatory_basis: 'free_skill_competition',
-    regulatory_evidence_ref: 'COUNSEL-2026-08-05',
-    regulatory_jurisdiction: 'NG-LA',
     settings: { prize_name: 'N50,000 store credit' },
     starts_at: '2026-05-16T10:00:00.000Z',
     status: 'active',
     title: 'May Quiz',
     ...overrides,
   };
-}
-
-function getMockQuestionCount(row: unknown) {
-  if (!row || typeof row !== 'object') return 0;
-  const { quiz_question_slots: slots } = row as {
-    quiz_question_slots?: unknown;
-  };
-  if (!Array.isArray(slots)) return 0;
-
-  return slots.filter((slot) => {
-    if (!slot || typeof slot !== 'object') return false;
-    const { active, quiz_question_variants: variants } = slot as {
-      active?: boolean;
-      quiz_question_variants?: Array<{ active?: boolean }> | null;
-    };
-    return (
-      active === true &&
-      Array.isArray(variants) &&
-      variants.some((variant) => variant.active === true)
-    );
-  }).length;
-}
-
-function getMockQuestionCountsByEventId(
-  selectResults: Array<{ data: unknown; error: unknown }>
-) {
-  const counts = new Map<string, number>();
-  for (const result of selectResults) {
-    if (!Array.isArray(result.data)) continue;
-    for (const row of result.data) {
-      if (!row || typeof row !== 'object') continue;
-      const id = (row as { id?: unknown }).id;
-      if (typeof id === 'string') {
-        counts.set(id, getMockQuestionCount(row));
-      }
-    }
-  }
-  return counts;
-}
-
-function mockAuthenticatedSupabase({
-  customerResult = { data: { id: 'customer-1' }, error: null },
-  merchantResult = { data: { id: MERCHANT_ID }, error: null },
-  questionCountResult,
-  selectResult = { data: null, error: null },
-  user = { id: 'user-1' },
-}: {
-  customerResult?: { data: unknown; error: unknown };
-  merchantResult?: { data: unknown; error: unknown };
-  questionCountResult?: { data: unknown; error: unknown };
-  selectResult?:
-    | { data: unknown; error: unknown }
-    | Array<{ data: unknown; error: unknown }>;
-  user?: { id: string } | null;
-} = {}) {
-  const selectResults = Array.isArray(selectResult)
-    ? [...selectResult]
-    : [selectResult];
-  const defaultQuestionCounts = getMockQuestionCountsByEventId(selectResults);
-  const customerBuilder = {
-    eq: vi.fn(() => customerBuilder),
-    limit: vi.fn(() => customerBuilder),
-    maybeSingle: vi.fn().mockResolvedValue(customerResult),
-    order: vi.fn(() => customerBuilder),
-    select: vi.fn(() => customerBuilder),
-  };
-  const merchantBuilder = {
-    eq: vi.fn(() => merchantBuilder),
-    maybeSingle: vi.fn().mockResolvedValue(merchantResult),
-    select: vi.fn(() => merchantBuilder),
-  };
-  const queryBuilder = {
-    eq: vi.fn(() => queryBuilder),
-    order: vi.fn(() => queryBuilder),
-    range: vi.fn().mockImplementation(() =>
-      Promise.resolve(
-        selectResults.shift() ?? {
-          data: [],
-          error: null,
-        }
-      )
-    ),
-    select: vi.fn(() => queryBuilder),
-  };
-  const from = vi.fn((table: string) => {
-    if (table === 'customers') return customerBuilder;
-    if (table === 'merchants') return merchantBuilder;
-    return queryBuilder;
-  });
-  const rpc = vi
-    .fn()
-    .mockImplementation(
-      (_functionName: string, args?: { p_event_ids?: unknown }) => {
-        if (questionCountResult) return Promise.resolve(questionCountResult);
-        const eventIds = Array.isArray(args?.p_event_ids)
-          ? args.p_event_ids
-          : [];
-        return Promise.resolve({
-          data: eventIds.map((eventId) => ({
-            event_id: eventId,
-            question_count:
-              typeof eventId === 'string'
-                ? (defaultQuestionCounts.get(eventId) ?? 0)
-                : 0,
-          })),
-          error: null,
-        });
-      }
-    );
-  const supabase = {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user },
-        error: null,
-      }),
-    },
-    from,
-    rpc,
-  };
-
-  vi.mocked(createClient).mockResolvedValue(supabase as never);
-
-  return { customerBuilder, from, merchantBuilder, queryBuilder, supabase };
 }
 
 function eventsRequest(query = '') {
@@ -284,7 +162,7 @@ describe('quiz events route', () => {
   });
 
   it('returns an empty event list when the authenticated user is not a customer for the merchant', async () => {
-    const { queryBuilder } = mockAuthenticatedSupabase({
+    const { listPage } = mockAuthenticatedSupabase({
       customerResult: { data: null, error: null },
     });
 
@@ -302,11 +180,11 @@ describe('quiz events route', () => {
         offset: 0,
       },
     });
-    expect(queryBuilder.select).not.toHaveBeenCalled();
+    expect(listPage).not.toHaveBeenCalled();
   });
 
   it('returns an empty event list with pagination defaults', async () => {
-    const { queryBuilder } = mockAuthenticatedSupabase({
+    const { listPage } = mockAuthenticatedSupabase({
       selectResult: { data: [], error: null },
     });
 
@@ -324,7 +202,11 @@ describe('quiz events route', () => {
         offset: 0,
       },
     });
-    expect(queryBuilder.range).toHaveBeenCalledWith(0, 49);
+    expect(listPage).toHaveBeenCalledWith({
+      p_merchant_id: MERCHANT_ID,
+      p_offset: 0,
+      p_limit: 50,
+    });
   });
 
   it('maps missing optional event fields to safe response defaults', async () => {
@@ -577,7 +459,7 @@ describe('quiz events route', () => {
         title: `Hidden Quiz ${index + 1}`,
       })
     );
-    const { queryBuilder } = mockAuthenticatedSupabase({
+    const { listPage } = mockAuthenticatedSupabase({
       selectResult: [
         {
           data: hiddenRows,
@@ -620,8 +502,16 @@ describe('quiz events route', () => {
         offset: 0,
       },
     });
-    expect(queryBuilder.range).toHaveBeenNthCalledWith(1, 0, 49);
-    expect(queryBuilder.range).toHaveBeenNthCalledWith(2, 50, 99);
+    expect(listPage).toHaveBeenNthCalledWith(1, {
+      p_merchant_id: MERCHANT_ID,
+      p_offset: 0,
+      p_limit: 50,
+    });
+    expect(listPage).toHaveBeenNthCalledWith(2, {
+      p_merchant_id: MERCHANT_ID,
+      p_offset: 50,
+      p_limit: 50,
+    });
   });
 
   it('fails closed in production mode when approval evidence is missing from a listed event', async () => {
@@ -631,7 +521,7 @@ describe('quiz events route', () => {
       selectResult: {
         data: [
           eventRow({
-            compliance_verified: false,
+            compliance_ready: false,
             nlrc_permit_ref: '',
           }),
         ],
@@ -657,7 +547,7 @@ describe('quiz events route', () => {
         data: [
           eventRow(),
           eventRow({
-            compliance_verified: false,
+            compliance_ready: false,
             id: '22222222-2222-4222-8222-222222222222',
             nlrc_permit_ref: '',
             title: 'June Quiz',
@@ -695,7 +585,7 @@ describe('quiz events route', () => {
 
   it('lists quiz events with explicit columns and bounded pagination', async () => {
     const rows = [eventRow()];
-    const { customerBuilder, from, merchantBuilder, queryBuilder } =
+    const { customerBuilder, from, merchantBuilder, listPage } =
       mockAuthenticatedSupabase({
         selectResult: { data: rows, error: null },
       });
@@ -735,28 +625,12 @@ describe('quiz events route', () => {
     expect(customerBuilder.select).toHaveBeenCalledWith('id');
     expect(customerBuilder.eq).toHaveBeenCalledWith('merchant_id', MERCHANT_ID);
     expect(customerBuilder.eq).toHaveBeenCalledWith('user_id', 'user-1');
-    expect(from).toHaveBeenCalledWith('quiz_events');
-    expect(queryBuilder.select).toHaveBeenCalledWith(
-      'id, title, status, starts_at, ends_at, settings, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, compliance_verified, quiz_question_slots!inner(id, active)'
-    );
-    expect(queryBuilder.eq).toHaveBeenCalledWith('merchant_id', MERCHANT_ID);
-    // bugfix: v2 (app-only) rows visible to store staff must not be listed.
-    expect(queryBuilder.eq).toHaveBeenCalledWith('contract_version', '1');
-    expect(queryBuilder.eq).toHaveBeenCalledWith(
-      'quiz_question_slots.active',
-      'true'
-    );
-    expect(queryBuilder.eq).not.toHaveBeenCalledWith(
-      'quiz_question_slots.quiz_question_variants.active',
-      'true'
-    );
-    expect(queryBuilder.order).toHaveBeenNthCalledWith(1, 'starts_at', {
-      ascending: false,
+    expect(from).not.toHaveBeenCalledWith('quiz_events');
+    expect(listPage).toHaveBeenCalledWith({
+      p_merchant_id: MERCHANT_ID,
+      p_offset: 2,
+      p_limit: 50,
     });
-    expect(queryBuilder.order).toHaveBeenNthCalledWith(2, 'id', {
-      ascending: true,
-    });
-    expect(queryBuilder.range).toHaveBeenCalledWith(2, 51);
   });
 
   it('returns hasMore pagination metadata when one extra row is loaded', async () => {
@@ -767,7 +641,7 @@ describe('quiz events route', () => {
         title: 'June Quiz',
       }),
     ];
-    const { queryBuilder } = mockAuthenticatedSupabase({
+    const { listPage } = mockAuthenticatedSupabase({
       selectResult: { data: rows, error: null },
     });
 
@@ -795,7 +669,11 @@ describe('quiz events route', () => {
         offset: 0,
       },
     });
-    expect(queryBuilder.range).toHaveBeenCalledWith(0, 49);
+    expect(listPage).toHaveBeenCalledWith({
+      p_merchant_id: MERCHANT_ID,
+      p_offset: 0,
+      p_limit: 50,
+    });
   });
 });
 

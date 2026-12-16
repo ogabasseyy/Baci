@@ -2,6 +2,12 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
 import { OgabasseyV2Quiz } from '@/components/storefront/ogabassey/pages/quiz';
+import {
+  OGABASSEY_MERCHANT_ID,
+  OGABASSEY_SOCIAL_IMAGE_FORMAT,
+  OGABASSEY_TWITTER_HANDLE,
+  OGABASSEY_URL,
+} from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedMerchant,
@@ -46,6 +52,32 @@ export async function generateMetadata({
   }
 
   const baseUrl = buildStoreUrl(merchant);
+  if (merchant.id === OGABASSEY_MERCHANT_ID && merchant.is_published) {
+    const title = 'Santa’s SuperQuiz | Ogabassey';
+    const description =
+      'Play timed rounds in the Ogabassey app. See the prizes, leaderboard rules and how to claim a win. Free entry for ages 18+. No purchase needed.';
+    const images = [
+      {
+        url: `${OGABASSEY_URL}/social/superquiz-v1.jpg`,
+        alt: 'Santa’s SuperQuiz trophy in a Christmas hat',
+        ...OGABASSEY_SOCIAL_IMAGE_FORMAT,
+      },
+    ];
+    const url = `${baseUrl}/quiz`;
+    return {
+      title: { absolute: title },
+      description,
+      alternates: { canonical: url },
+      openGraph: { title, description, images, url, type: 'website' },
+      twitter: {
+        title,
+        description,
+        images,
+        card: 'summary_large_image',
+        site: OGABASSEY_TWITTER_HANDLE,
+      },
+    };
+  }
 
   return {
     description: QUIZ_DESCRIPTION,

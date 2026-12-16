@@ -127,3 +127,35 @@ describe('QuizPage', () => {
     expect(result).toBeNull();
   });
 });
+
+it('gives the published Ogabassey quiz a dedicated card without branding other stores', async () => {
+  const { OGABASSEY_MERCHANT_ID } = await import('@/config/ogabassey');
+  for (const id of [OGABASSEY_MERCHANT_ID, 'another-store']) {
+    vi.mocked(isValidMerchantIdentifier).mockReturnValue(true);
+    vi.mocked(getCachedMerchant).mockResolvedValue({
+      id,
+      is_published: true,
+      slug: 'ogabassey',
+      template_id: OGABASSEY_TEMPLATE_ID,
+    } as NonNullable<Awaited<ReturnType<typeof getCachedMerchant>>>);
+    const meta = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+    if (id !== OGABASSEY_MERCHANT_ID) {
+      expect(meta.openGraph).toBeUndefined();
+      continue;
+    }
+    expect(meta.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: expect.stringContaining('SuperQuiz'),
+    });
+    expect(meta.openGraph?.images).toEqual(meta.twitter?.images);
+    expect(meta.openGraph?.images).toMatchObject([
+      {
+        url: 'https://ogabassey.com/social/superquiz-v1.jpg',
+        width: 1200,
+        height: 630,
+      },
+    ]);
+  }
+});

@@ -2,6 +2,8 @@
 // etc.). Only route known paginated catalog listings through the second shell.
 const paginatedCategories = new Set([
   'accessories',
+  'gaming',
+  'wearables',
   'laptops',
   'playstation-4',
   'smartphones',

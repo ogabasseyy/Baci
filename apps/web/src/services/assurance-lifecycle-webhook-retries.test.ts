@@ -31,6 +31,24 @@ const context: MerchantAssuranceContext = {
   assuranceUrl: 'https://ogabassey.com/account/assurance',
 };
 
+const basePolicy = {
+  id: 'pol-1',
+  order_id: 'ord-1',
+  merchant_id: 'merch-1',
+  customer_id: 'cust-1',
+  customer_email: 'buyer@example.com',
+  customer_name: 'Ada',
+  mycover_policy_number: 'MCA-1',
+  policy_expiry_date: '2027-12-01T00:00:00Z',
+  certificate_url: null,
+  inspection_status: 'pending',
+  inspection_link: 'https://inspect.mycover.ai/1',
+  claim_stage: 'Offer Sent',
+  claim_link: 'https://claim.mycover.ai/1',
+  items_insured: { product_name: 'iPhone 16' },
+  status: 'active',
+};
+
 function makeRetryDb(
   eventPages: Record<string, unknown>[][],
   policyRows: Record<string, unknown>[]
@@ -43,29 +61,20 @@ function makeRetryDb(
   const supabase = {
     from: vi.fn((table: string) => {
       if (table === 'assurance_lifecycle_events') {
+        const query = {
+          eq: () => query,
+          in: () => query,
+          not: () => query,
+          or: (expr: string) => {
+            capturedOr = expr;
+            return query;
+          },
+          order: () => query,
+          range: () =>
+            Promise.resolve({ data: eventPages[pageIdx++] ?? [], error: null }),
+        };
         return {
-          select: () => ({
-            eq: () => ({
-              in: () => ({
-                not: () => ({
-                  or: (expr: string) => {
-                    capturedOr = expr;
-                    return {
-                      order: () => ({
-                        order: () => ({
-                          range: () =>
-                            Promise.resolve({
-                              data: eventPages[pageIdx++] ?? [],
-                              error: null,
-                            }),
-                        }),
-                      }),
-                    };
-                  },
-                }),
-              }),
-            }),
-          }),
+          select: () => query,
           update: (patch: Record<string, unknown>) => ({
             eq: (_col: string, id: string) => {
               finalizedUpdates.push({ id, status: String(patch.status) });
@@ -74,22 +83,22 @@ function makeRetryDb(
           }),
         };
       }
-      return {
-        select: () => ({
-          eq: (col: string, val: string) => {
-            if (col === 'merchant_id') capturedPolicyMerchantId = val;
-            return {
-              in: (_inCol: string, ids: string[]) =>
-                Promise.resolve({
-                  data: policyRows.filter(
-                    (p) => p.merchant_id === val && ids.includes(String(p.id))
-                  ),
-                  error: null,
-                }),
-            };
-          },
-        }),
+      const query = {
+        eq: (col: string, val: string) => {
+          if (col === 'merchant_id') capturedPolicyMerchantId = val;
+          return query;
+        },
+        in: (_col: string, ids: string[]) =>
+          Promise.resolve({
+            data: policyRows.filter(
+              (p) =>
+                p.merchant_id === capturedPolicyMerchantId &&
+                ids.includes(String(p.id))
+            ),
+            error: null,
+          }),
       };
+      return { select: () => query };
     }),
   } as unknown as SupabaseClient;
 
@@ -100,25 +109,6 @@ function makeRetryDb(
     getCapturedPolicyMerchantId: () => capturedPolicyMerchantId,
   };
 }
-
-const basePolicy = {
-  id: 'pol-1',
-  order_id: 'ord-1',
-  merchant_id: 'merch-1',
-  customer_id: 'cust-1',
-  customer_email: 'buyer@example.com',
-  customer_name: 'Ada',
-  mycover_policy_number: 'MCA-1',
-  policy_expiry_date: '2027-12-01T00:00:00Z',
-  certificate_url: 'https://mycover.ai/cert.pdf',
-  inspection_status: 'pending',
-  inspection_link: 'https://inspect.mycover.ai/1',
-  claim_id: 'claim-1',
-  claim_stage: 'Offer Sent',
-  claim_link: 'https://claim.mycover.ai/1',
-  items_insured: { product_name: 'iPhone 16' },
-  status: 'active',
-};
 
 describe('retryFailedWebhookLifecycleAlerts', () => {
   beforeEach(() => {
@@ -163,14 +153,9 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
         [basePolicy]
       );
 
-    const count = await retryFailedWebhookLifecycleAlerts(
-      supabase,
-      'merch-1',
-      context,
-      now
-    );
-
-    expect(count).toBe(3);
+    expect(
+      await retryFailedWebhookLifecycleAlerts(supabase, 'merch-1', context, now)
+    ).toBe(3);
     expect(getCapturedPolicyMerchantId()).toBe('merch-1');
     expect(getCapturedOr()).toContain(
       'status.eq.failed,and(status.eq.pending,updated_at.lt.'
@@ -273,5 +258,40 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
         (u) => u.id === 'ev-scheduled' || u.id === 'ev-manual'
       )
     ).toBe(false);
+  });
+
+  it('preserves original :na claim dedupe identity and marks undeliverable channel=system rows exhausted', async () => {
+    mockSendClaim.mockResolvedValueOnce({
+      sent: false,
+      duplicate: false,
+      channel: 'system',
+    });
+    const { supabase, finalizedUpdates } = makeRetryDb(
+      [
+        [
+          {
+            id: 'ev-idless',
+            policy_id: 'pol-1',
+            event_type: 'claim_status_notified',
+            metadata: { status: 'offer_sent', stageLabel: 'Offer Sent' },
+          },
+        ],
+      ],
+      [{ ...basePolicy, claim_id: 'claim-populated-later' }]
+    );
+
+    const count = await retryFailedWebhookLifecycleAlerts(
+      supabase,
+      'merch-1',
+      context
+    );
+
+    expect(count).toBe(0);
+    expect(mockSendClaim).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'offer_sent', claimId: undefined })
+    );
+    expect(finalizedUpdates).toEqual([
+      { id: 'ev-idless', status: 'exhausted' },
+    ]);
   });
 });

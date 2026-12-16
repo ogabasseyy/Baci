@@ -48,7 +48,6 @@ interface PolicyRetryRow {
   certificate_url: string | null;
   inspection_status: string | null;
   inspection_link: string | null;
-  claim_id: string | null;
   claim_stage: string | null;
   claim_link: string | null;
   items_insured: unknown;
@@ -74,6 +73,10 @@ function readMetaString(
     : undefined;
 }
 
+function readEventMeta(row: FailedEventRow): Record<string, unknown> {
+  return row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+}
+
 function readRetryCount(meta: Record<string, unknown>): number {
   const raw = Number(meta.retryCount);
   return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0;
@@ -86,9 +89,7 @@ function isNonWebhookInspectionRow(row: FailedEventRow): boolean {
   ) {
     return false;
   }
-  const meta =
-    row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
-  return readMetaString(meta, 'cadenceKey') !== 'webhook';
+  return readMetaString(readEventMeta(row), 'cadenceKey') !== 'webhook';
 }
 
 async function markRowsExhausted(
@@ -111,7 +112,7 @@ async function loadMerchantPoliciesForRetry(
     const { data, error } = await supabase
       .from('order_insurance_policies')
       .select(
-        'id, order_id, merchant_id, customer_id, customer_email, customer_name, mycover_policy_number, policy_expiry_date, certificate_url, inspection_status, inspection_link, claim_id, claim_stage, claim_link, items_insured, status'
+        'id, order_id, merchant_id, customer_id, customer_email, customer_name, mycover_policy_number, policy_expiry_date, certificate_url, inspection_status, inspection_link, claim_stage, claim_link, items_insured, status'
       )
       .eq('merchant_id', merchantId)
       .in('id', chunk);
@@ -177,8 +178,7 @@ export async function retryFailedWebhookLifecycleAlerts(
   const candidates: FailedEventRow[] = [];
   for (const row of eventRows) {
     if (isNonWebhookInspectionRow(row)) continue;
-    const meta =
-      row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+    const meta = readEventMeta(row);
     if (!row.policy_id || readRetryCount(meta) >= MAX_WEBHOOK_RETRY_ATTEMPTS) {
       exhaustedIds.push(row.id);
       continue;
@@ -212,8 +212,7 @@ export async function retryFailedWebhookLifecycleAlerts(
       continue;
     }
 
-    const meta =
-      row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+    const meta = readEventMeta(row);
     const base = {
       supabase,
       context,
@@ -228,16 +227,15 @@ export async function retryFailedWebhookLifecycleAlerts(
     };
 
     try {
-      let sent = false;
+      let res: { sent: boolean; channel: string } | undefined;
       if (row.event_type === 'policy_issued_notified') {
-        const res = await sendPolicyIssuedNotification({
+        res = await sendPolicyIssuedNotification({
           ...base,
           expiryDate: policy.policy_expiry_date,
           certificateUrl: policy.certificate_url,
           inspectionPending: policy.inspection_status === 'pending',
           inspectionUrl: policy.inspection_link,
         });
-        sent = res.sent;
       } else if (
         row.event_type === 'inspection_completed_notified' ||
         row.event_type === 'inspection_failed_notified'
@@ -249,7 +247,7 @@ export async function retryFailedWebhookLifecycleAlerts(
           terminalAfterLookupIds.push(row.id);
           continue;
         }
-        const res = await sendInspectionStatusNotification({
+        res = await sendInspectionStatusNotification({
           ...base,
           mode:
             row.event_type === 'inspection_completed_notified'
@@ -259,7 +257,6 @@ export async function retryFailedWebhookLifecycleAlerts(
           eventId: readMetaString(meta, 'eventId'),
           inspectionUrl: policy.inspection_link,
         });
-        sent = res.sent;
       } else if (row.event_type === 'claim_status_notified') {
         const rawStatus = readMetaString(meta, 'status') as
           | ClaimMilestoneStatus
@@ -268,7 +265,7 @@ export async function retryFailedWebhookLifecycleAlerts(
           terminalAfterLookupIds.push(row.id);
           continue;
         }
-        const res = await sendClaimMilestoneNotification({
+        res = await sendClaimMilestoneNotification({
           ...base,
           status: rawStatus,
           stageLabel:
@@ -276,12 +273,12 @@ export async function retryFailedWebhookLifecycleAlerts(
             policy.claim_stage ||
             rawStatus,
           comment: readMetaString(meta, 'comment'),
-          claimId: readMetaString(meta, 'claimId') ?? policy.claim_id,
+          claimId: readMetaString(meta, 'claimId'),
           claimUrl: policy.claim_link,
         });
-        sent = res.sent;
       }
-      if (sent) retriedCount++;
+      if (res?.sent) retriedCount++;
+      else if (res?.channel === 'system') terminalAfterLookupIds.push(row.id);
     } catch (err) {
       logger.warn({
         message: 'Retry failed for webhook lifecycle alert',

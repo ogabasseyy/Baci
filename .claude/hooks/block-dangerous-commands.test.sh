@@ -123,6 +123,18 @@ assert_denied 'v="gh pr merge 4916 --squash"; echo "$v" | bash'
 assert_denied 'v="gh pr merge 4916 --squash"; bash <<< "$v"'
 assert_denied 'git push "$UNKNOWN_FLAG" origin feat/x'
 assert_denied 'git push origin "$UNKNOWN_REF"'
+assert_denied "cmd=echo; bash -c '\$cmd gh pr merge 4916 --squash'"
+assert_denied 'if false; then cmd=echo; fi; $cmd gh pr merge 4916 --squash'
+assert_denied '[g]h pr merge 4916 --squash'
+assert_denied "python3 -c \"import os; os.execlp('gh','gh','pr','merge','4916','--admin','--squash')\""
+assert_denied "python3 -c \"__import__('subprocess').run(['gh','pr','merge','4916','--squash'])\""
+assert_denied "echo \"import os; os.system('gh pr merge 4916 --squash')\" | python3"
+assert_denied "node -e \"require('child_process').execFileSync('gh',['pr','merge','4916','--squash'])\""
+assert_denied "perl -e 'system(\"gh pr merge 4916 --squash\")'"
+assert_denied "ruby -e 'system(\"gh pr merge 4916 --squash\")'"
+assert_denied "awk 'BEGIN { system(\"gh pr merge 4916 --squash\") }'"
+assert_denied "find . -maxdepth 0 -exec gh pr merge 4916 --squash \\;"
+assert_denied "git -c 'core.sshCommand=gh pr merge 4916 --squash' fetch"
 
 assert_allowed "git push -n origin feat/x"
 assert_allowed "git push --dry-run origin feat/x"
@@ -141,7 +153,9 @@ assert_allowed 'gh pr comment 4916 --body "Do not run gh pr merge 4916 --squash;
 assert_allowed "$(printf "cat <<'EOF'\ngh pr merge 4916 --squash\nEOF")"
 assert_allowed "printf '%s\n' 'echo safe' | bash"
 assert_allowed "node ci_scripts/safe-pr-merge.mjs 4916 --squash"
-assert_allowed 'BR=feat/my-branch; git push -u origin "$BR"'
+assert_allowed "node --test ci_scripts/safe-pr-merge.test.mjs"
+assert_allowed "python3 -c \"import json, sys; print(json.dumps({'ok': True}))\""
+assert_allowed 'if [ -f package.json ]; then "$SCRIPT_DIR/tool.sh" --check; fi'
 assert_allowed 'base=$(git merge-base HEAD origin/main 2>/dev/null); TURBO_SCM_BASE=$base pnpm turbo test ${base:+--affected}'
 assert_allowed 'gh api "repos/$REPO/issues/$PR/comments" --paginate'
 assert_allowed "gh api graphql -f query='query(\$owner: String!) { viewer { login } }' -f owner=\"\$OWNER\""

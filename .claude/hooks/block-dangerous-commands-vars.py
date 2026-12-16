@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Variable tracking, expansion, and dynamic-token guards for PreToolUse hook."""
+"""Expansion markers, ANSI-C quotes, and dynamic-token guards for PreToolUse hook."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ import re
 EXP_OPEN = "\x1e"
 EXP_CLOSE = "\x1f"
 GLOB_MARK = "\x1d"
-ASSIGN_SPLIT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(\+?=)(.*)$", re.DOTALL)
+LBRACK_MARK = "\x1c"
 EXP_TOKEN_RE = re.compile(r"\x1e(\"?)([A-Za-z_][A-Za-z0-9_]*|\?)\x1f")
+UNQUOTED_EXP_RE = re.compile(r"\x1e(?![\"])(?:[A-Za-z_][A-Za-z0-9_]*|\?)\x1f")
 SHELL_KEYWORDS = frozenset(
     {"for", "select", "case", "in", "esac", "fi", "done", "[[", "]]"}
 )
@@ -18,6 +19,27 @@ ANSI_SIMPLE_ESCAPES = {
     "n": "\n", "r": "\r", "t": "\t", "v": "\v", "\\": "\\",
     "'": "'", '"': '"', "?": "?",
 }
+
+
+def has_dynamic(text: str) -> bool:
+    return EXP_OPEN in text or GLOB_MARK in text
+
+
+def has_unquoted_dynamic(text: str) -> bool:
+    return GLOB_MARK in text or bool(UNQUOTED_EXP_RE.search(text))
+
+
+def strip_markers(text: str) -> str:
+    return EXP_TOKEN_RE.sub("", text).replace(GLOB_MARK, "")
+
+
+def finalize_word_globs(word: str) -> str:
+    if LBRACK_MARK not in word:
+        return word
+    pos = word.find(LBRACK_MARK)
+    if "]" in word[pos + 2 :]:
+        return word.replace(LBRACK_MARK, GLOB_MARK)
+    return word.replace(LBRACK_MARK, "")
 
 
 def read_ansi_c_quote(src: str, start: int) -> tuple[str, int]:
@@ -104,7 +126,7 @@ def read_dollar_expansion(
     if src[start : start + 2] == "$(":
         inner, nxt = read_dollar_paren(src, start)
         subs.append(inner)
-        return f"{EXP_OPEN}?{EXP_CLOSE}", nxt
+        return f"{EXP_OPEN}{q}?{EXP_CLOSE}", nxt
     if src[start : start + 2] == "${":
         i, depth = start + 2, 1
         while i < n and depth > 0:
@@ -123,127 +145,15 @@ def read_dollar_expansion(
                 elif c == "}":
                     depth -= 1
                     if depth == 0:
-                        body = src[start + 2 : i]
-                        tag = f"{q}{body}" if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", body) else "?"
-                        return f"{EXP_OPEN}{tag}{EXP_CLOSE}", i + 1
+                        return f"{EXP_OPEN}{q}?{EXP_CLOSE}", i + 1
                 i += 1
-        return f"{EXP_OPEN}?{EXP_CLOSE}", n
+        return f"{EXP_OPEN}{q}?{EXP_CLOSE}", n
     m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", src[start + 1 :])
     if m:
         return f"{EXP_OPEN}{q}{m.group(0)}{EXP_CLOSE}", start + 1 + len(m.group(0))
     if start + 1 < n and src[start + 1] in "0123456789@*#?$!-":
-        return f"{EXP_OPEN}?{EXP_CLOSE}", start + 2
+        return f"{EXP_OPEN}{q}?{EXP_CLOSE}", start + 2
     return "$", start + 1
-
-
-def has_dynamic(text: str) -> bool:
-    return EXP_OPEN in text or GLOB_MARK in text
-
-
-def strip_markers(text: str) -> str:
-    return EXP_TOKEN_RE.sub("", text).replace(GLOB_MARK, "")
-
-
-def expand_one_value(raw: str, var_env: dict[str, str | None]) -> tuple[str, bool, bool]:
-    """Expand known variables in `raw`; return (expanded, had_unquoted, unresolved)."""
-    had_unquoted = False
-    unresolved = False
-
-    def _repl(m: re.Match[str]) -> str:
-        nonlocal had_unquoted, unresolved
-        quoted_flag, name = m.group(1), m.group(2)
-        if not quoted_flag:
-            had_unquoted = True
-        if name == "?" or name not in var_env or var_env[name] is None:
-            unresolved = True
-            return f"{EXP_OPEN}?{EXP_CLOSE}"
-        return var_env[name] or ""
-
-    out = EXP_TOKEN_RE.sub(_repl, raw)
-    return out, had_unquoted, (unresolved or GLOB_MARK in out)
-
-
-def expand_tokens(
-    raw_tokens: list[str], var_env: dict[str, str | None]
-) -> list[str]:
-    """Expand variable references across command tokens, word-splitting unquoted ones."""
-    expanded: list[str] = []
-    at_cmd_prefix = True
-    for tok in raw_tokens:
-        assign = ASSIGN_SPLIT_RE.match(tok) if at_cmd_prefix else None
-        if assign:
-            name, op, rhs = assign.group(1), assign.group(2), assign.group(3)
-            val, _, _ = expand_one_value(rhs, var_env)
-            expanded.append(f"{name}{op}{val}")
-            continue
-        at_cmd_prefix = False
-        if EXP_OPEN not in tok:
-            expanded.append(tok)
-            continue
-        val, had_unquoted, unresolved = expand_one_value(tok, var_env)
-        if had_unquoted and not unresolved:
-            expanded.extend(val.split())
-        else:
-            expanded.append(val)
-    return expanded
-
-
-def apply_assignment(
-    token: str, target_env: dict[str, str | None]
-) -> bool:
-    m = ASSIGN_SPLIT_RE.match(token)
-    if not m:
-        return False
-    name, op, rhs = m.group(1), m.group(2), m.group(3)
-    if has_dynamic(rhs):
-        target_env[name] = None
-    elif op == "+=":
-        prev = target_env.get(name, "")
-        target_env[name] = None if prev is None else (prev + rhs)
-    else:
-        target_env[name] = rhs
-    return True
-
-
-def update_command_vars(
-    raw_expanded: list[str],
-    unwrapped: list[str],
-    script_vars: dict[str, str | None],
-) -> dict[str, str | None]:
-    """Update script_vars for standalone/declaration assignments; return cmd_vars."""
-    prefix_vars: dict[str, str | None] = dict(script_vars)
-    i = 0
-    while i < len(raw_expanded) and apply_assignment(raw_expanded[i], prefix_vars):
-        i += 1
-    if not unwrapped:
-        script_vars.update(prefix_vars)
-        return dict(script_vars)
-    head = strip_markers(unwrapped[0]).rsplit("/", 1)[-1]
-    if head in {"export", "declare", "typeset", "local", "readonly"}:
-        nameref = any(
-            t.startswith("-") and not t.startswith("--") and "n" in t[1:]
-            for t in unwrapped[1:]
-        )
-        for tok in unwrapped[1:]:
-            if tok.startswith("-"):
-                continue
-            if nameref and "=" in tok:
-                lhs = tok.split("=", 1)[0].rstrip("+")
-                script_vars[strip_markers(lhs)] = None
-            elif not apply_assignment(tok, script_vars) and head == "local":
-                script_vars.setdefault(strip_markers(tok), "")
-        return dict(script_vars)
-    if head in {"for", "select"} and len(unwrapped) >= 2:
-        script_vars[strip_markers(unwrapped[1])] = None
-    elif head == "read":
-        names = [strip_markers(t) for t in unwrapped[1:] if not t.startswith("-")]
-        for v in names or ["REPLY"]:
-            script_vars[v] = None
-    elif head == "unset":
-        for t in unwrapped[1:]:
-            if not t.startswith("-"):
-                script_vars.pop(strip_markers(t), None)
-    return prefix_vars
 
 
 def gh_api_has_put_method(args: list[str]) -> bool:
@@ -291,3 +201,45 @@ def gh_api_has_unsafe_payload(args: list[str], is_graphql: bool) -> bool:
                     return True
         i += 1
     return False
+
+
+BANNED_GIT_CFG = (
+    "core.hookspath", "core.sshcommand", "core.askpass", "core.pager",
+    "core.editor", "credential.helper", "diff.external", "sequence.editor",
+)
+
+
+def is_dangerous_git_cfg(cfg: str) -> bool:
+    if has_dynamic(cfg):
+        return True
+    low = cfg.strip().lower()
+    if low.startswith("--config-env="):
+        low = low.split("=", 1)[1].strip()
+    return low.startswith("alias.") or any(k in low for k in BANNED_GIT_CFG)
+
+
+def unescape_c(text: str) -> str:
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] != "\\" or i + 1 >= n:
+            out.append(text[i])
+            i += 1
+            continue
+        nxt = text[i + 1]
+        if nxt in {"x", "u", "U"} and i + 2 < n:
+            width = {"x": 2, "u": 4, "U": 8}[nxt]
+            m = re.match(rf"[0-9a-fA-F]{{1,{width}}}", text[i + 2 :])
+            if m:
+                cp = int(m.group(0), 16)
+                out.append(chr(cp) if cp <= 0x10FFFF else "\ufffd")
+                i += 2 + len(m.group(0))
+                continue
+        m_oct = re.match(r"0?[0-7]{1,3}", text[i + 1 :])
+        if m_oct and nxt in "01234567":
+            out.append(chr(int(m_oct.group(0), 8) & 0xFF))
+            i += 1 + len(m_oct.group(0))
+            continue
+        out.append({"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}.get(nxt, nxt))
+        i += 2
+    return "".join(out)

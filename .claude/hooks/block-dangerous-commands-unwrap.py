@@ -3,8 +3,16 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
+
+_DIR = os.path.dirname(os.path.abspath(__file__))
+_SPEC = importlib.util.spec_from_file_location("bdc_vars_u", os.path.join(_DIR, "block-dangerous-commands-vars.py"))
+assert _SPEC and _SPEC.loader
+_VARS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_VARS)
+_unescape_c = _VARS.unescape_c
 
 SHELL_CONTROL_WORDS = frozenset(
     {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "coproc"}
@@ -33,33 +41,6 @@ WRAPPER_SPECS: dict[str, tuple[frozenset[str], frozenset[str], bool]] = {
     "setsid": (frozenset(), frozenset(), True),
     "caffeinate": (frozenset({"t", "w"}), frozenset(), False),
 }
-
-
-def _unescape_c(text: str) -> str:
-    out: list[str] = []
-    i, n = 0, len(text)
-    while i < n:
-        if text[i] != "\\" or i + 1 >= n:
-            out.append(text[i])
-            i += 1
-            continue
-        nxt = text[i + 1]
-        if nxt in {"x", "u", "U"} and i + 2 < n:
-            width = {"x": 2, "u": 4, "U": 8}[nxt]
-            m = re.match(rf"[0-9a-fA-F]{{1,{width}}}", text[i + 2 :])
-            if m:
-                cp = int(m.group(0), 16)
-                out.append(chr(cp) if cp <= 0x10FFFF else "\ufffd")
-                i += 2 + len(m.group(0))
-                continue
-        m_oct = re.match(r"0?[0-7]{1,3}", text[i + 1 :])
-        if m_oct and nxt in "01234567":
-            out.append(chr(int(m_oct.group(0), 8) & 0xFF))
-            i += 1 + len(m_oct.group(0))
-            continue
-        out.append({"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}.get(nxt, nxt))
-        i += 2
-    return "".join(out)
 
 
 def parse_shell_invocation(exe: str, args: list[str]) -> tuple[bool, bool, list[str]]:
@@ -191,20 +172,30 @@ def _skip_flag_cluster(t: str, short_val_chars: set[str]) -> bool:
     return False
 
 
+def _has_unq_dyn(t: str) -> bool:
+    return "\x1d" in t or bool(re.search(r"\x1e(?![\"])", t))
+
+
 def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> list[str]:
-    i, n = 0, len(tokens)
+    i, n, in_wrapper = 0, len(tokens), False
     while i < n:
+        if in_wrapper and _has_unq_dyn(tokens[i]):
+            return ["\x1e?\x1f"]
         if tokens[i] in {"function", "coproc"} and i + 2 < n and tokens[i + 2] == "{":
             i += 3
             continue
-        if tokens[i] in SHELL_CONTROL_WORDS or record_env_bypass(tokens[i], env_flags):
+        if tokens[i] in SHELL_CONTROL_WORDS or (not in_wrapper and record_env_bypass(tokens[i], env_flags)):
             i += 1
             continue
+        if _has_unq_dyn(tokens[i]):
+            break
         exe = os.path.basename(tokens[i])
         if exe == "env":
-            i += 1
+            in_wrapper, i = True, i + 1
             while i < n:
                 t = tokens[i]
+                if _has_unq_dyn(t):
+                    return ["\x1e?\x1f"]
                 if t == "--":
                     i += 1
                     break
@@ -239,8 +230,10 @@ def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> l
                     break
             continue
         if exe == "command":
-            i += 1
+            in_wrapper, i = True, i + 1
             while i < n and tokens[i].startswith("-"):
+                if _has_unq_dyn(tokens[i]):
+                    return ["\x1e?\x1f"]
                 if tokens[i] == "--":
                     i += 1
                     break
@@ -249,9 +242,11 @@ def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> l
                 i += 1
             continue
         if exe in {"timeout", "gtimeout"}:
-            i += 1
+            in_wrapper, i = True, i + 1
             while i < n and tokens[i].startswith("-"):
                 t = tokens[i]
+                if _has_unq_dyn(t):
+                    return ["\x1e?\x1f"]
                 if t in {"--help", "--version"}:
                     return []
                 if t == "--":
@@ -260,16 +255,22 @@ def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> l
                 if t in TIMEOUT_LONG_VALUE_FLAGS or (
                     not t.startswith("--") and len(t) > 1 and _skip_flag_cluster(t, {"k", "s"})
                 ):
+                    if i + 1 < n and _has_unq_dyn(tokens[i + 1]):
+                        return ["\x1e?\x1f"]
                     i += 2
                 else:
                     i += 1
+            if i < n and _has_unq_dyn(tokens[i]):
+                return ["\x1e?\x1f"]
             i += 1  # skip mandatory <duration> operand
             continue
         if exe in WRAPPER_SPECS:
             short_vals, long_vals, allow_help = WRAPPER_SPECS[exe]
-            i += 1
+            in_wrapper, i = True, i + 1
             while i < n and tokens[i].startswith("-"):
                 t = tokens[i]
+                if _has_unq_dyn(t):
+                    return ["\x1e?\x1f"]
                 if allow_help and t in {"--help", "--version"}:
                     return []
                 if t == "--":
@@ -278,11 +279,14 @@ def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> l
                 if t in long_vals or (
                     not t.startswith("--") and len(t) > 1 and _skip_flag_cluster(t, short_vals)
                 ):
+                    if i + 1 < n and _has_unq_dyn(tokens[i + 1]):
+                        return ["\x1e?\x1f"]
                     i += 2
                 else:
                     i += 1
             continue
         if exe in {"builtin", "nohup"}:
+            in_wrapper = True
             i += 2 if i + 1 < n and tokens[i + 1] == "--" else 1
             continue
         break

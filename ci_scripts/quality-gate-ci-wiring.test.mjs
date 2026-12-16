@@ -73,6 +73,7 @@ test('every test, script and doc copy the step relies on is covered by the filte
     'ci_scripts/safe-pr-merge-codex.mjs',
     'ci_scripts/safe-pr-merge-github.mjs',
     '.claude/hooks/block-dangerous-commands.sh',
+    '.claude/hooks/block-dangerous-commands-launchers.py',
     '.claude/hooks/block-dangerous-commands-parse.py',
     '.claude/hooks/block-dangerous-commands-shell.py',
     '.claude/hooks/block-dangerous-commands-unwrap.py',

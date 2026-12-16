@@ -13,9 +13,10 @@ _VARS = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_VARS)
 read_ansi_c_quote = _VARS.read_ansi_c_quote
 read_dollar_expansion = _VARS.read_dollar_expansion
+finalize_word_globs = _VARS.finalize_word_globs
 
 SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
-EXP_OPEN, EXP_CLOSE, GLOB_MARK = "\x1e", "\x1f", "\x1d"
+EXP_OPEN, EXP_CLOSE, GLOB_MARK, LBRACK_MARK = "\x1e", "\x1f", "\x1d", "\x1c"
 
 
 def scan_substitutions_only(src: str) -> list[str]:
@@ -40,10 +41,16 @@ def scan_shell(
     src: str,
     resolve_exe=None,
     shell_reads_stdin=None,
+    code_reads_stdin=None,
     render_stream_producer=None,
 ) -> tuple[list[list[str]], list[str]]:
     """Split shell script into argv segments and nested scripts to inspect."""
-    src = src.replace(EXP_OPEN, "").replace(EXP_CLOSE, "").replace(GLOB_MARK, "")
+    src = (
+        src.replace(EXP_OPEN, "")
+        .replace(EXP_CLOSE, "")
+        .replace(GLOB_MARK, "")
+        .replace(LBRACK_MARK, "")
+    )
     commands: list[list[str]] = []
     subs: list[str] = []
     cmd: list[str] = []
@@ -63,7 +70,7 @@ def scan_shell(
         nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin, case_depth, case_pat
         if not tok_active:
             return
-        word = "".join(tok)
+        word = finalize_word_globs("".join(tok))
         tok.clear()
         if redir_mode in {"<<", "<<-"}:
             heredocs.append((word, redir_mode == "<<-", tok_quoted, cmd))
@@ -94,15 +101,23 @@ def scan_shell(
             pipeline.append(finished)
             cmd = []
             for hs_word, owner in herestrings:
-                if owner is finished and resolve_exe and resolve_exe(finished) in SHELL_NAMES:
-                    subs.append("gh pr merge 0 --squash" if EXP_OPEN in hs_word or GLOB_MARK in hs_word else hs_word)
-            if cmd_has_file_stdin and shell_reads_stdin and shell_reads_stdin(finished):
+                if owner is finished:
+                    if resolve_exe and resolve_exe(finished) in SHELL_NAMES:
+                        subs.append("gh pr merge 0 --squash" if EXP_OPEN in hs_word or GLOB_MARK in hs_word else hs_word)
+                    elif code_reads_stdin and code_reads_stdin(finished):
+                        subs.append("gh pr merge 0 --squash")
+            if cmd_has_file_stdin and (
+                (shell_reads_stdin and shell_reads_stdin(finished))
+                or (code_reads_stdin and code_reads_stdin(finished))
+            ):
                 subs.append("gh pr merge 0 --squash")
         cmd_has_file_stdin = False
         herestrings.clear()
-        if not in_pipeline and len(pipeline) > 1 and shell_reads_stdin and render_stream_producer:
+        if not in_pipeline and len(pipeline) > 1:
             for idx, stage in enumerate(pipeline[1:], start=1):
-                if shell_reads_stdin(stage):
+                if code_reads_stdin and code_reads_stdin(stage):
+                    subs.append("gh pr merge 0 --squash")
+                elif shell_reads_stdin and render_stream_producer and shell_reads_stdin(stage):
                     pieces: list[str] = []
                     for prev in pipeline[:idx]:
                         rendered = render_stream_producer(prev)
@@ -131,6 +146,8 @@ def scan_shell(
                 subs.extend(scan_substitutions_only(body))
             if resolve_exe and resolve_exe(owner_cmd) in SHELL_NAMES:
                 subs.append(body)
+            elif code_reads_stdin and code_reads_stdin(owner_cmd):
+                subs.append("gh pr merge 0 --squash")
         return idx
 
     while i < n:
@@ -173,6 +190,12 @@ def scan_shell(
         if ch in {";", "&", "|", "(", ")"}:
             flush_cmd()
             i += 1
+            continue
+        if ch in {">", "<"} and i + 1 < n and src[i + 1] == "(":
+            tok_active = True
+            inner, i = _VARS.read_dollar_paren(src, i)
+            subs.append(inner)
+            tok.append(f"{EXP_OPEN}?{EXP_CLOSE}")
             continue
         if ch in {">", "<"}:
             if tok_active and not tok_quoted and "".join(tok).isdigit():
@@ -227,7 +250,7 @@ def scan_shell(
                 elif src[i] == "`":
                     inner, i = _VARS.read_backtick(src, i)
                     subs.append(inner)
-                    tok.append(f"{EXP_OPEN}?{EXP_CLOSE}")
+                    tok.append(f'{EXP_OPEN}"?{EXP_CLOSE}')
                 else:
                     tok.append(src[i])
                     i += 1
@@ -245,7 +268,12 @@ def scan_shell(
             tok.append(f"{EXP_OPEN}?{EXP_CLOSE}")
             continue
         tok_active = True
-        tok.append(f"{GLOB_MARK}{ch}" if ch in {"*", "?", "["} else ch)
+        if ch in {"*", "?"}:
+            tok.append(f"{GLOB_MARK}{ch}")
+        elif ch == "[":
+            tok.append(f"{LBRACK_MARK}[")
+        else:
+            tok.append(ch)
         i += 1
 
     flush_cmd()

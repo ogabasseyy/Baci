@@ -21,13 +21,15 @@ def _load(name: str, filename: str):
 _SHELL = _load("bdc_shell", "block-dangerous-commands-shell.py")
 _UNWRAP = _load("bdc_unwrap", "block-dangerous-commands-unwrap.py")
 _VARS = _load("bdc_vars", "block-dangerous-commands-vars.py")
+_LAUNCH = _load("bdc_launchers", "block-dangerous-commands-launchers.py")
 SHELL_NAMES, scan_shell = _SHELL.SHELL_NAMES, _SHELL.scan_shell
 unwrap_command, record_export_assignments = _UNWRAP.unwrap_command, _UNWRAP.record_export_assignments
 parse_shell_invocation, shell_reads_stdin = _UNWRAP.parse_shell_invocation, _UNWRAP.shell_reads_stdin
 render_stream_producer = _UNWRAP.render_stream_producer
 SHELL_KEYWORDS, has_dynamic, strip_markers = _VARS.SHELL_KEYWORDS, _VARS.has_dynamic, _VARS.strip_markers
-expand_tokens, update_command_vars = _VARS.expand_tokens, _VARS.update_command_vars
 gh_api_has_put_method, gh_api_has_unsafe_payload = _VARS.gh_api_has_put_method, _VARS.gh_api_has_unsafe_payload
+_is_dangerous_git_cfg = _VARS.is_dangerous_git_cfg
+check_code_launcher, code_interpreter_reads_stdin = _LAUNCH.check_code_launcher, _LAUNCH.code_interpreter_reads_stdin
 
 GIT_DENY_REASON = "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
 GH_DENY_REASON = "Raw 'gh pr merge' is blocked on private GitHub Free so required checks, strict base sync, thread resolution, and Codex review are enforced locally. Run: node ci_scripts/safe-pr-merge.mjs <pr> --squash"
@@ -53,6 +55,11 @@ GIT_PUSH_LONG_VALUE_FLAGS = frozenset({"--repo", "--recurse-submodules", "--rece
 def _resolve_exe(tokens: list[str]) -> str:
     stripped = unwrap_command(tokens, [], set())
     return os.path.basename(stripped[0]) if stripped else ""
+
+
+def _code_reads_stdin(raw_tokens: list[str]) -> bool:
+    u = unwrap_command(raw_tokens, [], set())
+    return bool(u) and code_interpreter_reads_stdin(os.path.basename(u[0]), u[1:])
 
 
 def extract_shell_c_script(exe: str, args: list[str], subs: list[str]) -> None:
@@ -129,15 +136,6 @@ def check_gh(args: list[str]) -> str | None:
     return None
 
 
-def _is_dangerous_git_cfg(cfg: str) -> bool:
-    if has_dynamic(cfg):
-        return True
-    low = cfg.strip().lower()
-    if low.startswith("--config-env="):
-        low = low.split("=", 1)[1].strip()
-    return "core.hookspath" in low or low.startswith("alias.")
-
-
 def check_git(args: list[str], env_flags: set[str]) -> str | None:
     i, cfg_overridden = 0, False
     while i < len(args):
@@ -147,6 +145,8 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
         if t == "--":
             i += 1
             break
+        if t == "--exec-path" or t.startswith("--exec-path="):
+            return GIT_DENY_REASON
         if t in GIT_GLOBAL_LONG_VALUE_FLAGS:
             cfg_overridden = cfg_overridden or (
                 t == "--config-env" and (i + 1 >= len(args) or _is_dangerous_git_cfg(args[i + 1]))
@@ -231,27 +231,26 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
     return None
 
 
-def check_script(
-    script: str, depth: int = 0, inherited_env: set[str] | None = None, inherited_vars: dict[str, str | None] | None = None
-) -> str | None:
+def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = None) -> str | None:
     if depth > 8:
         return None
     commands, subs = scan_shell(
-        script, resolve_exe=_resolve_exe, shell_reads_stdin=shell_reads_stdin, render_stream_producer=render_stream_producer
+        script, resolve_exe=_resolve_exe, shell_reads_stdin=shell_reads_stdin,
+        code_reads_stdin=_code_reads_stdin, render_stream_producer=render_stream_producer,
     )
     script_env_flags: set[str] = set(inherited_env or ())
-    script_vars: dict[str, str | None] = dict(inherited_vars or {})
-    nested: list[tuple[str, set[str], dict[str, str | None]]] = []
-    for raw_tokens in commands:
-        expanded_raw = expand_tokens(raw_tokens, script_vars)
+    nested: list[tuple[str, set[str]]] = []
+    idx = 0
+    while idx < len(commands):
+        raw_tokens = commands[idx]
+        idx += 1
         cmd_env_flags = set(script_env_flags)
         cmd_subs: list[str] = []
-        tokens = unwrap_command(expanded_raw, cmd_subs, cmd_env_flags)
-        cmd_vars = update_command_vars(expanded_raw, tokens, script_vars)
+        tokens = unwrap_command(raw_tokens, cmd_subs, cmd_env_flags)
         for s in cmd_subs:
             if has_dynamic(s):
                 return GH_DENY_REASON
-            nested.append((s, set(cmd_env_flags), dict(cmd_vars)))
+            nested.append((s, set(cmd_env_flags)))
         if not tokens:
             script_env_flags.update(cmd_env_flags)
             continue
@@ -261,28 +260,32 @@ def check_script(
             if not base_exe or has_dynamic(base_exe):
                 return GH_DENY_REASON
         exe, rest = os.path.basename(tokens[0]), tokens[1:]
+        extra_cmds: list[list[str]] = []
+        if reason := check_code_launcher(exe, rest, has_dynamic, extra_cmds):
+            return reason
+        commands.extend(extra_cmds)
         if exe in SHELL_NAMES:
             shell_subs: list[str] = []
             extract_shell_c_script(exe, rest, shell_subs)
             for s in shell_subs:
                 if has_dynamic(s):
                     return GH_DENY_REASON
-                nested.append((s, set(cmd_env_flags), dict(cmd_vars)))
+                nested.append((s, set(cmd_env_flags)))
         elif exe == "eval":
             ev_args = rest[1:] if rest and rest[0] == "--" else rest
             if ev_args:
                 joined = " ".join(ev_args)
                 if has_dynamic(joined):
                     return GH_DENY_REASON
-                nested.append((joined, set(cmd_env_flags), dict(cmd_vars)))
+                nested.append((joined, set(cmd_env_flags)))
         elif exe == "gh" and (reason := check_gh(rest)):
             return reason
         elif exe == "git" and (reason := check_git(rest, cmd_env_flags)):
             return reason
     for s in subs:
-        nested.append((s, set(script_env_flags), dict(script_vars)))
-    for sub, sub_env, sub_vars in nested:
-        if reason := check_script(sub, depth + 1, sub_env, sub_vars):
+        nested.append((s, set(script_env_flags)))
+    for sub, sub_env in nested:
+        if reason := check_script(sub, depth + 1, sub_env):
             return reason
     return None
 

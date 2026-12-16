@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BNPLBrowserHandoffView } from '@/components/bnpl-checkout/BNPLBrowserHandoffView';
 import { BNPLCheckoutStatusView } from '@/components/bnpl-checkout/BNPLCheckoutStatusView';
 import { CHECKOUT_MERCHANT_DOMAIN } from '@/components/checkout/checkout-screen.constants';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -69,6 +70,20 @@ export function BNPLCheckoutScreen() {
     );
   }
 
+  if (checkout.isExternalBrowserActive) {
+    return (
+      <BNPLBrowserHandoffView
+        colors={colors}
+        gatewayName={checkout.gatewayName}
+        isCheckingStatus={checkout.isCheckingExternalStatus}
+        notice={checkout.externalBrowserNotice}
+        onBack={checkout.handleClose}
+        onCheckStatus={checkout.handleCheckExternalBrowserStatus}
+        onReopenBrowser={() => checkout.handleOpenExternalBrowser()}
+      />
+    );
+  }
+
   if (checkout.status === 'error') {
     return (
       <BNPLCheckoutStatusView
@@ -76,6 +91,11 @@ export function BNPLCheckoutScreen() {
         gatewayName={checkout.gatewayName}
         message={checkout.errorMessage}
         onBack={checkout.handleClose}
+        onOpenExternalBrowser={
+          checkout.canContinueInBrowser
+            ? () => checkout.handleOpenExternalBrowser()
+            : undefined
+        }
         onRetry={checkout.handleRetry}
         variant="error"
       />

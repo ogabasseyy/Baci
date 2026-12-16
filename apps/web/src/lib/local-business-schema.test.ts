@@ -123,4 +123,52 @@ describe('generateLocalBusinessSchema', () => {
       addressLocality: 'Central',
     });
   });
+
+  it('emits hasMap from verified Google Maps review authority URL or placeId fallback', () => {
+    const withDirectUrl = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      trustProfile: {
+        socialLinks: {},
+        derivedLinks: {},
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          googleMapsUrl: 'https://maps.google.com/?cid=13685296923696717853',
+          placeId: 'ChIJychoUsKNOxARHWCwVgvx670',
+          rating: 4.6,
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+          totalReviews: 269,
+        },
+      },
+    });
+    expect(withDirectUrl.hasMap).toBe(
+      'https://maps.google.com/?cid=13685296923696717853'
+    );
+    expect(withDirectUrl.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.6,
+      reviewCount: 269,
+      bestRating: 5,
+      worstRating: 1,
+    });
+
+    const withPlaceIdOnly = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      trustProfile: {
+        socialLinks: {},
+        derivedLinks: {},
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          placeId: 'ChIJychoUsKNOxARHWCwVgvx670',
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+        },
+      },
+    });
+    expect(withPlaceIdOnly.hasMap).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Ogabassey&query_place_id=ChIJychoUsKNOxARHWCwVgvx670'
+    );
+  });
 });

@@ -1,6 +1,10 @@
 import { after } from 'next/server';
 import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
+import {
+  giglSharedTariffCache,
+  type SharedTariffLookupResult,
+} from './gigl-shared-tariff-cache';
 
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
 const MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES = 16;
@@ -11,6 +15,7 @@ const WARMED_EMPTY_TTL_MS = 3 * 60_000;
 let activeGiglBenchmarkDiscoveries = 0;
 const pendingDiscoverySlotWaiters: (() => void)[] = [];
 const inFlightDiscoveriesByKey = new Map<string, Promise<unknown>>();
+const localMerchantEvictionEpoch = new Map<string, number>();
 const warmedBenchmarkCache = new Map<
   string,
   { expiresAt: number; value: unknown }
@@ -20,19 +25,57 @@ let registeredDiscoveryAfterPromises = new WeakSet<Promise<unknown>>();
 
 export function resetGiglBenchmarkDiscoveryCacheForTests(): void {
   warmedBenchmarkCache.clear();
+  localMerchantEvictionEpoch.clear();
   registeredDiscoveryAfterPromises = new WeakSet<Promise<unknown>>();
   giglMerchantProbeBudget.resetForTests();
 }
 
+function resolveLocalMerchantScope(
+  benchmarkKey: string,
+  merchantId?: string
+): string {
+  return merchantId?.trim() || benchmarkKey.split('|')[0]?.trim() || '';
+}
+
+function readLocalEvictionEpoch(scope: string): number {
+  return scope ? (localMerchantEvictionEpoch.get(scope) ?? 0) : 0;
+}
+
+async function readConsistentSharedTariff<T>(
+  benchmarkKey: string,
+  merchantScope: string,
+  merchantId?: string
+): Promise<SharedTariffLookupResult<T>> {
+  const epochBeforeRead = readLocalEvictionEpoch(merchantScope);
+  const result = await giglSharedTariffCache.read<T>(benchmarkKey, merchantId);
+  if (readLocalEvictionEpoch(merchantScope) === epochBeforeRead) {
+    return result;
+  }
+  const postEvictionEpoch = readLocalEvictionEpoch(merchantScope);
+  const refreshed = await giglSharedTariffCache.read<T>(
+    benchmarkKey,
+    merchantId
+  );
+  return readLocalEvictionEpoch(merchantScope) === postEvictionEpoch
+    ? refreshed
+    : { hit: false, generation: null };
+}
+
 export function evictMerchantGiglBenchmarkDiscoveryCache(
   merchantId: string
-): void {
+): Promise<void> {
+  const normalized = merchantId.trim();
+  if (normalized) {
+    localMerchantEvictionEpoch.set(
+      normalized,
+      (localMerchantEvictionEpoch.get(normalized) ?? 0) + 1
+    );
+  }
   const prefix = `${merchantId}|`;
   for (const key of warmedBenchmarkCache.keys()) {
-    if (key.startsWith(prefix)) {
-      warmedBenchmarkCache.delete(key);
-    }
+    if (key.startsWith(prefix)) warmedBenchmarkCache.delete(key);
   }
+  return giglSharedTariffCache.evictMerchant(merchantId);
 }
 
 function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
@@ -46,27 +89,20 @@ function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
 }
 
 function storeWarmedBenchmark<T>(key: string, value: T): void {
-  const isEmptyArray = Array.isArray(value) && value.length === 0;
-  const ttlMs = isEmptyArray ? WARMED_EMPTY_TTL_MS : WARMED_POSITIVE_TTL_MS;
+  const isEmpty = Array.isArray(value) && value.length === 0;
+  const ttlMs = isEmpty ? WARMED_EMPTY_TTL_MS : WARMED_POSITIVE_TTL_MS;
   if (
     !warmedBenchmarkCache.has(key) &&
     warmedBenchmarkCache.size >= MAX_WARMED_BENCHMARK_ENTRIES
   ) {
     const oldestKey = warmedBenchmarkCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      warmedBenchmarkCache.delete(oldestKey);
-    }
+    if (oldestKey !== undefined) warmedBenchmarkCache.delete(oldestKey);
   }
-  warmedBenchmarkCache.set(key, {
-    expiresAt: Date.now() + ttlMs,
-    value,
-  });
+  warmedBenchmarkCache.set(key, { expiresAt: Date.now() + ttlMs, value });
 }
 
 function registerActiveRequestAfterHook(promise: Promise<unknown>): void {
-  if (registeredDiscoveryAfterPromises.has(promise)) {
-    return;
-  }
+  if (registeredDiscoveryAfterPromises.has(promise)) return;
   registeredDiscoveryAfterPromises.add(promise);
   try {
     after(() => promise.catch(() => undefined));
@@ -75,16 +111,28 @@ function registerActiveRequestAfterHook(promise: Promise<unknown>): void {
   }
 }
 
-async function acquireDiscoverySlot(): Promise<void> {
+function isDiscoveryQueueFull(): boolean {
+  return (
+    activeGiglBenchmarkDiscoveries >=
+      MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES &&
+    pendingDiscoverySlotWaiters.length >= MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES
+  );
+}
+
+async function tryAcquireDiscoverySlot(): Promise<boolean> {
   if (
     activeGiglBenchmarkDiscoveries < MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES
   ) {
     activeGiglBenchmarkDiscoveries += 1;
-    return;
+    return true;
+  }
+  if (isDiscoveryQueueFull()) {
+    return false;
   }
   await new Promise<void>((resolve) => {
     pendingDiscoverySlotWaiters.push(resolve);
   });
+  return true;
 }
 
 function releaseDiscoverySlot(): void {
@@ -122,13 +170,6 @@ export interface GiglBenchmarkDiscoveryOptions<T> {
   registerAfter?: boolean;
 }
 
-/**
- * Deduplicates concurrent GIGL benchmark discoveries by `(origin, weight, price)`
- * key before yielding on slot or distributed Redis probe-budget checks,
- * registers the detached discovery promise synchronously with `after()` so
- * even queued cold discoveries finish warming the cache after a 150ms PDP
- * deadline fires, and enforces a per-merchant sliding-window probe cap.
- */
 export async function runGiglBenchmarkDiscovery<T>(
   benchmarkKey: string,
   signal: AbortSignal | undefined,
@@ -155,21 +196,41 @@ export async function runGiglBenchmarkDiscovery<T>(
     return await awaitWithCallerDeadline(existing, signal);
   }
 
-  if (
-    activeGiglBenchmarkDiscoveries >=
-      MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES &&
-    pendingDiscoverySlotWaiters.length >= MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES
-  ) {
+  if (!giglSharedTariffCache.isAvailable() && isDiscoveryQueueFull()) {
     if (options && 'fallbackWhenBudgetExhausted' in options) {
       return options.fallbackWhenBudgetExhausted as T;
     }
     throw new GiglBenchmarkTimeoutAbortError();
   }
 
+  const merchantScope = resolveLocalMerchantScope(
+    benchmarkKey,
+    options?.merchantId
+  );
+
   const sharedPromise = (async () => {
     let slotAcquired = false;
     try {
-      await acquireDiscoverySlot();
+      let capturedRedisGen: number | null = null;
+      if (giglSharedTariffCache.isAvailable()) {
+        const sharedLookup = await readConsistentSharedTariff<T>(
+          benchmarkKey,
+          merchantScope,
+          options?.merchantId
+        );
+        if (sharedLookup.hit) {
+          storeWarmedBenchmark(benchmarkKey, sharedLookup.value);
+          return sharedLookup.value;
+        }
+        capturedRedisGen = sharedLookup.generation;
+      }
+
+      if (!(await tryAcquireDiscoverySlot())) {
+        if (options && 'fallbackWhenBudgetExhausted' in options) {
+          return options.fallbackWhenBudgetExhausted as T;
+        }
+        throw new GiglBenchmarkTimeoutAbortError();
+      }
       slotAcquired = true;
 
       const warmedAfterWait = readWarmedBenchmark<T>(benchmarkKey);
@@ -177,15 +238,40 @@ export async function runGiglBenchmarkDiscovery<T>(
         return warmedAfterWait.value;
       }
 
+      if (giglSharedTariffCache.isAvailable()) {
+        const sharedAfterWait = await readConsistentSharedTariff<T>(
+          benchmarkKey,
+          merchantScope,
+          options?.merchantId
+        );
+        if (sharedAfterWait.hit) {
+          storeWarmedBenchmark(benchmarkKey, sharedAfterWait.value);
+          return sharedAfterWait.value;
+        }
+        capturedRedisGen = sharedAfterWait.generation;
+      }
+
+      const localEpochBeforeRun = readLocalEvictionEpoch(merchantScope);
+
       try {
         const value = await runner();
-        storeWarmedBenchmark(benchmarkKey, value);
+        if (readLocalEvictionEpoch(merchantScope) === localEpochBeforeRun) {
+          storeWarmedBenchmark(benchmarkKey, value);
+          await giglSharedTariffCache.write(
+            benchmarkKey,
+            options?.merchantId,
+            value,
+            capturedRedisGen
+          );
+        }
         return value;
       } catch (error) {
         if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {
           if (options && 'fallbackWhenBudgetExhausted' in options) {
             const fallback = options.fallbackWhenBudgetExhausted as T;
-            storeWarmedBenchmark(benchmarkKey, fallback);
+            if (readLocalEvictionEpoch(merchantScope) === localEpochBeforeRun) {
+              storeWarmedBenchmark(benchmarkKey, fallback);
+            }
             return fallback;
           }
           throw new GiglBenchmarkTimeoutAbortError();

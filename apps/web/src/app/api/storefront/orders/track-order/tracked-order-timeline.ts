@@ -1,3 +1,4 @@
+import { isVerifiedSettlementPaymentStatus } from '@baci/shared/contracts';
 import type { CustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 
 interface TimelineEvent {
@@ -43,7 +44,7 @@ export function generateTrackedOrderTimeline(
   });
 
   // Payment
-  if (normalizedPayment === 'paid') {
+  if (isVerifiedSettlementPaymentStatus(normalizedPayment)) {
     timeline.push({
       status: 'completed',
       title: 'Payment Confirmed',
@@ -89,7 +90,7 @@ export function generateTrackedOrderTimeline(
       timestamp: order.shipped_at || '',
       icon: 'shipped',
     });
-  } else if (order.payment_status === 'paid') {
+  } else if (isVerifiedSettlementPaymentStatus(normalizedPayment)) {
     timeline.push({
       status: 'pending',
       title: 'On the way',

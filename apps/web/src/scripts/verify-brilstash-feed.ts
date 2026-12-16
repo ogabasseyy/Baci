@@ -8,6 +8,7 @@ import { createBrilStashToolClient } from '../lib/brilstash/cli-client';
 import { readBrilStashCliInput } from '../lib/brilstash/cli-input';
 import { resolveBrilStashProbeMinPrice } from '../lib/brilstash/resolve-probe-min-price';
 import { verifyBrilStashFeed } from '../lib/brilstash/verify-feed';
+import { brilStashCandidateResponseSchema } from '../schemas/brilstash-feed';
 import { brilStashFeedHostSchema } from '../schemas/brilstash-feed-deployment';
 import { brilStashProbeInputSchema } from '../schemas/brilstash-probe-input';
 import { brilStashProbeStateSchema } from '../schemas/brilstash-probe-state';
@@ -46,6 +47,14 @@ async function main() {
   failureStage = 'live feed and serving-state check';
   const receipt = await verifyBrilStashFeed(target, bearer, {
     fetchFeed: fetch,
+    readApprovedPayload: async () => {
+      const { data, error } = await client.rpc('inspect_brilstash_candidate', {
+        p_installation_id: installationId,
+        p_candidate_id: expectedGenerationId,
+      });
+      if (error) throw new Error('BrilStash candidate unavailable');
+      return brilStashCandidateResponseSchema.parse(data).payload;
+    },
     readState: async () => {
       const { data, error } = await client.rpc(
         'inspect_brilstash_probe_state',

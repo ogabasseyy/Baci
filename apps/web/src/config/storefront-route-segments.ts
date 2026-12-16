@@ -114,6 +114,7 @@ const STOREFRONT_ROUTE_FIRST_SEGMENTS = new Set<string>([
 const RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS = new Set<string>([
   'app',
   'black-friday',
+  'business',
   'gift-cards',
   'santa-savings',
   'unlock-orders',

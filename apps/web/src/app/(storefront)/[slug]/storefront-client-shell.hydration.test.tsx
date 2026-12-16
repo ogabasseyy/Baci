@@ -6,7 +6,10 @@ import { useCart } from '@/hooks/cart/cart-context';
 import { StorefrontClientShell } from './storefront-client-shell';
 import { StorefrontShellBridgeContext } from './storefront-shell-bridge-context';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/first' }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/first',
+}));
 vi.mock('@/components/storefront/chatwoot-widget', () => ({
   ChatwootWidget: ({ children }: { children: ReactNode }) => children,
 }));

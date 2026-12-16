@@ -40,6 +40,7 @@ import { notifyNewOrder, notifyPaymentReceived } from '@/lib/expo-push';
 import { isGo54Configured, registerDomain } from '@/lib/go54';
 import { verifyPayment as verifyKorapayPayment } from '@/lib/korapay';
 import { logger } from '@/lib/logger';
+import { captureChatOrderPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { confirmPaystackDvaByOrderAccount } from '@/lib/payments/confirm-paystack-dva-by-order-account';
 import { confirmPaystackMerchantWalletDva } from '@/lib/payments/confirm-paystack-merchant-wallet-dva';
 import { confirmPaystackWalletDvaTopUp } from '@/lib/payments/confirm-paystack-wallet-dva-top-up';
@@ -1037,7 +1038,7 @@ export async function POST(request: NextRequest) {
       const { data: chatOrder, error: chatOrderError } = await supabase
         .from('chat_orders')
         .select(
-          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status'
+          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status, created_at'
         )
         .eq('payment_reference', reference)
         .single();
@@ -1169,11 +1170,31 @@ export async function POST(request: NextRequest) {
         const newOrderId = result.order_id;
         const orderNumber = result.order_number;
 
+        const chatItems = (chatOrder.items || []) as Array<{
+          product_id: string;
+          variant_id?: string;
+          name: string;
+          quantity: number;
+          price: number;
+          image_url?: string;
+        }>;
+        const chatOrderAmount =
+          (Number(chatOrder.subtotal) || 0) +
+          (Number(chatOrder.shipping_fee) || 0);
+
+        await captureChatOrderPaymentCompleted({
+          chatOrder,
+          gateway,
+          gatewayPaidAt: gatewayResponse?.paid_at,
+          newOrderId,
+          orderNumber,
+          reference,
+          total: chatOrderAmount,
+        });
+
         // Send push notification to merchant (non-blocking)
         after(async () => {
-          const orderAmount =
-            (Number(chatOrder.subtotal) || 0) +
-            (Number(chatOrder.shipping_fee) || 0);
+          const orderAmount = chatOrderAmount;
 
           try {
             await notifyNewOrder(
@@ -1207,16 +1228,6 @@ export async function POST(request: NextRequest) {
             });
           }
         });
-
-        // Parse items from JSONB
-        const chatItems = (chatOrder.items || []) as Array<{
-          product_id: string;
-          variant_id?: string;
-          name: string;
-          quantity: number;
-          price: number;
-          image_url?: string;
-        }>;
 
         // Send order confirmation email
         try {

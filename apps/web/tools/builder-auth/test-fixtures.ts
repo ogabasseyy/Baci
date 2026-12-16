@@ -56,7 +56,7 @@ export async function databaseFixture(options: { local?: boolean } = {}) {
         '127.0.0.1::5432',
         '-e',
         'POSTGRES_HOST_AUTH_METHOD=trust',
-        'postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
+        'mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
       );
       let ready = false;
       for (let i = 0; i < 100; i++) {

@@ -167,6 +167,7 @@ export const notFound = vi.fn(() => {
 vi.mock('next/navigation', () => ({
   notFound: () => notFound(),
   usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('next/headers', () => ({

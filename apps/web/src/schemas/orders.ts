@@ -10,6 +10,7 @@ import { orderDeliveryMetadataSchema } from './checkout-delivery-metadata';
 import { invoiceDueDaysSchema } from './invoice-due-days';
 import { optionalVariantNameSchema } from './optional-variant-name-schema';
 import { optionalVoucherTokenSchema } from './optional-voucher-token-schema';
+import { orderAdTrackingSchema } from './order-ad-tracking';
 import {
   aliasFieldsMismatchMessage,
   matchingAliasFields,
@@ -186,21 +187,7 @@ const orderCreateSchemaBase = z
       .transform((val) => (val ? sanitizeText(val) : val)),
     billing_company_name: billingCompanyNameSchema,
     invoice_due_days: invoiceDueDaysSchema,
-    ad_tracking: z
-      .looseObject({
-        fbp: z.string().optional(),
-        fbc: z.string().optional(),
-        userIp: z.string().optional(),
-        userAgent: z.string().optional(),
-        limitedDataUse: z.boolean().optional(),
-        marketingConsent: z.boolean().optional(),
-        analyticsConsent: z.boolean().optional(),
-        twclid: z
-          .string()
-          .regex(/^[A-Za-z0-9_-]{1,256}$/)
-          .optional(),
-      })
-      .optional(),
+    ad_tracking: orderAdTrackingSchema,
     use_wallet_credit: z.boolean().default(false),
     wallet_amount: z.number().default(0),
     use_savings_credit: z.boolean().default(false),

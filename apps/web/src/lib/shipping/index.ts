@@ -216,7 +216,7 @@ export class ShippingService {
   async getProviderLocations(
     provider: ShippingProviderCode,
     countryCode = 'NG',
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; timeout?: number }
   ): Promise<UnifiedLocation[]> {
     return (
       (await this.registry

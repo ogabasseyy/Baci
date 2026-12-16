@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
 const { recheckShoppingSelection } = await import(
@@ -81,4 +81,56 @@ it('rechecks the suggested capacity instead of quoting the base phone', async ()
   expect(result?.reply.text).toContain('256 GB');
   expect(result?.state?.focusedIndex).toBe(0);
   expect(result?.state?.targets[0].storage).toEqual([]);
+});
+
+async function recheckSuggestion(productId: string) {
+  return recheckShoppingSelection({
+    ...options(),
+    messages: [user('How much for the one you picked?')],
+    plan: {
+      intent: 'recheck',
+      selectionIndex: 1,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+    prior: {
+      version: 1,
+      targets: ['iphone 12', 'iphone 15'].map((model) => ({
+        model,
+        storage: [],
+        conditions: [],
+        colors: [],
+      })),
+      productIds: ['33333333-3333-4333-8333-333333333333', productId],
+      budget: null,
+      suggestion: { index: 1, gb: 256, condition: 'used' },
+    },
+  });
+}
+it('rechecks the exact listing when a suggestion narrows the original capacity and condition', async () => {
+  const catalog = await import('@/ai/chat-catalog-handlers');
+  const lookup = vi.spyOn(catalog, 'handleGetProductDetails');
+  try {
+    const result = await recheckSuggestion(phoneShoppingFixture.item.id);
+    expect(lookup).toHaveBeenCalledWith(
+      { productId: phoneShoppingFixture.item.id },
+      options().tenant,
+      expect.any(AbortSignal)
+    );
+    expect(result?.reply.text).toContain('256 GB');
+    expect(result?.state?.focusedIndex).toBe(1);
+  } finally {
+    lookup.mockRestore();
+  }
+});
+it('never represents a different listing of the same model as the original suggestion', async () => {
+  const result = await recheckSuggestion(
+    '44444444-4444-4444-8444-444444444444'
+  );
+  expect(result?.reply.text).toContain('original listing');
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.state?.productIds?.[1]).toBe(
+    '44444444-4444-4444-8444-444444444444'
+  );
 });

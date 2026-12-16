@@ -27,7 +27,7 @@ type BuilderAuthenticationResult =
   | { response: NextResponse; auth?: never };
 
 export async function getBuilderRequestContext(
-  request: NextRequest,
+  request: Request,
   action: 'view' | 'edit',
   requestedMerchantId?: string,
   authentication?: BuilderAuthentication

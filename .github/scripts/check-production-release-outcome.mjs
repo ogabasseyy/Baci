@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs';
 
 const jobNames = [
   'changes',
+  'verify-main-ci',
   'vps-drain-readiness',
   'db-migrations',
   'gigl-worker-capability',

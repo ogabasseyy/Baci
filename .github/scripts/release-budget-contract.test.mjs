@@ -13,6 +13,7 @@ const deploy = YAML.parse(readFileSync(new URL('../workflows/deploy.yml', import
 
 test('the run watcher covers the sequential workflow allowance plus slack', () => {
   const timeouts = {
+    'verify-main-ci': 5,
     'vps-worker-sync': 45,
     'vps-drain-readiness': 10,
     'db-migrations': 80,

@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 
-if [[ "${EVENT_NAME:-}" == "merge_group" ]]; then
+if [[ "${EVENT_NAME:-}" == "merge_group" || ( "${EVENT_NAME:-}" == "push" && "${GITHUB_REF:-}" == "refs/heads/main" ) ]]; then
   mobile_admin=true
   mobile_storefront=true
   web=true

@@ -13,17 +13,18 @@ Status: **built, off by default.** Merging the pull request changes nothing unti
 The draft CI gate below applies only to same-repository PRs selected by the switch (`on`, or `pilot` with the `review-first-ci` label). Fork drafts retain full CI; all agents still follow the draft/readiness policy.
 
 1. You push to a pull request from this repository. The normal `CI Quality Gate` run starts and does only the
-   quick checks: the change detector, lint, type check, the "misc" guard tests, the mobile admin guardrails and the
-   silent-revert guard (about 17 job-minutes instead of about 85). `Semgrep SAST` is untouched and also runs at once.
+   quick checks: the change detector, lint, the mobile admin guardrails, and the silent-revert guard.
+   `Semgrep SAST` is untouched and also runs at once.
 2. In that first pass the two jobs that carry the required names, `Build` and `Quality Gate`, are **renamed**
    to `Build (deferred until Codex review)` and `Quality Gate (deferred until Codex review)`. GitHub therefore sees
    no check called `Build` or `Quality Gate` and shows "Expected - waiting for status to be reported". Merging and
    auto-merge stay blocked.
 3. While the PR is draft, heavy CI stays deferred, even after a clean Codex review or with `ci-now`. Once the PR is marked ready and Codex reports no major findings for that exact commit, a small helper workflow
    (`Review-first CI nudge`) re-runs the same pull-request run ("re-run all jobs"). In the second pass the
-   `changes` job re-checks the Codex verdict itself, finds it clean, and lets the heavy jobs run (web test shards,
-   mobile and shared tests, `Build`, DB replay, SQL suites, CWV runner contracts, and the checkout browser
-   regression). The jobs get their real names, so the required checks appear and merging can proceed once they pass.
+   `changes` job re-checks the Codex verdict itself, finds it clean, and lets the heavy jobs run (typecheck,
+   production typecheck, web test shards, mobile and shared tests, `Build`, DB replay, SQL suites, migration applier,
+   misc guard checks, CWV runner contracts, and the checkout browser regression). The jobs get their real names, so
+   the required checks appear and merging can proceed once they pass.
 
 Pushes to `main`, `merge_group`, manual runs and pull requests from forks behave exactly as before (full CI, normal
 names).
@@ -173,8 +174,7 @@ or `ci-now` run can make them green without a Codex verdict.
   reviewing ...").
 * **After the re-run:** the same run shows attempt 2. The heavy jobs run, `Build` and `Quality Gate` appear under their
   real names, and the merge box behaves as before (strict, up to date, threads resolved).
-* **Re-runs of quick jobs:** attempt 2 repeats the quick jobs (lint, typecheck, misc, guards), about 20 job-minutes per
-  pull request. Skipping them when attempt 1 already passed them is a possible later optimisation.
+* **Re-runs of quick jobs:** attempt 2 repeats only the cheap quick jobs (lint, mobile admin guardrails, and the silent-revert guard); heavy jobs (typecheck, production typecheck, migration applier, misc, DB suites, web/mobile tests, and `Build`) only run in attempt 2. Skipping quick jobs when attempt 1 already passed them is a possible later optimisation.
 
 ## Rehearsal evidence
 
@@ -250,7 +250,5 @@ How to read the "after" column:
    Codex integration or the token needs attention.
 3. Median minutes from the push to the start of the heavy stage (Codex latency), and the number of pull requests
    that waited more than 90 minutes for it (should be close to zero because of the timeout).
-4. Expectation to hold the change to: quick stage about 17-23 job-minutes per push, heavy stage about 85 plus the
-   repeated quick jobs once per pull request that reaches a clean Codex verdict. With about 260 pushes and 35-40 heavy
-   runs a day that is roughly 8,000-9,500 job-minutes a day: 2-2.5 times lower than before. The planner change in
-   PR #4173, skipping the repeated quick jobs, and syncing pull requests only at merge time cut it further.
+4. Expectation to hold the change to: quick stage runs only the change detector, lint, mobile admin guardrails, and silent-revert guard; heavy stage adds typecheck, production typecheck, migration applier, misc, DB/test suites, and `Build` once per ready pull request that reaches a clean Codex verdict. The planner change in
+   PR #4173, moving heavy checks out of quick drafts, skipping the repeated quick jobs, and syncing pull requests only at merge time cut it further.

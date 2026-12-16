@@ -208,6 +208,27 @@ it('distinguishes clearing pagination via a filter from clicking page one', () =
   }
 });
 
+it.each([
+  ['/smartphones?utm_source=x', '/smartphones?page=2'],
+  ['/smartphones?page=2&fbclid=campaign', '/smartphones'],
+])('recognizes pagination from %s when the link drops tracking parameters', (from, to) => {
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const sync = () => (
+    <StorefrontPathnameSync onPathnameChange={vi.fn()} scrollBasePath="" />
+  );
+  try {
+    pathnameState.value = '/smartphones';
+    window.history.replaceState(null, '', from);
+    const view = render(sync());
+    window.history.replaceState(null, '', to);
+    view.rerender(sync());
+    expect(scroll).toHaveBeenCalledOnce();
+  } finally {
+    scroll.mockRestore();
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 it('recognizes a browser traversal committed before popstate', () => {
   const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   const navigation = new EventTarget();

@@ -89,7 +89,6 @@ function restorePosition(key: string) {
     'wheel',
     'touchstart',
     'pointerdown',
-    'keydown',
     'popstate',
     'hashchange',
   ]) {
@@ -99,6 +98,17 @@ function restorePosition(key: string) {
       signal,
     });
   }
+  // Reload shortcuts can arrive while only a short loading shell is visible.
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (['F5', 'Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) return;
+      if ((event.ctrlKey || event.metaKey) && event.key?.toLowerCase() === 'r')
+        return;
+      stop();
+    },
+    { capture: true, signal }
+  );
   window.navigation?.addEventListener(
     'currententrychange',
     () => {

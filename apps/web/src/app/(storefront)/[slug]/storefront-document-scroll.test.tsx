@@ -135,11 +135,27 @@ describe('storefront document scroll', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it('preserves a pending target across a second reload of a short shell', () => {
+  it.each([
+    'toolbar',
+    'F5',
+    'Control',
+    'Meta',
+  ])('preserves a pending target across a second reload via %s', (method) => {
     leave();
     height = 1200;
     stop = trackStorefrontDocumentScroll();
     vi.stubGlobal('scrollY', 400);
+    if (method !== 'toolbar')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: method }));
+    if (method === 'Control' || method === 'Meta') {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'r',
+          ctrlKey: method === 'Control',
+          metaKey: method === 'Meta',
+        })
+      );
+    }
     window.dispatchEvent(new Event('pagehide'));
     stop?.();
     vi.stubGlobal('scrollY', 0);

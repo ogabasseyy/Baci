@@ -2,6 +2,7 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
+import { stripTrackingParams } from '@/lib/strip-tracking-params';
 import { trackStorefrontDocumentScroll } from './storefront-document-scroll';
 
 /**
@@ -22,6 +23,7 @@ export function StorefrontPathnameSync({
   const query = new URLSearchParams(useSearchParams()?.toString());
   const page = query.get('page') || '1';
   query.delete('page');
+  stripTrackingParams(query);
   query.sort();
   const filters = query.toString();
   const previous = useRef({ pathname, page, filters });

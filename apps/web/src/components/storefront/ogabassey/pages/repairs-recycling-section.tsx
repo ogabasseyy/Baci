@@ -1,5 +1,5 @@
 import { Recycle } from 'lucide-react';
-import { REPAIRS_TRUST_FAQ_ITEMS } from '@/lib/storefront/lifecycle-service-schemas';
+import { REPAIRS_TRUST_FAQ_ITEMS } from '@/lib/storefront/repairs-trust-faq';
 
 export function RepairsRecyclingSection() {
   return (

@@ -9,7 +9,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
-import { buildSwapPageSchema } from '@/lib/storefront/lifecycle-service-schemas';
+import { buildSwapPageSchema } from '@/lib/storefront/build-swap-page-schema';
 import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';

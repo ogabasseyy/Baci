@@ -2,7 +2,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { OgabasseyImeiChecker } from '@/components/storefront/ogabassey/pages/imei-checker';
 import { ImeiCheckerGuidance } from '@/components/storefront/ogabassey/pages/imei-checker-guidance';
 import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
-import { buildImeiCheckPageSchema } from '@/lib/storefront/lifecycle-service-schemas';
+import { buildImeiCheckPageSchema } from '@/lib/storefront/build-imei-check-page-schema';
 import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export function ImeiCheckPageContent({

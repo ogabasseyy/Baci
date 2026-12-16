@@ -62,20 +62,16 @@ const compactHeroes = new Map([
   ],
 ]);
 
-export function isCompactOffer(productId: string) {
-  return compactHeroes.has(productId);
-}
-
-export function compactImageSizes(productId: string | undefined, src: string) {
+export function getCompactOffer(productId: string | undefined, src?: string) {
   const path = productId && compactHeroes.get(productId);
   if (!path || src !== `${OGABASSEY_CDN_ORIGIN}/${path}`) {
-    return OGABASSEY_PDP_PRIMARY_IMAGE_SIZES;
+    return { enabled: Boolean(path), sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES };
   }
   // Match the frame height minus its 3.5rem vertical padding. The short
   // viewport frame caps at 11rem. Keep the original tablet/desktop hints.
-  return (
+  const sizes =
     '(max-width: 767.98px) and (max-height: 790px) 120px, ' +
     '(max-width: 767.98px) clamp(144px, calc(26svh - 56px), 216px), ' +
-    OGABASSEY_PDP_PRIMARY_IMAGE_SIZES
-  );
+    OGABASSEY_PDP_PRIMARY_IMAGE_SIZES;
+  return { enabled: true, sizes };
 }

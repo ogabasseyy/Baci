@@ -1,5 +1,5 @@
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
-import { compactImageSizes } from './compact-offer';
+import { getCompactOffer } from './compact-offer';
 import { CriticalProductImageController } from './critical-product-image-controller.client';
 import { getCriticalProductImageInput } from './critical-product-image-props';
 
@@ -14,7 +14,7 @@ function InitialPicture({
 }) {
   const { avifSource, imgProps } = getOgabasseyImageFormatProps({
     ...getCriticalProductImageInput(alt, src),
-    sizes: compactImageSizes(productId, src),
+    sizes: getCompactOffer(productId, src).sizes,
   });
   // biome-ignore lint/performance/noImgElement: preserve the explicit AVIF/JPEG picture and the shared responsive preload.
   const image = <img {...imgProps} alt={alt} />;

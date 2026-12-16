@@ -9,7 +9,7 @@ import {
   type CurrencyConfig,
   formatCurrencyWithConfig,
 } from '@/lib/currency';
-import { isCompactOffer } from './compact-offer';
+import { getCompactOffer } from './compact-offer';
 import { OgabasseyPdpCriticalConditionBadge } from './critical-commerce-condition.client';
 import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
 import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
@@ -111,7 +111,7 @@ export function OgabasseyPdpCriticalShell({
   product,
   summaryCommerce,
 }: OgabasseyPdpCriticalShellProps) {
-  const compactOffer = isCompactOffer(product.id);
+  const compactOffer = getCompactOffer(product.id).enabled;
   const intro = product.descriptionExcerpt ? (
     <p data-ogabassey-pdp-intro>{product.descriptionExcerpt}</p>
   ) : null;

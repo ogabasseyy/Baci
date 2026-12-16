@@ -6,7 +6,7 @@ import {
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
 } from '@/components/storefront/ogabassey/config/product-media';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
-import { compactImageSizes } from '@/components/storefront/ogabassey/pdp/compact-offer';
+import { getCompactOffer } from '@/components/storefront/ogabassey/pdp/compact-offer';
 import {
   isOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
@@ -49,7 +49,7 @@ function preloadOgabasseyPdpHeroImage(
   media?: string,
   productId?: string
 ): void {
-  const heroSizes = compactImageSizes(productId, src);
+  const heroSizes = getCompactOffer(productId, src).sizes;
   const {
     avifSource,
     imgProps: { srcSet, sizes },

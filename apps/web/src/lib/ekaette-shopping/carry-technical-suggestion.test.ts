@@ -72,3 +72,20 @@ it('drops ambiguous mappings', () => {
     )
   ).toBeUndefined();
 });
+it('remembers a single verified capacity through a technical lookup', () => {
+  const single = { ...plan, targets: [plan.targets[0]] };
+  const original = compileShoppingIntent(single, 'NGN');
+  if (!original) throw Error();
+  const saved = {
+    ...original.state,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+    suggestion: { index: 0, gb: 256, condition: 'used' as const },
+  };
+  const next = compileShoppingIntent(
+    { ...single, intent: 'lookup', technicalDiscussion: true },
+    'NGN',
+    saved
+  );
+  expect(next?.carriedSuggestion).toEqual(saved.suggestion);
+  expect(next?.productIdFor(0)).toBe(saved.productIds[0]);
+});

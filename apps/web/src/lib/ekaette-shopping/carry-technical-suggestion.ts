@@ -15,7 +15,7 @@ export function carryTechnicalSuggestion(
   const pickIndex =
     previousIndex === undefined ? -1 : priorIndices.indexOf(previousIndex);
   const carry =
-    plan.intent === 'compare' &&
+    (plan.intent === 'compare' || plan.intent === 'lookup') &&
     plan.technicalDiscussion &&
     pickIndex >= 0 &&
     prior?.targets.length === targets.length &&

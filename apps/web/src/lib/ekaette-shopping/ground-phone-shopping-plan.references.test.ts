@@ -67,3 +67,32 @@ it('keeps conditions tied to saved models for a technical detour in reverse orde
     ['iphone 12', ['used'], 0],
   ]);
 });
+it('lets an explicit condition reset take precedence over a technical detour', () => {
+  const targets = ['iphone 12', 'iphone 13'].map((model, reference) => ({
+    ...phone,
+    model,
+    reference,
+  }));
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: targets.map(({ model }) => ({
+      ...phone,
+      model,
+      conditions: ['used' as const],
+    })),
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Compare their cameras, any condition',
+    prior,
+    semanticPlan: true,
+    plan: {
+      intent: 'compare',
+      priority: 'camera',
+      technicalDiscussion: true,
+      budget: null,
+      targets,
+    },
+  });
+  expect(result?.targets.map((t) => t.conditions)).toEqual([[], []]);
+});

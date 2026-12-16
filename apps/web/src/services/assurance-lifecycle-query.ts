@@ -30,7 +30,16 @@ interface AssuredItemRow {
 }
 
 const DELIVERED_STATUSES = new Set(['delivered', 'completed']);
-const TRANSIT_STATUSES = new Set(['pending', 'processing', 'shipped']);
+const TRANSIT_STATUSES = new Set([
+  'pending',
+  'processing',
+  'booked',
+  'pickup_scheduled',
+  'picked_up',
+  'shipped',
+  'in_transit',
+  'out_for_delivery',
+]);
 const ACTIVATED_HISTORY_STATUSES = new Set([
   'active',
   'processing',

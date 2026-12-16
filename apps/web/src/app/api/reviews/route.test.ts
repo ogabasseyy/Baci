@@ -170,6 +170,28 @@ describe('POST /api/reviews', () => {
     expect(res.status).toBe(404);
   });
 
+  it('returns 409 for a conflict with a private buyer rating', async () => {
+    const supabase = buildPostSupabase({
+      rpcResult: { data: null, error: { code: 'PT409' } },
+    });
+    const supabaseMod = await import('@/lib/supabase/server');
+    vi.mocked(supabaseMod.createClient).mockReturnValue(
+      supabase as unknown as never
+    );
+
+    const res = await POST(
+      buildPostRequest({
+        productId: PRODUCT_ID,
+        customerEmail: 'test@example.com',
+        rating: 5,
+      })
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'You have already reviewed this product',
+    });
+  });
+
   it('returns 409 when customer already reviewed this product', async () => {
     const supabase = buildPostSupabase({
       rpcResult: {

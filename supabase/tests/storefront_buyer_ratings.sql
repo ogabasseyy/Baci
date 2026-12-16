@@ -57,9 +57,9 @@ INSERT INTO auth.users(id,email,aud,role,email_confirmed_at) VALUES
   ('b4921000-0000-4000-8000-000000000001','rating-shop@example.test','authenticated','authenticated',now()),
   ('b4921000-0000-4000-8000-000000000002','rating-buyer@example.test','authenticated','authenticated',now());
 SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000001',true);
-INSERT INTO public.merchants(id,user_id,email,business_name,slug,template_id) VALUES
+INSERT INTO public.merchants(id,user_id,email,business_name,slug,template_id,is_published) VALUES
   ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000001',
-   'rating-shop@example.test','Rating test','buyer-rating-test','ogabassey');
+   'rating-shop@example.test','Rating test','buyer-rating-test','ogabassey',true);
 INSERT INTO public.customers(id,user_id,merchant_id,email) VALUES
   ('b4921000-0000-4000-8000-000000000021','b4921000-0000-4000-8000-000000000002',
    'b4921000-0000-4000-8000-000000000011','rating-buyer@example.test');
@@ -79,6 +79,43 @@ INSERT INTO public.product_reviews(merchant_id,product_id,customer_name,customer
 -- An approved, moderated legacy review blocks a second published rating.
 UPDATE public.product_reviews SET status='approved'
 WHERE product_id='b4921000-0000-4000-8000-000000000032';
+
+-- A guest claim cannot veto verified proof. A pending verified submission
+-- must suppress a second rating without becoming the buyer's private receipt.
+SAVEPOINT verified_first;
+UPDATE public.orders SET payment_status='paid', shipping_status='delivered'
+WHERE id='b4921000-0000-4000-8000-000000000041';
+SELECT set_config('request.jwt.claim.sub','',true);
+SET LOCAL ROLE anon;
+DO $$
+BEGIN
+  IF public.submit_storefront_product_review('b4921000-0000-4000-8000-000000000031',
+      'rating-buyer@example.test',1)->>'code' IS DISTINCT FROM 'created' THEN
+    RAISE EXCEPTION 'Guest review failed';
+  END IF;
+END $$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000002',true);
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+  shop uuid := 'b4921000-0000-4000-8000-000000000011';
+  buyer uuid := 'b4921000-0000-4000-8000-000000000021';
+  phone uuid := 'b4921000-0000-4000-8000-000000000031';
+  blocked jsonb := jsonb_build_object('product_id',phone,'already_reviewed',true);
+  submitted jsonb;
+BEGIN
+  submitted := public.submit_storefront_product_review(phone,'rating-buyer@example.test',4);
+  IF submitted->'review'->>'verified_purchase' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Unverified claim blocked verified submission';
+  END IF;
+  IF public.my_storefront_ratings(shop,buyer)->0 IS DISTINCT FROM blocked
+    OR public.rate_delivered_product(shop,buyer,phone,5) IS DISTINCT FROM blocked THEN
+    RAISE EXCEPTION 'Pending verified review could be rated a second time';
+  END IF;
+END $$;
+RESET ROLE;
+ROLLBACK TO verified_first;
 
 SAVEPOINT untrusted;
 INSERT INTO public.product_reviews(id,merchant_id,product_id,customer_email,rating,status)
@@ -149,15 +186,45 @@ BEGIN
   END IF;
 END $$;
 RESET ROLE;
+-- An unverified caller must not learn whether the buyer rated this item.
+SAVEPOINT anonymous_after_rating;
+SELECT set_config('request.jwt.claim.sub','',true);
+SET LOCAL ROLE anon;
 DO $$
 BEGIN
-  -- The legacy public route goes directly to the table. Its lookup may
-  -- have missed a pending review that was committed in the meantime.
+  IF public.submit_storefront_product_review('b4921000-0000-4000-8000-000000000031',
+      'rating-buyer@example.test',2)->>'code' IS DISTINCT FROM 'created' THEN
+    RAISE EXCEPTION 'Anonymous result disclosed private history';
+  END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
   BEGIN
-    INSERT INTO public.product_reviews(merchant_id,product_id,customer_email,rating,status)
+    UPDATE public.product_reviews SET status='approved'
+      WHERE product_id='b4921000-0000-4000-8000-000000000031' AND NOT verified_purchase;
+    RAISE EXCEPTION 'Unverified duplicate could be approved';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    NULL;
+  END;
+END $$;
+ROLLBACK TO anonymous_after_rating;
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.product_reviews(merchant_id,product_id,customer_email,rating,status,verified_purchase)
     VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000031',
-            E'\n RATING-BUYER@example.test \t',4,'pending');
-    RAISE EXCEPTION 'Direct insert duplicated a pending signed-in rating';
+            E'\n RATING-BUYER@example.test \t',4,'pending',true);
+    RAISE EXCEPTION 'Padded verified address duplicated a pending signed-in rating';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE public.orders SET payment_status='paid', shipping_status='delivered',
+      customer_email='different@example.test' WHERE id='b4921000-0000-4000-8000-000000000041';
+    PERFORM public.submit_storefront_product_review('b4921000-0000-4000-8000-000000000031',
+        'different@example.test',4);
+    RAISE EXCEPTION 'Public form duplicated a private rating on the same order';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN
     NULL;
   END;

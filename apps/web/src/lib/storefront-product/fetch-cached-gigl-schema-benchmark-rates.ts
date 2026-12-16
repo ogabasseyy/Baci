@@ -18,11 +18,13 @@ import {
   selectStandardDoorQuote,
 } from './gigl-schema-benchmark-quote-helpers';
 import {
+  buildGiglBenchmarkKey,
   isGiglTimeoutOrAbortError,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
   withGiglWaveTimeout,
   withGlobalSchemaQuoteSlot,
 } from './gigl-schema-quote-scheduler';
+import { markBenchmarkBudgetDeferred } from './gigl-warmed-benchmark-cache';
 import {
   dedupeVerifiedGiglStations,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
@@ -96,10 +98,24 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
     return [];
   }
+  const scopedBenchmarkKey = `${merchantId.trim()}|${buildGiglBenchmarkKey({
+    originCity,
+    originState,
+    weightKg,
+    itemValueNgn,
+  })}`;
   // Throw on local/merchant probe-budget deferral so Next.js `'use cache'` never
   // persists a cross-Lambda 60-180s negative `[]` entry that perpetually starves
-  // high-traffic ceiling tiers while background revalidations collide with a full window.
-  await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
+  // high-traffic ceiling tiers, while recording an in-process deferral marker
+  // that survives `'use cache'` React Flight error reconstruction.
+  try {
+    await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
+  } catch (error) {
+    if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {
+      markBenchmarkBudgetDeferred(scopedBenchmarkKey);
+    }
+    throw error;
+  }
 
   const benchmarkController = new AbortController();
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
@@ -136,10 +152,17 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       return [];
     }
-    await giglMerchantProbeBudget.consumeQuoteVolumeOrThrow(
-      merchantId,
-      probeStations.length
-    );
+    try {
+      await giglMerchantProbeBudget.consumeQuoteVolumeOrThrow(
+        merchantId,
+        probeStations.length
+      );
+    } catch (error) {
+      if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {
+        markBenchmarkBudgetDeferred(scopedBenchmarkKey);
+      }
+      throw error;
+    }
 
     // Wave 1 probes 6 hubs to fail fast on outages; Phase 2 streams remaining quotes via the 16-slot semaphore.
     const phases = [

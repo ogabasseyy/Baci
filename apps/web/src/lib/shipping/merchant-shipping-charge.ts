@@ -86,7 +86,7 @@ export async function reserveMerchantShippingCharge(
       );
     }
     throw new OrderShipmentBookingError(
-      'Unable to reserve merchant wallet for shipping.',
+      'Unable to confirm the shipping reservation. Check with support before booking again.',
       409,
       'MERCHANT_WALLET_RESERVATION_FAILED'
     );
@@ -107,7 +107,7 @@ export async function reserveMerchantShippingCharge(
   );
   if (!charge?.chargeId && !charge?.charge_id) {
     throw new OrderShipmentBookingError(
-      'Unable to reserve merchant wallet for shipping.',
+      'Unable to confirm the shipping reservation. Check with support before booking again.',
       409,
       'MERCHANT_WALLET_RESERVATION_FAILED'
     );
@@ -229,7 +229,7 @@ export async function markMerchantShippingChargeForReconciliation(
   );
   if (error) {
     throw new OrderShipmentBookingError(
-      'Unable to mark merchant wallet shipping charge for reconciliation.',
+      'GIG may have received this booking. Contact support before booking again.',
       500,
       'MERCHANT_WALLET_RECONCILIATION_FAILED'
     );

@@ -40,5 +40,24 @@ export function resolveProposedModels(
           })),
         }
       : proposal;
+  // Technical comparisons can name the same pair in reverse order. Move
+  // each complete target with its own reference, never just its model name.
+  if (
+    semanticPlan &&
+    plan.intent === 'compare' &&
+    plan.technicalDiscussion &&
+    models.length === 2 &&
+    named.length === 2 &&
+    models[0] !== models[1] &&
+    named[0].model === models[1] &&
+    named[1].model === models[0]
+  ) {
+    return {
+      plan: { ...plan, targets: [...plan.targets].reverse() },
+      models: [...models].reverse(),
+      named,
+      text,
+    };
+  }
   return { plan, models, named, text };
 }

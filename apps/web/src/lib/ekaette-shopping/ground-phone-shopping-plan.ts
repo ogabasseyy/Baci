@@ -211,7 +211,9 @@ export function groundPhoneShoppingPlan({
     ...plan,
     priority: priority ?? plan.priority,
     targets: plan.targets.map((target, index) => {
+      const technical = semanticPlan && plan.technicalDiscussion;
       const allowPrior =
+        technical ||
         !named.length ||
         priorPair ||
         !!expandedModels ||
@@ -263,12 +265,16 @@ export function groundPhoneShoppingPlan({
               ),
             ]
       );
-      const conditions = options.cleared?.includes('conditions')
-        ? []
-        : (options.conditions.length
-            ? options.conditions
-            : (previousTarget?.conditions ?? [])
-          ).filter(isCondition);
+      // Technical wording alone cannot change the shopping condition.
+      const conditions =
+        technical && !target.conditions.length
+          ? (previousTarget?.conditions ?? [])
+          : options.cleared?.includes('conditions')
+            ? []
+            : (options.conditions.length
+                ? options.conditions
+                : (previousTarget?.conditions ?? [])
+              ).filter(isCondition);
       return {
         ...target,
         storage: storage.data ?? [],

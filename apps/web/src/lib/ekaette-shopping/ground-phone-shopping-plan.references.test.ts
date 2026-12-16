@@ -33,3 +33,37 @@ it('ignores impossible positional hints on a first turn only for a fully grounde
     groundPhoneShoppingPlan({ plan, semanticPlan: true, latest: 'Which one?' })
   ).toBeNull();
 });
+it('keeps conditions tied to saved models for a technical detour in reverse order', () => {
+  const targets = ['iphone 12', 'iphone 13'].map((model, reference) => ({
+    ...phone,
+    model,
+    reference,
+  }));
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: targets.map(({ model }) => ({
+      ...phone,
+      model,
+      conditions: ['used' as const],
+    })),
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'What’s new in the iPhone 13 camera compared with the iPhone 12?',
+    prior,
+    semanticPlan: true,
+    plan: {
+      intent: 'compare',
+      priority: 'camera',
+      technicalDiscussion: true,
+      budget: null,
+      targets,
+    },
+  });
+  expect(
+    result?.targets.map((t) => [t.model, t.conditions, t.reference])
+  ).toEqual([
+    ['iphone 13', ['used'], 1],
+    ['iphone 12', ['used'], 0],
+  ]);
+});

@@ -27,6 +27,7 @@ import { RepairsRecyclingSection } from './repairs-recycling-section';
 
 interface OgabasseyV2RepairsProps {
   basePath?: string;
+  merchantName?: string;
   storeSlug?: string;
   omitHero?: boolean;
   /**
@@ -42,6 +43,7 @@ interface OgabasseyV2RepairsProps {
 export function OgabasseyV2Repairs({
   basePath,
   groups,
+  merchantName,
   storeDevices,
   omitHero = false,
   storeSlug,
@@ -78,6 +80,13 @@ export function OgabasseyV2Repairs({
   const repairLink = asRoute(`${normalizedBasePath}/repair`);
   const statusLink = asRoute(`${normalizedBasePath}/repair/status`);
   const swapLink = asRoute(`${normalizedBasePath}/swap`);
+  const trimmedMerchantName = merchantName?.trim();
+  const serviceLabel =
+    storeSlug?.toLowerCase() === 'ogabassey'
+      ? 'Ogabassey Repair Service'
+      : trimmedMerchantName
+        ? `${trimmedMerchantName} Repair Service`
+        : 'Device Repair Service';
 
   return (
     <div
@@ -88,7 +97,11 @@ export function OgabasseyV2Repairs({
       <style href="ogabassey-repairs-design" precedence="default">{repairsPageStyles}</style>
       <div className="ogabassey-repairs-content px-4 md:px-6 w-full flex-1 flex flex-col">
         {omitHero ? null : (
-          <RepairsLabHero repairHref={repairLink} swapHref={swapLink} />
+          <RepairsLabHero
+            repairHref={repairLink}
+            swapHref={swapLink}
+            serviceLabel={serviceLabel}
+          />
         )}
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

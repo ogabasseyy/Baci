@@ -9,6 +9,7 @@ import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import type { StoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { buildRepairsServiceSchema } from '@/lib/storefront/build-repairs-service-schema';
 import { buildRepairsIndexSchema } from '@/lib/storefront-repairs/repairs-schema';
 import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
@@ -76,16 +77,27 @@ export async function RepairsPageContent({
         storeBaseUrl: baseUrl,
       })
     : null;
+  const isOgabasseyTemplate = isOgabasseyMerchant(merchant);
+  const repairsServiceSchema = buildRepairsServiceSchema({
+    merchantName: merchant.business_name || 'Ogabassey',
+    isOgabassey: merchant.slug?.toLowerCase() === 'ogabassey',
+    includeFaq: isOgabasseyTemplate,
+    storeBaseUrl: baseUrl,
+    repairsUrl: canonicalUrl,
+    country: merchant.country,
+  });
 
   return (
     <>
       <JsonLd data={breadcrumbSchema} />
+      <JsonLd data={repairsServiceSchema} />
       {repairsIndexSchema && <JsonLd data={repairsIndexSchema} />}
-      {isOgabasseyMerchant(merchant) ? (
+      {isOgabasseyTemplate ? (
         <>
           <OgabasseyV2Repairs
             basePath={basePath}
             groups={groups}
+            merchantName={merchant.business_name}
             storeDevices={storeDevices}
             omitHero={omitHero}
           />

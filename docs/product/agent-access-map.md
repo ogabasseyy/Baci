@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
+`c08f7884ec27fa1ed48d48673a9dee91751f8f4b`. Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.
+
+Previously reviewed 16 December 2026 against source revision
 `906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.
 
 Previously reviewed 16 December 2026 against source revision

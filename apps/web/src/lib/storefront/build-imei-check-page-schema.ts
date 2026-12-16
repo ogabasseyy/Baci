@@ -1,12 +1,10 @@
 import type { JsonLdGraphData } from '@/lib/json-ld-types';
-import {
-  buildFaqPageNode,
-  buildStorefrontOrganizationProvider,
-  buildStorefrontServiceArea,
-  STOREFRONT_SCHEMA_CONTEXT,
-  trimTrailingSlash,
-} from './build-storefront-service-area';
+import { buildFaqPageNode } from './build-faq-page-node';
+import { buildStorefrontOrganizationProvider } from './build-storefront-organization-provider';
+import { buildStorefrontServiceArea } from './build-storefront-service-area';
 import { IMEI_CHECK_FAQ_ITEMS } from './imei-check-faq-items';
+import { STOREFRONT_SCHEMA_CONTEXT } from './storefront-schema-context';
+import { trimTrailingSlash } from './trim-trailing-slash';
 
 export function buildImeiCheckPageSchema(input: {
   merchantName: string;

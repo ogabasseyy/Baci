@@ -1,12 +1,10 @@
 import type { JsonLdGraphData, JsonLdGraphNode } from '@/lib/json-ld-types';
-import {
-  buildFaqPageNode,
-  buildStorefrontOrganizationProvider,
-  buildStorefrontServiceArea,
-  STOREFRONT_SCHEMA_CONTEXT,
-  trimTrailingSlash,
-} from './build-storefront-service-area';
+import { buildFaqPageNode } from './build-faq-page-node';
+import { buildStorefrontOrganizationProvider } from './build-storefront-organization-provider';
+import { buildStorefrontServiceArea } from './build-storefront-service-area';
 import { REPAIRS_TRUST_FAQ_ITEMS } from './repairs-trust-faq';
+import { STOREFRONT_SCHEMA_CONTEXT } from './storefront-schema-context';
+import { trimTrailingSlash } from './trim-trailing-slash';
 
 export function buildRepairsServiceSchema(input: {
   merchantName: string;

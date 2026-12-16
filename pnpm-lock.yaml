@@ -1007,6 +1007,9 @@ importers:
       '@ai-sdk/rsc':
         specifier: ^2.0.205
         version: 2.0.205(react@19.2.3)(zod@4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71))
+      '@babel/parser':
+        specifier: 7.29.8
+        version: 7.29.8
       '@baci/experience-sdk':
         specifier: workspace:*
         version: link:../../packages/experience-sdk

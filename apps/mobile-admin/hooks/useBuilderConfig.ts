@@ -40,7 +40,6 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   const [activeAiRequestSequence, setActiveAiRequestSequence] = useState<
     number | null
   >(null);
-
   useLayoutEffect(() => {
     if (merchantRequestRef.current.merchantId !== merchantId) {
       merchantRequestRef.current = {
@@ -48,11 +47,9 @@ export function useBuilderConfig(pageSlug: string = 'home') {
         revision: merchantRequestRef.current.revision + 1,
       };
     }
-    // A completion from the prior committed merchant must never become active
-    // if the user returns to that merchant later.
+    // Invalidate completions even on return to the previous merchant.
     aiRequestSequenceRef.current += 1;
   }, [merchantId]);
-
   useEffect(() => {
     setActiveAiRequestSequence(null);
     messagesMerchantIdRef.current = merchantId;
@@ -69,20 +66,11 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   } = useQuery({
     queryKey: ['builderConfig', merchantId, pageSlug],
     enabled: !!session?.access_token && !isLoading && !!merchantId,
-    retry: (failureCount, error) => {
-      if (error instanceof Error && error.message === 'Not authenticated') {
-        return false;
-      }
-      return failureCount < 3;
-    },
-    queryFn: (): Promise<BuilderApiResponse> => {
-      const token = session?.access_token;
-      if (!token) {
-        throw new Error('Not authenticated');
-      }
-      if (!merchantId) {
+    retry: (count, error) => count < 3 && error.message !== 'Not authenticated',
+    queryFn: () => {
+      if (!session?.access_token) throw new Error('Not authenticated');
+      if (!merchantId)
         throw new Error('Merchant not loaded. Please try again.');
-      }
       return apiClient<BuilderApiResponse>(
         `/api/builder?slug=${encodeURIComponent(pageSlug)}&merchantId=${encodeURIComponent(merchantId)}`
       );
@@ -93,6 +81,10 @@ export function useBuilderConfig(pageSlug: string = 'home') {
     currentConfig?.merchantId === merchantId
       ? currentConfig.config
       : (configData?.config ?? null);
+  const expectedLastUpdated =
+    currentConfig?.merchantId === merchantId
+      ? currentConfig.expectedLastUpdated
+      : (configData?.lastUpdated ?? null);
   const aiMutation = useMutation({
     mutationFn: async (prompt: string): Promise<BuilderConfig> => {
       const token = session?.access_token;
@@ -141,6 +133,7 @@ export function useBuilderConfig(pageSlug: string = 'home') {
         setCurrentConfig({
           merchantId: requestMerchantId,
           config: data.config,
+          expectedLastUpdated,
         });
         return data.config;
       } catch (error) {
@@ -186,7 +179,8 @@ export function useBuilderConfig(pageSlug: string = 'home') {
           slug: pageSlug,
           merchantId,
           config: effectiveConfig,
-          name: 'Home',
+          expectedLastUpdated,
+          name: pageSlug === 'home' ? 'Home' : pageSlug,
         }),
       });
     },
@@ -264,7 +258,18 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   function clearChat() {
     setMessages([]);
   }
+  function editLocalDraft(config: BuilderConfig) {
+    if (
+      !merchantId ||
+      merchantRequestRef.current.merchantId !== merchantId ||
+      activeAiRequestSequence !== null ||
+      configData?.canEdit !== true
+    )
+      return;
+    setCurrentConfig({ merchantId, config, expectedLastUpdated });
+  }
   return {
+    editLocalDraft,
     config: effectiveConfig,
     configData,
     isLoadingConfig,

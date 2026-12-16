@@ -1,3 +1,4 @@
+import { POSTHOG_DISTINCT_ID_REGEX } from '@baci/shared/contracts';
 import { PROFORMA_INVOICE_DUE_DAY_OPTIONS } from '@baci/shared/lib';
 import { z } from 'zod';
 import { cartCheckoutBindingSchema } from '@/schemas/cart-checkout-binding';
@@ -84,6 +85,16 @@ const createOrderRequestSchemaBase = z.object({
     .optional(),
   airport_type: z.enum(['delivery', 'pickup']).optional(),
   source: z.string().default('mobile_app'),
+  ad_tracking: z
+    .object({
+      posthog_distinct_id: z
+        .string()
+        .trim()
+        .regex(POSTHOG_DISTINCT_ID_REGEX)
+        .refine((value) => !value.includes('@'))
+        .optional(),
+    })
+    .optional(),
   use_wallet_credit: z.boolean().optional(),
   wallet_amount: z.number().nonnegative().optional(),
   use_savings_credit: z.boolean().optional(),

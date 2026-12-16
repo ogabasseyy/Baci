@@ -182,4 +182,39 @@ describe('handlePlaceOrder Credit Direct telemetry', () => {
       value: 5000,
     });
   });
+
+  it('forwards script-load diagnostics into init-failed telemetry on direct checkout', async () => {
+    const { openCreditDirectCheckout } = await import(
+      '@/lib/credit-direct-client'
+    );
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        order: { id: 'order-cd', tracking_token: 'track-cd' },
+        wallet: null,
+        amountDueToGateway: 12000,
+      }),
+    });
+
+    const opts = buildOpts({ paymentMethod: 'credit_direct' });
+    await handlePlaceOrder(opts);
+    const callArgs = vi.mocked(openCreditDirectCheckout).mock.calls[0]?.[0];
+
+    callArgs?.onFailureDetails?.({
+      attemptCount: 3,
+      elapsedMs: 2600,
+      isOnline: false,
+    });
+    callArgs?.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptCount: 3,
+        elapsedMs: 2600,
+        isOnline: false,
+        reason: 'Failed to load Credit Direct script',
+        source: 'place_order_checkout',
+      })
+    );
+  });
 });

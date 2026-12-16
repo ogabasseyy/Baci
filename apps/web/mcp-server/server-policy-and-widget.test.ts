@@ -33,6 +33,20 @@ describe('MCP policy and widget responses', () => {
         expect(JSON.stringify(result)).toContain(`https://ogabassey.com/${path}`);
         expect(JSON.stringify(result)).not.toMatch(/international|pay on delivery|within 24 hours/i);
       }
+
+      const generalResult = getResultRecord(
+        await postMcpJsonRpc(server.baseUrl, {
+          id: 11,
+          method: 'tools/call',
+          params: { name: 'get_store_info', arguments: { topic: 'general' } },
+        })
+      );
+      const generalJson = JSON.stringify(generalResult);
+      expect(generalJson).toContain('Ogabassey Services Limited');
+      expect(generalJson).toContain('https://ogabassey.com/repairs');
+      expect(generalJson).toContain('https://ogabassey.com/swap');
+      expect(generalJson).toContain('https://ogabassey.com/imei-check');
+      expect(generalJson).toContain('https://ogabassey.com/about');
     } finally {
       await server.close();
     }

@@ -1,6 +1,9 @@
 import { toast } from '@/hooks/use-toast';
 import { toCreditDirectItems } from '@/lib/checkout/credit-direct-items';
-import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
+import {
+  type CreditDirectFailureDiagnostics,
+  openCreditDirectCheckout,
+} from '@/lib/credit-direct-client';
 import { writeCreditDirectPopupMarker } from '../credit-direct-popup-return';
 import { captureBnplPaymentFailed } from '../capture-bnpl-payment-failed';
 import { captureBnplPaymentStarted } from '../capture-bnpl-payment-started';
@@ -61,6 +64,7 @@ export async function routePlaceOrderFinancing(
       (cart.length === 0 ? resumedOrder?.short_id : undefined);
     let paymentStarted = false;
     let initializedReference: string | undefined;
+    let failureDetails: CreditDirectFailureDiagnostics | undefined;
 
     await openCreditDirectCheckout({
       merchantSlug: merchant.slug || '',
@@ -96,6 +100,9 @@ export async function routePlaceOrderFinancing(
         }
         routerPush(getHref(`/checkout/bnpl?${verificationQuery.toString()}`));
       },
+      onFailureDetails: (details) => {
+        failureDetails = details;
+      },
       onError: (error) => {
         console.error('Credit Direct error:', error);
         if (paymentStarted) {
@@ -117,6 +124,7 @@ export async function routePlaceOrderFinancing(
             orderNumber: attributionOrderNumber,
             reason: error,
             source: 'place_order_checkout',
+            ...(failureDetails ?? {}),
           });
         }
         toast({

@@ -130,6 +130,30 @@ describe('useBnplSettlement', () => {
     expect(mockFetchOrder).toHaveBeenCalledTimes(2);
   });
 
+  it('stops polling for credit_direct once bnpl_approved has confirmed inventory', async () => {
+    const approved = {
+      ...pendingOrder(),
+      inventory_confirmed: true,
+      payment_method: 'credit_direct',
+      payment_status: 'bnpl_approved',
+    };
+    mockFetchOrder.mockResolvedValue(approved);
+    const setOrder = vi.fn();
+    renderHook(() =>
+      useBnplSettlement(input({ checkoutType: 'credit_direct', setOrder }))
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(mockFetchOrder).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mockFetchOrder).toHaveBeenCalledTimes(1);
+  });
+
   it('captures the deferred conversion when the reference verifies paid', async () => {
     const paid = { ...pendingOrder(), payment_status: 'paid' };
     renderHook(() =>

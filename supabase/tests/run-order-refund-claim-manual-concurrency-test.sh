@@ -87,7 +87,7 @@ if [ "${MINIMAL_PHASE1:-0}" = '1' ]; then
   # (current_user would see the definer, not the caller, inside
   # SECURITY DEFINER).
   docker run --name "$minimal_container" -e POSTGRES_PASSWORD=postgres \
-    -d -p 127.0.0.1::5432 postgres:17-alpine >/dev/null
+    -d -p 127.0.0.1::5432 mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 >/dev/null
   PGPORT="$(docker port "$minimal_container" 5432 | head -n 1 | cut -d: -f2)"
   export PGPORT
   for _ in $(seq 1 60); do

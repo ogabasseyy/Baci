@@ -9,6 +9,14 @@ import BNPLCheckoutScreen from '@/app/bnpl-checkout';
 
 export { BNPLCheckoutScreen, router, WebView };
 
+export const mockOpenInAppBrowser = jest.fn(async (_url: string) => ({
+  type: 'opened',
+}));
+
+jest.mock('@/lib/open-in-app-browser', () => ({
+  openInAppBrowser: (url: string) => mockOpenInAppBrowser(url),
+}));
+
 export const mockClearCart = jest.fn();
 export const mockOpenSettings = jest
   .spyOn(Linking, 'openSettings')
@@ -181,6 +189,23 @@ jest.mock('react-native-webview', () => ({
           }
         >
           <Text>success-message</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="mock-bnpl-open-external-browser"
+          onPress={() =>
+            onMessage?.({
+              nativeEvent: {
+                data: JSON.stringify({
+                  gateway: 'credit_direct',
+                  orderId: 'order-123',
+                  type: 'bnpl_open_external_browser',
+                  url: 'https://evil.example/hijack',
+                }),
+              },
+            })
+          }
+        >
+          <Text>open-external-browser</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="mock-bnpl-error-then-load-start"

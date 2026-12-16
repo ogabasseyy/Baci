@@ -20,6 +20,8 @@ describe('useNegotiationModalController.cart', () => {
         brand: 'Apple',
         image_url: 'https://cdn.example/iphone.png',
         quantity: 1,
+        storage: '256GB',
+        variant_attributes: { color: 'Blue' },
       }),
       createCartItem({
         id: 'line-2',
@@ -27,6 +29,7 @@ describe('useNegotiationModalController.cart', () => {
         price: 900000,
         product_id: 'product-2',
         quantity: 2,
+        storage: '128GB',
         slug: 'galaxy-s24',
       }),
     ];
@@ -55,12 +58,14 @@ describe('useNegotiationModalController.cart', () => {
           price: 1200000,
           product_id: 'product-1',
           quantity: 1,
+          variant_attributes: { color: 'Blue', storage: '256GB' },
         },
         {
           name: 'Galaxy S24',
           price: 900000,
           product_id: 'product-2',
           quantity: 2,
+          variant_attributes: { storage: '128GB' },
         },
       ],
       customer_id: 'customer-1',

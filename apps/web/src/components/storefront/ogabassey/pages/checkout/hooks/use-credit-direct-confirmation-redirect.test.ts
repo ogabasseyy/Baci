@@ -46,6 +46,7 @@ describe('useCreditDirectConfirmationRedirect', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
   });
 
   it('captures, cleans up, and navigates on confirmation', () => {
@@ -203,5 +204,27 @@ describe('useCreditDirectConfirmationRedirect', () => {
 
     expect(captureBnplPaymentCompleted).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses web completion and forwards attribution=native on native handoff', () => {
+    const push = vi.fn();
+    window.history.replaceState(
+      {},
+      '',
+      '/test-store/checkout/bnpl?orderId=order-1&attribution=native'
+    );
+
+    renderHook(() =>
+      useCreditDirectConfirmationRedirect(
+        options({
+          router: { push } as unknown as ReturnType<typeof useRouter>,
+        })
+      )
+    );
+
+    expect(captureBnplPaymentCompleted).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(
+      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct&attribution=native'
+    );
   });
 });

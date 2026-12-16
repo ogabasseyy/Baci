@@ -42,6 +42,13 @@ export function buildNegotiationRequestItemInfo({
   return totalItemInfo;
 }
 
+export function cartNegotiationAttributes(item: CartItem) {
+  const attributes = { ...item.variant_attributes };
+  if (item.storage?.trim()) attributes.storage = item.storage;
+  if (item.color?.trim()) attributes.color = item.color;
+  return Object.keys(attributes).length ? attributes : undefined;
+}
+
 /** Map a mobile cart line into the platform-neutral negotiation snapshot shape. */
 export function toNegotiationCartLine(
   item: CartItem
@@ -56,6 +63,7 @@ export function toNegotiationCartLine(
     image: item.image_url,
     variant_id: item.variant_id,
     variant_name: item.variant_name,
+    variant_attributes: cartNegotiationAttributes(item),
     brand: item.brand,
     condition: item.condition,
   };

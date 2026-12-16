@@ -95,6 +95,8 @@ export const MerchantSchema = z.object({
       background: z.string(),
       accent: z.string(),
     })
+    .nullish()
+    .transform((palette) => palette ?? undefined)
     .optional(),
 });
 

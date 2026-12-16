@@ -115,6 +115,42 @@ describe('captureServerEvent', () => {
     });
   });
 
+  it('preserves supported caller app_surface values while stamping runtime nodejs', async () => {
+    process.env.POSTHOG_PROJECT_TOKEN = 'ph_test';
+    postHogMocks.captureImmediate.mockResolvedValue(undefined as never);
+    const { captureServerEvent } = await import('./server');
+
+    await captureServerEvent(
+      'payment_completed',
+      { app_surface: 'mobile-storefront', order_id: 'order-mob-1' },
+      'customer-1'
+    );
+    await captureServerEvent(
+      'payment_completed',
+      { app_surface: 'unexpected-surface', order_id: 'order-web-1' },
+      'customer-1'
+    );
+
+    expect(postHogMocks.captureImmediate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        properties: expect.objectContaining({
+          app_surface: 'mobile-storefront',
+          runtime: 'nodejs',
+        }),
+      })
+    );
+    expect(postHogMocks.captureImmediate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        properties: expect.objectContaining({
+          app_surface: 'web',
+          runtime: 'nodejs',
+        }),
+      })
+    );
+  });
+
   it('forwards a deterministic uuid so ingestion can dedupe concurrent emitters', async () => {
     process.env.POSTHOG_PROJECT_TOKEN = 'ph_test';
     postHogMocks.captureImmediate.mockResolvedValueOnce(undefined as never);

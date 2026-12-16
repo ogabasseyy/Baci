@@ -1,7 +1,16 @@
 import { execFileSync } from 'node:child_process';
 
-export function ghJson(args) {
-  const out = execFileSync('gh', args, { encoding: 'utf8' });
+export const GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+const COMPARE_JQ =
+  '{status, behind_by, base_commit: {sha: .base_commit.sha}, merge_base_commit: {sha: .merge_base_commit.sha}}';
+const CHECK_RUNS_JQ =
+  '{check_runs: [.check_runs[] | {id, name, status, conclusion, started_at, completed_at}]}';
+
+export function ghJson(args, execImpl = execFileSync) {
+  const out = execImpl('gh', args, {
+    encoding: 'utf8',
+    maxBuffer: GH_MAX_BUFFER_BYTES,
+  });
   return JSON.parse(out);
 }
 
@@ -116,12 +125,16 @@ export function fetchLiveSnapshot(repo, prNumber) {
   const compare = ghJson([
     'api',
     `repos/${repo}/compare/${encodeURIComponent(pr.baseRefName)}...${pr.headRefOid}`,
+    '--jq',
+    COMPARE_JQ,
   ]);
   const checkPages = ghJson([
     'api',
     '--paginate',
     '--slurp',
     `repos/${repo}/commits/${pr.headRefOid}/check-runs`,
+    '--jq',
+    CHECK_RUNS_JQ,
   ]);
   const checkRuns = checkPages.flatMap((page) => page?.check_runs ?? []);
 

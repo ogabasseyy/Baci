@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateMergeReadiness } from './safe-pr-merge.mjs';
-import { normalizeBaseTimelineNodes } from './safe-pr-merge-github.mjs';
+import {
+  GH_MAX_BUFFER_BYTES,
+  ghJson,
+  normalizeBaseTimelineNodes,
+} from './safe-pr-merge-github.mjs';
 
 const HEAD_SHA = 'e448acbcd6e2404472ddb301cf5a2ceccef3a8d6';
 const BASE_SHA = '331140fbbfc83dd903435ce71356930a34a3f520';
@@ -271,4 +275,16 @@ test('reconciles Codex evidence chronologically, including receipt-only clean re
   ];
   const rereviewVerdict = await evaluateMergeReadiness(receiptOnlyRereview);
   assert.equal(rereviewVerdict.ok, true, rereviewVerdict.reasons.join('; '));
+});
+
+test('ghJson configures a 64 MiB buffer and parses >1 MiB responses without ENOBUFS', () => {
+  let seenOpts = null;
+  const largePayload = JSON.stringify({ patch: 'x'.repeat(1_200_000) });
+  const parsed = ghJson(['api', 'test'], (_cmd, _args, opts) => {
+    seenOpts = opts;
+    return largePayload;
+  });
+  assert.equal(seenOpts?.maxBuffer, GH_MAX_BUFFER_BYTES);
+  assert.ok(GH_MAX_BUFFER_BYTES >= 64 * 1024 * 1024);
+  assert.equal(parsed.patch.length, 1_200_000);
 });

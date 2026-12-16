@@ -229,27 +229,38 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
     return None
 
 
-def check_script(script: str, depth: int = 0) -> str | None:
+def check_script(
+    script: str, depth: int = 0, inherited_env: set[str] | None = None
+) -> str | None:
     if depth > 8:
         return None
     commands, subs = scan_shell(script, resolve_exe=_resolve_exe)
-    script_env_flags: set[str] = set()
+    script_env_flags: set[str] = set(inherited_env or ())
+    nested: list[tuple[str, set[str]]] = []
     for raw_tokens in commands:
         cmd_env_flags = set(script_env_flags)
-        tokens = unwrap_command(raw_tokens, subs, cmd_env_flags)
+        cmd_subs: list[str] = []
+        tokens = unwrap_command(raw_tokens, cmd_subs, cmd_env_flags)
+        for s in cmd_subs:
+            nested.append((s, set(cmd_env_flags)))
         if not tokens:
             script_env_flags.update(cmd_env_flags)
             continue
         record_export_assignments(tokens, script_env_flags)
         exe, rest = os.path.basename(tokens[0]), tokens[1:]
         if exe in SHELL_NAMES:
-            extract_shell_c_script(rest, subs)
+            shell_subs: list[str] = []
+            extract_shell_c_script(rest, shell_subs)
+            for s in shell_subs:
+                nested.append((s, set(cmd_env_flags)))
         elif exe == "gh" and (reason := check_gh(rest)):
             return reason
         elif exe == "git" and (reason := check_git(rest, cmd_env_flags)):
             return reason
-    for sub in subs:
-        if reason := check_script(sub, depth + 1):
+    for s in subs:
+        nested.append((s, set(script_env_flags)))
+    for sub, sub_env in nested:
+        if reason := check_script(sub, depth + 1, sub_env):
             return reason
     return None
 

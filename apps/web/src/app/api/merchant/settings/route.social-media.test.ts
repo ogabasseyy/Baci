@@ -113,7 +113,31 @@ describe('PATCH /api/merchant/settings social media', () => {
       p_social_media: {},
     });
   });
-  it('treats the current full-form all-blank payload as an explicit clear', async () => {
+  it('treats the full 12-key all-blank payload as an explicit clear', async () => {
+    const social_media = {
+      twitter: '',
+      facebook: '',
+      instagram: '',
+      tiktok: '',
+      youtube: '',
+      pinterest: '',
+      linkedin: '',
+      snapchat: '',
+      github: '',
+      crunchbase: '',
+      wikidata: '',
+      wikipedia: '',
+    };
+    const response = await PATCH(createPatchRequest({ social_media }));
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
+      p_clear: true,
+      p_merchant_id: DEFAULT_MERCHANT_ID,
+      p_settings: {},
+      p_social_media: social_media,
+    });
+  });
+  it('keeps p_clear false when only legacy social keys are blank so omitted authority profiles survive', async () => {
     const social_media = {
       twitter: '',
       facebook: '',
@@ -127,7 +151,7 @@ describe('PATCH /api/merchant/settings social media', () => {
     const response = await PATCH(createPatchRequest({ social_media }));
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith('update_merchant_social_media', {
-      p_clear: true,
+      p_clear: false,
       p_merchant_id: DEFAULT_MERCHANT_ID,
       p_settings: {},
       p_social_media: social_media,

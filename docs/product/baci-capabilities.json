@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T20:24:33Z",
-  "source_revision": "2da25afb549909c1973d6af72e87c53efb8ea365",
-  "evidence_digest": "c96a729358f0bd8290ef24c51b20d9914afb99323e688cb88d11ea93d05e83c0",
-  "claims_digest": "b4cb236a6d81163272784821cd7e1013b86ed97d1b7f6fffc533ed6f6a770949",
-  "review_scope": "Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.",
+  "reviewed_at": "2026-12-16T23:02:01Z",
+  "source_revision": "bfaf8fd748bd76784a4eb96dd6347c7e5432c78e",
+  "evidence_digest": "c137f811bac5ca9fb61e8f1b3fbb0b3368e7e4085db63f4500bbb1732ff97348",
+  "claims_digest": "5a60bf16e5b25b7f01be4d0dc44b8074b231877bae34acf6d85681189f5eafe8",
+  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (0c72fabfc4); no change to authentication policy, permissions, or agent write access.",
   "capabilities": [
     {
       "id": "payments",

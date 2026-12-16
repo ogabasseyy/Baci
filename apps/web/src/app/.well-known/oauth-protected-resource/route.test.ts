@@ -72,7 +72,9 @@ describe('GET /.well-known/oauth-protected-resource', () => {
       scopes_supported: ['agent:catalog:read', 'agent:checkout:write'],
       bearer_methods_supported: ['header'],
       agent_auth: {
-        skill: 'https://workos.com/auth.md',
+        skill: 'https://merchant.example/auth.md',
+        identity_endpoint: 'https://merchant.example/.well-known/agent-auth',
+        claim_endpoint: 'https://merchant.example/.well-known/agent-auth/claim',
         register_uri: 'https://merchant.example/.well-known/agent-auth',
         claim_uri: 'https://merchant.example/.well-known/agent-auth/claim',
         revocation_uri:

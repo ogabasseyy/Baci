@@ -25,6 +25,7 @@ import {
 import { useCreditDirectVerification } from './checkout/hooks/use-credit-direct-verification';
 import { useCreditDirectConfirmationRedirect } from './checkout/hooks/use-credit-direct-confirmation-redirect';
 import { useCreditDirectScriptPreload } from './checkout/hooks/use-credit-direct-script-preload';
+import { isNativeOwnedBnplAttribution } from './checkout/is-native-owned-bnpl-attribution';
 import { CreditDirectVerificationView } from './checkout/components/CreditDirectVerificationView';
 import { BnplErrorView } from './checkout/components/BnplErrorView';
 import { captureKlumpCallbackSettlementIfPaid } from './checkout/klump-callback-settlement';
@@ -415,6 +416,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
         if (!isReady) {
             return;
         }
+        isNativeOwnedBnplAttribution(orderId);
         // An error is terminal only for the launch request that produced it.
         // This prevents a same-request re-run from adopting a marker written
         // immediately before onError, while a new URL or explicit retry gets

@@ -6,6 +6,7 @@ import { BNPL_ORDER_CANCELLED_MESSAGE } from './bnpl-checkout.helpers';
 import type { createBNPLCheckoutAppNavigation } from './bnpl-checkout-app-navigation';
 import {
   type BNPLValidatedOrder,
+  buildExternalBrowserCheckoutUrl,
   buildExternalBrowserCompletedTelemetry,
   buildExternalOrderStatusUrl,
   isEligibleExternalBrowserTrigger,
@@ -125,18 +126,14 @@ export function useBNPLExternalBrowserHandoff({
 
     try {
       const response = await fetch(statusUrl, { signal: controller.signal });
-      if (!isMountedRef.current || isCheckoutSucceeded()) {
-        return;
-      }
+      if (!isMountedRef.current || isCheckoutSucceeded()) return;
       if (!response.ok) {
         setExternalBrowserNotice(STATUS_CHECK_RETRY_NOTICE);
         return;
       }
 
       const payload: unknown = await response.json();
-      if (!isMountedRef.current || isCheckoutSucceeded()) {
-        return;
-      }
+      if (!isMountedRef.current || isCheckoutSucceeded()) return;
 
       const outcome = resolveExternalOrderStatus({
         amount,
@@ -156,20 +153,27 @@ export function useBNPLExternalBrowserHandoff({
         setCheckoutStatus('success');
         setExternalBrowserActiveState(false);
 
-        await trackCheckoutPaymentCompletedOnce(
-          buildExternalBrowserCompletedTelemetry({
-            ...order,
-            orderId,
-            resolvedValue: outcome.resolvedValue,
-          })
-        );
-        if (!isMountedRef.current) {
-          return;
+        // Telemetry and cart cleanup are best-effort once payment is confirmed:
+        // a transient offline refresh failure in clearCart must never strand
+        // the shopper on the redirecting screen without scheduleOrderSuccess.
+        try {
+          await trackCheckoutPaymentCompletedOnce(
+            buildExternalBrowserCompletedTelemetry({
+              ...order,
+              orderId,
+              resolvedValue: outcome.resolvedValue,
+            })
+          );
+        } catch {
+          // Best-effort attribution; continue to order confirmation.
         }
-        await clearCart();
-        if (!isMountedRef.current) {
-          return;
+        if (!isMountedRef.current) return;
+        try {
+          await clearCart();
+        } catch {
+          // Best-effort cleanup; order confirmation still proceeds.
         }
+        if (!isMountedRef.current) return;
         scheduleOrderSuccess({
           gateway,
           orderId,
@@ -190,9 +194,7 @@ export function useBNPLExternalBrowserHandoff({
         statusCheckAbortRef.current = null;
       }
       isCheckingStatusRef.current = false;
-      if (isMountedRef.current) {
-        setIsCheckingExternalStatus(false);
-      }
+      if (isMountedRef.current) setIsCheckingExternalStatus(false);
     }
   };
 
@@ -202,23 +204,17 @@ export function useBNPLExternalBrowserHandoff({
   latestCheckStatusRef.current = handleCheckExternalBrowserStatus;
 
   useEffect(() => {
-    if (!isExternalBrowserActive) {
-      return;
-    }
+    if (!isExternalBrowserActive) return;
     let currentState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === currentState) {
-        return;
-      }
+      if (nextState === currentState) return;
       currentState = nextState;
       if (nextState === 'active' && awaitingBrowserReturnRef.current) {
         awaitingBrowserReturnRef.current = false;
         void latestCheckStatusRef.current();
       }
     });
-    return () => {
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, [isExternalBrowserActive]);
 
   const handleOpenExternalBrowser = async (messageInput?: {
@@ -246,18 +242,16 @@ export function useBNPLExternalBrowserHandoff({
     setExternalBrowserActiveState(true);
     setCheckoutStatus('ready');
     try {
-      const result = await openInAppBrowser(bnplUrl);
-      if (!isMountedRef.current || isCheckoutSucceeded()) {
-        return;
-      }
+      const result = await openInAppBrowser(
+        buildExternalBrowserCheckoutUrl(bnplUrl)
+      );
+      if (!isMountedRef.current || isCheckoutSucceeded()) return;
       awaitingBrowserReturnRef.current = result?.type === 'opened';
       if (result?.type !== 'opened') {
         await handleCheckExternalBrowserStatus();
       }
     } catch {
-      if (!isMountedRef.current || isCheckoutSucceeded()) {
-        return;
-      }
+      if (!isMountedRef.current || isCheckoutSucceeded()) return;
       awaitingBrowserReturnRef.current = false;
       if (wasActive) {
         setExternalBrowserNotice(

@@ -286,4 +286,34 @@ describe('useOrderSuccessPaymentCompleted (synthetic payment validation)', () =>
     );
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it('suppresses web emission when attribution=native is present from external browser handoff', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/ogabassey/order-success?orderId=order-native-handoff&attribution=native'
+    );
+    const clientModule = await import('@/lib/posthog/capture-client-event');
+    const sink = vi.fn();
+    clientModule.connectClientEventSink(sink);
+    const { useOrderSuccessPaymentCompleted: hook } = await import(
+      './use-order-success-payment-completed'
+    );
+    renderHook(() =>
+      hook({
+        checkoutType: 'credit_direct',
+        hasBnplReferenceProof: false,
+        order: makeOrder({ id: 'order-native-handoff' }),
+        orderId: 'order-native-handoff',
+        referenceParam: null,
+      })
+    );
+    expect(sink).not.toHaveBeenCalled();
+    expect(
+      window.sessionStorage.getItem(
+        'baci:bnpl-native-attribution:order-native-handoff'
+      )
+    ).toBe('1');
+    window.history.replaceState({}, '', '/');
+  });
 });

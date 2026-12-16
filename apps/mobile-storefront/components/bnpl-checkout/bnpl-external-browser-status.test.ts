@@ -4,6 +4,7 @@ import {
   BNPL_UNTRUSTED_POPUP_MESSAGE,
 } from './bnpl-checkout.helpers';
 import {
+  buildExternalBrowserCheckoutUrl,
   buildExternalOrderStatusUrl,
   canOfferExternalBrowserFallback,
   isEligibleExternalBrowserTrigger,
@@ -178,5 +179,15 @@ describe('bnpl-external-browser-status', () => {
         messageInput: { orderId: 'order-1' },
       })
     ).toBe(false);
+  });
+
+  it('adds attribution=native when building the external browser handoff URL', () => {
+    expect(
+      buildExternalBrowserCheckoutUrl(
+        'https://usebaci.com/ogabassey/checkout/bnpl?gateway=credit_direct&orderId=order-1'
+      )
+    ).toBe(
+      'https://usebaci.com/ogabassey/checkout/bnpl?gateway=credit_direct&orderId=order-1&attribution=native'
+    );
   });
 });

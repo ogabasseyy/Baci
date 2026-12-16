@@ -110,7 +110,12 @@ describe('useBNPLCheckoutController external browser handoff', () => {
     });
 
     expect(openInAppBrowser).toHaveBeenCalledTimes(1);
-    expect(openInAppBrowser).toHaveBeenCalledWith(result.current.bnplUrl);
+    const openedUrl = new URL(
+      String(jest.mocked(openInAppBrowser).mock.calls[0]?.[0])
+    );
+    const expectedUrl = new URL(result.current.bnplUrl);
+    expectedUrl.searchParams.set('attribution', 'native');
+    expect(openedUrl.toString()).toBe(expectedUrl.toString());
     expect(jest.mocked(openInAppBrowser).mock.calls[0]?.[0]).not.toContain(
       'evil.example'
     );

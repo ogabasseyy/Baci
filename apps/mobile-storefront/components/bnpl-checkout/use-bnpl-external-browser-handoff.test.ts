@@ -238,4 +238,34 @@ describe('useBNPLExternalBrowserHandoff', () => {
     );
     expect(trackCheckoutPaymentCompletedOnce).toHaveBeenCalledTimes(1);
   });
+
+  it('still schedules order confirmation when cart cleanup fails after payment confirmation', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        order: {
+          id: 'order-123',
+          payment_status: 'paid',
+          inventory_confirmed: true,
+        },
+      }),
+    })) as unknown as typeof fetch;
+
+    const { result, clearCart, scheduleOrderSuccess, setCheckoutStatus } =
+      renderHandoffHook({ trackingToken: 'tok-123' });
+    clearCart.mockRejectedValueOnce(new Error('Network offline'));
+
+    await act(async () => {
+      await result.current.handleCheckExternalBrowserStatus();
+    });
+
+    expect(setCheckoutStatus).toHaveBeenLastCalledWith('success');
+    expect(result.current.externalBrowserNotice).toBeNull();
+    expect(scheduleOrderSuccess).toHaveBeenCalledWith({
+      gateway: 'credit_direct',
+      orderId: 'order-123',
+      paymentConfirmed: true,
+      trackingToken: 'tok-123',
+    });
+  });
 });

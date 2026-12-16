@@ -33,6 +33,16 @@ export function unwrapOrderPayload(
     : null;
 }
 
+export function buildExternalBrowserCheckoutUrl(bnplUrl: string): string {
+  try {
+    const url = new URL(bnplUrl);
+    url.searchParams.set('attribution', 'native');
+    return url.toString();
+  } catch {
+    return bnplUrl;
+  }
+}
+
 export function buildExternalOrderStatusUrl({
   apiBaseUrl,
   customerEmail,

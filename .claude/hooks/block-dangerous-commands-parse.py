@@ -25,6 +25,8 @@ _UNWRAP = _load("bdc_unwrap", "block-dangerous-commands-unwrap.py")
 SHELL_NAMES, scan_shell = _SHELL.SHELL_NAMES, _SHELL.scan_shell
 unwrap_command = _UNWRAP.unwrap_command
 record_export_assignments = _UNWRAP.record_export_assignments
+shell_reads_stdin = _UNWRAP.shell_reads_stdin
+render_stream_producer = _UNWRAP.render_stream_producer
 
 GIT_DENY_REASON = "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
 GH_DENY_REASON = "Raw 'gh pr merge' is blocked on private GitHub Free so required checks, strict base sync, thread resolution, and Codex review are enforced locally. Run: node ci_scripts/safe-pr-merge.mjs <pr> --squash"
@@ -234,7 +236,12 @@ def check_script(
 ) -> str | None:
     if depth > 8:
         return None
-    commands, subs = scan_shell(script, resolve_exe=_resolve_exe)
+    commands, subs = scan_shell(
+        script,
+        resolve_exe=_resolve_exe,
+        shell_reads_stdin=shell_reads_stdin,
+        render_stream_producer=render_stream_producer,
+    )
     script_env_flags: set[str] = set(inherited_env or ())
     nested: list[tuple[str, set[str]]] = []
     for raw_tokens in commands:

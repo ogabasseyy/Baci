@@ -41,6 +41,113 @@ XARGS_LONG_VALUE_FLAGS = frozenset(
 )
 TIMEOUT_LONG_VALUE_FLAGS = frozenset({"--kill-after", "--signal"})
 STDBUF_LONG_VALUE_FLAGS = frozenset({"--input", "--output", "--error"})
+SHELL_INTERPRETERS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+
+
+def _unescape_c(text: str) -> str:
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] != "\\" or i + 1 >= n:
+            out.append(text[i])
+            i += 1
+            continue
+        nxt = text[i + 1]
+        if nxt == "x" and i + 2 < n:
+            m = re.match(r"[0-9a-fA-F]{1,2}", text[i + 2 :])
+            if m:
+                out.append(chr(int(m.group(0), 16)))
+                i += 2 + len(m.group(0))
+                continue
+        m_oct = re.match(r"0?[0-7]{1,3}", text[i + 1 :])
+        if m_oct and nxt in "01234567":
+            out.append(chr(int(m_oct.group(0), 8) & 0xFF))
+            i += 1 + len(m_oct.group(0))
+            continue
+        out.append({"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}.get(nxt, nxt))
+        i += 2
+    return "".join(out)
+
+
+def shell_reads_stdin(raw_tokens: list[str]) -> bool:
+    u = unwrap_command(raw_tokens, [], set())
+    if not u or os.path.basename(u[0]) not in SHELL_INTERPRETERS:
+        return False
+    args, i, has_s = u[1:], 0, False
+    while i < len(args):
+        t = args[i]
+        if t == "--":
+            i += 1
+            break
+        if t in {"-o", "+o"}:
+            i += 2
+            continue
+        if t == "-c" or (t.startswith("-") and not t.startswith("--") and "c" in t[1:]):
+            return False
+        if t == "-s" or (t.startswith("-") and not t.startswith("--") and "s" in t[1:]):
+            has_s = True
+        elif not t.startswith(("-", "+")):
+            break
+        i += 1
+    return has_s or i >= len(args)
+
+
+def render_stream_producer(raw_tokens: list[str]) -> str | None:
+    u = unwrap_command(raw_tokens, [], set())
+    if not u:
+        return ""
+    exe = os.path.basename(u[0])
+    if exe == "echo":
+        i, interp = 1, False
+        while i < len(u) and re.fullmatch(r"-[neE]+", u[i]):
+            for ch in u[i][1:]:
+                if ch == "e":
+                    interp = True
+                elif ch == "E":
+                    interp = False
+            i += 1
+        body = " ".join(u[i:])
+        return _unescape_c(body) if interp else body
+    if exe == "printf":
+        i = 1
+        while i < len(u) and u[i].startswith("-"):
+            if u[i] == "--":
+                i += 1
+                break
+            if u[i] == "-v":
+                return ""
+            return None
+        if i >= len(u):
+            return ""
+        raw_fmt, args = u[i], u[i + 1 :]
+        parts: list[tuple[str, str]] = []
+        pos = 0
+        while pos < len(raw_fmt):
+            pct = raw_fmt.find("%", pos)
+            if pct == -1:
+                parts.append(("lit", _unescape_c(raw_fmt[pos:])))
+                break
+            if pct > pos:
+                parts.append(("lit", _unescape_c(raw_fmt[pos:pct])))
+            if pct + 1 >= len(raw_fmt) or raw_fmt[pct + 1] not in {"%", "s", "b"}:
+                return None
+            spec = raw_fmt[pct + 1]
+            parts.append(("lit", "%") if spec == "%" else ("arg", spec))
+            pos = pct + 2
+        has_arg_spec = any(kind == "arg" for kind, _ in parts)
+        if not has_arg_spec:
+            return "".join(val for _, val in parts)
+        remaining = list(args) if args else [""]
+        rendered: list[str] = []
+        while remaining:
+            for kind, val in parts:
+                if kind == "lit":
+                    rendered.append(val)
+                else:
+                    arg = remaining.pop(0) if remaining else ""
+                    rendered.append(_unescape_c(arg) if val == "b" else arg)
+        return "".join(rendered)
+    return None
 
 
 def record_env_bypass(token: str, env_flags: set[str]) -> bool:

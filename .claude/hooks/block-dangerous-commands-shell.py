@@ -97,7 +97,10 @@ def scan_substitutions_only(src: str) -> list[str]:
 
 
 def scan_shell(
-    src: str, resolve_exe=None
+    src: str,
+    resolve_exe=None,
+    shell_reads_stdin=None,
+    render_stream_producer=None,
 ) -> tuple[list[list[str]], list[str]]:
     """Split shell script into argv segments and nested scripts to inspect."""
     commands: list[list[str]] = []
@@ -107,6 +110,7 @@ def scan_shell(
     tok_active = False
     tok_quoted = False
     redir_mode: str | None = None
+    cmd_has_file_stdin = False
     heredocs: list[tuple[str, bool, bool, list[str]]] = []
     herestrings: list[tuple[str, list[str]]] = []
     pipeline: list[list[str]] = []
@@ -114,7 +118,7 @@ def scan_shell(
     n = len(src)
 
     def flush_tok() -> None:
-        nonlocal tok_active, tok_quoted, redir_mode
+        nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin
         if not tok_active:
             return
         word = "".join(tok)
@@ -123,13 +127,15 @@ def scan_shell(
             heredocs.append((word, redir_mode == "<<-", tok_quoted, cmd))
         elif redir_mode == "<<<":
             herestrings.append((word, cmd))
+        elif redir_mode == "<":
+            cmd_has_file_stdin = True
         elif redir_mode is None:
             cmd.append(word)
         tok_active = tok_quoted = False
         redir_mode = None
 
     def flush_cmd(in_pipeline: bool = False) -> None:
-        nonlocal cmd, redir_mode
+        nonlocal cmd, redir_mode, cmd_has_file_stdin
         flush_tok()
         redir_mode = None
         if cmd:
@@ -140,13 +146,21 @@ def scan_shell(
             for hs_word, owner in herestrings:
                 if owner is finished and resolve_exe and resolve_exe(finished) in SHELL_NAMES:
                     subs.append(hs_word)
+            if cmd_has_file_stdin and shell_reads_stdin and shell_reads_stdin(finished):
+                subs.append("gh pr merge 0 --squash")
+        cmd_has_file_stdin = False
         herestrings.clear()
-        if not in_pipeline and len(pipeline) > 1 and resolve_exe:
+        if not in_pipeline and len(pipeline) > 1 and shell_reads_stdin and render_stream_producer:
             for idx, stage in enumerate(pipeline[1:], start=1):
-                if resolve_exe(stage) in SHELL_NAMES:
+                if shell_reads_stdin(stage):
+                    pieces: list[str] = []
                     for prev in pipeline[:idx]:
-                        if resolve_exe(prev) in {"echo", "printf"} and len(prev) > 1:
-                            subs.append(" ".join(prev[1:]))
+                        rendered = render_stream_producer(prev)
+                        if rendered is None:
+                            pieces.append("gh pr merge 0 --squash")
+                        else:
+                            pieces.append(rendered)
+                    subs.append("\n".join(pieces))
         if not in_pipeline:
             pipeline.clear()
 
@@ -210,7 +224,7 @@ def scan_shell(
                 redir_mode = "<<" if src[i : i + 2] == "<<" else ">"
                 i += 2
             else:
-                redir_mode, i = ">", i + 1
+                redir_mode, i = ("<" if ch == "<" else ">"), i + 1
             continue
         if ch == "\\":
             if i + 1 < n and src[i + 1] == "\n":

@@ -10,7 +10,20 @@
 import { pathToFileURL } from 'node:url';
 import { createGithubClient } from './github-api.mjs';
 
-const HEAVY = [/^Quality Gate - Test/, /^Build$/, /^Quality Gate - DB Replay/, /^Quality Gate - Disposable SQL/, /^CWV Runner Contracts/, /^Checkout - Chromium/, /^Quality Gate$/];
+const HEAVY = [
+  /^Quality Gate - Test/,
+  /^Quality Gate - Typecheck/,
+  /^Quality Gate - Production Typecheck/,
+  /^Quality Gate - Migration Applier/,
+  /^Quality Gate - Misc/,
+  /^Quality Gate - Repository Scans/,
+  /^Build$/,
+  /^Quality Gate - DB Replay/,
+  /^Quality Gate - Disposable SQL/,
+  /^CWV Runner Contracts/,
+  /^Checkout - Chromium/,
+  /^Quality Gate$/,
+];
 const WORKFLOWS = ['ci.yml', 'checkout-browser.yml'];
 
 export function billedMinutes(job) {

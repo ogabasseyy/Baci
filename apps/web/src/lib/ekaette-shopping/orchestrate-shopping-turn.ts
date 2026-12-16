@@ -143,23 +143,18 @@ export async function orchestrateShoppingTurn(input: {
         };
       }
     }
+    if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {
+      const text =
+        'Are you choosing a payment plan or deciding which device to buy?';
+      return { reply: { events: [], text }, ...(await retainChoice()) };
+    }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
-      if (
+      const walletActivity =
         service === 'payment_help' &&
         plan.paymentQuestion === 'wallet_activity' &&
-        tenant.merchantSlug === 'ogabassey'
-      ) {
-        return {
-          service,
-          reply: {
-            events: [],
-            text: 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.',
-          },
-          ...(await retainChoice()),
-        };
-      }
-      if (service === 'payment_help' && plan.journey) {
+        tenant.merchantSlug === 'ogabassey';
+      if (!walletActivity && service === 'payment_help' && plan.journey) {
         const state = paymentPreference(plan.journey, prior);
         const [text, checkpoint] = await Promise.all([
           merchantJourney(tenant, state.journey, signal),
@@ -167,9 +162,12 @@ export async function orchestrateShoppingTurn(input: {
         ]);
         return { service, state, checkpoint, reply: { text, events: [] } };
       }
+      const text = walletActivity
+        ? 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.'
+        : serviceGuidance[service];
       return {
         service,
-        reply: { events: [], text: serviceGuidance[service] },
+        reply: { events: [], text },
         ...(await retainChoice()),
       };
     }

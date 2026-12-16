@@ -13,7 +13,10 @@ export const shoppingStateSchema = z.strictObject({
   journey: shoppingPlanSchema.shape.journey
     .unwrap()
     .pick({ situation: true })
-    .extend({ creditDeclined: z.boolean() })
+    .extend({
+      creditDeclined: z.boolean(),
+      savingsPreferred: z.boolean().optional(),
+    })
     .optional(),
   checkpoint: checkpointSchema.optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),

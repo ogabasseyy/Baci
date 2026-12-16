@@ -35,4 +35,10 @@ function request(
   });
 }
 
-export const feedFixture = { bearer, host, request, result };
+const expectedResponse = products.map(({ images, ...item }) => ({
+  ...item,
+  category: 'Phones & Tablets',
+  image_urls: images.map((image) => image.url),
+}));
+
+export const feedFixture = { bearer, host, request, result, expectedResponse };

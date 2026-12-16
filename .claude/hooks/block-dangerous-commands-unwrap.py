@@ -10,35 +10,16 @@ SHELL_CONTROL_WORDS = frozenset(
     {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "time", "coproc"}
 )
 ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
-HOOK_BYPASS_ENV_KEYS = frozenset(
-    {
-        "LEFTHOOK_EXCLUDE",
-        "LEFTHOOK_CONFIG",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_CONFIG_GLOBAL",
-        "GIT_CONFIG_SYSTEM",
-        "GIT_CONFIG_NOSYSTEM",
-        "GIT_CONFIG",
-        "GIT_DIR",
-        "GIT_COMMON_DIR",
-        "GIT_TEMPLATE_DIR",
-    }
-)
+HOOK_BYPASS_ENV_KEYS = frozenset({
+    "LEFTHOOK_EXCLUDE", "LEFTHOOK_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG",
+    "GIT_DIR", "GIT_COMMON_DIR", "GIT_TEMPLATE_DIR",
+})
 XARGS_SHORT_VALUE_FLAGS = frozenset({"a", "d", "E", "I", "J", "L", "n", "P", "R", "S", "s"})
-XARGS_LONG_VALUE_FLAGS = frozenset(
-    {
-        "--arg-file",
-        "--delimiter",
-        "--eof",
-        "--replace",
-        "--max-lines",
-        "--max-args",
-        "--max-procs",
-        "--max-chars",
-        "--process-slot-var",
-    }
-)
+XARGS_LONG_VALUE_FLAGS = frozenset({
+    "--arg-file", "--delimiter", "--eof", "--replace", "--max-lines",
+    "--max-args", "--max-procs", "--max-chars", "--process-slot-var",
+})
 TIMEOUT_LONG_VALUE_FLAGS = frozenset({"--kill-after", "--signal"})
 STDBUF_LONG_VALUE_FLAGS = frozenset({"--input", "--output", "--error"})
 SHELL_INTERPRETERS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
@@ -69,27 +50,41 @@ def _unescape_c(text: str) -> str:
     return "".join(out)
 
 
+def parse_shell_invocation(exe: str, args: list[str]) -> tuple[bool, bool, list[str]]:
+    has_c, has_s, i = False, False, 0
+    while i < len(args):
+        t = args[i]
+        if t in {"--", "-", "+"}:
+            i += 1
+            break
+        if t.startswith("--"):
+            i += 2 if t in {"--rcfile", "--init-file"} else 1
+            continue
+        if not t.startswith(("-", "+")):
+            break
+        cluster, extra = t[1:], 0
+        for idx, ch in enumerate(cluster):
+            if ch == "c":
+                has_c = True
+            elif ch == "s":
+                has_s = True
+            elif ch in {"o", "O"}:
+                attached_o = ch == "o" and idx + 1 < len(cluster) and (
+                    exe in {"zsh", "dash", "ksh"} or (exe == "sh" and "c" not in cluster[idx + 1 :])
+                )
+                if attached_o:
+                    break
+                extra += 1
+        i += 1 + extra
+    return has_c, has_s, args[i:]
+
+
 def shell_reads_stdin(raw_tokens: list[str]) -> bool:
     u = unwrap_command(raw_tokens, [], set())
     if not u or os.path.basename(u[0]) not in SHELL_INTERPRETERS:
         return False
-    args, i, has_s = u[1:], 0, False
-    while i < len(args):
-        t = args[i]
-        if t == "--":
-            i += 1
-            break
-        if t in {"-o", "+o"}:
-            i += 2
-            continue
-        if t == "-c" or (t.startswith("-") and not t.startswith("--") and "c" in t[1:]):
-            return False
-        if t == "-s" or (t.startswith("-") and not t.startswith("--") and "s" in t[1:]):
-            has_s = True
-        elif not t.startswith(("-", "+")):
-            break
-        i += 1
-    return has_s or i >= len(args)
+    has_c, has_s, operands = parse_shell_invocation(os.path.basename(u[0]), u[1:])
+    return not operands or (has_s and not has_c)
 
 
 def render_stream_producer(raw_tokens: list[str]) -> str | None:

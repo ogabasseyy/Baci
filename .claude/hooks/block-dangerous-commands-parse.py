@@ -23,6 +23,7 @@ _UNWRAP = _load("bdc_unwrap", "block-dangerous-commands-unwrap.py")
 SHELL_NAMES, scan_shell = _SHELL.SHELL_NAMES, _SHELL.scan_shell
 unwrap_command = _UNWRAP.unwrap_command
 record_export_assignments = _UNWRAP.record_export_assignments
+parse_shell_invocation = _UNWRAP.parse_shell_invocation
 shell_reads_stdin = _UNWRAP.shell_reads_stdin
 render_stream_producer = _UNWRAP.render_stream_producer
 
@@ -53,18 +54,10 @@ def _resolve_exe(tokens: list[str]) -> str:
     return os.path.basename(stripped[0]) if stripped else ""
 
 
-def extract_shell_c_script(args: list[str], subs: list[str]) -> None:
-    i = 0
-    while i < len(args) and args[i] != "--" and args[i].startswith("-"):
-        t = args[i]
-        if t in {"-o", "+o"}:
-            i += 2
-        elif t == "-c" or (not t.startswith("--") and "c" in t[1:]):
-            if i + 1 < len(args):
-                subs.append(args[i + 1])
-            return
-        else:
-            i += 1
+def extract_shell_c_script(exe: str, args: list[str], subs: list[str]) -> None:
+    has_c, _, operands = parse_shell_invocation(exe, args)
+    if has_c and operands:
+        subs.append(operands[0])
 
 
 def _gh_api_has_put_method(args: list[str]) -> bool:
@@ -274,7 +267,7 @@ def check_script(
         exe, rest = os.path.basename(tokens[0]), tokens[1:]
         if exe in SHELL_NAMES:
             shell_subs: list[str] = []
-            extract_shell_c_script(rest, shell_subs)
+            extract_shell_c_script(exe, rest, shell_subs)
             for s in shell_subs:
                 nested.append((s, set(cmd_env_flags)))
         elif exe == "gh" and (reason := check_gh(rest)):

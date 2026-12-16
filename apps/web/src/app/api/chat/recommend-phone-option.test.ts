@@ -241,3 +241,23 @@ it('retains grounded reasoning and the verified exclusion when only one phone me
   expect(reply?.text).toContain('exceeds your budget');
   expect(reply?.events[0].products).toHaveLength(1);
 });
+it('keeps fallback capacity independent of a rejected comparison', async () => {
+  const { recommendPhoneOption } = await import('./recommend-phone-option');
+  const pair = examplePair().map((r) => ({
+    ...r,
+    facts: {
+      ...r.facts,
+      offers: [
+        ...r.facts.offers,
+        { gb: 128, price: 330000, condition: 'used' as const },
+      ],
+    },
+  }));
+  const result = recommendPhoneOption(
+    pair,
+    { use: 'everyday', preferredGB: null },
+    new Intl.NumberFormat('en-NG'),
+    { choice: 0, preferred: null, tiers: [512, 512] }
+  );
+  expect(result?.suggestion?.gb).toBe(128);
+});

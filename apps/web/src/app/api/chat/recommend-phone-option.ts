@@ -50,10 +50,9 @@ export function recommendPhoneOption(
   )
     return null;
   const minimizePrice = goal.use === 'savings';
-  // A shopper can prioritise a feature without expressing a capacity preference.
-  const floor = minimizePrice
-    ? 0
-    : (goal.preferredGB ?? (assessment?.tiers ? 0 : 128));
+  // The selector honours a verified pair first. Unverified model output
+  // must never change the fallback used when that comparison fails.
+  const floor = minimizePrice ? 0 : (goal.preferredGB ?? 128);
   const cheapest = (a: (typeof offers)[number], b: (typeof offers)[number]) =>
     a.price - b.price || b.gb - a.gb;
   const choice =

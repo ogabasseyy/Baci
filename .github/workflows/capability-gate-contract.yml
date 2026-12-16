@@ -45,13 +45,13 @@ env:
   # Baseline hash of the checker script itself. The checker cannot pin
   # itself, so the base-owned workflow carries the baseline and passes it as
   # argv[1]; a same-PR checker change declares its new hash here.
-  PINNED_CHECKER_SHA256: e9ba7a173196de33d663c139d0c70eb7f404868d3088d44e1a2bb9880661a108
+  PINNED_CHECKER_SHA256: 1d50ea352ff0b293614039eb60110d1ab44bb20bd967f070923eb853a8787df6
 
 jobs:
   gate-contract:
     name: Capability Gate Contract
     if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       # Reviewed: head is contract-check DATA only, never executed; the
@@ -97,7 +97,7 @@ jobs:
   gate-attestation:
     name: Capability Gate Contract Attestation
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

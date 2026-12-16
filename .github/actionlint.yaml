@@ -1,6 +1,9 @@
 self-hosted-runner:
   labels:
     - baci-android
+    - baci-private-ci
+    - baci-private-control
+    - baci-private-scan
     - baci-deploy
     - baci-lighthouse
     - baci-cwv-measurement

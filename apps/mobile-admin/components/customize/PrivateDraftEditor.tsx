@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -26,6 +27,7 @@ import {
   readHeading,
   type SourceDraft,
 } from './mobile-draft';
+import { PagePicker } from './PagePicker';
 
 export function DraftSelector({
   merchantId,
@@ -36,6 +38,7 @@ export function DraftSelector({
 }) {
   const { colors } = useTheme();
   const [choice, choose] = useState<'custom' | 'template'>();
+  const [page, select] = useState('/');
   const query = useQuery({
     queryKey: ['mobile-source', merchantId],
     queryFn: () => inspectDesigns(merchantId),
@@ -83,6 +86,10 @@ export function DraftSelector({
     );
   return (
     <PrivateDraftEditor
+      key={page}
+      page={page}
+      select={select}
+      refresh={() => query.refetch()}
       merchantId={merchantId}
       initial={query.data.draft}
       openStarter={
@@ -93,19 +100,37 @@ export function DraftSelector({
 }
 
 function PrivateDraftEditor({
+  page,
+  select,
+  refresh,
   merchantId,
   initial,
   openStarter,
 }: {
+  page: string;
+  select: (p: string) => void;
+  refresh: () => Promise<unknown>;
   openStarter?: () => void;
   merchantId: string;
   initial: SourceDraft;
 }) {
   const { colors } = useTheme();
-  const [design, setDesign] = useState(initial.design);
+  const current =
+    page === '/'
+      ? initial
+      : {
+          version: initial.version,
+          title:
+            initial.pages?.[page]?.title ??
+            (page.split('/')[1] === 'pages'
+              ? page.slice(7).replaceAll('-', ' ')
+              : page.split('/')[1]),
+          design: initial.pages?.[page]?.design ?? null,
+        };
+  const [design, setDesign] = useState(current.design);
   const [panel, showPanel] = useState(false);
-  const [draft, setDraft] = useState(initial);
-  const [title, setTitle] = useState(initial.title);
+  const [draft, setDraft] = useState(current);
+  const [title, setTitle] = useState(current.title);
 
   const [mode, setMode] = useState<'chat' | 'preview'>('chat');
   const [busy, setBusy] = useState('');
@@ -114,7 +139,8 @@ function PrivateDraftEditor({
   const [saved, setSaved] = useState(false);
   const lock = useRef(false);
   const restyled = JSON.stringify(design) !== JSON.stringify(draft.design);
-  const changed = title !== draft.title || restyled;
+  const created = page !== '/' && !initial.paths?.includes(page) && !saved;
+  const changed = created || title !== draft.title || restyled;
   async function run(label: string, work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -146,10 +172,11 @@ function PrivateDraftEditor({
     void run('Rendering your private storefront…', async () => {
       const result = await draftRequest<{ png: string; version: number }>({
         action: 'preview',
+        page,
         merchantId,
         version: draft.version,
         ...(restyled ? { design } : {}),
-        ...(title !== draft.title && title ? { title } : {}),
+        ...((created || title !== draft.title) && title ? { title } : {}),
       });
       if (!result.png || result.version !== draft.version)
         throw Error('Preview expired. Please retry.');
@@ -161,10 +188,11 @@ function PrivateDraftEditor({
     void run('Saving privately…', async () => {
       const result = await draftRequest<{ version: number }>({
         action: 'save',
+        page,
         merchantId,
         version: draft.version,
         ...(restyled ? { design } : {}),
-        ...(title !== draft.title && title ? { title } : {}),
+        ...((created || title !== draft.title) && title ? { title } : {}),
         requestId: randomUUID(),
       });
       if (!Number.isInteger(result.version) || result.version <= draft.version)
@@ -176,6 +204,7 @@ function PrivateDraftEditor({
       });
       setTitle(title?.trim() ?? null);
       setSaved(true);
+      await refresh();
     });
   }
   const ink = { color: colors.text };
@@ -187,6 +216,38 @@ function PrivateDraftEditor({
       <Stack.Screen
         options={{ title: 'AI Copilot', headerRight: () => null }}
       />
+      {mode === 'chat' && !busy && (
+        <PagePicker
+          custom
+          pages={[
+            ...new Set([
+              '/',
+              ...(initial.paths ?? []),
+              '/collections/[handle]',
+              '/products/[handle]',
+              page,
+            ]),
+          ]}
+          active={page}
+          select={(next) => {
+            if (next === page) return;
+            if (!changed) select(next);
+            else
+              Alert.alert(
+                'Discard unsaved edits?',
+                'Save your draft first to keep these changes.',
+                [
+                  { text: 'Stay', style: 'cancel' },
+                  {
+                    text: 'Discard',
+                    style: 'destructive',
+                    onPress: () => select(next),
+                  },
+                ]
+              );
+          }}
+        />
+      )}
       <CustomizeViewModeToggle
         colors={colors}
         value={mode}
@@ -225,6 +286,8 @@ function PrivateDraftEditor({
             ) : null}
             {panel ? (
               <DesignPanel
+                merchantId={merchantId}
+                target="custom"
                 value={design ?? null}
                 disabled={!!busy}
                 onChange={(next) => {
@@ -236,7 +299,7 @@ function PrivateDraftEditor({
               />
             ) : (
               <>
-                <Text style={[s.label, ink]}>Homepage headline</Text>
+                <Text style={[s.label, ink]}>Page headline</Text>
                 {title !== null ? (
                   <HeadlineEditor
                     merchantId={merchantId}
@@ -278,7 +341,7 @@ function PrivateDraftEditor({
           </>
         ) : png ? (
           <Image
-            accessibilityLabel="Private homepage snapshot"
+            accessibilityLabel="Private page snapshot"
             resizeMode="contain"
             source={{ uri: `data:image/png;base64,${png}` }}
             style={s.image}
@@ -388,7 +451,7 @@ export function HeadlineEditor({
   return (
     <>
       <TextInput
-        accessibilityLabel="Homepage headline"
+        accessibilityLabel="Page headline"
         value={title}
         maxLength={180}
         editable={!busy}

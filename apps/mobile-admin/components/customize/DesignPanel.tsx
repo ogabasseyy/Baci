@@ -1,11 +1,18 @@
+import * as picker from 'expo-image-picker';
+import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { apiClient } from '@/lib/api-client';
 import { type Design, defaults } from './design';
 export function DesignPanel({
+  merchantId,
+  target,
   value,
   onChange,
   disabled = false,
 }: {
+  merchantId: string;
+  target: 'custom' | 'template';
   value: Design | null;
   onChange: (value: Design | null) => void;
   disabled?: boolean;
@@ -21,6 +28,47 @@ export function DesignPanel({
     borderWidth: 1,
     borderColor: c.border,
   };
+  const [uploading, upload] = useState(false);
+  const [message, notify] = useState('');
+  async function pick() {
+    upload(true);
+    notify('');
+    try {
+      const result = await picker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        base64: true,
+        quality: 0.8,
+      });
+      if (result.canceled) return;
+      const bytes = result.assets[0]?.base64;
+      if (!bytes || bytes.length > 2800000) {
+        notify('Choose an image under 2 MB.');
+        return;
+      }
+      const photo = await apiClient<{ url?: string; assetId?: string }>(
+        '/api/builder/mobile-draft',
+        {
+          method: 'POST',
+          body: JSON.stringify({ action: 'upload', bytes, merchantId, target }),
+        }
+      );
+      if (target === 'custom' ? !photo.assetId : !photo.url) throw Error();
+      onChange({
+        ...design,
+        image: 'upload',
+        assetId: photo.assetId,
+        url: photo.url,
+      });
+    } catch (error) {
+      notify(
+        error instanceof Error && error.message.includes('permission')
+          ? 'Allow photo access to choose an image.'
+          : 'Could not upload this image. Try a smaller JPEG or PNG.'
+      );
+    } finally {
+      upload(false);
+    }
+  }
   const ink = { color: c.text };
   function options<K extends 'image' | 'placement' | 'layout' | 'accent'>(
     key: K,
@@ -39,7 +87,15 @@ export function DesignPanel({
                 disabled={disabled}
                 accessibilityState={{ selected }}
                 accessibilityRole="button"
-                onPress={() => onChange({ ...design, [key]: v })}
+                onPress={() =>
+                  onChange({
+                    ...design,
+                    [key]: v,
+                    ...(key === 'image'
+                      ? { assetId: undefined, url: undefined }
+                      : {}),
+                  })
+                }
                 style={{
                   borderRadius: 12,
                   minHeight: 44,
@@ -80,7 +136,10 @@ export function DesignPanel({
     );
   }
   return (
-    <View style={{ gap: 14, paddingVertical: 10 }}>
+    <View
+      pointerEvents={uploading ? 'none' : 'auto'}
+      style={{ gap: 14, paddingVertical: 10 }}
+    >
       {options('layout', 'Page layout', [
         ['original', 'Original'],
         ['gallery', 'Shop first'],
@@ -108,6 +167,23 @@ export function DesignPanel({
         ['waves', 'Waves'],
         ['sun', 'Sunset'],
       ])}
+      <Pressable
+        disabled={disabled || uploading}
+        accessibilityRole="button"
+        onPress={pick}
+      >
+        <Text style={{ color: c.primary, paddingVertical: 8 }}>
+          {uploading
+            ? 'Uploading…'
+            : design.image === 'upload'
+              ? 'Replace uploaded banner'
+              : 'Upload banner'}
+        </Text>
+      </Pressable>
+      {target === 'template' && (
+        <Text style={ink}>Template images use your public media library.</Text>
+      )}
+      {!!message && <Text style={ink}>{message}</Text>}
       <TextInput
         accessibilityLabel="Announcement"
         maxLength={90}

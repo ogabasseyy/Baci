@@ -1,0 +1,49 @@
+import type { ExperienceManifest } from '@baci/shared/experience';
+import { expect, it } from 'vitest';
+import { editPage, readPages } from './mobile-pages';
+
+const base = () =>
+  ({
+    entry: 'app.tsx',
+    files: [
+      {
+        path: 'app.tsx',
+        content: 'export default function App(){return <main>Keep</main>}',
+      },
+    ],
+    routes: [{ path: '/', view: 'home' }],
+  }) as ExperienceManifest;
+it('isolates routes, preserves original source and refuses overlapping native pages', () => {
+  const m = base();
+  const a = editPage(m, '/pages/studio', 'Studio & sound', null);
+  m.files.push(a);
+  expect(readPages(m).pages['/pages/studio'].title).toBe('Studio & sound');
+  expect(a.content).toContain('Studio &amp; sound');
+  expect(m.files[0]).toEqual(base().files[0]);
+  expect(() => editPage(m, '/checkout', 'No', null)).toThrow();
+  expect(() => editPage(m, '/pages/privacy', 'No', null)).toThrow();
+  a.content += 'custom';
+  expect(() => readPages(m)).toThrow();
+});
+it('adds multiple independent route overrides and preserves existing commerce code', () => {
+  const m = base();
+  m.routes.push({ path: '/products/[handle]', view: 'product' });
+  const file = editPage(m, '/products/[handle]', 'Headphones', null);
+  m.files.push(file);
+  const next = editPage(m, '/pages/studio', 'Studio', {
+    layout: 'gallery',
+    placement: 'top',
+    accent: null,
+    image: 'waves',
+    note: 'October',
+  });
+  file.content = next.content;
+  expect(readPages(m).pages['/products/[handle]'].existing).toBe(true);
+  expect(file.content).toContain('width="100%"');
+  expect(file.content).toContain('<Original {...props}/>');
+  expect(m.routes).toHaveLength(3);
+});
+it('keeps line separators out of generated metadata comments', () => {
+  const file = editPage(base(), '/pages/story', 'One\u2028Two', null);
+  expect(file.content.split('\n')[0]).not.toContain('\u2028');
+});

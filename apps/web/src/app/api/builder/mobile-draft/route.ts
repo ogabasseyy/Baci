@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { checkBuilderAiRateLimit } from '@/lib/builder-ai/builder-ai-rate-limit';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { loadOfflineAssets, storeAsset } from '@/lib/experience/asset-service';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { currentDraft } from '@/lib/experience/current-draft';
 import { mobileCopy } from '@/lib/experience/mobile-copy';
@@ -8,6 +11,7 @@ import {
   readDesign,
   updateDesignCss,
 } from '@/lib/experience/mobile-design';
+import { editPage, readPages } from '@/lib/experience/mobile-pages';
 import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
 import { patchSource } from '@/lib/experience/source-service';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
@@ -23,7 +27,7 @@ export async function POST(request: Request) {
   const auth = await getAuthenticatedUser(request);
   if (auth?.authMode !== 'bearer')
     return reply({ error: 'Sign in again.' }, 401);
-  const body = await readBoundedJsonBody(request, 4096);
+  const body = await readBoundedJsonBody(request, 2810000);
   const parsed = body.ok ? mobileDraftInput.safeParse(body.body) : null;
   if (!parsed?.success) return reply({ error: 'Invalid draft request.' }, 400);
   const input = parsed.data;
@@ -39,6 +43,45 @@ export async function POST(request: Request) {
   const conflict = () =>
     reply({ error: 'Your draft changed. Reopen Copilot to refresh.' }, 409);
   try {
+    if (input.action === 'upload') {
+      if (!checkBuilderAiRateLimit(`mobile-images:${ctx.actorUserId}`).allowed)
+        return reply({ error: 'Try again later.' }, 429);
+      const photo = sharp(Buffer.from(input.bytes, 'base64'), {
+        limitInputPixels: 24000000,
+      });
+      if (
+        !['png', 'jpeg', 'webp'].includes((await photo.metadata()).format ?? '')
+      )
+        return reply({ error: 'Choose a JPEG, WEBP or PNG.' }, 422);
+      const image = photo.rotate().resize({
+        width: 1280,
+        height: 1280,
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+      if (input.target === 'template') {
+        const bucket = ctx.supabase.storage.from('merchant-assets');
+        const file = `${randomUUID()}.webp`;
+        const key = `${merchantId}/builder/${file}`;
+        const upload = await bucket.upload(
+          key,
+          await image.webp({ quality: 85 }).toBuffer(),
+          { contentType: 'image/webp', upsert: false }
+        );
+        if (upload.error) throw Error('Upload failed');
+        return reply({ url: `/images/builder/${merchantId}/${file}` });
+      }
+      const record = await storeAsset(
+        ctx,
+        {
+          bytes: await image.png({ palette: true }).toBuffer(),
+          mime: 'image/png',
+          alt: 'Store banner',
+        },
+        'design'
+      );
+      return reply({ assetId: record.assetId });
+    }
     const head = await currentDraft(ctx);
     if (!head)
       return input.action === 'inspect' ? reply({ draft: null }) : conflict();
@@ -54,7 +97,8 @@ export async function POST(request: Request) {
       .single();
     if (row.error) throw Error('UNAVAILABLE');
     const manifest = parseExperienceManifest(row.data.manifest);
-    const entry = manifest.files.find((f) => f.path === manifest.entry);
+    const state = readPages(manifest);
+    const entry = manifest.files.find((f) => f.path === state.original);
     if (!entry) throw Error('NO_ENTRY');
     const copy = mobileCopy(entry.content);
     const sheets = manifest.files.filter((file) => file.path.endsWith('.css'));
@@ -67,34 +111,85 @@ export async function POST(request: Request) {
     }
     if (input.action === 'inspect')
       return reply({
-        draft: { version: head.version, title: copy?.title ?? null, design },
+        draft: {
+          version: head.version,
+          title: copy?.title ?? null,
+          design,
+          pages: state.pages,
+          paths: manifest.routes?.map((r) => r.path),
+        },
       });
-    if (input.title !== undefined) {
-      if (!copy)
-        return reply({ error: 'This heading needs the full editor.' }, 422);
-      entry.content = copy.replace(input.title);
+    if (input.design?.image === 'upload') {
+      const assetId = input.design.assetId;
+      if (!assetId) return reply({ error: 'Missing upload.' }, 422);
+      await loadOfflineAssets(ctx, [assetId]);
+      if (!manifest.packages.some((p) => p.name === '@baci/experience-sdk'))
+        manifest.packages.push({
+          name: '@baci/experience-sdk',
+          versionRef: 'platform-pinned',
+        });
+      if (!manifest.assets.some((a) => a.assetId === assetId))
+        manifest.assets.push({ assetId, alt: 'Store banner' });
     }
-    const changed = [entry];
-    if (input.design !== undefined) {
-      if (!sheet || design === undefined)
-        return reply({ error: 'Change this layout in the full editor.' }, 422);
-      entry.content = applyDesign(entry.content, input.design);
-      sheet.content = updateDesignCss(sheet.content, design, input.design);
-      changed.push(sheet);
+    const changed: typeof manifest.files = [];
+    if (input.page && input.page !== '/') {
+      if (
+        input.title !== undefined ||
+        input.design !== undefined ||
+        !manifest.routes.some((r) => r.path === input.page)
+      ) {
+        const file = editPage(manifest, input.page, input.title, input.design);
+        const previous = manifest.files.find((f) => f.path === file.path);
+        if (previous) previous.content = file.content;
+        else manifest.files.push(file);
+        changed.push(file);
+      }
+    } else {
+      if (input.title !== undefined) {
+        if (!copy)
+          return reply({ error: 'This heading needs the full editor.' }, 422);
+        entry.content = copy.replace(input.title);
+      }
+      changed.push(entry);
+      if (input.design !== undefined) {
+        if (!sheet || design === undefined)
+          return reply(
+            { error: 'Change this layout in the full editor.' },
+            422
+          );
+        entry.content = applyDesign(entry.content, input.design);
+        sheet.content = updateDesignCss(sheet.content, design, input.design);
+        changed.push(sheet);
+      }
     }
     if (input.action === 'save') {
-      const saved = await patchSource(ctx, {
-        files: changed,
-        baseDigest: head.baseDigest,
-        expectedVersion: head.version,
-        idempotencyKey: input.requestId,
-      });
+      const saved = await patchSource(
+        ctx,
+        {
+          files: changed,
+          baseDigest: head.baseDigest,
+          expectedVersion: head.version,
+          idempotencyKey: input.requestId,
+        },
+        (input.page && input.page !== '/') || input.design?.image === 'upload'
+          ? {
+              entry: manifest.entry,
+              routes: manifest.routes,
+              assets: manifest.assets,
+              packages: manifest.packages,
+            }
+          : undefined
+      );
       if (saved.conflict) return conflict();
       return reply({ version: saved.version });
     }
     if (!checkBuilderAiRateLimit(`mobile-preview:${ctx.actorUserId}`).allowed)
       return reply({ error: 'Try again in a minute.' }, 429);
-    const png = await runtime.captureMobileDraft(ctx, manifest);
+    const png = await runtime.captureMobileDraft(
+      ctx,
+      parseExperienceManifest(manifest),
+      input.page
+    );
     if ((await currentDraft(ctx))?.version !== head.version) return conflict();
     return reply({ png, version: head.version });
   } catch {

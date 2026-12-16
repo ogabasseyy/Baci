@@ -57,3 +57,11 @@ it('edits sections independently of the headline and restores original styles', 
     'original'
   );
 });
+it('resolves uploaded images through the private runtime and removes the helper on reset', () => {
+  const assetId = 'a'.repeat(64);
+  const updated = applyDesign(code, { ...design, image: 'upload', assetId });
+  expect(updated).toContain('useAssetUrl');
+  expect(updated).not.toContain('/assets/');
+  expect(applyDesign(updated, null)).toBe(code);
+  expect(applyDesign(updated, design)).toBe(applyDesign(code, design));
+});

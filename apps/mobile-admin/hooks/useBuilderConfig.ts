@@ -186,7 +186,7 @@ export function useBuilderConfig(pageSlug: string = 'home') {
           slug: pageSlug,
           merchantId,
           config: effectiveConfig,
-          name: 'Home',
+          name: pageSlug === 'home' ? 'Home' : pageSlug,
         }),
       });
     },

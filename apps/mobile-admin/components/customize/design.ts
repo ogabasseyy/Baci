@@ -3,7 +3,9 @@ export interface Design {
   sections?: { title: string; body: string }[];
   layout: 'original' | 'gallery' | 'editorial';
   accent: string | null;
-  image: 'none' | 'waves' | 'sun';
+  image: 'none' | 'waves' | 'sun' | 'upload';
+  assetId?: string;
+  url?: string;
   note: string;
   placement: 'top' | 'bottom';
 }
@@ -38,7 +40,7 @@ const noteId = 'Text-baci-mobile-note';
 export function templateDesign(base: BuilderConfig): Design {
   const art = base.content.find((b) => b.props.id === imageId);
   const note = base.content.find((b) => b.props.id === noteId);
-  const src = art?.props.src;
+  const src = art?.props.backgroundImage ?? art?.props.src;
   const pos = base.content.findIndex(
     (b) => b === art || b === note || managed(b.props.id)
   );
@@ -53,12 +55,21 @@ export function templateDesign(base: BuilderConfig): Design {
     accent: base.theme?.colors?.primary ?? null,
     placement: pos > 1 ? 'bottom' : 'top',
     note: typeof note?.props.content === 'string' ? note.props.content : '',
+    ...(typeof src === 'string' &&
+    (src.startsWith('https://') ||
+      (src.startsWith('/images/builder/') && src.endsWith('.webp')))
+      ? { url: src }
+      : {}),
     image:
-      src === '/builder/waves.svg'
-        ? 'waves'
-        : src === '/builder/sun.svg'
-          ? 'sun'
-          : 'none',
+      typeof src === 'string' &&
+      (src.startsWith('https://') ||
+        (src.startsWith('/images/builder/') && src.endsWith('.webp')))
+        ? 'upload'
+        : src === '/builder/waves.svg' || src === '/images/builder/waves.svg'
+          ? 'waves'
+          : src === '/builder/sun.svg' || src === '/images/builder/sun.svg'
+            ? 'sun'
+            : 'none',
   };
 }
 export function applyTemplateDesign(
@@ -86,12 +97,16 @@ export function applyTemplateDesign(
   const inserted: BuilderConfig['content'] = [];
   if (d.image !== 'none')
     inserted.push({
-      type: 'Image',
+      type: 'Hero',
       props: {
         id: imageId,
-        src: `/builder/${d.image}.svg`,
-        alt: d.image === 'sun' ? 'Sunset' : 'Ocean waves',
-        aspectRatio: '16/9',
+        backgroundImage:
+          d.image === 'upload' ? d.url : `/images/builder/${d.image}.svg`,
+        headingLevel: 'div',
+        title: '',
+        subtitle: '',
+        ctaText: '',
+        padding: 'large',
       },
     });
   if (d.note.trim())

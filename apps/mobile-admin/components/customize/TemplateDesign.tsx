@@ -9,12 +9,15 @@ import {
   templateDesign,
   validDesign,
 } from './design';
+import { canvasOrigin } from './StorefrontCanvas';
 
 export function TemplateDesign({
+  merchantId,
   config,
   apply,
   close,
 }: {
+  merchantId: string;
   config: BuilderConfig;
   apply: (config: BuilderConfig) => void;
   close: () => void;
@@ -43,6 +46,8 @@ export function TemplateDesign({
         Storefront design
       </Text>
       <DesignPanel
+        merchantId={merchantId}
+        target="template"
         value={design}
         onChange={(v) => {
           if (!v || v.layout !== design?.layout) setManual(null);
@@ -112,6 +117,7 @@ export function TemplatePreview({
             b.props.id === 'Text-baci-mobile-note'
               ? b.props.content
               : b.props.title;
+          const src = b.props.backgroundImage ?? b.props.src;
           const picture = b.props.id === 'Image-baci-mobile-art';
           return (
             <View
@@ -144,12 +150,18 @@ export function TemplatePreview({
               {picture ? (
                 <Image
                   source={
-                    b.props.src === '/builder/sun.svg'
-                      ? require('./sun.png')
-                      : require('./waves.png')
+                    typeof src === 'string' &&
+                    src.startsWith('/images/builder/') &&
+                    src.endsWith('.webp')
+                      ? { uri: canvasOrigin() + src }
+                      : typeof src === 'string' && src.startsWith('https://')
+                        ? { uri: src }
+                        : typeof src === 'string' && src.endsWith('/sun.svg')
+                          ? require('./sun.png')
+                          : require('./waves.png')
                   }
                   style={{ width: '100%', aspectRatio: 16 / 9 }}
-                  accessibilityLabel={String(b.props.alt)}
+                  accessibilityLabel={'Store banner'}
                 />
               ) : (
                 <View style={{ gap: 6 }}>

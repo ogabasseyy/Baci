@@ -6,7 +6,6 @@ import {
   Alert,
   type FlatList,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -20,14 +19,13 @@ import { CustomizePreviewPane } from '@/components/customize/CustomizePreviewPan
 import { CustomizeViewModeToggle } from '@/components/customize/CustomizeViewModeToggle';
 import { customizeStyles } from '@/components/customize/customize.styles';
 import { templateHeadline } from '@/components/customize/mobile-draft';
+import { PagePicker } from '@/components/customize/PagePicker';
 import {
   DraftSelector,
   HeadlineEditor,
 } from '@/components/customize/PrivateDraftEditor';
-import {
-  TemplateDesign,
-  TemplatePreview,
-} from '@/components/customize/TemplateDesign';
+import { StorefrontCanvas } from '@/components/customize/StorefrontCanvas';
+import { TemplateDesign } from '@/components/customize/TemplateDesign';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
 import { type BuilderConfig, useBuilderConfig } from '@/hooks/useBuilderConfig';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -48,6 +46,32 @@ function ConnectedCustomizeScreen() {
   );
 }
 function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
+  const [page, select] = useState('home');
+  const [pages, remember] = useState(['home', 'about', 'contact']);
+  return (
+    <PageEditor
+      key={page}
+      unified={unified}
+      page={page}
+      pages={pages}
+      change={(next) => {
+        if (!pages.includes(next)) remember([...pages, next]);
+        select(next);
+      }}
+    />
+  );
+}
+function PageEditor({
+  unified,
+  page,
+  pages,
+  change,
+}: {
+  unified: boolean;
+  page: string;
+  pages: string[];
+  change: (p: string) => void;
+}) {
   const [designing, setDesigning] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const { colors, shadows } = useTheme();
@@ -76,7 +100,7 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
     publish,
     saveDraft,
     sendMessage,
-  } = useBuilderConfig();
+  } = useBuilderConfig(page);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -234,7 +258,7 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
     );
   }
 
-  if (designing && config && configData?.canEdit)
+  if (designing && merchant?.id && config && configData?.canEdit)
     return (
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.background }}
@@ -244,6 +268,7 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
           options={{ title: 'AI Copilot', headerRight: () => null }}
         />
         <TemplateDesign
+          merchantId={merchant.id}
           config={config}
           close={() => setDesigning(false)}
           apply={(next) => {
@@ -322,6 +347,34 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
         }}
       />
 
+      {unified &&
+        viewMode === 'chat' &&
+        !isSavingDraft &&
+        !isProcessingAI &&
+        !isPublishing &&
+        editing === null && (
+          <PagePicker
+            pages={pages}
+            active={page}
+            select={(next) => {
+              if (next === page) return;
+              if (!hasUnsavedChanges) change(next);
+              else
+                Alert.alert(
+                  'Discard unsaved edits?',
+                  'Save your draft first to keep these changes.',
+                  [
+                    { text: 'Stay', style: 'cancel' },
+                    {
+                      text: 'Discard',
+                      style: 'destructive',
+                      onPress: () => change(next),
+                    },
+                  ]
+                );
+            }}
+          />
+        )}
       <CustomizeViewModeToggle
         colors={colors}
         onChange={(mode) => {
@@ -414,10 +467,13 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
           onSuggestionSelect={setInputText}
           shadowStyle={shadows.md}
         />
-      ) : viewMode === 'preview' && unified && config && hasUnsavedChanges ? (
-        <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <TemplatePreview config={config} />
-        </ScrollView>
+      ) : viewMode === 'preview' && unified && config && merchant?.slug ? (
+        <StorefrontCanvas
+          key={previewKey}
+          config={config}
+          id={merchant.id}
+          slug={merchant.slug}
+        />
       ) : viewMode === 'preview' ? (
         <CustomizePreviewPane
           colors={colors}

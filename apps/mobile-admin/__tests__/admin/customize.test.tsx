@@ -124,6 +124,7 @@ vi.mock('react-native', () => {
     Alert: {
       alert: mocks.alert,
     },
+    ScrollView: Text,
     FlatList: () => null,
     Pressable: ({
       children,
@@ -279,3 +280,6 @@ it('offers a scoped rewrite for templates without changing the stored draft unti
     client.clear();
   }
 });
+
+vi.mock('react-native-webview', () => ({ WebView: () => null }));
+vi.mock('expo-image-picker', () => ({ launchImageLibraryAsync: vi.fn() }));

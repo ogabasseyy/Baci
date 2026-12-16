@@ -2,6 +2,8 @@ import type { BuilderConfig } from '@/hooks/builder-ai-request';
 import { apiClient } from '@/lib/api-client';
 import type { Design } from './design';
 export interface SourceDraft {
+  paths?: string[];
+  pages?: Record<string, { title: string; design: Design | null }>;
   design?: Design | null;
   version: number;
   title: string | null;
@@ -29,7 +31,7 @@ export function readHeading(config: BuilderConfig, previous: string) {
   return title.trim();
 }
 export function draftRequest<T>(
-  input: { merchantId: string; design?: Design | null } & (
+  input: { page?: string; merchantId: string; design?: Design | null } & (
     | { action: 'inspect' }
     | { action: 'preview'; version: number; title?: string }
     | { action: 'save'; version: number; title?: string; requestId: string }
@@ -77,7 +79,10 @@ export async function inspectDesigns(merchantId: string) {
 
 export function templateHeadline(config: BuilderConfig | null) {
   if (!config) return null;
-  const heroes = config.content.filter((block) => block.type === 'Hero');
+  const heroes = config.content.filter(
+    (block) =>
+      block.type === 'Hero' && block.props.id !== 'Image-baci-mobile-art'
+  );
   const hero = heroes[0];
   if (heroes.length !== 1 || typeof hero?.props.title !== 'string') return null;
   return {

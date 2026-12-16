@@ -190,14 +190,15 @@ export function createProductionPrivateExperience(
     preview: async (ctx, input) => (await pipelineFor(ctx)).capture(ctx, input),
   };
   const owner: ExperienceOwnerRuntime = {
-    async captureMobileDraft(ctx, manifest) {
+    async captureMobileDraft(ctx, manifest, page) {
       await pipelineFor(ctx);
       return captureMobileDraft(
         ctx,
         manifest,
         execute,
         previewOrigin,
-        'production'
+        'production',
+        page
       );
     },
     ...(pilot

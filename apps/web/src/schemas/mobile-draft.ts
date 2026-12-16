@@ -2,6 +2,12 @@ import { z } from 'zod';
 
 const revision = z.object({
   merchantId: z.uuid(),
+  page: z
+    .string()
+    .regex(
+      /^\/(?:products\/\[handle\]|collections\/\[handle\]|pages\/[a-z0-9-]{1,55})?$/
+    )
+    .optional(),
   version: z.int().positive(),
 });
 const title = z
@@ -20,7 +26,11 @@ export const mobileDesign = z.strictObject({
     .string()
     .regex(/^#[a-fA-F0-9]{6}$/)
     .nullable(),
-  image: z.enum(['none', 'waves', 'sun']),
+  image: z.enum(['none', 'waves', 'sun', 'upload']),
+  assetId: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   note: z
     .string()
     .max(90)
@@ -28,7 +38,28 @@ export const mobileDesign = z.strictObject({
   placement: z.enum(['top', 'bottom']),
 });
 export type MobileDesign = z.infer<typeof mobileDesign>;
+export const mobilePages = z.strictObject({
+  original: z.string().regex(/^[a-zA-Z0-9_/-]+\.[jt]sx?$/),
+  pages: z.record(
+    z
+      .string()
+      .regex(
+        /^\/(?:products\/\[handle\]|collections\/\[handle\]|pages\/[a-z0-9-]{1,55})$/
+      ),
+    z.strictObject({
+      title,
+      design: mobileDesign.nullable(),
+      existing: z.boolean(),
+    })
+  ),
+});
 export const mobileDraftInput = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('upload'),
+    merchantId: z.uuid(),
+    bytes: z.base64().max(2800000),
+    target: z.enum(['template', 'custom']),
+  }),
   z.strictObject({ action: z.literal('inspect'), merchantId: z.uuid() }),
   z.strictObject({
     ...revision.shape,

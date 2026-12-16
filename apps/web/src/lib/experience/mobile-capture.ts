@@ -14,10 +14,12 @@ export async function captureMobileDraft(
   manifest: ExperienceManifest,
   execute: QualificationExecutor,
   hostOrigin: string,
-  profile?: 'production'
+  profile?: 'production',
+  page?: string
 ) {
-  const home =
-    manifest.routes.find((r) => r.view === 'home') ?? manifest.routes[0];
+  const home = page
+    ? manifest.routes.find((r) => r.path === page)
+    : (manifest.routes.find((r) => r.view === 'home') ?? manifest.routes[0]);
   if (!home) throw Error('NO_ROUTE');
   const bootstrap = await loadOwnerPreviewBootstrap(ctx, manifest, home.path);
   const assets = manifest.assets.length

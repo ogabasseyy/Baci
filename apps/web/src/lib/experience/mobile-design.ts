@@ -36,8 +36,17 @@ function locate(source: string) {
   if (mains.length !== 1) throw Error('Unsupported page');
   return mains[0];
 }
-function banner(d: MobileDesign) {
-  const art = d.image === 'none' ? '' : artwork[d.image];
+export const imageComponent = `import {useAssetUrl as useBaciMobileImage} from "@baci/experience-sdk";
+function BaciMobileBanner({id}){const url=useBaciMobileImage(id);return url?<img src={url} alt="Store banner" style={{width:'100%',height:'auto'}}/>:null;}
+`;
+export function banner(d: MobileDesign) {
+  if (d.image === 'upload' && !d.assetId) throw Error('Missing image');
+  const art =
+    d.image === 'upload'
+      ? `<BaciMobileBanner id="${d.assetId}"/>`
+      : d.image === 'none'
+        ? ''
+        : artwork[d.image];
   const text = d.note.replaceAll('&', '&amp;');
   const sections = (d.sections ?? [])
     .map(
@@ -59,6 +68,11 @@ export function applyDesign(original: string, next: MobileDesign | null) {
   let source = original;
   const previous = readDesign(source);
   if (previous) {
+    if (previous.image === 'upload') {
+      if (!source.startsWith(imageComponent))
+        throw Error('Modified image component');
+      source = source.slice(imageComponent.length);
+    }
     const p = locate(source);
     const block = banner(previous);
     const from = previous.placement === 'top' ? p.top : p.bottom - block.length;
@@ -72,6 +86,7 @@ export function applyDesign(original: string, next: MobileDesign | null) {
   const pos = locate(source);
   const at = d.placement === 'top' ? pos.top : pos.bottom;
   return (
+    (d.image === 'upload' ? imageComponent : '') +
     source.slice(0, pos.start) +
     marker +
     encodeURIComponent(JSON.stringify(d)) +

@@ -19,14 +19,14 @@ it('reorders the entire template without losing navigation, products or original
   const result = applyTemplateDesign(base, design);
   expect(result.content.map((b) => b.type)).toEqual([
     'Header',
-    'Image',
+    'Hero',
     'Text',
     'ProductGrid',
     'Hero',
     'Text',
     'Footer',
   ]);
-  expect(result.content[1].props.aspectRatio).toBe('16/9');
+  expect(result.content[1].props.padding).toBe('large');
   expect(result.theme?.colors?.primary).toBe(design.accent);
   expect(applyTemplateDesign(result, design)).toEqual(result);
   expect(base.content).toHaveLength(5);
@@ -46,4 +46,40 @@ it('round trips added sections and keeps an independent accent when only editing
   expect(
     applyTemplateDesign(result, { ...templateDesign(result), sections: [] })
   ).toEqual(original);
+});
+it('round trips an uploaded banner without replacing the original template', () => {
+  const url = 'https://media.example.org/store/banner.webp';
+  const updated = applyTemplateDesign(base, {
+    ...templateDesign(base),
+    image: 'upload',
+    url,
+  });
+  expect(templateDesign(updated)).toMatchObject({ image: 'upload', url });
+  expect(updated.content[1].props.backgroundImage).toBe(url);
+  expect(base.content).toHaveLength(5);
+});
+it('keeps the banner visible through both passes of the web preview contract', async () => {
+  const { builderPreviewMessageSchema, builderDesignCapabilities: c } =
+    await import('@baci/shared/contracts');
+  const url =
+    '/images/builder/11111111-1111-1111-1111-111111111111/22222222-2222-2222-2222-222222222222.webp';
+  const data = applyTemplateDesign(
+    { root: { props: { title: 'Home' } }, content: [], zones: {} },
+    { ...templateDesign(base), image: 'upload', url }
+  );
+  expect(templateDesign(data).url).toBe(url);
+  const message = {
+    candidateConfig: data,
+    capabilityHash: c.capabilityHash,
+    capabilityVersion: c.capabilityVersion,
+    merchant: { id: 'qa', slug: 'orbit' },
+    type: 'baci.builder-preview.render',
+    version: 1,
+    revision: 1,
+  };
+  const native = builderPreviewMessageSchema.parse(message);
+  const web = builderPreviewMessageSchema.parse(
+    JSON.parse(JSON.stringify(native))
+  );
+  expect(web.candidateConfig.content[0].props.backgroundImage).toBe(url);
 });

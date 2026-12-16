@@ -92,7 +92,8 @@ it('pins changes to the inspected source', async () => {
       expectedVersion: 8,
       baseDigest: 'hash',
       idempotencyKey: save.requestId,
-    })
+    }),
+    undefined
   );
 });
 it('does not allow custom saves when the preview runtime is not installed', async () => {
@@ -144,4 +145,55 @@ it('saves layout and stylesheet together without requiring a static title', asyn
   expect(patch.files[0].content).toContain('<svg');
   expect(patch.files[1].content).toContain('#704622');
   expect(patch.expectedVersion).toBe(8);
+});
+it('rejects image uploads for a non-owner before processing bytes', async () => {
+  f.owner.mockRejectedValueOnce(Error());
+  expect(
+    (await request({ action: 'upload', target: 'custom', bytes: 'YWJj' }))
+      .status
+  ).toBe(403);
+  expect(f.save).not.toHaveBeenCalled();
+});
+it('rejects native route changes before touching a draft', async () => {
+  expect((await request({ ...save, page: '/checkout' })).status).toBe(400);
+  expect(f.save).not.toHaveBeenCalled();
+});
+it('saves a new editorial layout under the same revision guard as its route table', async () => {
+  const files = [
+    {
+      path: 'app.tsx',
+      content: 'export default function Shop(){return <main>Existing</main>}',
+    },
+  ];
+  const query = {
+    select: () => query,
+    eq: () => query,
+    single: () => ({
+      data: {
+        manifest: {
+          entry: 'app.tsx',
+          files,
+          assets: [],
+          packages: [],
+          routes: [{ path: '/', view: 'home' }],
+          capabilities: [],
+        },
+      },
+    }),
+  };
+  f.owner.mockResolvedValue({ supabase: { from: () => query } });
+  f.save.mockResolvedValue({ version: 9 });
+  expect(
+    (await request({ ...save, page: '/pages/our-story', title: 'Our story' }))
+      .status
+  ).toBe(200);
+  const [, patch, metadata] = f.save.mock.calls[0];
+  expect(patch.expectedVersion).toBe(8);
+  expect(patch.files[0].path).toEqual(metadata.entry);
+  expect(patch.files[0].content).toContain('Our story');
+  expect(metadata.routes).toEqual([
+    { path: '/', view: 'home' },
+    { path: '/pages/our-story', view: 'editorial' },
+  ]);
+  expect(files[0].content).toContain('Existing');
 });

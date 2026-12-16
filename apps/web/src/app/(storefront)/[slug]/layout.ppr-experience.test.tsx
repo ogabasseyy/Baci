@@ -33,6 +33,7 @@ vi.mock('next/navigation', () => ({
     push: experienceMocks.push,
     refresh: experienceMocks.refresh,
   }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('next/headers', () => ({

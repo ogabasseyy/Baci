@@ -6,7 +6,7 @@ import type { MerchantAboutPage } from '@/types/about-page';
 
 const OGABASSEY_TEMPLATE_ABOUT_FALLBACK = {
   story:
-    'Your premier destination for high-quality new and pre-owned gadgets. Bridging the digital divide, one device at a time.',
+    'Operated by Ogabassey Services Limited in Ikeja, Lagos, Ogabassey is a trusted destination for new, open-box, and tested pre-owned smartphones, laptops, gaming consoles, and accessories. Bridging the digital divide with Pay Small Small, trade-in swaps, Ogabassey Repair Service, and pre-purchase IMEI verification.',
   mission:
     'We make it easier to afford the technology you need to learn, create and earn. Premium pre-owned smartphones, laptops and gadgets cost less to get started with. You can also save toward a device or spread payments over time.',
   vision:

@@ -1,0 +1,53 @@
+SAVEPOINT full_feed;
+CREATE FUNCTION fixture.full_page(page integer, digest text DEFAULT repeat('e',64), bearer text DEFAULT repeat('p',43))
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE issued text := floor(extract(epoch FROM statement_timestamp()))::bigint::text;
+BEGIN
+  PERFORM set_config('request.headers', jsonb_build_object('x-baci-brilstash-ingress', issued || '.' ||
+    encode(extensions.hmac('baci:brilstash-feed:v1:' || issued || ':' || bearer, repeat('a',64), 'sha256'),'hex'))::text,true);
+  RETURN public.read_brilstash_full_page(bearer,page,100,250000,digest);
+END $$;
+DO $$
+DECLARE pilot jsonb := fixture.read_brilstash_page(repeat('p',43),1,100,250000);
+DECLARE stage text;
+BEGIN
+  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'default exposure'; END IF;
+  SELECT jsonb_build_object('installationId','30000000-0000-4000-8000-000000000003',
+    'merchantId','20000000-0000-4000-8000-000000000001','pilotDigest',pilot->>'payloadDigest',
+    'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('e',64),
+    'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
+      'external_id','extra-'||n,'product_url','https://example.invalid/'||n) ORDER BY n))::text
+    INTO stage FROM generate_series(1,100) n;
+  BEGIN
+    PERFORM private.release_brilstash_full(stage,repeat('e',64),repeat('0',64),'fixture');
+    RAISE EXCEPTION 'accepted wrong file';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM private.release_brilstash_full(stage,repeat('e',64),encode(sha256(convert_to(stage,'UTF8')),'hex'),'fixture');
+END $$;
+SET LOCAL ROLE anon;
+DO $$
+DECLARE result jsonb := fixture.full_page(2);
+BEGIN
+  IF result->>'totalCount' IS DISTINCT FROM '107' OR result->>'totalPages' IS DISTINCT FROM '2'
+    OR jsonb_array_length(result->'products') IS DISTINCT FROM 7
+    OR result->'products'->0->>'external_id' IS DISTINCT FROM 'extra-94'
+    OR fixture.full_page(1,repeat('f',64))->>'status' IS DISTINCT FROM 'unavailable'
+    OR fixture.full_page(1,repeat('e',64),repeat('z',43))->>'status' IS DISTINCT FROM 'unauthorized'
+    OR fixture.full_page(3)->>'status' IS DISTINCT FROM 'invalid_query'
+  THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
+END $$;
+RESET ROLE;
+SAVEPOINT suspended_full;
+UPDATE private.brilstash_installations SET admission='suspended'
+WHERE id='30000000-0000-4000-8000-000000000003';
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'suspended'; END IF; END $$;
+ROLLBACK TO suspended_full;
+SAVEPOINT age_full;
+ALTER TABLE private.brilstash_full_releases DISABLE TRIGGER protect_full_release;
+UPDATE private.brilstash_full_releases SET source_time = now() - interval '27 hours';
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'expired'; END IF; END $$;
+ROLLBACK TO age_full;
+UPDATE private.brilstash_full_releases SET revoked_at = clock_timestamp();
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'revoked'; END IF; END $$;
+ROLLBACK TO full_feed;
+RELEASE SAVEPOINT full_feed;

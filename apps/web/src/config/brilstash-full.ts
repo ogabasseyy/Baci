@@ -80,6 +80,18 @@ export const fullAttributes = [
   'band_size',
   'gpu',
   'os',
+  'series',
+  'band',
+  'configuration',
+  'charging_case',
+  'glass',
+  'touchbar',
+  'keyboard',
+  'warranty',
+  'form_factor',
+  'display_type',
+  'chip_configuration',
+  'bundle',
 ];
 export const fullFeedMaxAgeMs = 26 * 60 * 60 * 1000;
 export const fullInputMaxBytes = 64 * 1024 * 1024;

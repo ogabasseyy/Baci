@@ -2,15 +2,16 @@
 -- suite after applying the same migrations.
 DO $$
 DECLARE reader oid := 'public.read_brilstash_page(text,integer,integer,numeric)'::regprocedure;
+DECLARE expanded oid := 'public.read_brilstash_full_page(text,integer,integer,numeric,text)'::regprocedure;
 DECLARE relation record;
 DECLARE routine record;
 DECLARE app_role text;
 BEGIN
-  IF NOT EXISTS (
+  IF 2 <> (SELECT count(*) FROM (
     SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
-    WHERE p.oid = reader AND p.prosecdef AND r.rolname = 'baci_brilstash_reader'
+    WHERE p.oid IN (reader, expanded) AND p.prosecdef AND r.rolname = 'baci_brilstash_reader'
       AND NOT r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls
-  ) THEN RAISE EXCEPTION 'BrilStash reader does not have a restricted owner'; END IF;
+  ) owners) THEN RAISE EXCEPTION 'BrilStash reader does not have a restricted owner'; END IF;
 
   IF has_schema_privilege('baci_brilstash_reader', 'public', 'CREATE')
     OR has_schema_privilege('baci_brilstash_reader', 'private', 'CREATE')
@@ -39,8 +40,8 @@ BEGIN
       WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
     )
       OR has_function_privilege('service_role', routine.oid, 'EXECUTE')
-      OR has_function_privilege('anon', routine.oid, 'EXECUTE') IS DISTINCT FROM (routine.oid = reader)
-      OR has_function_privilege('authenticated', routine.oid, 'EXECUTE') IS DISTINCT FROM (routine.oid <> reader)
+      OR has_function_privilege('anon', routine.oid, 'EXECUTE') IS DISTINCT FROM (routine.oid IN (reader, expanded))
+      OR has_function_privilege('authenticated', routine.oid, 'EXECUTE') IS DISTINCT FROM (routine.oid NOT IN (reader, expanded))
     THEN RAISE EXCEPTION 'Unexpected EXECUTE exposure for %', routine.proname; END IF;
   END LOOP;
 

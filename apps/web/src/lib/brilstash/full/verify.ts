@@ -32,7 +32,10 @@ export async function verifyFullFeed(
     }).toString();
     const res = await read(
       new Request(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          ...(page > 1 ? { 'X-Catalogue-Digest': stage.digest } : {}),
+          Authorization: `Bearer ${token}`,
+        },
         redirect: 'error',
         signal: AbortSignal.timeout(BRILSTASH_FEED_PROBE_TIMEOUT_MS),
       })

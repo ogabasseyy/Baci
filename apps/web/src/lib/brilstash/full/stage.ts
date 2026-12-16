@@ -45,9 +45,23 @@ function source(
         'sim_type',
         'connectivity',
         'edition',
+        'series',
+        'band',
+        'configuration',
+        'charging_case',
+        'glass',
+        'touchbar',
+        'keyboard',
+        'warranty',
+        'form_factor',
+        'display_type',
+        'chip_configuration',
+        'bundle',
       ].includes(key)
     )
-    .map(([, v]) => v)
+    .map(([k, v]) =>
+      k === 'warranty' && !/\bwarranty\b/i.test(v) ? `${v} warranty` : v
+    )
     .join(' / ');
   const name = [row.name, label, row.condition?.replaceAll('_', ' ')]
     .filter(Boolean)

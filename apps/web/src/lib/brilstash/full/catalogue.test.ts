@@ -112,11 +112,15 @@ describe('expanded BrilStash catalogue', () => {
     const get = (
       q: string,
       key = token,
-      path = '/partners/yield/brilpay/products'
+      path = '/partners/yield/brilpay/products',
+      pin?: string
     ) =>
       serve(
         new Request(`http://127.0.0.1${path}?${q}`, {
-          headers: { Authorization: `Bearer ${key}` },
+          headers: {
+            Authorization: `Bearer ${key}`,
+            ...(pin ? { 'X-Catalogue-Digest': pin } : {}),
+          },
         })
       );
     const q = 'page=1&limit=7&min_price=250000';
@@ -131,7 +135,9 @@ describe('expanded BrilStash catalogue', () => {
     ])
       expect((await get(bad)).status).toBe(400);
     stage.products.pop();
-    const page = await get(q.replace('page=1', 'page=2'));
+    const continuation = q.replace('page=1', 'page=2');
+    expect((await get(continuation)).status).toBe(400);
+    const page = await get(continuation, token, undefined, stage.digest);
     expect(page.headers.get('X-Total-Count')).toBe('8');
     expect(page.headers.get('Cache-Control')).toBe('no-store');
     expect(await page.json()).toHaveLength(1);
@@ -230,4 +236,44 @@ it('cancels an oversized preview before consuming the remaining chunks', async (
     })
   ).rejects.toThrow();
   expect(cancelled).toBe(true);
+});
+it.each([
+  'series',
+  'band',
+  'configuration',
+  'charging_case',
+  'glass',
+  'touchbar',
+  'keyboard',
+  'warranty',
+  'form_factor',
+  'display_type',
+  'chip_configuration',
+])('distinguishes exact %s selections in both titles and descriptions', (key) => {
+  const input = fullFixture(2);
+  const [a, b] = input.rows;
+  if (!a || !b) throw Error();
+  b.parent = a.parent;
+  b.slug = a.slug;
+  a.attributes[key] = 'Standard';
+  b.attributes[key] = 'Premium';
+  const stage = stageFullCatalogue(input);
+  expect(stage.products).toHaveLength(9);
+  expect(
+    stage.products.some(
+      (p) => p.title.includes('Premium') && p.description?.includes('Premium')
+    )
+  ).toBe(true);
+});
+
+it('does not duplicate a warranty label already present in a variant', () => {
+  const input = fullFixture(1);
+  const row = input.rows[0];
+  if (!row) throw Error();
+  row.attributes.warranty = '1-Year Warranty';
+  const title = stageFullCatalogue(input).products.find((p) =>
+    p.title.includes('Midnight')
+  )?.title;
+  expect(title).toContain('1-Year Warranty');
+  expect(title).not.toMatch(/warranty warranty/i);
 });

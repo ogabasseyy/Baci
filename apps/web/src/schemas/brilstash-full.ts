@@ -15,6 +15,17 @@ const row = z.strictObject({
   condition: z.string().nullable(),
   parentCondition: z.string().nullable(),
   price: z.number().nullable(),
+  fallback: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^https:\/\/cdn\.ogabassey\.com\/core-assets\/products\/[a-zA-Z0-9_./-]+$/
+        )
+        .refine((s) => !s.includes('..'))
+    )
+    .max(10)
+    .optional(),
   images: z.array(z.string()).max(10),
   inventory: z.int().nullable(),
   onDemand: z.boolean(),

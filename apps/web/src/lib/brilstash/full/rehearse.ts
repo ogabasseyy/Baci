@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { link, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { resolveImages } from './resolve-images';
 import { createFullFeed } from './serve';
 import { stageFullCatalogue } from './stage';
 import { verifyFullFeed } from './verify';
@@ -13,7 +14,7 @@ export async function rehearseCatalogue(
   directory: string,
   previous?: unknown
 ) {
-  const stage = stageFullCatalogue(input, previous);
+  const stage = stageFullCatalogue(await resolveImages(input), previous);
   const token = randomBytes(32).toString('base64url');
   const serve = createFullFeed(stage, token);
   const server = createServer(async (req, res) => {
@@ -24,7 +25,12 @@ export async function rehearseCatalogue(
       }
       const response = serve(
         new Request(`http://127.0.0.1${req.url}`, {
-          headers: { authorization: req.headers.authorization ?? '' },
+          headers: {
+            authorization: req.headers.authorization ?? '',
+            ...(typeof req.headers['x-catalogue-digest'] === 'string'
+              ? { 'X-Catalogue-Digest': req.headers['x-catalogue-digest'] }
+              : {}),
+          },
         })
       );
       res.writeHead(response.status, Object.fromEntries(response.headers));

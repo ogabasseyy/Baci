@@ -163,7 +163,7 @@ jobs:
       - name: Check CWV runner formatting
         run: pnpm exec biome check infra/cwv-runner .github/scripts/cwv-runner-*.mjs
       - name: Run CWV workflow actionlint
-        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+        run: bash .github/scripts/run-pinned-actionlint.sh
 
   quality-lint:
     name: Quality Gate - Lint

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import YAML from 'yaml';
+import { behindBaseFixture } from './lefthook-behind-base.test-support.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const scriptPath = join(repoRoot, 'ci_scripts/pre-push-protect-refs.sh');
@@ -60,29 +60,33 @@ function runGuard(cwd, stdinText, remote = 'origin') {
 }
 
 test('lefthook.yml keeps a single pre-push stdin reader and replays refs to protect-refs first', (t) => {
-  const parsed = YAML.parse(readFileSync(lefthookPath, 'utf8'));
-  const prePushCommands = parsed?.['pre-push']?.commands ?? {};
-  const stdinReaders = Object.entries(prePushCommands).filter(
-    ([, cfg]) => cfg?.use_stdin === true
-  );
+  const lines = readFileSync(lefthookPath, 'utf8').split('\n');
+  const start = lines.findIndex((line) => line === 'pre-push:');
+  assert.ok(start >= 0, 'pre-push section exists in lefthook.yml');
+  const stdinCommands = [];
+  let currentCmd = null;
+  for (const line of lines.slice(start + 1)) {
+    if (/^[A-Za-z0-9_-]+:/.test(line)) break;
+    const cmdMatch = /^ {4}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (cmdMatch) currentCmd = cmdMatch[1];
+    if (/^ {6}use_stdin:\s*true\s*$/.test(line)) {
+      stdinCommands.push(currentCmd);
+    }
+  }
   assert.deepEqual(
-    stdinReaders.map(([name]) => name),
+    stdinCommands,
     ['behind-base'],
     'only behind-base may set use_stdin: true under pre-push so stdin is never split across parallel readers'
   );
-  const behindBaseRun = prePushCommands['behind-base'].run;
+
+  const hydratedScript = behindBaseFixture.behindBaseScript();
   assert.match(
-    behindBaseRun,
-    /sh ci_scripts\/pre-push-protect-refs\.sh "\$protect_remote" < "\$refs_file"/
+    hydratedScript,
+    /pre-push-protect-refs\.sh" "\$protect_remote" < "\$refs_file"/
   );
 
-  // Execute the behind-base shell body end-to-end with a symlinked ci_scripts/
-  // to verify both protect-refs and behind-base receive the replayed stdin.
   const dir = makeRepo('main');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const hydratedScript = behindBaseRun
-    .replace('sh ci_scripts/pre-push-protect-refs.sh', `sh "${scriptPath}"`)
-    .replaceAll('{1}', 'origin');
   const blockedMain = spawnSync('sh', ['-c', hydratedScript], {
     cwd: dir,
     encoding: 'utf8',

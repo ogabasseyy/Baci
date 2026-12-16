@@ -1,154 +1,37 @@
-export const CREDIT_DIRECT_SCRIPT_URL =
-  'https://checkout.creditdirect.ng/bnpl/checkout.min.js';
+import {
+  CreditDirectScriptLoadError,
+  getNavigatorOnlineStatus,
+  isCreditDirectLoaded,
+  type LoadCreditDirectScriptOptions,
+  loadSingleScriptAttempt,
+} from './credit-direct-script-dom';
+
+export {
+  CREDIT_DIRECT_SCRIPT_URL,
+  type CreditDirectScriptLoadDiagnostics,
+  CreditDirectScriptLoadError,
+  isCreditDirectLoaded,
+  type LoadCreditDirectScriptOptions,
+} from './credit-direct-script-dom';
 
 const MAX_SCRIPT_LOAD_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [300, 600] as const;
-const SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS = [10_000, 15_000, 20_000] as const;
-const CREDIT_DIRECT_SCRIPT_SELECTOR = `script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`;
+const MAX_PRELOAD_ATTEMPTS = 1;
+const RETRY_DELAYS_MS = [800, 1800] as const;
 
-let inFlightScriptLoadPromise: Promise<void> | null = null;
+let inFlightPreloadPromise: Promise<void> | null = null;
+let cancelActivePreload: (() => void) | null = null;
+let inFlightLaunchPromise: Promise<void> | null = null;
+let cancelActiveLaunch: (() => void) | null = null;
+let preloadFailedBeforeLaunch = false;
 
-/**
- * Check if Credit Direct SDK is loaded
- */
-export function isCreditDirectLoaded(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'Connect' in window &&
-    typeof (window as { Connect?: unknown }).Connect === 'function'
-  );
-}
-
-function getExistingScript(): HTMLScriptElement | null {
-  return document.querySelector<HTMLScriptElement>(
-    CREDIT_DIRECT_SCRIPT_SELECTOR
-  );
-}
-
-function createScriptElement(attempt: number): HTMLScriptElement {
-  const script = document.createElement('script');
-  script.src =
-    attempt > 0
-      ? `${CREDIT_DIRECT_SCRIPT_URL}?retry=${attempt}`
-      : CREDIT_DIRECT_SCRIPT_URL;
-  script.type = 'text/javascript';
-  script.async = true;
-  return script;
-}
-
-function removeFailedScript(script: HTMLScriptElement): void {
-  script.dataset.creditDirectFailed = 'true';
-  script.remove();
-}
-
-function removeStaleScripts(): void {
-  document
-    .querySelectorAll<HTMLScriptElement>(CREDIT_DIRECT_SCRIPT_SELECTOR)
-    .forEach((script) => {
-      removeFailedScript(script);
-    });
-}
-
-function resolveScriptForAttempt(
-  attachToExisting: boolean,
-  attempt: number
-): {
-  attachedExisting: boolean;
-  script: HTMLScriptElement;
-} {
-  if (!attachToExisting) {
-    removeStaleScripts();
-    return { attachedExisting: false, script: createScriptElement(attempt) };
-  }
-
-  const existing = getExistingScript();
-  if (!existing) {
-    return { attachedExisting: false, script: createScriptElement(attempt) };
-  }
-
-  if (existing.dataset.creditDirectFailed === 'true') {
-    existing.remove();
-    return { attachedExisting: false, script: createScriptElement(attempt) };
-  }
-
-  return { attachedExisting: true, script: existing };
-}
-
-function loadSingleScriptAttempt(
-  attachToExisting: boolean,
-  attempt: number
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (isCreditDirectLoaded()) {
-      resolve();
-      return;
-    }
-
-    const { attachedExisting, script } = resolveScriptForAttempt(
-      attachToExisting,
-      attempt
-    );
-    let settled = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    const cleanup = () => {
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId);
-        timeoutId = undefined;
-      }
-      script.removeEventListener('load', handleLoad);
-      script.removeEventListener('error', handleError);
-    };
-
-    const failAttempt = (reason: 'error' | 'timeout' | 'missing_global') => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      cleanup();
-      removeFailedScript(script);
-      const message =
-        reason === 'missing_global'
-          ? 'Credit Direct SDK failed to load'
-          : reason === 'timeout'
-            ? 'Timed out loading Credit Direct script'
-            : 'Failed to load Credit Direct script';
-      reject(new Error(message));
-    };
-
-    const handleLoad = () => {
-      if (settled) {
-        return;
-      }
-      if (!isCreditDirectLoaded()) {
-        failAttempt('missing_global');
-        return;
-      }
-      settled = true;
-      cleanup();
-      resolve();
-    };
-
-    const handleError = () => {
-      failAttempt('error');
-    };
-
-    const attemptTimeoutMs =
-      SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS[attempt] ??
-      SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS[
-        SCRIPT_LOAD_ATTEMPT_TIMEOUTS_MS.length - 1
-      ];
-
-    script.addEventListener('load', handleLoad);
-    script.addEventListener('error', handleError);
-    timeoutId = setTimeout(() => {
-      failAttempt('timeout');
-    }, attemptTimeoutMs);
-
-    if (!attachedExisting) {
-      document.head.appendChild(script);
-    }
-  });
+export function resetCreditDirectScriptLoaderForTests(): void {
+  cancelActivePreload?.();
+  cancelActiveLaunch?.();
+  inFlightPreloadPromise = null;
+  cancelActivePreload = null;
+  inFlightLaunchPromise = null;
+  cancelActiveLaunch = null;
+  preloadFailedBeforeLaunch = false;
 }
 
 function delay(ms: number): Promise<void> {
@@ -157,21 +40,39 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-async function loadScriptWithRetries(): Promise<void> {
+async function loadScriptWithRetries({
+  maxAttempts,
+  startedAt,
+  preloadFailed,
+  attachExistingOnFirstAttempt,
+  onRegisterCancel,
+}: {
+  maxAttempts: number;
+  startedAt: number;
+  preloadFailed: boolean;
+  attachExistingOnFirstAttempt: boolean;
+  onRegisterCancel?: (cancel: () => void) => void;
+}): Promise<void> {
   let lastError: unknown;
+  let attemptCount = 0;
 
-  for (let attempt = 0; attempt < MAX_SCRIPT_LOAD_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (isCreditDirectLoaded()) {
       return;
     }
 
+    attemptCount += 1;
     try {
-      await loadSingleScriptAttempt(attempt === 0, attempt);
+      await loadSingleScriptAttempt(
+        attempt === 0 && attachExistingOnFirstAttempt,
+        attempt,
+        onRegisterCancel
+      );
       return;
     } catch (error) {
       lastError = error;
       const retryDelay = RETRY_DELAYS_MS[attempt];
-      if (retryDelay !== undefined && attempt + 1 < MAX_SCRIPT_LOAD_ATTEMPTS) {
+      if (retryDelay !== undefined && attempt + 1 < maxAttempts) {
         await delay(retryDelay);
       }
     }
@@ -181,31 +82,117 @@ async function loadScriptWithRetries(): Promise<void> {
     return;
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('Failed to load Credit Direct script');
+  const message =
+    lastError instanceof Error
+      ? lastError.message
+      : 'Failed to load Credit Direct script';
+  throw new CreditDirectScriptLoadError(message, {
+    attemptCount,
+    elapsedMs: Math.max(0, Date.now() - startedAt),
+    isOnline: getNavigatorOnlineStatus(),
+    ...(preloadFailed ? { preloadFailed: true } : {}),
+  });
 }
 
 /**
- * Load the Credit Direct checkout script with bounded retries and DOM cleanup
- * on transient network failures.
+ * Load the Credit Direct checkout script with bounded retries, preload
+ * failure isolation, and DOM cleanup on transient network failures.
  */
-export function loadCreditDirectScript(): Promise<void> {
+export function loadCreditDirectScript(
+  options?: LoadCreditDirectScriptOptions
+): Promise<void> {
   if (isCreditDirectLoaded()) {
+    preloadFailedBeforeLaunch = false;
     return Promise.resolve();
   }
 
   if (typeof document === 'undefined' || !document.head) {
-    return Promise.reject(new Error('Failed to load Credit Direct script'));
+    return Promise.reject(
+      new CreditDirectScriptLoadError('Failed to load Credit Direct script', {
+        attemptCount: 0,
+        elapsedMs: 0,
+        isOnline: getNavigatorOnlineStatus(),
+      })
+    );
   }
 
-  if (inFlightScriptLoadPromise) {
-    return inFlightScriptLoadPromise;
+  if (options?.preload) {
+    if (inFlightLaunchPromise) {
+      return inFlightLaunchPromise;
+    }
+    if (inFlightPreloadPromise) {
+      return inFlightPreloadPromise;
+    }
+
+    preloadFailedBeforeLaunch = false;
+    const startedAt = Date.now();
+    inFlightPreloadPromise = loadScriptWithRetries({
+      maxAttempts: MAX_PRELOAD_ATTEMPTS,
+      startedAt,
+      preloadFailed: false,
+      attachExistingOnFirstAttempt: true,
+      onRegisterCancel: (cancel) => {
+        cancelActivePreload = cancel;
+      },
+    })
+      .then(() => {
+        preloadFailedBeforeLaunch = false;
+      })
+      .catch((error) => {
+        preloadFailedBeforeLaunch = true;
+        throw error;
+      })
+      .finally(() => {
+        inFlightPreloadPromise = null;
+        cancelActivePreload = null;
+      });
+
+    return inFlightPreloadPromise;
   }
 
-  inFlightScriptLoadPromise = loadScriptWithRetries().finally(() => {
-    inFlightScriptLoadPromise = null;
+  if (inFlightLaunchPromise) {
+    return inFlightLaunchPromise;
+  }
+
+  const startedAt = Date.now();
+  const runLaunch = async () => {
+    let preloadFailed = preloadFailedBeforeLaunch;
+
+    if (options?.freshOnLaunch) {
+      cancelActivePreload?.();
+    } else if (inFlightPreloadPromise) {
+      try {
+        await inFlightPreloadPromise;
+        if (isCreditDirectLoaded()) {
+          preloadFailedBeforeLaunch = false;
+          return;
+        }
+      } catch {
+        preloadFailed = true;
+      }
+    }
+
+    try {
+      await loadScriptWithRetries({
+        maxAttempts: MAX_SCRIPT_LOAD_ATTEMPTS,
+        startedAt,
+        preloadFailed,
+        attachExistingOnFirstAttempt: !preloadFailed && !options?.freshOnLaunch,
+        onRegisterCancel: (cancel) => {
+          cancelActiveLaunch = cancel;
+        },
+      });
+      preloadFailedBeforeLaunch = false;
+    } catch (error) {
+      preloadFailedBeforeLaunch = false;
+      throw error;
+    }
+  };
+
+  inFlightLaunchPromise = runLaunch().finally(() => {
+    inFlightLaunchPromise = null;
+    cancelActiveLaunch = null;
   });
 
-  return inFlightScriptLoadPromise;
+  return inFlightLaunchPromise;
 }

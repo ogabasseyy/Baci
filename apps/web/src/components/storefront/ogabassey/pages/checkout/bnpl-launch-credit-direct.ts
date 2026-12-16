@@ -1,4 +1,7 @@
-import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
+import {
+  type CreditDirectFailureDiagnostics,
+  openCreditDirectCheckout,
+} from '@/lib/credit-direct-client';
 import { getBnplRemainingAmount } from '@/lib/klump-utils';
 import { apiPost } from '@/lib/api-client';
 import {
@@ -50,6 +53,7 @@ export async function launchCreditDirectCheckout({
     // onPopup proves this attempt's provider flow opened.
     providerOpenedLaunchKeyRef.current = null;
     let popupOpened = false;
+    let failureDetails: CreditDirectFailureDiagnostics | undefined;
 
     await openCreditDirectCheckout({
         merchantSlug: slug,
@@ -129,6 +133,9 @@ export async function launchCreditDirectCheckout({
                 setErrorMessage('Payment cancelled. Please try again.');
             }, 0);
         },
+        onFailureDetails: (details) => {
+            failureDetails = details;
+        },
         onError: (error) => {
             clearCreditDirectPopupMarker(order.id);
             setCreditDirectPopupMarker(null);
@@ -153,6 +160,7 @@ export async function launchCreditDirectCheckout({
                     orderNumber: order.order_number ?? undefined,
                     reason: error,
                     source: 'bnpl_launcher',
+                    ...(failureDetails ?? {}),
                 });
             }
             clearPaymentLaunch(paymentLaunchKeyRef);

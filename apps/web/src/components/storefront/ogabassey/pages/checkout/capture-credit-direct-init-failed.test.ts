@@ -111,4 +111,64 @@ describe('captureCreditDirectInitFailed', () => {
       })
     ).not.toThrow();
   });
+
+  it('forwards safe bounded script-load diagnostics without leaking raw reasons', () => {
+    captureCreditDirectInitFailed({
+      amount: 12000,
+      attemptCount: 3,
+      elapsedMs: 2642,
+      isOnline: false,
+      merchantSlug: 'ogabassey',
+      orderId: 'order-2',
+      preloadFailed: true,
+      reason: 'Failed to load Credit Direct script',
+      source: 'bnpl_launcher',
+    });
+
+    expect(captureClientEvent).toHaveBeenCalledWith(
+      'credit_direct_checkout_init_failed',
+      expect.objectContaining({
+        attempt_count: 3,
+        elapsed_ms: 2642,
+        is_online: false,
+        preload_failed: true,
+        reason_code: 'script_load_failed',
+      })
+    );
+  });
+
+  it('clamps oversized diagnostics and drops non-finite or negative values', () => {
+    captureCreditDirectInitFailed({
+      attemptCount: 99,
+      elapsedMs: 999_999,
+      orderId: 'order-3',
+      reason: 'Failed to load Credit Direct script',
+      source: 'checkout_redirect',
+    });
+
+    expect(captureClientEvent).toHaveBeenLastCalledWith(
+      'credit_direct_checkout_init_failed',
+      expect.objectContaining({
+        attempt_count: 20,
+        elapsed_ms: 300_000,
+      })
+    );
+
+    captureCreditDirectInitFailed({
+      attemptCount: -1,
+      elapsedMs: Number.NaN,
+      orderId: 'order-4',
+      reason: 'Failed to load Credit Direct script',
+      source: 'place_order_checkout',
+    });
+
+    const payload = vi.mocked(captureClientEvent).mock.calls.at(-1)?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(payload).not.toHaveProperty('attempt_count');
+    expect(payload).not.toHaveProperty('elapsed_ms');
+    expect(payload).not.toHaveProperty('is_online');
+    expect(payload).not.toHaveProperty('preload_failed');
+  });
 });

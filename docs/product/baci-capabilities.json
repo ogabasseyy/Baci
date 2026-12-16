@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-15T17:59:35Z",
-  "source_revision": "439683ed15531ff22da08979938de5abcba4a7d0",
-  "evidence_digest": "915b835f9ed3f86854d4fb267dd536fb0e5184d2bc1c71a6c773a760cfb34a83",
-  "claims_digest": "508c21ddbb528b3d8521ea632bb212d9cd65b8ef44a9a168d432f4d09b6d431d",
-  "review_scope": "Source evidence only. Reviewed opt-in self-service builder enrollment, verified email binding, owner-scoped store creation, reconnect, worker discovery and preview verification. Hosted eligibility and ChatGPT installation remain unverified.",
+  "reviewed_at": "2026-12-16T00:15:01Z",
+  "source_revision": "b6ca51bb35f07ac2836be7af51b58874bac8e679",
+  "evidence_digest": "fa531bff1bb0791c9bdcc130df1108d3670fb21d9ea6b61b3eb1e5dd1c9f0bd1",
+  "claims_digest": "12607dd0c311c93d678d8caf11f0c2316420478cf3b477f203219c35a35cef8b",
+  "review_scope": "Source evidence only. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.",
   "capabilities": [
     {
       "id": "payments",

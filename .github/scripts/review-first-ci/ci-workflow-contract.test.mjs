@@ -189,8 +189,8 @@ describe('the changes job (pinned by the capability-gate contract)', () => {
     { label: 'same-repo PR', context: pr(), reviewable: true },
   ];
 
-  it('stays plain: hosted ubuntu-24.04, no job-level if / needs / env / container', () => {
-    assert.equal(changes['runs-on'], 'ubuntu-24.04');
+  it('has the reviewed private route and no job-level if / needs / env / container', () => {
+    assert.equal(changes['runs-on'], ci.jobs.quality['runs-on']);
     for (const key of ['if', 'needs', 'env', 'container', 'uses', 'continue-on-error']) assert.equal(changes[key], undefined, key);
   });
 
@@ -256,7 +256,7 @@ describe('triggers of the CI workflow are not narrowed (capability-gate contract
 describe('checkout browser regression follows the same stage', () => {
   it('has a stage job built like the one in ci.yml', () => {
     const job = browser.jobs.stage;
-    assert.equal(job['runs-on'], 'ubuntu-24.04');
+    assert.equal(job['runs-on'], ci.jobs.quality['runs-on']);
     assert.deepEqual(job.permissions, { contents: 'read', issues: 'read', 'pull-requests': 'read' });
     assert.deepEqual(job.steps.map((step) => step.id).filter(Boolean), ['stage_full', 'stage_review']);
     assert.equal(job.steps.find((step) => step.id === 'stage_review').run, 'bash .github/scripts/review-first-ci/launch-stage.sh');

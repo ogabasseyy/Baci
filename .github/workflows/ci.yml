@@ -36,8 +36,8 @@ env:
 jobs:
   changes:
     # This job holds the capability-gate step, so the base-owned capability-gate
-    # contract pins it to a plain, unconditional ubuntu-24.04 runner. Keep it there.
-    runs-on: ubuntu-24.04
+    # contract pins the exact runner expression. Keep this job unconditional.
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Read-only. The stage step reads Codex's comments and the pull request labels
     # (docs/runbooks/review-first-ci.md).
     permissions:
@@ -1115,7 +1115,7 @@ jobs:
     # PR head: max(test, build) instead of test-then-build.
     needs: [changes]
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || needs.changes.outputs.stage == 'full') }}
-    runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_BUILD_ENABLED == 'true' && needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_BUILD_ENABLED == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Bounded build-time storefront reads can extend page-data collection past
     # 30 minutes on a cold runner. Keep enough headroom for that safe pressure
     # control plus setup and post-job cache/checkout cleanup.

@@ -7,14 +7,12 @@ import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import {
-  carryTechnicalSuggestion,
-  sameBudget,
-  sameOptions,
-} from './carry-technical-suggestion';
+import { carryTechnicalSuggestion } from './carry-technical-suggestion';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
+import { sameBudget } from './same-budget';
+import { sameOptions } from './same-options';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
 export function compileShoppingIntent(
   plan: ShoppingPlan,

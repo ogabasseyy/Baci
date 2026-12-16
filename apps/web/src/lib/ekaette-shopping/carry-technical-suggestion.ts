@@ -1,26 +1,7 @@
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-
-export function sameOptions(
-  first: readonly (string | number)[],
-  second: readonly (string | number)[]
-) {
-  return (
-    first.length === second.length &&
-    first.every((value) => second.includes(value))
-  );
-}
-
-export function sameBudget(
-  first?: ShoppingPlan['budget'],
-  second?: ShoppingPlan['budget']
-) {
-  return (
-    first?.amount === second?.amount &&
-    first?.exclusive === second?.exclusive &&
-    first?.currency === second?.currency
-  );
-}
+import { sameBudget } from './same-budget';
+import { sameOptions } from './same-options';
 
 export function carryTechnicalSuggestion(
   plan: ShoppingPlan,

@@ -261,3 +261,27 @@ it('keeps fallback capacity independent of a rejected comparison', async () => {
   );
   expect(result?.suggestion?.gb).toBe(128);
 });
+it('uses independent workload reasoning and verified storage differences when research is unavailable', async () => {
+  const { recommendPhoneOption } = await import('./recommend-phone-option');
+  const pair = examplePair();
+  const advice = 'Test sustained gaming and check for overheating.';
+  const answer = () =>
+    recommendPhoneOption(
+      pair,
+      { use: 'large_files', preferredGB: 128 },
+      new Intl.NumberFormat('en-NG'),
+      {
+        preferred: null,
+        choice: 0,
+        tiers: pair.map((r) => r.facts.offers[0].gb),
+        explanation: 'The first offers more space.',
+      },
+      undefined,
+      advice
+    )?.text;
+  expect(answer()).toContain(advice);
+  expect(answer()).not.toContain('offers more space');
+  expect(answer()).toContain('same storage');
+  pair[0].facts.offers[0].gb = 256;
+  expect(answer()).toContain('192 GB more');
+});

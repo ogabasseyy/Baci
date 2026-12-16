@@ -98,7 +98,17 @@ export function recommendPhoneOption(
     lines.push(
       `It’s a compromise. That’s the most space I could confirm for your requirements. You’ll need to move files off the phone more often.`
     );
-  else if (practicalAdvice && !(assessment?.explanation && matched))
+  else if (peer && practicalAdvice && results.every((r) => !r.spec)) {
+    // Without external evidence the model can advise on workload, while
+    // comparative claims come exclusively from the two verified offers.
+    const delta = best.gb - peer.gb;
+    lines.push(
+      practicalAdvice,
+      delta === 0
+        ? 'Both options have the same storage.'
+        : `The ${name} has ${formatPhoneStorage(Math.abs(delta))} ${delta > 0 ? 'more' : 'less'} storage than the alternative.`
+    );
+  } else if (practicalAdvice && !(assessment?.explanation && matched))
     lines.push(practicalAdvice);
   else if (assessment) {
     if (assessment.explanation && matched) lines.push(assessment.explanation);

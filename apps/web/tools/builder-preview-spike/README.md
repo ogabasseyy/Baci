@@ -15,8 +15,8 @@ presentation and standalone bundle at 375/768/1200 CSS pixels.
 The database characterization creates uniquely named Docker containers and a
 network, uses synthetic identity helpers and data, copies the table/SELECT
 policies from repository migrations, calls a loopback-only PostgREST API, and
-removes only its own containers/network in `finally`. Cached images required:
-`postgres:17-alpine` and `public.ecr.aws/supabase/postgrest:v16.2`.
+removes only its own containers/network in `finally`. Pre-cache the pinned images to avoid cold pulls:
+`mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24` and `public.ecr.aws/supabase/postgrest:v16.2`.
 It is **not** a full migration replay or production security assessment.
 The SQL prototype is in `private-split.sql`. The proposed split is test SQL only, not a migration ready for application.
 There is no real credential: its signing secret is disposable fixture data.

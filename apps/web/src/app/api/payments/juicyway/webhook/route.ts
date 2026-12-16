@@ -12,6 +12,7 @@ import {
   verifyWebhookSignature,
 } from '@/lib/juicyway';
 import { logger } from '@/lib/logger';
+import { captureJuicywayWebhookPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { enqueueJuicywayOrderConversion } from '@/lib/payments/enqueue-juicyway-order-conversion';
 import { ensurePaidOrderInventoryConfirmed } from '@/lib/payments/ensure-paid-order-inventory-confirmed';
 import { fileInventoryConfirmationFailureReview } from '@/lib/payments/file-inventory-confirmation-review';
@@ -24,7 +25,6 @@ import { JUICYWAY_UNDERPAYMENT_TOLERANCE } from '@/lib/payments/juicyway-settlem
 import { handleJuicywayWalletTopUpIfNeeded } from '@/lib/payments/juicyway-wallet-top-up';
 import { recordJuicywayOrderSettlement } from '@/lib/payments/record-juicyway-order-settlement';
 import { scheduleLegacyPurchaseConversion } from '@/lib/payments/schedule-legacy-purchase-conversion';
-import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   type OrderForConversion,
@@ -813,32 +813,10 @@ export async function POST(request: NextRequest) {
           orderId: transaction.order_id,
         });
 
-        await captureServerCheckoutPaymentCompleted({
-          cancelledAt: order.cancelled_at,
-          createdAt: order.created_at,
-          currency: order.currency,
-          customerId: order.customer_id,
-          externalSource: order.external_source,
-          gateway: 'juicyway',
-          importJobId: order.import_job_id,
-          itemCount: Array.isArray(order.order_items)
-            ? order.order_items.reduce(
-                (count, item) => count + (Number(item?.quantity) || 0),
-                0
-              )
-            : undefined,
-          merchantId: order.merchant_id,
-          orderId: order.id,
-          orderNumber: order.order_number,
-          paidAt: data.date ?? order.updated_at,
-          paymentMethod: order.payment_method ?? 'juicyway',
-          paymentStatus: order.payment_status,
-          recordedByUserId: order.recorded_by_user_id,
+        await captureJuicywayWebhookPaymentCompleted({
+          order,
+          paidAt: data.date,
           reference,
-          shippingStatus: order.shipping_status,
-          source: order.source,
-          total: order.total,
-          updatedAt: order.updated_at,
         });
 
         // Send order confirmation email

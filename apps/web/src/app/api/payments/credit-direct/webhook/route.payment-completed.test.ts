@@ -256,4 +256,18 @@ describe('POST /api/payments/credit-direct/webhook payment_completed', () => {
       new Date('2026-12-16T09:00:00.000Z')
     );
   });
+
+  it('skips payment_completed on Checkout_Customer_Payment_Completed when order.cancelled_at is set', async () => {
+    mockSupabase(
+      makeOrder({
+        cancelled_at: '2026-12-16T08:02:00.000Z',
+        payment_status: 'pending',
+      })
+    );
+
+    const res = await POST(makeRequest(customerPayload));
+
+    expect(res.status).toBe(200);
+    expect(mocks.captureServerEvent).not.toHaveBeenCalled();
+  });
 });

@@ -199,6 +199,8 @@ export async function captureServerCheckoutPaymentCompleted(
         value: total,
       }),
       $insert_id: insertId,
+      app_surface: isMobileApp ? 'mobile-storefront' : 'web',
+      capture_source: 'server',
       merchant_id: merchantId,
     };
 

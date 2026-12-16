@@ -19,6 +19,7 @@ import {
   verifyKlumpWebhookSignature,
 } from '@/lib/klump-webhook';
 import { logger } from '@/lib/logger';
+import { captureKlumpWebhookPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import {
   ensurePaidOrderInventoryConfirmed,
   type OrderStatusRollbackSnapshot,
@@ -32,7 +33,6 @@ import {
 import { buildInventoryConfirmationFailurePayload } from '@/lib/payments/inventory-confirmation-response';
 import { resolveOrderGiglSettlementRpc } from '@/lib/payments/resolve-order-gigl-settlement-rpc';
 import { calculatePlatformFee } from '@/lib/paystack';
-import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { referenceSchema } from '@/schemas/payments';
 
@@ -485,26 +485,11 @@ export async function POST(request: NextRequest) {
       }
 
       if (updatedOrder) {
-        await captureServerCheckoutPaymentCompleted({
-          cancelledAt: order.cancelled_at,
-          createdAt: order.created_at,
-          currency: order.currency ?? transaction.currency ?? 'NGN',
-          customerId: order.customer_id,
-          externalSource: order.external_source,
-          gateway: 'klump',
-          importJobId: order.import_job_id,
-          merchantId: order.merchant_id ?? transaction.merchant_id,
-          orderId: order.id,
-          orderNumber: order.order_number,
-          paidAt: order.updated_at,
-          paymentMethod: order.payment_method ?? 'klump',
-          paymentStatus: order.payment_status ?? 'paid',
-          recordedByUserId: order.recorded_by_user_id,
+        await captureKlumpWebhookPaymentCompleted({
+          fallbackCurrency: transaction.currency,
+          fallbackMerchantId: transaction.merchant_id,
+          order,
           reference: referenceResult.data,
-          shippingStatus: order.shipping_status,
-          source: order.source,
-          total: order.total,
-          updatedAt: order.updated_at,
         });
       }
     }

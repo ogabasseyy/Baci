@@ -40,6 +40,7 @@ import { notifyNewOrder, notifyPaymentReceived } from '@/lib/expo-push';
 import { isGo54Configured, registerDomain } from '@/lib/go54';
 import { verifyPayment as verifyKorapayPayment } from '@/lib/korapay';
 import { logger } from '@/lib/logger';
+import { captureChatOrderPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { confirmPaystackDvaByOrderAccount } from '@/lib/payments/confirm-paystack-dva-by-order-account';
 import { confirmPaystackMerchantWalletDva } from '@/lib/payments/confirm-paystack-merchant-wallet-dva';
 import { confirmPaystackWalletDvaTopUp } from '@/lib/payments/confirm-paystack-wallet-dva-top-up';
@@ -67,7 +68,6 @@ import { handlePaystackMerchantWalletAssignmentFailure } from '@/lib/paystack-me
 import { handlePaystackMerchantWalletAssignmentSuccess } from '@/lib/paystack-merchant-wallet-assignment-success-webhook';
 import { reconcilePrimaryWalletCardCheckoutWebhook } from '@/lib/piggyvest/primary-wallet-card-checkout-webhook-reconcile';
 import { walletCardWebhookBoundary } from '@/lib/piggyvest/wallet-card-webhook-boundary';
-import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import { dispatchRepairPickupPayment } from '@/lib/repairs/dispatch-repair-pickup-payment';
 import { sanitizeForLog } from '@/lib/sanitize-core';
 import { createClient } from '@/lib/supabase/server';
@@ -1038,7 +1038,7 @@ export async function POST(request: NextRequest) {
       const { data: chatOrder, error: chatOrderError } = await supabase
         .from('chat_orders')
         .select(
-          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status'
+          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status, created_at'
         )
         .eq('payment_reference', reference)
         .single();
@@ -1182,22 +1182,13 @@ export async function POST(request: NextRequest) {
           (Number(chatOrder.subtotal) || 0) +
           (Number(chatOrder.shipping_fee) || 0);
 
-        await captureServerCheckoutPaymentCompleted({
-          currency: 'NGN',
-          customerId: chatOrder.customer_id ?? null,
+        await captureChatOrderPaymentCompleted({
+          chatOrder,
           gateway,
-          itemCount: chatItems.reduce(
-            (count, item) => count + (Number(item?.quantity) || 0),
-            0
-          ),
-          merchantId: chatOrder.merchant_id,
-          orderId: newOrderId,
+          gatewayPaidAt: gatewayResponse?.paid_at,
+          newOrderId,
           orderNumber,
-          paidAt: gatewayResponse?.paid_at,
-          paymentMethod: gateway,
-          paymentStatus: 'paid',
           reference,
-          source: 'chat',
           total: chatOrderAmount,
         });
 

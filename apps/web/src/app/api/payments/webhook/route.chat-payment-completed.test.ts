@@ -112,6 +112,7 @@ describe('POST /api/payments/webhook CHAT- order payment_completed', () => {
           select: vi.fn().mockReturnThis(),
           single: vi.fn().mockResolvedValue({
             data: {
+              created_at: '2026-12-16T08:35:00.000Z',
               customer_email: 'jane@example.com',
               customer_id: 'cust-chat-1',
               customer_name: 'Jane Doe',
@@ -208,5 +209,47 @@ describe('POST /api/payments/webhook CHAT- order payment_completed', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.captureServerEvent).not.toHaveBeenCalled();
+  });
+
+  it('falls back to chatOrder.created_at when gatewayResponse.paid_at is omitted', async () => {
+    const { verifyPayment } = await import('@/lib/korapay');
+    vi.mocked(verifyPayment).mockResolvedValueOnce({
+      data: {
+        amount: 11000,
+        currency: 'NGN',
+        reference: 'CHAT-REF-1',
+        status: 'success',
+      },
+      success: true,
+    } as never);
+    mocks.serviceClient.rpc.mockResolvedValue({
+      data: {
+        already_processed: false,
+        order_id: 'order-chat-2',
+        order_number: 'ORD-CHAT-2',
+        success: true,
+      },
+      error: null,
+    });
+
+    const response = await POST(
+      makeKorapayRequest({
+        data: {
+          amount: 11000,
+          reference: 'CHAT-REF-1',
+          status: 'success',
+        },
+        event: 'charge.success',
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.captureServerEvent).toHaveBeenCalledWith(
+      'payment_completed',
+      expect.objectContaining({ order_id: 'order-chat-2' }),
+      'cust-chat-1',
+      expect.any(String),
+      new Date('2026-12-16T08:35:00.000Z')
+    );
   });
 });

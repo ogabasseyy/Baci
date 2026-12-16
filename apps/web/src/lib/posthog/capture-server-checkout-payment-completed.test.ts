@@ -57,6 +57,8 @@ describe('captureServerCheckoutPaymentCompleted', () => {
       'payment_completed',
       {
         $insert_id: 'payment_completed:order-123',
+        app_surface: 'web',
+        capture_source: 'server',
         channel: 'web',
         checkout_flow: 'storefront',
         currency: 'NGN',
@@ -119,7 +121,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
     );
   });
 
-  it('preserves mobile_app channel attribution when order source is mobile_app', async () => {
+  it('preserves mobile_app channel and sets app_surface mobile-storefront with capture_source server', async () => {
     await captureServerCheckoutPaymentCompleted(
       makeOrder({
         paymentMethod: 'bank_transfer',
@@ -130,6 +132,8 @@ describe('captureServerCheckoutPaymentCompleted', () => {
     expect(mocks.captureServerEvent).toHaveBeenCalledWith(
       'payment_completed',
       expect.objectContaining({
+        app_surface: 'mobile-storefront',
+        capture_source: 'server',
         channel: 'mobile_app',
         payment_intent: 'pay_now',
         payment_method: 'bank_transfer',

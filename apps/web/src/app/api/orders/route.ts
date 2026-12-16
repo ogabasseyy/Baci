@@ -78,8 +78,8 @@ import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
+import { captureSyncOrderPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
-import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import {
   enforcePrizeProductionGuard,
   QuizProductionNotApprovedError,
@@ -842,7 +842,7 @@ export async function POST(request: NextRequest) {
                 await supabase
                   .from('orders')
                   .select(
-                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id'
+                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, created_at, updated_at, cancelled_at'
                   )
                   .eq('id', claimedOrderId)
                   .eq('customer_id', soleRow.customer_id)
@@ -902,7 +902,7 @@ export async function POST(request: NextRequest) {
                     await supabase
                       .from('orders')
                       .select(
-                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id'
+                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, created_at, updated_at, cancelled_at'
                       )
                       .eq('id', claimedOrder.id)
                       .eq('customer_id', soleRow.customer_id)
@@ -929,18 +929,10 @@ export async function POST(request: NextRequest) {
                     );
                   }
                   claimedOrder = refreshedOrder;
-                  await captureServerCheckoutPaymentCompleted({
-                    currency: 'NGN',
-                    customerId: claimedOrder.customer_id ?? null,
-                    gateway: 'quiz_voucher',
-                    merchantId: claimedOrder.merchant_id,
-                    orderId: claimedOrder.id,
-                    orderNumber: claimedOrder.order_number,
+                  await captureSyncOrderPaymentCompleted({
+                    order: claimedOrder,
                     paymentMethod: 'quiz_voucher',
-                    paymentStatus: 'paid',
-                    shippingStatus: claimedOrder.shipping_status,
                     source,
-                    total: claimedOrder.total,
                   });
                 }
                 return NextResponse.json(
@@ -3540,27 +3532,15 @@ export async function POST(request: NextRequest) {
     });
 
     if (walletFinalized || storeCreditFinalized || quizVoucherFinalized) {
-      await captureServerCheckoutPaymentCompleted({
-        createdAt:
-          typeof order.created_at === 'string' ? order.created_at : undefined,
+      await captureSyncOrderPaymentCompleted({
         currency: orderCurrency,
         customerId: customer_id,
-        gateway: responseOrder.payment_method,
-        itemCount: orderItemsPayload.reduce(
-          (count, item) => count + (Number(item?.quantity) || 0),
-          0
-        ),
+        items: orderItemsPayload,
         merchantId: merchant_id,
-        orderId: order.id,
+        order,
         orderNumber: orderNum,
-        paidAt:
-          typeof order.created_at === 'string' ? order.created_at : undefined,
         paymentMethod: responseOrder.payment_method,
-        paymentStatus: 'paid',
-        shippingStatus:
-          typeof order.shipping_status === 'string'
-            ? order.shipping_status
-            : shipping_status,
+        shippingStatus: shipping_status,
         source,
         total: orderTotal,
       });

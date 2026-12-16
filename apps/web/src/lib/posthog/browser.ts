@@ -15,6 +15,7 @@ import {
   syncPostHogSessionRecording,
 } from '@/lib/posthog/checkout-replay-lifecycle';
 import { buildPostHogClientConfig } from '@/lib/posthog/client-config';
+import { registerPostHogClientDistinctIdReader } from '@/lib/posthog/client-distinct-id';
 import type { PostHogEnv } from '@/lib/posthog/config';
 import { disablePostHogScrollContextReflow } from '@/lib/posthog/disable-scroll-reflow';
 import { browserCapture as capture } from './browser-capture';
@@ -175,6 +176,11 @@ export function initializePostHogBrowser(
     disablePostHogScrollContextReflow(posthog, initConfig);
 
     markPostHogBrowserInitialized();
+    registerPostHogClientDistinctIdReader(() =>
+      posthog.has_opted_out_capturing?.()
+        ? undefined
+        : posthog.get_distinct_id()
+    );
     connectCheckoutRecorder({
       isRecordingConfigured: () => getActiveCheckoutSessionRecording() === true,
       refresh: () => initializePostHogBrowser(env, logger),

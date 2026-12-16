@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  isCancelledOrRefundedOrderState,
+  isExcludedStorefrontOrderSource,
+  isProformaInvoicePaymentMethod,
+  isVerifiedSettlementPaymentStatus,
+} from '@baci/shared/contracts';
 import { useEffect } from 'react';
 import { captureCheckoutPaymentCompleted } from '@/components/storefront/ogabassey/pages/checkout/capture-checkout-payment-completed';
 import { isNativeOwnedBnplAttribution } from '@/components/storefront/ogabassey/pages/checkout/is-native-owned-bnpl-attribution';
@@ -12,24 +18,6 @@ const PROOF_REFRESH_INTERVAL_MS = 5000;
 const PROOF_REFRESH_MAX_ATTEMPTS = 12;
 const PROOF_REFRESH_LOOKUP_TIMEOUT_MS = 10000;
 
-// Persisted manual sales channels and legacy merchant-entered source aliases.
-const NON_STOREFRONT_ORDER_SOURCES = new Set([
-  'admin',
-  'facebook',
-  'instagram',
-  'jiji',
-  'jumia',
-  'konga',
-  'manual',
-  'phone',
-  'physical',
-  'pos',
-  'staff',
-  'staff_entry',
-  'tiktok',
-  'whatsapp',
-]);
-
 // CredPal and Klump use reference-verified capture in useBnplSettlementCapture
 // when a provider reference + tracking token are present. If they land here
 // without a reference (e.g. reopened checkout after delayed webhook settlement),
@@ -38,22 +26,18 @@ const NON_STOREFRONT_ORDER_SOURCES = new Set([
 const DEFERRED_REF_BNPL_TYPES = new Set(['credpal', 'klump']);
 
 function isExcludedOrderSource(order: StorefrontOrderData): boolean {
-  if (order.import_job_id || order.external_source) {
-    return true;
-  }
-  const normalizedSource = order.source?.trim().toLowerCase();
-  return Boolean(
-    normalizedSource && NON_STOREFRONT_ORDER_SOURCES.has(normalizedSource)
-  );
+  return isExcludedStorefrontOrderSource({
+    externalSource: order.external_source,
+    importJobId: order.import_job_id,
+    source: order.source,
+  });
 }
 
 function isCancelledOrder(order: StorefrontOrderData): boolean {
-  const shippingStatus = order.shipping_status?.trim().toLowerCase();
-  return (
-    shippingStatus === 'cancelled' ||
-    shippingStatus === 'canceled' ||
-    shippingStatus === 'refunded'
-  );
+  return isCancelledOrRefundedOrderState({
+    paymentStatus: order.payment_status,
+    shippingStatus: order.shipping_status,
+  });
 }
 
 interface InventoryProofLookup {
@@ -73,13 +57,14 @@ interface UseOrderSuccessPaymentCompletedInput {
 
 /**
  * Captures `payment_completed` on `/order-success` once the server order lookup
- * proves verified settlement (`payment_status === 'paid'` and
- * `inventory_confirmed === true`) for an active storefront order.
+ * proves verified settlement (`payment_status` is `'paid'` or Credit Direct
+ * `'bnpl_approved'` and `inventory_confirmed === true`) for an active
+ * storefront order.
  *
  * Covers delayed confirmations (such as Credit Direct webhooks settling after
  * checkout) and reopened checkout flows (`fence.paidOrder` -> `/order-success`)
  * while deduplicating with inline checkout captures via
- * `captureCheckoutFunnelEventOnce`. Never emits for unpaid proforma invoices,
+ * `captureCheckoutFunnelEventOnce`. Never emits for proforma invoices,
  * pending, failed, cancelled, refunded, manual/POS, or native WebView flows.
  */
 export function useOrderSuccessPaymentCompleted({
@@ -115,7 +100,8 @@ export function useOrderSuccessPaymentCompleted({
       !orderId ||
       !order ||
       verifiedOrderId !== orderId ||
-      paymentStatus !== 'paid' ||
+      !isVerifiedSettlementPaymentStatus(paymentStatus) ||
+      isProformaInvoicePaymentMethod(paymentMethod) ||
       isCancelledOrder(order) ||
       isExcludedOrderSource(order)
     ) {
@@ -233,7 +219,8 @@ function refreshInventoryProof(
       )
         return;
       if (
-        order.payment_status === 'paid' &&
+        isVerifiedSettlementPaymentStatus(order.payment_status) &&
+        !isProformaInvoicePaymentMethod(order.payment_method) &&
         order.inventory_confirmed === true
       ) {
         onConfirmed(order);

@@ -12,6 +12,7 @@ import {
   verifyWebhookSignature,
 } from '@/lib/juicyway';
 import { logger } from '@/lib/logger';
+import { captureJuicywayWebhookPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { enqueueJuicywayOrderConversion } from '@/lib/payments/enqueue-juicyway-order-conversion';
 import { ensurePaidOrderInventoryConfirmed } from '@/lib/payments/ensure-paid-order-inventory-confirmed';
 import { fileInventoryConfirmationFailureReview } from '@/lib/payments/file-inventory-confirmation-review';
@@ -540,7 +541,7 @@ export async function POST(request: NextRequest) {
         .eq('id', transaction.order_id)
         .in('payment_status', ELIGIBLE_ORDER_PAYMENT_STATUSES)
         .select(
-          'id, order_number, merchant_id, customer_id, total, subtotal, shipping_fee, customer_name, customer_email, customer_phone, shipping_address, currency, payment_status, shipping_status, cancelled_at, updated_at, ad_tracking, order_items(id, product_id, condition, name, price, quantity, variant_name)'
+          'id, order_number, merchant_id, customer_id, total, subtotal, shipping_fee, customer_name, customer_email, customer_phone, shipping_address, currency, payment_method, payment_status, shipping_status, cancelled_at, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, ad_tracking, order_items(id, product_id, condition, name, price, quantity, variant_name)'
         )
         .maybeSingle();
 
@@ -709,9 +710,15 @@ export async function POST(request: NextRequest) {
           state?: string;
         } | null;
         currency: string;
+        payment_method?: string | null;
         payment_status: string;
         shipping_status: string;
         cancelled_at: string | null;
+        source?: string | null;
+        external_source?: string | null;
+        import_job_id?: string | null;
+        recorded_by_user_id?: string | null;
+        created_at?: string | null;
         updated_at: string;
         ad_tracking: Record<string, unknown> | null;
         order_items: Array<{
@@ -804,6 +811,12 @@ export async function POST(request: NextRequest) {
         logger.info({
           message: 'Order updated successfully via Juicyway',
           orderId: transaction.order_id,
+        });
+
+        await captureJuicywayWebhookPaymentCompleted({
+          order,
+          paidAt: data.date,
+          reference,
         });
 
         // Send order confirmation email

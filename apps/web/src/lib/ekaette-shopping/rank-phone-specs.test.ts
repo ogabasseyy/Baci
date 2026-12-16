@@ -117,3 +117,29 @@ it('reasons from the workload without priming unsourced device claims on outage'
   expect(prompt).not.toContain('Phone X');
   expect(prompt).toContain('indoor sport');
 });
+it('keeps technical reasoning independent of unrelated shopping output', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const explanation = 'A faster shutter can reduce motion blur.';
+  mocks.generate.mockImplementationOnce(async ({ schema }) => ({
+    object: schema.parse({
+      preferred: null,
+      tiers: [],
+      choice: 1,
+      explanation,
+    }),
+  }));
+  const result = await rankPhoneSpecs(
+    evidence,
+    new AbortController().signal,
+    2000,
+    {
+      mode: 'technical',
+      question: 'Why are people blurry?',
+      offers: [[{ price: 555, gb: 128 }]],
+    }
+  );
+  expect(result).toEqual({ preferred: null, explanation });
+  expect(
+    JSON.parse(mocks.generate.mock.lastCall?.[0].prompt)
+  ).not.toHaveProperty('offers');
+});

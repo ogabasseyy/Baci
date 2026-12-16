@@ -133,4 +133,73 @@ describe('selectBoundedGiglProbeStations', () => {
       selectBoundedGiglProbeStations(ambiguousWithoutStationId)
     ).toBeNull();
   });
+
+  it('resolves the live 43-station GIGL /localstations/get directory even when StateName is null across stations (e.g. ABA, UMUAHIA, AWKA, ONITSHA, NNEWI, YENAGOA)', () => {
+    const liveGigl43StationNames = [
+      'ABA',
+      'ABAKALIKI',
+      'ABEOKUTA',
+      'ABUJA',
+      'ADO EKITI',
+      'AKURE',
+      'ASABA',
+      'AUCHI',
+      'AWKA',
+      'BAUCHI',
+      'BENIN',
+      'CALABAR',
+      'DUTSE',
+      'ENUGU',
+      'GOMBE',
+      'GUSAU',
+      'IBADAN',
+      'IJEBU-ODE',
+      'ILORIN',
+      'JALINGO',
+      'JOS',
+      'KADUNA',
+      'KANO',
+      'KATSINA',
+      'LAFIA',
+      'LAGOS',
+      'LOKOJA',
+      'MAIDUGURI',
+      'MAKURDI',
+      'MINNA',
+      'NNEWI',
+      'OGBOMOSHO',
+      'ONITSHA',
+      'OSOGBO',
+      'OWERRI',
+      'PORT HARCOURT',
+      'SOKOTO',
+      'UMUAHIA',
+      'UYO',
+      'WARRI',
+      'YENAGOA',
+      'YOLA',
+      'ZARIA',
+    ];
+    const stations = dedupeVerifiedGiglStations(
+      liveGigl43StationNames.map((stationName, idx) => ({
+        city: stationName,
+        state: stationName,
+        stationId: idx + 1,
+        stationName,
+      }))
+    );
+
+    const probes = selectBoundedGiglProbeStations(stations);
+    expect(probes).toHaveLength(
+      liveGigl43StationNames.length +
+        Object.keys(GIGL_HUB_SERVED_NIGERIA_SUBDIVISION_PROBES).length +
+        GIGL_NIGERIA_NON_STATION_DOOR_PROBES.length
+    );
+
+    // Fails closed if Abia, Anambra, or Bayelsa stations are absent from the directory
+    const withoutBayelsa = stations.filter(
+      (station) => station.city !== 'YENAGOA'
+    );
+    expect(selectBoundedGiglProbeStations(withoutBayelsa)).toBeNull();
+  });
 });

@@ -117,13 +117,18 @@ export async function ImeiCheckResolvedContent({
   }
 
   const { ImeiCheckPageContent } = await import('./imei-check-page-content');
+  const storeBaseUrl = buildStoreUrl(merchant);
 
   return (
     <ImeiCheckPageContent
+      country={merchant.country}
+      isOgabassey={merchant.slug?.toLowerCase() === 'ogabassey'}
+      merchantName={merchant.business_name || 'Ogabassey'}
       merchantSlug={merchant.slug}
       servicePageBaseUrl={
-        hasImeiServicePages(merchant) ? buildStoreUrl(merchant) : undefined
+        hasImeiServicePages(merchant) ? storeBaseUrl : undefined
       }
+      storeBaseUrl={storeBaseUrl}
       omitHero
     />
   );

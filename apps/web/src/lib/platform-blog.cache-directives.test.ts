@@ -6,8 +6,13 @@ import { describe, expect, it } from 'vitest';
 // Split out of platform-blog.test.ts (PR4b review round 2) to keep that file
 // under the repo's 300-line modularity limit.
 describe('platform-blog cache directives', () => {
-  const source = readFileSync(
-    resolve(dirname(fileURLToPath(import.meta.url)), 'platform-blog.ts'),
+  const libDir = dirname(fileURLToPath(import.meta.url));
+  const platformBlogSource = readFileSync(
+    resolve(libDir, 'platform-blog.ts'),
+    'utf8'
+  );
+  const sitemapSource = readFileSync(
+    resolve(libDir, 'get-platform-blog-sitemap-posts.ts'),
     'utf8'
   );
 
@@ -19,8 +24,13 @@ describe('platform-blog cache directives', () => {
     // instances would keep serving deleted/renamed posts until cacheLife
     // expiry. Reverted to remote; joins the PR4d resilient-adapter migration
     // set (inventory doc §8).
-    // One remote directive per exported reader (post, listing, feed, sitemap).
-    expect(source.match(/'use cache: remote';/g) ?? []).toHaveLength(4);
-    expect(source.match(/'use cache';/g) ?? []).toHaveLength(0);
+    // One remote directive per exported reader: post, listing, feed in
+    // platform-blog.ts (3) and sitemap in get-platform-blog-sitemap-posts.ts (1).
+    expect(
+      platformBlogSource.match(/'use cache: remote';/g) ?? []
+    ).toHaveLength(3);
+    expect(sitemapSource.match(/'use cache: remote';/g) ?? []).toHaveLength(1);
+    expect(platformBlogSource.match(/'use cache';/g) ?? []).toHaveLength(0);
+    expect(sitemapSource.match(/'use cache';/g) ?? []).toHaveLength(0);
   });
 });

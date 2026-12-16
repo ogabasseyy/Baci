@@ -49,6 +49,37 @@ const colors = {
 };
 
 describe('NegotiationCartSnapshot', () => {
+  it('shows storage and color alongside condition without a variant name', () => {
+    render(
+      <NegotiationCartSnapshot
+        cartSnapshot={[
+          {
+            product_id: 'phone',
+            name: 'iPhone 13',
+            price: 397727.28,
+            quantity: 1,
+            condition: 'used',
+            variant_attributes: { storage: '128GB', color: 'Blue' },
+          },
+        ]}
+        colors={colors}
+        expanded={true}
+        negotiationId="negotiation-1"
+        onToggleCart={vi.fn()}
+      />
+    );
+    for (const text of [
+      'Storage',
+      '128GB',
+      'Color',
+      'Blue',
+      'Condition',
+      'used',
+    ]) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+  });
+
   it('renders expanded line items with quantity-aware prices', () => {
     render(
       <NegotiationCartSnapshot

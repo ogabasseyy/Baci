@@ -19,14 +19,16 @@ import type {
 // Re-exported so existing importers keep working; the helper lives in ./cart/cart-persistence.
 export { clearCartStorage } from '@/hooks/cart/cart-persistence';
 
-import {
-  type AssurancePlanId,
-  computeAssuranceFeeForItem,
-} from '@baci/shared/insurance';
+import type { AssurancePlanId } from '@baci/shared/insurance';
 import {
   resolveAssuranceMerchantSetting,
   resolveDefaultVariantSelection,
 } from '@baci/shared/lib';
+import {
+  calculateCartTotalWithAssurance,
+  selectCartItemAssurancePlan,
+  toggleCartItemAssurance,
+} from '@/hooks/cart/cart-assurance';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { logger } from '@/lib/logger';
@@ -349,24 +351,12 @@ export const CartProvider = ({
 
   const toggleAssurance = (cartItemId: string) => {
     if (!enableSmartCartPro) return;
-    updateCart((prev) =>
-      prev.map((item) =>
-        item.cartItemId === cartItemId
-          ? { ...item, hasAssurance: !item.hasAssurance }
-          : item
-      )
-    );
+    updateCart((prev) => toggleCartItemAssurance(prev, cartItemId));
   };
 
   const selectAssurancePlan = (cartItemId: string, planId: AssurancePlanId) => {
     if (!enableSmartCartPro) return;
-    updateCart((prev) =>
-      prev.map((item) =>
-        item.cartItemId === cartItemId
-          ? { ...item, hasAssurance: true, assurancePlanId: planId }
-          : item
-      )
-    );
+    updateCart((prev) => selectCartItemAssurancePlan(prev, cartItemId, planId));
   };
 
   // ========== SMART CART PRO: UPSELL ==========
@@ -379,35 +369,10 @@ export const CartProvider = ({
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
-  const cartTotal = (() => {
-    try {
-      return cart.reduce((total, item) => {
-        const rawPrice = item.negotiatedPrice ?? item.price;
-        const price =
-          typeof rawPrice === 'number' && !Number.isNaN(rawPrice)
-            ? rawPrice
-            : 0;
-        const quantity =
-          typeof item.quantity === 'number' && !Number.isNaN(item.quantity)
-            ? item.quantity
-            : 0;
-        const itemTotal = price * quantity;
-        const assuranceCost = item.hasAssurance
-          ? item.assurancePlanId
-            ? computeAssuranceFeeForItem({
-                unitPrice: price,
-                quantity,
-                planId: item.assurancePlanId,
-              })
-            : itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
-          : 0;
-        return total + itemTotal + assuranceCost;
-      }, 0);
-    } catch (e) {
-      console.error('Error calculating cartTotal:', e);
-      return 0;
-    }
-  })();
+  const cartTotal = calculateCartTotalWithAssurance(
+    cart,
+    DEFAULT_ASSURANCE_RATE
+  );
 
   // Aliases for V2 compatibility
   const totalItems = cartCount;

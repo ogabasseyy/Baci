@@ -17,7 +17,10 @@ redis.call('SET', KEYS[1], next_total, 'EX', 3456000)
 return 1
 `;
 
-function limitedTransport(monthlyMicros: number): typeof fetch {
+function limitedTransport(
+  monthlyMicros: number,
+  backup?: string
+): typeof fetch {
   return async (url, init) => {
     if (
       url !== 'https://api.openai.com/v1/chat/completions' ||
@@ -57,21 +60,36 @@ function limitedTransport(monthlyMicros: number): typeof fetch {
         },
         { status: 429 }
       );
-    return fetch(url, { ...init, redirect: 'error' });
+    const response = await fetch(url, { ...init, redirect: 'error' });
+    if (
+      !backup ||
+      init.signal?.aborted ||
+      (response.status !== 401 && response.status !== 429)
+    )
+      return response;
+    await response.body?.cancel().catch(() => undefined);
+    const headers = new Headers(init.headers);
+    headers.set('authorization', `Bearer ${backup}`);
+    // Re-enter accounting without another fallback. A local quota refusal never reaches this branch.
+    return limitedTransport(monthlyMicros)(url, { ...init, headers });
   };
 }
 
 export function copilotProviders(): BuilderAiProviderMaterialization {
   const cents = process.env.BACI_COPILOT_MONTHLY_CENTS;
   if (cents === undefined) return materializeBuilderAiProviderChain();
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const backup = process.env.OPENAI_API_KEY_BACKUP?.trim();
+  const apiKey = process.env.OPENAI_API_KEY?.trim() || backup;
   if (!apiKey || !/^[1-9][0-9]{0,7}$/.test(cents)) {
     return { code: 'ai_provider_unavailable', providers: [] };
   }
   const client = createOpenAI({
     apiKey,
     baseURL: 'https://api.openai.com/v1',
-    fetch: limitedTransport(Number(cents) * 10_000),
+    fetch: limitedTransport(
+      Math.min(Number(cents), 1000) * 10_000,
+      backup !== apiKey ? backup : undefined
+    ),
   });
   return {
     providers: [

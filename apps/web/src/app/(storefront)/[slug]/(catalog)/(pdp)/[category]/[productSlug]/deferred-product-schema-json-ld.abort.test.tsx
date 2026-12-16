@@ -207,7 +207,7 @@ describe('DeferredProductSchemaJsonLd decoupled background GIGL cache warming', 
         '@type': 'Offer',
         shippingDetails: {
           '@type': 'OfferShippingDetails',
-          shippingRate: { value: 6500, currency: 'NGN' },
+          shippingRate: { maxValue: 6500, currency: 'NGN' },
           shippingDestination: { addressCountry: 'NG' },
         },
       },

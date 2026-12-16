@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await supabase
       .from('blog_posts')
       .select(
-        'id, title, slug, excerpt, featured_image_url, category, status, author_name, reading_time_minutes, view_count, created_at, updated_at, published_at',
+        'id, title, slug, excerpt, featured_image_url, category, status, seo_noindex, author_name, reading_time_minutes, view_count, created_at, updated_at, published_at',
         { count: 'exact' }
       )
       .eq('is_platform_post', true)

@@ -37,14 +37,12 @@ import {
   getPlatformBlogListing,
   getPlatformBlogPost,
   getPlatformBlogPostCacheTag,
-  getPlatformBlogSitemapPosts,
   getScopedPlatformBlogListCacheTag,
   incrementPlatformBlogPostViews,
   PLATFORM_BLOG_CACHE_TAG,
   PLATFORM_BLOG_FEED_CACHE_TAG,
   PLATFORM_BLOG_LIST_CACHE_TAG,
   PLATFORM_BLOG_SELECT,
-  PLATFORM_BLOG_SITEMAP_CACHE_TAG,
 } from './platform-blog';
 
 describe('platform-blog query helpers', () => {
@@ -235,40 +233,6 @@ describe('platform-blog query helpers', () => {
     expect(mockCacheTag).toHaveBeenCalledWith(
       PLATFORM_BLOG_CACHE_TAG,
       PLATFORM_BLOG_FEED_CACHE_TAG
-    );
-  });
-
-  it('fetches lean sitemap fields with sitemap cache tags', async () => {
-    mockLimit.mockResolvedValueOnce({
-      data: [
-        {
-          slug: 'platform-launch',
-          published_at: '2026-05-16T00:00:00.000Z',
-          updated_at: null,
-        },
-      ],
-      error: null,
-    });
-
-    const result = await getPlatformBlogSitemapPosts();
-
-    expect(result).toEqual([
-      {
-        slug: 'platform-launch',
-        published_at: '2026-05-16T00:00:00.000Z',
-        updated_at: null,
-      },
-    ]);
-    expect(mockQuery.select).toHaveBeenCalledWith(
-      'slug, published_at, updated_at'
-    );
-    expect(mockQuery.eq).toHaveBeenCalledWith('is_platform_post', true);
-    expect(mockQuery.is).toHaveBeenCalledWith('merchant_id', null);
-    expect(mockQuery.eq).toHaveBeenCalledWith('status', 'published');
-    expect(mockQuery.not).toHaveBeenCalledWith('published_at', 'is', null);
-    expect(mockCacheTag).toHaveBeenCalledWith(
-      PLATFORM_BLOG_CACHE_TAG,
-      PLATFORM_BLOG_SITEMAP_CACHE_TAG
     );
   });
 

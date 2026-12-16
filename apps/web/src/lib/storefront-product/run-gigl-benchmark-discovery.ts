@@ -5,7 +5,7 @@ import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
 const MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES = 16;
 const MAX_WARMED_BENCHMARK_ENTRIES = 256;
-const WARMED_POSITIVE_TTL_MS = 5 * 60_000;
+const WARMED_POSITIVE_TTL_MS = 60 * 60_000;
 const WARMED_EMPTY_TTL_MS = 3 * 60_000;
 
 let activeGiglBenchmarkDiscoveries = 0;

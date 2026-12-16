@@ -10,6 +10,7 @@ import {
 import { loadComparePage } from '@/lib/storefront-compare/load-compare-page';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { isDomainIdentifier } from '@/lib/validation';
 import { CompareRouteStyles } from '../../../compare/compare-route-styles';
 import { CompareComparisonTable } from './compare-comparison-table';
@@ -116,8 +117,13 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
           pageName: page.heading,
           pageUrl: page.canonicalUrl,
           currency: resolveMerchantCurrencyConfig(page.merchant).code,
+          country: page.merchant.country || 'NG',
           products: productSchemaProducts,
           comparisonMatrix: page.comparisonMatrix,
+          trustProfile: buildMerchantTrustProfile(
+            page.merchant,
+            new URL(page.canonicalUrl).origin
+          ),
         })
       : null;
   const [leftColumnLabel, rightColumnLabel] = getComparisonColumnLabels(page);

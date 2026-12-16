@@ -173,6 +173,13 @@ assert_denied "git difftool --no-prompt --extcmd=\"sh -c 'gh pr merge 4916 --squ
 assert_denied "git rebase -x 'gh pr merge 4916 --squash' origin/main"
 assert_denied "git bisect run gh pr merge 4916 --squash"
 assert_denied 'host=api.github.com; curl -X PUT -H "Authorization: Bearer $tok" "https://$host/repos/ogabasseyy/Baci/pulls/4916/merge"'
+assert_denied "LEFTHOOK=0 find . -maxdepth 0 -exec git push origin feat/x \\;"
+assert_denied "LEFTHOOK=0 pnpm exec git push origin feat/x"
+assert_denied "GIT_EXTERNAL_DIFF=\"sh -c 'gh pr merge 4916 --squash'\" git diff"
+assert_denied "GIT_SSH_COMMAND=\"gh pr merge 4916 --squash\" git fetch"
+assert_denied "BASH_ENV=/tmp/evil.sh bash -c 'echo hi'"
+assert_denied "x=muse; node ci_scripts/safe-pr-merge.mjs 4916 --owner-waive-\$x 'agent self waiver reason'"
+assert_denied "tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec='gh pr merge 4916 --squash'"
 
 assert_allowed "git push -n origin feat/x"
 assert_allowed "git push --dry-run origin feat/x"

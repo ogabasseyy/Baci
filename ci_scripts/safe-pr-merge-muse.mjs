@@ -1,6 +1,7 @@
 const MUSE_BOT_LOGIN = 'github-actions[bot]';
 const MUSE_CODE_WORKFLOW_PATH = '.github/workflows/muse-code-review.yml';
 const MUSE_COMMENT_WORKFLOW_PATH = '.github/workflows/muse-comment-review.yml';
+const MUSE_TRIGGER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const MUSE_MARKER_RE =
   /^<!--\s*muse-code-review\s+sha:([0-9a-f]{40})\s+base:([0-9a-f]{10})\s*-->/i;
 const MUSE_WORKFLOW_URL_RE =
@@ -79,17 +80,28 @@ export function evaluateMuseGate(
     };
   }
 
-  const museInlineOnHead = (snapshot?.reviewComments ?? []).some(
+  const minMs = Math.max(
+    (baseGate?.effectiveFloorMs ?? 0) + 1,
+    baseGate?.headPushMs ?? 0
+  );
+
+  const museInlineComments = (snapshot?.reviewComments ?? []).filter(
     (c) =>
       isMuseBot(c) &&
       String(c?.commit_id ?? c?.commit ?? '').toLowerCase() === headLow &&
       String(c?.body ?? '').includes('Useful? React with')
   );
-
-  const minMs = Math.max(
-    (baseGate?.effectiveFloorMs ?? 0) + 1,
-    baseGate?.headPushMs ?? 0
-  );
+  const hasInlineSince = (floorMs, reviewId = null) =>
+    museInlineComments.some((c) => {
+      const cRevId = c?.pull_request_review_id;
+      const cMs = Date.parse(c?.created_at ?? c?.createdAt ?? '');
+      if (reviewId !== null && cRevId != null) {
+        return (
+          Number(cRevId) === reviewId || (Number.isFinite(cMs) && cMs > floorMs)
+        );
+      }
+      return !Number.isFinite(cMs) || cMs >= floorMs;
+    });
 
   const museReviews = (snapshot?.reviews ?? [])
     .filter(
@@ -121,21 +133,23 @@ export function evaluateMuseGate(
     return {
       clean: false,
       inFlight: false,
-      hasActiveFindings: museInlineOnHead,
+      hasActiveFindings: hasInlineSince(minMs),
       reason: `Missing clean Muse code review receipt for ${headLow.slice(0, 10)} on base ${basePrefix}`,
     };
   }
 
   const latest = matchingHeadBase[matchingHeadBase.length - 1];
+  const museInlineOnLatest = hasInlineSince(latest.ms, latest.id);
   const pendingCommentReq = (snapshot?.issueComments ?? []).some((c) => {
-    const line1 =
-      String(c?.body ?? '')
-        .split(/\r?\n/, 1)[0]
-        ?.trim() ?? '';
+    const assoc = String(c?.author_association ?? c?.authorAssociation ?? '');
+    if (!MUSE_TRIGGER_ASSOCIATIONS.has(assoc)) return false;
+    const line1 = String(c?.body ?? '')
+      .replace(/\r/g, '')
+      .split('\n', 1)[0]
+      .replace(/[ \t\f\v]+$/, '')
+      .toLowerCase();
     const ts = Date.parse(c?.created_at ?? c?.createdAt ?? '');
-    return (
-      /^@muse\s+review$/i.test(line1) && Number.isFinite(ts) && ts > latest.ms
-    );
+    return line1 === '@muse review' && Number.isFinite(ts) && ts > latest.ms;
   });
   if (pendingCommentReq) {
     return {
@@ -174,7 +188,7 @@ export function evaluateMuseGate(
     return {
       clean: false,
       inFlight: false,
-      hasActiveFindings: museInlineOnHead || anyPriorFindings,
+      hasActiveFindings: museInlineOnLatest || anyPriorFindings,
       reason: `Muse review for ${headLow.slice(0, 10)} posted a fallback/unavailable notice (not a clean review)`,
     };
   }
@@ -256,7 +270,7 @@ export function evaluateMuseGate(
     findingsText !== '- No meaningful issues found.' ||
     !hasStepsHeading ||
     MUSE_BAD_STEPS_RE.test(stepsText) ||
-    museInlineOnHead
+    museInlineOnLatest
   ) {
     return {
       clean: false,

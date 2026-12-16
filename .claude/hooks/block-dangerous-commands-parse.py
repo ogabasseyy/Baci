@@ -232,11 +232,12 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
     )
     script_env_flags: set[str] = set(inherited_env or ())
     nested: list[tuple[str, set[str]]] = []
+    queue: list[tuple[list[str], set[str]]] = [(c, set()) for c in commands]
     idx = 0
-    while idx < len(commands):
-        raw_tokens = commands[idx]
+    while idx < len(queue):
+        raw_tokens, extra_env = queue[idx]
         idx += 1
-        cmd_env_flags = set(script_env_flags)
+        cmd_env_flags = set(script_env_flags) | extra_env
         cmd_subs: list[str] = []
         tokens = unwrap_command(raw_tokens, cmd_subs, cmd_env_flags)
         for s in cmd_subs:
@@ -245,8 +246,12 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
             nested.append((s, set(cmd_env_flags)))
         if not tokens:
             script_env_flags.update(cmd_env_flags)
+            if "exec_hijack_env" in script_env_flags:
+                return GIT_DENY_REASON
             continue
         record_export_assignments(tokens, script_env_flags)
+        if "exec_hijack_env" in cmd_env_flags or "exec_hijack_env" in script_env_flags:
+            return GIT_DENY_REASON
         if tokens[0] not in SHELL_KEYWORDS:
             base_exe = os.path.basename(tokens[0])
             if not base_exe or has_dynamic(base_exe):
@@ -255,7 +260,8 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
         extra_cmds: list[list[str]] = []
         if reason := check_code_launcher(exe, rest, has_dynamic, extra_cmds):
             return reason
-        commands.extend(extra_cmds)
+        for ec in extra_cmds:
+            queue.append((ec, set(cmd_env_flags)))
         if exe in SHELL_NAMES:
             if any(t == "expand_aliases" or (t.startswith("-") and not t.startswith("--") and "i" in t[1:]) for t in rest):
                 return GH_DENY_REASON
@@ -284,12 +290,10 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
             return reason
     return None
 
-
 def main() -> int:
     if len(sys.argv) > 1 and (reason := check_script(sys.argv[1])):
         sys.stdout.write(reason)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

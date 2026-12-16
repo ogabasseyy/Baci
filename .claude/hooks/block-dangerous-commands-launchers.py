@@ -39,6 +39,9 @@ BANNED_LAUNCHERS = frozenset({
     "alias", "unalias", "make", "gmake", "bmake", "ninja", "at", "batch",
     "crontab", "watch", "parallel", "entr", "script", "screen", "tmux",
     "ed", "ex", "vi", "vim", "nvim", "sqlite3", "lldb", "gdb", "swift", "irb", "pry",
+    "rsync", "scp", "sftp", "ssh", "nc", "ncat", "socat", "telnet", "ftp",
+    "zip", "man", "less", "more", "patch", "open", "launchctl", "clang", "gcc",
+    "g++", "clang++", "swiftc", "go", "cargo", "rustc", "javac", "java",
 })
 AWK_INTERPRETERS = frozenset({"awk", "gawk", "mawk", "nawk"})
 PY_VAL_FLAGS = frozenset({"-W", "-X", "--check-hash-based-pycs"})
@@ -126,36 +129,19 @@ def code_interpreter_reads_stdin(exe: str, args: list[str]) -> bool:
     return False
 
 
-def check_code_launcher(
-    exe: str,
-    args: list[str],
-    has_dynamic,
-    extra_commands: list[list[str]],
-) -> str | None:
+def check_code_launcher(exe: str, args: list[str], has_dynamic, extra_commands: list[list[str]]) -> str | None:
     """Return a denial string if `exe` executes inline/unsafe code, else None."""
-    if any(t == "--owner-waive-muse" or t.startswith("--owner-waive-muse=") for t in args):
+    if any("owner-waive" in t for t in args) or (any("safe-pr-merge" in t for t in args) and any(has_dynamic(t) for t in args)):
         return LAUNCH_DENY_REASON
-    if exe in BANNED_LAUNCHERS:
+    if exe in BANNED_LAUNCHERS or (exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args)):
+        return LAUNCH_DENY_REASON
+    if exe == "tar" and any(has_dynamic(t) or t in {"-I", "--to-command", "--use-compress-program"} or t.startswith(("--checkpoint-action", "--to-command=", "--use-compress-program=")) for t in args):
         return LAUNCH_DENY_REASON
     if exe in {"curl", "wget", "http", "https", "xh", "curlie"}:
-        if any(
-            has_dynamic(t)
-            or t in {"-K", "--config"}
-            or t.startswith(("-K", "--config="))
-            or "@" in t
-            or "api.github.com" in t
-            or "/graphql" in t
-            or ("/pulls/" in t and "/merge" in t)
-            for t in args
-        ):
-            return LAUNCH_DENY_REASON
-        return None
-    if exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args):
-        return LAUNCH_DENY_REASON
+        bad_http = any(has_dynamic(t) or t in {"-K", "--config"} or t.startswith(("-K", "--config=")) or "@" in t or "api.github.com" in t or "/graphql" in t or ("/pulls/" in t and "/merge" in t) for t in args)
+        return LAUNCH_DENY_REASON if bad_http else None
     if exe in {"source", "."}:
-        if not args or _is_unsafe_script_path(args[0], has_dynamic):
-            return LAUNCH_DENY_REASON
-        return None
+        return LAUNCH_DENY_REASON if (not args or _is_unsafe_script_path(args[0], has_dynamic)) else None
     if exe == "pnpm":
         i = 0
         while i < len(args) and args[i].startswith("-"):

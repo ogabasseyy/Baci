@@ -14,14 +14,17 @@ _VARS = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_VARS)
 _unescape_c = _VARS.unescape_c
 
-SHELL_CONTROL_WORDS = frozenset(
-    {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "coproc"}
-)
+SHELL_CONTROL_WORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "coproc"})
 ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?=(.*)$", re.DOTALL)
 HOOK_BYPASS_ENV_KEYS = frozenset({
-    "LEFTHOOK_EXCLUDE", "LEFTHOOK_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG",
-    "GIT_DIR", "GIT_COMMON_DIR", "GIT_TEMPLATE_DIR",
+    "LEFTHOOK_EXCLUDE", "LEFTHOOK_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG", "GIT_DIR", "GIT_COMMON_DIR", "GIT_TEMPLATE_DIR",
+})
+EXEC_HIJACK_ENV_KEYS = frozenset({
+    "GIT_EXTERNAL_DIFF", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "SSH_ASKPASS",
+    "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_EXEC_PATH", "GIT_PROXY_COMMAND",
+    "BASH_ENV", "ENV", "ZDOTDIR", "SHELLOPTS", "BASHOPTS", "PROMPT_COMMAND",
+    "NODE_OPTIONS", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONINSPECT", "PERL5OPT", "RUBYOPT",
 })
 XARGS_SHORT_VALUE_FLAGS = frozenset({"a", "d", "E", "I", "J", "L", "n", "P", "R", "S", "s"})
 XARGS_LONG_VALUE_FLAGS = frozenset({
@@ -145,7 +148,9 @@ def record_env_bypass(token: str, env_flags: set[str]) -> bool:
     if not m:
         return False
     key, val = m.group(1), m.group(2).strip().lower()
-    if key in HOOK_BYPASS_ENV_KEYS or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+    if key in EXEC_HIJACK_ENV_KEYS or key.startswith(("DYLD_", "LD_", "BASH_FUNC_")):
+        env_flags.add("exec_hijack_env")
+    elif key in HOOK_BYPASS_ENV_KEYS or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
         env_flags.add("hooks_bypass_env")
         if key.startswith("GIT_"):
             env_flags.add("git_config_env")

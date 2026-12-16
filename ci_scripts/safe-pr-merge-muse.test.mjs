@@ -108,4 +108,54 @@ test('requires a verified clean Muse review matching workflow provenance, head/b
     },
   ];
   assert.equal((await evaluateMergeReadiness(incompleteMuse)).ok, false);
+
+  // Superseded old-base inline Muse comments and non-triggering '@muse review' comments do not block.
+  const supersededAndNonTrigger = validSnapshot();
+  supersededAndNonTrigger.reviewComments = [
+    {
+      id: 901,
+      pull_request_review_id: 400,
+      user: { login: 'github-actions[bot]', type: 'Bot' },
+      commit_id: HEAD_SHA,
+      created_at: '2026-12-16T07:55:00Z',
+      body: '**[medium] Old base note**\n\n<sub>Useful? React with 👍 / 👎.</sub>',
+    },
+  ];
+  supersededAndNonTrigger.issueComments.push(
+    {
+      id: 301,
+      author: 'stranger',
+      author_association: 'NONE',
+      createdAt: '2026-12-16T08:05:00Z',
+      body: '@muse review',
+    },
+    {
+      id: 302,
+      author: 'ogabasseyy',
+      author_association: 'OWNER',
+      createdAt: '2026-12-16T08:05:01Z',
+      body: ' @muse review',
+    }
+  );
+  const okAfterSuperseded = await evaluateMergeReadiness(
+    supersededAndNonTrigger
+  );
+  assert.equal(
+    okAfterSuperseded.ok,
+    true,
+    okAfterSuperseded.reasons.join('; ')
+  );
+
+  // Authorized byte-0 '@muse review' after latest receipt marks Muse in-flight.
+  supersededAndNonTrigger.issueComments.push({
+    id: 303,
+    author: 'ogabasseyy',
+    author_association: 'OWNER',
+    createdAt: '2026-12-16T08:06:00Z',
+    body: '@muse review  \r\n',
+  });
+  assert.equal(
+    (await evaluateMergeReadiness(supersededAndNonTrigger)).ok,
+    false
+  );
 });

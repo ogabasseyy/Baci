@@ -39,3 +39,25 @@ it.each([
     false
   );
 });
+it('requires a single current-turn credit decision and rejects legacy preference flags', () => {
+  const question = {
+    ...plan,
+    intent: 'payment_help',
+    targets: [],
+    budget: null,
+    priority: null,
+  };
+  const choice = { situation: 'compare_plans', creditUpdate: 'unchanged' };
+  expect(
+    shoppingPlanSchema.safeParse({ ...question, journey: choice }).success
+  ).toBe(true);
+  for (const journey of [
+    { ...choice, creditDeclined: true },
+    { situation: 'compare_plans' },
+    { situation: 'need_now', reopensCredit: true, creditDeclined: true },
+  ]) {
+    expect(shoppingPlanSchema.safeParse({ ...question, journey }).success).toBe(
+      false
+    );
+  }
+});

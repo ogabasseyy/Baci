@@ -93,8 +93,7 @@ export const shoppingPlanSchema = z.strictObject({
         'flexible_budget',
         'instalments',
       ]),
-      creditDeclined: z.boolean(),
-      reopensCredit: z.literal(true).optional(),
+      creditUpdate: z.enum(['unchanged', 'decline', 'accept']),
     })
     .optional(),
   priority: z

@@ -1,13 +1,16 @@
 import { expect, it } from 'vitest';
 import { paymentPreference } from './payment-preference';
 
-const refused = { situation: 'no_credit' as const, creditDeclined: false };
+const refused = {
+  situation: 'no_credit' as const,
+  creditUpdate: 'unchanged' as const,
+};
 it('records a refusal before the first product choice', () => {
   expect(paymentPreference(refused)).toEqual({
     version: 1,
     targets: [],
     budget: null,
-    journey: { ...refused, creditDeclined: true },
+    journey: { situation: 'no_credit', creditDeclined: true },
   });
 });
 it('keeps product choices, budget and a previous refusal when a shopper asks about credit', () => {
@@ -19,7 +22,7 @@ it('keeps product choices, budget and a previous refusal when a shopper asks abo
     budget: { currency: 'NGN', amount: 400000, exclusive: false },
   };
   const next = paymentPreference(
-    { situation: 'instalments', creditDeclined: false },
+    { situation: 'instalments', creditUpdate: 'unchanged' as const },
     prior
   );
   expect(next.targets).toEqual(prior.targets);
@@ -29,10 +32,12 @@ it('keeps product choices, budget and a previous refusal when a shopper asks abo
 });
 it('reopens only for explicit reconsideration, never an urgent need alone', () => {
   const prior = paymentPreference(refused);
-  const change = { creditDeclined: false, reopensCredit: true as const };
+  const change = { creditUpdate: 'accept' as const };
   expect(
-    paymentPreference({ creditDeclined: false, situation: 'need_now' }, prior)
-      .journey.creditDeclined
+    paymentPreference(
+      { creditUpdate: 'unchanged' as const, situation: 'need_now' },
+      prior
+    ).journey.creditDeclined
   ).toBe(true);
   expect(
     paymentPreference({ ...change, situation: 'need_now' }, prior).journey
@@ -48,7 +53,7 @@ it('reopens only for explicit reconsideration, never an urgent need alone', () =
   ).toBe(false);
   expect(
     paymentPreference(
-      { ...change, situation: 'instalments', creditDeclined: true },
+      { situation: 'instalments', creditUpdate: 'decline' },
       prior
     ).journey.creditDeclined
   ).toBe(true);

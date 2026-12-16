@@ -1,16 +1,28 @@
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { prepareRelease, verifyReleasedFeed } from '../lib/brilstash/full/release';
+import {
+  prepareRelease,
+  verifyReleasedFeed,
+} from '../lib/brilstash/full/release';
 
 async function main() {
   const [mode, digest, reference, ...extra] = process.argv.slice(2);
   const dir = process.env.BRILSTASH_STAGE_DIR;
   if (
-    !dir?.startsWith('/') || !digest || !/^[0-9a-f]{64}$/.test(digest) ||
-    !reference || extra.length || (mode !== '--check' && mode !== '--apply' && mode !== '--verify-live')
-  ) throw Error();
-  const file = await readFile(join(dir, `${digest}.json`), 'utf8');
+    !dir?.startsWith('/') ||
+    !digest ||
+    !/^[0-9a-f]{64}$/.test(digest) ||
+    !reference ||
+    extra.length ||
+    (mode !== '--check' && mode !== '--apply' && mode !== '--verify-live')
+  )
+    throw Error();
+  const bytes = await readFile(join(dir, `${digest}.json`));
+  const file = new TextDecoder('utf-8', {
+    fatal: true,
+    ignoreBOM: true,
+  }).decode(bytes);
   const { sql, ...receipt } = await prepareRelease(file, digest, reference);
   if (mode === '--verify-live') {
     const token = process.env.BRILSTASH_FEED_BEARER;

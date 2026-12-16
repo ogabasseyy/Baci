@@ -11,20 +11,31 @@ async function readJson(stream: AsyncIterable<Buffer>): Promise<unknown> {
     if (bytes > fullInputMaxBytes) throw Error('Input exceeds staging limit');
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return JSON.parse(
+    new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+  );
 }
 
-let phase = 'usage: brilstash:stage-full <directory> <--initial|reviewed-digest>';
+let phase =
+  'usage: brilstash:stage-full <directory> <--initial|reviewed-digest>';
 async function main() {
   const [directory, baseline, ...rest] = process.argv.slice(2);
-  if (!directory || rest.length || !baseline) throw Error('Expected directory and baseline');
+  if (!directory || rest.length || !baseline)
+    throw Error('Expected directory and baseline');
   let previous: unknown;
   if (baseline !== '--initial') {
     if (!/^[0-9a-f]{64}$/.test(baseline)) throw Error('Invalid digest');
     phase = 'baseline read';
-    previous = await readJson(createReadStream(join(directory, `${baseline}.json`)));
-    if (!previous || typeof previous !== 'object' || !('digest' in previous) ||
-      previous.digest !== baseline) throw Error('Invalid baseline');
+    previous = await readJson(
+      createReadStream(join(directory, `${baseline}.json`))
+    );
+    if (
+      !previous ||
+      typeof previous !== 'object' ||
+      !('digest' in previous) ||
+      previous.digest !== baseline
+    )
+      throw Error('Invalid baseline');
   }
   phase = 'source read';
   const input = await readJson(process.stdin);
@@ -34,6 +45,8 @@ async function main() {
 }
 
 main().catch(() => {
-  process.stderr.write(`Full catalogue staging failed at ${phase}. No promotion attempted.\n`);
+  process.stderr.write(
+    `Full catalogue staging failed at ${phase}. No promotion attempted.\n`
+  );
   process.exitCode = 1;
 });

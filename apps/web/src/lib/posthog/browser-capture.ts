@@ -4,6 +4,7 @@ import {
   connectClientEventSink,
   hasPendingClientEvents,
 } from '@/lib/posthog/capture-client-event';
+import { registerPostHogClientDistinctIdReader } from '@/lib/posthog/client-distinct-id';
 import { pendingClientExceptionQueue } from '@/lib/posthog/pending-client-exception-queue';
 import {
   clearPendingPostHogWebVitals,
@@ -265,10 +266,12 @@ export const browserCapture = {
   markReady: markPostHogReadyAndFlush,
   resetReady() {
     isPostHogReadyForCapture = false;
+    registerPostHogClientDistinctIdReader(null);
   },
   setDisabled(disabled: boolean) {
     isPostHogBrowserDisabled = disabled;
     if (disabled) {
+      registerPostHogClientDistinctIdReader(null);
       clearPostHogLoadedStateCheck();
       pendingPostHogPageviews.length = 0;
       pendingClientExceptionQueue.clear();

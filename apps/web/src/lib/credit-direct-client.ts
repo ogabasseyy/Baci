@@ -6,9 +6,17 @@
  */
 import { prepareCreditDirectAmounts } from './credit-direct-products';
 import {
+  CreditDirectScriptLoadError,
   isCreditDirectLoaded,
   loadCreditDirectScript,
 } from './credit-direct-script-loader';
+
+export interface CreditDirectFailureDiagnostics {
+  attemptCount?: number;
+  elapsedMs?: number;
+  isOnline?: boolean;
+  preloadFailed?: boolean;
+}
 
 export interface CreditDirectProduct {
   productName: string;
@@ -49,6 +57,7 @@ export interface CreditDirectCheckoutOptions {
   onSuccess: (reference: CreditDirectCheckoutReference) => void;
   onClose: () => void;
   onError: (error: string) => void;
+  onFailureDetails?: (details: CreditDirectFailureDiagnostics) => void;
   onPopup?: (reference: CreditDirectCheckoutReference) => void;
 }
 
@@ -113,6 +122,7 @@ export async function openCreditDirectCheckout(
     onSuccess,
     onClose,
     onError,
+    onFailureDetails,
     onPopup,
   } = options;
 
@@ -225,6 +235,22 @@ export async function openCreditDirectCheckout(
     checkout.open();
   } catch (error) {
     console.error('Credit Direct checkout error:', error);
+    const isOnline =
+      typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+        ? navigator.onLine
+        : undefined;
+    if (error instanceof CreditDirectScriptLoadError) {
+      onFailureDetails?.({
+        attemptCount: error.attemptCount,
+        elapsedMs: error.elapsedMs,
+        isOnline: error.isOnline ?? isOnline,
+        ...(error.preloadFailed !== undefined
+          ? { preloadFailed: error.preloadFailed }
+          : {}),
+      });
+    } else if (isOnline !== undefined) {
+      onFailureDetails?.({ isOnline });
+    }
     onError(error instanceof Error ? error.message : 'Checkout failed');
   }
 }

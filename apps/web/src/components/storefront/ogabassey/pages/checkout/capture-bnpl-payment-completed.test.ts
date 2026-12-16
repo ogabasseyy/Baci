@@ -12,6 +12,8 @@ vi.mock('@/lib/posthog/capture-checkout-funnel-event', () => ({
 describe('captureBnplPaymentCompleted', () => {
   afterEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
     delete window.ReactNativeWebView;
   });
 
@@ -38,6 +40,21 @@ describe('captureBnplPaymentCompleted', () => {
     captureBnplPaymentCompleted({
       orderId: 'order-1',
       paymentMethod: 'klump',
+    });
+
+    expect(mocks.captureCheckoutFunnelEventOnce).not.toHaveBeenCalled();
+  });
+
+  it('stays silent when launched via external browser native handoff (attribution=native)', () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/ogabassey/checkout/bnpl?orderId=order-1&attribution=native'
+    );
+
+    captureBnplPaymentCompleted({
+      orderId: 'order-1',
+      paymentMethod: 'credit_direct',
     });
 
     expect(mocks.captureCheckoutFunnelEventOnce).not.toHaveBeenCalled();

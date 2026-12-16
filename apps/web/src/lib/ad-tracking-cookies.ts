@@ -18,6 +18,7 @@
 
 import { isAnalyticsAllowed } from './analytics-consent';
 import { isMarketingAllowed } from './marketing-consent';
+import { getPostHogClientDistinctId } from './posthog/client-distinct-id';
 
 // Cookie names for ad tracking
 export const AD_TRACKING_COOKIES = {
@@ -62,6 +63,7 @@ export interface AdTrackingData {
   marketingConsent?: boolean;
   analyticsConsent?: boolean;
   twclid?: string;
+  posthog_distinct_id?: string;
   // Click IDs from URL params
   fbclid?: string;
   ttclid?: string;
@@ -203,12 +205,14 @@ export function getAdTrackingData(): AdTrackingData {
       tracking.twclid)
     : null;
   delete tracking.twclid;
+  const posthogDistinctId = getPostHogClientDistinctId();
   return {
     ...tracking,
     chatgptConsent: allowed,
     analyticsConsent: allowed,
     marketingConsent,
     ...(twclid && /^[A-Za-z0-9_-]{1,256}$/.test(twclid) ? { twclid } : {}),
+    ...(posthogDistinctId ? { posthog_distinct_id: posthogDistinctId } : {}),
   };
 }
 

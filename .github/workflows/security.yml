@@ -26,7 +26,10 @@ concurrency:
 jobs:
   changes:
     name: Detect Semgrep scope
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-latest' }}
     outputs:
       semgrep_relevant: ${{ steps.scope.outputs.semgrep_relevant }}
       trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
@@ -136,7 +139,7 @@ jobs:
   semgrep:
     name: Semgrep SAST
     needs: [changes]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_SCAN_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-scan"]') || 'ubuntu-latest' }}
     # Skip for forked PRs where SEMGREP_APP_TOKEN is not available
     # Forked PRs don't have access to secrets, which would cause Semgrep CI to fail
     if: |
@@ -454,7 +457,7 @@ jobs:
 
   secrets-scan:
     name: Secret Scanning
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_SCAN_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-scan"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write

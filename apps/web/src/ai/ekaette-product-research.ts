@@ -138,7 +138,7 @@ export async function researchEkaetteProductSpecs(input: {
     // Send only a public catalog label and a fixed topic for technical questions.
     const result = await generateText({
       model: openai.responses(input.model),
-      prompt: `Using only official manufacturer documentation, explain ${technicalResearchBrief(topic, input.focus)} for the exact product ${JSON.stringify(product.name)} in at most three short sentences. Explain what the verified technology changes in practice and what cannot be concluded from it. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
+      prompt: `Using only official manufacturer documentation, explain ${technicalResearchBrief(topic, input.focus)} for the exact product ${JSON.stringify(product.name)} in plain text, at most 40 words. Lead with the most relevant verified fact and its practical effect. Mention a limitation only if it changes the advice. No lists, Markdown emphasis, em dashes or specification dumps. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
       tools: {
         web_search: openai.tools.webSearch({
           filters: { allowedDomains: [domain] },
@@ -146,7 +146,7 @@ export async function researchEkaetteProductSpecs(input: {
         }),
       },
       toolChoice: 'required',
-      maxOutputTokens: 450,
+      maxOutputTokens: 260,
       maxRetries: 0,
       abortSignal,
       providerOptions: {
@@ -174,6 +174,8 @@ export async function researchEkaetteProductSpecs(input: {
         /\(\[.*?\]\(https?:\/\/[^)]+\)\)|\[.*?\]\(https?:\/\/[^)]+\)|https?:\/\/\S+/gu,
         ''
       )
+      .replaceAll('**', '')
+      .replace(/\s+/gu, ' ')
       .trim();
 
     if (!source || !summary || summary.length > 700) return null;

@@ -98,7 +98,7 @@ describe('researchEkaetteProduct', () => {
             content: [
               {
                 type: 'output_text',
-                text: 'iPhone 13 supports MagSafe wireless charging up to 15W.',
+                text: '**iPhone 13** supports  MagSafe wireless charging up to 15W.',
                 annotations: [
                   {
                     type: 'url_citation',

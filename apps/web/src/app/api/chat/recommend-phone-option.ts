@@ -47,7 +47,11 @@ export function recommendPhoneOption(
     )
   )
     return null;
-  const floor = goal.use === 'savings' ? 0 : (goal.preferredGB ?? 128);
+  const minimizePrice = goal.use === 'savings';
+  // A shopper can prioritise a feature without expressing a capacity preference.
+  const floor = minimizePrice
+    ? 0
+    : (goal.preferredGB ?? (assessment?.tiers ? 0 : 128));
   const cheapest = (a: (typeof offers)[number], b: (typeof offers)[number]) =>
     a.price - b.price || b.gb - a.gb;
   const choice =
@@ -58,7 +62,8 @@ export function recommendPhoneOption(
     offers,
     floor,
     choice ?? null,
-    assessment?.tiers
+    assessment?.tiers,
+    minimizePrice
   );
   if (!decision) return null;
   const { best, peer } = decision;

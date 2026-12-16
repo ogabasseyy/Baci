@@ -10,7 +10,8 @@ async function ask(
     | null
     | import('@/schemas/ekaette-phone-ranking').PhoneAssessment,
   currency = 'NGN',
-  available = true
+  available = true,
+  firstTier = 128
 ) {
   const models = ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
@@ -26,7 +27,9 @@ async function ask(
       })),
       priority: 'camera',
       budget: null,
-      buyingGoal: { use: 'photo_library', preferredGB: 128 },
+      ...(firstTier === 128
+        ? { buyingGoal: { use: 'photo_library' as const, preferredGB: 128 } }
+        : {}),
     },
     currency
   );
@@ -65,7 +68,7 @@ async function ask(
         variants: [
           {
             id: `e5610dc3-2768-43a9-bcee-64c81632117${i}`,
-            attributes: { storage: '128 GB' },
+            attributes: { storage: i === 0 ? `${firstTier} GB` : '128 GB' },
             condition: 'used',
             price: prices[i],
             availability: 'in_stock',
@@ -126,4 +129,21 @@ it('discards reasoning about a configuration the store cannot supply', async () 
   expect(reply?.text).not.toContain(explanation);
   expect(reply?.text).not.toContain('512');
   expect(reply?.suggestion?.gb).toBe(128);
+});
+
+it('keeps an eligible feature winner without inventing a storage or price requirement', async () => {
+  const reply = await ask(
+    'recommend',
+    {
+      choice: 0,
+      preferred: 0,
+      tiers: [64, 128],
+      explanation: 'Better stabilisation for family photos.',
+    },
+    'NGN',
+    true,
+    64
+  );
+  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 64 });
+  expect(reply?.text).toContain('Better stabilisation');
 });

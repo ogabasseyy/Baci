@@ -31,7 +31,9 @@ it('honours a minimum-spend goal even if the model favours a premium option', ()
     { index: 0, price: 100, tier: 128 },
     { index: 1, price: 60, tier: 64 },
   ];
-  expect(chooseMerchantOffer(offers, 0, 0)?.best).toBe(offers[1]);
+  expect(chooseMerchantOffer(offers, 0, 0, undefined, true)?.best).toBe(
+    offers[1]
+  );
 });
 it('binds the rationale to the verified pair and rejects unlisted tiers', () => {
   const offers = [

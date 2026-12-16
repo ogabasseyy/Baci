@@ -6,7 +6,8 @@ export function chooseMerchantOffer<
   offers: readonly T[],
   floor: number,
   choice: number | null,
-  tiers?: readonly (number | null)[]
+  tiers?: readonly (number | null)[],
+  minimizePrice = false
 ) {
   const valid = offers.filter(
     (o) =>
@@ -34,13 +35,14 @@ export function chooseMerchantOffer<
   if (
     selected &&
     alternative &&
-    (floor > 0 || selected.price === cheapest.price)
+    (!minimizePrice || selected.price === cheapest.price)
   ) {
     return { best: selected, peer: alternative, matched: true };
   }
   const best =
-    (!tiers && floor > 0 ? pool.find((o) => o.index === choice) : undefined) ??
-    cheapest;
+    (!tiers && !minimizePrice
+      ? pool.find((o) => o.index === choice)
+      : undefined) ?? cheapest;
   const others = valid.filter((o) => o.index !== best.index);
   const peer =
     others.filter((o) => o.tier >= floor).sort(byValue)[0] ??

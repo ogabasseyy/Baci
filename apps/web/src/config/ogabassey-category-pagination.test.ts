@@ -6,6 +6,8 @@ import {
 
 it.each([
   'accessories',
+  'gaming',
+  'wearables',
   'smartphones',
   'laptops',
   'playstation-4',

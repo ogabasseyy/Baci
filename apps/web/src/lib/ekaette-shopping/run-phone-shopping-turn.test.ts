@@ -1,17 +1,10 @@
 import './run-phone-shopping-turn.test-support';
 import { expect, it } from 'vitest';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
-import {
-  id,
-  item,
-  merchantId,
-  mock,
-  options,
-  plan,
-  snapshot,
-  tenant,
-  user,
-} from './run-phone-shopping-turn.test-support';
+import { phoneTurnFixture } from './run-phone-shopping-turn.test-support';
+
+const { id, item, merchantId, mock, options, plan, snapshot, tenant, user } =
+  phoneTurnFixture;
 
 it.each([
   'denied',

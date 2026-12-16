@@ -2,12 +2,9 @@ import './run-phone-shopping-turn.test-support';
 import { expect, it } from 'vitest';
 import { phoneDecisionScope } from './phone-decision-scope';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
-import {
-  mock,
-  options,
-  plan,
-  user,
-} from './run-phone-shopping-turn.test-support';
+import { phoneTurnFixture } from './run-phone-shopping-turn.test-support';
+
+const { mock, options, plan, user } = phoneTurnFixture;
 
 it('keeps an unplanned change of topic out of phone lookup', () => {
   expect(phoneDecisionScope('What’s new?', false, null, undefined).defer).toBe(

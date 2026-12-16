@@ -93,4 +93,14 @@ beforeEach(() => {
   mock.snapshot.mockResolvedValue(snapshot(450000));
 });
 
-export { id, item, merchantId, mock, options, plan, snapshot, tenant, user };
+export const phoneTurnFixture = {
+  id,
+  item,
+  merchantId,
+  mock,
+  options,
+  plan,
+  snapshot,
+  tenant,
+  user,
+};

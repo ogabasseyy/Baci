@@ -50,23 +50,68 @@ BEGIN
 END $$;
 ROLLBACK;
 
--- Legacy submissions have no trusted authorship map. They block another
--- rating but never authorize a private receipt or a history entry.
+-- Exercise the signed-in path, including a legacy review with no trusted
+-- authorship record. All fixtures and receipts roll back together.
 BEGIN;
+INSERT INTO auth.users(id,email,aud,role,email_confirmed_at) VALUES
+  ('b4921000-0000-4000-8000-000000000001','rating-shop@example.test','authenticated','authenticated',now()),
+  ('b4921000-0000-4000-8000-000000000002','rating-buyer@example.test','authenticated','authenticated',now());
+SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000001',true);
+INSERT INTO public.merchants(id,user_id,email,business_name,slug,template_id) VALUES
+  ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000001',
+   'rating-shop@example.test','Rating test','buyer-rating-test','ogabassey');
+INSERT INTO public.customers(id,user_id,merchant_id,email) VALUES
+  ('b4921000-0000-4000-8000-000000000021','b4921000-0000-4000-8000-000000000002',
+   'b4921000-0000-4000-8000-000000000011','rating-buyer@example.test');
+INSERT INTO public.products(id,merchant_id,name,price,status) VALUES
+  ('b4921000-0000-4000-8000-000000000031','b4921000-0000-4000-8000-000000000011','Phone',1000,'active'),
+  ('b4921000-0000-4000-8000-000000000032','b4921000-0000-4000-8000-000000000011','Case',1000,'active');
+INSERT INTO public.orders(id,merchant_id,customer_id,customer_email,order_number,total,amount_paid,payment_status,shipping_status) VALUES
+  ('b4921000-0000-4000-8000-000000000041','b4921000-0000-4000-8000-000000000011',
+   'b4921000-0000-4000-8000-000000000021','rating-buyer@example.test','RATING-PAID',2000,2000,' PAID ',E'\tDelivered ');
+INSERT INTO public.order_items(order_id,product_id,name,price,quantity)
+  SELECT 'b4921000-0000-4000-8000-000000000041', id, name, price, 1
+  FROM public.products WHERE merchant_id='b4921000-0000-4000-8000-000000000011';
+INSERT INTO public.product_reviews(merchant_id,product_id,customer_name,customer_email,rating,status)
+  VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000032',
+          'Public reviewer','RATING-BUYER@example.test',3,'pending');
+
+SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000002',true);
+SET LOCAL ROLE authenticated;
 DO $$
 DECLARE
-  body text := pg_get_functiondef('public.rate_delivered_product(uuid,uuid,uuid,integer)'::regprocedure);
-  history text := pg_get_functiondef('public.my_storefront_ratings(uuid,uuid)'::regprocedure);
+  shop uuid := 'b4921000-0000-4000-8000-000000000011';
+  buyer uuid := 'b4921000-0000-4000-8000-000000000021';
+  phone uuid := 'b4921000-0000-4000-8000-000000000031';
+  accessory uuid := 'b4921000-0000-4000-8000-000000000032';
+  receipt jsonb;
 BEGIN
-  IF position('lower(btrim(prior.customer_email)) = address' in body) = 0
-     OR position('prior.merchant_id = p_merchant_id' in body) = 0
-     OR position('prior.product_id = p_product_id' in body) = 0
-     OR position('customer_email' in history) > 0 THEN
-    RAISE EXCEPTION 'Legacy duplicate or private history guard missing';
+  IF public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'Untrusted legacy review visible in buyer history';
   END IF;
-  IF position('lower(regexp_replace(o.payment_status' in body) = 0
-     OR position('lower(regexp_replace(o.shipping_status' in body) = 0 THEN
-    RAISE EXCEPTION 'Order status comparison must match the buyer order projection';
+  receipt := public.rate_delivered_product(shop,buyer,phone,5);
+  IF receipt->>'rating' IS DISTINCT FROM '5' OR receipt->>'status' IS DISTINCT FROM 'pending'
+     OR receipt->>'id' IS NULL OR receipt ? 'customer_email' THEN
+    RAISE EXCEPTION 'Eligible mixed-case purchase did not return a private pending receipt';
+  END IF;
+  IF public.rate_delivered_product(shop,buyer,phone,5) IS DISTINCT FROM receipt
+     OR public.rate_delivered_product(shop,buyer,phone,4) IS NOT NULL THEN
+    RAISE EXCEPTION 'Rating retry did not preserve the original receipt';
+  END IF;
+  IF public.rate_delivered_product(shop,buyer,accessory,3) IS NOT NULL
+     OR public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM jsonb_build_array(receipt) THEN
+    RAISE EXCEPTION 'Legacy review duplicated or claimed by email';
+  END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.product_reviews
+      WHERE merchant_id='b4921000-0000-4000-8000-000000000011') <> 2
+    OR NOT EXISTS (SELECT FROM public.product_reviews
+      WHERE order_id='b4921000-0000-4000-8000-000000000041'
+        AND product_id='b4921000-0000-4000-8000-000000000031' AND verified_purchase) THEN
+    RAISE EXCEPTION 'Incorrect rating count or verified purchase binding';
   END IF;
 END $$;
 ROLLBACK;

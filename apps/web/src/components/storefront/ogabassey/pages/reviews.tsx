@@ -1,63 +1,24 @@
 'use client';
 
+import type {
+  StorefrontTransformedOrder,
+  StorefrontTransformedOrderItem,
+} from '@baci/shared';
 import { History, Loader2, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import type {
-  StorefrontTransformedOrder,
-  StorefrontTransformedOrderItem,
-} from '@baci/shared';
+import {
+  type BuyerRating,
+  type BuyerScope,
+  loadBuyerRatings,
+  submitBuyerRating,
+} from './buyer-ratings';
 import {
   ReviewRatingDialog,
   type ReviewRatingProduct,
 } from './review-rating-dialog';
-
-interface Review {
-  id: string;
-  product_id: string;
-  rating: number;
-  status: string;
-  created_at: string;
-  body?: string | null;
-  products?: { name?: string; images?: string[] } | null;
-}
-
-// Module-scope helper: keeps try/catch out of the component body so React
-// Compiler can optimize the component.
-async function fetchReviewPageData(
-  merchantSlug: string,
-  merchantId: string,
-  customerEmail: string
-): Promise<{
-  orders: StorefrontTransformedOrder[] | null;
-  reviews: Review[] | null;
-}> {
-  try {
-    // 1. Fetch Orders to find pending reviews
-    const ordersRes = await fetch(
-      `/api/storefront/orders?merchantSlug=${merchantSlug}`
-    );
-    const ordersData = (await ordersRes.json()) as {
-      orders?: StorefrontTransformedOrder[];
-    };
-
-    // 2. Fetch User's History of Reviews
-    const reviewsRes = await fetch(
-      `/api/reviews?merchantId=${merchantId}&customerEmail=${encodeURIComponent(customerEmail)}`
-    );
-    const reviewsData = (await reviewsRes.json()) as { reviews?: Review[] };
-
-    return {
-      orders: ordersData.orders ?? null,
-      reviews: reviewsData.reviews ?? null,
-    };
-  } catch (err) {
-    console.error('Failed to fetch review data', err);
-    return { orders: null, reviews: null };
-  }
-}
 
 function ReviewEmptyState({ history = false }: { history?: boolean }) {
   const Icon = history ? History : Star;
@@ -77,86 +38,78 @@ function ReviewEmptyState({ history = false }: { history?: boolean }) {
 }
 
 export function OgabasseyV2Reviews() {
+  const { customer, isAuthenticated } = useCustomerAuth();
+  const { merchant } = useMerchantSafe() || {};
+  const scope =
+    isAuthenticated && customer?.id && merchant?.id && merchant.slug
+      ? {
+          customerId: customer.id,
+          merchantId: merchant.id,
+          merchantSlug: merchant.slug,
+        }
+      : null;
+  // Isolate orders, pending submissions and open dialogs across account changes.
+  return (
+    <BuyerReviews key={scope ? JSON.stringify(scope) : 'guest'} scope={scope} />
+  );
+}
+
+function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
   const rateTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [activeTab, setActiveTab] = useState<'pending' | 'history'>('pending');
   const historyButtonRef = useRef<HTMLButtonElement | null>(null);
   const [selectedProduct, setSelectedProduct] =
     useState<ReviewRatingProduct | null>(null);
 
-  const { customer, isAuthenticated } = useCustomerAuth();
-  const { merchant } = useMerchantSafe() || {};
-
   const [orders, setOrders] = useState<StorefrontTransformedOrder[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-
-  // Loading is derived instead of mirrored into state by the effect: we are
-  // loading whenever the current auth/merchant/customer combination has not
-  // settled its fetch yet.
-  const fetchKey =
-    isAuthenticated && merchant?.slug && merchant?.id && customer?.email
-      ? `${merchant.slug}|${merchant.id}|${customer.email}`
-      : null;
-  const [settledKey, setSettledKey] = useState<string | null>(null);
-  const [prevFetchKey, setPrevFetchKey] = useState(fetchKey);
-
-  // Reset inline when the fetch inputs change (prev-prop comparison during
-  // render, before return) so a session change re-shows the loader without a
-  // stale-data frame.
-  if (fetchKey !== prevFetchKey) {
-    setPrevFetchKey(fetchKey);
-    setSettledKey(null);
-  }
-
-  const isLoading = fetchKey !== null && settledKey !== fetchKey;
-
-  // Fetch data
+  const [reviews, setReviews] = useState<BuyerRating[]>([]);
+  const [state, setState] = useState(scope ? 'loading' : 'ready');
+  const customerId = scope?.customerId;
+  const merchantId = scope?.merchantId;
+  const merchantSlug = scope?.merchantSlug;
   useEffect(() => {
-    if (
-      !isAuthenticated ||
-      !merchant?.slug ||
-      !merchant?.id ||
-      !customer?.email
-    ) {
-      return;
-    }
-
-    const key = `${merchant.slug}|${merchant.id}|${customer.email}`;
+    if (!customerId || !merchantId || !merchantSlug) return;
     let cancelled = false;
-    fetchReviewPageData(merchant.slug, merchant.id, customer.email).then(
+    loadBuyerRatings({ customerId, merchantId, merchantSlug }).then(
       (data) => {
         if (cancelled) return;
-        if (data.orders) setOrders(data.orders);
-        if (data.reviews) setReviews(data.reviews);
-        setSettledKey(key);
+        setOrders(data.orders);
+        setReviews(data.reviews);
+        setState('ready');
+      },
+      () => {
+        if (!cancelled) setState('error');
       }
     );
-
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, merchant?.slug, merchant?.id, customer?.email]);
+  }, [customerId, merchantId, merchantSlug]);
 
-  // Derive "Pending" items from Delivered orders
-  // Flatten orders into items, filter only delivered, exclude items already reviewed
   const pendingItems = orders
     .filter(
-      (o) => o.shipping_status === 'delivered' || o.status === 'Delivered'
-    ) // Support both status fields
+      (o) => o.shipping_status === 'delivered' && o.payment_status === 'paid'
+    )
     .flatMap((order) =>
       (order.items ?? []).map((item) => ({
         ...item,
         orderDate: order.created_at,
         orderId: order.id,
         // Ensure image structure matches Product interface
-        image: item.image || item.product_image || '/placeholder.png',
+        image:
+          item.image ||
+          item.image_url ||
+          item.product_image ||
+          '/placeholder.png',
       }))
     )
-    .filter((item) => item.product_id)
-    .filter((item) => {
-      // Check if this product has already been reviewed by the user
-      // Note: This check is simple; robust systems might allow re-reviewing different instances
-      return !reviews.some((r) => r.product_id === item.product_id);
-    });
+    .filter(
+      (item, index, items) =>
+        item.product_id &&
+        items.findIndex((other) => other.product_id === item.product_id) ===
+          index &&
+        !reviews.some((r) => r.product_id === item.product_id)
+    );
 
   const handleOpenRate = (item: StorefrontTransformedOrderItem) => {
     setSelectedProduct({
@@ -167,46 +120,27 @@ export function OgabasseyV2Reviews() {
   };
 
   const handleRateSubmit = async (rating: number) => {
-    if (!selectedProduct || !merchant || !customer) return false;
-
+    if (!selectedProduct || !scope) return false;
     try {
-      const res = await fetch('/api/reviews', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          productId: selectedProduct.id,
-          merchantId: merchant.id,
-          customerEmail: customer.email,
-          customerName:
-            `${customer.first_name || ''} ${customer.last_name || ''}`.trim() ||
-            'Anonymous',
-          rating,
-          body: 'Rated via Quick Rate', // Simple default or expand modal to capture text
-        }),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as { review: Review };
-        // Optimistically update UI
-        const newReview = {
-          ...data.review,
-          products: {
-            name: selectedProduct.name,
-            images: [selectedProduct.image],
-          },
-        };
-
-        setReviews((prev) => [newReview, ...prev]);
-        setActiveTab('history');
-        return true;
-      }
-    } catch (err) {
-      console.error('Failed to submit review', err);
+      const review = await submitBuyerRating(scope, selectedProduct, rating);
+      if (!review) return false;
+      setReviews((prev) => [review, ...prev]);
+      setActiveTab('history');
+      return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
-  if (isLoading) {
+  if (state === 'error') {
+    return (
+      <p className="p-6" role="alert">
+        We couldn’t load your reviews. Refresh the page to try again.
+      </p>
+    );
+  }
+
+  if (state === 'loading') {
     return (
       <div className="min-h-72 bg-store-background flex items-center justify-center">
         <p
@@ -235,8 +169,7 @@ export function OgabasseyV2Reviews() {
             Rate products from delivered orders and see your past reviews.
           </p>
         </header>
-        <div
-          role="group"
+        <fieldset
           aria-label="Review filters"
           className="mb-6 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-store-border bg-(--ogabassey-surface-muted) p-1"
         >
@@ -257,7 +190,7 @@ export function OgabasseyV2Reviews() {
           >
             History ({reviews.length})
           </button>
-        </div>
+        </fieldset>
 
         {activeTab === 'pending' ? (
           <div className="space-y-4">
@@ -323,7 +256,7 @@ export function OgabasseyV2Reviews() {
                     <div className="flex-1">
                       <div className="flex flex-wrap justify-between gap-x-3">
                         <h2 className="font-bold text-store-background-text text-sm">
-                          {review.products?.name || 'Product Name'}
+                          {review.products?.name || 'Purchased product'}
                         </h2>
                         <span className="text-xs text-store-background-text/75">
                           {new Date(review.created_at).toLocaleDateString()}
@@ -348,12 +281,6 @@ export function OgabasseyV2Reviews() {
                           />
                         ))}
                       </div>
-                      {review.body && (
-                        <p className="text-sm text-store-background-text/75 mt-2">
-                          &quot;{review.body}&quot;
-                        </p>
-                      )}
-
                       {/* Status Badge */}
                       <div className="mt-2">
                         <span

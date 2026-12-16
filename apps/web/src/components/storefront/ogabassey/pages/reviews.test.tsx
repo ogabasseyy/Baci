@@ -8,6 +8,10 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchMock = vi.fn();
+const rpc = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ rpc }),
+}));
 
 vi.stubGlobal('fetch', fetchMock);
 
@@ -34,6 +38,7 @@ import { OgabasseyV2Reviews } from './reviews';
 describe('OgabasseyV2Reviews', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    rpc.mockReset();
     useCustomerAuthMock.mockReset();
     useMerchantSafeMock.mockReset();
   });
@@ -56,30 +61,30 @@ describe('OgabasseyV2Reviews', () => {
 
   it('keeps a failed review open for retry and submits the catalog product ID', async () => {
     useCustomerAuthMock.mockReturnValue({
-      customer: { email: 'jane@example.com', first_name: 'Jane' },
+      customer: {
+        id: 'buyer-1',
+        email: 'jane@example.com',
+        first_name: 'Jane',
+      },
       isAuthenticated: true,
     });
     useMerchantSafeMock.mockReturnValue({
       merchant: { id: 'merchant-1', slug: 'test-store' },
     });
-    const submitReview = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false })
+    rpc
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'retry' } })
       .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            review: {
-              id: 'review-1',
-              product_id: 'product-1',
-              rating: 4,
-              status: 'pending',
-              created_at: '2026-04-02T00:00:00.000Z',
-            },
-          }),
+        data: {
+          id: 'review-1',
+          product_id: 'product-1',
+          rating: 4,
+          status: 'pending',
+          created_at: '2026-04-02T00:00:00.000Z',
+        },
+        error: null,
       });
-    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return submitReview();
+    fetchMock.mockImplementation((url: string) => {
       if (url.startsWith('/api/storefront/orders')) {
         return Promise.resolve({
           ok: true,
@@ -90,6 +95,7 @@ describe('OgabasseyV2Reviews', () => {
                   id: 'order-1',
                   created_at: '2026-04-01T00:00:00.000Z',
                   shipping_status: 'delivered',
+                  payment_status: 'paid',
                   items: [
                     {
                       id: 'item-1',
@@ -145,13 +151,13 @@ describe('OgabasseyV2Reviews', () => {
     );
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/reviews',
-        expect.objectContaining({
-          method: 'POST',
-          body: expect.stringContaining('"productId":"product-1"'),
-        })
-      );
+      expect(rpc).toHaveBeenCalledWith('rate_delivered_product', {
+        p_merchant_id: 'merchant-1',
+        p_customer_id: 'buyer-1',
+        p_product_id: 'product-1',
+        p_rating: 4,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     expect(
       await screen.findByRole('img', { name: '4 out of 5 stars' })
@@ -164,11 +170,27 @@ describe('OgabasseyV2Reviews', () => {
 
   it('excludes already-reviewed products from the pending list', async () => {
     useCustomerAuthMock.mockReturnValue({
-      customer: { email: 'jane@example.com', first_name: 'Jane' },
+      customer: {
+        id: 'buyer-1',
+        email: 'jane@example.com',
+        first_name: 'Jane',
+      },
       isAuthenticated: true,
     });
     useMerchantSafeMock.mockReturnValue({
       merchant: { id: 'merchant-1', slug: 'test-store' },
+    });
+    rpc.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'review-1',
+          product_id: 'product-1',
+          rating: 5,
+          status: 'pending',
+          created_at: '2026-04-02T00:00:00.000Z',
+        },
+      ],
+      error: null,
     });
     fetchMock.mockImplementation((url: string) => {
       if (url.startsWith('/api/storefront/orders')) {
@@ -181,6 +203,7 @@ describe('OgabasseyV2Reviews', () => {
                   id: 'order-1',
                   created_at: '2026-04-01T00:00:00.000Z',
                   shipping_status: 'delivered',
+                  payment_status: 'paid',
                   items: [
                     {
                       id: 'item-1',
@@ -195,28 +218,26 @@ describe('OgabasseyV2Reviews', () => {
             }),
         });
       }
-      return Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            reviews: [
-              {
-                id: 'review-1',
-                product_id: 'product-1',
-                rating: 5,
-                status: 'approved',
-                created_at: '2026-04-02T00:00:00.000Z',
-                products: { name: 'iPhone 15 Pro', images: ['/iphone.jpg'] },
-              },
-            ],
-          }),
-      });
+      throw new Error('Unexpected request');
     });
 
-    render(<OgabasseyV2Reviews />);
+    const view = render(<OgabasseyV2Reviews />);
 
     expect(await screen.findByText('To Review (0)')).toBeInTheDocument();
     expect(screen.getByText('History (1)')).toBeInTheDocument();
     expect(screen.getByText('No Pending Reviews')).toBeInTheDocument();
+    expect(rpc).toHaveBeenCalledWith('my_storefront_ratings', {
+      p_merchant_id: 'merchant-1',
+      p_customer_id: 'buyer-1',
+    });
+    fireEvent.click(screen.getByText('History (1)'));
+    expect(screen.getByText('pending')).toBeInTheDocument();
+    expect(screen.getByText('iPhone 15 Pro')).toBeInTheDocument();
+    useCustomerAuthMock.mockReturnValue({
+      customer: null,
+      isAuthenticated: false,
+    });
+    view.rerender(<OgabasseyV2Reviews />);
+    expect(screen.queryByText('iPhone 15 Pro')).not.toBeInTheDocument();
   });
 });

@@ -3,12 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  CODEX_LOGIN,
-  collectEvidence,
-  isCodexAuthor,
-} from '../.github/scripts/review-first-ci/codex-evidence.mjs';
-import { evaluateVerdict } from '../.github/scripts/review-first-ci/codex-verdict.mjs';
-import { fetchLiveSnapshot, ghJson } from './safe-pr-merge-github.mjs';
+  evaluateCodexGate,
+  inspectBaseTimeline,
+} from './safe-pr-merge-codex.mjs';
+import {
+  fetchLiveSnapshot,
+  fetchPrIdentity,
+  ghJson,
+} from './safe-pr-merge-github.mjs';
 
 export const REQUIRED_CHECKS = Object.freeze([
   'Build',
@@ -16,75 +18,20 @@ export const REQUIRED_CHECKS = Object.freeze([
   'Semgrep SAST',
 ]);
 
-const SHA_RE = /^[0-9a-f]{40}$/;
+const SHA_RE = /^[0-9a-f]{40}$/i;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const USAGE =
-  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo]';
+  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo] [--base branch] [--match-base-commit sha]';
 
-function normalizeUser(item) {
-  if (item?.user) return item.user;
-  const login =
-    item?.author === 'chatgpt-codex-connector' ? CODEX_LOGIN : item?.author;
-  return login ? { login, type: 'Bot' } : undefined;
+function checkRunFreshAfterBaseChange(run, latestBaseChangeMs) {
+  if (latestBaseChangeMs === null) return true;
+  const ts =
+    run?.started_at ?? run?.startedAt ?? run?.completed_at ?? run?.completedAt;
+  const ms = Date.parse(ts ?? '');
+  return Number.isFinite(ms) && ms > latestBaseChangeMs;
 }
 
-function normalizeCodexInputs(snapshot) {
-  const issueComments = (snapshot?.issueComments ?? []).map((c, idx) => ({
-    id: c?.id ?? idx + 1,
-    user: normalizeUser(c),
-    body: c?.body ?? '',
-    created_at: c?.created_at ?? c?.createdAt ?? '1970-01-01T00:00:00Z',
-    updated_at:
-      c?.updated_at ??
-      c?.updatedAt ??
-      c?.created_at ??
-      c?.createdAt ??
-      '1970-01-01T00:00:00Z',
-  }));
-  const reviews = (snapshot?.reviews ?? []).map((r, idx) => ({
-    id: r?.id ?? idx + 1,
-    user: normalizeUser(r),
-    state: r?.state ?? '',
-    commit_id: r?.commit_id ?? r?.commit ?? null,
-    submitted_at: r?.submitted_at ?? r?.submittedAt ?? '1970-01-01T00:00:00Z',
-    body: r?.body ?? '',
-  }));
-  const reviewComments = (snapshot?.reviewComments ?? []).map((c, idx) => ({
-    id: c?.id ?? idx + 1,
-    user: normalizeUser(c),
-    body: c?.body ?? '',
-    commit_id: c?.commit_id ?? c?.commit ?? null,
-    original_commit_id: c?.original_commit_id ?? null,
-    created_at: c?.created_at ?? c?.createdAt ?? '1970-01-01T00:00:00Z',
-  }));
-  return { issueComments, reviews, reviewComments };
-}
-
-async function evaluateCodexGate(snapshot, headSha) {
-  const normalized = normalizeCodexInputs(snapshot);
-  const { evidence } = collectEvidence(normalized);
-  for (const r of normalized.reviews) {
-    if (isCodexAuthor(r.user) && r.state === 'CHANGES_REQUESTED') {
-      evidence.push({
-        kind: 'findings',
-        sha: r.commit_id ? String(r.commit_id).toLowerCase() : null,
-        time: r.submitted_at,
-        source: 'review',
-        id: r.id,
-      });
-    }
-  }
-  evidence.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  const verdict = await evaluateVerdict({
-    evidence,
-    headSha,
-    resolveSha: async () => null,
-    carryOver: async () => false,
-  });
-  return { clean: verdict.state === 'clean', reason: verdict.reason };
-}
-
-export async function evaluateMergeReadiness(snapshot) {
+export async function evaluateMergeReadiness(snapshot, options = {}) {
   const reasons = [];
   const pr = snapshot?.pr;
   if (!pr || typeof pr !== 'object') {
@@ -93,15 +40,49 @@ export async function evaluateMergeReadiness(snapshot) {
   if (pr.state !== 'OPEN') {
     reasons.push(`Pull request state is '${pr.state}', expected 'OPEN'`);
   }
-  if (pr.isDraft !== false) {
-    reasons.push('Pull request is still a draft');
-  }
+  if (pr.isDraft !== false) reasons.push('Pull request is still a draft');
+
   const headSha = String(pr.headRefOid ?? '');
-  if (!SHA_RE.test(headSha)) {
-    reasons.push(`Invalid headRefOid '${headSha}'`);
+  if (!SHA_RE.test(headSha)) reasons.push(`Invalid headRefOid '${headSha}'`);
+
+  const baseName = String(pr.baseRefName ?? '');
+  const expectedBase = String(
+    options.expectedBaseRef ??
+      snapshot?.expectedBaseRef ??
+      snapshot?.defaultBranch ??
+      'main'
+  );
+  if (!baseName || baseName !== expectedBase) {
+    reasons.push(
+      `Pull request targets base '${baseName || 'missing'}', expected '${expectedBase}'`
+    );
+  }
+  const baseSha = String(pr.baseRefOid ?? '');
+  if (!SHA_RE.test(baseSha)) {
+    reasons.push(`Invalid baseRefOid '${baseSha}'`);
+  } else {
+    const expectedBaseOid =
+      options.expectedBaseOid ?? snapshot?.expectedBaseOid ?? null;
+    if (
+      expectedBaseOid &&
+      String(expectedBaseOid).toLowerCase() !== baseSha.toLowerCase()
+    ) {
+      reasons.push(
+        `Pull request baseRefOid '${baseSha.slice(0, 10)}' does not match expected '${String(expectedBaseOid).slice(0, 10)}'`
+      );
+    }
+    const cmpBase = String(snapshot?.compare?.base_commit?.sha ?? '');
+    const mergeBase = String(snapshot?.compare?.merge_base_commit?.sha ?? '');
+    if (
+      cmpBase.toLowerCase() !== baseSha.toLowerCase() ||
+      mergeBase.toLowerCase() !== baseSha.toLowerCase()
+    ) {
+      reasons.push(
+        `Compare base identity does not match pr.baseRefOid '${baseSha.slice(0, 10)}'`
+      );
+    }
   }
 
-  const baseName = String(pr.baseRefName ?? 'main');
   const behindBy = snapshot?.compare?.behind_by;
   const compareStatus = snapshot?.compare?.status;
   if (
@@ -110,9 +91,12 @@ export async function evaluateMergeReadiness(snapshot) {
     (compareStatus !== 'ahead' && compareStatus !== 'identical')
   ) {
     reasons.push(
-      `Branch is behind ${baseName} by ${behindBy ?? 'unknown'} commit(s) (status=${compareStatus ?? 'unknown'}); rebase/sync first`
+      `Branch is behind ${baseName || 'base'} by ${behindBy ?? 'unknown'} commit(s) (status=${compareStatus ?? 'unknown'}); rebase/sync first`
     );
   }
+
+  const baseTimeline = inspectBaseTimeline(snapshot, baseName);
+  if (baseTimeline.error) reasons.push(baseTimeline.error);
 
   const latestByName = new Map();
   for (const run of snapshot?.checkRuns ?? []) {
@@ -126,12 +110,19 @@ export async function evaluateMergeReadiness(snapshot) {
   const semgrepScopeClean =
     scopeRun &&
     String(scopeRun.status).toLowerCase() === 'completed' &&
-    String(scopeRun.conclusion).toLowerCase() === 'success';
+    String(scopeRun.conclusion).toLowerCase() === 'success' &&
+    checkRunFreshAfterBaseChange(scopeRun, baseTimeline.latestMs);
   for (const required of REQUIRED_CHECKS) {
     const run = latestByName.get(required);
     if (!run) {
       reasons.push(
         `Required check '${required}' is missing on ${headSha.slice(0, 10)}`
+      );
+      continue;
+    }
+    if (!checkRunFreshAfterBaseChange(run, baseTimeline.latestMs)) {
+      reasons.push(
+        `Required check '${required}' predates base change at ${baseTimeline.latestIso}`
       );
       continue;
     }
@@ -162,8 +153,11 @@ export async function evaluateMergeReadiness(snapshot) {
     reasons.push(`${unresolvedCount} unresolved review thread(s) remain`);
   }
 
-  if (SHA_RE.test(headSha)) {
-    const codex = await evaluateCodexGate(snapshot, headSha);
+  if (SHA_RE.test(headSha) && !baseTimeline.error) {
+    const codex = await evaluateCodexGate(snapshot, headSha, {
+      ...baseTimeline,
+      baseName,
+    });
     if (!codex.clean) reasons.push(codex.reason);
   }
 
@@ -176,6 +170,8 @@ function parseCli(argv) {
   let dryRun = false;
   let deleteBranch = false;
   let repo = '';
+  let expectedBaseRef = null;
+  let expectedBaseOid = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (/^\d+$/.test(arg) && prNumber === null) prNumber = Number(arg);
@@ -183,20 +179,34 @@ function parseCli(argv) {
     else if (arg === '--dry-run') dryRun = true;
     else if (arg === '--delete-branch') deleteBranch = true;
     else if (arg === '--repo' && argv[i + 1]) repo = argv[++i];
-    else throw new Error(`Unsupported flag '${arg}'. ${USAGE}`);
+    else if (arg === '--base' && argv[i + 1]) expectedBaseRef = argv[++i];
+    else if (arg === '--match-base-commit' && argv[i + 1]) {
+      expectedBaseOid = argv[++i];
+      if (!SHA_RE.test(expectedBaseOid)) {
+        throw new Error(`Invalid --match-base-commit SHA '${expectedBaseOid}'`);
+      }
+    } else throw new Error(`Unsupported flag '${arg}'. ${USAGE}`);
   }
   if (!prNumber) throw new Error(`Missing PR number. ${USAGE}`);
   if (!repo) {
     repo = ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
   }
   if (!REPO_RE.test(repo)) throw new Error(`Invalid repository slug '${repo}'`);
-  return { prNumber, method, dryRun, deleteBranch, repo };
+  return {
+    prNumber,
+    method,
+    dryRun,
+    deleteBranch,
+    repo,
+    expectedBaseRef,
+    expectedBaseOid,
+  };
 }
 
 async function main() {
   const opts = parseCli(process.argv.slice(2));
   const snapshot = fetchLiveSnapshot(opts.repo, opts.prNumber);
-  const verdict = await evaluateMergeReadiness(snapshot);
+  const verdict = await evaluateMergeReadiness(snapshot, opts);
   if (!verdict.ok) {
     const shortSha = snapshot.pr?.headRefOid?.slice(0, 10) ?? 'unknown';
     console.error(`❌ Refusing to merge PR #${opts.prNumber} (${shortSha}):`);
@@ -205,9 +215,22 @@ async function main() {
   }
   if (opts.dryRun) {
     console.log(
-      `✅ PR #${opts.prNumber} (${snapshot.pr.headRefOid}) passed all local branch-protection gates.`
+      `✅ PR #${opts.prNumber} (${snapshot.pr.headRefOid} -> ${snapshot.pr.baseRefName}@${snapshot.pr.baseRefOid.slice(0, 10)}) passed all local branch-protection gates.`
     );
     return;
+  }
+  const latestPr = fetchPrIdentity(opts.repo, opts.prNumber);
+  if (
+    latestPr.state !== 'OPEN' ||
+    latestPr.isDraft !== false ||
+    latestPr.headRefOid !== snapshot.pr.headRefOid ||
+    latestPr.baseRefName !== snapshot.pr.baseRefName ||
+    latestPr.baseRefOid !== snapshot.pr.baseRefOid
+  ) {
+    console.error(
+      `❌ PR #${opts.prNumber} head/base state changed during merge verification; aborting.`
+    );
+    process.exit(1);
   }
   const mergeArgs = [
     'pr',

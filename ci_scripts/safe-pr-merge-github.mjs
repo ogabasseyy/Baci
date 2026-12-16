@@ -7,6 +7,7 @@ export function ghJson(args) {
 
 const THREADS_QUERY = `query($owner: String!, $name: String!, $pr: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
     pullRequest(number: $pr) {
       reviewThreads(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
@@ -16,17 +17,84 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $pr: Int!, $after:
   }
 }`;
 
-export function fetchLiveSnapshot(repo, prNumber) {
-  const [owner, name] = repo.split('/');
-  const pr = ghJson([
+const BASE_TIMELINE_QUERY = `query($owner: String!, $name: String!, $pr: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      timelineItems(
+        first: 100
+        after: $after
+        itemTypes: [BASE_REF_CHANGED_EVENT, BASE_REF_FORCE_PUSHED_EVENT]
+      ) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          __typename
+          ... on BaseRefChangedEvent {
+            createdAt
+            previousRefName
+            currentRefName
+          }
+          ... on BaseRefForcePushedEvent {
+            createdAt
+            beforeCommit { oid }
+            afterCommit { oid }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+function paginateGraphql(owner, name, prNumber, query, pickConnection) {
+  const nodes = [];
+  let cursor = null;
+  let truncated = false;
+  let rootData = null;
+  for (let page = 0; page < 10; page += 1) {
+    const gqlArgs = [
+      'api',
+      'graphql',
+      '-f',
+      `query=${query}`,
+      '-f',
+      `owner=${owner}`,
+      '-f',
+      `name=${name}`,
+      '-F',
+      `pr=${prNumber}`,
+    ];
+    if (cursor) gqlArgs.push('-f', `after=${cursor}`);
+    const res = ghJson(gqlArgs);
+    rootData ??= res?.data ?? null;
+    const conn = pickConnection(res);
+    if (!conn) {
+      truncated = true;
+      break;
+    }
+    for (const node of conn.nodes ?? []) {
+      if (node) nodes.push(node);
+    }
+    if (!conn.pageInfo?.hasNextPage) break;
+    cursor = conn.pageInfo.endCursor;
+    if (page === 9) truncated = true;
+  }
+  return { nodes, truncated, rootData };
+}
+
+export function fetchPrIdentity(repo, prNumber) {
+  return ghJson([
     'pr',
     'view',
     String(prNumber),
     '--repo',
     repo,
     '--json',
-    'number,state,isDraft,headRefOid,baseRefName',
+    'number,state,isDraft,headRefOid,baseRefName,baseRefOid',
   ]);
+}
+
+export function fetchLiveSnapshot(repo, prNumber) {
+  const [owner, name] = repo.split('/');
+  const pr = fetchPrIdentity(repo, prNumber);
   const compare = ghJson([
     'api',
     `repos/${repo}/compare/${encodeURIComponent(pr.baseRefName)}...${pr.headRefOid}`,
@@ -60,45 +128,44 @@ export function fetchLiveSnapshot(repo, prNumber) {
     `repos/${repo}/pulls/${prNumber}/comments`,
   ]).flat();
 
-  const unresolvedThreads = [];
-  let cursor = null;
-  let threadsTruncated = false;
-  for (let page = 0; page < 10; page += 1) {
-    const gqlArgs = [
-      'api',
-      'graphql',
-      '-f',
-      `query=${THREADS_QUERY}`,
-      '-f',
-      `owner=${owner}`,
-      '-f',
-      `name=${name}`,
-      '-F',
-      `pr=${prNumber}`,
-    ];
-    if (cursor) gqlArgs.push('-f', `after=${cursor}`);
-    const res = ghJson(gqlArgs);
-    const conn = res?.data?.repository?.pullRequest?.reviewThreads;
-    if (!conn) {
-      threadsTruncated = true;
-      break;
-    }
-    for (const node of conn.nodes ?? []) {
-      if (node && !node.isResolved) unresolvedThreads.push(node);
-    }
-    if (!conn.pageInfo?.hasNextPage) break;
-    cursor = conn.pageInfo.endCursor;
-    if (page === 9) threadsTruncated = true;
-  }
+  const threadPages = paginateGraphql(
+    owner,
+    name,
+    prNumber,
+    THREADS_QUERY,
+    (res) => res?.data?.repository?.pullRequest?.reviewThreads
+  );
+  const defaultBranch =
+    threadPages.rootData?.repository?.defaultBranchRef?.name ?? null;
+  const unresolvedThreads = threadPages.nodes.filter((n) => !n.isResolved);
+
+  const timelinePages = paginateGraphql(
+    owner,
+    name,
+    prNumber,
+    BASE_TIMELINE_QUERY,
+    (res) => res?.data?.repository?.pullRequest?.timelineItems
+  );
+  const baseChangeEvents = timelinePages.nodes.map((node) => ({
+    type: node.__typename ?? 'UNKNOWN',
+    createdAt: node.createdAt ?? null,
+    previousRefName: node.previousRefName ?? null,
+    currentRefName: node.currentRefName ?? null,
+    beforeOid: node.beforeCommit?.oid ?? null,
+    afterOid: node.afterCommit?.oid ?? null,
+  }));
 
   return {
     pr,
+    defaultBranch,
     compare,
     checkRuns,
     issueComments,
     reviews,
     reviewComments,
     unresolvedThreads,
-    threadsTruncated,
+    threadsTruncated: threadPages.truncated,
+    baseChangeEvents,
+    baseTimelineTruncated: timelinePages.truncated,
   };
 }

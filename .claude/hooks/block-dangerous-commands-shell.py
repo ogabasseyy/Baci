@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""POSIX-like shell tokenizer for block-dangerous-commands-parse.py."""
+"""POSIX/Bash shell tokenizer for block-dangerous-commands-parse.py."""
 
 from __future__ import annotations
 
-import os
-import re
-
 SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
-ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def read_dollar_paren(src: str, start: int) -> tuple[str, int]:
@@ -58,6 +54,29 @@ def read_backtick(src: str, start: int) -> tuple[str, int]:
     return "".join(buf), n
 
 
+def read_ansi_c_quote(src: str, start: int) -> tuple[str, int]:
+    """Read $'...' ANSI-C quoted token starting at index of '$'."""
+    i = start + 2
+    n = len(src)
+    buf: list[str] = []
+    while i < n and src[i] != "'":
+        if src[i] == "\\" and i + 1 < n:
+            nxt = src[i + 1]
+            if nxt == "x" and i + 3 < n:
+                try:
+                    buf.append(chr(int(src[i + 2 : i + 4], 16)))
+                    i += 4
+                    continue
+                except ValueError:
+                    pass
+            buf.append({"n": "\n", "t": "\t", "r": "\r"}.get(nxt, nxt))
+            i += 2
+            continue
+        buf.append(src[i])
+        i += 1
+    return "".join(buf), (i + 1 if i < n else n)
+
+
 def scan_substitutions_only(src: str) -> list[str]:
     """Extract $(...) and `...` substitutions inside an unquoted heredoc body."""
     subs: list[str] = []
@@ -77,69 +96,9 @@ def scan_substitutions_only(src: str) -> list[str]:
     return subs
 
 
-def unwrap_command(tokens: list[str], subs: list[str]) -> list[str]:
-    """Strip leading env assignments and wrapper utilities (env, command, etc.)."""
-    i = 0
-    n = len(tokens)
-    while i < n:
-        while i < n and ENV_ASSIGN_RE.match(tokens[i]):
-            i += 1
-        if i >= n:
-            return []
-        exe = os.path.basename(tokens[i])
-        if exe == "env":
-            i += 1
-            while i < n:
-                t = tokens[i]
-                if t == "--":
-                    i += 1
-                    break
-                if ENV_ASSIGN_RE.match(t) or t in {"-i", "-0", "--ignore-environment"}:
-                    i += 1
-                elif t in {"-u", "--unset", "-C", "--chdir"}:
-                    i += 2
-                elif t in {"-S", "--split-string"}:
-                    if i + 1 < n:
-                        subs.append(tokens[i + 1])
-                    i += 2
-                elif t.startswith(("--unset=", "--chdir=")):
-                    i += 1
-                elif t.startswith("--split-string="):
-                    subs.append(t.split("=", 1)[1])
-                    i += 1
-                elif t.startswith("-S") and len(t) > 2:
-                    subs.append(t[2:])
-                    i += 1
-                elif t.startswith("-") and len(t) > 1:
-                    i += 1
-                else:
-                    break
-            continue
-        if exe == "command":
-            i += 1
-            while i < n and tokens[i].startswith("-"):
-                if tokens[i] == "--":
-                    i += 1
-                    break
-                if "v" in tokens[i][1:] or "V" in tokens[i][1:]:
-                    return []
-                i += 1
-            continue
-        if exe in {"builtin", "nohup", "time"}:
-            i += 1
-            if i < n and tokens[i] == "--":
-                i += 1
-            continue
-        break
-    return tokens[i:]
-
-
-def _command_executable(tokens: list[str]) -> str:
-    stripped = unwrap_command(tokens, [])
-    return os.path.basename(stripped[0]) if stripped else ""
-
-
-def scan_shell(src: str) -> tuple[list[list[str]], list[str]]:
+def scan_shell(
+    src: str, resolve_exe=None
+) -> tuple[list[list[str]], list[str]]:
     """Split shell script into argv segments and nested scripts to inspect."""
     commands: list[list[str]] = []
     subs: list[str] = []
@@ -162,8 +121,7 @@ def scan_shell(src: str) -> tuple[list[list[str]], list[str]]:
             heredocs.append((word, redir_mode == "<<-", tok_quoted, cmd))
         elif redir_mode is None:
             cmd.append(word)
-        tok_active = False
-        tok_quoted = False
+        tok_active = tok_quoted = False
         redir_mode = None
 
     def flush_cmd() -> None:
@@ -189,7 +147,7 @@ def scan_shell(src: str) -> tuple[list[list[str]], list[str]]:
             body = "\n".join(body_lines)
             if not quoted:
                 subs.extend(scan_substitutions_only(body))
-            if _command_executable(owner_cmd) in SHELL_NAMES:
+            if resolve_exe and resolve_exe(owner_cmd) in SHELL_NAMES:
                 subs.append(body)
         return idx
 
@@ -242,6 +200,14 @@ def scan_shell(src: str) -> tuple[list[list[str]], list[str]]:
                 i += 2
             else:
                 i += 1
+            continue
+        if src[i : i + 2] == "$'":
+            tok_active = tok_quoted = True
+            val, i = read_ansi_c_quote(src, i)
+            tok.append(val)
+            continue
+        if src[i : i + 2] == '$"':
+            i += 1
             continue
         if ch == "'":
             tok_active = tok_quoted = True

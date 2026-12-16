@@ -13,7 +13,11 @@ if [ -t 0 ]; then
 fi
 
 remote="${1:-origin}"
-default_branch=$(git symbolic-ref -q --short "refs/remotes/${remote}/HEAD" 2>/dev/null | sed "s|^${remote}/||" || true)
+remote_head=$(git symbolic-ref -q --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)
+default_branch="${remote_head#"${remote}/"}"
+if [ "$default_branch" = "$remote_head" ]; then
+  default_branch=""
+fi
 
 is_zero_sha() {
   case "$1" in

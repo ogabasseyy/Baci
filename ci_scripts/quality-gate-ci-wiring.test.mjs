@@ -70,6 +70,7 @@ test('every test, script and doc copy the step relies on is covered by the filte
     'ci_scripts/quality-gate-affected-base.test-helpers.mjs',
     'ci_scripts/resolve-turbo-cmd.sh',
     'ci_scripts/safe-pr-merge.mjs',
+    'ci_scripts/safe-pr-merge-codex.mjs',
     'ci_scripts/safe-pr-merge-github.mjs',
     '.claude/hooks/block-dangerous-commands.sh',
     '.claude/hooks/block-dangerous-commands-parse.py',

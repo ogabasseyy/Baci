@@ -3,19 +3,24 @@ import test from 'node:test';
 import { evaluateMergeReadiness } from './safe-pr-merge.mjs';
 
 const HEAD_SHA = 'e448acbcd6e2404472ddb301cf5a2ceccef3a8d6';
+const BASE_SHA = '331140fbbfc83dd903435ce71356930a34a3f520';
 
 function validSnapshot() {
   return {
+    defaultBranch: 'main',
     pr: {
       number: 4916,
       state: 'OPEN',
       isDraft: false,
       headRefOid: HEAD_SHA,
       baseRefName: 'main',
+      baseRefOid: BASE_SHA,
     },
     compare: {
       status: 'ahead',
       behind_by: 0,
+      base_commit: { sha: BASE_SHA },
+      merge_base_commit: { sha: BASE_SHA },
     },
     checkRuns: [
       { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
@@ -34,6 +39,8 @@ function validSnapshot() {
     ],
     unresolvedThreads: [],
     threadsTruncated: false,
+    baseChangeEvents: [],
+    baseTimelineTruncated: false,
     issueComments: [
       {
         id: 100,
@@ -68,10 +75,70 @@ test('refuses draft or non-open pull requests', async () => {
 
 test('refuses branches behind base branch (strict status-check equivalent)', async () => {
   const behind = validSnapshot();
-  behind.compare = { status: 'behind', behind_by: 2 };
+  behind.compare = {
+    ...behind.compare,
+    status: 'behind',
+    behind_by: 2,
+  };
   const verdict = await evaluateMergeReadiness(behind);
   assert.equal(verdict.ok, false);
   assert.match(verdict.reasons.join(' '), /behind main by 2/i);
+});
+
+test('refuses base branch mismatch, baseRefOid mismatch, or pre-retarget Codex/CI evidence', async () => {
+  const changedBase = validSnapshot();
+  changedBase.pr.baseRefName = 'release/next';
+  assert.equal((await evaluateMergeReadiness(changedBase)).ok, false);
+
+  const changedBaseSha = validSnapshot();
+  changedBaseSha.pr.baseRefOid = '2222222222222222222222222222222222222222';
+  assert.equal((await evaluateMergeReadiness(changedBaseSha)).ok, false);
+
+  const pinnedBaseMismatch = validSnapshot();
+  assert.equal(
+    (
+      await evaluateMergeReadiness(pinnedBaseMismatch, {
+        expectedBaseOid: '2222222222222222222222222222222222222222',
+      })
+    ).ok,
+    false
+  );
+
+  const staleAfterRetarget = validSnapshot();
+  staleAfterRetarget.baseChangeEvents = [
+    {
+      type: 'BASE_REF_CHANGED_EVENT',
+      createdAt: '2026-12-16T08:05:00Z',
+      previousRefName: 'feat/parent',
+      currentRefName: 'main',
+    },
+  ];
+  staleAfterRetarget.checkRuns = staleAfterRetarget.checkRuns.map((c) => ({
+    ...c,
+    started_at: '2026-12-16T08:06:00Z',
+    completed_at: '2026-12-16T08:07:00Z',
+  }));
+  const staleVerdict = await evaluateMergeReadiness(staleAfterRetarget);
+  assert.equal(staleVerdict.ok, false);
+  assert.match(staleVerdict.reasons.join(' '), /retargeted|predates/i);
+
+  const freshAfterRetarget = structuredClone(staleAfterRetarget);
+  freshAfterRetarget.issueComments.push(
+    {
+      id: 101,
+      author: 'ogabasseyy',
+      createdAt: '2026-12-16T08:06:00Z',
+      body: '@codex review',
+    },
+    {
+      id: 102,
+      author: 'chatgpt-codex-connector[bot]',
+      createdAt: '2026-12-16T08:08:00Z',
+      body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${HEAD_SHA.slice(0, 10)}\``,
+    }
+  );
+  const freshVerdict = await evaluateMergeReadiness(freshAfterRetarget);
+  assert.equal(freshVerdict.ok, true, freshVerdict.reasons.join('; '));
 });
 
 test('refuses when any required check is missing, in-progress, or failed, using latest check-run id', async () => {

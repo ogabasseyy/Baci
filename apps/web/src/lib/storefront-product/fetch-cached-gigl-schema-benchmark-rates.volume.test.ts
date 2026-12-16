@@ -133,7 +133,9 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
         'tryConsumeQuotes'
       );
 
-      // 5th discovery in the same 10m window negatively caches [] before Wave 1 fans out
+      // 5th discovery in the same 10m window defers via GiglProbeBudgetExhaustedError
+      // BEFORE Wave 1 fans out, WITHOUT poisoning Next.js 'use cache' across Lambdas
+      mockCacheLife.mockClear();
       await expect(
         runGiglBenchmarkDiscovery(
           'm-5|ikeja|lagos|0.5|250000',
@@ -164,13 +166,13 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
           receiver: expect.objectContaining({ phone: '' }),
         })
       );
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
+      expect(mockCacheLife).not.toHaveBeenCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );
       expect(consumeSpy).toHaveBeenCalledTimes(1);
       expect(consumeQuotesSpy).toHaveBeenCalledTimes(1);
 
-      // Second crawl within the 3-minute negative window hits warmed negative cache with ZERO budget/provider calls
+      // Immediate burst crawl on the same Lambda coalesces in memory with ZERO budget/provider calls
       mockGetProviderLocations.mockClear();
       consumeSpy.mockClear();
       consumeQuotesSpy.mockClear();

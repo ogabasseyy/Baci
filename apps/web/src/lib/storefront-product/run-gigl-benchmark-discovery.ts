@@ -11,6 +11,7 @@ const MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES = 16;
 const MAX_WARMED_BENCHMARK_ENTRIES = 256;
 const WARMED_POSITIVE_TTL_MS = 60 * 60_000;
 const WARMED_EMPTY_TTL_MS = 3 * 60_000;
+const WARMED_BUDGET_DEFERRED_TTL_MS = 10_000;
 
 let activeGiglBenchmarkDiscoveries = 0;
 const pendingDiscoverySlotWaiters: (() => void)[] = [];
@@ -88,9 +89,14 @@ function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
   return { hit: true, value: entry.value as T };
 }
 
-function storeWarmedBenchmark<T>(key: string, value: T): void {
+function storeWarmedBenchmark<T>(
+  key: string,
+  value: T,
+  overrideTtlMs?: number
+): void {
   const isEmpty = Array.isArray(value) && value.length === 0;
-  const ttlMs = isEmpty ? WARMED_EMPTY_TTL_MS : WARMED_POSITIVE_TTL_MS;
+  const ttlMs =
+    overrideTtlMs ?? (isEmpty ? WARMED_EMPTY_TTL_MS : WARMED_POSITIVE_TTL_MS);
   if (
     !warmedBenchmarkCache.has(key) &&
     warmedBenchmarkCache.size >= MAX_WARMED_BENCHMARK_ENTRIES
@@ -270,7 +276,11 @@ export async function runGiglBenchmarkDiscovery<T>(
           if (options && 'fallbackWhenBudgetExhausted' in options) {
             const fallback = options.fallbackWhenBudgetExhausted as T;
             if (readLocalEvictionEpoch(merchantScope) === localEpochBeforeRun) {
-              storeWarmedBenchmark(benchmarkKey, fallback);
+              storeWarmedBenchmark(
+                benchmarkKey,
+                fallback,
+                WARMED_BUDGET_DEFERRED_TTL_MS
+              );
             }
             return fallback;
           }

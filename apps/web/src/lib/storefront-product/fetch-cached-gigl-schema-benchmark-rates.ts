@@ -92,13 +92,14 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     getMerchantShippingRatesCacheTag(merchantId)
   );
 
-  if (
-    !isGiglRuntimeConfigured() ||
-    !(await giglMerchantProbeBudget.tryConsume(merchantId))
-  ) {
+  if (!isGiglRuntimeConfigured()) {
     cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
     return [];
   }
+  // Throw on local/merchant probe-budget deferral so Next.js `'use cache'` never
+  // persists a cross-Lambda 60-180s negative `[]` entry that perpetually starves
+  // high-traffic ceiling tiers while background revalidations collide with a full window.
+  await giglMerchantProbeBudget.consumeLiveProbeOrThrow(merchantId);
 
   const benchmarkController = new AbortController();
   const deadlineAt = Date.now() + GIGL_BENCHMARK_TOTAL_TIMEOUT_MS;
@@ -131,16 +132,14 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       verifiedStations.length > 0
         ? selectBoundedGiglProbeStations(verifiedStations)
         : null;
-    if (
-      !probeStations ||
-      !(await giglMerchantProbeBudget.tryConsumeQuotes(
-        merchantId,
-        probeStations.length
-      ))
-    ) {
+    if (!probeStations) {
       cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
       return [];
     }
+    await giglMerchantProbeBudget.consumeQuoteVolumeOrThrow(
+      merchantId,
+      probeStations.length
+    );
 
     // Wave 1 probes 6 hubs to fail fast on outages; Phase 2 streams remaining quotes via the 16-slot semaphore.
     const phases = [

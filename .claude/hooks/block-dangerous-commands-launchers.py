@@ -36,7 +36,7 @@ OTHER_CODE_INTERPRETERS = frozenset({
     "perl", "ruby", "php", "lua", "osascript", "expect", "tclsh", "wish",
 })
 BANNED_LAUNCHERS = frozenset({
-    "alias", "unalias", "make", "gmake", "bmake", "ninja", "at", "batch",
+    "alias", "unalias", "hash", "enable", "make", "gmake", "bmake", "ninja", "at", "batch",
     "crontab", "watch", "parallel", "entr", "script", "screen", "tmux",
     "ed", "ex", "vi", "vim", "nvim", "sqlite3", "lldb", "gdb", "swift", "irb", "pry",
     "rsync", "scp", "sftp", "ssh", "nc", "ncat", "socat", "telnet", "ftp",
@@ -134,6 +134,10 @@ def check_code_launcher(exe: str, args: list[str], has_dynamic, extra_commands: 
     if any("owner-waive" in t for t in args) or (any("safe-pr-merge" in t for t in args) and any(has_dynamic(t) for t in args)):
         return LAUNCH_DENY_REASON
     if exe in BANNED_LAUNCHERS or (exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args)):
+        return LAUNCH_DENY_REASON
+    if exe in {"cp", "ln", "mv", "install", "dd"} and any(
+        os.path.basename(t) in {"gh", "git"} or has_dynamic(os.path.basename(t)) for t in args if not t.startswith("-")
+    ):
         return LAUNCH_DENY_REASON
     if exe == "tar" and any(has_dynamic(t) or t in {"-I", "--to-command", "--use-compress-program"} or t.startswith(("--checkpoint-action", "--to-command=", "--use-compress-program=")) for t in args):
         return LAUNCH_DENY_REASON

@@ -158,31 +158,40 @@ def read_dollar_expansion(
     return "$", start + 1
 
 
-def gh_api_has_put_method(args: list[str]) -> bool:
+def gh_api_is_write_request(args: list[str]) -> bool:
+    """Return True if `gh api` uses a non-GET/HEAD method or implicit POST fields/input."""
     api_short_vals = {"F", "H", "q", "X", "p", "f", "t"}
+    explicit_method: str | None = None
+    has_body_param = False
     i = 0
     while i < len(args):
         t = args[i]
         if t == "--":
             break
-        if t == "--method" and i + 1 < len(args):
-            if has_dynamic(args[i + 1]) or args[i + 1].upper() == "PUT":
-                return True
-            i += 2
-            continue
-        if t.startswith("--method=") and (has_dynamic(t) or t.split("=", 1)[1].upper() == "PUT"):
-            return True
-        if t.startswith("-") and not t.startswith("--") and len(t) > 1:
+        if t in {"--input", "--field", "--raw-field"} or t.startswith(("--input=", "--field=", "--raw-field=")):
+            has_body_param = True
+            if t in {"--input", "--field", "--raw-field"}:
+                i += 1
+        elif t == "--method" and i + 1 < len(args):
+            explicit_method = args[i + 1]
+            i += 1
+        elif t.startswith("--method="):
+            explicit_method = t.split("=", 1)[1]
+        elif t.startswith("-") and not t.startswith("--") and len(t) > 1:
             for idx, ch in enumerate(t[1:], start=1):
                 if ch in api_short_vals:
                     att = t[idx + 1 :] if idx + 1 < len(t) else (args[i + 1] if i + 1 < len(args) else "")
-                    if ch == "X" and (has_dynamic(att) or att.upper() == "PUT"):
-                        return True
+                    if ch == "X":
+                        explicit_method = att
+                    elif ch in {"F", "f"}:
+                        has_body_param = True
                     if idx + 1 == len(t):
                         i += 1
                     break
         i += 1
-    return False
+    if explicit_method is not None:
+        return has_dynamic(explicit_method) or explicit_method.upper() not in {"GET", "HEAD"}
+    return has_body_param
 
 
 def gh_api_has_unsafe_payload(args: list[str], is_graphql: bool) -> bool:

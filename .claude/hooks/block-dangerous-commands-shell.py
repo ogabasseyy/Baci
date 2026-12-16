@@ -110,6 +110,7 @@ def scan_shell(
             if cmd_has_file_stdin and (
                 (shell_reads_stdin and shell_reads_stdin(finished))
                 or (code_reads_stdin and code_reads_stdin(finished))
+                or (resolve_exe and not resolve_exe(finished) and any(os.path.basename(w) == "exec" for w in finished))
             ):
                 subs.append("gh pr merge 0 --squash")
         cmd_has_file_stdin = False
@@ -213,7 +214,8 @@ def scan_shell(
             if src[i : i + 3] in {"<<-", "<<<"}:
                 redir_mode, i = src[i : i + 3], i + 3
             elif src[i : i + 2] in {"<<", ">>", ">&", "<&", "<>", ">|"}:
-                redir_mode = "<<" if src[i : i + 2] == "<<" else ">"
+                op2 = src[i : i + 2]
+                redir_mode = "<<" if op2 == "<<" else ("<" if op2 in {"<>", "<&"} else ">")
                 i += 2
             else:
                 redir_mode, i = ("<" if ch == "<" else ">"), i + 1

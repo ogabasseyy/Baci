@@ -5,15 +5,16 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import posixpath
 import re
 import sys
+import urllib.parse
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, os.path.join(_DIR, filename))
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Failed to load {filename}")
+    assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -27,7 +28,7 @@ unwrap_command, record_export_assignments = _UNWRAP.unwrap_command, _UNWRAP.reco
 parse_shell_invocation, shell_reads_stdin = _UNWRAP.parse_shell_invocation, _UNWRAP.shell_reads_stdin
 render_stream_producer = _UNWRAP.render_stream_producer
 SHELL_KEYWORDS, has_dynamic, strip_markers = _VARS.SHELL_KEYWORDS, _VARS.has_dynamic, _VARS.strip_markers
-gh_api_has_put_method, gh_api_has_unsafe_payload = _VARS.gh_api_has_put_method, _VARS.gh_api_has_unsafe_payload
+gh_api_is_write_request, gh_api_has_unsafe_payload = _VARS.gh_api_is_write_request, _VARS.gh_api_has_unsafe_payload
 _is_dangerous_git_cfg, _is_dangerous_git_subcmd = _VARS.is_dangerous_git_cfg, _VARS.is_dangerous_git_subcmd
 check_code_launcher, code_interpreter_reads_stdin = _LAUNCH.check_code_launcher, _LAUNCH.code_interpreter_reads_stdin
 
@@ -39,9 +40,13 @@ IMMUTABLE_TAG_PREFIXES = (
     "ogabassey-rollout-claim/", "ogabassey-rollout-progress/", "ogabassey-semantic-admission/",
     "refs/tags/ogabassey-rollout-claim/", "refs/tags/ogabassey-rollout-progress/", "refs/tags/ogabassey-semantic-admission/",
 )
-GH_API_MERGE_RE = re.compile(r"(?:^|/)pulls/[^/\s]+/merge(?:$|[/?])")
+GH_API_PROTECTED_WRITE_RE = re.compile(
+    r"(?:^|/)(?:pulls/[^/\s]+/merge|merges|git/refs(?:/[^\s?]*)?|branches/[^/\s]+/(?:protection(?:/[^\s?]*)?|rename)|rulesets(?:/[^\s?]*)?|contents/[^\s?]*)(?:$|[/?])|(?:^|/)repos/[^/\s/?]+/[^/\s/?]+$"
+)
 GH_API_GRAPHQL_RE = re.compile(r"(?:^|/)graphql(?:$|[/?])")
-GH_MERGE_MUTATION_RE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b")
+GH_MERGE_MUTATION_RE = re.compile(
+    r"\b(?:mergePullRequest|enablePullRequestAutoMerge|createRef|updateRef|deleteRef|updateRefs|createCommitOnBranch|(?:create|update|delete)(?:BranchProtectionRule|RepositoryRuleset))\b"
+)
 GH_SHORT_VALUE_FLAGS = frozenset({"R", "A", "b", "F", "f", "H", "p", "q", "t", "X"})
 GH_LONG_VALUE_FLAGS = frozenset({
     "--repo", "--author-email", "--body", "--body-file", "--match-head-commit",
@@ -56,11 +61,9 @@ def _resolve_exe(tokens: list[str]) -> str:
     stripped = unwrap_command(tokens, [], set())
     return os.path.basename(stripped[0]) if stripped else ""
 
-
 def _code_reads_stdin(raw_tokens: list[str]) -> bool:
     u = unwrap_command(raw_tokens, [], set())
     return bool(u) and code_interpreter_reads_stdin(os.path.basename(u[0]), u[1:])
-
 
 def check_gh(args: list[str]) -> str | None:
     pos, flags, disable_auto, help_flag, after_dd, dyn_before_dd, i = [], set(), False, False, False, False, 0
@@ -119,19 +122,14 @@ def check_gh(args: list[str]) -> str | None:
         endpoints = pos[1:]
         if not endpoints or any(has_dynamic(e.rsplit("/", 1)[-1].split("?", 1)[0]) for e in endpoints):
             return GH_DENY_REASON
-        clean_eps = [strip_markers(e) for e in endpoints]
-        is_put = gh_api_has_put_method(args)
-        is_graphql = any(GH_API_GRAPHQL_RE.search(e) for e in clean_eps) or any(
-            GH_API_GRAPHQL_RE.search(strip_markers(t)) for t in args
-        )
+        clean_eps = [posixpath.normpath(urllib.parse.unquote(strip_markers(e).split("?", 1)[0])) for e in endpoints]
+        is_write = gh_api_is_write_request(args)
+        is_graphql = any(GH_API_GRAPHQL_RE.search(e) for e in clean_eps) or any(GH_API_GRAPHQL_RE.search(strip_markers(t)) for t in args)
         if any(GH_MERGE_MUTATION_RE.search(t) for t in args) or (
-            is_put and (any(GH_API_MERGE_RE.search(e) for e in clean_eps) or any(has_dynamic(e) for e in endpoints))
-        ):
-            return GH_DENY_REASON
-        if gh_api_has_unsafe_payload(args, is_graphql):
+            is_write and (any(GH_API_PROTECTED_WRITE_RE.search(e) for e in clean_eps) or any(not is_graphql and has_dynamic(e) for e in endpoints))
+        ) or gh_api_has_unsafe_payload(args, is_graphql):
             return GH_DENY_REASON
     return None
-
 
 def check_git(args: list[str], env_flags: set[str]) -> str | None:
     i, cfg_overridden = 0, False
@@ -222,7 +220,6 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
             return GIT_DENY_REASON
     return None
 
-
 def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = None) -> str | None:
     if depth > 8:
         return GH_DENY_REASON
@@ -254,7 +251,7 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
             return GIT_DENY_REASON
         if tokens[0] not in SHELL_KEYWORDS:
             base_exe = os.path.basename(tokens[0])
-            if not base_exe or has_dynamic(base_exe):
+            if not base_exe or has_dynamic(base_exe) or tokens[0].startswith(_LAUNCH.TEMP_SCRIPT_PREFIXES):
                 return GH_DENY_REASON
         exe, rest = os.path.basename(tokens[0]), tokens[1:]
         extra_cmds: list[list[str]] = []

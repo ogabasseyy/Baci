@@ -6,6 +6,7 @@ import {
   filterPublicBlogPosts,
   isPublicBlogCategory,
 } from '@/lib/public-blog-content-quality';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/is-blog-post-indexable';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
 import { resolveStorefrontSitemapContext } from '../../sitemap-data';
 import {
@@ -118,7 +119,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { data: posts, error } = await supabase
     .from('blog_posts')
     .select(
-      'slug, title, category, author_name, published_at, updated_at, featured_image_url, featured_image_variants'
+      'slug, title, category, author_name, published_at, updated_at, featured_image_url, featured_image_variants, seo_noindex'
     )
     .eq('merchant_id', merchant.id)
     .eq('status', 'published')
@@ -128,7 +129,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     throw new Error('Failed to fetch blog posts for sitemap', { cause: error });
   }
 
-  const publicPosts = filterPublicBlogPosts(posts || []);
+  const publicPosts = filterPublicBlogPosts(posts || []).filter(
+    isBlogPostIndexable
+  );
   const categoryEntries = getBlogCategorySitemapEntries(publicPosts);
   const latestBlogDate = publicPosts.reduce<Date | null>((latest, post) => {
     const candidate = getPostLastModified(post);

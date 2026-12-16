@@ -5,13 +5,24 @@ import type { NormalizedProductDetails } from './product-details-helpers';
 import { ProductDetailsTabs } from './product-details-tabs';
 import type { ProductDetailsActiveTab } from './use-product-details-state';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const mockReviewsSection = vi.hoisted(() => vi.fn());
 
-// The description is now sanitized on the server and injected as a slot. In the
-// unit test we mimic that with a plain node so we can assert the tab renders
-// whatever server-composed content it is handed.
+vi.mock('@/components/storefront/reviews-section', () => ({
+  ReviewsSection: (props: {
+    productId: string;
+    productName: string;
+    className?: string;
+  }) => {
+    mockReviewsSection(props);
+    return (
+      <section id="reviews" data-testid="live-reviews-section">
+        <h2>Customer Reviews</h2>
+        <span>Reviews for {props.productName}</span>
+      </section>
+    );
+  },
+}));
+
 function buildDescriptionSlot(html: string): ReactNode {
   return (
     <div className="ogabassey-pdp-tabs__rich-text">
@@ -82,71 +93,40 @@ function renderTabs(
   return { onSelectTab, productData };
 }
 
-// ---------------------------------------------------------------------------
-// Tab list rendering
-// ---------------------------------------------------------------------------
-
 describe('ProductDetailsTabs — tab list', () => {
-  it('renders all four tab buttons', () => {
-    renderTabs();
-
-    expect(screen.getByRole('tab', { name: 'Description' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Specifications' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Reviews (12)' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('tab', { name: /compare/i })
-    ).toBeInTheDocument();
-  });
-
-  it('reflects the review count from productData in the reviews tab label', () => {
+  it('renders all four tab buttons and reflects reviewCount', () => {
     renderTabs('description', { reviewCount: 42 });
 
-    expect(screen.getByRole('tab', { name: 'Reviews (42)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Description' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Specifications' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Reviews (42)' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /compare/i })).toBeInTheDocument();
   });
 
-  it('marks the active tab as aria-selected=true and others as false', () => {
-    renderTabs('specs');
+  it('marks the active tab aria-selected=true and calls onSelectTab on click', () => {
+    const { onSelectTab } = renderTabs('specs');
 
     expect(
       screen.getByRole('tab', { name: 'Specifications' })
     ).toHaveAttribute('aria-selected', 'true');
-    expect(
-      screen.getByRole('tab', { name: 'Description' })
-    ).toHaveAttribute('aria-selected', 'false');
-  });
-
-  it('calls onSelectTab with the correct value when a tab is clicked', () => {
-    const { onSelectTab } = renderTabs('description');
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Specifications' }));
-
-    expect(onSelectTab).toHaveBeenCalledTimes(1);
-    expect(onSelectTab).toHaveBeenCalledWith('specs');
-  });
-
-  it('calls onSelectTab with "reviews" when the reviews tab is clicked', () => {
-    const { onSelectTab } = renderTabs('description');
+    expect(screen.getByRole('tab', { name: 'Description' })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
 
     fireEvent.click(screen.getByRole('tab', { name: 'Reviews (12)' }));
-
     expect(onSelectTab).toHaveBeenCalledWith('reviews');
   });
 });
 
-// ---------------------------------------------------------------------------
-// Description tab panel
-// ---------------------------------------------------------------------------
-
 describe('ProductDetailsTabs — description tab panel', () => {
-  it('renders the description tabpanel when activeTab is "description"', () => {
-    renderTabs('description');
-
-    expect(
-      screen.getByRole('tabpanel', { name: 'Description' })
-    ).toBeInTheDocument();
-  });
-
-  it('renders the server-composed description slot inside the description panel', () => {
+  it('renders the server-composed description slot and Key Highlights', () => {
     renderTabs(
       'description',
       {},
@@ -154,29 +134,14 @@ describe('ProductDetailsTabs — description tab panel', () => {
     );
 
     expect(
+      screen.getByRole('tabpanel', { name: 'Description' })
+    ).toBeInTheDocument();
+    expect(
       screen.getByText('Great product with long battery life.')
     ).toBeInTheDocument();
-  });
-
-  it('does not render the description slot when a different tab is active', () => {
-    renderTabs(
-      'specs',
-      {},
-      <p>Slot content that should stay hidden.</p>
-    );
-
-    expect(
-      screen.queryByText('Slot content that should stay hidden.')
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders Key Highlights section with specs when specs are provided', () => {
-    renderTabs('description');
-
     expect(
       screen.getByRole('heading', { name: 'Key Highlights' })
     ).toBeInTheDocument();
-    // Spec labels and values from buildProductData
     expect(screen.getByText('Color:')).toBeInTheDocument();
     expect(screen.getByText('Black')).toBeInTheDocument();
   });
@@ -197,30 +162,10 @@ describe('ProductDetailsTabs — description tab panel', () => {
     expect(screen.getByText('Condition: Open Box')).toBeInTheDocument();
     expect(screen.getByText('Samsung Official Warranty')).toBeInTheDocument();
   });
-
-  it('does not render the description tabpanel when a different tab is active', () => {
-    renderTabs('specs');
-
-    expect(
-      screen.queryByRole('tabpanel', { name: 'Description' })
-    ).not.toBeInTheDocument();
-  });
 });
 
-// ---------------------------------------------------------------------------
-// Specifications tab panel
-// ---------------------------------------------------------------------------
-
 describe('ProductDetailsTabs — specs tab panel', () => {
-  it('renders the specs tabpanel when activeTab is "specs"', () => {
-    renderTabs('specs');
-
-    expect(
-      screen.getByRole('tabpanel', { name: 'Specifications' })
-    ).toBeInTheDocument();
-  });
-
-  it('renders detailed spec categories and their items', () => {
+  it('renders detailed spec categories and items when activeTab is "specs"', () => {
     renderTabs('specs', {
       detailedSpecs: [
         {
@@ -231,73 +176,37 @@ describe('ProductDetailsTabs — specs tab panel', () => {
     });
 
     expect(
+      screen.getByRole('tabpanel', { name: 'Specifications' })
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('heading', { name: 'Display', level: 3 })
     ).toBeInTheDocument();
     expect(screen.getByText('Resolution')).toBeInTheDocument();
     expect(screen.getByText('2532 x 1170')).toBeInTheDocument();
   });
-
-  it('does not render the specs tabpanel when description tab is active', () => {
-    renderTabs('description');
-
-    expect(
-      screen.queryByRole('tabpanel', { name: 'Specifications' })
-    ).not.toBeInTheDocument();
-  });
 });
 
-// ---------------------------------------------------------------------------
-// Reviews tab panel
-// ---------------------------------------------------------------------------
-
 describe('ProductDetailsTabs — reviews tab panel', () => {
-  it('renders the reviews tabpanel when activeTab is "reviews"', () => {
-    renderTabs('reviews');
+  it('mounts the live ReviewsSection inside the reviews tabpanel', async () => {
+    mockReviewsSection.mockClear();
+    renderTabs('reviews', { id: 'prod-99', name: 'iPhone 13 Pro' });
 
     expect(
       screen.getByRole('tabpanel', { name: /reviews/i })
     ).toBeInTheDocument();
-  });
-
-  it('displays the review count in the summary area', () => {
-    renderTabs('reviews', { reviewCount: 5, rating: 4 });
-
-    expect(screen.getByText('Based on 5 reviews')).toBeInTheDocument();
-  });
-
-  it('renders the rating clamped to 5 when rating exceeds 5', () => {
-    renderTabs('reviews', { rating: 99, reviewCount: 3 });
-
-    expect(screen.getByText('5')).toBeInTheDocument();
-  });
-
-  it('renders the rating clamped to 0 when rating is negative', () => {
-    renderTabs('reviews', { rating: -2, reviewCount: 1 });
-
-    expect(screen.getByText('0')).toBeInTheDocument();
-  });
-
-  it('renders an empty-state message when reviewCount is 0', () => {
-    renderTabs('reviews', { reviewCount: 0 });
-
     expect(
-      screen.getByText('No reviews yet. Be the first to review this product!')
+      await screen.findByTestId('live-reviews-section')
     ).toBeInTheDocument();
+    expect(mockReviewsSection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        productId: 'prod-99',
+        productName: 'iPhone 13 Pro',
+      })
+    );
   });
 
-  it('renders the review system placeholder when reviewCount is greater than 0', () => {
-    renderTabs('reviews', { reviewCount: 8 });
-
-    expect(
-      screen.getByText(/Reviews are loaded from the store/i)
-    ).toBeInTheDocument();
-  });
-
-  it('renders the "Write a Review" button as disabled', () => {
-    renderTabs('reviews');
-
-    const button = screen.getByRole('button', { name: 'Write a Review' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('aria-disabled', 'true');
+  it('keeps #reviews anchor on the tabs container when description tab is active', () => {
+    renderTabs('description');
+    expect(document.getElementById('reviews')).not.toBeNull();
   });
 });

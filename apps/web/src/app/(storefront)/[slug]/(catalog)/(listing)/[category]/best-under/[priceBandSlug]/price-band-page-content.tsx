@@ -9,6 +9,7 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
 import { loadPriceBandPage } from '@/lib/storefront-compare/load-price-band-page';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 
 type LoadedPriceBandPage = NonNullable<
   Awaited<ReturnType<typeof loadPriceBandPage>>
@@ -79,12 +80,18 @@ export async function PriceBandPageContent({
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     });
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency: page.payoutCurrency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (

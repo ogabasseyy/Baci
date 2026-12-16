@@ -1,10 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { cacheLife, cacheTag } from 'next/cache';
 import { buildStaticSitemapEntries } from '@/lib/build-static-sitemap-entries';
-import {
-  getPlatformBlogSitemapPosts,
-  PLATFORM_BLOG_SITEMAP_CACHE_TAG,
-} from '@/lib/platform-blog';
+import { getPlatformBlogSitemapPosts } from '@/lib/get-platform-blog-sitemap-posts';
+import { PLATFORM_BLOG_SITEMAP_CACHE_TAG } from '@/lib/platform-blog';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { PLATFORM_SITEMAP_MERCHANTS_CACHE_TAG } from '@/lib/tenant-cache-tags';
 

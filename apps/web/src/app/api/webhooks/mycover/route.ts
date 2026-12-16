@@ -8,6 +8,7 @@ import {
 import {
   handleClaimUpdate,
   handleInspectionCompleted,
+  handleInspectionFailed,
 } from './webhook-claim-inspection-handlers';
 import {
   claimMyCoverWebhookEvent,
@@ -127,6 +128,22 @@ async function dispatchMyCoverEvent(
       console.warn(
         '[MyCover Webhook] Acknowledging renewal.failed without altering policy activation status'
       );
+      if (payload.event_id) {
+        releaseClaimOnError = false;
+        await completeMyCoverWebhookEventClaim(
+          supabase,
+          payload.event_id,
+          eventClaimReceivedAt
+        );
+      }
+      return NextResponse.json({ received: true });
+    }
+
+    if (
+      payload.event === 'inspection.failed' ||
+      payload.event === 'inspection.rejected'
+    ) {
+      await handleInspectionFailed(supabase, payload.data);
       if (payload.event_id) {
         releaseClaimOnError = false;
         await completeMyCoverWebhookEventClaim(

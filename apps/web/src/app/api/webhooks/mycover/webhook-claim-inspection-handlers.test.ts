@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   handleClaimUpdate,
   handleInspectionCompleted,
+  handleInspectionFailed,
 } from './webhook-claim-inspection-handlers';
 
 describe('MyCover claim and inspection webhook handlers', () => {
@@ -169,5 +170,31 @@ describe('MyCover claim and inspection webhook handlers', () => {
         data: { policy_id: 'pol-1', essential: { status: 'Offer sent' } },
       })
     ).rejects.toMatchObject({ message: 'db down' });
+  });
+
+  it('persists inspection_status=failed when handleInspectionFailed runs', async () => {
+    const calls: { update?: Record<string, unknown> } = {};
+    const chain = {
+      update: (payload: Record<string, unknown>) => {
+        calls.update = payload;
+        return chain;
+      },
+      eq: () => chain,
+      neq: () => chain,
+      select: () => chain,
+      maybeSingle: () =>
+        Promise.resolve({ data: { id: 'pol-1' }, error: null }),
+    };
+    const supabase = { from: () => chain } as unknown as SupabaseClient;
+
+    await handleInspectionFailed(supabase, {
+      meta: { category: 'preloss', policy_id: 'mc-pol-1' },
+      sdk: { inspection_link: 'https://inspect.mycover.ai/retry/1' },
+    });
+
+    expect(calls.update).toMatchObject({
+      inspection_status: 'failed',
+      inspection_link: 'https://inspect.mycover.ai/retry/1',
+    });
   });
 });

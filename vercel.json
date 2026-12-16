@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/reconcile-domain-bindings",
       "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/cron/assurance-lifecycle",
+      "schedule": "0 8 * * *"
     }
   ],
   "functions": {

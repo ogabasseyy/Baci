@@ -16,6 +16,7 @@ const resourceMap: Record<string, string> = {
   Dashboard: 'dashboard',
   Analytics: 'analytics',
   Orders: 'orders',
+  Assurance: 'orders',
   Products: 'products',
   Repairs: 'repairs',
   Customers: 'customers',

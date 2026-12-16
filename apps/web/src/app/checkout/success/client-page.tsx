@@ -19,6 +19,7 @@ import {
   parseOrderSnapshot,
   subscribeToLastOrderSnapshot,
 } from './client-page-order-snapshot';
+import { verifyAndCaptureLegacyCheckoutSuccess } from './verify-legacy-checkout-success';
 
 const DEFAULT_SHIPPING_FEE = 10;
 const successAccentStyles = {
@@ -36,8 +37,20 @@ export function SuccessPageContent() {
   const order = parseOrderSnapshot(orderSnapshot);
   const { merchant } = useMerchant();
   const confirmedOrderId = order?.order_id;
+  const confirmedOrderNumber = order?.order_number;
   const confirmedEmail = order?.shipping?.email;
   const merchantSlug = merchant?.slug;
+  const fallbackCountry = merchant?.country
+    ? getCountryByCode(merchant.country)
+    : undefined;
+  const fallbackCurrency = fallbackCountry?.currency;
+
+  const subtotal =
+    order?.subtotal ??
+    order?.items.reduce((acc, item) => acc + item.price * item.quantity, 0) ??
+    0;
+  const shippingFee = order?.shipping_fee ?? DEFAULT_SHIPPING_FEE;
+  const total = order?.total ?? subtotal + shippingFee;
 
   // Retire the loyalty checkout key retained for this order once the
   // tracking endpoint confirms it is paid, so a repeated identical
@@ -54,22 +67,52 @@ export function SuccessPageContent() {
     }
   }, [confirmedOrderId, confirmedEmail, merchantSlug]);
 
+  // Verify gateway reference or server-settled tracked order before emitting
+  // canonical `payment_completed` on the root `/checkout/success` route.
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get('reference') || params.get('trxref');
+    const queryOrderId = params.get('orderId') || params.get('order_id');
+    const queryTrackingToken =
+      params.get('trackingToken') || params.get('token');
+    const queryEmail = params.get('email');
+    const targetOrderId = queryOrderId || confirmedOrderId;
+    if (!reference && !targetOrderId) {
+      return;
+    }
+    const controller = new AbortController();
+    void verifyAndCaptureLegacyCheckoutSuccess({
+      email: queryEmail || confirmedEmail,
+      fallbackCurrency,
+      fallbackTotal: total,
+      merchantSlug,
+      orderId: targetOrderId,
+      orderNumber: confirmedOrderNumber,
+      reference,
+      signal: controller.signal,
+      trackingToken: queryTrackingToken,
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [
+    confirmedEmail,
+    confirmedOrderId,
+    confirmedOrderNumber,
+    fallbackCurrency,
+    merchantSlug,
+    total,
+  ]);
+
   const formatCurrency = (amount: number) => {
-    const country = merchant?.country
-      ? getCountryByCode(merchant.country)
-      : undefined;
-    const currency = country ? country.currency : 'USD';
+    const currency = fallbackCurrency ?? 'USD';
     return formatDisplayCurrency(amount, currency, {
       currencyDisplay: 'symbol',
     });
   };
-
-  const subtotal =
-    order?.subtotal ??
-    order?.items.reduce((acc, item) => acc + item.price * item.quantity, 0) ??
-    0;
-  const shippingFee = order?.shipping_fee ?? DEFAULT_SHIPPING_FEE;
-  const total = order?.total ?? subtotal + shippingFee;
 
   return (
     <div className="container mx-auto max-w-2xl py-12 px-4">

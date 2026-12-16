@@ -1,3 +1,4 @@
+import { isVerifiedSettlementPaymentStatus } from '@baci/shared/contracts';
 import { type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { getOrderNumberLookupCandidates } from '@/lib/order-number-lookup';
@@ -135,15 +136,16 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const inventoryConfirmed =
-      order.payment_status === 'paid'
-        ? await fetchOrderInventoryProof(
-            supabase,
-            order.id,
-            validatedToken,
-            validatedEmail
-          ).catch(() => false)
-        : false;
+    const inventoryConfirmed = isVerifiedSettlementPaymentStatus(
+      order.payment_status
+    )
+      ? await fetchOrderInventoryProof(
+          supabase,
+          order.id,
+          validatedToken,
+          validatedEmail
+        ).catch(() => false)
+      : false;
 
     // Token-based lookups may return PII; email lookups return masked data.
     return NextResponse.json(

@@ -6,6 +6,7 @@ web:
   - 'public/badges/**'
   - 'public/guides/**'
   - 'public/social/**'
+  - 'public/campaigns/**'
   - 'public/partners/v1/**'
   - 'packages/shared/**'
   - 'next.config.ts'

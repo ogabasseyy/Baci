@@ -7,6 +7,7 @@ import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display'
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
+import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { isRedeemableSavingsStatus } from '@/lib/checkout-savings';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { useSantaSavings } from '@/lib/santa-savings';
@@ -16,12 +17,15 @@ import {
   formatSantaScheduleTime,
 } from '@/lib/santa-savings-dates';
 import { SANTA_TARGETS, type SantaSavingsPlan } from '@/schemas/santa-savings';
+import { SantaButton } from './SantaButton';
 import { SantaSavingsGuestDetails } from './SantaSavingsGuestDetails';
+import { SantaSavingsGuide } from './SantaSavingsGuide';
 import { SantaSavingsLetter } from './SantaSavingsLetter';
 import { santaStyles as styles } from './santa-savings.styles';
 
 export function SantaSavingsScreen() {
   const router = useRouter();
+  const { savingsChallengeEnded } = useSantaHoliday();
   const { campaign, isAuthInitialized, userId, merchantId, merchantSlug } =
     useSantaSavings(true);
   const colors = Colors[useColorScheme() ?? 'light'];
@@ -244,6 +248,11 @@ export function SantaSavingsScreen() {
           ) : null}
         </View>
       )}
+      {(signedOut
+        ? !savingsChallengeEnded
+        : isOpen || data?.phase === 'upcoming') && (
+        <SantaSavingsGuide color={colors.text} backgroundColor={colors.card} />
+      )}
     </AppKeyboardAwareScrollView>
   );
 }
@@ -273,27 +282,5 @@ function PlanProgress({
         {plan.targetPercent}% target · {formatNgnCurrency(plan.target)}
       </Text>
     </>
-  );
-}
-
-function SantaButton({
-  disabled = false,
-  label,
-  onPress,
-}: {
-  disabled?: boolean;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={styles.button}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
   );
 }

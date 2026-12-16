@@ -53,6 +53,9 @@ function assertMirroredAssets(root) {
     'partners/v1/commerce-stack.svg',
     'social/ogabassey-home-v1.jpg',
     'social/santa-savings-2026-v1.jpg',
+    'campaigns/santa-savings-illustration.webp',
+    'campaigns/superquiz.png',
+    'social/superquiz-v1.jpg',
   ]) {
     const [app, production, output] = ['apps/web/public', 'public', '.vercel/output/static'].map((prefix) => {
       const path = `${prefix}/${file}`;

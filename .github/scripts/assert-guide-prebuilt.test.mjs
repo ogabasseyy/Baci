@@ -17,6 +17,9 @@ const mirroredFiles = [
   'partners/v1/commerce-stack.svg',
   'social/ogabassey-home-v1.jpg',
   'social/santa-savings-2026-v1.jpg',
+  'campaigns/santa-savings-illustration.webp',
+  'campaigns/superquiz.png',
+  'social/superquiz-v1.jpg',
 ];
 
 function createFixture(files = rootFiles) {
@@ -175,6 +178,10 @@ for (const file of mirroredFiles) {
     assert.ok(production.equals(app));
     if (file === 'partners/v1/openapi.json') {
       assert.equal(JSON.parse(production.toString()).openapi, '3.1.0');
+    } else if (file.endsWith('.png')) {
+      assert.equal(production.subarray(1, 4).toString(), 'PNG');
+    } else if (file.endsWith('.webp')) {
+      assert.equal(production.subarray(8, 12).toString(), 'WEBP');
     } else if (file.endsWith('.jpg')) {
       assert.deepEqual(production.subarray(0, 3), Buffer.from([0xff, 0xd8, 0xff]));
     } else {

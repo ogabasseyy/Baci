@@ -39,6 +39,9 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
+    protect-refs:
+      use_stdin: true
+      run: sh ci_scripts/pre-push-protect-refs.sh "{1}" "{2}"
     typecheck:
       env:
         PUPPETEER_SKIP_DOWNLOAD: "true"

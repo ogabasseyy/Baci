@@ -121,33 +121,28 @@ export async function verifyAndCaptureLegacyCheckoutSuccess({
     if (trimmedToken) {
       params.set('token', trimmedToken);
     } else if (trimmedEmail) {
-      params.set('order_id', trimmedOrderId);
       params.set('email', trimmedEmail);
     }
     const response = await fetch(
-      `/api/storefront/orders/track-order?${params.toString()}`,
+      `/api/storefront/orders/${encodeURIComponent(trimmedOrderId)}?${params.toString()}`,
       { signal }
     );
     if (!response.ok) {
       return false;
     }
-    const body = (await response.json()) as {
-      order?: {
-        currency?: unknown;
-        external_source?: unknown;
-        id?: unknown;
-        import_job_id?: unknown;
-        inventory_confirmed?: unknown;
-        order_number?: unknown;
-        payment_method?: unknown;
-        payment_status?: unknown;
-        shipping_status?: unknown;
-        source?: unknown;
-        status?: unknown;
-        total?: unknown;
-      };
+    const trackedOrder = (await response.json()) as {
+      currency?: unknown;
+      external_source?: unknown;
+      id?: unknown;
+      import_job_id?: unknown;
+      inventory_confirmed?: unknown;
+      order_number?: unknown;
+      payment_method?: unknown;
+      payment_status?: unknown;
+      shipping_status?: unknown;
+      source?: unknown;
+      total?: unknown;
     };
-    const trackedOrder = body.order;
     if (!trackedOrder || trackedOrder.id !== trimmedOrderId) {
       return false;
     }
@@ -156,7 +151,7 @@ export async function verifyAndCaptureLegacyCheckoutSuccess({
       trackedOrder.inventory_confirmed !== true ||
       isCancelledOrRefundedOrderState({
         paymentStatus: trackedOrder.payment_status,
-        shippingStatus: trackedOrder.shipping_status ?? trackedOrder.status,
+        shippingStatus: trackedOrder.shipping_status,
       }) ||
       isProformaInvoicePaymentMethod(trackedOrder.payment_method) ||
       isExcludedStorefrontOrderSource({

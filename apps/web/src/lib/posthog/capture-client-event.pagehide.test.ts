@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sendBootFreeCaptureEventMock = vi.hoisted(() => vi.fn());
 
+type BootFreeCaptureModule = typeof import('@/lib/posthog/boot-free-capture');
+
 vi.mock('@/lib/posthog/boot-free-capture', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/lib/posthog/boot-free-capture')>();
+  const actual = (await importOriginal()) as BootFreeCaptureModule;
   return {
     ...actual,
     sendBootFreeCaptureEvent: (...args: unknown[]) =>

@@ -25,8 +25,8 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 vi.mock('next/server', async () => {
-  const actual =
-    await vi.importActual<typeof import('next/server')>('next/server');
+  type NextServerModule = typeof import('next/server');
+  const actual = (await vi.importActual('next/server')) as NextServerModule;
   return {
     ...actual,
     after: (cb: () => void | Promise<void>) => {
@@ -50,9 +50,8 @@ function makeChain<T>(result: T) {
 
 function makeRequest(payload: Record<string, unknown>) {
   const rawBody = JSON.stringify(payload);
-  const sig = createHmac('sha256', 'klump-secret')
-    .update(rawBody)
-    .digest('hex');
+  const webhookSecret = process.env.KLUMP_SECRET_KEY ?? '';
+  const sig = createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
   return new NextRequest('https://usebaci.com/api/payments/klump/webhook', {
     body: rawBody,
     headers: {

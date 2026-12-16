@@ -131,16 +131,21 @@ export async function checkTrackedOrderPaid(
     // verify endpoint after the row was written.
     return { paid: false, terminalFailure: 'cancelled' };
   }
+  const isBnplApproved = trackedPaymentStatus === 'bnpl_approved';
+  const hasVerifiedPayment =
+    isVerifiedSettlementPaymentStatus(trackedPaymentStatus) &&
+    !isProformaInvoicePaymentMethod(read.order.payment_method);
   const shippingStatusKey = getCustomerOrderStatusKey(
     read.order.shipping_status ?? read.order.status
   );
   if (shippingStatusKey === 'cancelled' || shippingStatusKey === 'returned') {
+    if (hasVerifiedPayment) {
+      return { paid: false, reconciliation: 'order_cancelled' };
+    }
     return { paid: false, terminalFailure: 'cancelled' };
   }
-  const isBnplApproved = trackedPaymentStatus === 'bnpl_approved';
   const hasVerifiedSettlement =
-    isVerifiedSettlementPaymentStatus(trackedPaymentStatus) &&
-    !isProformaInvoicePaymentMethod(read.order.payment_method) &&
+    hasVerifiedPayment &&
     (!isBnplApproved || read.order.inventory_confirmed === true);
   if (!hasVerifiedSettlement) {
     // Unpaid now, but the projection already carries the checkout identity

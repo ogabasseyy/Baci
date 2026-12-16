@@ -180,13 +180,11 @@ describe('checkout success client page', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         json: async () => ({
-          order: {
-            id: 'order-pod-1',
-            inventory_confirmed: false,
-            payment_method: 'pod',
-            payment_status: 'unpaid',
-            shipping_status: 'pending',
-          },
+          id: 'order-pod-1',
+          inventory_confirmed: false,
+          payment_method: 'pod',
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
         }),
         ok: true,
       })
@@ -217,33 +215,50 @@ describe('checkout success client page', () => {
     expect(captureCheckoutPaymentCompletedMock).not.toHaveBeenCalled();
   });
 
-  it('captures payment_completed via verified track-order lookup when payment settles with confirmed inventory', async () => {
+  it('captures payment_completed via verified storefront order lookup and excludes POS orders', async () => {
     sessionStorage.setItem(
       'lastOrder',
       JSON.stringify({ ...order, order_id: 'order-tracked-1', total: 4000 })
     );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
         json: async () => ({
-          order: {
-            currency: 'NGN',
-            id: 'order-tracked-1',
-            inventory_confirmed: true,
-            order_number: 'BAC-1001',
-            payment_method: 'credit_direct',
-            payment_status: 'bnpl_approved',
-            shipping_status: 'pending',
-            total: 4000,
-          },
+          currency: 'NGN',
+          id: 'order-tracked-1',
+          inventory_confirmed: true,
+          order_number: 'BAC-1001',
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_approved',
+          shipping_status: 'pending',
+          source: 'online_store',
+          total: 4000,
         }),
         ok: true,
       })
-    );
+      .mockResolvedValueOnce({
+        json: async () => ({
+          currency: 'NGN',
+          id: 'order-pos-1',
+          inventory_confirmed: true,
+          order_number: 'BAC-POS-1',
+          payment_method: 'paystack',
+          payment_status: 'paid',
+          shipping_status: 'processing',
+          source: 'pos',
+          total: 4000,
+        }),
+        ok: true,
+      });
+    vi.stubGlobal('fetch', fetchMock);
 
     render(<SuccessPageContent />);
 
     await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/storefront/orders/order-tracked-1?merchant_slug=ogabassey&email=ada%40example.com',
+        expect.anything()
+      );
       expect(captureCheckoutPaymentCompletedMock).toHaveBeenCalledWith({
         currency: 'NGN',
         orderId: 'order-tracked-1',
@@ -252,5 +267,14 @@ describe('checkout success client page', () => {
         total: 4000,
       });
     });
+
+    captureCheckoutPaymentCompletedMock.mockClear();
+    sessionStorage.setItem(
+      'lastOrder',
+      JSON.stringify({ ...order, order_id: 'order-pos-1', total: 4000 })
+    );
+    render(<SuccessPageContent />);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(captureCheckoutPaymentCompletedMock).not.toHaveBeenCalled();
   });
 });

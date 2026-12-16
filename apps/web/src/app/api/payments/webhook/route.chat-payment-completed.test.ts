@@ -88,7 +88,8 @@ import { POST } from './route';
 
 function makeKorapayRequest(body: Record<string, unknown>) {
   const bodyString = JSON.stringify(body);
-  const sig = createHmac('sha256', 'test-korapay-secret')
+  const korapaySecret = process.env.KORAPAY_SECRET_KEY ?? '';
+  const sig = createHmac('sha256', korapaySecret)
     .update(JSON.stringify(body.data ?? body))
     .digest('hex');
   return {

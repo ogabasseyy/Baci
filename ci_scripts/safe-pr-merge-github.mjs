@@ -45,9 +45,12 @@ export function fetchLiveSnapshot(repo, prNumber) {
     '--slurp',
     `repos/${repo}/issues/${prNumber}/comments`,
   ]);
-  const issueComments = commentPages
-    .flat()
-    .map((c) => ({ author: c?.user?.login ?? '', body: c?.body ?? '' }));
+  const issueComments = commentPages.flat().map((c) => ({
+    author: c?.user?.login ?? '',
+    body: c?.body ?? '',
+    createdAt: c?.created_at ?? '',
+    updatedAt: c?.updated_at ?? c?.created_at ?? '',
+  }));
 
   const reviewPages = ghJson([
     'api',
@@ -59,6 +62,7 @@ export function fetchLiveSnapshot(repo, prNumber) {
     author: r?.user?.login ?? '',
     state: r?.state ?? '',
     commit: r?.commit_id ?? '',
+    submittedAt: r?.submitted_at ?? '',
     body: r?.body ?? '',
   }));
 

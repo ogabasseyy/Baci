@@ -28,13 +28,17 @@ assert_allowed() {
 }
 
 assert_denied "git push --no-verify origin feat/x"
-assert_denied "git push -n origin feat/x"
+assert_denied "git push origin feat/x && git push --no-verify origin feat/x"
 assert_denied "git push origin main"
 assert_denied "git push origin HEAD:main"
 assert_denied "git push origin feat/x:refs/heads/main"
 assert_denied "gh pr merge 4916 --squash"
 assert_denied "gh pr merge --auto --squash 4916"
+assert_denied "gh pr merge 4916 --disable-auto && gh pr merge 4916 --squash"
+assert_denied "gh pr merge 4916 --disable-auto; gh pr merge 4916"
 
+assert_allowed "git push -n origin feat/x"
+assert_allowed "git push --dry-run origin feat/x"
 assert_allowed "git push -u origin feat/my-branch"
 assert_allowed "git push -u origin feat/main-cleanup"
 assert_allowed "git push -u origin feat/fix-nav"

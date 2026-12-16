@@ -50,31 +50,40 @@ matches_download_pipe_shell() {
 }
 
 matches_git_push_bypass_or_main() {
-  # Enforce local branch protection: block --no-verify/-n on git push and block
-  # direct pushes targeting main/master without false-positiving on branch names
-  # like feat/main-cleanup or feat/fix-nav.
-  if ! printf '%s' "$COMMAND_LOWER" | grep -Eq '(^|[;&|[:space:]])git([[:space:]]+[^;&|]+)*[[:space:]]+push([[:space:]]|$)'; then
-    return 1
-  fi
-  if printf '%s' "$COMMAND_LOWER" | grep -Eq 'push([[:space:]]+[^;&|]*)?[[:space:]]+(--no-verify|-n)([[:space:]]|[;&|]|$)'; then
-    return 0
-  fi
-  if printf '%s' "$COMMAND_LOWER" | grep -Eq 'push([[:space:]]+[^;&|]*)?([[:space:]]|:)(refs/heads/)?(main|master)([[:space:]]|[;&|]|$)'; then
-    return 0
-  fi
+  # Evaluate each sub-command independently: block `git push --no-verify` (note
+  # `-n` on `git push` is `--dry-run`, so `-n` remains allowed) and block direct
+  # pushes targeting main/master without false-positiving on branch names like
+  # feat/main-cleanup.
+  local segment
+  while IFS= read -r segment; do
+    if ! printf '%s' "$segment" | grep -Eq '(^|[[:space:]])git([[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'; then
+      continue
+    fi
+    if printf '%s' "$segment" | grep -Eq 'push([[:space:]]+.*)?[[:space:]]+--no-verify([[:space:]]|$)'; then
+      return 0
+    fi
+    if printf '%s' "$segment" | grep -Eq 'push([[:space:]]+.*)?([[:space:]]|:)(refs/heads/)?(main|master)([[:space:]]|$)'; then
+      return 0
+    fi
+  done < <(printf '%s\n' "$COMMAND_LOWER" | tr ';&|()`' '\n')
   return 1
 }
 
 matches_unguarded_gh_pr_merge() {
-  # Allow `gh pr merge <pr> --disable-auto` (required by AGENTS.md), but block
-  # direct merges so callers use `node ci_scripts/safe-pr-merge.mjs <pr>`.
-  if ! printf '%s' "$COMMAND_LOWER" | grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
-    return 1
-  fi
-  if printf '%s' "$COMMAND_LOWER" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]+[^;&|]*)?[[:space:]]+--disable-auto([[:space:]]|[;&|]|$)'; then
-    return 1
-  fi
-  return 0
+  # Evaluate each sub-command independently: allow `gh pr merge <pr> --disable-auto`
+  # (required by AGENTS.md) only for that specific merge command, while blocking
+  # any merge sub-command that lacks `--disable-auto`.
+  local segment
+  while IFS= read -r segment; do
+    if ! printf '%s' "$segment" | grep -Eq '(^|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
+      continue
+    fi
+    if printf '%s' "$segment" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]+.*)?[[:space:]]+--disable-auto([[:space:]]|$)'; then
+      continue
+    fi
+    return 0
+  done < <(printf '%s\n' "$COMMAND_LOWER" | tr ';&|()`' '\n')
+  return 1
 }
 
 deny_with_reason() {
@@ -106,7 +115,7 @@ if matches_download_pipe_shell; then
 fi
 
 if matches_git_push_bypass_or_main; then
-  deny_with_reason "Direct pushes to main/master and git push --no-verify/-n are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
+  deny_with_reason "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
 fi
 
 if matches_unguarded_gh_pr_merge; then

@@ -163,7 +163,7 @@ it('keeps time for synthesis and response delivery when research ignores cancell
 });
 
 vi.mock('next/server', () => ({ after: mocks.after }));
-it('serves buying decisions from cached evidence and warms missing public facts after the reply', async () => {
+it('serves buying decisions from cached evidence and starts public research in parallel with reasoning', async () => {
   const research = createPhoneShoppingResearch(
     'merchant-1',
     new AbortController().signal,
@@ -177,9 +177,11 @@ it('serves buying decisions from cached evidence and warms missing public facts 
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ verified: true });
   expect(await research(product, topic)).toBeNull();
-  expect(mocks.research).toHaveBeenCalledExactlyOnceWith(
+  expect(mocks.research).toHaveBeenNthCalledWith(
+    1,
     expect.objectContaining({ cacheOnly: true })
   );
+  expect(mocks.research).toHaveBeenCalledTimes(2);
   expect(mocks.after).toHaveBeenCalledTimes(1);
   await mocks.after.mock.calls[0][0]();
   expect(mocks.research).toHaveBeenCalledTimes(2);
@@ -252,4 +254,27 @@ it('recovers verified same-topic facts when a narrower follow-up search fails', 
       topic,
     })
   );
+});
+
+it('shares an in-flight public lookup with the next admitted turn for the same store', async () => {
+  const signal = new AbortController().signal;
+  const args = [
+    'same-store',
+    signal,
+    true,
+    Date.now() + 10000,
+    undefined,
+    3300,
+  ] as const;
+  let finish: (v: unknown) => void = () => {};
+  mocks.research.mockResolvedValueOnce(null).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  await createPhoneShoppingResearch(...args, true)(product, topic);
+  const answer = createPhoneShoppingResearch(...args)(product, topic);
+  finish({ summary: 'From the manufacturer' });
+  expect(await answer).toEqual({ summary: 'From the manufacturer' });
+  expect(mocks.research).toHaveBeenCalledTimes(2);
 });

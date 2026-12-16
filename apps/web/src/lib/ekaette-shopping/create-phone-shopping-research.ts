@@ -10,7 +10,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 
 // Coalesce public lookups only. Each turn still checks its own live offers.
-const warming = new Set<string>();
+const warming = new Map<string, Promise<EkaetteProductSpecResult | null>>();
 
 export function createPhoneShoppingResearch(
   merchantId: string,
@@ -31,6 +31,15 @@ export function createPhoneShoppingResearch(
     if (signal.aborted || available <= 0) return null;
     const remaining = Math.min(6000, available - synthesisReserveMs);
     const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    const key = JSON.stringify([
+      merchantId,
+      product.brand,
+      product.name,
+      product.slug,
+      topic,
+      focus,
+      request.model,
+    ]);
     if (deferResearch && alreadyAdmitted && remaining > 0) {
       const cached = await researchEkaetteProductSpecs({
         ...request,
@@ -38,30 +47,28 @@ export function createPhoneShoppingResearch(
         cacheOnly: true,
       });
       if (cached || signal.aborted) return cached;
-      const key = JSON.stringify([
-        merchantId,
-        product.brand,
-        product.name,
-        product.slug,
-        topic,
-        focus,
-        request.model,
-      ]);
+      if (warming.has(key) || warming.size >= 16) return null;
+      // Start now so a quick follow-up can use the evidence. Next keeps the
+      // bounded task alive after delivery, without blocking the buyer.
+      const task = withTimeout(
+        researchEkaetteProductSpecs({
+          ...request,
+          abortSignal: AbortSignal.timeout(6000),
+        }),
+        6000,
+        'Background research timed out'
+      )
+        .catch(() => null)
+        .finally(() => {
+          warming.delete(key);
+        });
+      warming.set(key, task);
       try {
         after(async () => {
-          if (warming.has(key) || warming.size >= 16) return;
-          warming.add(key);
-          try {
-            await researchEkaetteProductSpecs({
-              ...request,
-              abortSignal: AbortSignal.timeout(6000),
-            });
-          } finally {
-            warming.delete(key);
-          }
+          await task;
         });
       } catch {
-        // Outside Next request scope, return the decision without scheduling work.
+        // Standalone callers have no Next lifecycle. The task is still bounded.
       }
       return null;
     }
@@ -83,6 +90,8 @@ export function createPhoneShoppingResearch(
       const admitted =
         alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
       if (!admitted || abortSignal.aborted) return null;
+      const active = warming.get(key);
+      if (active) return active;
       return researchEkaetteProductSpecs({
         ...request,
         abortSignal,

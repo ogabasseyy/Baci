@@ -164,6 +164,24 @@ export function createBuilderProvider(
     },
   };
   const provider = new Provider(settings.issuer, config);
+  const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  if (pilot && settings.callback === callback) {
+    provider.use(async (ctx, next) => {
+      await next();
+      // oidc-provider's form_post page auto-submits the authorization response.
+      // Pin its static script across upgrades. Never hash arbitrary HTML here.
+      if (
+        ctx.type === 'text/html' &&
+        typeof ctx.body === 'string' &&
+        ctx.body.includes(`<form method="post" action="${callback}">`)
+      ) {
+        ctx.set(
+          'content-security-policy',
+          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${callback} https://platform.openai.com/apps-manage/oauth; frame-ancestors 'none'; base-uri 'none'`
+        );
+      }
+    });
+  }
   // Do not attach provider error logging: errors may carry credentials or prompts.
   return provider;
 }

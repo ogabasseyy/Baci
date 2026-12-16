@@ -76,6 +76,40 @@ INSERT INTO public.product_reviews(merchant_id,product_id,customer_name,customer
   VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000032',
           'Public reviewer',E'\tRATING-BUYER@example.test\r\n',3,'pending');
 
+-- An approved, moderated legacy review blocks a second published rating.
+UPDATE public.product_reviews SET status='approved'
+WHERE product_id='b4921000-0000-4000-8000-000000000032';
+
+SAVEPOINT untrusted;
+INSERT INTO public.product_reviews(id,merchant_id,product_id,customer_email,rating,status)
+VALUES ('b4921000-0000-4000-8000-000000000051','b4921000-0000-4000-8000-000000000011',
+        'b4921000-0000-4000-8000-000000000031','rating-buyer@example.test',1,'pending');
+SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000002',true);
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+  shop uuid := 'b4921000-0000-4000-8000-000000000011';
+  buyer uuid := 'b4921000-0000-4000-8000-000000000021';
+  phone uuid := 'b4921000-0000-4000-8000-000000000031';
+BEGIN
+  IF public.my_storefront_ratings(shop,buyer) @> jsonb_build_array(jsonb_build_object('product_id',phone))
+    OR public.rate_delivered_product(shop,buyer,phone,5)->>'rating' IS DISTINCT FROM '5' THEN
+    RAISE EXCEPTION 'An unmoderated email claim blocked a verified purchase';
+  END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+  BEGIN
+    UPDATE public.product_reviews SET status='approved'
+      WHERE id='b4921000-0000-4000-8000-000000000051';
+    RAISE EXCEPTION 'A competing email claim can be published alongside a signed-in rating';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    NULL;
+  END;
+END $$;
+ROLLBACK TO untrusted;
+
 SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000002',true);
 SET LOCAL ROLE authenticated;
 DO $$
@@ -130,9 +164,23 @@ BEGIN
   IF (SELECT count(*) FROM public.product_reviews
       WHERE merchant_id='b4921000-0000-4000-8000-000000000011') <> 2
     OR NOT EXISTS (SELECT FROM public.product_reviews
-      WHERE order_id='b4921000-0000-4000-8000-000000000041'
-        AND product_id='b4921000-0000-4000-8000-000000000031' AND verified_purchase) THEN
+      r JOIN private.storefront_rating_authors a ON a.review_id=r.id
+      WHERE a.order_id='b4921000-0000-4000-8000-000000000041'
+        AND r.product_id='b4921000-0000-4000-8000-000000000031' AND r.verified_purchase) THEN
     RAISE EXCEPTION 'Incorrect rating count or verified purchase binding';
+  END IF;
+END $$;
+UPDATE public.product_reviews SET status='approved'
+WHERE product_id='b4921000-0000-4000-8000-000000000031';
+SET LOCAL ROLE anon;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.product_reviews
+    WHERE product_id='b4921000-0000-4000-8000-000000000031'
+      AND status='approved' AND rating=5 AND order_id IS NULL AND customer_email=''
+  ) THEN
+    RAISE EXCEPTION 'Approved rating exposes private fields or is not visible';
   END IF;
 END $$;
 ROLLBACK;

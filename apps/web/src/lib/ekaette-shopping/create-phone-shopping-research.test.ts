@@ -231,3 +231,25 @@ it('lets slow technical evidence finish for later use without blocking reasoning
     vi.useRealTimers();
   }
 });
+
+it('recovers verified same-topic facts when a narrower follow-up search fails', async () => {
+  const lookup = createPhoneShoppingResearch(
+    'm',
+    new AbortController().signal,
+    true,
+    Date.now() + 10000,
+    'motion',
+    3300
+  );
+  const facts = { summary: 'Verified camera facts' };
+  mocks.research.mockResolvedValueOnce(null).mockResolvedValueOnce(facts);
+  expect(await lookup(product, topic)).toEqual(facts);
+  expect(mocks.research).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      cacheOnly: true,
+      focus: undefined,
+      product,
+      topic,
+    })
+  );
+});

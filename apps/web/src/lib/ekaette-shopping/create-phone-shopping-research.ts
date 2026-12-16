@@ -99,11 +99,12 @@ export function createPhoneShoppingResearch(
     if (!alreadyAdmitted || !synthesisReserveMs || remaining <= inlineMs)
       return pending;
     try {
-      return await withTimeout(
+      const exact = await withTimeout(
         pending,
         inlineMs,
         'Continue research after reply'
       );
+      if (exact) return exact;
     } catch {
       if (!signal.aborted) {
         try {
@@ -114,7 +115,16 @@ export function createPhoneShoppingResearch(
           // No request lifecycle in standalone callers. The original deadline still applies.
         }
       }
-      return null;
     }
+    // Broader verified facts for this same product and topic can still
+    // inform the answer. Never substitute another focus or a different model.
+    return focus && !signal.aborted
+      ? researchEkaetteProductSpecs({
+          ...request,
+          focus: undefined,
+          cacheOnly: true,
+          abortSignal: signal,
+        })
+      : null;
   };
 }

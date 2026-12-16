@@ -128,3 +128,26 @@ it('uses explicitly attached conditions over stale ones in technical comparisons
     ['used'],
   ]);
 });
+
+it.each([
+  [
+    'Which used iPhone is better for long gaming sessions under ₦400k, 12 or 13?',
+    true,
+  ],
+  ['Which used iPhone is better, 12 or 14?', false],
+  ['Which iPhone can I finance for 12 or 13 months?', false],
+  ['Which phone would you choose, 12 or 13?', false],
+  ['Which iPhone is better, 12 or 13 Pro?', false],
+] as const)('checks independently supplied family and paired identifiers in %s', (latest, valid) => {
+  const grounded = groundPhoneShoppingPlan({
+    latest,
+    semanticPlan: true,
+    plan: {
+      intent: 'recommend',
+      priority: 'performance',
+      budget: null,
+      targets: ['iPhone 12', 'iPhone 13'].map((model) => ({ ...phone, model })),
+    },
+  });
+  expect(Boolean(grounded)).toBe(valid);
+});

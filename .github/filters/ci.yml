@@ -427,6 +427,8 @@ agent_gate_scripts:
   - '.github/filters/ci.yml'
   - '.github/workflows/ci.yml'
   - '.github/scripts/resolve-ci-change-scope.sh'
+  - '.github/scripts/review-first-ci/codex-evidence.mjs'
+  - '.github/scripts/review-first-ci/codex-verdict.mjs'
   - '.claude/hooks/block-dangerous-commands*'
   - '.claude/hooks/quality-gate*'
   - '.codex/hooks/quality-gate*'

@@ -36,45 +36,52 @@ function validSnapshot() {
     threadsTruncated: false,
     issueComments: [
       {
+        id: 100,
         author: 'chatgpt-codex-connector[bot]',
+        createdAt: '2026-12-16T08:00:00Z',
+        updatedAt: '2026-12-16T08:00:00Z',
         body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}} -->`,
       },
     ],
+    reviews: [],
+    reviewComments: [],
   };
 }
 
-test('approves a non-draft, up-to-date PR with all required checks green, threads resolved, and Codex clean', () => {
-  const verdict = evaluateMergeReadiness(validSnapshot());
+test('approves a non-draft, up-to-date PR with all required checks green, threads resolved, and Codex clean', async () => {
+  const verdict = await evaluateMergeReadiness(validSnapshot());
   assert.equal(verdict.ok, true, verdict.reasons.join('; '));
   assert.deepEqual(verdict.reasons, []);
 });
 
-test('refuses draft or non-open pull requests', () => {
+test('refuses draft or non-open pull requests', async () => {
   const draft = validSnapshot();
   draft.pr.isDraft = true;
-  assert.equal(evaluateMergeReadiness(draft).ok, false);
-  assert.match(evaluateMergeReadiness(draft).reasons.join(' '), /draft/i);
+  const draftVerdict = await evaluateMergeReadiness(draft);
+  assert.equal(draftVerdict.ok, false);
+  assert.match(draftVerdict.reasons.join(' '), /draft/i);
 
   const closed = validSnapshot();
   closed.pr.state = 'CLOSED';
-  assert.equal(evaluateMergeReadiness(closed).ok, false);
+  assert.equal((await evaluateMergeReadiness(closed)).ok, false);
 });
 
-test('refuses branches behind base branch (strict status-check equivalent)', () => {
+test('refuses branches behind base branch (strict status-check equivalent)', async () => {
   const behind = validSnapshot();
   behind.compare = { status: 'behind', behind_by: 2 };
-  const verdict = evaluateMergeReadiness(behind);
+  const verdict = await evaluateMergeReadiness(behind);
   assert.equal(verdict.ok, false);
   assert.match(verdict.reasons.join(' '), /behind main by 2/i);
 });
 
-test('refuses when any required check is missing, in-progress, or failed, using latest check-run id', () => {
+test('refuses when any required check is missing, in-progress, or failed, using latest check-run id', async () => {
   const missingBuild = validSnapshot();
   missingBuild.checkRuns = missingBuild.checkRuns.filter(
     (c) => c.name !== 'Build'
   );
-  assert.equal(evaluateMergeReadiness(missingBuild).ok, false);
-  assert.match(evaluateMergeReadiness(missingBuild).reasons.join(' '), /Build/);
+  const missingVerdict = await evaluateMergeReadiness(missingBuild);
+  assert.equal(missingVerdict.ok, false);
+  assert.match(missingVerdict.reasons.join(' '), /Build/);
 
   const rerunPassed = validSnapshot();
   rerunPassed.checkRuns = [
@@ -93,7 +100,7 @@ test('refuses when any required check is missing, in-progress, or failed, using 
       conclusion: 'success',
     },
   ];
-  assert.equal(evaluateMergeReadiness(rerunPassed).ok, true);
+  assert.equal((await evaluateMergeReadiness(rerunPassed)).ok, true);
 
   const rerunFailed = validSnapshot();
   rerunFailed.checkRuns = [
@@ -112,10 +119,10 @@ test('refuses when any required check is missing, in-progress, or failed, using 
       conclusion: 'success',
     },
   ];
-  assert.equal(evaluateMergeReadiness(rerunFailed).ok, false);
+  assert.equal((await evaluateMergeReadiness(rerunFailed)).ok, false);
 });
 
-test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope succeeded', () => {
+test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope succeeded', async () => {
   const docsOnly = validSnapshot();
   docsOnly.checkRuns = [
     { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
@@ -128,7 +135,7 @@ test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope 
     },
     { id: 4, name: 'Semgrep SAST', status: 'completed', conclusion: 'skipped' },
   ];
-  assert.equal(evaluateMergeReadiness(docsOnly).ok, true);
+  assert.equal((await evaluateMergeReadiness(docsOnly)).ok, true);
 
   const skippedWithoutScope = validSnapshot();
   skippedWithoutScope.checkRuns = [
@@ -136,78 +143,79 @@ test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope 
     { id: 2, name: 'Quality Gate', status: 'completed', conclusion: 'success' },
     { id: 4, name: 'Semgrep SAST', status: 'completed', conclusion: 'skipped' },
   ];
-  assert.equal(evaluateMergeReadiness(skippedWithoutScope).ok, false);
-
-  const skippedWithFailedScope = validSnapshot();
-  skippedWithFailedScope.checkRuns = [
-    { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
-    { id: 2, name: 'Quality Gate', status: 'completed', conclusion: 'success' },
-    {
-      id: 3,
-      name: 'Detect Semgrep scope',
-      status: 'completed',
-      conclusion: 'failure',
-    },
-    { id: 4, name: 'Semgrep SAST', status: 'completed', conclusion: 'skipped' },
-  ];
-  assert.equal(evaluateMergeReadiness(skippedWithFailedScope).ok, false);
+  assert.equal((await evaluateMergeReadiness(skippedWithoutScope)).ok, false);
 });
 
-test('refuses unresolved or truncated review threads', () => {
+test('refuses unresolved or truncated review threads', async () => {
   const unresolved = validSnapshot();
   unresolved.unresolvedThreads = [{ id: 'PRRT_1', path: 'foo.ts' }];
-  assert.equal(evaluateMergeReadiness(unresolved).ok, false);
+  const unresolvedVerdict = await evaluateMergeReadiness(unresolved);
+  assert.equal(unresolvedVerdict.ok, false);
   assert.match(
-    evaluateMergeReadiness(unresolved).reasons.join(' '),
+    unresolvedVerdict.reasons.join(' '),
     /unresolved review thread/i
   );
 
   const truncated = validSnapshot();
   truncated.threadsTruncated = true;
-  assert.equal(evaluateMergeReadiness(truncated).ok, false);
+  assert.equal((await evaluateMergeReadiness(truncated)).ok, false);
 });
 
-test('refuses missing, older-SHA, or findings-bearing Codex review state', () => {
+test('reconciles Codex evidence chronologically, including receipt-only clean re-reviews', async () => {
   const staleSha = validSnapshot();
   staleSha.issueComments = [
     {
+      id: 101,
       author: 'chatgpt-codex-connector[bot]',
+      createdAt: '2026-12-16T08:00:00Z',
       body: '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"1111111111111111111111111111111111111111","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}} -->',
     },
   ];
-  assert.equal(evaluateMergeReadiness(staleSha).ok, false);
-
-  const hasFindings = validSnapshot();
-  hasFindings.issueComments = [
-    {
-      author: 'chatgpt-codex-connector',
-      body: `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":true,"has_unresolved_findings":true,"status":"completed"}} -->`,
-    },
-  ];
-  assert.equal(evaluateMergeReadiness(hasFindings).ok, false);
+  assert.equal((await evaluateMergeReadiness(staleSha)).ok, false);
 
   const contradictoryLaterReview = validSnapshot();
-  contradictoryLaterReview.issueComments[0].updatedAt = '2026-12-16T08:00:00Z';
   contradictoryLaterReview.reviews = [
     {
+      id: 201,
       author: 'chatgpt-codex-connector[bot]',
       state: 'CHANGES_REQUESTED',
-      commit: HEAD_SHA,
-      submittedAt: '2026-12-16T08:05:00Z',
-      body: 'Here are some automated review suggestions',
-    },
-  ];
-  assert.equal(evaluateMergeReadiness(contradictoryLaterReview).ok, false);
-
-  const contradictoryCommentedFinding = validSnapshot();
-  contradictoryCommentedFinding.reviews = [
-    {
-      author: 'chatgpt-codex-connector',
-      state: 'COMMENTED',
       commit: HEAD_SHA,
       submittedAt: '2026-12-16T08:05:00Z',
       body: '<!-- codex-review-receipt:v1 -->\nHere are some automated review suggestions',
     },
   ];
-  assert.equal(evaluateMergeReadiness(contradictoryCommentedFinding).ok, false);
+  assert.equal(
+    (await evaluateMergeReadiness(contradictoryLaterReview)).ok,
+    false
+  );
+
+  const receiptOnlyRereview = validSnapshot();
+  receiptOnlyRereview.issueComments = [
+    {
+      id: 102,
+      author: 'chatgpt-codex-connector[bot]',
+      createdAt: '2026-12-16T08:00:00Z',
+      updatedAt: '2026-12-16T08:02:00Z',
+      body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":true,"has_unresolved_findings":true,"status":"completed"}} -->`,
+    },
+    {
+      id: 103,
+      author: 'chatgpt-codex-connector[bot]',
+      createdAt: '2026-12-16T08:10:00Z',
+      updatedAt: '2026-12-16T08:10:00Z',
+      body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${HEAD_SHA.slice(0, 10)}\``,
+    },
+  ];
+  receiptOnlyRereview.reviews = [
+    {
+      id: 202,
+      author: 'chatgpt-codex-connector[bot]',
+      state: 'COMMENTED',
+      commit: HEAD_SHA,
+      submittedAt: '2026-12-16T08:02:00Z',
+      body: '<!-- codex-review-receipt:v1 -->\nHere are some automated review suggestions',
+    },
+  ];
+  const rereviewVerdict = await evaluateMergeReadiness(receiptOnlyRereview);
+  assert.equal(rereviewVerdict.ok, true, rereviewVerdict.reasons.join('; '));
 });

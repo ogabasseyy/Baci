@@ -63,6 +63,8 @@ test('every test, script and doc copy the step relies on is covered by the filte
   assert.ok(referenced.length >= 8, 'the step names its test files');
   const covered = [
     ...referenced,
+    '.github/scripts/review-first-ci/codex-evidence.mjs',
+    '.github/scripts/review-first-ci/codex-verdict.mjs',
     'ci_scripts/pre-push-protect-refs.sh',
     'ci_scripts/quality-gate-affected-base.sh',
     'ci_scripts/quality-gate-affected-base.test-helpers.mjs',

@@ -39,32 +39,26 @@ export function fetchLiveSnapshot(repo, prNumber) {
   ]);
   const checkRuns = checkPages.flatMap((page) => page?.check_runs ?? []);
 
-  const commentPages = ghJson([
+  const issueComments = ghJson([
     'api',
     '--paginate',
     '--slurp',
     `repos/${repo}/issues/${prNumber}/comments`,
-  ]);
-  const issueComments = commentPages.flat().map((c) => ({
-    author: c?.user?.login ?? '',
-    body: c?.body ?? '',
-    createdAt: c?.created_at ?? '',
-    updatedAt: c?.updated_at ?? c?.created_at ?? '',
-  }));
+  ]).flat();
 
-  const reviewPages = ghJson([
+  const reviews = ghJson([
     'api',
     '--paginate',
     '--slurp',
     `repos/${repo}/pulls/${prNumber}/reviews`,
-  ]);
-  const reviews = reviewPages.flat().map((r) => ({
-    author: r?.user?.login ?? '',
-    state: r?.state ?? '',
-    commit: r?.commit_id ?? '',
-    submittedAt: r?.submitted_at ?? '',
-    body: r?.body ?? '',
-  }));
+  ]).flat();
+
+  const reviewComments = ghJson([
+    'api',
+    '--paginate',
+    '--slurp',
+    `repos/${repo}/pulls/${prNumber}/comments`,
+  ]).flat();
 
   const unresolvedThreads = [];
   let cursor = null;
@@ -103,6 +97,7 @@ export function fetchLiveSnapshot(repo, prNumber) {
     checkRuns,
     issueComments,
     reviews,
+    reviewComments,
     unresolvedThreads,
     threadsTruncated,
   };

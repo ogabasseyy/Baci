@@ -2,6 +2,12 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  CODEX_LOGIN,
+  collectEvidence,
+  isCodexAuthor,
+} from '../.github/scripts/review-first-ci/codex-evidence.mjs';
+import { evaluateVerdict } from '../.github/scripts/review-first-ci/codex-verdict.mjs';
 import { fetchLiveSnapshot, ghJson } from './safe-pr-merge-github.mjs';
 
 export const REQUIRED_CHECKS = Object.freeze([
@@ -12,118 +18,73 @@ export const REQUIRED_CHECKS = Object.freeze([
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const CODEX_AUTHORS = new Set([
-  'chatgpt-codex-connector',
-  'chatgpt-codex-connector[bot]',
-]);
+const USAGE =
+  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo]';
 
-const parseMs = (v) =>
-  typeof v === 'string' && v ? Date.parse(v) : Number.NaN;
-
-function extractCodexState(comments, reviews, headRefOid) {
-  let latestState = null;
-  let latestStateMs = Number.NaN;
-  let hasReceipt = false;
-  let latestReceiptMs = Number.NaN;
-
-  for (const comment of comments ?? []) {
-    if (!CODEX_AUTHORS.has(comment?.author)) continue;
-    const body = String(comment?.body ?? '');
-    const commentMs = parseMs(comment?.updatedAt || comment?.createdAt);
-    const stateMatch =
-      /<!--\s*codex-review-state:v1\s+(\{[^\n]*?\})\s*-->/.exec(body);
-    if (stateMatch) {
-      try {
-        latestState = JSON.parse(stateMatch[1]);
-        latestStateMs = commentMs;
-      } catch {
-        return { clean: false, reason: 'Malformed codex-review-state JSON' };
-      }
-    }
-    if (
-      body.includes('<!-- codex-review-receipt:v1 -->') &&
-      body.includes("Didn't find any major issues") &&
-      body.includes(headRefOid.slice(0, 10))
-    ) {
-      hasReceipt = true;
-      if (
-        !Number.isFinite(latestReceiptMs) ||
-        (Number.isFinite(commentMs) && commentMs > latestReceiptMs)
-      ) {
-        latestReceiptMs = commentMs;
-      }
-    }
-  }
-
-  let hasFindingReview = false;
-  let latestFindingMs = Number.NEGATIVE_INFINITY;
-  for (const r of reviews ?? []) {
-    if (!CODEX_AUTHORS.has(r?.author) || r?.commit !== headRefOid) continue;
-    if (r?.state === 'CHANGES_REQUESTED') {
-      return {
-        clean: false,
-        reason: `Codex requested changes on ${headRefOid.slice(0, 10)}`,
-      };
-    }
-    const body = String(r?.body ?? '');
-    if (
-      body.includes('Here are some automated review suggestions') ||
-      body.includes('codex-code-review-finding:v1')
-    ) {
-      hasFindingReview = true;
-      const ms = parseMs(r?.submittedAt);
-      latestFindingMs = Number.isFinite(ms)
-        ? Math.max(latestFindingMs, ms)
-        : Number.POSITIVE_INFINITY;
-    }
-  }
-
-  if (
-    hasFindingReview &&
-    !(
-      hasReceipt &&
-      Number.isFinite(latestFindingMs) &&
-      Number.isFinite(latestReceiptMs) &&
-      latestReceiptMs > latestFindingMs &&
-      Number.isFinite(latestStateMs) &&
-      latestStateMs > latestFindingMs
-    )
-  ) {
-    return {
-      clean: false,
-      reason: `Contradictory Codex findings review exists on ${headRefOid.slice(0, 10)}`,
-    };
-  }
-
-  if (latestState?.code_review) {
-    const cr = latestState.code_review;
-    if (cr.commit_sha !== headRefOid) {
-      return {
-        clean: false,
-        reason: `Codex summary targets ${cr.commit_sha ?? 'none'}, expected ${headRefOid}`,
-      };
-    }
-    if (
-      cr.status !== 'completed' ||
-      cr.has_any_findings !== false ||
-      cr.has_unresolved_findings !== false
-    ) {
-      return {
-        clean: false,
-        reason: `Codex review on ${headRefOid.slice(0, 10)} is not clean (status=${cr.status}, findings=${cr.has_any_findings})`,
-      };
-    }
-    return { clean: true, reason: '' };
-  }
-
-  if (hasReceipt) return { clean: true, reason: '' };
-  return {
-    clean: false,
-    reason: `Missing clean Codex review verdict for ${headRefOid.slice(0, 10)}`,
-  };
+function normalizeUser(item) {
+  if (item?.user) return item.user;
+  const login =
+    item?.author === 'chatgpt-codex-connector' ? CODEX_LOGIN : item?.author;
+  return login ? { login, type: 'Bot' } : undefined;
 }
 
-export function evaluateMergeReadiness(snapshot) {
+function normalizeCodexInputs(snapshot) {
+  const issueComments = (snapshot?.issueComments ?? []).map((c, idx) => ({
+    id: c?.id ?? idx + 1,
+    user: normalizeUser(c),
+    body: c?.body ?? '',
+    created_at: c?.created_at ?? c?.createdAt ?? '1970-01-01T00:00:00Z',
+    updated_at:
+      c?.updated_at ??
+      c?.updatedAt ??
+      c?.created_at ??
+      c?.createdAt ??
+      '1970-01-01T00:00:00Z',
+  }));
+  const reviews = (snapshot?.reviews ?? []).map((r, idx) => ({
+    id: r?.id ?? idx + 1,
+    user: normalizeUser(r),
+    state: r?.state ?? '',
+    commit_id: r?.commit_id ?? r?.commit ?? null,
+    submitted_at: r?.submitted_at ?? r?.submittedAt ?? '1970-01-01T00:00:00Z',
+    body: r?.body ?? '',
+  }));
+  const reviewComments = (snapshot?.reviewComments ?? []).map((c, idx) => ({
+    id: c?.id ?? idx + 1,
+    user: normalizeUser(c),
+    body: c?.body ?? '',
+    commit_id: c?.commit_id ?? c?.commit ?? null,
+    original_commit_id: c?.original_commit_id ?? null,
+    created_at: c?.created_at ?? c?.createdAt ?? '1970-01-01T00:00:00Z',
+  }));
+  return { issueComments, reviews, reviewComments };
+}
+
+async function evaluateCodexGate(snapshot, headSha) {
+  const normalized = normalizeCodexInputs(snapshot);
+  const { evidence } = collectEvidence(normalized);
+  for (const r of normalized.reviews) {
+    if (isCodexAuthor(r.user) && r.state === 'CHANGES_REQUESTED') {
+      evidence.push({
+        kind: 'findings',
+        sha: r.commit_id ? String(r.commit_id).toLowerCase() : null,
+        time: r.submitted_at,
+        source: 'review',
+        id: r.id,
+      });
+    }
+  }
+  evidence.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const verdict = await evaluateVerdict({
+    evidence,
+    headSha,
+    resolveSha: async () => null,
+    carryOver: async () => false,
+  });
+  return { clean: verdict.state === 'clean', reason: verdict.reason };
+}
+
+export async function evaluateMergeReadiness(snapshot) {
   const reasons = [];
   const pr = snapshot?.pr;
   if (!pr || typeof pr !== 'object') {
@@ -202,21 +163,12 @@ export function evaluateMergeReadiness(snapshot) {
   }
 
   if (SHA_RE.test(headSha)) {
-    const codex = extractCodexState(
-      snapshot?.issueComments,
-      snapshot?.reviews,
-      headSha
-    );
-    if (!codex.clean) {
-      reasons.push(codex.reason);
-    }
+    const codex = await evaluateCodexGate(snapshot, headSha);
+    if (!codex.clean) reasons.push(codex.reason);
   }
 
   return { ok: reasons.length === 0, reasons };
 }
-
-const USAGE =
-  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo]';
 
 function parseCli(argv) {
   let prNumber = null;
@@ -234,16 +186,17 @@ function parseCli(argv) {
     else throw new Error(`Unsupported flag '${arg}'. ${USAGE}`);
   }
   if (!prNumber) throw new Error(`Missing PR number. ${USAGE}`);
-  if (!repo)
+  if (!repo) {
     repo = ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
+  }
   if (!REPO_RE.test(repo)) throw new Error(`Invalid repository slug '${repo}'`);
   return { prNumber, method, dryRun, deleteBranch, repo };
 }
 
-function main() {
+async function main() {
   const opts = parseCli(process.argv.slice(2));
   const snapshot = fetchLiveSnapshot(opts.repo, opts.prNumber);
-  const verdict = evaluateMergeReadiness(snapshot);
+  const verdict = await evaluateMergeReadiness(snapshot);
   if (!verdict.ok) {
     const shortSha = snapshot.pr?.headRefOid?.slice(0, 10) ?? 'unknown';
     console.error(`❌ Refusing to merge PR #${opts.prNumber} (${shortSha}):`);
@@ -275,10 +228,8 @@ const isMain =
   realpathSync(process.argv[1]) ===
     realpathSync(fileURLToPath(import.meta.url));
 if (isMain) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
-  }
+  });
 }

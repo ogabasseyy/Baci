@@ -108,6 +108,8 @@ def scan_shell(
     tok_quoted = False
     redir_mode: str | None = None
     heredocs: list[tuple[str, bool, bool, list[str]]] = []
+    herestrings: list[tuple[str, list[str]]] = []
+    pipeline: list[list[str]] = []
     i = 0
     n = len(src)
 
@@ -119,18 +121,34 @@ def scan_shell(
         tok.clear()
         if redir_mode in {"<<", "<<-"}:
             heredocs.append((word, redir_mode == "<<-", tok_quoted, cmd))
+        elif redir_mode == "<<<":
+            herestrings.append((word, cmd))
         elif redir_mode is None:
             cmd.append(word)
         tok_active = tok_quoted = False
         redir_mode = None
 
-    def flush_cmd() -> None:
+    def flush_cmd(in_pipeline: bool = False) -> None:
         nonlocal cmd, redir_mode
         flush_tok()
         redir_mode = None
         if cmd:
-            commands.append(cmd)
+            finished = cmd
+            commands.append(finished)
+            pipeline.append(finished)
             cmd = []
+            for hs_word, owner in herestrings:
+                if owner is finished and resolve_exe and resolve_exe(finished) in SHELL_NAMES:
+                    subs.append(hs_word)
+        herestrings.clear()
+        if not in_pipeline and len(pipeline) > 1 and resolve_exe:
+            for idx, stage in enumerate(pipeline[1:], start=1):
+                if resolve_exe(stage) in SHELL_NAMES:
+                    for prev in pipeline[:idx]:
+                        if resolve_exe(prev) in {"echo", "printf"} and len(prev) > 1:
+                            subs.append(" ".join(prev[1:]))
+        if not in_pipeline:
+            pipeline.clear()
 
     def consume_heredocs(idx: int) -> int:
         while heredocs:
@@ -172,6 +190,10 @@ def scan_shell(
             i += 3 if src[i + 1 : i + 3] == ">>" else 2
             redir_mode = ">"
             continue
+        if ch == "|" and (i + 1 >= n or src[i + 1] != "|"):
+            flush_cmd(in_pipeline=True)
+            i += 2 if i + 1 < n and src[i + 1] == "&" else 1
+            continue
         if ch in {";", "&", "|", "(", ")"}:
             flush_cmd()
             i += 1
@@ -182,8 +204,8 @@ def scan_shell(
                 tok_active = False
             else:
                 flush_tok()
-            if src[i : i + 3] == "<<-":
-                redir_mode, i = "<<-", i + 3
+            if src[i : i + 3] in {"<<-", "<<<"}:
+                redir_mode, i = src[i : i + 3], i + 3
             elif src[i : i + 2] in {"<<", ">>", ">&", "<&", "<>", ">|"}:
                 redir_mode = "<<" if src[i : i + 2] == "<<" else ">"
                 i += 2

@@ -13,10 +13,21 @@ if [ -t 0 ]; then
 fi
 
 remote="${1:-origin}"
-remote_head=$(git symbolic-ref -q --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)
-default_branch="${remote_head#"${remote}/"}"
-if [ "$default_branch" = "$remote_head" ]; then
-  default_branch=""
+default_branch="${2:-}"
+if [ -z "$default_branch" ]; then
+  remote_head=$(git symbolic-ref -q --short "refs/remotes/${remote}/HEAD" 2>/dev/null || true)
+  default_branch="${remote_head#"${remote}/"}"
+  if [ "$default_branch" = "$remote_head" ]; then
+    default_branch=""
+  fi
+fi
+if [ -z "$default_branch" ] && [ "${BACI_SKIP_PROTECT_REFS_LS_REMOTE:-0}" != "1" ]; then
+  default_branch=$(
+    GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 \
+      ls-remote --symref "$remote" HEAD 2>/dev/null \
+      | awk 'NR==1 && /^ref:/ { sub("^refs/heads/", "", $2); print $2; exit }' \
+      || true
+  )
 fi
 
 is_zero_sha() {

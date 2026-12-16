@@ -112,7 +112,7 @@ pre-push:
         else
           protect_remote="$remote"
         fi
-        if ! sh ci_scripts/pre-push-protect-refs.sh "$protect_remote" < "$refs_file"; then
+        if ! BACI_SKIP_PROTECT_REFS_LS_REMOTE=1 sh ci_scripts/pre-push-protect-refs.sh "$protect_remote" < "$refs_file"; then
           exit 1
         fi
 
@@ -225,6 +225,13 @@ pre-push:
           echo "    Skipping behind-base check. Override per-branch with:"
           echo "      git config branch.<name>.base $remote/<your-base>"
           exit $promote_fail
+        fi
+
+        # Re-run protect-refs once the server default branch is known so custom
+        # default branches (e.g. `trunk`) are still blocked when local
+        # `refs/remotes/<remote>/HEAD` was unset.
+        if ! BACI_SKIP_PROTECT_REFS_LS_REMOTE=1 sh ci_scripts/pre-push-protect-refs.sh "$protect_remote" "$default_branch" < "$refs_file"; then
+          exit 1
         fi
 
         # Pass 1: pick the pushed branches to check and note each one's base,

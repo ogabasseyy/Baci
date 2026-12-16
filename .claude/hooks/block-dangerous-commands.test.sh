@@ -50,6 +50,9 @@ assert_denied "gh pr merge 4916 --disable-auto; gh pr merge 4916"
 # shellcheck disable=SC2016
 assert_denied 'echo $(gh -R ogabasseyy/Baci pr merge 4916 --squash)'
 assert_denied "bash -lc 'gh -R ogabasseyy/Baci pr merge 4916 --squash'"
+assert_denied "bash <<< 'gh pr merge 4916 --squash'"
+assert_denied "<<< 'gh -R ogabasseyy/Baci pr merge 4916 --squash' zsh"
+assert_denied "echo 'gh pr merge 4916 --squash' | sh"
 assert_denied "if true; then gh pr merge 4916 --squash; fi"
 assert_denied "if true; then gh -R ogabasseyy/Baci pr merge 4916 --squash; fi"
 assert_denied "while true; do git push --no-verify origin feat/x; break; done"

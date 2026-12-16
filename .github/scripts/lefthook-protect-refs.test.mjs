@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -84,6 +84,10 @@ test('lefthook.yml keeps a single pre-push stdin reader and replays refs to prot
     hydratedScript,
     /pre-push-protect-refs\.sh" "\$protect_remote" < "\$refs_file"/
   );
+  assert.match(
+    hydratedScript,
+    /pre-push-protect-refs\.sh" "\$protect_remote" "\$default_branch" < "\$refs_file"/
+  );
 
   const dir = makeRepo('main');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -96,6 +100,40 @@ test('lefthook.yml keeps a single pre-push stdin reader and replays refs to prot
   });
   assert.equal(blockedMain.status, 1);
   assert.match(blockedMain.stderr, /blocked locally/);
+});
+
+test('blocks pushes to a custom remote default branch even when local refs/remotes/<remote>/HEAD is unset', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'protect-refs-nohead-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remoteDir = join(root, 'remote.git');
+  const workDir = join(root, 'work');
+  const gitIn = (cwd, ...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv }).trim();
+  gitIn(root, 'init', '-q', '--bare', '-b', 'trunk', remoteDir);
+  mkdirSync(workDir, { recursive: true });
+  gitIn(workDir, 'init', '-q', '-b', 'trunk');
+  writeFileSync(join(workDir, 'README.md'), 'seed\n');
+  gitIn(workDir, '-c', 'user.name=Test', '-c', 'user.email=t@e.com', 'add', '.');
+  gitIn(workDir, '-c', 'user.name=Test', '-c', 'user.email=t@e.com', 'commit', '-q', '-m', 'seed');
+  const head = gitIn(workDir, 'rev-parse', 'HEAD');
+  gitIn(workDir, 'remote', 'add', 'origin', remoteDir);
+  gitIn(workDir, 'push', '-q', 'origin', 'trunk');
+  // Deliberately ensure refs/remotes/origin/HEAD is absent.
+  assert.throws(() => gitIn(workDir, 'symbolic-ref', 'refs/remotes/origin/HEAD'));
+
+  const directRes = runGuard(workDir, `refs/heads/feature ${head} refs/heads/trunk ${head}\n`);
+  assert.equal(directRes.status, 1);
+  assert.match(directRes.stderr, /refs\/heads\/trunk/);
+
+  const hookRes = spawnSync('sh', ['-c', behindBaseFixture.behindBaseScript()], {
+    cwd: workDir,
+    encoding: 'utf8',
+    env: gitEnv,
+    input: `refs/heads/feature ${head} refs/heads/trunk ${head}\n`,
+    timeout: 10_000,
+  });
+  assert.equal(hookRes.status, 1);
+  assert.match(hookRes.stderr, /refs\/heads\/trunk/);
 });
 
 test('blocks direct pushes, cross-ref pushes, and deletions targeting refs/heads/main and master', (t) => {

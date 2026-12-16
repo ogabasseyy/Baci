@@ -16,6 +16,7 @@ vi.mock('@/lib/redis', () => ({
 }));
 
 import {
+  evictMerchantGiglBenchmarkDiscoveryCache,
   resetGiglBenchmarkDiscoveryCacheForTests,
   runGiglBenchmarkDiscovery,
 } from './run-gigl-benchmark-discovery';
@@ -190,5 +191,57 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
     expect(admittedRunners).toBe(18);
     expect(results.filter((r) => r.length === 1)).toHaveLength(18);
     expect(results.filter((r) => r.length === 0)).toHaveLength(12);
+  });
+
+  it('rejects a deferred shared-cache hit snapshot when local merchant eviction fires mid-lookup so stale rates never repopulate warmedBenchmarkCache', async () => {
+    const sharedRedis = createFakeSharedUpstashRedis();
+    mockGetRedis.mockReturnValue(sharedRedis);
+    const key = 'merchant-race|ikeja|lagos|1|350000';
+    await runGiglBenchmarkDiscovery(
+      key,
+      undefined,
+      async () => [{ addressCountry: 'NG', price: 11_000 }],
+      { merchantId: 'merchant-race' }
+    );
+
+    // Clear only local warmedBenchmarkCache via fresh module test reset while keeping sharedRedis populated with gen=0
+    resetGiglBenchmarkDiscoveryCacheForTests();
+    const realMget = sharedRedis.mget.getMockImplementation();
+    if (!realMget) throw new Error('Expected mget implementation');
+    let releaseStaleSnapshot!: () => void;
+    sharedRedis.mget.mockImplementationOnce(async (...keys: string[]) => {
+      // Snapshot taken BEFORE eviction increments Redis generation
+      const staleSnapshot = await realMget(...keys);
+      await new Promise<void>((resolve) => {
+        releaseStaleSnapshot = resolve;
+      });
+      return staleSnapshot;
+    });
+
+    const refreshedRunner = vi.fn(async () => [
+      { addressCountry: 'NG', price: 17_500 },
+    ]);
+    const inFlightRead = runGiglBenchmarkDiscovery(
+      key,
+      undefined,
+      refreshedRunner,
+      { merchantId: 'merchant-race' }
+    );
+    await Promise.resolve();
+    await evictMerchantGiglBenchmarkDiscoveryCache('merchant-race');
+    releaseStaleSnapshot();
+
+    await expect(inFlightRead).resolves.toEqual([
+      { addressCountry: 'NG', price: 17_500 },
+    ]);
+    expect(refreshedRunner).toHaveBeenCalledTimes(1);
+
+    const followUpNeverCalled = vi.fn(async () => []);
+    await expect(
+      runGiglBenchmarkDiscovery(key, undefined, followUpNeverCalled, {
+        merchantId: 'merchant-race',
+      })
+    ).resolves.toEqual([{ addressCountry: 'NG', price: 17_500 }]);
+    expect(followUpNeverCalled).not.toHaveBeenCalled();
   });
 });

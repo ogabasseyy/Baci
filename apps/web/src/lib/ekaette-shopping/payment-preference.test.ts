@@ -58,3 +58,56 @@ it('reopens only for explicit reconsideration, never an urgent need alone', () =
     ).journey.creditDeclined
   ).toBe(true);
 });
+
+it('keeps savings separate from a refusal across factual and general follow-ups', () => {
+  const saved = paymentPreference({
+    situation: 'save_first',
+    creditUpdate: 'unchanged',
+  });
+  expect(saved.journey).toMatchObject({
+    creditDeclined: false,
+    savingsPreferred: true,
+  });
+  const info = paymentPreference(
+    { situation: 'credit_information', creditUpdate: 'accept' },
+    saved
+  );
+  const advice = paymentPreference(
+    { situation: 'compare_plans', creditUpdate: 'unchanged' },
+    info
+  );
+  expect(advice.journey).toMatchObject({
+    creditDeclined: false,
+    savingsPreferred: true,
+  });
+  expect(
+    paymentPreference({ situation: 'need_now', creditUpdate: 'accept' }, advice)
+      .journey.savingsPreferred
+  ).toBeUndefined();
+  expect(
+    paymentPreference(
+      { situation: 'credit_information', creditUpdate: 'accept' },
+      paymentPreference(refused)
+    ).journey.creditDeclined
+  ).toBe(true);
+});
+it('upgrades a legacy savings checkpoint without reviving a cleared goal', () => {
+  const prior = {
+    ...paymentPreference(refused),
+    journey: { situation: 'save_first' as const, creditDeclined: false },
+  };
+  const followUp = {
+    situation: 'compare_plans' as const,
+    creditUpdate: 'unchanged' as const,
+  };
+  expect(paymentPreference(followUp, prior).journey.savingsPreferred).toBe(
+    true
+  );
+  const changed = paymentPreference(
+    { situation: 'save_first', creditUpdate: 'accept' },
+    prior
+  );
+  expect(
+    paymentPreference(followUp, changed).journey.savingsPreferred
+  ).toBeUndefined();
+});

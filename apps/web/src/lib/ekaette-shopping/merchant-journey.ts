@@ -42,14 +42,18 @@ export async function merchantJourney(
     });
     const { situation } = goal;
     const declined = goal.creditDeclined || situation === 'no_credit';
+    const avoidOffers = declined || goal.savingsPreferred === true;
+    const compare = situation === 'compare_methods';
     const immediate =
       'If you need the phone now without borrowing, you can pay in full or tell me your budget so I can find a cheaper option.';
-    if (declined && situation === 'need_now') return immediate;
+    if (avoidOffers && situation === 'need_now') return immediate;
     // Public checkout availability is a fact, independent of permission to
     // recommend credit. Never ask the journey service for a declined offer.
-    const factsOnly = declined && situation === 'instalments';
+    const factsOnly =
+      situation === 'credit_information' ||
+      (avoidOffers && situation === 'instalments');
     const checkCredit =
-      (factsOnly || !declined) &&
+      (factsOnly || compare || !avoidOffers) &&
       situation !== 'save_first' &&
       tenant.agenticCheckoutEnabled === true;
     const [{ data, error }, creditAvailable] = await Promise.all([
@@ -69,18 +73,23 @@ export async function merchantJourney(
       row.merchant_data.slug !== tenant.merchantSlug
     )
       return unavailable;
+    const canFinance =
+      creditAvailable && row.feature_settings.oxygen_enabled === true;
+    const creditFacts =
+      'Pay Small Small is available for eligible purchases. It involves borrowing, and approval and delivery today aren’t guaranteed.';
+    if (factsOnly)
+      return canFinance && !signal.aborted
+        ? 'Yes, ' +
+            creditFacts +
+            (declined ? ' I’ll keep your preference to avoid credit.' : '')
+        : unavailable;
     const enabled = {
       device_savings:
         row.feature_settings.customer_device_savings_enabled === true &&
         situation !== 'instalments' &&
         situation !== 'need_now',
-      instalments:
-        creditAvailable && row.feature_settings.oxygen_enabled === true,
+      instalments: canFinance && !avoidOffers,
     };
-    if (factsOnly)
-      return enabled.instalments && !signal.aborted
-        ? 'Yes, Pay Small Small is available for eligible purchases. It involves borrowing, and approval and delivery today aren’t guaranteed. I’ll keep your preference to avoid credit.'
-        : unavailable;
     if (!enabled.device_savings && !enabled.instalments) return unavailable;
     const response = await fetch(
       'https://api.ekaette.site/api/v1/journeys/baci',
@@ -95,7 +104,7 @@ export async function merchantJourney(
         },
         body: JSON.stringify({
           location: tenant.merchantId,
-          situation,
+          situation: compare ? 'compare_plans' : situation,
           enabled,
           credit_declined: declined,
         }),
@@ -109,6 +118,8 @@ export async function merchantJourney(
     );
     if (!actions.length) return unavailable;
     const guidance = actions.map((action) => copy[action]).join('\n\n');
+    if (compare && avoidOffers && canFinance)
+      return [guidance, creditFacts].join('\n\n');
     if (declined) return [guidance, immediate].join('\n\n');
     if (actions.length === 2)
       return [

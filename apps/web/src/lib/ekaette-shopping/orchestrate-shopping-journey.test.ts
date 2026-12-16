@@ -55,3 +55,58 @@ it('retains refusal after history isolation and a new phone until explicit recon
   expect(change?.state?.journey?.creditDeclined).toBe(false);
   expect(answer.mock.lastCall?.[1].creditDeclined).toBe(false);
 });
+
+it('preserves a savings goal even when the planner misses the accompanying refusal', async () => {
+  let checkpoint: string | undefined;
+  for (const [content, situation] of [
+    ['I refuse credit. Can I save up?', 'save_first'],
+    ['Do you offer BNPL though?', 'instalments'],
+    ['What plans would you recommend for me?', 'compare_plans'],
+  ] as const) {
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      intent: 'payment_help',
+      targets: [],
+      priority: null,
+      journey: { situation, creditUpdate: 'unchanged' },
+    });
+    const result = await orchestrateShoppingTurn({
+      ...options(),
+      messages: [user(content)],
+      checkpoint,
+    });
+    checkpoint = result?.checkpoint;
+    expect(checkpoint).toBeTruthy();
+    expect(answer.mock.lastCall?.[1]).toMatchObject({
+      situation,
+      savingsPreferred: true,
+      creditDeclined: false,
+    });
+  }
+});
+it('clarifies the topic instead of assuming a phone when only payment context exists', async () => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'payment_help',
+    targets: [],
+    priority: null,
+    journey: { situation: 'save_first', creditUpdate: 'unchanged' },
+  });
+  const saved = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Can I save up?')],
+  });
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+  });
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: saved?.checkpoint,
+    messages: [user('Which one go better for me?')],
+  });
+  expect(next?.reply.text).toContain('payment');
+  expect(next?.checkpoint).toEqual(saved?.checkpoint);
+});

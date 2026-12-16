@@ -27,7 +27,7 @@ describe('production cache-invalidation drain rollout gate', () => {
     // job even after the always()-guarded readiness job succeeds.
     assert.match(
       migrations,
-      /^ {4}if: always\(\) && github\.ref == 'refs\/heads\/main' && needs\.vps-drain-readiness\.result == 'success'$/m
+      /^ {4}if: always\(\) && github\.ref == 'refs\/heads\/main' && needs\.verify-main-ci\.result == 'success' && needs\.vps-drain-readiness\.result == 'success'$/m
     );
   });
 

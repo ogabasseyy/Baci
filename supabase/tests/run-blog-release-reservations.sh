@@ -13,7 +13,7 @@ docker run -d --name "${CONTAINER_NAME}" \
   --network none \
   -e POSTGRES_HOST_AUTH_METHOD=trust \
   -e POSTGRES_DB=postgres \
-  postgres:18-alpine \
+  mirror.gcr.io/library/postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d \
   -c listen_addresses= >/dev/null
 
 is_postgres_final_server_ready() {

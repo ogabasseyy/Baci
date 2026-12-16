@@ -47,7 +47,7 @@ describe('nudgePullRequest', () => {
   it('does not rerun either heavy workflow for a clean draft, then releases both when ready', async () => {
     const draft = await nudge(routesFor({ pr: pullRequest({ draft: true }) }));
     assert.equal(draft.result.action, 'wait');
-    assert.equal(posted(draft.client).some((call) => call.includes('/rerun')), false);
+    assert.deepEqual(draft.client.calls, [`GET /repos/${REPO}/pulls/7`]);
     const ready = await nudge(routesFor({ pr: pullRequest({ draft: false }) }));
     assert.equal(ready.result.action, 'rerun');
     assert.equal(posted(ready.client).filter((call) => call.includes('/rerun')).length, 2);
@@ -144,6 +144,36 @@ describe('nudgePullRequest', () => {
   it('skips when there is no run for the current head (a newer push is coming)', async () => {
     const { result } = await nudge(routesFor({ ciRuns: [] }));
     assert.equal(result.reason, 'no-ci-run-for-head');
+  });
+
+  it('matches an unlinked run only to the exact repository, branch and SHA', async () => {
+    const unlinked = { pull_requests: [], head_branch: 'feature', head_sha: HEAD, head_repository: { full_name: REPO } };
+    for (const mismatch of [{ head_branch: 'other' }, { head_sha: '0'.repeat(40) }, { head_repository: { full_name: 'fork/r' } }]) {
+      const { result } = await nudge(routesFor({ ciRuns: [run({ ...unlinked, ...mismatch })] }));
+      assert.equal(result.reason, 'no-ci-run-for-head');
+    }
+    const { result } = await nudge(routesFor({ ciRuns: [run(unlinked)] }));
+    assert.equal(result.action, 'rerun');
+  });
+
+  it('ignores a run with no pull request association', async () => {
+    const { result, client } = await nudge(routesFor({ ciRuns: [run({ pull_requests: [] })] }));
+    assert.equal(result.reason, 'no-ci-run-for-head');
+    assert.deepEqual(posted(client), []);
+  });
+
+  it('ignores runs for another PR that uses the same commit', async () => {
+    const { result, client } = await nudge(routesFor({ ciRuns: [run({ pull_requests: [{ number: 8 }] })] }));
+    assert.equal(result.reason, 'no-ci-run-for-head');
+    assert.deepEqual(posted(client), []);
+  });
+
+  it('does not rerun completed CI when the integrated browser job was out of scope', async () => {
+    const { result, client } = await nudge(routesFor({ jobs: [
+      { name: 'Build', conclusion: 'success' }, skippedJob('Checkout regression'),
+    ] }));
+    assert.equal(result.reason, 'already-full');
+    assert.ok(!client.calls.some(call => call.includes('checkout-browser.yml')));
   });
 
   it('picks the newest run for the head', async () => {

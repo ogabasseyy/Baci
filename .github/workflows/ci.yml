@@ -9,6 +9,9 @@ on:
   # Without this, an enabled merge queue would deadlock waiting for checks
   # that never start. See the `changes` job for merge_group handling.
   merge_group:
+  # Backstop targeted checks independently of main push concurrency.
+  schedule:
+    - cron: '37 2 * * *'
   workflow_dispatch:
     inputs:
       force_quality_gates:
@@ -20,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 # TURBO_TOKEN/TURBO_TEAM are Vercel Remote Cache secrets. They are scoped to the
@@ -41,13 +44,19 @@ jobs:
     # Read-only. The stage step reads Codex's comments and the pull request labels
     # (docs/runbooks/review-first-ci.md).
     permissions:
+      actions: read
       contents: read
       issues: read
       pull-requests: read
     outputs:
       stage: ${{ steps.stage_review.outputs.stage || steps.stage_full.outputs.stage }}
+      checkout_browser: ${{ steps.impact.outputs.checkout_browser }}
       mobile_admin: ${{ steps.gate.outputs.mobile_admin }}
       mobile_storefront: ${{ steps.gate.outputs.mobile_storefront }}
+      # For a verified single-app push, reuse only the planner's affected mode.
+      # Authorization, runner selection and review still use the real event.
+      plan_event: ${{ steps.impact.outputs.main_base && 'pull_request' || github.event_name }}
+      diff_base: ${{ steps.impact.outputs.main_base || github.event.pull_request.base.sha || 'origin/main' }}
       test_plan_mode: ${{ steps.test-plan.outputs.mode }}
       test_plan_reason: ${{ steps.test-plan.outputs.reason }}
       web: ${{ steps.gate.outputs.web }}
@@ -68,6 +77,12 @@ jobs:
       # files. The contract checker enforces this ordering.
       - name: Test capability register binding
         uses: ./.github/actions/capability-gate
+      - name: Resolve checkout coverage and verify the previous main push
+        id: impact
+        env:
+          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node .github/scripts/review-first-ci/impact.mjs
       - name: Test Android release SDK alignment
         run: node --test .github/scripts/android-release-sdk.test.mjs .github/scripts/android-release-sdk-platform.test.mjs .github/scripts/android-release-sdk-compat.test.mjs .github/scripts/android-admin-release-budget.test.mjs .github/scripts/mobile-gradle-wrapper.test.mjs .github/scripts/rn-suite-migration.test.mjs
       - name: Test release retries and dependency update policy
@@ -85,6 +100,7 @@ jobs:
       - name: Test pilot change-detection contract
         run: node --test .github/scripts/pilot-change-detection-contract.test.mjs
       - name: Test pre-push behind-base guard
+        if: steps.impact.outputs.hook_tests != 'false'
         run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs
       - name: Test CI change-scope resolver
         run: bash .github/scripts/resolve-ci-change-scope.test.sh
@@ -92,20 +108,21 @@ jobs:
         run: node --test .github/scripts/piggyvest-stuck-funds-runbook-ci.test.mjs
       - name: Test self-hosted OTA scripts and publish workflow
         run: node --test .github/scripts/storefront-ota-publish-workflow.test.mjs .github/scripts/smoke-check-ota-manifest.test.mjs .github/scripts/verify-storefront-self-hosted-ota-export.test.mjs
-      # paths-filter can't infer a base on merge_group events, and coalesced main
-      # pushes must validate the full integrated main commit so a docs-only push
-      # that cancels an in-flight web/DB push can never skip those gates.
+      # A missed or superseded push forces all gates on main. Scoped pushes use
+      # an immutable, verified base so later commits cannot change the diff.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name != 'merge_group' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || steps.impact.outputs.main_app
         with:
+          base: ${{ steps.impact.outputs.main_base }}
           token: ''
           filters: .github/filters/ci.yml
-      - name: Resolve change flags (run all gates on main pushes and in the merge queue)
+      - name: Resolve change flags
         id: gate
         env:
           EVENT_NAME: ${{ github.event_name }}
           GITHUB_REF: ${{ github.ref }}
+          MAIN_APP: ${{ steps.impact.outputs.main_app }}
           FILTER_MOBILE_ADMIN: ${{ steps.filter.outputs.mobile_admin }}
           FILTER_MOBILE_STOREFRONT: ${{ steps.filter.outputs.mobile_storefront }}
           FILTER_WEB: ${{ steps.filter.outputs.web }}
@@ -122,7 +139,8 @@ jobs:
       - name: Resolve test plan
         id: test-plan
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          EVENT_NAME: ${{ steps.impact.outputs.main_base && 'pull_request' || github.event_name }}
+          TURBO_SCM_BASE: ${{ steps.impact.outputs.main_base || github.event.pull_request.base.sha || 'origin/main' }}
         run: node .github/scripts/resolve-ci-test-plan.mjs --event "$EVENT_NAME" --base "$TURBO_SCM_BASE"
       # Review-first CI (docs/runbooks/review-first-ci.md): a pull request from this repository
       # runs only the quick checks until Codex reports no major findings for its exact head
@@ -187,7 +205,8 @@ jobs:
       - uses: ./.github/actions/pnpm-install-cached
       - name: Run Lint
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          EVENT_NAME: ${{ needs.changes.outputs.plan_event }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.diff_base }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             pnpm turbo lint --affected
@@ -198,7 +217,7 @@ jobs:
   quality-typecheck:
     name: Quality Gate - Typecheck
     needs: [changes]
-    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_TYPECHECK_ENABLED == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Cold hosted runs can exceed 15 minutes for install plus the normal typecheck; the production
     # build typecheck adds a second pass (~7 min warm, capped at 15 by its own step timeout).
@@ -232,7 +251,8 @@ jobs:
         run: node .github/scripts/cleanup-builder-ci-containers.mjs
       - name: Run Typecheck
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          EVENT_NAME: ${{ needs.changes.outputs.plan_event }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.diff_base }}
         run: |
           # CI type-checks the application graph only: the full web program
           # (including ~9k test files) peaks near 11 GB and is killed on the
@@ -299,7 +319,7 @@ jobs:
   quality-test:
     name: Quality Gate - Test
     needs: [changes]
-    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true') && needs.changes.outputs.stage == 'full'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true') && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_QUALITY_TEST_ENABLED == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Full web/mobile test fan-out reached ~15 minutes warm, but cold runs
     # (Turbo remote cache unavailable) measure 31m+ on GitHub-hosted runners —
@@ -316,15 +336,11 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
-      - name: Resolve test plan
-        id: test-plan
-        env:
-          EVENT_NAME: ${{ github.event_name }}
+      - name: Test CI planner and package boundaries
         run: |
           node --test .github/scripts/experience-runner-ci.test.mjs .github/scripts/resolve-ci-test-plan.test.mjs .github/scripts/resolve-ci-test-plan-config.test.mjs .github/scripts/resolve-ci-non-web-test-filters.test.mjs .github/scripts/run-ci-non-web-tests.test.mjs .github/scripts/shared-test-fixtures-boundary.test.mjs .github/scripts/shared-test-fixtures-boundary-patterns.test.mjs
-          node .github/scripts/resolve-ci-test-plan.mjs --event "$EVENT_NAME" --base "$TURBO_SCM_BASE"
       - name: Run portable experience runner units
-        if: steps.test-plan.outputs.mode != 'config-smoke'
+        if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
         run: pnpm --filter @baci/web test:experience:runner
       - name: Verify authenticated shipping recovery in PostgreSQL
         id: shipping-recovery
@@ -358,14 +374,14 @@ jobs:
       - name: Run Tests
         id: test-execution
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          TEST_PLAN_MODE: ${{ steps.test-plan.outputs.mode }}
-          TEST_PLAN_REASON: ${{ steps.test-plan.outputs.reason }}
+          EVENT_NAME: ${{ needs.changes.outputs.plan_event }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.diff_base }}
+          TEST_PLAN_MODE: ${{ needs.changes.outputs.test_plan_mode }}
+          TEST_PLAN_REASON: ${{ needs.changes.outputs.test_plan_reason }}
         run: |
           if [ "$TEST_PLAN_MODE" = "config-smoke" ]; then
             echo "$TEST_PLAN_REASON"
             pnpm exec biome check turbo.json .github/scripts/resolve-ci-test-plan.mjs .github/scripts/resolve-ci-test-plan.test.mjs .github/scripts/resolve-ci-test-plan-config.mjs .github/scripts/resolve-ci-test-plan-config.test.mjs
-            node --test .github/scripts/resolve-ci-test-plan.test.mjs .github/scripts/resolve-ci-test-plan-config.test.mjs .github/scripts/shared-test-fixtures-boundary.test.mjs .github/scripts/shared-test-fixtures-boundary-patterns.test.mjs
             exit 0
           fi
 
@@ -733,11 +749,11 @@ jobs:
         run: python3 supabase/tests/run_imei_access_boundary.py
 
   # Split out of "Quality Gate - Misc" (2026-11-15) and scoped to DB / deploy script PRs
-  # plus main / merge_group pushes so non-DB PRs skip 6 minutes of scratch PostgreSQL suites.
+  # plus full runs so unrelated changes skip the scratch PostgreSQL suites.
   quality-migration-applier:
     name: Quality Gate - Migration Applier
     needs: [changes]
-    if: (needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || github.event_name == 'push' || github.event_name == 'merge_group') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
+    if: (needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || github.event_name == 'merge_group') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -793,9 +809,9 @@ jobs:
           bash .claude/hooks/quality-gate-environment.test.sh
           bash .codex/hooks/quality-gate-affected-scope.test.sh
           bash .codex/hooks/quality-gate.test.sh
-      - name: Run CI Test Planner Unit Tests
+      - name: Run quiz production approval workflow tests
         if: needs.changes.outputs.web == 'true'
-        run: node --test .github/scripts/resolve-ci-test-plan.test.mjs .github/scripts/resolve-ci-test-plan-config.test.mjs .github/scripts/quiz-production-approval-workflow.test.mjs
+        run: node --test .github/scripts/quiz-production-approval-workflow.test.mjs
       - name: Test review-first CI scripts and workflow contract
         if: needs.changes.outputs.web == 'true'
         run: node --test .github/scripts/review-first-ci/*.test.mjs .github/scripts/draft-ci-policy.test.mjs
@@ -1052,12 +1068,18 @@ jobs:
           fi
           node ci_scripts/detect-silent-reverts.mjs
 
+  checkout-regression:
+    name: Checkout regression
+    needs: [changes]
+    if: needs.changes.outputs.stage == 'full' && needs.changes.outputs.checkout_browser != 'false'
+    uses: ./.github/workflows/checkout-browser.yml
+
   quality:
     # While review-first CI defers the full stage this job is skipped under a DIFFERENT name:
     # a skipped job named "Quality Gate" would count as a passed required check. The name and
     # the condition below must stay the same predicate (ci-workflow-contract.test.mjs).
     name: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || needs.changes.outputs.stage == 'full') && 'Quality Gate' || 'Quality Gate (deferred until Codex review)' }}
-    needs: [changes, cwv-runner-contracts, quality-lint, quality-typecheck, quality-typecheck-build, quality-test, quality-test-web, quality-repo-scans, quality-misc, quality-migration-applier, quality-db-replay, quality-disposable-sql, quality-quiz-approval, mobile-quality, silent-revert-guard]
+    needs: [changes, checkout-regression, cwv-runner-contracts, quality-lint, quality-typecheck, quality-typecheck-build, quality-test, quality-test-web, quality-repo-scans, quality-misc, quality-migration-applier, quality-db-replay, quality-disposable-sql, quality-quiz-approval, mobile-quality, silent-revert-guard]
     if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || needs.changes.outputs.stage == 'full') }}
     # Aggregate must not depend on `changes` outputs: if `changes` fails it still has to report.
     runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
@@ -1069,6 +1091,12 @@ jobs:
       - name: Verify split quality gate results
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          CHECKOUT_BROWSER_RESULT: ${{ needs['checkout-regression'].result }}
+          CHECKOUT_BROWSER_CHANGED: ${{ needs.changes.outputs.checkout_browser }}
+          CWV_RUNNER_CHANGED: ${{ needs.changes.outputs.cwv_runner }}
+          DEPLOY_SCRIPTS_CHANGED: ${{ needs.changes.outputs.deploy_scripts }}
+          PIGGYVEST_RUNBOOK_CHANGED: ${{ needs.changes.outputs.piggyvest_runbook }}
+          AGENT_GATE_SCRIPTS_CHANGED: ${{ needs.changes.outputs.agent_gate_scripts }}
           CWV_RUNNER_CONTRACTS_RESULT: ${{ needs['cwv-runner-contracts'].result }}
           LINT_RESULT: ${{ needs['quality-lint'].result }}
           TYPECHECK_RESULT: ${{ needs['quality-typecheck'].result }}
@@ -1093,29 +1121,21 @@ jobs:
   mobile-quality:
     name: Mobile Admin Guardrails
     needs: [changes]
+    if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        uses: ./.github/actions/pnpm-install-cached
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: pnpm --dir apps/mobile-admin exec vitest run scripts/check-platform-drift.test.ts
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: pnpm --dir apps/mobile-admin exec vitest run scripts/check-module-size.test.ts
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: pnpm --dir apps/mobile-admin exec vitest run lib/shared-test-fixtures-boundary.test.ts
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: pnpm --dir apps/mobile-admin check:platform-drift
-      - if: needs.changes.outputs.mobile_admin == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
-        run: pnpm --dir apps/mobile-admin check:module-size
-      - if: needs.changes.outputs.mobile_admin != 'true' || needs.changes.outputs.test_plan_mode == 'config-smoke'
-        run: echo "No mobile-admin changes — skipping mobile guardrail checks"
+      - uses: ./.github/actions/pnpm-install-cached
+      - run: pnpm --dir apps/mobile-admin exec vitest run scripts/check-platform-drift.test.ts
+      - run: pnpm --dir apps/mobile-admin exec vitest run scripts/check-module-size.test.ts
+      - run: pnpm --dir apps/mobile-admin exec vitest run lib/shared-test-fixtures-boundary.test.ts
+      - run: pnpm --dir apps/mobile-admin check:platform-drift
+      - run: pnpm --dir apps/mobile-admin check:module-size
 
   build:
     # Deferred under a different name for the same reason as `quality` above.

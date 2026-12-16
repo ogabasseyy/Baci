@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createGithubClient } from './github-api.mjs';
-import { nudgePullRequest, sweepRecentRuns } from './nudge.mjs';
+import { nudgePullRequest, sameHead, sweepRecentRuns } from './nudge.mjs';
 import { BREAK_GLASS_LABEL, parseTimeoutMinutes, sweepLookbackMs } from './stage-decision.mjs';
 
 const MAY_BREAK_GLASS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -12,8 +12,6 @@ export function pullRequestTargets(eventName, payload) {
   switch (eventName) {
     case 'issue_comment':
       return payload.issue?.pull_request ? [payload.issue.number] : [];
-    case 'pull_request_target':
-      return payload.pull_request ? [payload.pull_request.number] : [];
     case 'workflow_run':
       return (payload.workflow_run?.pull_requests ?? []).map((pr) => pr.number);
     case 'schedule':
@@ -53,6 +51,13 @@ export async function runNudge({ env, client, now = Date.now(), log = console.lo
 
   if (targets === 'sweep') {
     return sweepRecentRuns({ client: github, repository, since: new Date(now - sweepLookbackMs(timeoutMinutes)).toISOString(), nudge, log });
+  }
+  const run = payload.workflow_run;
+  if (env.EVENT_NAME === 'workflow_run' && !targets.length && run?.head_branch &&
+      run.head_repository?.full_name === repository && /^[a-f0-9]{40}$/.test(run.head_sha)) {
+    const head = encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch);
+    const prs = await github.get(`/repos/${repository}/pulls?state=open&base=main&head=${head}`);
+    if (prs.length === 1 && sameHead(run, prs[0], repository)) targets.push(prs[0].number);
   }
   const results = [];
   for (const prNumber of targets) {

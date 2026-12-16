@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { isCiNowCommand, pullRequestTargets, runNudge } from './nudge-cli.mjs';
-import { HEAD, NOW, REPO, codexRoutes, fakeGithub, fixture } from './test-support.mjs';
+import { HEAD, NOW, REPO, codexRoutes, fakeGithub, fixture, pullRequest } from './test-support.mjs';
 
 const comment = (body, association = 'OWNER') => ({ issue: { number: 7, pull_request: {} }, comment: { body, author_association: association, user: { login: 'someone' } } });
 
@@ -14,8 +14,8 @@ describe('pullRequestTargets', () => {
     assert.deepEqual(pullRequestTargets('issue_comment', { issue: { number: 3 }, comment: {} }), []);
   });
 
-  it('reads the pull request of a label event', () => {
-    assert.deepEqual(pullRequestTargets('pull_request_target', { pull_request: { number: 12 } }), [12]);
+  it('does not trust direct privileged label events', () => {
+    assert.deepEqual(pullRequestTargets('pull_request_target', { pull_request: { number: 12 } }), []);
   });
 
   it('reads the pull requests attached to a finished run', () => {
@@ -65,7 +65,7 @@ describe('runNudge', () => {
   const ciRunsPath = `/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${HEAD}&event=pull_request`;
   const routes = () => ({
     ...codexRoutes({ issueComments: [summaryClean] }),
-    [`GET ${ciRunsPath}`]: [{ id: 500, run_number: 1, run_attempt: 1, status: 'completed', conclusion: 'success', created_at: '2026-11-11T13:30:00Z', html_url: 'u' }],
+    [`GET ${ciRunsPath}`]: [{ id: 500, pull_requests: [{ number: 7 }], run_number: 1, run_attempt: 1, status: 'completed', conclusion: 'success', created_at: '2026-11-11T13:30:00Z', html_url: 'u' }],
     [`GET /repos/${REPO}/actions/workflows/checkout-browser.yml/runs?head_sha=${HEAD}&event=pull_request`]: [],
     [`GET /repos/${REPO}/actions/runs/500/jobs?filter=latest`]: [],
     [`POST /repos/${REPO}/actions/runs/500/rerun`]: {},
@@ -101,6 +101,22 @@ describe('runNudge', () => {
     const client = fakeGithub({ [`GET ${path}`]: [], [`GET /repos/${REPO}/issues/events?per_page=100&page=1`]: [] });
     await runNudge({ env: env('schedule', {}, { BACI_CODEX_WAIT_TIMEOUT_MINUTES: '720' }), client, now, log: () => {} });
     assert.equal(client.calls[0], `GET ${path}`);
+  });
+
+  it('recovers a missing run association only for the exact branch, repo and head', async () => {
+    const path = 'GET /repos/o/r/pulls?state=open&base=main&head=o%3Afeature';
+    const run = { pull_requests: [], head_branch: 'feature', head_sha: HEAD, head_repository: { full_name: REPO } };
+    const trigger = async (overrides, prs) => {
+      const client = fakeGithub({ ...routes(), [path]: prs });
+      return runNudge({
+        env: env('workflow_run', { workflow_run: { ...run, ...overrides } }),
+        client, now: Date.parse(NOW), log: () => {},
+      });
+    };
+    assert.equal((await trigger({}, [pullRequest()]))[0].action, 'rerun');
+    assert.deepEqual(await trigger({ head_repository: { full_name: 'fork/r' } }, [pullRequest()]), []);
+    assert.deepEqual(await trigger({ head_sha: 'f'.repeat(40) }, [pullRequest()]), []);
+    assert.deepEqual(await trigger({}, [pullRequest(), pullRequest({ number: 8 })]), []);
   });
 
   it('reports nothing to do for events without a pull request', async () => {

@@ -24,21 +24,35 @@ const WORKFLOWS = [
 
 const skip = (reason) => ({ action: 'skip', reason });
 
-async function latestRun(client, repository, workflow, sha) {
+// GitHub sometimes omits pull_requests. Bind both sides of that lookup to
+// the same exact head and never use a shared SHA alone to pick a run.
+export function sameHead(run, pr, repository) {
+  return Boolean(run.head_branch && run.head_sha) &&
+    run.head_repository?.full_name === repository && pr.head?.repo?.full_name === repository &&
+    run.head_branch === pr.head.ref && run.head_sha === pr.head.sha;
+}
+
+async function latestRun(client, repository, workflow, pr) {
+  const sha = pr.head.sha;
   const runs = await client.paginate(`/repos/${repository}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=pull_request`, 'workflow_runs');
-  return runs.reduce((best, run) => (!best || run.run_number > best.run_number ? run : best), null);
+  // A branch can reuse another PR's SHA. Never select a run explicitly bound to another PR.
+  return runs.filter((run) => run.pull_requests?.length
+    ? run.pull_requests.some((item) => item.number === pr.number)
+    : sameHead(run, pr, repository))
+    .reduce((best, run) => (!best || run.run_number > best.run_number ? run : best), null);
 }
 
 // Where does the pull request's run of one workflow stand?
 //   in-progress | did-not-pass | quick (finished, heavy jobs still deferred) | full (heavy jobs ran)
-async function inspect(client, repository, workflow, sha) {
-  const run = await latestRun(client, repository, workflow.file, sha);
+async function inspect(client, repository, workflow, pr) {
+  const run = await latestRun(client, repository, workflow.file, pr);
   if (!run) return null;
   if (run.status !== 'completed') return { run, state: 'in-progress' };
   if (run.conclusion !== 'success') return { run, state: 'did-not-pass' };
   const jobs = await client.paginate(`/repos/${repository}/actions/runs/${run.id}/jobs?filter=latest`, 'jobs');
   const ran = jobs.some((job) => workflow.heavyJobs.has(job.name) && job.conclusion !== 'skipped');
-  return { run, state: ran ? 'full' : 'quick' };
+  const integrated = jobs.some((job) => job.name === 'Checkout regression' || job.name.startsWith('Checkout regression / '));
+  return { run, state: ran ? 'full' : 'quick', integrated };
 }
 
 async function setStatus({ client, repository, sha, state, description, url, dryRun, log }) {
@@ -58,13 +72,14 @@ export async function nudgePullRequest({ client, repository, prNumber, mode, now
   if (pr.state !== 'open') return skip('closed');
   if (pr.head?.repo?.full_name !== repository) return skip('fork');
   if (pr.base?.ref !== 'main') return skip('not-main');
+  if (pr.draft) return { action: 'wait', reason: 'draft' };
   const sha = pr.head.sha;
 
-  // Each workflow is tracked on its own: the browser regression can still be deferred while the
-  // CI run is already full (or the other way round), and each finished run needs its own re-run.
-  const [ci, browser] = await Promise.all(WORKFLOWS.map((workflow) => inspect(client, repository, workflow, sha)));
+  const ci = await inspect(client, repository, WORKFLOWS[0], pr);
   if (!ci) return skip('no-ci-run-for-head');
   if (ci.state === 'did-not-pass') return skip('quick-checks-did-not-pass');
+  // In-flight PRs from before the rollout still have a separate browser workflow.
+  const browser = ci.integrated ? null : await inspect(client, repository, WORKFLOWS[1], pr);
   const deferred = [ci, browser].filter((entry) => entry?.state === 'quick');
   if (deferred.length === 0) return skip([ci, browser].some((entry) => entry?.state === 'in-progress') ? 'in-progress' : 'already-full');
 

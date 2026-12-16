@@ -159,7 +159,7 @@ export async function PATCH(
     const { data: existingOrder, error: checkError } = await supabase
       .from('orders')
       .select(
-        'id, order_number, shipping_status, payment_status, payment_method, is_credit_order, customer_id, selected_quote_id, shipping_provider, shipping_funding_source, shipping_address, tracking_number, shipment_id'
+        'id, order_number, shipping_status, delivered_at, payment_status, payment_method, is_credit_order, customer_id, selected_quote_id, shipping_provider, shipping_funding_source, shipping_address, tracking_number, shipment_id'
       )
       .eq('id', id)
       .eq('merchant_id', merchantId)
@@ -266,6 +266,12 @@ export async function PATCH(
     }
     if (shipping_status !== undefined) {
       updates.shipping_status = shipping_status;
+      if (
+        (shipping_status === 'delivered' || shipping_status === 'completed') &&
+        !existingOrder.delivered_at
+      ) {
+        updates.delivered_at = new Date().toISOString();
+      }
     }
     if (notes !== undefined) {
       updates.notes = notes;

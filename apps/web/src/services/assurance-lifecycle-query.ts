@@ -161,7 +161,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       ? DELIVERED_STATUSES.has((order?.shipping_status ?? '').toLowerCase())
       : true;
     const deliveredIso = isOrderDelivered
-      ? (order?.delivered_at ?? order?.created_at ?? null)
+      ? (order?.delivered_at ?? null)
       : null;
     const { stage, edgeFlags, daysRemaining } = classifyPolicyRow(
       p,
@@ -224,9 +224,8 @@ export async function getMerchantAssuranceLifecycleSnapshot(
     const isTransit = TRANSIT_STATUSES.has(shipStatus);
     if (!isDelivered && !isTransit) continue;
 
-    const deliveredIso = order.delivered_at ?? order.created_at;
     const daysSinceDelivery = isDelivered
-      ? daysBetween(now, deliveredIso)
+      ? daysBetween(now, order.delivered_at)
       : null;
     const edgeFlags: AssuranceEdgeFlag[] =
       daysSinceDelivery !== null && daysSinceDelivery >= 14

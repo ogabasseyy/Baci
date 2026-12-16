@@ -158,7 +158,7 @@ export async function runAssuranceLifecycleSweep(
           ? row.daysSinceDelivery !== null &&
             row.daysSincePolicyCreated !== null
             ? Math.min(row.daysSinceDelivery, row.daysSincePolicyCreated)
-            : (row.daysSinceDelivery ?? row.daysSincePolicyCreated)
+            : row.daysSinceDelivery
           : row.daysSincePolicyCreated;
         if (
           canRemindForInspection &&

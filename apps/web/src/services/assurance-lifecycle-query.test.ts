@@ -97,4 +97,89 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
       expect(row.orderDelivered).toBe(false);
     }
   });
+
+  it('does not fall back to order.created_at when delivered_at is null on delivered orders', async () => {
+    const { supabase, now } = makeSnapshotSupabase({
+      policiesPages: [
+        [
+          {
+            id: 'pol-deliv-null',
+            order_id: 'ord-deliv-null',
+            order_item_id: 'item-pol-null',
+            customer_id: 'cust-1',
+            customer_name: 'Ada',
+            customer_email: 'ada@example.com',
+            customer_phone: null,
+            mycover_policy_number: 'MCA-NULL',
+            status: 'active',
+            inspection_status: 'pending',
+            inspection_link: 'https://inspect.mycover.ai/null',
+            claim_status: null,
+            claim_stage: null,
+            claim_link: null,
+            certificate_url: null,
+            policy_expiry_date: '2027-06-01T00:00:00Z',
+            activation_failure_reason: null,
+            source: 'merchant_confirm',
+            items_insured: { product_name: 'iPhone 16' },
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ],
+      ],
+      itemsPages: [
+        [
+          {
+            id: 'item-deliv-null',
+            order_id: 'ord-item-null',
+            name: 'MacBook Pro',
+            orders: {
+              id: 'ord-item-null',
+              order_number: 'ORD-ITEM-NULL',
+              customer_id: 'cust-2',
+              customer_name: 'Sade',
+              customer_email: 'sade@example.com',
+              customer_phone: null,
+              payment_status: 'paid',
+              shipping_status: 'delivered',
+              delivered_at: null,
+              created_at: '2026-11-20T00:00:00Z',
+            },
+          },
+        ],
+      ],
+      missingOrders: [
+        {
+          id: 'ord-deliv-null',
+          order_number: 'ORD-POL-NULL',
+          customer_id: 'cust-1',
+          customer_name: 'Ada',
+          customer_email: 'ada@example.com',
+          customer_phone: null,
+          payment_status: 'paid',
+          shipping_status: 'delivered',
+          delivered_at: null,
+          created_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+    });
+
+    const snapshot = await getMerchantAssuranceLifecycleSnapshot(
+      supabase,
+      'merch-1',
+      now
+    );
+
+    const policyRow = snapshot.rows.find(
+      (r) => r.policyId === 'pol-deliv-null'
+    );
+    expect(policyRow?.orderDelivered).toBe(true);
+    expect(policyRow?.daysSinceDelivery).toBeNull();
+
+    const itemRow = snapshot.rows.find(
+      (r) => r.orderItemId === 'item-deliv-null'
+    );
+    expect(itemRow?.orderDelivered).toBe(true);
+    expect(itemRow?.daysSinceDelivery).toBeNull();
+    expect(itemRow?.edgeFlags).not.toContain('stale_unactivated_14d');
+  });
 });

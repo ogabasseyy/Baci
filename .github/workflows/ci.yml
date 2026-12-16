@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 # TURBO_TOKEN/TURBO_TEAM are Vercel Remote Cache secrets. They are scoped to the
 # individual hosted turbo test steps that need them rather than the
@@ -92,18 +92,20 @@ jobs:
         run: node --test .github/scripts/piggyvest-stuck-funds-runbook-ci.test.mjs
       - name: Test self-hosted OTA scripts and publish workflow
         run: node --test .github/scripts/storefront-ota-publish-workflow.test.mjs .github/scripts/smoke-check-ota-manifest.test.mjs .github/scripts/verify-storefront-self-hosted-ota-export.test.mjs
-      # paths-filter can't infer a base on merge_group events, so skip it there
-      # and run every gate (the queue validates the full integration anyway).
+      # paths-filter can't infer a base on merge_group events, and coalesced main
+      # pushes must validate the full integrated main commit so a docs-only push
+      # that cancels an in-flight web/DB push can never skip those gates.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           token: ''
           filters: .github/filters/ci.yml
-      - name: Resolve change flags (run all gates in the merge queue)
+      - name: Resolve change flags (run all gates on main pushes and in the merge queue)
         id: gate
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
           FILTER_MOBILE_ADMIN: ${{ steps.filter.outputs.mobile_admin }}
           FILTER_MOBILE_STOREFRONT: ${{ steps.filter.outputs.mobile_storefront }}
           FILTER_WEB: ${{ steps.filter.outputs.web }}
@@ -196,7 +198,7 @@ jobs:
   quality-typecheck:
     name: Quality Gate - Typecheck
     needs: [changes]
-    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_TYPECHECK_ENABLED == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Cold hosted runs can exceed 15 minutes for install plus the normal typecheck; the production
     # build typecheck adds a second pass (~7 min warm, capped at 15 by its own step timeout).
@@ -209,11 +211,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
       - name: Install isolated builder auth typecheck dependencies
+        if: needs.changes.outputs.web == 'true'
         run: pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile
       - name: Run isolated builder auth tests
         id: builder-auth-tests
+        if: needs.changes.outputs.web == 'true'
         run: |
-          node --test .github/scripts/ci-builder-container-labels.test.mjs .github/scripts/cleanup-builder-ci-containers.test.mjs .github/scripts/ci-typecheck-runner-contract.test.mjs
+          node --test .github/scripts/ci-container-sources.test.mjs .github/scripts/ci-builder-container-labels.test.mjs .github/scripts/cleanup-builder-ci-containers.test.mjs .github/scripts/ci-typecheck-runner-contract.test.mjs
           pnpm --dir apps/web/tools/builder-auth typecheck
           pnpm --dir apps/web/tools/builder-auth test
           node --test apps/builder-execution-proxy/worker.*.test.mjs
@@ -258,12 +262,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$STATUS"
 
-  # Split out of "Quality Gate - Typecheck" (2026-11-15): the two compiler passes ran one after
-  # the other (~2 + ~2.5 min) and made Typecheck the slowest quick job. Same condition, same runner.
+  # Split out of "Quality Gate - Typecheck" (2026-11-15), then serialized after it
+  # (2026-12-16) so two 7 GB `@baci/web` tsc passes from the same run never collide on Contabo.
   quality-typecheck-build:
     name: Quality Gate - Production Typecheck
-    needs: [changes]
-    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    needs: [changes, quality-typecheck]
+    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && 45 || 30 }}
     steps:
@@ -295,7 +299,7 @@ jobs:
   quality-test:
     name: Quality Gate - Test
     needs: [changes]
-    if: needs.changes.outputs.web == 'true' && needs.changes.outputs.stage == 'full'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true') && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && vars.BACI_PRIVATE_QUALITY_TEST_ENABLED == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     # Full web/mobile test fan-out reached ~15 minutes warm, but cold runs
     # (Turbo remote cache unavailable) measure 31m+ on GitHub-hosted runners —
@@ -324,13 +328,16 @@ jobs:
         run: pnpm --filter @baci/web test:experience:runner
       - name: Verify authenticated shipping recovery in PostgreSQL
         id: shipping-recovery
+        if: needs.changes.outputs.web == 'true'
         env:
           BACI_SHIPPING_QUOTE_POSTGRES: '1'
         run: |
           node --test supabase/tests/extract-sql-function-definition.test.mjs
           # Keep image downloads outside the database hooks and avoid concurrent cold starts.
-          docker image inspect postgres:17-alpine >/dev/null 2>&1 || docker pull postgres:17-alpine
+          image=mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+          docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
           pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+            src/lib/shipping/shipping-quote-route-proof.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-acl.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-concurrency.postgres.test.ts \
@@ -339,6 +346,8 @@ jobs:
             src/lib/shipping/customer-checkout-shipping-recovery-aliases.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-delivery.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-retry.postgres.test.ts \
+            src/lib/shipping/customer-checkout-shipping-recovery-backstop.postgres.test.ts \
+            src/lib/shipping/customer-checkout-shipping-recovery-reconciliation.postgres.test.ts \
             src/lib/shipping/gigl-wallet-staff-access.postgres.test.ts \
             src/lib/shipping/gigl-external-waybill-link.postgres.test.ts \
             src/lib/shipping/gigl-price-round-100.postgres.test.ts
@@ -582,7 +591,7 @@ jobs:
         # of passing silently. Needs Docker on the runner (checked on the Contabo CI server). Docker picks the
         # host port (the steps read it from job.services.postgres.ports), so two Disposable SQL jobs on one
         # server never collide on 5432.
-        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        image: mirror.gcr.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -723,12 +732,12 @@ jobs:
           IMEI_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 supabase/tests/run_imei_access_boundary.py
 
-  # Split out of "Quality Gate - Misc" (2026-11-15): this one step took ~3.5 of Misc's ~7 min
-  # (scratch-PostgreSQL SQL contract suites). Same condition as Misc, so nothing runs less often.
+  # Split out of "Quality Gate - Misc" (2026-11-15) and scoped to DB / deploy script PRs
+  # plus main / merge_group pushes so non-DB PRs skip 6 minutes of scratch PostgreSQL suites.
   quality-migration-applier:
     name: Quality Gate - Migration Applier
     needs: [changes]
-    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    if: (needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || github.event_name == 'push' || github.event_name == 'merge_group') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -744,7 +753,7 @@ jobs:
   quality-misc:
     name: Quality Gate - Misc
     needs: [changes]
-    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
+    if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && 30 || 15 }}
     steps:
@@ -845,6 +854,7 @@ jobs:
           node --test
           .github/scripts/assert-guide-prebuilt.test.mjs
           .github/scripts/current-main-deploy-guard.test.mjs
+          .github/scripts/verify-main-ci-green.test.mjs
           .github/scripts/deploy-guard-descendants.test.mjs
           .github/scripts/deploy-mcp-server.test.mjs
           .github/scripts/deploy-vps-readiness-checkout.test.mjs
@@ -916,7 +926,7 @@ jobs:
           .github/scripts/release-budget-contract.test.mjs
           && bash .github/scripts/verify-gigl-worker-final-state.test.sh
       - name: Verify Quiz Assets
-        if: needs.changes.outputs.web == 'true' || needs.changes.outputs.quiz_db == 'true'
+        if: needs.changes.outputs.web == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.mobile_storefront == 'true'
         run: pnpm --filter @baci/web verify:quiz-assets
       # A migration-only (quiz_db) PR would otherwise satisfy this required gate
       # with no real work, because every other step is web/mobile/production-only.

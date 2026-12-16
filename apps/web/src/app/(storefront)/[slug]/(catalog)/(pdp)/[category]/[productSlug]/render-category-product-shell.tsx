@@ -166,8 +166,10 @@ export async function renderCategoryProductShell({
 
   return (
     <>
+      {/* Keep the hero and streamed details in one measurable scroll target.
+          The hero's theme wrapper uses display: contents. */}
       {criticalCommerceContext ? (
-        <>
+        <div>
           <OgabasseyPdpCriticalCommerceProvider
             awaitingQuerySelectionSync
             cartProduct={criticalCommerceContext.cartProduct}
@@ -220,7 +222,7 @@ export async function renderCategoryProductShell({
               productResultPromise={productResultPromise}
             />
           </Suspense>
-        </>
+        </div>
       ) : (
         <Suspense
           fallback={

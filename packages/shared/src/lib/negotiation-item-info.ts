@@ -18,7 +18,7 @@ function cleanOptionalString(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-function cleanVariantAttributes(
+export function cleanVariantAttributes(
   attributes: Record<string, string> | undefined
 ): Record<string, string> | undefined {
   const entries = Object.entries(attributes ?? {}).flatMap(([key, value]) => {

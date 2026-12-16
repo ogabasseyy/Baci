@@ -6,18 +6,17 @@ import {
   loadCreditDirectScript,
   openCreditDirectCheckout,
 } from './credit-direct-client';
+import { resetCreditDirectScriptLoaderForTests } from './credit-direct-script-loader';
 
 const CREDIT_DIRECT_SCRIPT_URL =
   'https://checkout.creditdirect.ng/bnpl/checkout.min.js';
+const SCRIPT_SELECTOR = `script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`;
 
-function createMockConnect() {
-  return function MockConnect() {
-    return {
-      open: vi.fn(),
-      setup: vi.fn(),
-    };
-  } as unknown as typeof window.Connect;
-}
+const createMockConnect = () =>
+  (() => ({
+    open: vi.fn(),
+    setup: vi.fn(),
+  })) as unknown as typeof window.Connect;
 
 function spyHeadAppend(
   onAppend?: (script: HTMLScriptElement, callIndex: number) => void
@@ -36,27 +35,22 @@ function spyHeadAppend(
   return { appendedScripts, spy };
 }
 
+function resetScriptState() {
+  resetCreditDirectScriptLoaderForTests();
+  vi.restoreAllMocks();
+  for (const s of document.querySelectorAll(SCRIPT_SELECTOR)) s.remove();
+  delete window.Connect;
+}
+
 describe('loadCreditDirectScript resilience', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.restoreAllMocks();
-    document
-      .querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
-      .forEach((script) => {
-        script.remove();
-      });
-    delete window.Connect;
+    resetScriptState();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
-    document
-      .querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
-      .forEach((script) => {
-        script.remove();
-      });
-    delete window.Connect;
+    resetScriptState();
   });
 
   it('retries transient script load errors with backoff and removes failed nodes', async () => {
@@ -70,12 +64,12 @@ describe('loadCreditDirectScript resilience', () => {
     appendedScripts[0].dispatchEvent(new Event('error'));
     await Promise.resolve();
 
-    // Failed script node should be cleaned up and retry scheduled after backoff
+    // Failed script node should be cleaned up and retry scheduled after 800ms backoff
     expect(appendedScripts[0].isConnected).toBe(false);
-    await vi.advanceTimersByTimeAsync(299);
+    await vi.advanceTimersByTimeAsync(799);
     expect(appendedScripts).toHaveLength(1);
 
-    // Attempt 2 fires after 300ms backoff and also fails
+    // Attempt 2 fires after 800ms backoff and also fails
     await vi.advanceTimersByTimeAsync(1);
     expect(appendedScripts).toHaveLength(2);
     expect(appendedScripts[1].isConnected).toBe(true);
@@ -83,8 +77,8 @@ describe('loadCreditDirectScript resilience', () => {
     await Promise.resolve();
     expect(appendedScripts[1].isConnected).toBe(false);
 
-    // Attempt 3 fires after 600ms backoff and succeeds
-    await vi.advanceTimersByTimeAsync(599);
+    // Attempt 3 fires after 1800ms backoff and succeeds
+    await vi.advanceTimersByTimeAsync(1799);
     expect(appendedScripts).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(appendedScripts).toHaveLength(3);
@@ -108,12 +102,10 @@ describe('loadCreditDirectScript resilience', () => {
     const rejectionExpectation = expect(firstAttempt).rejects.toThrow(
       'Failed to load Credit Direct script'
     );
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2600);
     await rejectionExpectation;
 
-    expect(
-      document.querySelectorAll(`script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`)
-    ).toHaveLength(0);
+    expect(document.querySelectorAll(SCRIPT_SELECTOR)).toHaveLength(0);
 
     // Manual retry without page reload appends a fresh script and resolves cleanly
     const secondAttempt = loadCreditDirectScript();
@@ -131,10 +123,10 @@ describe('loadCreditDirectScript resilience', () => {
     const promise = loadCreditDirectScript();
     expect(appendedScripts).toHaveLength(1);
 
-    // Advance past 10s per-attempt timeout + 300ms retry delay
+    // Advance past 10s per-attempt timeout + 800ms retry delay
     await vi.advanceTimersByTimeAsync(10_000);
     expect(appendedScripts[0].isConnected).toBe(false);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
 
     expect(appendedScripts).toHaveLength(2);
     window.Connect = createMockConnect();
@@ -153,7 +145,7 @@ describe('loadCreditDirectScript resilience', () => {
     appendedScripts[0].dispatchEvent(new Event('load'));
     await Promise.resolve();
     expect(appendedScripts[0].isConnected).toBe(false);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
 
     expect(appendedScripts).toHaveLength(2);
     window.Connect = createMockConnect();
@@ -172,7 +164,7 @@ describe('loadCreditDirectScript resilience', () => {
 
     // Attempt 1 fails; both callers wait on Attempt 2
     appendedScripts[0].dispatchEvent(new Event('error'));
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
     expect(appendedScripts).toHaveLength(2);
 
     window.Connect = createMockConnect();
@@ -195,7 +187,7 @@ describe('loadCreditDirectScript resilience', () => {
     expect(appendedScripts).toHaveLength(0);
 
     staleScript.dispatchEvent(new Event('error'));
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
 
     expect(staleScript.isConnected).toBe(false);
     expect(appendedScripts).toHaveLength(1);
@@ -250,7 +242,7 @@ describe('loadCreditDirectScript resilience', () => {
       onSuccess: vi.fn(),
     });
 
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
     await checkoutPromise;
 
     expect(onError).not.toHaveBeenCalled();
@@ -266,11 +258,11 @@ describe('loadCreditDirectScript resilience', () => {
     // Attempt 1 & Attempt 2 fail
     expect(appendedScripts).toHaveLength(1);
     appendedScripts[0].dispatchEvent(new Event('error'));
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(800);
 
     expect(appendedScripts).toHaveLength(2);
     appendedScripts[1].dispatchEvent(new Event('error'));
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(1800);
 
     // Attempt 3 is pending; an earlier timed-out script initializes Connect late
     // before attempt 3 times out.
@@ -292,17 +284,15 @@ describe('loadCreditDirectScript resilience', () => {
     );
 
     expect(appendedScripts[0].src).toBe(CREDIT_DIRECT_SCRIPT_URL);
-    await vi.advanceTimersByTimeAsync(10_000 + 300);
+    await vi.advanceTimersByTimeAsync(10_000 + 800);
 
     expect(appendedScripts[1].src).toBe(`${CREDIT_DIRECT_SCRIPT_URL}?retry=1`);
-    await vi.advanceTimersByTimeAsync(15_000 + 600);
+    await vi.advanceTimersByTimeAsync(15_000 + 1800);
 
     expect(appendedScripts[2].src).toBe(`${CREDIT_DIRECT_SCRIPT_URL}?retry=2`);
     await vi.advanceTimersByTimeAsync(20_000);
 
     await rejectionExpectation;
-    expect(
-      document.querySelectorAll(`script[src^="${CREDIT_DIRECT_SCRIPT_URL}"]`)
-    ).toHaveLength(0);
+    expect(document.querySelectorAll(SCRIPT_SELECTOR)).toHaveLength(0);
   });
 });

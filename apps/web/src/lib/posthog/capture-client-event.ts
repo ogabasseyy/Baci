@@ -1,3 +1,10 @@
+import {
+  armPendingInstantClientEventsFlush,
+  disarmPendingInstantClientEventsFlush,
+  flushPendingInstantClientEventsBeacon,
+  type PendingClientEventEntry,
+} from '@/lib/posthog/flush-pending-client-events';
+
 const MAX_PENDING_CLIENT_EVENTS = 20;
 
 export interface ClientEventSinkOptions {
@@ -15,16 +22,28 @@ export interface CaptureClientEventOptions extends ClientEventSinkOptions {
   onDropped?: () => void;
 }
 
-interface PendingClientEvent {
-  event: string;
-  properties: Record<string, unknown>;
-  sendInstantly?: boolean;
-  onDelivered?: () => void;
-  onDropped?: () => void;
-}
+type UrgentBootListener = () => void;
 
 let sink: ClientEventSink | null = null;
-let pendingClientEvents: PendingClientEvent[] = [];
+let pendingClientEvents: PendingClientEventEntry[] = [];
+const urgentBootListeners = new Set<UrgentBootListener>();
+
+function removePendingClientEvent(entry: PendingClientEventEntry): void {
+  const index = pendingClientEvents.indexOf(entry);
+  if (index !== -1) {
+    pendingClientEvents.splice(index, 1);
+  }
+}
+
+function flushPendingInstantClientEvents(): number {
+  if (sink !== null) {
+    return 0;
+  }
+  return flushPendingInstantClientEventsBeacon({
+    pendingEvents: pendingClientEvents,
+    removeEvent: removePendingClientEvent,
+  });
+}
 
 function invokeSafely(callback?: () => void): void {
   if (!callback) {
@@ -37,7 +56,7 @@ function invokeSafely(callback?: () => void): void {
   }
 }
 
-function enqueuePendingClientEvent(entry: PendingClientEvent): void {
+function enqueuePendingClientEvent(entry: PendingClientEventEntry): void {
   pendingClientEvents.push(entry);
   while (pendingClientEvents.length > MAX_PENDING_CLIENT_EVENTS) {
     // Prefer evicting non-instant background events ahead of critical funnel
@@ -57,7 +76,21 @@ export function hasPendingClientEvents(): boolean {
   return pendingClientEvents.length > 0;
 }
 
+export function hasPendingInstantClientEvents(): boolean {
+  return pendingClientEvents.some((entry) => Boolean(entry.sendInstantly));
+}
+
+export function subscribeToUrgentClientEvent(
+  listener: UrgentBootListener
+): () => void {
+  urgentBootListeners.add(listener);
+  return () => {
+    urgentBootListeners.delete(listener);
+  };
+}
+
 export function clearPendingClientEvents(): void {
+  disarmPendingInstantClientEventsFlush();
   const dropped = pendingClientEvents;
   pendingClientEvents = [];
   for (const entry of dropped) {
@@ -118,6 +151,15 @@ export function captureClientEvent(
       ...(options?.onDelivered ? { onDelivered: options.onDelivered } : {}),
       ...(options?.onDropped ? { onDropped: options.onDropped } : {}),
     });
+
+    if (options?.sendInstantly) {
+      armPendingInstantClientEventsFlush(() => {
+        flushPendingInstantClientEvents();
+      });
+      for (const listener of urgentBootListeners) {
+        invokeSafely(listener);
+      }
+    }
   } catch {
     invokeSafely(options?.onDropped);
     // Telemetry is best-effort — never surface capture failures to the user.
@@ -131,6 +173,7 @@ export function captureClientEvent(
  */
 export function connectClientEventSink(nextSink: ClientEventSink): void {
   sink = nextSink;
+  disarmPendingInstantClientEventsFlush();
 
   const queued = pendingClientEvents;
   pendingClientEvents = [];

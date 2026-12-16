@@ -84,6 +84,7 @@
     "@ai-sdk/openai": "3.0.71",
     "@ai-sdk/openai-compatible": "2.0.56",
     "@ai-sdk/rsc": "^2.0.205",
+    "@babel/parser": "7.29.8",
     "@baci/experience-sdk": "workspace:*",
     "@baci/shared": "workspace:*",
     "@copilotkit/react-core": "^1.60.1",

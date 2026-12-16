@@ -104,3 +104,11 @@ describe('fetchMerchantData', () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 });
+
+it('treats an unset merchant palette as absent but rejects malformed palettes', async () => {
+  const { MerchantSchema } = await import('@/hooks/useMerchant');
+  const palette = MerchantSchema.shape.brand_colors;
+  expect(palette.parse(null)).toBeUndefined();
+  expect(palette.parse(undefined)).toBeUndefined();
+  expect(palette.safeParse({ primary: 123 }).success).toBe(false);
+});

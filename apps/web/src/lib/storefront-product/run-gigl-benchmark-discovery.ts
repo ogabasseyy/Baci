@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import { GiglBenchmarkTimeoutAbortError } from './gigl-schema-quote-scheduler';
+import { giglSharedTariffCache } from './gigl-shared-tariff-cache';
 
 const MAX_CONCURRENT_GIGL_BENCHMARK_DISCOVERIES = 2;
 const MAX_QUEUED_GIGL_BENCHMARK_DISCOVERIES = 16;
@@ -33,6 +34,7 @@ export function evictMerchantGiglBenchmarkDiscoveryCache(
       warmedBenchmarkCache.delete(key);
     }
   }
+  giglSharedTariffCache.evictMerchant(merchantId);
 }
 
 function readWarmedBenchmark<T>(key: string): { hit: true; value: T } | null {
@@ -169,6 +171,17 @@ export async function runGiglBenchmarkDiscovery<T>(
   const sharedPromise = (async () => {
     let slotAcquired = false;
     try {
+      if (giglSharedTariffCache.isAvailable()) {
+        const sharedHit = await giglSharedTariffCache.read<T>(
+          benchmarkKey,
+          options?.merchantId
+        );
+        if (sharedHit) {
+          storeWarmedBenchmark(benchmarkKey, sharedHit.value);
+          return sharedHit.value;
+        }
+      }
+
       await acquireDiscoverySlot();
       slotAcquired = true;
 
@@ -177,9 +190,25 @@ export async function runGiglBenchmarkDiscovery<T>(
         return warmedAfterWait.value;
       }
 
+      if (giglSharedTariffCache.isAvailable()) {
+        const sharedAfterWait = await giglSharedTariffCache.read<T>(
+          benchmarkKey,
+          options?.merchantId
+        );
+        if (sharedAfterWait) {
+          storeWarmedBenchmark(benchmarkKey, sharedAfterWait.value);
+          return sharedAfterWait.value;
+        }
+      }
+
       try {
         const value = await runner();
         storeWarmedBenchmark(benchmarkKey, value);
+        await giglSharedTariffCache.write(
+          benchmarkKey,
+          options?.merchantId,
+          value
+        );
         return value;
       } catch (error) {
         if (giglMerchantProbeBudget.isBudgetExhaustedError(error)) {

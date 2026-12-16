@@ -180,7 +180,7 @@ export async function renewMerchantInsurancePolicy(
   }
 
   const requestId = response.request_id || response.reference_id || 'pending';
-  await supabase
+  const { error: asyncUpdateErr } = await supabase
     .from('order_insurance_policies')
     .update({
       ...(!policy.mycover_request_id && response.request_id
@@ -190,6 +190,9 @@ export async function renewMerchantInsurancePolicy(
     })
     .eq('id', policy.id)
     .eq('merchant_id', merchantId);
+  if (asyncUpdateErr) {
+    throw new InsuranceRenewalError(asyncUpdateErr.message, 500);
+  }
 
   return {
     success: true,

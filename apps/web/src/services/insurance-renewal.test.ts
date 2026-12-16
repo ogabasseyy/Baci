@@ -19,8 +19,11 @@ vi.mock('@/lib/mycover', async (importOriginal) => {
   };
 });
 
-function makeRenewalSupabase(policy: Record<string, unknown> | null) {
-  const eqMerchantUpdate = vi.fn().mockResolvedValue({ error: null });
+function makeRenewalSupabase(
+  policy: Record<string, unknown> | null,
+  updateError: { message: string } | null = null
+) {
+  const eqMerchantUpdate = vi.fn().mockResolvedValue({ error: updateError });
   const eqIdUpdate = vi.fn(() => ({ eq: eqMerchantUpdate }));
   const update = vi.fn(() => ({ eq: eqIdUpdate }));
   return {
@@ -177,5 +180,27 @@ describe('renewMerchantInsurancePolicy', () => {
     await expect(
       renewMerchantInsurancePolicy(supabase, 'merch-1', { policyId: 'pol-1' })
     ).rejects.toMatchObject({ status: 402, message: 'Insufficient wallet' });
+
+    const asyncDbError = makeRenewalSupabase(
+      {
+        id: 'pol-async-err',
+        merchant_id: 'merch-1',
+        mycover_policy_id: 'mc-pol-async',
+        mycover_product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+        status: 'active',
+        policy_expiry_date: '2026-12-20T00:00:00Z',
+        coverage_amount: 500_000,
+        premium_amount: 25_000,
+      },
+      { message: 'db write failed' }
+    );
+    mockCreateMyCoverClient.mockReturnValue({
+      renewPolicy: vi.fn().mockResolvedValue({ request_id: 'req-r2' }),
+    });
+    await expect(
+      renewMerchantInsurancePolicy(asyncDbError.supabase, 'merch-1', {
+        policyId: 'pol-async-err',
+      })
+    ).rejects.toMatchObject({ status: 500, message: 'db write failed' });
   });
 });

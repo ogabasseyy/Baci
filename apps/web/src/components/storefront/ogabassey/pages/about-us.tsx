@@ -10,7 +10,6 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import type React from 'react';
-import { useEffect } from 'react';
 import { SafeHtml } from '@/components/ui/safe-html';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
@@ -60,10 +59,6 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({
 }) => {
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath ?? '';
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
 
   const aboutPage = merchant?.about_page || {};
   const legacyContent = merchant?.pages?.about;

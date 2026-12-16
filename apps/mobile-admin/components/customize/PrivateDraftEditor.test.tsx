@@ -13,8 +13,14 @@ vi.mock('react-native', async () => {
     ScrollView: m.View,
     Image: () => null,
     ActivityIndicator: () => null,
-    TextInput: ({ value }: { value: string }) => (
-      <input readOnly value={value} />
+    TextInput: ({
+      value,
+      onChangeText,
+    }: {
+      value: string;
+      onChangeText: (v: string) => void;
+    }) => (
+      <input value={value} onChange={(e) => onChangeText(e.target.value)} />
     ),
   };
 });
@@ -56,4 +62,40 @@ it('selects a saved private page without writing or starting AI', async () => {
   expect(screen.getByDisplayValue('Saved')).toBeTruthy();
   expect(apiClient).toHaveBeenCalledTimes(2);
   client.clear();
+});
+
+import { PrivateDraftEditor } from './PrivateDraftEditor';
+
+it('requires a matching preview revision before saving a changed headline', async () => {
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(apiClient)
+    .mockClear()
+    .mockResolvedValueOnce({ png: 'stale', version: 2 })
+    .mockResolvedValueOnce({ png: 'ok', version: 3 })
+    .mockResolvedValueOnce({ version: 4 });
+  render(
+    <PrivateDraftEditor
+      merchantId="qa"
+      page="/"
+      select={vi.fn()}
+      refresh={refresh}
+      initial={{ version: 3, title: 'Start' }}
+    />
+  );
+  fireEvent.change(screen.getByDisplayValue('Start'), {
+    target: { value: 'Changed' },
+  });
+  fireEvent.click(screen.getByText('Review changes'));
+  await screen.findByText('Preview expired. Please retry.');
+  expect(screen.queryByText('Save private draft')).toBeNull();
+  fireEvent.click(screen.getByText('Retry preview'));
+  fireEvent.click(await screen.findByText('Save private draft'));
+  await screen.findByText(/PRIVATE DRAFT · SAVED/);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(apiClient).toHaveBeenLastCalledWith(
+    '/api/builder/mobile-draft',
+    expect.objectContaining({
+      body: expect.stringContaining('"action":"save"'),
+    })
+  );
 });

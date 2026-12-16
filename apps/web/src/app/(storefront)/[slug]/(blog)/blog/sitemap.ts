@@ -6,7 +6,7 @@ import {
   filterPublicBlogPosts,
   isPublicBlogCategory,
 } from '@/lib/public-blog-content-quality';
-import { isBlogPostIndexable } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/is-blog-post-indexable';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
 import { resolveStorefrontSitemapContext } from '../../sitemap-data';
 import {

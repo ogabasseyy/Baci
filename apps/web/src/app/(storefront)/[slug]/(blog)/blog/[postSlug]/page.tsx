@@ -7,10 +7,8 @@ import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
 import { generateMetaDescription } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
-import {
-  buildBlogPostSeoDecision,
-  toBlogPostRobotsMetadata,
-} from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { buildBlogPostSeoDecision } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { toBlogPostRobotsMetadata } from '@/lib/storefront-seo/to-blog-post-robots-metadata';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';

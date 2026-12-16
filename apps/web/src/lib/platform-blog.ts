@@ -1,7 +1,7 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
 import { STOREFRONT_BLOG_POST_SELECT } from '@/lib/storefront-blog-post-select';
-import { isBlogPostIndexable } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/is-blog-post-indexable';
 import { createPublicClient } from '@/lib/supabase/public';
 
 const PLATFORM_BLOG_CLIENT_INFO = 'baci-web-platform-blog';

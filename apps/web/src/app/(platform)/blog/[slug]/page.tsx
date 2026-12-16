@@ -8,10 +8,8 @@ import {
   PLATFORM_BLOG_CONTEXT,
 } from '@/lib/platform-blog';
 import { generateMetaDescription, generateMetaTitle } from '@/lib/seo-utils';
-import {
-  buildBlogPostSeoDecision,
-  toBlogPostRobotsMetadata,
-} from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { buildBlogPostSeoDecision } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { toBlogPostRobotsMetadata } from '@/lib/storefront-seo/to-blog-post-robots-metadata';
 import { BlogPostPageContent } from './blog-post-page-content';
 
 interface PageProps {

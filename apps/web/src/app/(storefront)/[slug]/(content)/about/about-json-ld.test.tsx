@@ -100,7 +100,12 @@ describe('AboutJsonLd', () => {
       business_name: 'Ogabassey',
       is_published: true,
       template_id: 'ogabassey',
-      about_page: {},
+      about_page: {
+        social_proof: {
+          rating: 4.1,
+          review_count: 12,
+        },
+      },
       pages: {},
       slug: 'ogabassey',
       custom_domain: 'ogabassey.com',

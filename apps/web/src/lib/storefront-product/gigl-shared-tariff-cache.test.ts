@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetRedis } = vi.hoisted(() => ({
+const { mockAfter, mockGetRedis } = vi.hoisted(() => ({
+  mockAfter: vi.fn((cb: () => unknown) => {
+    void cb();
+  }),
   mockGetRedis: vi.fn<() => object | null>(() => null),
+}));
+
+vi.mock('next/server', () => ({
+  after: (cb: () => unknown) => mockAfter(cb),
 }));
 
 vi.mock('@/lib/redis', () => ({
@@ -9,7 +16,6 @@ vi.mock('@/lib/redis', () => ({
 }));
 
 import {
-  evictMerchantGiglBenchmarkDiscoveryCache,
   resetGiglBenchmarkDiscoveryCacheForTests,
   runGiglBenchmarkDiscovery,
 } from './run-gigl-benchmark-discovery';
@@ -23,7 +29,6 @@ function createFakeSharedUpstashRedis() {
       keys.map((key) => kv.get(key) ?? null)
     ),
     set: vi.fn(async (key: string, value: string) => {
-      // Real @upstash/redis auto-parses JSON strings on subsequent get/mget reads
       kv.set(key, JSON.parse(value));
       return 'OK';
     }),
@@ -48,7 +53,7 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
     vi.useRealTimers();
   });
 
-  it('persists detached after() GIGL tariffs into shared Redis so a fresh serverless Lambda serves the warmed rate without re-probing or burning budget', async () => {
+  it('persists detached after() GIGL tariffs into shared Redis so a fresh serverless Lambda serves the warmed rate without re-probing', async () => {
     const sharedRedis = createFakeSharedUpstashRedis();
     mockGetRedis.mockReturnValue(sharedRedis);
 
@@ -64,7 +69,6 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
       },
     ];
 
-    // Instance A: caller detaches at 600ms while discovery finishes at 4,000ms inside after()
     const callerAbort = new AbortController();
     const coldCall = runGiglBenchmarkDiscovery(
       key,
@@ -83,11 +87,9 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
     await vi.advanceTimersByTimeAsync(650);
     await detachAssertion;
 
-    // Background after() finishes at 4,000ms and writes verified tariff to shared Redis
     await vi.advanceTimersByTimeAsync(3_500);
     expect(sharedRedis.set).toHaveBeenCalledTimes(1);
 
-    // Simulate cold serverless Instance B (empty local warmedBenchmarkCache Map)
     vi.resetModules();
     const instanceB = await import('./run-gigl-benchmark-discovery');
     const neverCalledCarrierRunner = vi.fn(async () => []);
@@ -103,7 +105,7 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
     expect(neverCalledCarrierRunner).not.toHaveBeenCalled();
   });
 
-  it('never writes empty [] outage results to shared Redis and atomically invalidates shared Redis tariffs across Lambdas on merchant eviction', async () => {
+  it('captures pre-discovery generation, keeps eviction alive via after(), and discards mid-discovery invalidated writes across Lambdas', async () => {
     const sharedRedis = createFakeSharedUpstashRedis();
     mockGetRedis.mockReturnValue(sharedRedis);
 
@@ -116,32 +118,77 @@ describe('giglSharedTariffCache cross-Lambda persistence', () => {
     expect(sharedRedis.set).not.toHaveBeenCalled();
 
     resetGiglBenchmarkDiscoveryCacheForTests();
-    await expect(
-      runGiglBenchmarkDiscovery(
-        key,
-        undefined,
-        async () => [{ addressCountry: 'NG', price: 14000, currency: 'NGN' }],
-        { merchantId: 'merchant-2' }
-      )
-    ).resolves.toHaveLength(1);
-    expect(sharedRedis.set).toHaveBeenCalledTimes(1);
+    let markRunnerStarted!: () => void;
+    const runnerStarted = new Promise<void>((resolve) => {
+      markRunnerStarted = resolve;
+    });
+    let finishOldDiscovery!: () => void;
+    const inFlightOld = runGiglBenchmarkDiscovery(
+      key,
+      undefined,
+      () => {
+        markRunnerStarted();
+        return new Promise<Array<{ addressCountry: string; price: number }>>(
+          (resolve) => {
+            finishOldDiscovery = () =>
+              resolve([{ addressCountry: 'NG', price: 9900 }]);
+          }
+        );
+      },
+      { merchantId: 'merchant-2' }
+    );
+    await runnerStarted;
 
-    // Evicting merchant-2 bumps Redis generation counter so cold Instance C recomputes fresh rates
-    evictMerchantGiglBenchmarkDiscoveryCache('merchant-2');
-    await Promise.resolve();
+    // Eviction fires on another Lambda (Redis INCR + after() lifecycle registration) while old discovery is still running
+    mockAfter.mockClear();
+    vi.resetModules();
+    const mutatingInstance = await import('./run-gigl-benchmark-discovery');
+    await mutatingInstance.evictMerchantGiglBenchmarkDiscoveryCache(
+      'merchant-2'
+    );
+    expect(mockAfter).toHaveBeenCalled();
+
+    // Old discovery finishes late — must NOT publish stale pre-eviction rates under the new generation
+    finishOldDiscovery();
+    await inFlightOld;
+    expect(sharedRedis.set).not.toHaveBeenCalled();
 
     vi.resetModules();
-    const instanceC = await import('./run-gigl-benchmark-discovery');
-    const refreshedRunner = vi.fn(async () => [
-      { addressCountry: 'NG', price: 15200, currency: 'NGN' },
+    const coldInstance = await import('./run-gigl-benchmark-discovery');
+    const freshRunner = vi.fn(async () => [
+      { addressCountry: 'NG', price: 15200 },
     ]);
     await expect(
-      instanceC.runGiglBenchmarkDiscovery(key, undefined, refreshedRunner, {
+      coldInstance.runGiglBenchmarkDiscovery(key, undefined, freshRunner, {
         merchantId: 'merchant-2',
       })
-    ).resolves.toEqual([
-      { addressCountry: 'NG', price: 15200, currency: 'NGN' },
-    ]);
-    expect(refreshedRunner).toHaveBeenCalledTimes(1);
+    ).resolves.toEqual([{ addressCountry: 'NG', price: 15200 }]);
+    expect(freshRunner).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces the 18-discovery active+queue cap (2 active + 16 queued) after async Redis misses across a 30-key cold burst', async () => {
+    const sharedRedis = createFakeSharedUpstashRedis();
+    mockGetRedis.mockReturnValue(sharedRedis);
+
+    let admittedRunners = 0;
+    const burst = Array.from({ length: 30 }, (_, idx) =>
+      runGiglBenchmarkDiscovery(
+        `merchant-burst|ikeja|lagos|1|${(idx + 1) * 10_000}`,
+        undefined,
+        () => {
+          admittedRunners += 1;
+          return new Promise<number[]>((resolve) =>
+            setTimeout(() => resolve([7000 + idx]), 50)
+          );
+        },
+        { merchantId: 'merchant-burst', fallbackWhenBudgetExhausted: [] }
+      )
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    const results = await Promise.all(burst);
+    expect(admittedRunners).toBe(18);
+    expect(results.filter((r) => r.length === 1)).toHaveLength(18);
+    expect(results.filter((r) => r.length === 0)).toHaveLength(12);
   });
 });

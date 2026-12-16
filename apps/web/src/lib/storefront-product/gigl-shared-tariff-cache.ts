@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { getRedis } from '@/lib/redis';
 
 const SHARED_TARIFF_KEY_PREFIX = 'baci:gigl-schema-tariff:v1';
@@ -11,7 +12,17 @@ interface SharedTariffEnvelope<T> {
   value: T;
 }
 
+export type SharedTariffLookupResult<T> =
+  | { hit: true; generation: number; value: T }
+  | { hit: false; generation: number | null };
+
 interface TariffRedisClient {
+  eval?: (
+    script: string,
+    keys: string[],
+    args: (number | string)[]
+  ) => Promise<unknown>;
+  expire?: (key: string, seconds: number) => Promise<unknown>;
   get?: (key: string) => Promise<unknown>;
   incr?: (key: string) => Promise<number>;
   mget?: (...keys: string[]) => Promise<unknown[]>;
@@ -20,8 +31,16 @@ interface TariffRedisClient {
     value: string,
     opts?: { ex?: number }
   ) => Promise<unknown>;
-  expire?: (key: string, seconds: number) => Promise<unknown>;
 }
+
+const COMPARE_GEN_AND_SET_SCRIPT = `
+local current = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+if current ~= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('SET', KEYS[2], ARGV[2], 'EX', tonumber(ARGV[3]))
+return 1
+`;
 
 function getCapableRedis():
   | (Required<Pick<TariffRedisClient, 'get' | 'mget' | 'set'>> &
@@ -106,41 +125,66 @@ function withBoundedRedisTimeout<T>(work: Promise<T>): Promise<T> {
 async function read<T>(
   benchmarkKey: string,
   merchantId?: string
-): Promise<{ hit: true; value: T } | null> {
+): Promise<SharedTariffLookupResult<T>> {
   const redis = getCapableRedis();
-  if (!redis) return null;
+  if (!redis) return { hit: false, generation: null };
   const { genKey, tariffKey } = buildKeys(benchmarkKey, merchantId);
   try {
     const [rawGen, rawEnvelope] = await withBoundedRedisTimeout(
       redis.mget(genKey, tariffKey)
     );
+    const generation = parseGeneration(rawGen);
     const envelope = parseEnvelope<T>(rawEnvelope);
-    if (!envelope || envelope.gen !== parseGeneration(rawGen)) {
-      return null;
+    if (!envelope || envelope.gen !== generation) {
+      return { hit: false, generation };
     }
-    return { hit: true, value: envelope.value };
+    return { hit: true, generation, value: envelope.value };
   } catch {
-    return null;
+    return { hit: false, generation: null };
   }
 }
 
 async function write<T>(
   benchmarkKey: string,
   merchantId: string | undefined,
-  value: T
+  value: T,
+  capturedGeneration: number | null
 ): Promise<void> {
-  if (value === null || value === undefined) return;
-  if (Array.isArray(value) && value.length === 0) return;
+  if (
+    capturedGeneration === null ||
+    value === null ||
+    value === undefined ||
+    (Array.isArray(value) && value.length === 0)
+  ) {
+    return;
+  }
   const redis = getCapableRedis();
   if (!redis) return;
   const { genKey, tariffKey } = buildKeys(benchmarkKey, merchantId);
+  const serializedPayload = JSON.stringify({
+    gen: capturedGeneration,
+    value,
+  } satisfies SharedTariffEnvelope<T>);
   try {
+    if (typeof redis.eval === 'function') {
+      await withBoundedRedisTimeout(
+        redis.eval(
+          COMPARE_GEN_AND_SET_SCRIPT,
+          [genKey, tariffKey],
+          [capturedGeneration, serializedPayload, SHARED_TARIFF_TTL_SECONDS]
+        )
+      );
+      return;
+    }
     const currentGen = parseGeneration(
       await withBoundedRedisTimeout(redis.get(genKey))
     );
-    const payload: SharedTariffEnvelope<T> = { gen: currentGen, value };
+    // Do not publish pre-invalidation results when an eviction occurred mid-discovery.
+    if (currentGen !== capturedGeneration) {
+      return;
+    }
     await withBoundedRedisTimeout(
-      redis.set(tariffKey, JSON.stringify(payload), {
+      redis.set(tariffKey, serializedPayload, {
         ex: SHARED_TARIFF_TTL_SECONDS,
       })
     );
@@ -149,19 +193,25 @@ async function write<T>(
   }
 }
 
-function evictMerchant(merchantId: string): void {
+function evictMerchant(merchantId: string): Promise<void> {
   const normalized = merchantId.trim();
-  if (!normalized) return;
+  if (!normalized) return Promise.resolve();
   const client = getRedis() as unknown as TariffRedisClient | null;
-  if (!client || typeof client.incr !== 'function') return;
+  if (!client || typeof client.incr !== 'function') return Promise.resolve();
   const genKey = `${MERCHANT_GEN_KEY_PREFIX}:${normalized}`;
-  void withBoundedRedisTimeout(
+  const evictionPromise = withBoundedRedisTimeout(
     client.incr(genKey).then(async () => {
       if (typeof client.expire === 'function') {
         await client.expire(genKey, MERCHANT_GEN_TTL_SECONDS);
       }
     })
   ).catch(() => undefined);
+  try {
+    after(() => evictionPromise);
+  } catch {
+    // Outside a Next.js request scope (e.g. unit tests); caller may await directly.
+  }
+  return evictionPromise;
 }
 
 export const giglSharedTariffCache = {

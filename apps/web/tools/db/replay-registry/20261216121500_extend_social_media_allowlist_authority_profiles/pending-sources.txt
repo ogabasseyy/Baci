@@ -1,0 +1,1 @@
+cd8f21eb35c60515473f76d91278456433bb0e2b468e750433b803c21f0a33ca 20261216121500_extend_social_media_allowlist_authority_profiles.sql

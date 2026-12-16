@@ -4,7 +4,9 @@ import { buildAgentAuthMetadata } from './agent-auth-metadata';
 describe('buildAgentAuthMetadata', () => {
   it('builds Auth.md agent registration metadata for the current host', () => {
     expect(buildAgentAuthMetadata('https://merchant.example/')).toEqual({
-      skill: 'https://workos.com/auth.md',
+      skill: 'https://merchant.example/auth.md',
+      identity_endpoint: 'https://merchant.example/.well-known/agent-auth',
+      claim_endpoint: 'https://merchant.example/.well-known/agent-auth/claim',
       register_uri: 'https://merchant.example/.well-known/agent-auth',
       claim_uri: 'https://merchant.example/.well-known/agent-auth/claim',
       revocation_uri: 'https://merchant.example/.well-known/agent-auth/revoke',
@@ -25,6 +27,10 @@ describe('buildAgentAuthMetadata', () => {
   it('normalizes whitespace and trailing slashes', () => {
     const metadata = buildAgentAuthMetadata(' https://merchant.example/// ');
 
+    expect(metadata.skill).toBe('https://merchant.example/auth.md');
+    expect(metadata.identity_endpoint).toBe(
+      'https://merchant.example/.well-known/agent-auth'
+    );
     expect(metadata.register_uri).toBe(
       'https://merchant.example/.well-known/agent-auth'
     );

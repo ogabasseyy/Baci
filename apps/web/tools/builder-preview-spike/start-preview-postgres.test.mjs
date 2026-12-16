@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { startPreviewPostgres } from './start-preview-postgres.mjs';
 
 test('starts a digest-pinned temporary database and verifies readiness on the owned network', async () => {

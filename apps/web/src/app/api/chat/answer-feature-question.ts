@@ -1,3 +1,4 @@
+import { sameOptions } from '@/lib/ekaette-shopping/same-options';
 import type { answerPhoneShopping } from './ogabassey-phone-shopping';
 import type { PhoneShoppingResult } from './phone-shopping-result';
 import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
@@ -12,20 +13,25 @@ export async function answerFeatureQuestion(
 
   const goal = plan?.buyingGoal;
   const saved = plan?.previousPick;
-  const index = saved
-    ? results.findIndex(
-        (r) =>
-          r.products.length === 1 &&
-          r.products[0].id === saved.productId &&
-          r.facts?.offers?.some(
-            (o) =>
-              o.gb === saved.gb &&
-              (!saved.condition || saved.condition === o.condition) &&
-              o.price > 0 &&
-              Number.isFinite(o.price)
-          )
-      )
-    : -1;
+  const original =
+    saved?.prior.suggestion &&
+    saved.prior.targets[saved.prior.suggestion.index];
+  const index =
+    saved && original
+      ? results.findIndex(
+          (r, i) =>
+            sameOptions(original.colors, plan.state.targets[i]?.colors ?? []) &&
+            r.products.length === 1 &&
+            r.products[0].id === saved.productId &&
+            r.facts?.offers?.some(
+              (o) =>
+                o.gb === saved.gb &&
+                (!saved.condition || saved.condition === o.condition) &&
+                o.price > 0 &&
+                Number.isFinite(o.price)
+            )
+        )
+      : -1;
   if (saved && index < 0)
     return {
       pick: {

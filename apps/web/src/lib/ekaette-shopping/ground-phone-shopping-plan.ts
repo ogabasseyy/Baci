@@ -265,15 +265,12 @@ export function groundPhoneShoppingPlan({
               ),
             ]
       );
-      // Technical wording alone cannot change the shopping condition.
       const conditions = options.cleared?.includes('conditions')
         ? []
-        : technical && !target.conditions.length
-          ? (previousTarget?.conditions ?? [])
-          : (options.conditions.length
-              ? options.conditions
-              : (previousTarget?.conditions ?? [])
-            ).filter(isCondition);
+        : (options.conditions.length
+            ? options.conditions
+            : (previousTarget?.conditions ?? [])
+          ).filter(isCondition);
       return {
         ...target,
         storage: storage.data ?? [],

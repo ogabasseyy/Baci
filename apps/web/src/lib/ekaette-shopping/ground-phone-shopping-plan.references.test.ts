@@ -96,3 +96,35 @@ it('lets an explicit condition reset take precedence over a technical detour', (
   });
   expect(result?.targets.map((t) => t.conditions)).toEqual([[], []]);
 });
+it('uses explicitly attached conditions over stale ones in technical comparisons', () => {
+  const targets = ['iphone 12', 'iphone 13'].map((model, reference) => ({
+    ...phone,
+    model,
+    reference,
+  }));
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: targets.map(({ model }) => ({
+      ...phone,
+      model,
+      conditions: ['new' as const],
+    })),
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Compare the cameras of used iPhone 12 and used iPhone 13',
+    prior,
+    semanticPlan: true,
+    plan: {
+      intent: 'compare',
+      priority: 'camera',
+      technicalDiscussion: true,
+      budget: null,
+      targets,
+    },
+  });
+  expect(result?.targets.map((t) => t.conditions)).toEqual([
+    ['used'],
+    ['used'],
+  ]);
+});

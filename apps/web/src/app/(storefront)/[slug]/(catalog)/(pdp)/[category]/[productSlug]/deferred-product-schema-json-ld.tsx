@@ -5,7 +5,7 @@ import type { Product } from '@/lib/products';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaReviews } from '@/lib/storefront-product/get-cached-product-schema-reviews';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
-import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
+import { resolveProductSchemaWeightBoundsKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   buildCategoryProductJsonLd,
@@ -129,6 +129,11 @@ export async function DeferredProductSchemaJsonLd({
     if (!emittedPriceBounds.hasEligibleOffer) {
       return undefined;
     }
+    const weightBounds = resolveProductSchemaWeightBoundsKg(product);
+    const hasWeightSpan =
+      weightBounds !== null &&
+      Math.round(weightBounds.minWeightKg * 10_000) !==
+        Math.round(weightBounds.maxWeightKg * 10_000);
     try {
       return await withOverallSchemaDeadline(
         (signal) =>
@@ -149,7 +154,13 @@ export async function DeferredProductSchemaJsonLd({
             productPrice: emittedPriceBounds.min ?? product.price,
             minProductPrice: emittedPriceBounds.min,
             maxProductPrice: emittedPriceBounds.max,
-            weightKg: resolveUniformProductSchemaWeightKg(product),
+            weightKg: weightBounds?.maxWeightKg ?? null,
+            ...(hasWeightSpan && weightBounds
+              ? {
+                  minWeightKg: weightBounds.minWeightKg,
+                  maxWeightKg: weightBounds.maxWeightKg,
+                }
+              : {}),
             trustProfile,
             signal,
             ...(precheckedZoneRatesPromise

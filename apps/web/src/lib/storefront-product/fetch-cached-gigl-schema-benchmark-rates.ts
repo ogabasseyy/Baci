@@ -7,6 +7,17 @@ import { quoteProviderFailure } from '@/lib/shipping/quote-provider-failure';
 import type { ShippingQuote } from '@/lib/shipping/types';
 import { giglMerchantProbeBudget } from './gigl-merchant-probe-budget';
 import {
+  aggregateGiglNigeriaBenchmarkRates,
+  buildGiglProbeQuoteRequest,
+  GIGL_ITEM_VALUE_CEILING_TIERS_NGN,
+  GIGL_WEIGHT_CEILING_TIERS_KG,
+  resolveCeilingGiglItemValueNgn,
+  resolveCeilingGiglWeightKg,
+  resolveExactGiglItemValueNgn,
+  resolveExactGiglWeightKg,
+  selectStandardDoorQuote,
+} from './gigl-schema-benchmark-quote-helpers';
+import {
   isGiglTimeoutOrAbortError,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
   withGiglWaveTimeout,
@@ -21,9 +32,15 @@ import {
 } from './select-bounded-gigl-probe-stations';
 
 export {
+  GIGL_ITEM_VALUE_CEILING_TIERS_NGN,
   GIGL_NIGERIA_BENCHMARK_DESTINATIONS,
+  GIGL_WEIGHT_CEILING_TIERS_KG,
   MAX_CONCURRENT_SCHEMA_GIGL_QUOTES,
   MAX_VERIFIED_GIGL_STATIONS,
+  resolveCeilingGiglItemValueNgn,
+  resolveCeilingGiglWeightKg,
+  resolveExactGiglItemValueNgn,
+  resolveExactGiglWeightKg,
 };
 
 const GIGL_LOCATIONS_TIMEOUT_MS = 2_000;
@@ -31,73 +48,24 @@ const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 2_500;
 export const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 15_000;
 export const GIGL_INITIAL_HUB_CONCURRENCY = 6;
 export const GIGL_REMAINING_WAVE_CONCURRENCY = 16;
-const MAX_VALUE_TIER_NGN = 5_000_000;
-const MAX_SCHEMA_WEIGHT_KG = 30;
 export const GIGL_SCHEMA_BENCHMARK_CACHE_TAG = 'gigl-schema-shipping-rates';
 export const GIGL_OUTAGE_NEGATIVE_CACHE_LIFE = {
   stale: 60,
   revalidate: 60,
   expire: 180,
 } as const;
-// 5m revalidate / 10m hard-expire bounds external carrier drift; merchant edits expire via tag.
+// 1h stale / 6h revalidate / 24h hard-expire keeps ceiling tiers warm across crawls; merchant edits expire via tag.
 export const GIGL_VERIFIED_TARIFF_CACHE_LIFE = {
-  stale: 120,
-  revalidate: 300,
-  expire: 600,
+  stale: 3600,
+  revalidate: 21_600,
+  expire: 86_400,
 } as const;
 
-export function resolveExactGiglWeightKg(
-  weightKg: number | null | undefined
-): number | null {
-  if (
-    typeof weightKg !== 'number' ||
-    !Number.isFinite(weightKg) ||
-    weightKg <= 0 ||
-    weightKg > MAX_SCHEMA_WEIGHT_KG
-  ) {
-    return null;
-  }
-  return Math.round(weightKg * 1000) / 1000;
-}
-
-export function resolveExactGiglItemValueNgn(
-  price: number | null | undefined
-): number | null {
-  if (
-    typeof price !== 'number' ||
-    !Number.isFinite(price) ||
-    price <= 0 ||
-    price > MAX_VALUE_TIER_NGN
-  ) {
-    return null;
-  }
-  return Math.round(price * 100) / 100;
-}
-
-function selectStandardDoorQuote(
-  quotes: readonly ShippingQuote[]
-): ShippingQuote | undefined {
-  const doorQuotes = quotes.filter(
-    (quote) =>
-      !quote.isStationPickup &&
-      Number.isFinite(quote.price) &&
-      quote.price > 0 &&
-      quote.currency.toUpperCase() === 'NGN'
-  );
-  if (doorQuotes.length === 0) return undefined;
-  const standardQuotes = doorQuotes.filter(
-    (quote) => !/gofaster|express/i.test(quote.serviceTier)
-  );
-  if (standardQuotes.length === 0) return undefined;
-  return standardQuotes.reduce((lowest, current) =>
-    current.price < lowest.price ? current : lowest
-  );
-}
-
 /**
- * Verifies uniform national GIGL door tariffs across 100% of verified stations
+ * Resolves nationwide GIGL door shipping bounds across 100% of verified stations
  * (all 37 NG subdivisions, <= 120 ceiling) + 6 remote GPS probes using coarse
- * `(originCity, originState)` only; timeouts rethrow without negative caching.
+ * `(originCity, originState)` only; emits exact rate when uniform or `upper_bound`
+ * (`MonetaryAmount.maxValue`) across variable national tariffs.
  */
 export async function fetchCachedGiglNigeriaBenchmarkRates({
   merchantId,
@@ -120,13 +88,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
     getMerchantShippingRatesCacheTag(merchantId)
   );
 
-  if (!isGiglRuntimeConfigured()) {
-    cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-    return [];
-  }
-
-  // Explicit `merchantId` avoids AsyncLocalStorage loss; budget exhaustion negatively caches for 3m.
-  if (!(await giglMerchantProbeBudget.tryConsume(merchantId))) {
+  if (
+    !isGiglRuntimeConfigured() ||
+    !(await giglMerchantProbeBudget.tryConsume(merchantId))
+  ) {
     cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
     return [];
   }
@@ -151,12 +116,10 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       return [];
     }
 
-    if (verifiedStations.length === 0) {
-      cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-      return [];
-    }
-
-    const probeStations = selectBoundedGiglProbeStations(verifiedStations);
+    const probeStations =
+      verifiedStations.length > 0
+        ? selectBoundedGiglProbeStations(verifiedStations)
+        : null;
     if (
       !probeStations ||
       !(await giglMerchantProbeBudget.tryConsumeQuotes(
@@ -168,61 +131,13 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
       return [];
     }
 
-    const buildRequest = (
-      destination: GiglProbeDestination,
-      signal: AbortSignal
-    ) => ({
-      sessionId: `schema-shipping-${destination.stationId ?? destination.city.toLowerCase().replace(/\s+/g, '-')}-${weightKg}kg-${itemValueNgn}`,
-      shipmentType: 'domestic' as const,
-      deliveryPreference: 'door' as const,
-      standardDoorOnly: true,
-      signal,
-      // `/price/v3` transmits only station IDs, coordinates, weight, and value.
-      sender: {
-        name: '',
-        phone: '',
-        address: '',
-        city: originCity,
-        state: originState,
-        country: 'Nigeria',
-        countryCode: 'NG',
-      },
-      receiver: {
-        name: '',
-        phone: '',
-        address: '',
-        city: destination.city,
-        state: destination.state,
-        country: 'Nigeria',
-        countryCode: 'NG',
-        ...(typeof destination.stationId === 'number'
-          ? { stationId: destination.stationId }
-          : {}),
-        ...(typeof destination.latitude === 'number' &&
-        typeof destination.longitude === 'number'
-          ? {
-              latitude: destination.latitude,
-              longitude: destination.longitude,
-            }
-          : {}),
-      },
-      items: [
-        {
-          name: 'Catalog Item',
-          quantity: 1,
-          weight: weightKg,
-          value: itemValueNgn,
-        },
-      ],
-    });
-
-    // Wave 1 probes 6 hubs to fail fast on divergence; Phase 2 streams remaining quotes via the 16-slot semaphore.
+    // Wave 1 probes 6 hubs to fail fast on outages; Phase 2 streams remaining quotes via the 16-slot semaphore.
     const phases = [
       probeStations.slice(0, GIGL_INITIAL_HUB_CONCURRENCY),
       probeStations.slice(GIGL_INITIAL_HUB_CONCURRENCY),
     ].filter((phase) => phase.length > 0);
-    let reference: ShippingQuote | undefined;
-    let divergentStandardCount = 0;
+    const verifiedQuotes: ShippingQuote[] = [];
+
     for (const phase of phases) {
       const waveResults = await Promise.allSettled(
         phase.map((destination) =>
@@ -232,7 +147,14 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
                 (signal) =>
                   shippingService.getProviderQuotes(
                     'GIGL',
-                    buildRequest(destination, signal)
+                    buildGiglProbeQuoteRequest({
+                      originCity,
+                      originState,
+                      weightKg,
+                      itemValueNgn,
+                      destination,
+                      signal,
+                    })
                   ),
                 Math.min(
                   GIGL_PER_WAVE_QUOTE_TIMEOUT_MS,
@@ -261,38 +183,12 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
           cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
           return [];
         }
-        reference ??= quote;
-        if (
-          quote.price !== reference.price ||
-          quote.minDays !== reference.minDays ||
-          quote.maxDays !== reference.maxDays
-        ) {
-          divergentStandardCount += 1;
-        }
-      }
-      if (divergentStandardCount > 0) {
-        cacheLife(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE);
-        return [];
+        verifiedQuotes.push(quote);
       }
     }
 
     cacheLife(GIGL_VERIFIED_TARIFF_CACHE_LIFE);
-    if (!reference) return [];
-
-    return [
-      {
-        addressCountry: 'NG',
-        price: reference.price,
-        currency: 'NGN',
-        ...(typeof reference.minDays === 'number' &&
-        typeof reference.maxDays === 'number'
-          ? {
-              transitDaysMin: reference.minDays,
-              transitDaysMax: reference.maxDays,
-            }
-          : {}),
-      },
-    ];
+    return aggregateGiglNigeriaBenchmarkRates(verifiedQuotes);
   } finally {
     benchmarkController.abort();
   }

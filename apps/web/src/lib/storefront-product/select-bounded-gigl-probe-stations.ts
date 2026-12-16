@@ -9,20 +9,22 @@ import {
 import type { UnifiedLocation } from '@/lib/shipping/types';
 
 /**
- * GIGL `/localstations/get` returns top-level regional tariff stations (~37-40
+ * GIGL `/localstations/get` returns top-level regional tariff stations (~43
  * across Nigeria; branch-level experience centres live separately under
  * `/servicecentres`). Because Google Merchant Center supports
  * `DefinedRegion.addressRegion` only for US/AU/JP (`product-schema-shipping.ts`),
- * a Nigerian (`NG`) `OfferShippingDetails` claim is valid ONLY when:
- * 1. Every one of Nigeria's 37 canonical subdivisions (`getSubdivisions('NG')`:
- *    all 36 states + FCT Abuja) is covered by a verified GIGL station,
- * 2. Every verified GIGL station (`100%` of the directory, up to the generous
- *    `MAX_VERIFIED_GIGL_STATIONS = 120` DoS safety ceiling — never a truncated
- *    subset) quotes the identical standard door tariff and transit window, AND
+ * a Nigerian (`NG`) `OfferShippingDetails` upper-bound claim is valid ONLY when:
+ * 1. All 35 station-bearing Nigerian subdivisions are directly present in
+ *    `/localstations/get`, and the 2 hub-served subdivisions without a dedicated
+ *    `/localstations/get` row (`NG-KE` Kebbi via Sokoto, `NG-YO` Yobe via Gombe)
+ *    are probed via explicit state-capital GPS coordinates so 100% of Nigeria's
+ *    37 canonical subdivisions (`getSubdivisions('NG')`) are live-quoted,
+ * 2. Every verified GIGL station (`100%` of the directory, up to the
+ *    `MAX_VERIFIED_GIGL_STATIONS = 120` DoS safety ceiling — never truncated)
+ *    returns a valid standard door quote, AND
  * 3. Remote non-station out-of-town addresses with explicit distant GPS
- *    coordinates across all 6 geopolitical zones quote that identical door
- *    tariff (proving `ReceiverLocation` coordinate invariance and non-station
- *    LGA door coverage in GIGL `/price/v3`).
+ *    coordinates across all 6 geopolitical zones return valid standard door
+ *    quotes (capturing last-mile LGA distance surcharges in GIGL `/price/v3`).
  */
 export const MAX_VERIFIED_GIGL_STATIONS = 120;
 
@@ -52,6 +54,28 @@ export const GIGL_NIGERIA_NON_STATION_DOOR_PROBES: readonly GiglProbeDestination
     { city: 'Nsukka', state: 'Enugu', latitude: 6.8567, longitude: 7.3958 },
     { city: 'Biu', state: 'Borno', latitude: 10.6129, longitude: 12.1946 },
   ];
+
+/**
+ * Nigerian subdivisions that GIGL serves from neighboring regional stations via
+ * nearest-station GPS resolution rather than a standalone `/localstations/get`
+ * row (Birnin Kebbi -> Sokoto StationId 49; Damaturu -> Gombe StationId 368).
+ */
+export const GIGL_HUB_SERVED_NIGERIA_SUBDIVISION_PROBES: Readonly<
+  Record<string, GiglProbeDestination>
+> = {
+  'NG-KE': {
+    city: 'Birnin Kebbi',
+    state: 'Kebbi',
+    latitude: 12.4539,
+    longitude: 4.1975,
+  },
+  'NG-YO': {
+    city: 'Damaturu',
+    state: 'Yobe',
+    latitude: 11.747,
+    longitude: 11.9608,
+  },
+};
 
 export function dedupeVerifiedGiglStations(
   locations: readonly UnifiedLocation[]
@@ -108,13 +132,10 @@ function hasUnresolvableDuplicateStations(
   return false;
 }
 
-function coversAllNigerianSubdivisions(
+function resolveSupplementalSubdivisionProbes(
   stations: readonly GiglProbeDestination[]
-): boolean {
+): GiglProbeDestination[] | null {
   const requiredSubdivisions = getSubdivisions('NG');
-  if (stations.length < requiredSubdivisions.length) {
-    return false;
-  }
   const coveredCodes = new Set<string>();
   for (const station of stations) {
     const code = resolveSubdivisionCode('NG', station.state);
@@ -122,22 +143,36 @@ function coversAllNigerianSubdivisions(
       coveredCodes.add(code);
     }
   }
-  return requiredSubdivisions.every((subdivision) =>
-    coveredCodes.has(subdivision.code)
-  );
+
+  const supplementalProbes: GiglProbeDestination[] = [];
+  for (const subdivision of requiredSubdivisions) {
+    if (coveredCodes.has(subdivision.code)) {
+      continue;
+    }
+    const hubServedProbe =
+      GIGL_HUB_SERVED_NIGERIA_SUBDIVISION_PROBES[subdivision.code];
+    if (!hubServedProbe) {
+      return null;
+    }
+    supplementalProbes.push(hubServedProbe);
+  }
+  return supplementalProbes;
 }
 
 export function selectBoundedGiglProbeStations(
   stations: readonly GiglProbeDestination[]
 ): GiglProbeDestination[] | null {
-  if (
-    stations.length === 0 ||
-    hasUnresolvableDuplicateStations(stations) ||
-    !coversAllNigerianSubdivisions(stations)
-  ) {
+  if (stations.length === 0 || hasUnresolvableDuplicateStations(stations)) {
     return null;
   }
-  if (stations.length > MAX_VERIFIED_GIGL_STATIONS) {
+  const supplementalSubdivisionProbes =
+    resolveSupplementalSubdivisionProbes(stations);
+  if (!supplementalSubdivisionProbes) {
+    return null;
+  }
+  const totalStationAndSubdivisionProbes =
+    stations.length + supplementalSubdivisionProbes.length;
+  if (totalStationAndSubdivisionProbes > MAX_VERIFIED_GIGL_STATIONS) {
     console.warn(
       'GIGL station directory exceeded safety cap; failing closed rather than emitting country-level NG shipping from a truncated subset',
       {
@@ -194,9 +229,6 @@ export function selectBoundedGiglProbeStations(
       )
     );
 
-  // Order wave 1 by geopolitical benchmark hubs, then one representative per
-  // remaining Nigerian subdivision, then ALL remaining verified secondary
-  // stations (zero truncation) plus the 6 remote non-station GPS door probes.
   const subdivisionCoverageStations: GiglProbeDestination[] = [];
   const secondaryStations: GiglProbeDestination[] = [];
 
@@ -215,6 +247,7 @@ export function selectBoundedGiglProbeStations(
   return [
     ...benchmarkLeads,
     ...subdivisionCoverageStations,
+    ...supplementalSubdivisionProbes,
     ...secondaryStations,
     ...GIGL_NIGERIA_NON_STATION_DOOR_PROBES,
   ];

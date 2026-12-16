@@ -20,7 +20,7 @@ function jobBlock(name, nextName) {
 }
 
 describe('production cache-invalidation drain rollout gate', () => {
-  it('runs migrations on manual dispatch after successful readiness despite skipped changes', () => {
+  it('runs migrations on manual dispatch after green main CI and readiness despite skipped changes', () => {
     const migrations = jobBlock('db-migrations', 'gigl-worker-capability');
     // Without an explicit status function, Actions adds success() across
     // the dependency chain. The skipped changes ancestor then skips this

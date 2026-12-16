@@ -70,13 +70,18 @@ describe('ImeiCheckPage', () => {
       slug: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
-    render(
+    const { container } = render(
       await ImeiCheckResolvedContent({
         params: Promise.resolve({ slug: 'ogabassey' }),
       })
     );
 
     expect(screen.getByText('IMEI checker UI')).toBeInTheDocument();
+    const jsonLd = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(jsonLd?.textContent).toContain('WebApplication');
+    expect(jsonLd?.textContent).toContain('FAQPage');
     expect(
       screen.getByRole('link', { name: 'iPhone SIM Lock Check' })
     ).toHaveAttribute(

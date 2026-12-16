@@ -50,7 +50,7 @@ describe('SwapPage', () => {
       slug: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
-    render(
+    const { container } = render(
       await SwapPage({
         params: Promise.resolve({ slug: 'ogabassey' }),
       })
@@ -63,6 +63,13 @@ describe('SwapPage', () => {
       })
     ).toBeInTheDocument();
     expect(screen.getByText(/exact model, storage size/i)).toBeInTheDocument();
+    const jsonLd = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(jsonLd?.textContent).toContain(
+      'Device Trade-In and Upgrade Valuation'
+    );
+    expect(jsonLd?.textContent).toContain('FAQPage');
   });
 
   it('uses a service-focused meta description and self-referencing canonical', async () => {

@@ -19,10 +19,12 @@ describe('RepairsLabHero', () => {
       screen.getByRole('heading', { name: 'Repair Lab' })
     ).toBeInTheDocument();
     expect(screen.queryByText(/confirm available parts and repair terms/i)).toBeNull();
+    expect(screen.getByText('Ogabassey Repair Service')).toBeInTheDocument();
     const support = document.querySelector('[data-cwv-lcp-support]');
     expect(support).toHaveTextContent(
-      'Every device repaired is one less in a landfill.'
+      'Keep good tech working longer with upfront repair quotes.'
     );
+    expect(support?.textContent).not.toMatch(/one less in a landfill/i);
     expect(support?.textContent).not.toMatch(/certified technicians/i);
     expect(support?.textContent).not.toMatch(/extend the life/i);
     const fold = document.querySelector('[data-cwv-lcp-fold]');
@@ -44,7 +46,9 @@ describe('RepairsLabHero', () => {
   it('can paint the LCP copy without Next.js links in a loading shell', () => {
     render(<RepairsLabHero />);
 
-    expect(screen.getByText(/every device repaired is one less in a landfill/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/keep good tech working longer with upfront repair quotes/i)
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     // Inert placeholders occupy the same flex slots as the eventual links.
     for (const label of ['Book a Repair', 'Trade-in Instead']) {

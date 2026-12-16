@@ -22,7 +22,7 @@ export function RepairsLabHero({ repairHref, swapHref }: RepairsLabHeroProps) {
         <div className="relative mb-8 overflow-hidden rounded-3xl bg-store-background-text p-8 text-store-background shadow-xl md:p-12">
           <div className="relative z-10 max-w-lg">
             <span className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-store-primary/30 bg-store-primary/20 px-3 py-1 font-bold text-store-primary text-xs uppercase tracking-wider backdrop-blur-md">
-              <Sparkles size={12} /> Premium Service
+              <Sparkles size={12} /> Ogabassey Repair Service
             </span>
             <h2
               className="mb-4 font-extrabold text-3xl leading-tight md:text-5xl"
@@ -35,7 +35,7 @@ export function RepairsLabHero({ repairHref, swapHref }: RepairsLabHeroProps) {
               className="mb-6 text-sm text-store-background/80"
               data-cwv-lcp-support=""
             >
-              Every device repaired is one less in a landfill.
+              Keep good tech working longer with upfront repair quotes.
             </p>
             <div className="flex flex-wrap gap-4">
               <RepairsLabHeroActionSlot

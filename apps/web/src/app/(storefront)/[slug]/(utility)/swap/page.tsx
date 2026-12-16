@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { JsonLd } from '@/components/seo/json-ld';
 import { OgabasseyV2Swap } from '@/components/storefront/ogabassey/pages/swap';
 import { SwapPreparation } from '@/components/storefront/ogabassey/pages/swap-preparation';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
@@ -8,6 +9,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { buildSwapPageSchema } from '@/lib/storefront/lifecycle-service-schemas';
 import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -117,8 +119,18 @@ export default async function SwapPage({
     notFound();
   }
 
+  const baseUrl = buildStoreUrl(merchant);
+  const swapSchema = buildSwapPageSchema({
+    merchantName: merchant.business_name || 'Ogabassey',
+    isOgabassey: merchant.slug?.toLowerCase() === 'ogabassey',
+    storeBaseUrl: baseUrl,
+    swapUrl: `${baseUrl}/swap`,
+    country: merchant.country,
+  });
+
   return (
     <>
+      <JsonLd data={swapSchema} />
       <OgabasseyV2Swap />
       <UtilitySponsoredBreak
         className="mx-auto max-w-[1400px] px-4 pb-10 md:px-6"

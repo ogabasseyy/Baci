@@ -74,7 +74,7 @@ INSERT INTO public.order_items(order_id,product_id,name,price,quantity)
   FROM public.products WHERE merchant_id='b4921000-0000-4000-8000-000000000011';
 INSERT INTO public.product_reviews(merchant_id,product_id,customer_name,customer_email,rating,status)
   VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000032',
-          'Public reviewer','RATING-BUYER@example.test',3,'pending');
+          'Public reviewer',E'\tRATING-BUYER@example.test\r\n',3,'pending');
 
 SELECT set_config('request.jwt.claim.sub','b4921000-0000-4000-8000-000000000002',true);
 SET LOCAL ROLE authenticated;
@@ -122,7 +122,7 @@ BEGIN
   BEGIN
     INSERT INTO public.product_reviews(merchant_id,product_id,customer_email,rating,status)
     VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000031',
-            ' RATING-BUYER@example.test ',4,'pending');
+            E'\n RATING-BUYER@example.test \t',4,'pending');
     RAISE EXCEPTION 'Direct insert duplicated a pending signed-in rating';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN
     NULL;

@@ -50,10 +50,21 @@ describe('buildAboutStats', () => {
     const fallbackStats = buildAboutStats({ isOgabassey: false });
     expect(fallbackStats.map((s) => s.value)).toEqual([
       'IMEI Check',
-      '14 Days',
       'Verified',
       'Online Support',
     ]);
+
+    const configuredPolicyStats = buildAboutStats({
+      isOgabassey: false,
+      returnWindowDays: 7,
+    });
+    expect(configuredPolicyStats.map((s) => s.value)).toEqual([
+      'IMEI Check',
+      '7 Days',
+      'Verified',
+      'Online Support',
+    ]);
+    expect(configuredPolicyStats[1]?.label).toBe('Published Return Window');
   });
 
   it('keeps Ogabassey default story factual with Ogabassey Services Limited and Repair Service', () => {

@@ -138,6 +138,7 @@ async function AboutContent({ params }: PageProps) {
       <>
         <TemplateAbout
           merchant={merchantData}
+          returnWindowDays={trustProfile?.returnPolicy?.windowDays}
           reviewAuthority={reviewAuthority}
         />
         <ContentPageCrawlSummary

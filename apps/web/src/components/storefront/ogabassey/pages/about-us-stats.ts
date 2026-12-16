@@ -40,9 +40,11 @@ function normalizeSafeHttpsUrl(value: string | undefined): string | undefined {
 
 export function buildAboutStats({
   isOgabassey,
+  returnWindowDays,
   reviewAuthority,
 }: {
   isOgabassey: boolean;
+  returnWindowDays?: number;
   reviewAuthority?: MerchantReviewAuthority;
 }): AboutStatItem[] {
   const hasVerifiedGoogleRating =
@@ -66,13 +68,27 @@ export function buildAboutStats({
         icon: ShieldCheck,
       };
 
-  return [
-    firstStat,
-    {
-      label: 'In-Store Defect Returns',
-      value: '14 Days',
+  const normalizedReturnWindowDays =
+    typeof returnWindowDays === 'number' &&
+    Number.isFinite(returnWindowDays) &&
+    returnWindowDays > 0
+      ? Math.round(returnWindowDays)
+      : isOgabassey
+        ? 14
+        : undefined;
+
+  const stats: AboutStatItem[] = [firstStat];
+  if (normalizedReturnWindowDays !== undefined) {
+    stats.push({
+      label: isOgabassey
+        ? 'In-Store Defect Returns'
+        : 'Published Return Window',
+      value: `${normalizedReturnWindowDays} Days`,
       icon: ShieldCheck,
-    },
+    });
+  }
+
+  stats.push(
     isOgabassey
       ? {
           label: 'Serving Lagos & Nigeria',
@@ -94,6 +110,8 @@ export function buildAboutStats({
           label: 'Direct Storefront',
           value: 'Online Support',
           icon: RefreshCw,
-        },
-  ];
+        }
+  );
+
+  return stats;
 }

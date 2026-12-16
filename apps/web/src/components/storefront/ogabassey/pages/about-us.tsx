@@ -49,11 +49,13 @@ const values = [
 
 interface AboutProps {
   merchant?: Partial<MerchantData>;
+  returnWindowDays?: number;
   reviewAuthority?: MerchantReviewAuthority;
 }
 
 export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({
   merchant,
+  returnWindowDays,
   reviewAuthority,
 }) => {
   const merchantContext = useMerchantSafe();
@@ -82,7 +84,11 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({
     aboutPage.vision || (isOgabassey ? OGABASSEY_DEFAULT_VISION : '');
 
   const showOfficePhotos = isOgabassey && !aboutPage.image_url;
-  const stats = buildAboutStats({ isOgabassey, reviewAuthority });
+  const stats = buildAboutStats({
+    isOgabassey,
+    returnWindowDays,
+    reviewAuthority,
+  });
 
   return (
     <div className="oga-about">

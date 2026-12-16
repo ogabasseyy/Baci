@@ -284,7 +284,7 @@ describe('OgabasseyV2AboutUs', () => {
     it('renders verifiable trust stats without placeholder counts', () => {
       render(<OgabasseyV2AboutUs />);
       expect(screen.getByText('Pre-Purchase Safety')).toBeInTheDocument();
-      expect(screen.getByText('In-Store Defect Returns')).toBeInTheDocument();
+      expect(screen.queryByText('In-Store Defect Returns')).toBeNull();
       expect(screen.getByText('Quality-Checked Devices')).toBeInTheDocument();
       expect(screen.getByText('Direct Storefront')).toBeInTheDocument();
       expect(screen.queryByText('50k+')).toBeNull();

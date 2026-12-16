@@ -1,0 +1,129 @@
+import { expect, it } from 'vitest';
+import { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
+import { answerPhoneShopping } from './ogabassey-phone-shopping';
+
+async function ask(
+  mode: 'recommend' | 'compare',
+  winner:
+    | 0
+    | 1
+    | null
+    | import('@/schemas/ekaette-phone-ranking').PhoneAssessment,
+  currency = 'NGN',
+  available = true
+) {
+  const models = ['iPhone 13', 'iPhone 12'];
+  const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
+  const plannedIntent = compileShoppingIntent(
+    {
+      intent: mode,
+      technicalDiscussion: mode === 'compare',
+      targets: models.map((model) => ({
+        model,
+        storage: [],
+        colors: [],
+        conditions: [],
+      })),
+      priority: 'camera',
+      budget: null,
+      buyingGoal: { use: 'photo_library', preferredGB: 128 },
+    },
+    currency
+  );
+  if (!plannedIntent) throw Error();
+  return answerPhoneShopping({
+    currency,
+    plannedIntent,
+    messages: [{ role: 'user', content: 'What about indoor motion?' }],
+    search: async (model) => {
+      const i = model === 'iphone 13' ? 0 : 1;
+      return [
+        {
+          name: models[i],
+          slug: `phone-${i}`,
+          id: `395dcde4-95a2-482d-9842-a8c625c1428${i}`,
+          brand: 'Apple',
+          category: 'Phones',
+          status: 'active',
+          stock: 2,
+          price: prices[i],
+          manage_stock: true,
+          has_variants: true,
+          description: null,
+          image_url: null,
+        },
+      ];
+    },
+    inspect: async (slug) => {
+      const i = slug === 'phone-0' ? 0 : 1;
+      return {
+        name: models[i],
+        slug,
+        currency,
+        price: prices[i],
+        availability: 'in_stock',
+        variants: [
+          {
+            id: `e5610dc3-2768-43a9-bcee-64c81632117${i}`,
+            attributes: { storage: '128 GB' },
+            condition: 'used',
+            price: prices[i],
+            availability: 'in_stock',
+          },
+        ],
+      };
+    },
+    research: async (product, topic) =>
+      available
+        ? {
+            productName: product.name,
+            topic,
+            source: `https://support.apple.com/${product.slug}`,
+            summary: 'Optical stabilisation.',
+          }
+        : null,
+    recommend: async () => winner,
+  });
+}
+it('leads with a grounded pick on a feature tie and remembers the real offer', async () => {
+  const reply = await ask('recommend', null);
+  expect(reply?.text).toMatch(/^I’d pick .*iPhone 12.*128 GB.*₦320,000/);
+  expect(reply?.text).toContain('₦79,000');
+  expect(reply?.suggestion).toMatchObject({ index: 1, gb: 128 });
+  expect(reply?.events[0].products).toHaveLength(2);
+  expect(reply?.verifiedSources).toHaveLength(2);
+});
+it('respects a verified advantage and does not invent one on research failure', async () => {
+  expect((await ask('recommend', 0))?.suggestion?.index).toBe(0);
+  const other = await ask('recommend', null, 'USD', false);
+  expect(other?.text).toMatch(/^I’d pick .*iPhone 13.*310/);
+  expect(other?.text).toContain('couldn’t verify');
+  expect(other?.text).not.toContain('₦');
+});
+it('answers an expert comparison without a purchase pitch or stock dump', async () => {
+  const reply = await ask('compare', 1);
+  expect(reply?.text).toContain('Optical stabilisation');
+  expect(reply?.text).not.toMatch(/I’d pick|I’d choose|In stock|₦/);
+  expect(reply?.suggestion).toBeUndefined();
+});
+it('keeps failed expert research out of the catalogue and explains the limit', async () => {
+  const reply = await ask('compare', null, 'NGN', false);
+  expect(reply?.text).toContain('couldn’t verify');
+  expect(reply?.text).not.toMatch(/₦|In stock/);
+});
+it('explains how the fallback fits the workload when feature evidence is missing', async () => {
+  const reply = await ask('recommend', null, 'NGN', false);
+  expect(reply?.text).toContain('photos');
+});
+it('discards reasoning about a configuration the store cannot supply', async () => {
+  const explanation = 'The larger capacity makes the difference.';
+  const reply = await ask('recommend', {
+    choice: 1,
+    preferred: 0,
+    tiers: [128, 512],
+    explanation,
+  });
+  expect(reply?.text).not.toContain(explanation);
+  expect(reply?.text).not.toContain('512');
+  expect(reply?.suggestion?.gb).toBe(128);
+});

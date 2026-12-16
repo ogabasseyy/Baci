@@ -62,9 +62,7 @@ export async function runPhoneShoppingTurn(input: {
     proposed: NonNullable<typeof input.decision>['plan']
   ) => {
     const choice = proposed?.targets[0];
-    // After narrowing a pair, an index from the transcript may be stale.
-    // Rebase only an unambiguous model onto the current single-item state.
-    // Explicit ordinals and different models still require normal grounding.
+    // Rebase stale references only for a single unambiguous model.
     const ordinals = readPhoneOrdinals(latest.content);
     // The transcript may still contain a discarded comparison. Keep the
     // sole explicit state reference when the planner also emitted a stale peer.
@@ -210,8 +208,7 @@ export async function runPhoneShoppingTurn(input: {
     (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
-  // A shared ceiling applies to the whole comparison. A per-device
-  // ceiling may only be promoted when there is a single target.
+  // Only a single target can promote its per-device ceiling.
   const proposedBudget =
     plan?.targets.length === 1
       ? (plan.targets[0].budget ?? plan.budget)
@@ -243,10 +240,20 @@ export async function runPhoneShoppingTurn(input: {
     groundPhoneShoppingPlan({
       latest: latest.content,
       plan: validatedPlan,
+      semanticPlan:
+        plan === providerPlan &&
+        (plan.intent === 'recommend' ||
+          plan.technicalDiscussion === true ||
+          !!plan.researchFocus),
       prior,
       historyIntent,
     });
   if (plan && !validatedPlan) return null;
+  if (!grounded && plan?.intent === 'recommend' && proposedBudget) {
+    const text =
+      'I couldn’t verify those choices within your budget. Can you confirm the full model names?';
+    return { reply: { events: [], text }, state: prior };
+  }
   const plannedIntent = grounded
     ? compileShoppingIntent(
         grounded,

@@ -17,3 +17,25 @@ it.each([
 ])('rejects invalid comparison outcomes %j', (ranking) => {
   expect(ekaettePhoneRankingSchema.safeParse(ranking).success).toBe(false);
 });
+it('keeps a shopping choice separate from technical superiority', () => {
+  expect(
+    ekaettePhoneRankingSchema.safeParse({
+      preferred: 1,
+      choice: 0,
+      explanation: 'The extra lens is mostly for distant subjects.',
+    }).success
+  ).toBe(true);
+  for (const explanation of [
+    'https://other.example',
+    '₦2000',
+    '<script>',
+    'a'.repeat(550),
+  ])
+    expect(
+      ekaettePhoneRankingSchema.safeParse({
+        preferred: 1,
+        choice: 0,
+        explanation,
+      }).success
+    ).toBe(false);
+});

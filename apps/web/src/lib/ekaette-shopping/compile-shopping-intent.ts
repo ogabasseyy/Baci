@@ -55,7 +55,7 @@ export function compileShoppingIntent(
     ({ model }, index) => matchesByTarget[index][0]?.model ?? model
   );
   const latest =
-    plan.intent === 'recommend' && plan.buyingGoal
+    plan.intent === 'recommend' || plan.intent === 'compare'
       ? (verifiesFamilySuffix(models, message, plan.targets[1]?.colors) ??
         message)
       : message;
@@ -232,9 +232,16 @@ export function compileShoppingIntent(
     budget: plan.budget
       ? { amount: plan.budget.amount, exclusive: plan.budget.exclusive }
       : undefined,
+    outcome:
+      plan.intent === 'recommend'
+        ? ('recommend' as const)
+        : plan.technicalDiscussion
+          ? ('technical' as const)
+          : ('facts' as const),
+    researchFocus: plan.researchFocus,
     compareStorage: plan.priority === 'storage',
     buyingGoal:
-      plan.intent === 'recommend' && !topic
+      plan.intent === 'recommend'
         ? (plan.buyingGoal ?? {
             use:
               plan.priority === 'price'
@@ -251,6 +258,8 @@ export function compileShoppingIntent(
     state: ShoppingState;
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };
+    outcome: 'recommend' | 'technical' | 'facts';
+    researchFocus: ShoppingPlan['researchFocus'];
     compareStorage: boolean;
     buyingGoal?: ShoppingPlan['buyingGoal'];
     qualitative: boolean;

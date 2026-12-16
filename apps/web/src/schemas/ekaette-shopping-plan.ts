@@ -59,6 +59,18 @@ export const shoppingPlanSchema = z.strictObject({
     'offer',
   ]),
   // A soft preference from the planner, never a customer-selected option.
+  technicalDiscussion: z.boolean().optional(),
+  researchFocus: z
+    .enum([
+      'motion',
+      'video',
+      'optics',
+      'endurance',
+      'sustained',
+      'screen',
+      'compatibility',
+    ])
+    .optional(),
   buyingGoal: z
     .strictObject({
       use: z.enum([

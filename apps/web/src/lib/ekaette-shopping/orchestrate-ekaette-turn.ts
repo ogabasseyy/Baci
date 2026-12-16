@@ -22,6 +22,7 @@ import {
   chatwootDeliveryInputClassificationSchema as deliveryInputSchema,
 } from '@/schemas/chatwoot-delivery-confirmation';
 import { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
+import { withShoppingProvider } from './shopping-provider';
 
 type NameTurn = {
   kind: 'name';
@@ -63,7 +64,7 @@ export async function orchestrateEkaetteTurn(
 ) {
   if (input.kind === 'name') return extractCheckoutNameReply(input);
   if (input.kind === 'chat') {
-    return orchestrateShoppingTurn(input);
+    return withShoppingProvider(() => orchestrateShoppingTurn(input));
   }
   input.signal.throwIfAborted();
   const provider = getOgabasseyPreferredProviders().find((item) =>

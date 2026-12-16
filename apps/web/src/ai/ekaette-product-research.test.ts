@@ -271,3 +271,12 @@ describe('researchEkaetteProduct', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+it('narrows public research with a fixed technical focus independent of shopper data', async () => {
+  const { technicalResearchBrief } = await import('./technical-research-brief');
+  expect(technicalResearchBrief('camera specifications', 'motion')).toContain(
+    'stabilisation'
+  );
+  expect(technicalResearchBrief('camera specifications', undefined)).not.toBe(
+    technicalResearchBrief('camera specifications', 'motion')
+  );
+});

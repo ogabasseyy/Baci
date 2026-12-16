@@ -5,6 +5,7 @@ import type {
   ChainProviderOptions,
   TextProvider,
 } from '@/ai/text-provider-chain';
+import { shoppingProvider } from '@/lib/ekaette-shopping/shopping-provider';
 import {
   createOpenAIFailoverFetch,
   OPENAI_API_BASE_URL,
@@ -96,12 +97,14 @@ export function createOgabasseyOpenAIProvider(
       : null;
   }
 
-  return createOpenAI({
-    apiKey: primaryKey,
-    ...(backupKey && backupKey !== primaryKey
-      ? { fetch: createOpenAIFailoverFetch(backupKey) }
-      : {}),
-  });
+  if (!backupKey || backupKey === primaryKey)
+    return createOpenAI({ apiKey: primaryKey });
+  return shoppingProvider(() =>
+    createOpenAI({
+      apiKey: primaryKey,
+      fetch: createOpenAIFailoverFetch(backupKey),
+    })
+  );
 }
 
 export function getOgabasseyPreferredProviders(

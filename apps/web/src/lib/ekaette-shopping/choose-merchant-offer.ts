@@ -1,0 +1,49 @@
+// Input is a single merchant's already verified, eligible inventory. A tier
+// is a comparable numeric capacity supplied by the vertical's adapter.
+export function chooseMerchantOffer<
+  T extends { index: number; price: number; tier: number },
+>(
+  offers: readonly T[],
+  floor: number,
+  choice: number | null,
+  tiers?: readonly (number | null)[]
+) {
+  const valid = offers.filter(
+    (o) =>
+      Number.isFinite(o.price) &&
+      o.price > 0 &&
+      Number.isFinite(o.tier) &&
+      o.tier > 0
+  );
+  if (!valid.length) return null;
+  const suitable = valid.filter((o) => o.tier >= floor);
+  const byValue = (a: T, b: T) => a.price - b.price || b.tier - a.tier;
+  const maximum = valid.reduce((size, o) => Math.max(size, o.tier), 0);
+  const pool = suitable.length
+    ? suitable
+    : valid.filter((o) => o.tier === maximum);
+  // Model output identifies existing offers only. Validate both sides before
+  // accepting the explanation, including the alternative it compares against.
+  const selected = pool
+    .filter((o) => o.index === choice && o.tier === tiers?.[o.index])
+    .sort(byValue)[0];
+  const alternative = valid
+    .filter((o) => o.index !== choice && o.tier === tiers?.[o.index])
+    .sort(byValue)[0];
+  const cheapest = pool.sort(byValue)[0];
+  if (
+    selected &&
+    alternative &&
+    (floor > 0 || selected.price === cheapest.price)
+  ) {
+    return { best: selected, peer: alternative, matched: true };
+  }
+  const best =
+    (!tiers && floor > 0 ? pool.find((o) => o.index === choice) : undefined) ??
+    cheapest;
+  const others = valid.filter((o) => o.index !== best.index);
+  const peer =
+    others.filter((o) => o.tier >= floor).sort(byValue)[0] ??
+    others.sort((a, b) => b.tier - a.tier || byValue(a, b))[0];
+  return { best, peer, matched: false };
+}

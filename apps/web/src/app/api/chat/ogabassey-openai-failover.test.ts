@@ -259,4 +259,40 @@ describe('Ogabassey OpenAI key failover', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('shares successful failover within one turn without crossing shopper or custom key boundaries', async () => {
+    const { withShoppingProvider } = await import(
+      '@/lib/ekaette-shopping/shopping-provider'
+    );
+    vi.stubEnv('OPENAI_API_KEY', primaryKey);
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', backupKey);
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_, init) => {
+        calls.push(authorization(init) ?? '');
+        return calls.length === 1 ? failedResponse(429) : successResponse();
+      })
+    );
+    await withShoppingProvider(async () => {
+      await sendPrompt();
+      await Promise.all([sendPrompt(), sendPrompt()]);
+      await sendPrompt('merchant-owned');
+      await withShoppingProvider(() => sendPrompt());
+      await sendPrompt();
+    });
+    await sendPrompt();
+    expect(calls).toEqual(
+      [
+        primaryKey,
+        backupKey,
+        backupKey,
+        backupKey,
+        'merchant-owned',
+        primaryKey,
+        backupKey,
+        primaryKey,
+      ].map((key) => `Bearer ${key}`)
+    );
+  });
 });

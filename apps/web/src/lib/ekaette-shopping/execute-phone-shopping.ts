@@ -85,11 +85,12 @@ export async function executePhoneShopping(
         : null;
     },
     recommend: paidBudget
-      ? (evidence) =>
+      ? (evidence, context) =>
           rankPhoneSpecs(
             evidence,
             signal,
-            Math.min(2000, input.deadlineMs - Date.now() - 250)
+            Math.min(3300, input.deadlineMs - Date.now() - 250),
+            context
           )
       : undefined,
     research:
@@ -98,7 +99,8 @@ export async function executePhoneShopping(
             tenant.merchantId,
             signal,
             paidBudget,
-            input.deadlineMs
+            input.deadlineMs,
+            plannedIntent?.researchFocus
           )
         : undefined,
   });

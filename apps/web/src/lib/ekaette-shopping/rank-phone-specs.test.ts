@@ -41,3 +41,29 @@ it('leaves the decision open when evidence is inconclusive or generation fails',
   await expect(rankPhoneSpecs(evidence, signal, 1000)).resolves.toBeNull();
   await expect(rankPhoneSpecs(evidence, signal, 1000)).resolves.toBeNull();
 });
+it('reasons over the question and eligible merchant offers without sending account data or URLs', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({
+    object: {
+      preferred: null,
+      choice: 0,
+      explanation: 'A zoom lens matters less for close portraits.',
+    },
+  });
+  const context = {
+    question: 'Do I need zoom for portraits?',
+    mode: 'recommend' as const,
+    offers: [[{ price: 100, gb: 128 }], [{ price: 200, gb: 128 }]],
+  };
+  const result = await rankPhoneSpecs(
+    evidence,
+    new AbortController().signal,
+    2000,
+    context
+  );
+  expect(result).toMatchObject({ choice: 0, preferred: null });
+  const prompt = mocks.generate.mock.lastCall?.[0].prompt;
+  expect(prompt).toContain('portraits');
+  expect(prompt).toContain('128');
+  expect(prompt).not.toContain('https:');
+});

@@ -2,7 +2,10 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
+import type { DecisionContext } from '@/lib/ekaette-shopping/rank-phone-specs';
 import { resolvePhoneRequirementClauses } from '@/lib/ekaette-shopping/resolve-phone-requirement-clauses';
+import type { PhoneAssessment } from '@/schemas/ekaette-phone-ranking';
+import { answerFeatureQuestion } from './answer-feature-question';
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import type { FastCatalogReply } from './fast-catalog-reply';
@@ -20,7 +23,7 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import type { PhoneShoppingResult } from './phone-shopping-result';
 import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
 import { rankPhoneListings } from './rank-phone-listings';
-import { recommendPhoneOption } from './recommend-phone-option';
+
 import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
 
@@ -41,8 +44,9 @@ export async function answerPhoneShopping(input: {
     slug: string
   ) => Promise<InspectedPhoneCard | 'unsupported_condition_offers' | null>;
   recommend?: (
-    evidence: readonly [EkaetteProductSpecResult, EkaetteProductSpecResult]
-  ) => Promise<0 | 1 | null>;
+    evidence: readonly [EkaetteProductSpecResult, EkaetteProductSpecResult],
+    context: DecisionContext
+  ) => Promise<0 | 1 | null | PhoneAssessment>;
   research?: (
     product: ChatProductResult,
     topic: EkaetteProductSpecResult['topic']
@@ -195,6 +199,10 @@ export async function answerPhoneShopping(input: {
               : null,
         };
       };
+      const pendingSpec =
+        tied.length === 1 && !alternatives.length && !unsupportedSelection
+          ? research(preferred)
+          : undefined;
       const inspection = await inspectPhoneOptions({
         preferred,
         tied,
@@ -231,7 +239,7 @@ export async function answerPhoneShopping(input: {
       const listing = inspection.value;
       const { candidate: product, facts, inventory } = listing;
       if (incomplete && facts?.min === undefined) return unavailable();
-      const spec = await research(product);
+      const spec = await (pendingSpec ?? research(product));
       return {
         facts,
         spec,
@@ -263,25 +271,19 @@ export async function answerPhoneShopping(input: {
   )
     return null;
   const [first, second] = results;
-  const firstAvailable = first?.facts?.min !== undefined;
-  const secondAvailable = second?.facts?.min !== undefined;
   if (
     !input.plannedIntent &&
     qualitativeComparison &&
-    firstAvailable === secondAvailable
+    (first?.facts?.min !== undefined) === (second?.facts?.min !== undefined)
   )
     return null;
-  const goal = input.plannedIntent?.buyingGoal;
-  const pick = goal && recommendPhoneOption(results, goal, money);
+  const decision = await answerFeatureQuestion(results, input, money);
+  const { pick, featureChoice } = decision;
   if (pick) return pick;
   const comparingStorage =
     input.plannedIntent?.compareStorage ??
     (/\b(?:which|compare|more|most|larger)\b/i.test(intent.latest) &&
       /\bstorage\b/i.test(intent.latest));
-  const featureChoice =
-    input.plannedIntent?.qualitative && first?.spec && second?.spec
-      ? await input.recommend?.([first.spec, second.spec]).catch(() => null)
-      : null;
   const comparisonLines = describePhoneComparison({
     first,
     second,

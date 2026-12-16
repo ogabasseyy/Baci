@@ -86,7 +86,9 @@ export function groundPhoneShoppingPlan({
   plan,
   prior,
   historyIntent,
+  semanticPlan = false,
 }: {
+  semanticPlan?: boolean;
   latest: string;
   plan: ShoppingPlan;
   prior?: ShoppingState;
@@ -98,13 +100,16 @@ export function groundPhoneShoppingPlan({
   const models = plan.targets.map(({ model }) => exactModel(model));
   const raw = normalizeCatalogModelPunctuation(latest);
   const text =
-    plan.intent === 'recommend' && plan.buyingGoal
+    plan.intent === 'recommend' || plan.intent === 'compare'
       ? (verifiesFamilySuffix(models, raw, plan.targets[1]?.colors) ?? raw)
       : raw;
   const topic =
-    plan.intent === 'recommend' &&
-    plan.buyingGoal &&
-    (plan.priority === 'storage' || plan.priority === 'price' || !plan.priority)
+    semanticPlan ||
+    (plan.intent === 'recommend' &&
+      plan.buyingGoal &&
+      (plan.priority === 'storage' ||
+        plan.priority === 'price' ||
+        !plan.priority))
       ? undefined
       : getOgabasseyPhoneSpecTopic(text);
   if (topic === null) return null;

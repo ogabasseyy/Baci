@@ -15,6 +15,8 @@ import type {
   ChatAutoReply,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { technicalResearchBrief } from './technical-research-brief';
 
 const MODEL_QUALIFIER =
   /^(?: pro| max| plus| ultra| mini| se| lite| fe| air)\b/;
@@ -93,6 +95,7 @@ function hasCompletedWebSearchCall(rawBody: unknown): boolean {
 }
 
 export async function researchEkaetteProductSpecs(input: {
+  focus?: ShoppingPlan['researchFocus'];
   model: string;
   topic: (typeof ekaetteSpecTopics)[number];
   product: ChatProductResult;
@@ -117,6 +120,7 @@ export async function researchEkaetteProductSpecs(input: {
     product.name,
     product.slug,
     topic,
+    input.focus,
     input.model,
   ]);
   const cached = verifiedSpecCache.get(cacheKey);
@@ -132,7 +136,7 @@ export async function researchEkaetteProductSpecs(input: {
     // Send only a public catalog label and a fixed topic for technical questions.
     const result = await generateText({
       model: openai.responses(input.model),
-      prompt: `Using only official manufacturer documentation, explain ${topic} for the exact product ${JSON.stringify(product.name)} in at most two short sentences. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
+      prompt: `Using only official manufacturer documentation, explain ${technicalResearchBrief(topic, input.focus)} for the exact product ${JSON.stringify(product.name)} in at most three short sentences. Explain what the verified technology changes in practice and what cannot be concluded from it. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
       tools: {
         web_search: openai.tools.webSearch({
           filters: { allowedDomains: [domain] },

@@ -139,7 +139,8 @@ export function buildStorefrontLlms(
   if (ogabasseyUtilitiesEnabled) {
     primaryLinks.push(
       STOREFRONT_FEATURE_LINKS.swap,
-      STOREFRONT_FEATURE_LINKS.imeiCheck
+      STOREFRONT_FEATURE_LINKS.imeiCheck,
+      STOREFRONT_FEATURE_LINKS.business
     );
   }
 

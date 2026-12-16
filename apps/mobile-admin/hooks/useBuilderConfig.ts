@@ -69,20 +69,11 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   } = useQuery({
     queryKey: ['builderConfig', merchantId, pageSlug],
     enabled: !!session?.access_token && !isLoading && !!merchantId,
-    retry: (failureCount, error) => {
-      if (error instanceof Error && error.message === 'Not authenticated') {
-        return false;
-      }
-      return failureCount < 3;
-    },
-    queryFn: (): Promise<BuilderApiResponse> => {
-      const token = session?.access_token;
-      if (!token) {
-        throw new Error('Not authenticated');
-      }
-      if (!merchantId) {
+    retry: (count, error) => count < 3 && error.message !== 'Not authenticated',
+    queryFn: () => {
+      if (!session?.access_token) throw new Error('Not authenticated');
+      if (!merchantId)
         throw new Error('Merchant not loaded. Please try again.');
-      }
       return apiClient<BuilderApiResponse>(
         `/api/builder?slug=${encodeURIComponent(pageSlug)}&merchantId=${encodeURIComponent(merchantId)}`
       );

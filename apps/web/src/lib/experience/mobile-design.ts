@@ -1,5 +1,6 @@
 import { parse } from '@babel/parser';
 import { type MobileDesign, mobileDesign } from '@/schemas/mobile-draft';
+import { mobileJsxText } from './mobile-jsx-text';
 
 const marker = ' data-baci-design="';
 function locate(source: string) {
@@ -47,11 +48,11 @@ export function banner(d: MobileDesign) {
       : d.image === 'none'
         ? ''
         : artwork[d.image];
-  const text = d.note.replaceAll('&', '&amp;');
+  const text = mobileJsxText(d.note);
   const sections = (d.sections ?? [])
     .map(
       ({ title, body }) =>
-        `<div><h2>${title.replaceAll('&', '&amp;')}</h2><p>${body.replaceAll('&', '&amp;')}</p></div>`
+        `<div><h2>${mobileJsxText(title)}</h2><p>${mobileJsxText(body)}</p></div>`
     )
     .join('');
   return art || text || sections

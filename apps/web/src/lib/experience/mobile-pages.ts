@@ -1,6 +1,7 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import { type MobileDesign, mobilePages } from '@/schemas/mobile-draft';
 import { banner, imageComponent } from './mobile-design';
+import { mobileJsxText } from './mobile-jsx-text';
 import { validateExperienceRoutes } from './route-ownership';
 
 const wrapper = 'baci-mobile-pages.tsx';
@@ -45,7 +46,7 @@ function generate(state: Pages, links: boolean) {
       : 'props.route.routeId==="' +
         (path.startsWith('/products/') ? 'product' : 'collection') +
         '"';
-    const title = page.title.replaceAll('&', '&amp;');
+    const title = mobileJsxText(page.title);
     const body = page.existing
       ? '<Original {...props}/>'
       : path.startsWith('/pages/')

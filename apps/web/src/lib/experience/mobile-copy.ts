@@ -1,4 +1,5 @@
 import { parse } from '@babel/parser';
+import { mobileJsxText } from './mobile-jsx-text';
 
 // Only JSX text can be edited. Never interpolate generated code or replace strings in handlers.
 export function mobileCopy(source: string) {
@@ -36,7 +37,7 @@ export function mobileCopy(source: string) {
         throw Error('INVALID_COPY');
       return (
         source.slice(0, heading.start) +
-        title.trim().replaceAll('&', '&amp;') +
+        mobileJsxText(title.trim()) +
         source.slice(heading.end)
       );
     },

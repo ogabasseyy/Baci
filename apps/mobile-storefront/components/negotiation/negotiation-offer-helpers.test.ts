@@ -26,6 +26,26 @@ describe('buildSuccessButtonStyles', () => {
 });
 
 describe('toNegotiationCartLine', () => {
+  it('keeps selected device details when the cart has no variant name', () => {
+    const line = toNegotiationCartLine({
+      id: 'line',
+      product_id: 'phone',
+      slug: 'iphone-13',
+      name: 'iPhone 13',
+      price: 397727,
+      quantity: 1,
+      condition: 'used',
+      storage: '128GB',
+      color: 'Blue',
+      variant_attributes: { sim_type: 'Dual SIM' },
+    });
+    expect(line.variant_attributes).toEqual({
+      storage: '128GB',
+      color: 'Blue',
+      sim_type: 'Dual SIM',
+    });
+  });
+
   it('maps a mobile cart item into the snapshot shape', () => {
     const line = toNegotiationCartLine({
       id: 'line-1',

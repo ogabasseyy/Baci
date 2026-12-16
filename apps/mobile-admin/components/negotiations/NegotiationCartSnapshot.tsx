@@ -37,14 +37,6 @@ function buildCartToggleLabel(count: number, expanded: boolean) {
   };
 }
 
-function formatCartLineMeta(line: NegotiationCartLine) {
-  return formatNegotiationItemMeta({
-    name: line.name,
-    variant_name: line.variant_name,
-    condition: line.condition,
-  });
-}
-
 export function NegotiationCartSnapshot({
   cartSnapshot,
   colors,
@@ -78,7 +70,7 @@ export function NegotiationCartSnapshot({
         <View style={[styles.cartItems, { borderTopColor: colors.border }]}>
           {cartSnapshot.map((line, index) => {
             const lineTotal = line.price * line.quantity;
-            const lineMeta = formatCartLineMeta(line);
+            const lineMeta = formatNegotiationItemMeta(line);
             const lineVariantKey =
               line.variant_id ?? line.variant_name ?? 'base';
             const lineKey = `${line.product_id}-${lineVariantKey}-${line.name}-${line.quantity}-${line.price}-${line.condition ?? 'any'}-${index}`;

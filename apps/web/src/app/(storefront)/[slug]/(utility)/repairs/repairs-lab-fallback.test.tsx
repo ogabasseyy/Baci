@@ -11,7 +11,9 @@ describe('RepairsLabFallback', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Don't Ditch It/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Every device repaired is one less in a landfill/i)
+      screen.getByText(
+        /Keep good tech working longer with upfront repair quotes/i
+      )
     ).toBeInTheDocument();
     const support = document.querySelector('[data-cwv-lcp-support]');
     const fold = document.querySelector('[data-cwv-lcp-fold]');

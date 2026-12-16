@@ -64,6 +64,7 @@ it('denies exhausted budgets or unavailable accounting before network access', a
 });
 it('rejects malformed limits and missing credentials', () => {
   vi.stubEnv('OPENAI_API_KEY', 'synthetic');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
   for (const value of ['0', '-1', '1.5', '100oops', '']) {
     vi.stubEnv('BACI_COPILOT_MONTHLY_CENTS', value);
     expect(copilotProviders().providers).toEqual([]);
@@ -71,4 +72,53 @@ it('rejects malformed limits and missing credentials', () => {
   vi.stubEnv('OPENAI_API_KEY', '');
   vi.stubEnv('BACI_COPILOT_MONTHLY_CENTS', '500');
   expect(copilotProviders().providers).toEqual([]);
+});
+it.each([
+  401, 429,
+])('retries %i once with the backup key under the same cap', async (status) => {
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'second');
+  reserve.mockResolvedValue(1);
+  transport
+    .mockResolvedValueOnce(new Response(null, { status }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  await expect(edit()).rejects.toThrow();
+  expect(transport).toHaveBeenCalledTimes(2);
+  expect(
+    new Headers(transport.mock.calls[1][1].headers).get('authorization')
+  ).toBe('Bearer second');
+  expect(reserve.mock.calls[0]).toEqual(reserve.mock.calls[1]);
+});
+it('blocks a fallback when only the first call fits the budget', async () => {
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'second');
+  reserve.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  transport.mockResolvedValue(new Response(null, { status: 429 }));
+  await expect(edit()).rejects.toThrow();
+  expect(reserve).toHaveBeenCalledTimes(2);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+it('never tries the backup for a local denial or an ambiguous timeout', async () => {
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'second');
+  reserve.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+  await expect(edit()).rejects.toThrow();
+  expect(transport).not.toHaveBeenCalled();
+  transport.mockRejectedValueOnce(new Error('timeout'));
+  await expect(edit()).rejects.toThrow();
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('limits a backup-only deployment to ten dollars per month', async () => {
+  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'second');
+  vi.stubEnv('BACI_COPILOT_MONTHLY_CENTS', '2000');
+  reserve.mockResolvedValue(0);
+  await expect(
+    generateText({
+      model: copilotProviders().providers[0].model,
+      prompt: 'Return JSON only',
+      maxOutputTokens: 6144,
+      maxRetries: 0,
+    })
+  ).rejects.toThrow();
+  expect(reserve.mock.calls[0][2][1]).toBe(10000000);
+  expect(transport).not.toHaveBeenCalled();
 });

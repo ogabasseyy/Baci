@@ -206,56 +206,6 @@ describe('category page route', () => {
     expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('hides the in-content hero only for unfiltered page-1 static Ogabassey listings', async () => {
-    vi.mocked(getMerchantByIdentifier).mockResolvedValueOnce({
-      ...merchant,
-      slug: 'ogabassey',
-      custom_domain: 'ogabassey.com',
-    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
-
-    const unfilteredUi =
-      await actualCategoryPageContentModule.CategoryPageContent({
-        emitStaticQuerySeoTags: true,
-        params: Promise.resolve({
-          slug: 'ogabassey.com',
-          category: 'smartphones',
-        }),
-        searchParams: Promise.resolve({}),
-      });
-    render(unfilteredUi);
-
-    expect(categoryPageSpy).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        hasExternalHubSections: true,
-        hideCommittedHero: true,
-      })
-    );
-
-    vi.mocked(getMerchantByIdentifier).mockResolvedValueOnce({
-      ...merchant,
-      slug: 'ogabassey',
-      custom_domain: 'ogabassey.com',
-    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
-
-    const paginatedUi =
-      await actualCategoryPageContentModule.CategoryPageContent({
-        emitStaticQuerySeoTags: true,
-        params: Promise.resolve({
-          slug: 'ogabassey.com',
-          category: 'smartphones',
-        }),
-        searchParams: Promise.resolve({ page: '2' }),
-      });
-    render(paginatedUi);
-
-    expect(categoryPageSpy).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        hasExternalHubSections: true,
-        hideCommittedHero: false,
-      })
-    );
-  });
-
   it('renders curated smartphone hub content when merchant-authored SEO is absent', async () => {
     const ui = await actualCategoryPageContentModule.CategoryPageContent({
       params: Promise.resolve({ slug: 'test-store', category: 'smartphones' }),

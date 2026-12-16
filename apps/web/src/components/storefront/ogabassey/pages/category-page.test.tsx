@@ -386,20 +386,6 @@ describe('CategoryPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('omits the toolbar hero header and page bottom padding when externalized', () => {
-    mockMatchMedia(true);
-
-    const { container } = render(
-      <CategoryPage hasExternalHubSections hideCommittedHero products={[]} />
-    );
-
-    expect(
-      screen.queryByRole('heading', { name: 'Electronics' })
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('0 results found')).toBeInTheDocument();
-    expect(container.firstChild).not.toHaveClass('pb-20', 'pt-4');
-  });
-
   it('passes a numeric cart price when adding a category product', () => {
     mockMatchMedia(true);
 

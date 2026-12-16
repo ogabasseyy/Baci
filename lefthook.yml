@@ -75,8 +75,11 @@ pre-push:
       # Escape hatches: set `branch.<name>.base` once (the hook tracks it
       # forever); in a genuine emergency, `git push --no-verify`.
       #
-      # use_stdin: true is REQUIRED (Lefthook docs, pre-push `while read`
-      # scripts): without it Lefthook closes stdin and `read` sees nothing.
+        # use_stdin: true is REQUIRED (Lefthook docs, pre-push `while read`
+        # scripts): without it Lefthook closes stdin and `read` sees nothing.
+        # Keep behind-base as the SOLE `use_stdin: true` command in pre-push
+        # (Lefthook does not multiplex stdin across parallel consumers) and
+        # replay `$refs_file` into `ci_scripts/pre-push-protect-refs.sh` first.
       use_stdin: true
       run: |
         # Skip when no real push is happening (e.g. `lefthook run pre-push`
@@ -87,17 +90,31 @@ pre-push:
         # (partial clone): that escapes the bounded reads below. Needs Git 2.45+.
         export GIT_NO_LAZY_FETCH=1
 
-        # Read the pushed refs up front: ops/gigl-promote-record validation
-        # must run even when the lookups below fail and skip the behind-base
-        # check. A temp file (not a pipe) feeds the loops so they can report
-        # failures. Fail closed: a failed mktemp or cat must not let the push
-        # through unvalidated.
+        # Read the pushed refs up front: protect-refs and ops/gigl-promote-record
+        # validation must run even when the lookups below fail and skip the
+        # behind-base check. A temp file (not a pipe) feeds every check from
+        # one stdin capture. Fail closed on mktemp/cat errors.
         refs_file=$(mktemp) || { echo '❌ Could not create temp file for pushed refs; refusing push.' >&2; exit 1; }
         trap 'rm -rf "$scratch"; rm -f "$refs_file"' EXIT
         scratch=$(mktemp -d) || { echo '❌ Could not create temp dir for the behind-base check; refusing push.' >&2; exit 1; }
         cat > "$refs_file" || { echo '❌ Could not read pushed refs; refusing push.' >&2; exit 1; }
         plan_file="$scratch/plan"; bases_file="$scratch/bases"; heads_file="$scratch/heads"
         : > "$plan_file"; : > "$bases_file"
+
+        # Destination remote: Lefthook injects hook args through `{1}` (`$1`
+        # is always empty here). An empty substitution falls back to `origin`;
+        # an unsubstituted literal `{1}` falls back to `origin` for protect-refs
+        # and soft-skips the remote read below.
+        remote="{1}"
+        remote="${remote:-origin}"
+        if [ "$remote" = "{""1}" ]; then
+          protect_remote="origin"
+        else
+          protect_remote="$remote"
+        fi
+        if ! BACI_SKIP_PROTECT_REFS_LS_REMOTE=1 sh ci_scripts/pre-push-protect-refs.sh "$protect_remote" < "$refs_file"; then
+          exit 1
+        fi
 
         # Validate the operational tree before resolving the default branch:
         # the loud skips below must still refuse an invalid promote record.
@@ -131,13 +148,6 @@ pre-push:
           echo "    lookup could hang the push. Skipping behind-base check; upgrade Git to re-enable it."
           exit $promote_fail
         fi
-
-        # Destination remote: Lefthook injects hook args through `{1}` (`$1`
-        # is always empty here). An empty substitution falls back to `origin`;
-        # an unsubstituted literal `{1}` fails the remote read below and
-        # soft-skips (under-block, the right failure mode).
-        remote="{1}"
-        remote="${remote:-origin}"
 
         # Every remote read goes through bounded_ls_remote: a plain fetch or
         # ls-remote has no stall limit and hung pushes indefinitely.
@@ -215,6 +225,13 @@ pre-push:
           echo "    Skipping behind-base check. Override per-branch with:"
           echo "      git config branch.<name>.base $remote/<your-base>"
           exit $promote_fail
+        fi
+
+        # Re-run protect-refs once the server default branch is known so custom
+        # default branches (e.g. `trunk`) are still blocked when local
+        # `refs/remotes/<remote>/HEAD` was unset.
+        if ! BACI_SKIP_PROTECT_REFS_LS_REMOTE=1 sh ci_scripts/pre-push-protect-refs.sh "$protect_remote" "$default_branch" < "$refs_file"; then
+          exit 1
         fi
 
         # Pass 1: pick the pushed branches to check and note each one's base,

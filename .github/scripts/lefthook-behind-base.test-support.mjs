@@ -10,27 +10,27 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Runs the LIVE behind-base script from lefthook.yml (not a copy) against
 // throwaway repositories, so a regression in the hook fails here instead of
 // silently letting stale branches through or hanging pushes again.
 function behindBaseScript() {
-  const lines = readFileSync(
-    new URL('../../lefthook.yml', import.meta.url),
-    'utf8'
-  ).split('\n');
+  const lines = readFileSync(new URL('../../lefthook.yml', import.meta.url), 'utf8').split('\n');
   const jobIndex = lines.findIndex((line) => line === '    behind-base:');
   assert.ok(jobIndex >= 0, 'behind-base job must remain extractable');
-  const runIndex = lines.findIndex(
-    (line, index) => index > jobIndex && line === '      run: |'
-  );
+  const runIndex = lines.findIndex((line, index) => index > jobIndex && line === '      run: |');
   assert.ok(runIndex > jobIndex, 'behind-base run block must remain extractable');
   const body = [];
   for (const line of lines.slice(runIndex + 1)) {
     if (line.trim() !== '' && !line.startsWith('        ')) break;
     body.push(line.slice(8));
   }
-  return body.join('\n').replaceAll('{1}', 'origin');
+  const protectRefs = fileURLToPath(new URL('../../ci_scripts/pre-push-protect-refs.sh', import.meta.url));
+  return body
+    .join('\n')
+    .replaceAll('{1}', 'origin')
+    .replaceAll('ci_scripts/pre-push-protect-refs.sh', `"${protectRefs}"`);
 }
 
 // Hermetic git: ignore the developer's global/system config (global

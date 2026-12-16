@@ -71,7 +71,17 @@ function fromState(item, body) {
     return { evidence: [], unrecognized: [`comment ${item.id}: unknown code_review status "${review.status}"`] };
   }
   if (review.has_unresolved_findings === true || review.has_any_findings === true) {
-    return { evidence: [{ ...base, kind: 'findings', sha: typeof review.commit_sha === 'string' ? review.commit_sha : null }], unrecognized: [] };
+    return {
+      evidence: [
+        {
+          ...base,
+          kind: 'findings',
+          sha: typeof review.commit_sha === 'string' ? review.commit_sha : null,
+          ...(review.has_unresolved_findings === false ? { allResolved: true } : {}),
+        },
+      ],
+      unrecognized: [],
+    };
   }
   if (review.has_any_findings === false && review.has_unresolved_findings === false) {
     if (typeof review.commit_sha === 'string' && FULL_SHA.test(review.commit_sha)) {

@@ -85,7 +85,7 @@ jobs:
       - name: Test pilot change-detection contract
         run: node --test .github/scripts/pilot-change-detection-contract.test.mjs
       - name: Test pre-push behind-base guard
-        run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs
+        run: node --test .github/scripts/lefthook-behind-base.test.mjs .github/scripts/lefthook-behind-base-bounds.test.mjs .github/scripts/lefthook-protect-refs.test.mjs
       - name: Test CI change-scope resolver
         run: bash .github/scripts/resolve-ci-change-scope.test.sh
       - name: Test PiggyVest stuck-funds runbook CI wiring
@@ -778,7 +778,8 @@ jobs:
         run: node --test .github/scripts/background-step.test.mjs
       - name: Test agent quality-gate scripts
         run: |
-          node --test ci_scripts/quality-gate-affected-base.test.mjs ci_scripts/quality-gate-affected-base.change-set.test.mjs ci_scripts/quality-gate-affected-base.nested.test.mjs ci_scripts/quality-gate-affected-base.turbo.test.mjs ci_scripts/quality-gate-ci-wiring.test.mjs ci_scripts/quality-gate-docs.test.mjs ci_scripts/resolve-turbo-cmd.test.mjs
+          node --test ci_scripts/quality-gate-affected-base.test.mjs ci_scripts/quality-gate-affected-base.change-set.test.mjs ci_scripts/quality-gate-affected-base.nested.test.mjs ci_scripts/quality-gate-affected-base.turbo.test.mjs ci_scripts/quality-gate-ci-wiring.test.mjs ci_scripts/quality-gate-docs.test.mjs ci_scripts/resolve-turbo-cmd.test.mjs ci_scripts/safe-pr-merge.test.mjs
+          bash .claude/hooks/block-dangerous-commands.test.sh
           bash .claude/hooks/quality-gate-affected-scope.test.sh
           bash .claude/hooks/quality-gate.test.sh
           bash .claude/hooks/quality-gate-environment.test.sh
@@ -1008,6 +1009,15 @@ jobs:
     runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
+      # Earlier jobs on the persistent self-hosted runner check out with `filter: blob:none`,
+      # leaving `remote.origin.promisor = true` in `.git/config`. Reset `.git` before checkout
+      # so historical blobs are hydrated before `persist-credentials: false` strips auth.
+      - name: Reset partial-clone state on persistent runner
+        if: runner.environment == 'self-hosted'
+        run: |
+          if [ -d .git ] && git config --local --get remote.origin.promisor >/dev/null 2>&1; then
+            rm -rf .git
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

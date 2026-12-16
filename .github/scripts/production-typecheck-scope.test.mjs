@@ -93,7 +93,7 @@ test('CI runs the production build type-check path in its own job, next to the n
   assert.equal(steps[prod].if, "steps.production-typecheck-scope.outputs.run == 'true'");
   assert.equal(steps[prod].run, 'pnpm turbo typecheck:build --filter=@baci/web');
   assert.equal(steps[prod].env.GOMEMLIMIT, '6GiB', 'match the deploy build compiler memory budget');
-  assert.equal(steps[prod]['timeout-minutes'], 15, 'a slow compiler abort must fail within the step, not the shared job budget');
+  assert.equal(steps[prod]['timeout-minutes'], "${{ needs.changes.outputs.private_ci_trusted == 'true' && 30 || 15 }}", 'a slow compiler abort must fail within the step, not the shared job budget');
   assert.equal(steps[prod]['continue-on-error'], undefined);
   assert.equal(steps[scope]['continue-on-error'], undefined);
   const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));

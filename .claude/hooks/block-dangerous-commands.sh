@@ -39,6 +39,8 @@ DANGEROUS_PATTERNS=(
   "git add *.env"
 )
 
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
 matches_download_pipe_shell() {
   # Keep the detector behavior without embedding literal curl|bash signatures
   # in source, which Semgrep flags as a suspicious download-and-execute pattern.
@@ -47,6 +49,17 @@ matches_download_pipe_shell() {
   local shell_re='(bash|sh)([[:space:]]|$)'
 
   printf '%s' "$COMMAND_LOWER" | grep -Eq "${download_re}.*${pipe_re}${shell_re}"
+}
+
+deny_with_reason() {
+  jq -n --arg reason "$1" '{
+    "hookSpecificOutput": {
+      "hookEventName": "PreToolUse",
+      "permissionDecision": "deny",
+      "permissionDecisionReason": $reason
+    }
+  }'
+  exit 0
 }
 
 for pattern in "${DANGEROUS_PATTERNS[@]}"; do
@@ -63,14 +76,15 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
 done
 
 if matches_download_pipe_shell; then
-  jq -n --arg reason "Command uses a download piped into a shell interpreter. If the user needs this, they should run it manually." '{
-    "hookSpecificOutput": {
-      "hookEventName": "PreToolUse",
-      "permissionDecision": "deny",
-      "permissionDecisionReason": $reason
-    }
-  }'
-  exit 0
+  deny_with_reason "Command uses a download piped into a shell interpreter. If the user needs this, they should run it manually."
+fi
+
+if ! PARSE_DENIAL="$(python3 "$SCRIPT_DIR/block-dangerous-commands-parse.py" "$COMMAND")"; then
+  deny_with_reason "Unable to verify branch-protection command safety (parser error)."
+fi
+
+if [ -n "$PARSE_DENIAL" ]; then
+  deny_with_reason "$PARSE_DENIAL"
 fi
 
 exit 0

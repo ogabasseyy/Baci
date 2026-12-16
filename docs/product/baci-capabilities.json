@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T18:32:31Z",
-  "source_revision": "906e18b210fb3421c65526610eb2c54f2cf16180",
-  "evidence_digest": "7b86bbb18cf562973a4b6de933e860aeb2a774741e502a393e3ea5c3f57698ba",
-  "claims_digest": "71f3de4a1d902279c46c69d3923a087b2d27863330bd7ca819ad05fc5724048a",
-  "review_scope": "Source evidence only. Re-reviewed after extracting MCP get_store_info into apps/web/mcp-server/store-info.ts to surface public Ogabassey lifecycle links (/repairs, /swap, /imei-check, /about); no change to permissions, auth, or write access.",
+  "reviewed_at": "2026-12-16T20:24:33Z",
+  "source_revision": "2da25afb549909c1973d6af72e87c53efb8ea365",
+  "evidence_digest": "c96a729358f0bd8290ef24c51b20d9914afb99323e688cb88d11ea93d05e83c0",
+  "claims_digest": "b4cb236a6d81163272784821cd7e1013b86ed97d1b7f6fffc533ed6f6a770949",
+  "review_scope": "Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.",
   "capabilities": [
     {
       "id": "payments",

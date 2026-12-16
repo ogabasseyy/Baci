@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -142,7 +143,7 @@ class ContractScopeTests(unittest.TestCase):
         text = _workflow_text()
         self.assertEqual(check.execution_scope_failures(text), [])
         movers = {
-            "self-hosted": text.replace("    runs-on: ubuntu-24.04\n", "    runs-on: self-hosted\n", 1),
+            "self-hosted": re.sub(r"(?m)^    runs-on: .+$", "    runs-on: self-hosted", text, count=1),
             "matrix": text.replace("    timeout-minutes: 5\n    steps:\n", "    timeout-minutes: 5\n    strategy:\n      matrix:\n        x: [1]\n    steps:\n", 1),
             "services": text.replace("    timeout-minutes: 5\n    steps:\n", "    timeout-minutes: 5\n    services:\n      db:\n        image: evil\n    steps:\n", 1),
         }
@@ -158,7 +159,7 @@ class ContractScopeTests(unittest.TestCase):
             (Path(root) / ".github/workflows").mkdir(parents=True)
             (Path(root) / ".github/workflows/ci.yml").write_text(CI)
             text = _workflow_text()
-            mutant = text.replace("    runs-on: ubuntu-24.04\n", "    runs-on: self-hosted\n", 1)
+            mutant = re.sub(r"(?m)^    runs-on: .+$", "    runs-on: self-hosted", text, count=1)
             self.assertNotEqual(mutant, text)
             (Path(root) / ".github/workflows/capability-gate-contract.yml").write_text(mutant)
             (Path(root) / ".github/scripts").mkdir(parents=True)
@@ -204,6 +205,27 @@ class ContractScopeTests(unittest.TestCase):
         failures = check.workflow_failures(wmutant)
         self.assertTrue(failures)
         self.assertIn("plain spelling", " ".join(failures))
+
+    def test_private_runner_routes_are_exact_and_role_specific(self):
+        general = """${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}"""
+        control = """${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}"""
+        for route, wrong, validate in (
+            (general, control, lambda r: check.ci_failures(CI.replace("ubuntu-24.04", r))),
+            (control, general, lambda r: check.execution_scope_failures("    runs-on: " + r)),
+        ):
+            self.assertEqual(validate(route), [])
+            for mutant in (
+                wrong,
+                route.replace("github.event.repository.private", "true"),
+                route.replace("head.repo.full_name", "base.repo.full_name"),
+                route.replace("BACI_PRIVATE_CI_ENABLED", "OTHER"),
+                route.replace("ubuntu-24.04", "self-hosted"),
+                route.replace("baci-private-", "baci-deploy-"),
+            ):
+                self.assertTrue(validate(mutant), mutant)
+        self.assertTrue(check.execution_scope_failures(
+            "    runs-on: " + control.replace("BACI_PRIVATE_CONTROL_ENABLED", "OTHER")
+        ))
 
     def test_ci_runner_pinned(self):
         # The gate job could otherwise move to a self-hosted runner while

@@ -1,9 +1,37 @@
 # Contabo private CI rollout
 
-The dedicated Contabo runner is separate from the production deployment and
-worker host. Its first Baci workload is the lint job. Other jobs remain on their
-current runners; moving lint alone does not eliminate hosted Actions usage or
-charges from other services.
+Baci has three Linux X64 runner roles. Keep production credentials and
+deployment access off all three. The existing private CI switch controls
+every role. Review and security jobs have additional independent switches.
+
+| Role | Additional switch | Work |
+| --- | --- | --- |
+| `baci-private-ci` | Existing build, test and typecheck switches | Change detection, ordinary guards, checkout regression, Build including no-op checks |
+| `baci-private-control` | `BACI_PRIVATE_CONTROL_ENABLED` | Base-owned checks, reviewer workflows and the review-first nudge |
+| `baci-private-scan` | `BACI_PRIVATE_SCAN_ENABLED` | Semgrep and secret scanning |
+
+Keep each additional switch unset until its corresponding single-job pool
+has passed a canary. Never add either label to an existing general runner.
+Each control and scan job needs a clean account, workspace and home, an
+independent process group and cleanup on termination. Use one-job registration
+from a trusted controller outside the runner. Keep registration credentials
+off the host. Verify the runner release checksum before launch. Disable
+access to other runner homes, sockets, local services and instance metadata.
+Control jobs need Node, Python, Git, jq and the GitHub CLI. Scan jobs need
+their own rootless Docker daemon and private image storage. Test a real
+job container and its cleanup before enabling the scan switch.
+
+Do not enable these roles on a public repository. Standard public runs use
+hosted Ubuntu. On a private repository, same-repository PRs qualify for the
+private routes. Forks and merge groups stay hosted. The nudge only checks
+out trusted scripts and reads event data. Its workflow-run route also checks
+the originating repository. Scheduled security scans and manually dispatched
+security diagnostics retain their existing hosted environment.
+
+Disabling a switch restores the hosted selection for new events. Existing
+queued jobs retain their original labels. Check the Actions budget before
+using any hosted fallback on a private repository. The rollback does not
+disable checks or change their names.
 
 Do not register a persistent self-hosted runner to Baci while Baci is public.
 Before enabling this route, verify that Baci is private, review who can push and
@@ -60,13 +88,9 @@ license. Its workflow reports that limitation rather than running the scanner.
 Semgrep continues separately, with different coverage; review its artifacts
 and do not treat it as a like-for-like replacement for CodeQL.
 
-The miscellaneous quality gate remains GitHub-hosted. It includes a live Quiz
-approval step with production credentials, privileged package installation on
-some paths, and database fixtures whose cleanup is not covered by the shipping
-cleanup below. Do not route this job to the persistent runner as a whole. Any
-future split must keep the credentialed step hosted, preserve its required-gate
-semantics, and prove cleanup of every moved fixture after cancellation and
-runner loss before enabling the moved work.
+The miscellaneous quality gate uses the general private runner for trusted
+private events. The credentialed Quiz approval is separate and can only run
+on main pushes. Keep it on the deployment runner when private CI is enabled.
 
 The non-web quality job has a separate `BACI_PRIVATE_QUALITY_TEST_ENABLED`
 opt-in. Enable it alongside `BACI_PRIVATE_CI_ENABLED` only after the complete

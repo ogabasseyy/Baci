@@ -8,6 +8,8 @@ import { buildMerchantSenderInfo } from '@/lib/shipping/merchant-sender-location
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   fetchCachedGiglNigeriaBenchmarkRates,
+  resolveCeilingGiglItemValueNgn,
+  resolveCeilingGiglWeightKg,
   resolveExactGiglItemValueNgn,
   resolveExactGiglWeightKg,
 } from './fetch-cached-gigl-schema-benchmark-rates';
@@ -48,10 +50,11 @@ export interface ResolveProductSchemaShippingInput {
  *    interval, emitting `addressRegion` only for Google-supported regional
  *    countries US/AU/JP and emitting country-level rates only when every
  *    matched destination shares identical `(price, transitWindow)` options), or
- * 2. When NO custom merchant ship rates are configured (`!hasConfiguredMerchantRates`)
- *    and the product has a uniform offer price, cached GIGL API quotes at the
- *    product's exact price and weight across all 37 Nigerian subdivisions and
- *    6 remote non-station GPS probes.
+ * 2. When NO custom merchant ship rates are configured (`!hasConfiguredMerchantRates`),
+ *    cached GIGL API quotes at the product's upper-bound purchasable price and
+ *    parcel weight across all 37 Nigerian subdivisions and 6 remote non-station
+ *    GPS probes (emitting `MonetaryAmount.maxValue` whenever destination tariffs
+ *    or purchasable variant prices/weights span a range).
  *
  * Chains the GIGL discovery directly off the detached merchant-zone promise
  * and registers the combined pipeline with `after()` synchronously before
@@ -153,14 +156,8 @@ export async function getCachedProductSchemaShipping({
 
         const resolvedMin = minProductPrice ?? productPrice;
         const resolvedMax = maxProductPrice ?? productPrice;
-        if (resolvedMin !== resolvedMax) {
-          return undefined;
-        }
         const resolvedMinWeight = minWeightKg ?? weightKg;
         const resolvedMaxWeight = maxWeightKg ?? weightKg;
-        if (resolvedMinWeight !== resolvedMaxWeight) {
-          return undefined;
-        }
 
         const sender = buildMerchantSenderInfo({
           businessAddress: merchantBusinessAddress ?? null,
@@ -172,24 +169,38 @@ export async function getCachedProductSchemaShipping({
             null,
           stateCode: merchantStateCode ?? null,
         });
-        const exactWeightKg = resolveExactGiglWeightKg(resolvedMaxWeight);
-        const exactValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
+        const exactMinWeightKg = resolveExactGiglWeightKg(resolvedMinWeight);
+        const exactMaxWeightKg = resolveExactGiglWeightKg(resolvedMaxWeight);
+        const ceilingWeightKg = resolveCeilingGiglWeightKg(exactMaxWeightKg);
+        const exactMinValueNgn = resolveExactGiglItemValueNgn(resolvedMin);
+        const exactMaxValueNgn = resolveExactGiglItemValueNgn(resolvedMax);
+        const ceilingValueNgn =
+          resolveCeilingGiglItemValueNgn(exactMaxValueNgn);
 
         if (
           !sender?.city.trim() ||
           !sender.state.trim() ||
-          exactWeightKg === null ||
-          exactValueNgn === null
+          exactMinWeightKg === null ||
+          exactMaxWeightKg === null ||
+          ceilingWeightKg === null ||
+          exactMinWeightKg > exactMaxWeightKg ||
+          exactMinValueNgn === null ||
+          exactMaxValueNgn === null ||
+          ceilingValueNgn === null ||
+          exactMinValueNgn > exactMaxValueNgn
         ) {
           return undefined;
         }
 
+        const spansOfferRange =
+          ceilingValueNgn > exactMinValueNgn ||
+          ceilingWeightKg > exactMinWeightKg;
         const benchmarkInput = {
           merchantId,
           originCity: sender.city.trim(),
           originState: sender.state.trim(),
-          weightKg: exactWeightKg,
-          itemValueNgn: exactValueNgn,
+          weightKg: ceilingWeightKg,
+          itemValueNgn: ceilingValueNgn,
         };
         const giglRates = await runGiglBenchmarkDiscovery(
           `${merchantId}|${buildGiglBenchmarkKey(benchmarkInput)}`,
@@ -201,9 +212,16 @@ export async function getCachedProductSchemaShipping({
             registerAfter: false,
           }
         );
-        return giglRates.length > 0
-          ? buildOfferShippingDetailsFromRates(giglRates, trustProfile)
-          : undefined;
+        if (giglRates.length === 0) {
+          return undefined;
+        }
+        const effectiveRates = spansOfferRange
+          ? giglRates.map((rate) => ({
+              ...rate,
+              rateType: 'upper_bound' as const,
+            }))
+          : giglRates;
+        return buildOfferShippingDetailsFromRates(effectiveRates, trustProfile);
       }
     );
     void detachedPipelinePromise.catch(() => undefined);

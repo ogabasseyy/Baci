@@ -132,7 +132,7 @@ describe('getCachedProductSchemaShipping — cross-country zone isolation', () =
 
     expect(result).toMatchObject({
       '@type': 'OfferShippingDetails',
-      shippingRate: { value: 5500, currency: 'NGN' },
+      shippingRate: { maxValue: 5500, currency: 'NGN' },
       shippingDestination: { addressCountry: 'NG' },
     });
   });

@@ -1,24 +1,19 @@
 'use client';
 
-import type {
-  StorefrontTransformedOrder,
-  StorefrontTransformedOrderItem,
-} from '@baci/shared';
+import type { StorefrontTransformedOrder } from '@baci/shared';
 import { History, Loader2, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import {
-  type BuyerRating,
-  type BuyerScope,
-  loadBuyerRatings,
-  submitBuyerRating,
-} from './buyer-ratings';
+import type { BuyerRating, BuyerScope } from './is-buyer-rating';
+import { loadBuyerRatings } from './load-buyer-ratings';
 import {
   ReviewRatingDialog,
   type ReviewRatingProduct,
 } from './review-rating-dialog';
+import { reviewableItems } from './reviewable-items';
+import { submitBuyerRating } from './submit-buyer-rating';
 
 function ReviewEmptyState({ history = false }: { history?: boolean }) {
   const Icon = history ? History : Star;
@@ -86,38 +81,7 @@ function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
     };
   }, [customerId, merchantId, merchantSlug]);
 
-  const pendingItems = orders
-    .filter(
-      (o) => o.shipping_status === 'delivered' && o.payment_status === 'paid'
-    )
-    .flatMap((order) =>
-      (order.items ?? []).map((item) => ({
-        ...item,
-        orderDate: order.created_at,
-        orderId: order.id,
-        // Ensure image structure matches Product interface
-        image:
-          item.image ||
-          item.image_url ||
-          item.product_image ||
-          '/placeholder.png',
-      }))
-    )
-    .filter(
-      (item, index, items) =>
-        item.product_id &&
-        items.findIndex((other) => other.product_id === item.product_id) ===
-          index &&
-        !reviews.some((r) => r.product_id === item.product_id)
-    );
-
-  const handleOpenRate = (item: StorefrontTransformedOrderItem) => {
-    setSelectedProduct({
-      id: item.product_id,
-      name: item.name,
-      image: item.image || item.image_url || '/placeholder.png',
-    });
-  };
+  const pendingItems = reviewableItems(orders, reviews);
 
   const handleRateSubmit = async (rating: number) => {
     if (!selectedProduct || !scope) return false;
@@ -222,7 +186,11 @@ function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
                     type="button"
                     onClick={(event) => {
                       rateTriggerRef.current = event.currentTarget;
-                      handleOpenRate(item);
+                      setSelectedProduct({
+                        id: item.product_id,
+                        name: item.name,
+                        image: item.image,
+                      });
                     }}
                     className="min-h-11 shrink-0 rounded-lg bg-store-primary px-4 text-sm font-bold text-store-primary-text hover:bg-store-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
                   >

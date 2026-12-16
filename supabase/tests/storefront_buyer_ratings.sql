@@ -49,3 +49,24 @@ BEGIN
   END IF;
 END $$;
 ROLLBACK;
+
+-- Legacy submissions have no trusted authorship map. They block another
+-- rating but never authorize a private receipt or a history entry.
+BEGIN;
+DO $$
+DECLARE
+  body text := pg_get_functiondef('public.rate_delivered_product(uuid,uuid,uuid,integer)'::regprocedure);
+  history text := pg_get_functiondef('public.my_storefront_ratings(uuid,uuid)'::regprocedure);
+BEGIN
+  IF position('lower(btrim(prior.customer_email)) = address' in body) = 0
+     OR position('prior.merchant_id = p_merchant_id' in body) = 0
+     OR position('prior.product_id = p_product_id' in body) = 0
+     OR position('customer_email' in history) > 0 THEN
+    RAISE EXCEPTION 'Legacy duplicate or private history guard missing';
+  END IF;
+  IF position('lower(regexp_replace(o.payment_status' in body) = 0
+     OR position('lower(regexp_replace(o.shipping_status' in body) = 0 THEN
+    RAISE EXCEPTION 'Order status comparison must match the buyer order projection';
+  END IF;
+END $$;
+ROLLBACK;

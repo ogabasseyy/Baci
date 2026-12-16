@@ -87,6 +87,7 @@ describe('useBuilderConfig publishing', () => {
           slug: 'home',
           merchantId: 'merchant-1',
           config: baseConfig,
+          expectedLastUpdated: null,
           name: 'Home',
         }),
       });

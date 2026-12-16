@@ -7,6 +7,8 @@ import { setTimeout } from 'node:timers/promises';
 import { runPrivateLifecycleChecks } from './private-lifecycle-checks.mjs';
 import { buildPrivatePolicyFixture } from './private-policy-fixture.mjs';
 
+import { startPreviewPostgres } from './start-preview-postgres.mjs';
+
 const root = new URL('../../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const suffix = randomUUID().slice(0, 8);
@@ -73,31 +75,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 }
 try {
   docker('network', 'create', network);
-  docker(
-    'run',
-    '--rm',
-    '-d',
-    '--name',
-    db,
-    '--network',
-    network,
-    '--tmpfs',
-    '/var/lib/postgresql/data:rw,size=256m',
-    '-e',
-    'POSTGRES_HOST_AUTH_METHOD=trust',
-    'postgres:17-alpine'
-  );
-  let ready = false;
-  for (let i = 0; i < 40; i++) {
-    try {
-      docker('exec', db, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres');
-      ready = true;
-      break;
-    } catch {
-      await setTimeout(250);
-    }
-  }
-  assert(ready, 'Disposable database did not become ready');
+  await startPreviewPostgres(docker, db, network);
   sql(buildPrivatePolicyFixture({ read, owner, staff, merchant }));
   docker(
     'run',

@@ -115,6 +115,8 @@ export function applyTemplateDesign(
         title: '',
         subtitle: '',
         ctaText: '',
+        ctaLink: '/',
+        align: 'center',
         padding: 'large',
       },
     });

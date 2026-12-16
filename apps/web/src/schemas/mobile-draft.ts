@@ -17,27 +17,32 @@ export const mobileHeadline = z
   .max(180)
   .regex(/^[^<>{}\r\n]+$/);
 const title = mobileHeadline;
-export const mobileDesign = z.strictObject({
-  sections: z
-    .array(z.strictObject({ title: title.max(60), body: title.max(180) }))
-    .max(4)
-    .optional(),
-  layout: z.enum(['original', 'gallery', 'editorial']),
-  accent: z
-    .string()
-    .regex(/^#[a-fA-F0-9]{6}$/)
-    .nullable(),
-  image: z.enum(['none', 'waves', 'sun', 'upload']),
-  assetId: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
-  note: z
-    .string()
-    .max(90)
-    .regex(/^[^<>{}\r\n]*$/),
-  placement: z.enum(['top', 'bottom']),
-});
+export const mobileDesign = z
+  .strictObject({
+    sections: z
+      .array(z.strictObject({ title: title.max(60), body: title.max(180) }))
+      .max(4)
+      .optional(),
+    layout: z.enum(['original', 'gallery', 'editorial']),
+    accent: z
+      .string()
+      .regex(/^#[a-fA-F0-9]{6}$/)
+      .nullable(),
+    image: z.enum(['none', 'waves', 'sun', 'upload']),
+    assetId: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    note: z
+      .string()
+      .max(90)
+      .regex(/^[^<>{}\r\n]*$/),
+    placement: z.enum(['top', 'bottom']),
+  })
+  .refine((d) => d.image !== 'upload' || !!d.assetId, {
+    path: ['assetId'],
+    message: 'Choose an uploaded banner.',
+  });
 export type MobileDesign = z.infer<typeof mobileDesign>;
 export const mobilePages = z.strictObject({
   original: z.string().regex(/^[a-zA-Z0-9_/-]+\.[jt]sx?$/),
@@ -58,7 +63,7 @@ export const mobileDraftInput = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('upload'),
     merchantId: z.uuid(),
-    bytes: z.base64().max(2800000),
+    bytes: z.base64().min(1).max(2800000),
     target: z.enum(['template', 'custom']),
   }),
   z.strictObject({

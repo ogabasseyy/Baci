@@ -170,3 +170,25 @@ it('keeps manual background images opt-in for their existing overlay treatment',
     screen.getByRole('heading', { level: 1 }).parentElement
   ).not.toHaveClass('text-white');
 });
+it.each([
+  ['', undefined],
+  ['', '/'],
+  ['Shop', undefined],
+])('omits incomplete banner actions (%s, %s)', (ctaText, ctaLink) => {
+  const renderHero = heroComponent.render as (
+    props: Record<string, unknown>
+  ) => ReactNode;
+  render(
+    renderHero({
+      title: 'Banner',
+      subtitle: '',
+      ctaText,
+      ctaLink,
+      align: 'center',
+      padding: 'large',
+      headingLevel: 'div',
+    })
+  );
+  expect(screen.getByText('Banner')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+});

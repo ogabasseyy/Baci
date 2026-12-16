@@ -96,3 +96,17 @@ it('remembers an editorial preset only while the saved order matches', () => {
     templateDesign({ ...result, content: [...result.content].reverse() }).layout
   ).toBe('original');
 });
+it('supplies complete link props for a decorative template hero', () => {
+  const result = applyTemplateDesign(base, {
+    layout: 'original',
+    accent: null,
+    image: 'waves',
+    note: '',
+    placement: 'top',
+  });
+  expect(result.content[1].props).toMatchObject({
+    ctaText: '',
+    ctaLink: '/',
+    align: 'center',
+  });
+});

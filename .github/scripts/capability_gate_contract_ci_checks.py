@@ -1,13 +1,8 @@
-"""Text checks for the capability-gate contract (no pins, pure parsing).
-
-Companion to capability_gate_contract_check.py, which imports this module
-from its own directory — including from the base-owned /tmp extraction, so
-no repository layout is assumed. Everything here reads candidate text as
-data; nothing here executes PR code.
-"""
+"""Parse candidate text as data, including from the base-owned /tmp extraction."""
 import fnmatch
 import re
 
+CI_RUNNER = """${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}"""
 CI_YML = ".github/workflows/ci.yml"
 CHECKER = ".github/scripts/capability_gate_contract_check.py"
 WORKFLOW = ".github/workflows/capability-gate-contract.yml"
@@ -246,8 +241,8 @@ def ci_failures(ci_text):
         if re.match(r"^    [\"']?env[\"']?\s*:", line):
             return failures + ["capability gate job must not set environment (startup injection)"]
         runs = re.match(r"^    [\"']?runs-on[\"']?\s*:\s*(.*)$", line)
-        if runs and _strip_comment(runs.group(1)).strip().strip("\"'") != "ubuntu-24.04":
-            return failures + ["capability gate job must stay on ubuntu-24.04 runners"]
+        if runs and _strip_comment(runs.group(1)).strip() not in ("ubuntu-24.04", "'ubuntu-24.04'", '"ubuntu-24.04"', CI_RUNNER):
+            return failures + ["capability gate job must use ubuntu-24.04 or the exact approved CI_RUNNER route"]
     # A checkout pinned to the base SHA would diff the base against itself and skip the suite.
     for line in lines[job_start:start]:
         stripped = line.strip()

@@ -92,6 +92,12 @@ export function QuizPlayInAppPanel({
         </ul>
       ) : null}
 
+      <a
+        className={`mt-5 inline-flex items-center justify-center ${primaryButton}`}
+        href="ogabassey://quiz"
+      >
+        Open SuperQuiz in the app
+      </a>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <a
           className={`inline-flex items-center justify-center gap-2 ${primaryButton}`}

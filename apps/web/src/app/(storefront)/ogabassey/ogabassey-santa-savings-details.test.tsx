@@ -55,6 +55,10 @@ describe('Ogabassey Santa Savings details', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-24T22:59:59Z'));
     render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+    expect(screen.getByText(/70% to 100%/i)).toBeTruthy();
+    expect(screen.getByText(/95% of the device price/i)).toBeTruthy();
+    expect(screen.getByText(/good deed/i)).toBeTruthy();
+    expect(screen.getByText(/bank account/i)).toBeTruthy();
     expect(screen.getByText(/saving a little each day/i)).toBeVisible();
     expect(screen.getByText(/without signing in or joining/i)).toBeVisible();
     expect(screen.getByText(/floating Santa head/i)).toBeVisible();

@@ -5,6 +5,11 @@ import { QuizGuideSection } from './quiz-guide-section';
 describe('QuizGuideSection', () => {
   it('renders the 4 how-it-works steps and 6 official rules with free-entry 18+ eligibility', () => {
     render(<QuizGuideSection />);
+    expect(screen.getByText(/claim your prize/i)).toBeTruthy();
+    expect(screen.getByText(/no round is listed/i)).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'SuperQuiz enquiries' })
+    ).toBeTruthy();
 
     expect(
       screen.getByRole('heading', { name: /how santa's superquiz works/i })

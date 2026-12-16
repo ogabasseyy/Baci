@@ -4,6 +4,7 @@ import { type Href, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 
+const quizIllustration = require('@/assets/images/campaigns/superquiz.png');
 const santaHead = require('@/assets/images/santa-head.png');
 const savingsIllustration = require('@/assets/images/campaigns/santa-savings-illustration.webp');
 
@@ -31,6 +32,13 @@ export function HomeSantaBanners() {
           savings
         />
       ) : null}
+      <SantaBanner
+        title="Santa’s SuperQuiz"
+        subtitle="Free to play • 18+ • See how to win"
+        href="/quiz"
+        artwork={quizIllustration}
+        quiz
+      />
     </View>
   );
 }
@@ -41,12 +49,14 @@ function SantaBanner({
   href,
   artwork,
   savings = false,
+  quiz = false,
 }: {
   title: string;
   subtitle: string;
   href: Href;
   artwork: ImageSource;
   savings?: boolean;
+  quiz?: boolean;
 }) {
   const router = useRouter();
   return (
@@ -54,12 +64,16 @@ function SantaBanner({
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${subtitle}`}
       onPress={() => router.push(href)}
-      style={[styles.banner, savings && styles.savings]}
+      style={[styles.banner, savings && styles.savings, quiz && styles.quiz]}
     >
       <Image
         accessible={false}
         source={artwork}
-        style={[styles.artwork, savings ? styles.savingsArt : styles.santaArt]}
+        style={[
+          styles.artwork,
+          savings && styles.savingsArt,
+          !savings && !quiz && styles.santaArt,
+        ]}
         contentFit="contain"
       />
       <View style={styles.copy}>
@@ -83,6 +97,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   savings: { backgroundColor: '#7A1937' },
+  quiz: { backgroundColor: '#20264F' },
   artwork: { width: 54, height: 54 },
   savingsArt: { borderRadius: 27 },
   santaArt: { transform: [{ scale: 1.47 }] },

@@ -31,6 +31,10 @@ it('shows Savings information to a guest and preserves the exact login return', 
 
   expect(screen.getByText(/7–25 December 2026/)).toBeTruthy();
   expect(screen.getByText(/save toward a device/i)).toBeTruthy();
+  expect(screen.getByText(/70% to 100%/i)).toBeTruthy();
+  expect(screen.getByText(/95% of the device price/i)).toBeTruthy();
+  expect(screen.getByText(/good deed/i)).toBeTruthy();
+  expect(screen.getByText(/bank account/i)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Ask a question' }));
   expect(useUIStore.getState()).toMatchObject({
     chatMode: 'savings-question',

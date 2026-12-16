@@ -7,6 +7,11 @@ jest.mock('@react-native-vector-icons/ionicons', () => 'Ionicons');
 describe('QuizGuideCard', () => {
   it('renders how-it-works steps and expands official rules on press', () => {
     render(<QuizGuideCard />);
+    expect(screen.getByText(/claim your prize/i)).toBeTruthy();
+    expect(screen.getByText(/no round is listed/i)).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'SuperQuiz enquiries' })
+    ).toBeTruthy();
 
     expect(screen.getByTestId('quiz-guide-card')).toBeTruthy();
     expect(screen.getByText("How Santa's SuperQuiz works")).toBeTruthy();

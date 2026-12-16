@@ -1,6 +1,8 @@
 import {
   getSuperQuizOfficialRules,
   SUPERQUIZ_ELIGIBILITY_SUMMARY,
+  SUPERQUIZ_ENQUIRIES,
+  SUPERQUIZ_FAQ,
   SUPERQUIZ_HOW_IT_WORKS_STEPS,
 } from '@baci/shared/constants';
 import { quizPanel } from './quiz-styles';
@@ -85,6 +87,22 @@ export function QuizGuideSection() {
             </li>
           ))}
         </ol>
+        {SUPERQUIZ_FAQ.map(({ title, description }) => (
+          <div key={title}>
+            <h3 className="font-semibold text-store-background-text">
+              {title}
+            </h3>
+            <p className="mt-1 text-sm leading-6 text-store-background-text/80">
+              {description}
+            </p>
+          </div>
+        ))}
+        <a
+          href={SUPERQUIZ_ENQUIRIES}
+          className="font-semibold text-store-primary underline"
+        >
+          SuperQuiz enquiries
+        </a>
       </div>
     </section>
   );

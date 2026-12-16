@@ -1,11 +1,20 @@
 import {
   getSuperQuizOfficialRules,
   SUPERQUIZ_ELIGIBILITY_SUMMARY,
+  SUPERQUIZ_ENQUIRIES,
+  SUPERQUIZ_FAQ,
   SUPERQUIZ_HOW_IT_WORKS_STEPS,
 } from '@baci/shared/constants';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
 export function QuizGuideCard() {
@@ -49,6 +58,26 @@ export function QuizGuideCard() {
         ))}
       </View>
 
+      {SUPERQUIZ_FAQ.map(({ title, description }) => (
+        <View key={title} style={styles.faq}>
+          <Text accessibilityRole="header" style={styles.stepTitle}>
+            {title}
+          </Text>
+          <Text style={styles.stepDescription}>{description}</Text>
+        </View>
+      ))}
+      <Pressable
+        accessibilityRole="link"
+        onPress={() =>
+          void Linking.openURL(SUPERQUIZ_ENQUIRIES).catch(() =>
+            Alert.alert('SuperQuiz enquiries', 'Email support@ogabassey.com')
+          )
+        }
+        style={styles.rulesToggle}
+      >
+        <Text style={styles.rulesHeading}>SuperQuiz enquiries</Text>
+        <Ionicons name="mail-outline" size={18} color={colors.warning} />
+      </Pressable>
       <View style={styles.rulesTicket}>
         <Pressable
           accessibilityLabel="Official rules and eligibility"
@@ -172,6 +201,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_800ExtraBold',
     fontSize: 13,
   },
+  faq: { gap: 4 },
   stepBody: {
     flex: 1,
     gap: 2,
@@ -206,7 +236,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    minHeight: 28,
+    minHeight: 44,
   },
   rulesToggleCopy: {
     alignItems: 'center',

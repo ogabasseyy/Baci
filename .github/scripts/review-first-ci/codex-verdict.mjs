@@ -41,7 +41,27 @@ function blocksHead(entry, headSha) {
 }
 
 export async function evaluateVerdict({ evidence, headSha, resolveSha, carryOver }) {
-  const forHead = evidence.filter((entry) => DECISIVE.has(entry.kind) && (entry.sha == null ? entry.kind === 'running' : (shaMatches(entry.sha, headSha) || blocksHead(entry, headSha))));
+  const rawForHead = evidence.filter((entry) => DECISIVE.has(entry.kind) && (entry.sha == null ? entry.kind === 'running' : (shaMatches(entry.sha, headSha) || blocksHead(entry, headSha))));
+  const newestClean = newest(rawForHead.filter((entry) => entry.kind === 'clean' && shaMatches(entry.sha, headSha)));
+  const hasActiveFindingAfterClean =
+    newestClean != null &&
+    rawForHead.some(
+      (entry) =>
+        entry.kind === 'findings' &&
+        !entry.allResolved &&
+        Date.parse(entry.time) >= Date.parse(newestClean.time)
+    );
+  const forHead =
+    newestClean && !hasActiveFindingAfterClean
+      ? rawForHead.filter(
+          (entry) =>
+            !(
+              entry.kind === 'findings' &&
+              entry.allResolved === true &&
+              Date.parse(entry.time) >= Date.parse(newestClean.time)
+            )
+        )
+      : rawForHead;
   const exact = newest(forHead);
   if (exact) {
     return { state: exact.kind, carried: false, sha: headSha, reason: EXACT_REASON[exact.kind](headSha), evidence: exact };

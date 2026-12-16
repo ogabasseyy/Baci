@@ -60,6 +60,28 @@ describe('verdict for the exact head commit', () => {
     assert.equal(verdict.state, 'clean');
   });
 
+  it('stays clean when PR-historical allResolved summary updates right after a clean receipt on the head', async () => {
+    const verdict = await evaluate([
+      item('clean', HEAD.slice(0, 10), { source: 'receipt' }),
+      item('findings', HEAD, { source: 'summary', allResolved: true }),
+    ]);
+    assert.equal(verdict.state, 'clean');
+
+    // Without a clean receipt on the head, allResolved summary still blocks.
+    const withoutClean = await evaluate([
+      item('findings', HEAD, { source: 'summary', allResolved: true }),
+    ]);
+    assert.equal(withoutClean.state, 'findings');
+
+    // If an actual inline/review finding arrives after the clean receipt, resolving the thread alone still blocks.
+    const findingAfterClean = await evaluate([
+      item('clean', HEAD.slice(0, 10), { source: 'receipt' }),
+      item('findings', HEAD, { source: 'inline' }),
+      item('findings', HEAD, { source: 'summary', allResolved: true }),
+    ]);
+    assert.equal(findingAfterClean.state, 'findings');
+  });
+
   it('waits while a review of the head is running', async () => {
     const verdict = await evaluate([item('clean', HEAD), item('running', HEAD)]);
     assert.equal(verdict.state, 'running');

@@ -252,8 +252,8 @@ test('reconciles Codex evidence chronologically, including receipt-only clean re
       id: 102,
       author: 'chatgpt-codex-connector[bot]',
       createdAt: '2026-12-16T08:00:00Z',
-      updatedAt: '2026-12-16T08:02:00Z',
-      body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":true,"has_unresolved_findings":true,"status":"completed"}} -->`,
+      updatedAt: '2026-12-16T08:10:04Z',
+      body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":true,"has_unresolved_findings":false,"status":"completed"}} -->`,
     },
     {
       id: 103,

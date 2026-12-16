@@ -258,10 +258,19 @@ test('workflow source has no browser or storefront role after YAML parsing', asy
   assert.doesNotMatch(encoded, /storefront|lighthouse|debugbear|pagespeed|browser/i);
 });
 
-test('repository closure rejects a missing actionlint label, block-list selector in a hidden workflow, or deploy-filter drift', async () => {
+test('repository closure rejects actionlint label drift, block-list selectors in hidden workflows, or deploy-filter drift', async () => {
   const source = await read(); const repositorySources = await readRepositorySources();
   await assertWorkflowContract(source, { workflowActions: pins, repositorySources });
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, actionlint: repositorySources.actionlint.replace('    - baci-cwv-measurement\n', '') } }), /actionlint/);
+  for (const label of ['baci-private-ci', 'baci-private-control', 'baci-private-scan', 'baci-cwv-measurement']) {
+    const actionlint = repositorySources.actionlint.replace(`    - ${label}\n`, '');
+    await assert.rejects(assertWorkflowContract(source, {
+      workflowActions: pins, repositorySources: { ...repositorySources, actionlint },
+    }), /actionlint/, label);
+  }
+  const extraLabel = `${repositorySources.actionlint.trimEnd()}\n    - unapproved-runner\n`;
+  await assert.rejects(assertWorkflowContract(source, {
+    workflowActions: pins, repositorySources: { ...repositorySources, actionlint: extraLabel },
+  }), /actionlint/);
   for (const name of ['.hidden.yml', 'release candidate (v2)!.yaml', 'café 日本語.yml'])
     await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, workflows: { ...repositorySources.workflows, [name]: 'jobs:\n  other:\n    runs-on:\n      - self-hosted\n      - baci-cwv-measurement' } } }), /selector/);
   await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deploy: repositorySources.deploy.replace('filters: .github/filters/deploy.yml', 'filters: .github/filters/other.yml') } }), /deploy filter/);

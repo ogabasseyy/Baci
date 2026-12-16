@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
+`2a7300064b3a6c6a3e1c3b3a62aab4c06ca55059`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, and adding merchant authority `sameAs` profile support; no change to authentication policy, permissions, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
 `b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.
 
 Previously reviewed 15 December 2026 against source revision

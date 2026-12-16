@@ -21,6 +21,9 @@ vi.mock('@/lib/supabase/anon', () => ({
 
 vi.mock('@/lib/platform-blog', () => ({
   PLATFORM_BLOG_SITEMAP_CACHE_TAG: 'platform-blog-sitemap',
+}));
+
+vi.mock('@/lib/get-platform-blog-sitemap-posts', () => ({
   getPlatformBlogSitemapPosts: (...args: unknown[]) =>
     mockGetPlatformBlogSitemapPosts(...args),
 }));

@@ -31,6 +31,7 @@ const sampleRow: AssuranceLifecycleRow = {
   certificateUrl: null,
   policyExpiryDate: null,
   daysRemaining: null,
+  orderDelivered: true,
   deliveredAt: '2026-12-01T00:00:00Z',
   daysSinceDelivery: 15,
   daysSincePolicyCreated: null,

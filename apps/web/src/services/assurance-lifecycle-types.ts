@@ -50,6 +50,7 @@ export interface AssuranceLifecycleRow {
   certificateUrl: string | null;
   policyExpiryDate: string | null;
   daysRemaining: number | null;
+  orderDelivered: boolean;
   deliveredAt: string | null;
   daysSinceDelivery: number | null;
   daysSincePolicyCreated: number | null;

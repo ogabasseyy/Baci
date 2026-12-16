@@ -44,7 +44,7 @@ BEGIN
   INSERT INTO public.staff_members (id, merchant_id, user_id, email, role, permissions, status)
   VALUES
     (gen_random_uuid(), v_merchant_id, v_staff_view_id, 'view-life@example.com', 'sales_rep', '{"orders":{"view":true,"edit":false}}'::jsonb, 'active'),
-    (gen_random_uuid(), v_merchant_id, v_staff_edit_id, 'edit-life@example.com', 'sales_rep', '{"orders":{"view":true,"edit":true}}'::jsonb, 'active');
+    (gen_random_uuid(), v_merchant_id, v_staff_edit_id, 'edit-life@example.com', 'sales_rep', '{"orders":{"view":false,"edit":true}}'::jsonb, 'active');
 
   INSERT INTO public.customers (id, merchant_id, email, first_name, last_name)
   VALUES (v_customer_id, v_merchant_id, 'buyer-life@example.com', 'Kemi', 'Adebayo');

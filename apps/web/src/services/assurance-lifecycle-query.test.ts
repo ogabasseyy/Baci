@@ -344,7 +344,7 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
     expect(snapshot.kpis.needsActivation).toBe(0);
     expect(snapshot.rows.some((r) => r.rowKey === 'item:item-exp')).toBe(false);
 
-    // Refunded order was loaded independently and flagged
+    // Refunded (undelivered/cancelled) order was loaded independently and flagged
     const refundedRow = snapshot.rows.find(
       (r) => r.policyId === 'pol-refunded'
     );
@@ -352,12 +352,15 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
     expect(refundedRow?.edgeFlags).toContain('refunded_with_active_policy');
     expect(refundedRow?.orderNumber).toBe('ORD-REF');
     expect(refundedRow?.customerId).toBe('cust-ref');
+    expect(refundedRow?.orderDelivered).toBe(false);
+    expect(refundedRow?.daysSinceDelivery).toBeNull();
 
-    // Terminal policy keeps 'expired' stage even when inspection_status='failed'
+    // Terminal standalone policy keeps 'expired' stage even when inspection_status='failed'
     const expiredFailedRow = snapshot.rows.find(
       (r) => r.policyId === 'pol-expired-failed-insp'
     );
     expect(expiredFailedRow?.stage).toBe('expired');
+    expect(expiredFailedRow?.orderDelivered).toBe(true);
     expect(expiredFailedRow?.edgeFlags).not.toContain(
       'inspection_retake_needed'
     );

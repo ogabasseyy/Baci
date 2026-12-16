@@ -148,6 +148,12 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       else if (p.order_id) coveredLegacyOrderIds.add(p.order_id);
     }
     const order = p.order_id ? orderById.get(p.order_id) : undefined;
+    const isOrderDelivered = p.order_id
+      ? DELIVERED_STATUSES.has((order?.shipping_status ?? '').toLowerCase())
+      : true;
+    const deliveredIso = isOrderDelivered
+      ? (order?.delivered_at ?? order?.created_at ?? null)
+      : null;
     const { stage, edgeFlags, daysRemaining } = classifyPolicyRow(
       p,
       order,
@@ -176,8 +182,11 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       certificateUrl: p.certificate_url,
       policyExpiryDate: p.policy_expiry_date,
       daysRemaining,
+      orderDelivered: isOrderDelivered,
       deliveredAt: order?.delivered_at ?? null,
-      daysSinceDelivery: daysBetween(now, order?.delivered_at ?? null),
+      daysSinceDelivery: isOrderDelivered
+        ? daysBetween(now, deliveredIso)
+        : null,
       daysSincePolicyCreated: daysBetween(now, p.created_at),
       failureReason: p.activation_failure_reason,
       source: p.source,
@@ -236,6 +245,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       certificateUrl: null,
       policyExpiryDate: null,
       daysRemaining: null,
+      orderDelivered: isDelivered,
       deliveredAt: order.delivered_at,
       daysSinceDelivery,
       daysSincePolicyCreated: null,

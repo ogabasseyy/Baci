@@ -153,10 +153,19 @@ export async function runAssuranceLifecycleSweep(
         row.policyStatus?.toLowerCase() === 'active' &&
         row.inspectionLink
       ) {
-        const daysSinceCreated =
-          row.daysSincePolicyCreated ?? row.daysSinceDelivery ?? 2;
-        const cadenceKey = daysSinceCreated >= 5 ? 'd5' : 'd2';
-        if (daysSinceCreated >= 2) {
+        const canRemindForInspection = !row.orderId || row.orderDelivered;
+        const elapsedDays = row.orderId
+          ? row.daysSinceDelivery !== null &&
+            row.daysSincePolicyCreated !== null
+            ? Math.min(row.daysSinceDelivery, row.daysSincePolicyCreated)
+            : (row.daysSinceDelivery ?? row.daysSincePolicyCreated)
+          : row.daysSincePolicyCreated;
+        if (
+          canRemindForInspection &&
+          elapsedDays !== null &&
+          elapsedDays >= 2
+        ) {
+          const cadenceKey = elapsedDays >= 5 ? 'd5' : 'd2';
           const res = await sendInspectionStatusNotification({
             supabase,
             context,

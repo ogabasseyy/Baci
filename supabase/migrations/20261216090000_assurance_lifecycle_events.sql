@@ -69,7 +69,9 @@ ALTER TABLE "public"."assurance_lifecycle_events" ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Staff with orders:view can read assurance lifecycle events"
   ON "public"."assurance_lifecycle_events";
-CREATE POLICY "Staff with orders:view can read assurance lifecycle events"
+DROP POLICY IF EXISTS "Staff with orders:view or orders:edit can read assurance lifecycle events"
+  ON "public"."assurance_lifecycle_events";
+CREATE POLICY "Staff with orders:view or orders:edit can read assurance lifecycle events"
   ON "public"."assurance_lifecycle_events"
   FOR SELECT
   TO "authenticated"
@@ -79,6 +81,12 @@ CREATE POLICY "Staff with orders:view can read assurance lifecycle events"
       "merchant_id",
       'orders'::"text",
       'view'::"text"
+    )
+    OR "public"."check_staff_permission"(
+      (SELECT "auth"."uid"()),
+      "merchant_id",
+      'orders'::"text",
+      'edit'::"text"
     )
   );
 

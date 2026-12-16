@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import {
   mockCheckoutFixture,
   mockClearCart,
+  mockOpenInAppBrowser,
   renderReadyBNPLCheckoutScreen,
   resetBNPLCheckoutFixture,
   router,
@@ -213,5 +214,21 @@ describe('BNPLCheckoutScreen navigation', () => {
       screen.getByText('Payment provider opened an untrusted checkout window.')
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
+  });
+
+  it('opens only the trusted local checkout URL when the WebView requests Continue in Browser', async () => {
+    await renderReadyBNPLCheckoutScreen();
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('mock-bnpl-open-external-browser'));
+    });
+
+    expect(mockOpenInAppBrowser).toHaveBeenCalledTimes(1);
+    const openedUrl = mockOpenInAppBrowser.mock.calls[0]?.[0];
+    expect(openedUrl).toContain('https://usebaci.com/ogabassey/checkout/bnpl?');
+    expect(openedUrl).toContain('gateway=credit_direct');
+    expect(openedUrl).toContain('orderId=order-123');
+    expect(openedUrl).not.toContain('evil.example');
+    expect(screen.getByText('Continue in Browser')).toBeTruthy();
   });
 });

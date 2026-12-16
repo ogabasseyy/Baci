@@ -18,10 +18,10 @@ import {
   handlePolicyExpired,
   handlePolicyPurchased,
   handlePolicyPurchaseFailed,
-  handlePolicyRenewalFailed,
   handlePolicyRenewed,
   handlePolicyUpdated,
 } from './webhook-policy-handlers';
+import { handlePolicyRenewalFailed } from './webhook-renewal-handlers';
 import { verifyWebhookSignature } from './webhook-signature';
 
 async function parseVerifiedMyCoverPayload(

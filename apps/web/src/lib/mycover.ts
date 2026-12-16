@@ -1,9 +1,4 @@
-/**
- * MyCover.ai Insurance API Client (v2)
- *
- * Provides gadget insurance (device protection) for e-commerce orders.
- * Documentation: https://docs.mycover.ai
- */
+/** MyCover.ai Insurance API Client (v2) — https://docs.mycover.ai */
 
 import {
   getMyCoverPublicKey,

@@ -158,6 +158,10 @@ function createSupabaseMock({
               mocks.policyEq(column, value);
               return chain;
             }),
+            is: vi.fn((column: string, value: unknown) => {
+              mocks.policyEq(column, value);
+              return chain;
+            }),
             neq: vi.fn(() => chain),
             error: policyUpdateResult.error,
             maybeSingle: vi.fn().mockResolvedValue(policyUpdateResult),

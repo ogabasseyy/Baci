@@ -83,3 +83,16 @@ it('keeps the banner visible through both passes of the web preview contract', a
   );
   expect(web.candidateConfig.content[0].props.backgroundImage).toBe(url);
 });
+it('remembers an editorial preset only while the saved order matches', () => {
+  const result = applyTemplateDesign(base, {
+    layout: 'editorial',
+    accent: null,
+    image: 'none',
+    note: '',
+    placement: 'top',
+  });
+  expect(templateDesign(result).layout).toBe('editorial');
+  expect(
+    templateDesign({ ...result, content: [...result.content].reverse() }).layout
+  ).toBe('original');
+});

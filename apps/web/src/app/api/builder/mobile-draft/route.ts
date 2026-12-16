@@ -8,6 +8,7 @@ import { currentDraft } from '@/lib/experience/current-draft';
 import { mobileCopy } from '@/lib/experience/mobile-copy';
 import {
   applyDesign,
+  pruneMobileBanner,
   readDesign,
   updateDesignCss,
 } from '@/lib/experience/mobile-design';
@@ -161,6 +162,18 @@ export async function POST(request: Request) {
         sheet.content = updateDesignCss(sheet.content, design, input.design);
         changed.push(sheet);
       }
+    }
+    if (input.design !== undefined) {
+      const previous =
+        input.page && input.page !== '/'
+          ? state.pages[input.page]?.design
+          : design;
+      if (previous?.image === 'upload')
+        manifest.assets = pruneMobileBanner(
+          manifest.assets,
+          previous.assetId,
+          manifest.files
+        );
     }
     if (input.action === 'save') {
       const saved = await patchSource(

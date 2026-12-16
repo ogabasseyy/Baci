@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +46,7 @@ vi.mock('@/hooks/useTheme', () => ({
 
 vi.mock('@/hooks/useMerchant', () => ({
   useMerchant: () => ({
-    merchant: { id: 'synthetic' },
+    merchant: { id: 'synthetic', user_id: 'owner' },
     storeUrl: 'store.usebaci.com',
   }),
 }));
@@ -283,3 +283,31 @@ it('offers a scoped rewrite for templates without changing the stored draft unti
 
 vi.mock('react-native-webview', () => ({ WebView: () => null }));
 vi.mock('expo-image-picker', () => ({ launchImageLibraryAsync: vi.fn() }));
+
+const auth = vi.hoisted(() => ({ user: { id: 'owner' } }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
+it('keeps staff in the permission-checked template editor without owner inspection', async () => {
+  vi.stubEnv('EXPO_PUBLIC_MOBILE_DRAFT', 'true');
+  auth.user.id = 'staff';
+  mocks.api.mockClear();
+  const client = new QueryClient();
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <CustomizeScreen />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText('Design storefront')).toBeInTheDocument();
+    expect(mocks.api).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('about'));
+    act(() => {
+      mocks.alert.mock.calls.at(-1)?.[2][1].onPress();
+    });
+    expect(screen.getByText('Draft only')).toBeInTheDocument();
+    expect(screen.queryByText('Publish')).toBeNull();
+  } finally {
+    auth.user.id = 'owner';
+    vi.unstubAllEnvs();
+    client.clear();
+  }
+});

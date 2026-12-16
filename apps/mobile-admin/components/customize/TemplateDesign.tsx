@@ -6,6 +6,7 @@ import { DesignPanel } from './DesignPanel';
 import {
   applyTemplateDesign,
   type Design,
+  defaults,
   templateDesign,
   validDesign,
 } from './design';
@@ -51,7 +52,9 @@ export function TemplateDesign({
         value={design}
         onChange={(v) => {
           if (!v || v.layout !== design?.layout) setManual(null);
-          setDesign(v ?? templateDesign(config));
+          setDesign(
+            v ?? { ...defaults, accent: config.theme?.colors?.primary ?? null }
+          );
         }}
       />
       {!valid && (

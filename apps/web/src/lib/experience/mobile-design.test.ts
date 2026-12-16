@@ -65,3 +65,18 @@ it('resolves uploaded images through the private runtime and removes the helper 
   expect(applyDesign(updated, null)).toBe(code);
   expect(applyDesign(updated, design)).toBe(applyDesign(code, design));
 });
+
+import { pruneMobileBanner } from './mobile-design';
+
+it('drops only a displaced mobile banner, retaining shared and unrelated assets', () => {
+  const id = 'a'.repeat(64);
+  const assets = [
+    { assetId: id, alt: 'Store banner' },
+    { assetId: 'b'.repeat(64), alt: 'Merchant' },
+  ];
+  expect(pruneMobileBanner(assets, id, [{ content: id }])).toEqual(assets);
+  expect(pruneMobileBanner(assets, id, [{ content: 'changed' }])).toEqual(
+    assets.slice(1)
+  );
+  expect(pruneMobileBanner(assets, assets[1].assetId, [])).toEqual(assets);
+});

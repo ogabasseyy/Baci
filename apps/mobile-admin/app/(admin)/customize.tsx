@@ -18,15 +18,14 @@ import {
 import { CustomizePreviewPane } from '@/components/customize/CustomizePreviewPane';
 import { CustomizeViewModeToggle } from '@/components/customize/CustomizeViewModeToggle';
 import { customizeStyles } from '@/components/customize/customize.styles';
+import { DraftSelector } from '@/components/customize/DraftSelector';
+import { HeadlineEditor } from '@/components/customize/HeadlineEditor';
 import { templateHeadline } from '@/components/customize/mobile-draft';
 import { PagePicker } from '@/components/customize/PagePicker';
-import {
-  DraftSelector,
-  HeadlineEditor,
-} from '@/components/customize/PrivateDraftEditor';
 import { StorefrontCanvas } from '@/components/customize/StorefrontCanvas';
 import { TemplateDesign } from '@/components/customize/TemplateDesign';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
+import { useAuth } from '@/hooks/useAuth';
 import { type BuilderConfig, useBuilderConfig } from '@/hooks/useBuilderConfig';
 import { useMerchant } from '@/hooks/useMerchant';
 import { useTheme } from '@/hooks/useTheme';
@@ -37,8 +36,11 @@ export default function CustomizeScreen() {
   return <ConnectedCustomizeScreen />;
 }
 function ConnectedCustomizeScreen() {
+  const { user } = useAuth();
   const { merchant } = useMerchant();
-  if (!merchant?.id) return <ActivityIndicator />;
+  if (!merchant?.id || !user) return <ActivityIndicator />;
+  if (user.id !== merchant.user_id)
+    return <LegacyCustomizeScreen unified key={merchant.id} />;
   return (
     <DraftSelector key={merchant.id} merchantId={merchant.id}>
       <LegacyCustomizeScreen unified />
@@ -177,6 +179,7 @@ function PageEditor({
   };
 
   const handlePublish = () => {
+    if (page !== 'home') return;
     Alert.alert(
       'Publish Changes',
       'This will make your changes live on your storefront. Continue?',
@@ -318,30 +321,34 @@ function PageEditor({
                     )}
                   </Pressable>
                 ) : null}
-                <Pressable
-                  disabled={isPublishing || !config}
-                  onPress={handlePublish}
-                  style={[
-                    customizeStyles.publishButton,
-                    { backgroundColor: colors.primary },
-                  ]}
-                >
-                  {isPublishing ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={colors.textOnPrimary}
-                    />
-                  ) : (
-                    <Text
-                      style={[
-                        customizeStyles.publishButtonText,
-                        { color: colors.textOnPrimary },
-                      ]}
-                    >
-                      Publish
-                    </Text>
-                  )}
-                </Pressable>
+                {page !== 'home' ? (
+                  <Text style={{ color: colors.text }}>Draft only</Text>
+                ) : (
+                  <Pressable
+                    disabled={isPublishing || !config}
+                    onPress={handlePublish}
+                    style={[
+                      customizeStyles.publishButton,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    {isPublishing ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textOnPrimary}
+                      />
+                    ) : (
+                      <Text
+                        style={[
+                          customizeStyles.publishButtonText,
+                          { color: colors.textOnPrimary },
+                        ]}
+                      >
+                        Publish
+                      </Text>
+                    )}
+                  </Pressable>
+                )}
               </View>
             ),
         }}
@@ -414,7 +421,9 @@ function PageEditor({
             style={{ padding: 16 }}
           >
             <Text style={{ color: colors.primary }}>
-              Edit homepage headline
+              {page === 'home'
+                ? 'Edit homepage headline'
+                : 'Edit page headline'}
             </Text>
             <Text numberOfLines={1} style={{ color: colors.text }}>
               {hero.title}

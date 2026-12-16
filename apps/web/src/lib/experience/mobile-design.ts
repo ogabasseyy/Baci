@@ -130,3 +130,19 @@ const artwork = {
     '<svg aria-hidden="true" viewBox="0 0 720 240" width="720" height="240"><rect width="720" height="240" fill="#142654"/><path d="M0 190 Q160 -120 360 76 T720 4 V240 H0Z" fill="#4466fa"/><path d="M0 224 Q160 -80 360 120 T720 44 V240 H0Z" fill="#99d5ff"/><path d="M0 260 Q160 -40 360 160 T720 84 V240 H0Z" fill="#e8f3ff"/></svg>',
   sun: '<svg aria-hidden="true" viewBox="0 0 720 240" width="720" height="240"><rect width="720" height="240" fill="#ffae74"/><circle cx="510" cy="132" r="107" fill="#ffefb8"/><path d="M0 100 Q220 40 398 167 T720 90 V240 H0Z" fill="#e05b39"/><path d="M0 219 Q210 88 400 193 T720 135 V240 H0Z" fill="#76274b"/></svg>',
 };
+
+// Remove only a displaced editor banner. Never delete stored assets or
+// drop references shared by another page or a merchant-authored file.
+export function pruneMobileBanner<
+  T extends { assetId: string; alt?: string | null },
+>(
+  assets: T[],
+  previous: string | undefined,
+  files: readonly { content: string }[]
+) {
+  if (!previous || files.some((file) => file.content.includes(previous)))
+    return assets;
+  return assets.filter(
+    (a) => a.assetId !== previous || a.alt !== 'Store banner'
+  );
+}

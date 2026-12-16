@@ -37,6 +37,9 @@ const managed = (id: unknown) =>
   typeof id === 'string' && [0, 1, 2, 3].some((i) => id === sectionId + i);
 const imageId = 'Image-baci-mobile-art';
 const noteId = 'Text-baci-mobile-note';
+function blockOrder(content: BuilderConfig['content']) {
+  return JSON.stringify(content.map((b) => [b.type, b.props.id]));
+}
 export function templateDesign(base: BuilderConfig): Design {
   const art = base.content.find((b) => b.props.id === imageId);
   const note = base.content.find((b) => b.props.id === noteId);
@@ -46,6 +49,12 @@ export function templateDesign(base: BuilderConfig): Design {
   );
   return {
     ...defaults,
+    layout:
+      base.root.mobileLayoutOrder === blockOrder(base.content) &&
+      (base.root.mobileLayout === 'gallery' ||
+        base.root.mobileLayout === 'editorial')
+        ? base.root.mobileLayout
+        : 'original',
     sections: base.content
       .filter((b) => managed(b.props.id))
       .map(({ props }) => ({
@@ -133,7 +142,15 @@ export function applyTemplateDesign(
     0,
     ...inserted
   );
-  const result = { ...base, content: blocks };
+  const root = { ...base.root };
+  if (d.layout === 'original') {
+    delete root.mobileLayout;
+    delete root.mobileLayoutOrder;
+  } else {
+    root.mobileLayout = d.layout;
+    root.mobileLayoutOrder = blockOrder(blocks);
+  }
+  const result = { ...base, root, content: blocks };
   if (d.accent && d.accent !== base.theme?.colors?.primary)
     result.theme = {
       ...base.theme,

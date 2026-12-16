@@ -171,3 +171,20 @@ it('compares verified facts even when there is no savings offer to request', asy
   settings(false, false);
   expect(await compare()).not.toContain('Pay Small Small');
 });
+it.each([
+  [true, false],
+  [false, true],
+  [true, true],
+])('compares without application steps with savings %s and credit %s', async (save, credit) => {
+  settings(save, credit);
+  const text = await merchantJourney(
+    tenant,
+    { situation: 'compare_methods', creditDeclined: false },
+    new AbortController().signal
+  );
+  expect(text.includes('Pay Small Small')).toBe(credit);
+  expect(text.includes('Savings Wallet')).toBe(save);
+  expect(text).toMatch(/savings|Savings/);
+  expect(text).not.toMatch(/apply|checkout|Start Savings/);
+  expect(mock.post).not.toHaveBeenCalled();
+});

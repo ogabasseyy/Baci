@@ -5,10 +5,7 @@ export function paymentPreference(
   prior?: ShoppingState
 ) {
   const { situation, creditUpdate } = goal;
-  const accepted =
-    creditUpdate === 'accept' &&
-    situation !== 'credit_information' &&
-    situation !== 'no_credit';
+  const accepted = creditUpdate === 'accept' && situation !== 'no_credit';
   const previous = prior?.journey;
   // Older checkpoints only stored the current topic, not a separate savings goal.
   const savings =

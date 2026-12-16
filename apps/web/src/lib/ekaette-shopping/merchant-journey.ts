@@ -91,7 +91,7 @@ export async function merchantJourney(
       instalments: canFinance && !avoidOffers,
     };
     // A comparison needs verified facts, even if neither action is appropriate.
-    if (compare && avoidOffers) {
+    if (compare) {
       if (signal.aborted || (!enabled.device_savings && !canFinance))
         return unavailable;
       const savingsFacts = enabled.device_savings
@@ -118,7 +118,7 @@ export async function merchantJourney(
         },
         body: JSON.stringify({
           location: tenant.merchantId,
-          situation: compare ? 'compare_plans' : situation,
+          situation,
           enabled,
           credit_declined: declined,
         }),

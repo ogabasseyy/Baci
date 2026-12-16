@@ -69,7 +69,7 @@ it('keeps savings separate from a refusal across factual and general follow-ups'
     savingsPreferred: true,
   });
   const info = paymentPreference(
-    { situation: 'credit_information', creditUpdate: 'accept' },
+    { situation: 'credit_information', creditUpdate: 'unchanged' },
     saved
   );
   const advice = paymentPreference(
@@ -86,7 +86,7 @@ it('keeps savings separate from a refusal across factual and general follow-ups'
   ).toBeUndefined();
   expect(
     paymentPreference(
-      { situation: 'credit_information', creditUpdate: 'accept' },
+      { situation: 'credit_information', creditUpdate: 'unchanged' },
       paymentPreference(refused)
     ).journey.creditDeclined
   ).toBe(true);
@@ -110,4 +110,25 @@ it('upgrades a legacy savings checkpoint without reviving a cleared goal', () =>
   expect(
     paymentPreference(followUp, changed).journey.savingsPreferred
   ).toBeUndefined();
+});
+
+it('applies a change of mind independently of an availability question', () => {
+  const prior = paymentPreference({
+    situation: 'save_first',
+    creditUpdate: 'decline',
+  });
+  const info = paymentPreference(
+    { situation: 'credit_information', creditUpdate: 'accept' },
+    prior
+  );
+  expect(info.journey).toEqual({
+    situation: 'credit_information',
+    creditDeclined: false,
+  });
+  expect(
+    paymentPreference(
+      { situation: 'instalments', creditUpdate: 'unchanged' },
+      info
+    ).journey.creditDeclined
+  ).toBe(false);
 });

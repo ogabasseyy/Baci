@@ -132,4 +132,16 @@ describe('wallet DVA account writer result boundary', () => {
       code: 'WALLET_DVA_STORAGE_ERROR',
     });
   });
+
+  it('maps collapsed executor failures to WALLET_DVA_WRITER_UNAVAILABLE', async () => {
+    const writer = createWalletDvaAccountWriter();
+    mockExecute.mockRejectedValueOnce(
+      new Error('Wallet DVA writer unavailable')
+    );
+
+    await expect(writer?.(input)).rejects.toMatchObject({
+      code: 'WALLET_DVA_WRITER_UNAVAILABLE',
+      message: 'Wallet funding account storage is unavailable',
+    });
+  });
 });

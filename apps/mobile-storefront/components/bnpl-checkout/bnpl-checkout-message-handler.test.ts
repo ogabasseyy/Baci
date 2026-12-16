@@ -212,6 +212,31 @@ describe('createBNPLWebViewMessageHandler', () => {
       { data: 'not-a-json' }
     );
   });
+
+  it('delegates allowlisted external-browser requests without forwarding any URL from the payload', () => {
+    const onOpenExternalBrowserMessage = jest.fn();
+    const handler = createBNPLWebViewMessageHandler({
+      onOpenExternalBrowserMessage,
+    });
+
+    handler({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'bnpl_open_external_browser',
+          gateway: 'credit_direct',
+          orderId: 'order-1',
+          url: 'https://evil.example/hijack',
+          targetUrl: 'https://evil.example/hijack-2',
+        }),
+      },
+    });
+
+    expect(onOpenExternalBrowserMessage).toHaveBeenCalledTimes(1);
+    expect(onOpenExternalBrowserMessage).toHaveBeenCalledWith({
+      gateway: 'credit_direct',
+      orderId: 'order-1',
+    });
+  });
 });
 
 describe('logBNPLCheckoutDebug', () => {

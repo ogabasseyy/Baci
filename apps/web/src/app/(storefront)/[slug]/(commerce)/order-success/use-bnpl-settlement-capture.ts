@@ -5,6 +5,7 @@ import {
   CHECKOUT_FUNNEL_EVENTS,
 } from '@baci/shared/contracts';
 import { useEffect } from 'react';
+import { isNativeOwnedBnplAttribution } from '@/components/storefront/ogabassey/pages/checkout/is-native-owned-bnpl-attribution';
 import { captureCheckoutFunnelEventOnce } from '@/lib/posthog/capture-checkout-funnel-event';
 import type { StorefrontOrderData } from './fetch-storefront-order';
 import { BNPL_SETTLEMENT_SLOW_POLL_INTERVAL_MS } from './use-bnpl-settlement';
@@ -33,13 +34,10 @@ function capturePendingBnplSettlement({
   total?: number;
   currency?: string;
 }): void {
-  // Inside a native BNPL WebView the native shell owns conversion
-  // attribution (with native-verified outcomes): emitting here would
-  // double-attribute every web completion event.
-  if (
-    typeof window !== 'undefined' &&
-    (window as { ReactNativeWebView?: unknown }).ReactNativeWebView
-  ) {
+  // Inside a native BNPL WebView or external-browser native handoff the native
+  // shell owns conversion attribution (with native-verified outcomes):
+  // emitting here would double-attribute or misclassify mobile conversions.
+  if (isNativeOwnedBnplAttribution(orderId)) {
     return;
   }
   captureCheckoutFunnelEventOnce(

@@ -3,7 +3,7 @@ import {
   buildCheckoutFunnelProperties,
 } from '@baci/shared/contracts';
 import { captureCheckoutFunnelEventOnce } from '@/lib/posthog/capture-checkout-funnel-event';
-import { isNativeBnplWebView } from './is-native-bnpl-web-view';
+import { isNativeOwnedBnplAttribution } from './is-native-owned-bnpl-attribution';
 
 interface BnplPaymentCompleted {
   orderId: string;
@@ -22,10 +22,10 @@ export function captureBnplPaymentCompleted({
   value,
   currency,
 }: BnplPaymentCompleted) {
-  // Inside a native BNPL WebView the native shell owns conversion
-  // attribution (with native-verified outcomes): emitting here would
-  // double-attribute every web completion event.
-  if (isNativeBnplWebView()) {
+  // Inside a native BNPL WebView or an external-browser native handoff, the
+  // native shell owns conversion attribution (with native-verified outcomes):
+  // emitting here would double-attribute or misclassify mobile conversions as web.
+  if (isNativeOwnedBnplAttribution(orderId)) {
     return;
   }
   captureCheckoutFunnelEventOnce(

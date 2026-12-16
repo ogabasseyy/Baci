@@ -39,10 +39,9 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (vars.BACI_REVIEW_FIRST_CI == 'on' || vars.BACI_REVIEW_FIRST_CI == 'pilot') }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history on purpose: the stage step runs the BASE commit's copy of the scripts
-          # (git archive), which needs that commit's objects; only the scripts are checked out.
+          # Match CI's complete checkout. Even a path-limited git archive of the
+          # base commit can fetch missing blobs after checkout drops credentials.
           fetch-depth: 0
-          sparse-checkout: .github/scripts/review-first-ci
           persist-credentials: false
       - name: Resolve CI stage (quick checks now, full CI after Codex review)
         id: stage_review

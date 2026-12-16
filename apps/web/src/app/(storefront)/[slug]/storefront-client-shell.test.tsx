@@ -24,6 +24,7 @@ const pathnameControl = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => {
     if (pathnameControl.pendingPromise) {
       throw pathnameControl.pendingPromise;

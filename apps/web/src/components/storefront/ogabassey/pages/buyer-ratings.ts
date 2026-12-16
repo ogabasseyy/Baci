@@ -17,6 +17,26 @@ export interface BuyerScope {
   merchantSlug: string;
 }
 
+function isReceipt(value: unknown): value is BuyerRating {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<BuyerRating>;
+  return (
+    typeof row.id === 'string' &&
+    !!row.id &&
+    typeof row.product_id === 'string' &&
+    !!row.product_id &&
+    typeof row.created_at === 'string' &&
+    Number.isFinite(Date.parse(row.created_at)) &&
+    typeof row.rating === 'number' &&
+    Number.isInteger(row.rating) &&
+    row.rating >= 1 &&
+    row.rating <= 5 &&
+    (row.status === 'pending' ||
+      row.status === 'approved' ||
+      row.status === 'rejected')
+  );
+}
+
 function params(scope: BuyerScope) {
   return { p_customer_id: scope.customerId, p_merchant_id: scope.merchantId };
 }
@@ -30,7 +50,7 @@ export async function loadBuyerRatings(scope: BuyerScope) {
     ),
     createClient().rpc('my_storefront_ratings', params(scope)),
   ]);
-  if (!response.ok || error || !Array.isArray(data)) {
+  if (!response.ok || error || !Array.isArray(data) || !data.every(isReceipt)) {
     throw new Error('Could not load ratings');
   }
   const { orders }: { orders: StorefrontTransformedOrder[] } =
@@ -73,7 +93,7 @@ export async function submitBuyerRating(
   });
   if (
     error ||
-    !data ||
+    !isReceipt(data) ||
     data.product_id !== product.id ||
     data.rating !== rating
   )

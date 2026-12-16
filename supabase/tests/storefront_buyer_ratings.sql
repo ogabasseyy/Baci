@@ -31,3 +31,21 @@ BEGIN
   END IF;
 END $$;
 ROLLBACK;
+
+BEGIN;
+DO $$
+DECLARE proc regprocedure := 'private.queue_storefront_rating_notifications()'::regprocedure;
+BEGIN
+  IF has_function_privilege('anon', proc, 'EXECUTE')
+    OR has_function_privilege('authenticated', proc, 'EXECUTE')
+    OR has_function_privilege('service_role', proc, 'EXECUTE') THEN
+    RAISE EXCEPTION 'Client can invoke the notification worker';
+  END IF;
+  IF pg_catalog.to_regprocedure('cron.schedule(text,text,text)') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM cron.job WHERE jobname='queue-storefront-rating-notifications'
+      AND command='SELECT private.queue_storefront_rating_notifications()' AND active) THEN
+      RAISE EXCEPTION 'Rating notifications are not scheduled';
+    END IF;
+  END IF;
+END $$;
+ROLLBACK;

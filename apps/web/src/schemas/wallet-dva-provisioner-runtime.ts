@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { logWalletDvaProvisionerConfigInvalid } from '@/lib/wallet-dva-provisioner-diagnostics';
 
 export const WALLET_DVA_PROVISIONER_TLS_SERVER_NAME_PATTERN =
   /^db\.[a-z0-9]{20}\.supabase\.co$/;
@@ -57,16 +58,7 @@ export function readWalletDvaProvisionerRuntime(
   });
 
   if (!parsed.success) {
-    const invalidFields = Array.from(
-      new Set(
-        parsed.error.issues
-          .map((issue) => issue.path.map(String).join('.'))
-          .filter((field) => field.length > 0)
-      )
-    );
-    console.error('Wallet DVA writer runtime configuration invalid', {
-      invalidFields,
-    });
+    logWalletDvaProvisionerConfigInvalid(parsed.error.issues);
     return null;
   }
 

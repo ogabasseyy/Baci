@@ -2,6 +2,13 @@ import 'server-only';
 import { checkServerIdentity } from 'node:tls';
 import { Client } from 'pg';
 import type { WalletDvaProvisionerRuntime } from '@/schemas/wallet-dva-provisioner-runtime';
+import {
+  logWalletDvaProvisionerFailure,
+  logWalletDvaProvisionerInputInvalid,
+  type WalletDvaSessionVerificationDiagnostics,
+  WalletDvaSessionVerificationError,
+  type WalletDvaWriterExecutionPhase,
+} from './wallet-dva-provisioner-diagnostics';
 
 export const WALLET_DVA_PROVISIONER_STATEMENT =
   'SELECT wallet_dva_private.record_paystack_customer_wallet_dva($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::text,$9::text,$10::text,$11::text,$12::timestamptz) AS result';
@@ -99,29 +106,6 @@ function extractSafeDatabaseErrorCode(error: unknown): string | null {
   return null;
 }
 
-const SAFE_DIAGNOSTIC_CODE = /^[A-Z0-9_]{2,64}$/;
-
-type WriterExecutionPhase = 'connect' | 'verify_session' | 'execute';
-
-interface SessionVerificationDiagnostics {
-  databaseMatch: boolean;
-  loginMatch: boolean;
-  roleMatch: boolean;
-  rowCountOk: boolean;
-  safe: boolean;
-  tls: boolean;
-}
-
-class WalletDvaSessionVerificationError extends Error {
-  readonly diagnostics: SessionVerificationDiagnostics;
-
-  constructor(diagnostics: SessionVerificationDiagnostics) {
-    super('Invalid wallet DVA writer session');
-    this.name = 'WalletDvaSessionVerificationError';
-    this.diagnostics = diagnostics;
-  }
-}
-
 function findInvalidWalletDvaInputField(
   input: WalletDvaProvisionerInput
 ): string | null {
@@ -149,92 +133,6 @@ function findInvalidWalletDvaInputField(
   if (input.currency !== 'NGN') return 'currency';
   if (!Number.isFinite(Date.parse(input.consentedAt))) return 'consentedAt';
   return null;
-}
-
-function readSafeCodeProperty(value: unknown): string | null {
-  if (!value || typeof value !== 'object' || !('code' in value)) {
-    return null;
-  }
-  const code = typeof value.code === 'string' ? value.code.trim() : '';
-  return SAFE_DIAGNOSTIC_CODE.test(code) ? code : null;
-}
-
-function extractSafeDiagnosticCode(error: unknown): string | null {
-  const directCode = readSafeCodeProperty(error);
-  if (directCode) return directCode;
-
-  if (error && typeof error === 'object') {
-    if ('cause' in error) {
-      const causeCode = readSafeCodeProperty(error.cause);
-      if (causeCode) return causeCode;
-    }
-    if ('errors' in error && Array.isArray(error.errors)) {
-      for (const nested of error.errors) {
-        const nestedCode = readSafeCodeProperty(nested);
-        if (nestedCode) return nestedCode;
-      }
-    }
-  }
-
-  return null;
-}
-
-function classifyUncodedDatabaseErrorReason(error: unknown): string {
-  const message =
-    error instanceof Error
-      ? error.message
-      : error &&
-          typeof error === 'object' &&
-          'message' in error &&
-          typeof error.message === 'string'
-        ? error.message
-        : '';
-
-  if (
-    /hostname\/ip does not match certificate|ERR_TLS_CERT_ALTNAME_INVALID/i.test(
-      message
-    )
-  ) {
-    return 'tls_hostname_mismatch';
-  }
-  if (
-    /unable to verify|self[- ]signed certificate|certificate has expired|unable to get local issuer certificate|certificate not yet valid/i.test(
-      message
-    )
-  ) {
-    return 'tls_certificate_error';
-  }
-  if (/timeout expired|timed out|statement timeout/i.test(message)) {
-    return 'connection_or_query_timeout';
-  }
-  if (/connection terminated unexpectedly|socket hang up/i.test(message)) {
-    return 'connection_terminated';
-  }
-  if (/password authentication failed/i.test(message)) {
-    return 'authentication_failed';
-  }
-  return 'unknown_database_error';
-}
-
-function logSanitizedWriterFailure(
-  phase: WriterExecutionPhase,
-  error: unknown
-): void {
-  if (error instanceof WalletDvaSessionVerificationError) {
-    console.error('Wallet DVA writer unavailable', {
-      reason: 'session_verification_failed',
-      phase,
-      ...error.diagnostics,
-    });
-    return;
-  }
-
-  const code = extractSafeDiagnosticCode(error);
-  console.error('Wallet DVA writer unavailable', {
-    reason: code ? 'database_error' : classifyUncodedDatabaseErrorReason(error),
-    phase,
-    ...(code ? { code } : {}),
-  });
 }
 
 export interface WalletDvaProvisionerInput {
@@ -272,10 +170,7 @@ export function createWalletDvaProvisionerExecutor(
     ];
     const invalidField = findInvalidWalletDvaInputField(input);
     if (parameters.length !== 12 || invalidField !== null) {
-      console.error('Wallet DVA writer unavailable', {
-        reason: 'input_validation_failed',
-        ...(invalidField ? { field: invalidField } : {}),
-      });
+      logWalletDvaProvisionerInputInvalid(invalidField);
       throw new Error('Wallet DVA writer unavailable');
     }
 
@@ -304,7 +199,7 @@ export function createWalletDvaProvisionerExecutor(
       application_name: 'baci-wallet-dva-provisioner',
     });
 
-    let phase: WriterExecutionPhase = 'connect';
+    let phase: WalletDvaWriterExecutionPhase = 'connect';
     try {
       await client.connect();
       phase = 'verify_session';
@@ -316,7 +211,7 @@ export function createWalletDvaProvisionerExecutor(
         tls: boolean;
       }>(VERIFY_SESSION);
       const session = result.rows[0];
-      const diagnostics: SessionVerificationDiagnostics = {
+      const diagnostics: WalletDvaSessionVerificationDiagnostics = {
         rowCountOk: result.rows.length === 1,
         databaseMatch: session?.database_name === configuration.database.name,
         loginMatch: session?.login_name === configuration.database.login,
@@ -345,7 +240,7 @@ export function createWalletDvaProvisionerExecutor(
       if (safeCode) {
         throw new Error(safeCode);
       }
-      logSanitizedWriterFailure(phase, error);
+      logWalletDvaProvisionerFailure(phase, error);
       throw new Error('Wallet DVA writer unavailable');
     } finally {
       await client.end().catch(() => undefined);

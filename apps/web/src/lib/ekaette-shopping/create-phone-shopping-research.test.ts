@@ -137,3 +137,23 @@ it('skips optional research after the response deadline reserve is reached', asy
   )(product, topic);
   expect(mocks.research).not.toHaveBeenCalled();
 });
+it('keeps time for synthesis and response delivery when research ignores cancellation', async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.research.mockReturnValue(new Promise(() => {}));
+    const research = createPhoneShoppingResearch(
+      'merchant-1',
+      new AbortController().signal,
+      true,
+      Date.now() + 5000,
+      undefined,
+      3300
+    );
+    const done = vi.fn();
+    void research(product, topic).then(done);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(done).toHaveBeenCalledWith(null);
+  } finally {
+    vi.useRealTimers();
+  }
+});

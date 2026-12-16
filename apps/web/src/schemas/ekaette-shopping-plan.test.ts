@@ -61,3 +61,29 @@ it('requires a single current-turn credit decision and rejects legacy preference
     );
   }
 });
+it('accepts a short inspection reason without links, money or identifiers', () => {
+  const advice = {
+    ...plan,
+    intent: 'advice',
+    checks: ['battery'],
+    targets: [],
+    priority: null,
+    budget: null,
+  };
+  expect(
+    shoppingPlanSchema.parse({
+      ...advice,
+      inspectionReason: 'Long days out make battery life important.',
+    }).inspectionReason
+  ).toContain('Long days');
+  for (const inspectionReason of [
+    '₦5000',
+    'https://example.com',
+    'me@example.com',
+    '123456789',
+    'x'.repeat(241),
+  ])
+    expect(
+      shoppingPlanSchema.safeParse({ ...advice, inspectionReason }).success
+    ).toBe(false);
+});

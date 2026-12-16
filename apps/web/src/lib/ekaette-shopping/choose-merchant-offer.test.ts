@@ -55,3 +55,19 @@ it('lets a verified comparison outweigh an inferred capacity preference', () => 
   ];
   expect(chooseMerchantOffer(offers, 256, 0, [128, 256])?.best).toBe(offers[0]);
 });
+it('binds a single eligible offer only if the missing side is explicit and verified', () => {
+  const left = { index: 0, tier: 128, price: 320 };
+  const right = { index: 1, tier: 256, price: 420 };
+  expect(chooseMerchantOffer([left], 128, 0, [128, null])).toMatchObject({
+    best: left,
+    matched: true,
+    peer: undefined,
+  });
+  expect(chooseMerchantOffer([right], 128, 1, [null, 256])?.matched).toBe(true);
+  expect(chooseMerchantOffer([left], 128, 0, [128])?.matched).toBe(false);
+  expect(chooseMerchantOffer([left], 128, 0, [128, 256])?.matched).toBe(false);
+  expect(chooseMerchantOffer([left, right], 128, 0, [128, null])?.matched).toBe(
+    false
+  );
+  expect(chooseMerchantOffer([left], 128, 0, [256, null])?.matched).toBe(false);
+});

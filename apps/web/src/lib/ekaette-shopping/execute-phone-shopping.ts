@@ -19,6 +19,8 @@ import type { compileShoppingIntent } from './compile-shopping-intent';
 import { createPhoneShoppingResearch } from './create-phone-shopping-research';
 import { rankPhoneSpecs } from './rank-phone-specs';
 
+const SYNTHESIS_TIMEOUT_MS = 3300;
+
 export async function executePhoneShopping(
   input: {
     tenant: AgenticChatTenant;
@@ -89,7 +91,7 @@ export async function executePhoneShopping(
           rankPhoneSpecs(
             evidence,
             signal,
-            Math.min(3300, input.deadlineMs - Date.now() - 250),
+            Math.min(SYNTHESIS_TIMEOUT_MS, input.deadlineMs - Date.now() - 250),
             context
           )
       : undefined,
@@ -100,7 +102,12 @@ export async function executePhoneShopping(
             signal,
             paidBudget,
             input.deadlineMs,
-            plannedIntent?.researchFocus
+            plannedIntent?.researchFocus,
+            paidBudget &&
+              (plannedIntent?.qualitative ||
+                plannedIntent?.outcome === 'technical')
+              ? SYNTHESIS_TIMEOUT_MS
+              : 0
           )
         : undefined,
   });

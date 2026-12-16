@@ -274,3 +274,42 @@ it('pins an ordinal reference to the matching previously displayed product ID', 
     )?.productIdFor(0)
   ).toBeUndefined();
 });
+
+it('remaps the previous pick across an unchanged technical comparison only', () => {
+  const original = compileShoppingIntent(plan, 'NGN');
+  if (!original) throw new Error('invalid fixture');
+  const saved = {
+    ...original.state,
+    productIds: [
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+    ],
+    suggestion: { index: 0, gb: 128, condition: 'used' as const },
+  };
+  const technical = {
+    ...plan,
+    intent: 'compare' as const,
+    technicalDiscussion: true,
+    targets: [plan.targets[1], plan.targets[0]],
+  };
+  const next = compileShoppingIntent(technical, 'NGN', saved);
+  expect(next?.productIdFor(1)).toBe(saved.productIds[0]);
+  expect(next?.carriedSuggestion).toEqual({ ...saved.suggestion, index: 1 });
+  for (const change of [
+    { budget: null },
+    { targets: [{ ...plan.targets[1], storage: [128] }, plan.targets[0]] },
+    { targets: [plan.targets[1], { ...plan.targets[0], conditions: [] }] },
+    {
+      targets: [
+        plan.targets[1],
+        { ...plan.targets[0], unverifiedRequirements: true },
+      ],
+    },
+    { targets: [plan.targets[0], plan.targets[0]] },
+    { intent: 'recommend' as const },
+  ])
+    expect(
+      compileShoppingIntent({ ...technical, ...change }, 'NGN', saved)
+        ?.carriedSuggestion
+    ).toBeUndefined();
+});

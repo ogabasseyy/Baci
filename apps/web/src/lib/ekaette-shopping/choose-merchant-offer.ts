@@ -32,10 +32,17 @@ export function chooseMerchantOffer<
   const alternative = valid
     .filter((o) => o.index !== choice && o.tier === tiers?.[o.index])
     .sort(byValue)[0];
+  // A null peer reflects a confirmed exclusion only when no competing
+  // offer exists. Never let the model omit an eligible comparison.
+  const onlyEligible =
+    selected &&
+    tiers?.length === 2 &&
+    tiers[1 - selected.index] === null &&
+    valid.every((o) => o.index === selected.index);
   const cheapest = pool.sort(byValue)[0];
   if (
     selected &&
-    alternative &&
+    (alternative || onlyEligible) &&
     (!minimizePrice || selected.price === cheapest.price)
   ) {
     return { best: selected, peer: alternative, matched: true };
@@ -48,5 +55,10 @@ export function chooseMerchantOffer<
   const peer =
     others.filter((o) => o.tier >= floor).sort(byValue)[0] ??
     others.sort((a, b) => b.tier - a.tier || byValue(a, b))[0];
-  return { best, peer, matched: false };
+  const neutralPair =
+    choice === null &&
+    !!peer &&
+    tiers?.[best.index] === best.tier &&
+    tiers?.[peer.index] === peer.tier;
+  return { best, peer, matched: neutralPair };
 }

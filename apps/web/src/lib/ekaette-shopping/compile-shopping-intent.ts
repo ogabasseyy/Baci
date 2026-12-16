@@ -157,13 +157,17 @@ export function compileShoppingIntent(
       : undefined;
   // Keep the SKU for the same hardware even when the shopper changes
   // their budget. Only the current merchant listing supplies its facts.
-  const pins = targets.map((target, index) => {
+  const priorIndices = targets.map((target, index) => {
     const reference = plan.targets[index].reference;
     const previousIndex =
       reference ??
       (prior?.targets.filter((t) => t.model === target.model).length === 1
         ? prior.targets.findIndex((t) => t.model === target.model)
         : undefined);
+    return previousIndex;
+  });
+  const pins = targets.map((target, index) => {
+    const previousIndex = priorIndices[index];
     if (previousIndex === undefined) return null;
     const previous = prior?.targets[previousIndex];
     const pin = prior?.selectedSkus?.[previousIndex];
@@ -176,6 +180,33 @@ export function compileShoppingIntent(
       ? pin
       : null;
   });
+  // A technical detour can reorder the same comparison. Preserve the
+  // recommendation only for an unambiguous one-to-one mapping of all choices.
+  const previousIndex = prior?.suggestion?.index;
+  const pickIndex =
+    previousIndex === undefined ? -1 : priorIndices.indexOf(previousIndex);
+  const carry =
+    plan.intent === 'compare' &&
+    plan.technicalDiscussion &&
+    pickIndex >= 0 &&
+    prior?.targets.length === targets.length &&
+    new Set(priorIndices).size === targets.length &&
+    sameBudget(prior.budget, plan.budget) &&
+    targets.every((target, index) => {
+      const ref = priorIndices[index];
+      if (ref === undefined || !prior.productIds?.[ref]) return false;
+      const old = prior.targets[ref];
+      return (
+        old &&
+        !old.unverifiedRequirements &&
+        !target.unverifiedRequirements &&
+        old.model === target.model &&
+        sameBudget(old.budget, target.budget) &&
+        sameOptions(old.storage, target.storage) &&
+        sameOptions(old.colors, target.colors) &&
+        sameOptions(old.conditions, target.conditions)
+      );
+    });
   const pinnedProducts = pins.flatMap((pin) => (pin ? [pin.productId] : []));
   const state: ShoppingState =
     clarify && prior
@@ -195,6 +226,10 @@ export function compileShoppingIntent(
       : undefined;
   const productId = previous && prior?.productIds?.[previous.index];
   return {
+    carriedSuggestion:
+      carry && prior?.suggestion
+        ? { ...prior.suggestion, index: pickIndex }
+        : undefined,
     previousPick:
       previous && productId
         ? { productId, gb: previous.gb, condition: previous.condition }
@@ -218,7 +253,9 @@ export function compileShoppingIntent(
     },
     productIdFor(index: number) {
       if (pins[index]) return pins[index].productId;
-      const reference = plan.targets[index]?.reference;
+      const reference = carry
+        ? priorIndices[index]
+        : plan.targets[index]?.reference;
       const previous =
         reference === undefined ? undefined : prior?.targets[reference];
       const current = targets[index];
@@ -247,6 +284,7 @@ export function compileShoppingIntent(
         : plan.technicalDiscussion
           ? ('technical' as const)
           : ('facts' as const),
+    decisionNeed: plan.decisionNeed,
     researchFocus: plan.researchFocus,
     compareStorage: plan.priority === 'storage',
     buyingGoal:
@@ -264,6 +302,7 @@ export function compileShoppingIntent(
       (plan.intent === 'recommend' || plan.intent === 'compare'),
     state,
   } satisfies NonNullable<ReturnType<typeof resolvePhoneIntent>> & {
+    carriedSuggestion?: ShoppingState['suggestion'];
     previousPick?: {
       productId: string;
       gb: number;
@@ -273,6 +312,7 @@ export function compileShoppingIntent(
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };
     outcome: 'recommend' | 'technical' | 'facts';
+    decisionNeed?: string;
     researchFocus: ShoppingPlan['researchFocus'];
     compareStorage: boolean;
     buyingGoal?: ShoppingPlan['buyingGoal'];

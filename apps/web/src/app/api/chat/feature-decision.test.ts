@@ -184,3 +184,41 @@ it('explains the previous in-stock offer instead of silently switching to a chea
   expect(reply?.text).not.toContain('Switch now.');
   expect(reply?.text).toContain('photos');
 });
+it('uses practical reasoning for a buying decision without manufacturer results', async () => {
+  const explanation =
+    'For moving subjects, try a short exposure in good light. I would keep the difference for lighting.';
+  const reply = await ask(
+    'recommend',
+    { choice: 1, preferred: 0, tiers: [128, 128], explanation },
+    'NGN',
+    false
+  );
+  expect(reply?.text).toContain(explanation);
+  expect(reply?.verifiedSources).toEqual([]);
+  expect(reply?.suggestion).toMatchObject({ index: 1, gb: 128 });
+});
+it('answers technical questions using general principles when both searches fail', async () => {
+  const explanation =
+    'Stabilisation limits hand shake. Freezing a moving child needs a fast shutter.';
+  const reply = await ask(
+    'compare',
+    { preferred: null, explanation },
+    'NGN',
+    false
+  );
+  expect(reply?.text).toContain(explanation);
+  expect(reply?.text.match(/couldn’t verify/g)).toHaveLength(1);
+  expect(reply?.text).not.toMatch(/₦|In stock|https/);
+});
+it('retains useful neutral reasoning about a verified pair even without a technical winner', async () => {
+  const explanation =
+    'Try the same clip on both displays to check for uneven brightness.';
+  const reply = await ask(
+    'recommend',
+    { preferred: null, choice: null, tiers: [128, 128], explanation },
+    'NGN',
+    false
+  );
+  expect(reply?.text).toContain(explanation);
+  expect(reply?.suggestion?.index).toBe(1);
+});

@@ -67,3 +67,53 @@ it('reasons over the question and eligible merchant offers without sending accou
   expect(prompt).toContain('128');
   expect(prompt).not.toContain('https:');
 });
+it('keeps partial evidence indexed and prevents an unverified feature verdict', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({
+    object: {
+      preferred: 1,
+      choice: 0,
+      tiers: [128, 128],
+      explanation: 'Allow room for local photos.',
+    },
+  });
+  const result = await rankPhoneSpecs(
+    [
+      evidence[0],
+      {
+        productName: 'iPhone 15 Pro',
+        topic: 'camera specifications',
+        summary: null,
+      },
+    ],
+    new AbortController().signal,
+    3000,
+    {
+      mode: 'recommend',
+      question: 'Family pictures?',
+      offers: [[{ gb: 128, price: 150 }], [{ gb: 128, price: 320 }]],
+    }
+  );
+  expect(result).toMatchObject({ preferred: null, choice: 0 });
+  expect(
+    JSON.parse(mocks.generate.mock.lastCall?.[0].prompt).evidence[1].summary
+  ).toBeNull();
+});
+it('reasons from the workload without priming unsourced device claims on outage', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: null } });
+  await rankPhoneSpecs(
+    [{ productName: 'Phone X', topic: 'camera specifications', summary: null }],
+    new AbortController().signal,
+    3000,
+    {
+      mode: 'technical',
+      question: 'Does Phone X help?',
+      need: 'Reduce blur for indoor sport',
+      offers: [[]],
+    }
+  );
+  const prompt = mocks.generate.mock.lastCall?.[0].prompt;
+  expect(prompt).not.toContain('Phone X');
+  expect(prompt).toContain('indoor sport');
+});

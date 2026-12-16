@@ -3,6 +3,7 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   findNamedEkaetteProduct,
   researchEkaetteProduct,
+  researchEkaetteProductSpecs,
 } from './ekaette-product-research';
 
 const makeProduct = (
@@ -150,6 +151,32 @@ describe('researchEkaetteProduct', () => {
         product: makeProduct({ price: 400000, stock: 0 }),
       })
     ).toEqual(result);
+    const offline = {
+      model: 'gpt-6-luna',
+      topic: 'MagSafe support' as const,
+      product: makeProduct(),
+      cacheOnly: true,
+    };
+    expect((await researchEkaetteProductSpecs(offline))?.summary).toContain(
+      '15W'
+    );
+    expect(
+      await researchEkaetteProductSpecs({ ...offline, model: 'uncached' })
+    ).toBeNull();
+    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
+    const cachedInput = {
+      model: 'gpt-6-luna',
+      topic: 'MagSafe support' as const,
+      product: makeProduct(),
+    };
+    expect(await researchEkaetteProduct(cachedInput)).toEqual(result);
+    expect(
+      await researchEkaetteProduct({
+        ...cachedInput,
+        abortSignal: AbortSignal.abort(),
+      })
+    ).toBeNull();
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 

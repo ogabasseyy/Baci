@@ -80,7 +80,11 @@ export function recommendPhoneOption(
   const best = saved ?? decision.best;
   const peer =
     best.index === decision.best.index ? decision.peer : decision.best;
-  const matched = decision.matched && best === decision.best;
+  const matched =
+    decision.matched &&
+    best === decision.best &&
+    (peer ||
+      results.every((r, index) => index === best.index || r.facts?.failure));
   const size = formatPhoneStorage(best.gb);
   const name = [best.condition?.replace('_', ' '), best.productName]
     .filter(Boolean)
@@ -115,6 +119,14 @@ export function recommendPhoneOption(
     .filter((o) => o.gb < best.gb && o.price < best.price)
     .sort((a, b) => b.gb - a.gb || cheapest(a, b))[0];
   if (peer) {
+    const peerName = [
+      peer.condition !== best.condition
+        ? peer.condition?.replace('_', ' ')
+        : undefined,
+      peer.productName,
+    ]
+      .filter(Boolean)
+      .join(' ');
     const difference = peer.price - best.price;
     const saving =
       difference > 0
@@ -123,7 +135,7 @@ export function recommendPhoneOption(
           ? ` That’s ${money.format(-difference)} less than my pick.`
           : '';
     lines.push(
-      `The ${peer.productName} with ${formatPhoneStorage(peer.gb)} starts at ${money.format(peer.price)}.${saving}`
+      `The ${peerName} with ${formatPhoneStorage(peer.gb)} starts at ${money.format(peer.price)}.${saving}`
     );
   } else if (larger && larger.price > best.price && best.gb >= floor) {
     lines.push(

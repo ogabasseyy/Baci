@@ -96,6 +96,7 @@ function hasCompletedWebSearchCall(rawBody: unknown): boolean {
 
 export async function researchEkaetteProductSpecs(input: {
   focus?: ShoppingPlan['researchFocus'];
+  cacheOnly?: boolean;
   model: string;
   topic: (typeof ekaetteSpecTopics)[number];
   product: ChatProductResult;
@@ -103,10 +104,8 @@ export async function researchEkaetteProductSpecs(input: {
 }): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
   const domain = getEkaetteManufacturerDomain(product.brand);
-  const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||
-    !openai ||
     input.abortSignal?.aborted ||
     !/^[\p{L}\p{N} .(),+"'&/-]{1,100}$/u.test(product.name)
   ) {
@@ -126,6 +125,9 @@ export async function researchEkaetteProductSpecs(input: {
   const cached = verifiedSpecCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.spec;
   verifiedSpecCache.delete(cacheKey);
+  if (input.cacheOnly) return null;
+  const openai = createOgabasseyOpenAIProvider();
+  if (!openai) return null;
 
   try {
     const timeoutSignal = AbortSignal.timeout(9_000);

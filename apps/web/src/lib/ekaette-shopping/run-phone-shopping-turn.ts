@@ -19,6 +19,7 @@ import { explicitPhoneRefinement } from './explicit-phone-refinement';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
+import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
@@ -114,11 +115,27 @@ export async function runPhoneShoppingTurn(input: {
     Boolean(
       target.storage.length || target.conditions.length || target.colors.length
     );
+  // The planner can resolve a technical question whose wording alone is
+  // ambiguous. Keep the hard scope checks and require grounded targets below.
+  const technicalDiscussion = Boolean(
+    decision?.technicalDiscussion &&
+      (decision.intent === 'lookup' || decision.intent === 'compare') &&
+      decision.priority &&
+      decision.priority in phoneShoppingSpecTopics &&
+      decision.targets.length &&
+      (latestModels.length ||
+        decision.targets.every(
+          (t) =>
+            t.reference !== undefined &&
+            prior?.targets[t.reference]?.model === t.model.toLowerCase()
+        ))
+  );
   if (
     shouldDeferPhoneIntent(
       latest.content,
       latestModels.length > 0,
-      resolvedReference
+      resolvedReference,
+      technicalDiscussion
     )
   )
     return null;
@@ -249,6 +266,7 @@ export async function runPhoneShoppingTurn(input: {
       historyIntent,
     });
   if (plan && !validatedPlan) return null;
+  if (technicalDiscussion && !grounded) return null;
   if (!grounded && plan?.intent === 'recommend' && proposedBudget) {
     const text =
       'I couldn’t verify those choices within your budget. Can you confirm the full model names?';

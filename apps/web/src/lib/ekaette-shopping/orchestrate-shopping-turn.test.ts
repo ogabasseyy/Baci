@@ -286,3 +286,21 @@ it('keeps the active choice when an explored configuration is unavailable', asyn
   expect(result?.reply.text).toContain('512 GB');
   expect(result?.state?.targets).toEqual([target]);
 });
+it('explains why the suggested inspection matters for this shopper', async () => {
+  const inspectionReason =
+    'For long shifts away from power, unexpected shutdowns matter more than small scratches.';
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'advice',
+    checks: ['battery'],
+    targets: [],
+    priority: null,
+    inspectionReason,
+  });
+  const result = await orchestrateShoppingTurn(
+    request('I work long shifts outside. What should I inspect?')
+  );
+  expect(result?.reply.text).toContain(inspectionReason);
+  expect(result?.reply.text).toContain('Check battery health');
+  expect(result?.state?.targets).toEqual([target]);
+});

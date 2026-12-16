@@ -13,7 +13,8 @@ export function createPhoneShoppingResearch(
   signal: AbortSignal,
   alreadyAdmitted: boolean,
   deadlineMs = Number.POSITIVE_INFINITY,
-  focus?: ShoppingPlan['researchFocus']
+  focus?: ShoppingPlan['researchFocus'],
+  synthesisReserveMs = 0
 ) {
   return async (
     product: ChatProductResult,
@@ -21,8 +22,20 @@ export function createPhoneShoppingResearch(
   ) => {
     // Optional manufacturer evidence must leave time to checkpoint and
     // deliver the verified listings, even if a provider ignores cancellation.
-    const remaining = Math.min(6000, deadlineMs - Date.now() - 500);
-    if (signal.aborted || remaining <= 0) return null;
+    const available = deadlineMs - Date.now() - 500;
+    if (signal.aborted || available <= 0) return null;
+    const remaining = Math.min(6000, available - synthesisReserveMs);
+    const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    if (remaining <= 0) {
+      // Reuse previously verified facts without starting another external call.
+      return alreadyAdmitted
+        ? researchEkaetteProductSpecs({
+            ...request,
+            abortSignal: signal,
+            cacheOnly: true,
+          })
+        : null;
+    }
     const abortSignal = AbortSignal.any([
       signal,
       AbortSignal.timeout(remaining),
@@ -32,10 +45,7 @@ export function createPhoneShoppingResearch(
         alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
       if (!admitted || abortSignal.aborted) return null;
       return researchEkaetteProductSpecs({
-        model: OGABASSEY_CHAT_MODEL_ID,
-        product,
-        topic,
-        focus,
+        ...request,
         abortSignal,
       });
     };

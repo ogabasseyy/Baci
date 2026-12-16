@@ -9,7 +9,7 @@ export async function answerFeatureQuestion(
   money: Intl.NumberFormat
 ) {
   const plan = input.plannedIntent;
-  const [first, second] = results;
+
   const goal = plan?.buyingGoal;
   const saved = plan?.previousPick;
   const index = saved
@@ -30,51 +30,74 @@ export async function answerFeatureQuestion(
     saved && index >= 0
       ? { index, gb: saved.gb, condition: saved.condition }
       : undefined;
-  if (!plan?.topic)
-    return {
-      pick:
-        goal &&
-        recommendPhoneOption(results, goal, money, undefined, previousPick),
-      featureChoice: null,
-    };
+  const evidence = results.map((r, i) => ({
+    productName: r.spec?.productName ?? r.productName ?? plan?.targets[i] ?? '',
+    topic: r.spec?.topic ?? plan?.topic ?? null,
+    summary: r.spec?.summary ?? null,
+  }));
   const ranked =
-    plan.qualitative && first?.spec && second?.spec
+    plan &&
+    ((plan.outcome === 'technical' && plan.topic) ||
+      (results.length === 2 &&
+        (goal || (plan.qualitative && results.every((r) => r.spec)))))
       ? await input
-          .recommend?.([first.spec, second.spec], {
+          .recommend?.(evidence, {
             previousPick,
             mode: plan.outcome,
             question: plan.latest,
+            need: plan.decisionNeed ?? plan.researchFocus,
             currency: input.currency,
             goal,
             offers: results.map((result) => {
-              const tiers = new Map<number, number>();
-              for (const { price, gb } of result.facts?.offers ?? []) {
-                if (price > 0 && gb > 0 && Number.isFinite(price))
-                  tiers.set(
-                    gb,
-                    Math.min(price, tiers.get(gb) ?? Number.POSITIVE_INFINITY)
-                  );
+              const tiers = new Map<
+                number,
+                { price: number; gb: number; condition?: string }
+              >();
+              for (const { price, gb, condition } of result.facts?.offers ??
+                []) {
+                if (
+                  price > 0 &&
+                  gb > 0 &&
+                  Number.isFinite(price) &&
+                  price < (tiers.get(gb)?.price ?? Number.POSITIVE_INFINITY)
+                )
+                  tiers.set(gb, { gb, price, condition });
               }
-              return Array.from(tiers, ([gb, price]) => ({ gb, price }))
+              return Array.from(tiers.values())
                 .sort((a, b) => a.price - b.price)
                 .slice(0, 24);
             }),
           })
           .catch(() => null)
       : null;
+  if (!plan?.topic && !ranked)
+    return {
+      pick:
+        goal &&
+        recommendPhoneOption(results, goal, money, undefined, previousPick),
+      featureChoice: null,
+    };
+  if (!plan) return { pick: null, featureChoice: null };
   const assessment =
     typeof ranked === 'number'
       ? { preferred: ranked }
       : (ranked ?? { preferred: null });
-  const featureChoice = assessment.preferred;
+  const complete = results.every((r) => r.spec);
+  const featureChoice = complete ? assessment.preferred : null;
+  const explanation =
+    assessment.explanation && plan.topic && !complete
+      ? `${assessment.explanation} I couldn’t verify all the model-specific details.`
+      : assessment.explanation;
+  const citations = results.flatMap((r) =>
+    r.spec ? [`${r.spec.productName}: ${r.spec.source}`] : []
+  );
   if (plan.outcome === 'technical') {
     const reply = presentPhoneShoppingReply(
       results.map((r) => ({ ...r, line: r.productName ? '' : r.line })),
       [],
       plan.topic
     );
-    if (assessment.explanation)
-      reply.text = `${assessment.explanation}\n\n${reply.text}`;
+    if (explanation) reply.text = [explanation, ...citations].join('\n\n');
     return { pick: reply, featureChoice };
   }
   if (!goal || results.length !== 2) return { pick: null, featureChoice };
@@ -82,14 +105,9 @@ export async function answerFeatureQuestion(
     results,
     goal,
     money,
-    assessment,
+    { ...assessment, preferred: featureChoice, explanation },
     previousPick
   );
-  if (pick) {
-    const citations = results.flatMap((r) =>
-      r.spec ? [`${r.spec.productName}: ${r.spec.source}`] : []
-    );
-    if (citations.length) pick.text += `\n\n${citations.join('\n')}`;
-  }
+  if (pick && citations.length) pick.text += `\n\n${citations.join('\n')}`;
   return { pick, featureChoice };
 }

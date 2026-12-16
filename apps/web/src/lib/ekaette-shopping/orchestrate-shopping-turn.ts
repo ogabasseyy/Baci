@@ -240,7 +240,13 @@ export async function orchestrateShoppingTurn(input: {
   if (plan?.intent === 'advice') {
     if (!plan.checks?.length) return null;
     const tips = [...new Set(plan.checks)].map((key) => INSPECTION[key]);
-    result = { reply: { events: [], text: tips.join('\n\n') }, state: prior };
+    result = {
+      reply: {
+        events: [],
+        text: [plan.inspectionReason, ...tips].filter(Boolean).join('\n\n'),
+      },
+      state: prior,
+    };
   } else if (plan?.intent === 'recheck') {
     result = await recheckShoppingSelection({
       tenant,

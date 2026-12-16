@@ -11,15 +11,24 @@ export function attachShoppingProductIds(
   const productIds =
     reply.targetProductIds ??
     reply.events.flatMap(({ products }) => products.map(({ id }) => id));
-  const state = reply.suggestion
+  const complete =
+    productIds.length === intent.targets.length &&
+    productIds.every((id) => UUID_PATTERN.test(id));
+  const suggestion =
+    reply.suggestion ??
+    (complete &&
+    intent.carriedSuggestion &&
+    productIds.every((id, index) => intent.productIdFor(index) === id)
+      ? intent.carriedSuggestion
+      : undefined);
+  const state = suggestion
     ? {
         ...intent.state,
-        suggestion: reply.suggestion,
-        focusedIndex: reply.suggestion.index,
+        suggestion,
+        focusedIndex: suggestion.index,
       }
     : intent.state;
-  return productIds.length === intent.targets.length &&
-    productIds.every((id) => UUID_PATTERN.test(id))
+  return complete
     ? {
         ...state,
         productIds,

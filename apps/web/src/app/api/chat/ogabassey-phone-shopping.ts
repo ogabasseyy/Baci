@@ -2,7 +2,10 @@ import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
-import type { DecisionContext } from '@/lib/ekaette-shopping/rank-phone-specs';
+import type {
+  DecisionContext,
+  DecisionEvidence,
+} from '@/lib/ekaette-shopping/rank-phone-specs';
 import { resolvePhoneRequirementClauses } from '@/lib/ekaette-shopping/resolve-phone-requirement-clauses';
 import type { PhoneAssessment } from '@/schemas/ekaette-phone-ranking';
 import { answerFeatureQuestion } from './answer-feature-question';
@@ -44,7 +47,7 @@ export async function answerPhoneShopping(input: {
     slug: string
   ) => Promise<InspectedPhoneCard | 'unsupported_condition_offers' | null>;
   recommend?: (
-    evidence: readonly [EkaetteProductSpecResult, EkaetteProductSpecResult],
+    evidence: readonly DecisionEvidence[],
     context: DecisionContext
   ) => Promise<0 | 1 | null | PhoneAssessment>;
   research?: (

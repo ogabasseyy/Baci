@@ -129,6 +129,7 @@ export async function CategoryCommittedHeaderHero({
                   basePath={basePath}
                   categoryImage={categoryImage}
                   categoryName={displayTitle}
+                  disableAdWhenSelectorPresent="[data-category-listing-filtered]"
                   key={category}
                   preloadLeadImage={false}
                   prioritizeLeadImage

@@ -113,4 +113,56 @@ describe('CategoryRecentCarousel real LaunchCarousel activation', () => {
       }
     }
   );
+
+  it('suppresses ad activation when disableAdWhenSelectorPresent matches before or after mount', async () => {
+    const marker = document.createElement('div');
+    marker.setAttribute('data-category-listing-filtered', '');
+    document.body.appendChild(marker);
+
+    try {
+      const { unmount } = render(
+        <CategoryRecentCarousel
+          categoryName="Smartphones"
+          disableAdWhenSelectorPresent="[data-category-listing-filtered]"
+          products={PRODUCTS}
+        />
+      );
+
+      act(() => {
+        fireEvent.scroll(window);
+        fireEvent.pointerDown(window);
+      });
+
+      expect(screen.queryByTestId('ad-unit')).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      marker.remove();
+    }
+
+    const { unmount } = render(
+      <CategoryRecentCarousel
+        categoryName="Smartphones"
+        disableAdWhenSelectorPresent="[data-category-listing-filtered]"
+        products={PRODUCTS}
+      />
+    );
+
+    const lateMarker = document.createElement('div');
+    lateMarker.setAttribute('data-category-listing-filtered', '');
+
+    try {
+      await act(async () => {
+        document.body.appendChild(lateMarker);
+        await Promise.resolve();
+      });
+      act(() => {
+        fireEvent.pointerDown(window);
+      });
+
+      expect(screen.queryByTestId('ad-unit')).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      lateMarker.remove();
+    }
+  });
 });

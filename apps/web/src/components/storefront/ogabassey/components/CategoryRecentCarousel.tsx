@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import {
@@ -30,6 +31,8 @@ interface CategoryRecentCarouselProps {
   categoryName: string;
   /** Optional explicit basePath for static-shell rendering before MerchantProvider mounts. */
   basePath?: string;
+  /** Optional selector whose presence in the DOM disables in-carousel ad activation. */
+  disableAdWhenSelectorPresent?: string;
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
   prioritizeLeadImage?: boolean;
@@ -49,12 +52,40 @@ export function CategoryRecentCarousel({
   basePath: basePathOverride,
   categoryName,
   categoryImage,
+  disableAdWhenSelectorPresent,
   prioritizeLeadImage = true,
   preloadLeadImage = prioritizeLeadImage,
   products,
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
   const basePath = basePathOverride ?? merchant?.basePath ?? '';
+  const [isAdSuppressed, setIsAdSuppressed] = useState(false);
+
+  useEffect(() => {
+    if (!disableAdWhenSelectorPresent) {
+      setIsAdSuppressed(false);
+      return;
+    }
+
+    const syncSuppression = () => {
+      setIsAdSuppressed(
+        Boolean(document.querySelector(disableAdWhenSelectorPresent))
+      );
+    };
+
+    syncSuppression();
+
+    if (typeof MutationObserver === 'undefined' || !document.body) {
+      return;
+    }
+
+    const observer = new MutationObserver(syncSuppression);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [disableAdWhenSelectorPresent]);
 
   const productSlides: LaunchProductSlide[] =
     selectCategoryRecentCarouselProducts(products).map(
@@ -75,7 +106,10 @@ export function CategoryRecentCarousel({
     activateOnIdle: false,
     activateOnInteraction: true,
     activateOnScroll: true,
-    enabled: productSlides.length > 0 && Boolean(AD_CONFIG[AD_PLACEMENT]),
+    enabled:
+      !isAdSuppressed &&
+      productSlides.length > 0 &&
+      Boolean(AD_CONFIG[AD_PLACEMENT]),
     timeoutMs: 0,
   });
 
@@ -109,7 +143,7 @@ export function CategoryRecentCarousel({
   // Once activated, DeferredAdUnit loads `./AdUnit` immediately while keeping
   // GPT code-split out of initial JS.
   const adSlide: LaunchSlide | null =
-    isAdActivated && AD_CONFIG[AD_PLACEMENT]
+    !isAdSuppressed && isAdActivated && AD_CONFIG[AD_PLACEMENT]
       ? {
           kind: 'ad',
           id: 'category-recent-ad',

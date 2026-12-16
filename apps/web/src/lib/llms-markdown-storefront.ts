@@ -75,6 +75,9 @@ export function buildStorefrontHomeMarkdown(
     isOgabasseyTemplate
       ? `- ${normalizedOrigin}/imei-check (Pre-purchase phone IMEI verification and blacklist safety check)`
       : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/business (Corporate device buyback and business fleet repair enquiries)`
+      : '',
     merchant.pages?.about || merchant.about_page || isOgabasseyTemplate
       ? `- ${normalizedOrigin}/about`
       : '',

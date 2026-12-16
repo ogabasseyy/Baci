@@ -11,12 +11,17 @@ fi
 # suites must have actually run (skipped would silently waive
 # them). Config-smoke mode skips by design and stays exempt.
 if [[ "$QUIZ_DB_CHANGED" == "true" && "$TEST_PLAN_MODE" != "config-smoke" ]]; then
-  for db_result in "$DB_REPLAY_RESULT" "$DISPOSABLE_SQL_RESULT"; do
+  for db_result in "$DB_REPLAY_RESULT" "$DISPOSABLE_SQL_RESULT" "${MIGRATION_APPLIER_RESULT:-skipped}"; do
     if [[ "$db_result" == "skipped" ]]; then
       echo "DB paths changed but a DB gate was skipped: $db_result"
       exit 1
     fi
   done
+fi
+
+if [[ "$WEB_CHANGED" == "true" && "$TEST_PLAN_MODE" != "config-smoke" && "$TYPECHECK_RESULT" == "success" && "${TYPECHECK_BUILD_RESULT:-skipped}" == "skipped" ]]; then
+  echo "Web paths changed and typecheck passed, but production typecheck was skipped"
+  exit 1
 fi
 
 # Same rule for lint: a skip is only success when no lintable

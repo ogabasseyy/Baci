@@ -34,6 +34,7 @@ function fixture({
   stale = 'true',
   installedStale = 'false',
   manifests = 'false',
+  verifyMainCi = 'success',
   readiness = 'success',
   migrations = 'success',
   smoke = 'skipped',
@@ -47,6 +48,7 @@ function fixture({
         result: event === 'workflow_dispatch' ? 'skipped' : 'success',
         outputs: { tracking, web: 'true', migrations: 'false' },
       },
+      'verify-main-ci': { result: verifyMainCi },
       'vps-drain-readiness': {
         result: readiness,
         outputs: {
@@ -159,8 +161,11 @@ test('tracking changes and manual or unknown changesets still require the exact 
   }
 });
 
-test('a failed or skipped recovery cannot authorize publication', () => {
+test('a failed or skipped recovery or missing green-main CI proof cannot authorize publication', () => {
   for (const smoke of ['failure', 'skipped', 'cancelled', '']) {
     assert.equal(evaluate(publication.if, fixture({ smoke })), false, smoke);
+  }
+  for (const verifyMainCi of ['failure', 'skipped', 'cancelled', '']) {
+    assert.equal(evaluate(publication.if, fixture({ latch: 'true', stale: 'false', verifyMainCi })), false, verifyMainCi);
   }
 });

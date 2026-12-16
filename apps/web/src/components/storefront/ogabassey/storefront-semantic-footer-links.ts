@@ -47,6 +47,7 @@ export function buildSemanticFooterFallbackLinks(
     ['Swap / Trade-in', '/swap'],
     ['IMEI Checker', '/imei-check'],
     ['Repairs', '/repairs'],
+    ['For Business', '/business'],
     ['Blog', '/blog'],
     ['Track Order', '/track-order'],
     ['Contact Us', '/contact'],

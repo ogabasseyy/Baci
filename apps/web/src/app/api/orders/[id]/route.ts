@@ -8,6 +8,7 @@ import { notifyOrderStatusChange } from '@/lib/expo-push';
 import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
 import { logger } from '@/lib/logger';
 import { ORDER_COLUMNS, ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { buildOrderStatusUpdates } from '@/lib/orders/order-delivery-update';
 import {
   ensurePaidOrderInventoryConfirmed,
   rollbackOrderStatusAfterInventoryConfirmationFailure,
@@ -258,24 +259,12 @@ export async function PATCH(
       );
     }
 
-    // Build update object with only provided fields
-    const updates: Record<string, unknown> = {};
-
-    if (payment_status !== undefined) {
-      updates.payment_status = payment_status;
-    }
-    if (shipping_status !== undefined) {
-      updates.shipping_status = shipping_status;
-      if (
-        (shipping_status === 'delivered' || shipping_status === 'completed') &&
-        !existingOrder.delivered_at
-      ) {
-        updates.delivered_at = new Date().toISOString();
-      }
-    }
-    if (notes !== undefined) {
-      updates.notes = notes;
-    }
+    const updates = buildOrderStatusUpdates({
+      payment_status,
+      shipping_status,
+      notes,
+      existingDeliveredAt: existingOrder.delivered_at,
+    });
     if (shipping_address !== undefined) {
       updates.shipping_address = shipping_address;
       if (existingOrder.selected_quote_id) {

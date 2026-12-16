@@ -17,10 +17,8 @@ function getServiceClient() {
 import crypto from 'node:crypto';
 import { notifyOrderStatusChange } from '@/lib/expo-push';
 import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
-import type {
-  NormalizedShipmentStatus,
-  ShippingProviderCode,
-} from '@/lib/shipping/types';
+import { syncOrderShippingDeliveryFromWebhook } from '@/lib/orders/order-delivery-update';
+import type { ShippingProviderCode } from '@/lib/shipping/types';
 
 // =============================================================================
 // WEBHOOK VERIFICATION
@@ -321,39 +319,13 @@ export async function POST(
       .update(shipmentUpdate)
       .eq('id', shipment.id);
 
-    // Update order status
-    const orderStatusMap: Record<NormalizedShipmentStatus, string> = {
-      pending: 'pending',
-      booked: 'shipped',
-      pickup_scheduled: 'shipped',
-      picked_up: 'shipped',
-      in_transit: 'shipped',
-      out_for_delivery: 'shipped',
-      delivered: 'delivered',
-      cancelled: 'cancelled',
-      failed: 'failed',
-      returned: 'returned',
-    };
-
-    const nextOrderShippingStatus =
-      orderStatusMap[normalizedStatus] || 'processing';
-    const orderUpdate: { shipping_status: string; delivered_at?: string } = {
-      shipping_status: nextOrderShippingStatus,
-    };
-    if (normalizedStatus === 'delivered') {
-      orderUpdate.delivered_at = event.timestamp.toISOString();
-    }
-
-    const orderUpdateResult = await supabase
-      .from('orders')
-      .update(orderUpdate)
-      .eq('id', shipment.order_id);
-    if (orderUpdateResult?.error) {
-      console.error(
-        'Failed to update order shipping status from webhook:',
-        orderUpdateResult.error
+    const orderStatusForNotification =
+      await syncOrderShippingDeliveryFromWebhook(
+        supabase,
+        shipment.order_id,
+        normalizedStatus,
+        event.timestamp
       );
-    }
 
     // Mark webhook as processed
     await supabase
@@ -376,8 +348,6 @@ export async function POST(
     const customerUserId = order?.customers?.[0]?.user_id;
 
     if (customerUserId && order) {
-      const orderStatusForNotification =
-        orderStatusMap[normalizedStatus] || normalizedStatus;
       runAfterResponse(() =>
         notifyOrderStatusChange(
           customerUserId,

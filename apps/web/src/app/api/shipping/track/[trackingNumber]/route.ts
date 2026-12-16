@@ -7,6 +7,7 @@ import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
+import { syncOrderShippingDeliveryFromTracking } from '@/lib/orders/order-delivery-update';
 import { shippingService } from '@/lib/shipping';
 import type {
   NormalizedShipmentStatus,
@@ -203,18 +204,12 @@ async function persistTrackingResult({
     return;
   }
 
-  const orderUpdate: { shipping_status: string; delivered_at?: string } = {
-    shipping_status: shippingStatus,
-  };
-  if (delivered) {
-    orderUpdate.delivered_at =
-      snapshot.delivered_at ?? new Date().toISOString();
-  }
-
-  const { error: orderUpdateError } = await supabase
-    .from('orders')
-    .update(orderUpdate)
-    .eq('id', shipment.order_id);
+  const { error: orderUpdateError } =
+    await syncOrderShippingDeliveryFromTracking(supabase, {
+      orderId: shipment.order_id,
+      shippingStatus,
+      carrierDeliveredAt: snapshot.delivered_at,
+    });
 
   if (orderUpdateError) {
     console.error('Error updating order shipping status from tracking:', {

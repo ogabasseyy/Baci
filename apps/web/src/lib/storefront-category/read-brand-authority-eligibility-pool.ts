@@ -74,13 +74,38 @@ async function readBrandAuthorityEligibilityPoolFallback(
   };
 }
 
+export interface ReadBrandAuthorityEligibilityPoolOptions {
+  fallbackOnMissingRpc?: boolean;
+  signal?: AbortSignal;
+}
+
 export async function readBrandAuthorityEligibilityPool(
   client: SupabaseClient,
   merchantId: string,
   categorySlug: string,
   brandValues: readonly string[],
   maxProducts: number
-): Promise<BrandAuthorityEligibilityPoolResult | null> {
+): Promise<BrandAuthorityEligibilityPoolResult | null>;
+export async function readBrandAuthorityEligibilityPool(
+  client: SupabaseClient,
+  merchantId: string,
+  categorySlug: string,
+  brandValues: readonly string[],
+  maxProducts: number,
+  options: ReadBrandAuthorityEligibilityPoolOptions & {
+    fallbackOnMissingRpc: false;
+  }
+): Promise<BrandAuthorityEligibilityPoolResult | null | undefined>;
+export async function readBrandAuthorityEligibilityPool(
+  client: SupabaseClient,
+  merchantId: string,
+  categorySlug: string,
+  brandValues: readonly string[],
+  maxProducts: number,
+  options?: ReadBrandAuthorityEligibilityPoolOptions
+): Promise<BrandAuthorityEligibilityPoolResult | null | undefined> {
+  const fallbackOnMissingRpc = options?.fallbackOnMissingRpc ?? true;
+  options?.signal?.throwIfAborted();
   buildBrandAuthorityProductFilter(brandValues);
   const normalizedBrands = brandValues.map((brand) => brand.trim());
   const uniqueNormalizedBrandCount = new Set(
@@ -91,6 +116,9 @@ export async function readBrandAuthorityEligibilityPool(
     typeof client.rpc !== 'function' ||
     uniqueNormalizedBrandCount > BRAND_AUTHORITY_RPC_MAX_BRANDS
   ) {
+    if (!fallbackOnMissingRpc) {
+      return undefined;
+    }
     return readBrandAuthorityEligibilityPoolFallback(
       client,
       merchantId,
@@ -106,12 +134,22 @@ export async function readBrandAuthorityEligibilityPool(
     p_brands: normalizedBrands,
     p_max_products: maxProducts,
   });
+  const abortableQuery =
+    options?.signal && typeof rpcQuery.abortSignal === 'function'
+      ? rpcQuery.abortSignal(options.signal)
+      : rpcQuery;
   const singleAttemptQuery =
-    typeof rpcQuery.retry === 'function' ? rpcQuery.retry(false) : rpcQuery;
+    typeof abortableQuery.retry === 'function'
+      ? abortableQuery.retry(false)
+      : abortableQuery;
   const { data, error } = await singleAttemptQuery;
+  options?.signal?.throwIfAborted();
 
   if (error) {
     if (isMissingBrandAuthorityPoolRpcError(error)) {
+      if (!fallbackOnMissingRpc) {
+        return undefined;
+      }
       return readBrandAuthorityEligibilityPoolFallback(
         client,
         merchantId,

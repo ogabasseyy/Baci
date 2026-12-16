@@ -4,10 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   MapPin,
-  ShieldCheck,
-  Smile,
   Target,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import Image from 'next/image';
@@ -17,16 +14,14 @@ import { SafeHtml } from '@/components/ui/safe-html';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { asRoute } from '@/lib/routes';
+import type { MerchantReviewAuthority } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import { AboutUsMedia } from './about-us-media';
+import { buildAboutStats } from './about-us-stats';
+import { OGABASSEY_DEFAULT_MISSION } from './ogabassey-default-mission';
+import { OGABASSEY_DEFAULT_STORY } from './ogabassey-default-story';
+import { OGABASSEY_DEFAULT_VISION } from './ogabassey-default-vision';
 import './about-us.css';
 import './about-us-location.css';
-
-const stats = [
-  { label: 'Happy Customers', value: '50k+', icon: Smile },
-  { label: 'Gadgets Sold', value: '120k+', icon: TrendingUp },
-  { label: 'Years of Trust', value: '5+', icon: ShieldCheck },
-  { label: 'Team Members', value: '45', icon: Users },
-];
 
 const values = [
   {
@@ -51,35 +46,42 @@ const values = [
 
 interface AboutProps {
   merchant?: Partial<MerchantData>;
+  returnWindowDays?: number;
+  reviewAuthority?: MerchantReviewAuthority;
 }
 
-export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
+export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({
+  merchant,
+  returnWindowDays,
+  reviewAuthority,
+}) => {
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath ?? '';
 
   const aboutPage = merchant?.about_page || {};
   const legacyContent = merchant?.pages?.about;
+  const isOgabassey = merchant?.slug === 'ogabassey';
 
   // Use content from merchant data or fallback to defaults
   const headline = aboutPage.headline || `Making Tech Accessible & Affordable`;
   const story =
     aboutPage.story ||
     legacyContent ||
-    `Your premier destination for high-quality new and pre-owned gadgets. Bridging the digital divide, one device at a time.`;
+    (isOgabassey
+      ? OGABASSEY_DEFAULT_STORY
+      : `Your premier destination for high-quality new and pre-owned gadgets. Bridging the digital divide, one device at a time.`);
   const location = merchant?.business_address || 'Lagos, Nigeria';
-  const isOgabassey = merchant?.slug === 'ogabassey';
   const mission =
-    aboutPage.mission ||
-    (isOgabassey
-      ? 'We make it easier to afford the technology you need to learn, create and earn. Premium pre-owned smartphones, laptops and gadgets cost less to get started with. You can also save toward a device or spread payments over time.'
-      : '');
+    aboutPage.mission || (isOgabassey ? OGABASSEY_DEFAULT_MISSION : '');
   const vision =
-    aboutPage.vision ||
-    (isOgabassey
-      ? 'We want more people to get online and take part in the digital economy. Repairs and trade-ins keep devices in use longer and help reduce electronic waste. Digital receipts help us use less paper along the way.'
-      : '');
+    aboutPage.vision || (isOgabassey ? OGABASSEY_DEFAULT_VISION : '');
 
   const showOfficePhotos = isOgabassey && !aboutPage.image_url;
+  const stats = buildAboutStats({
+    isOgabassey,
+    returnWindowDays,
+    reviewAuthority,
+  });
 
   return (
     <div className="oga-about">
@@ -97,7 +99,20 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
             <div key={stat.label}>
               <stat.icon size={22} aria-hidden="true" />
               <dt>{stat.label}</dt>
-              <dd>{stat.value}</dd>
+              <dd>
+                {stat.href ? (
+                  <a
+                    href={stat.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline decoration-current/40 underline-offset-4 hover:decoration-current"
+                  >
+                    {stat.value}
+                  </a>
+                ) : (
+                  stat.value
+                )}
+              </dd>
             </div>
           ))}
         </dl>
@@ -114,14 +129,42 @@ export const OgabasseyV2AboutUs: React.FC<AboutProps> = ({ merchant }) => {
             <SafeHtml html={story} className="oga-about-copy" />
             <ul className="oga-about-checks">
               {[
-                'Certified Pre-Owned Devices',
-                '12-Month Warranty on New Items',
-                '14-Day Return Policy',
-                'Secure Payment & Wallet System',
+                { label: 'Certified Pre-Owned Devices' },
+                { label: '14-Day Return Policy', path: isOgabassey ? '/returns' : undefined },
+                {
+                  label: isOgabassey
+                    ? 'Ogabassey Repair Service (Diagnostics & Repairs)'
+                    : '12-Month Warranty on New Items',
+                  path: isOgabassey ? '/repairs' : undefined,
+                },
+                {
+                  label: isOgabassey
+                    ? 'Swap & Trade-In Upgrade Program'
+                    : 'Secure Payment & Wallet System',
+                  path: isOgabassey ? '/swap' : undefined,
+                },
+                ...(isOgabassey
+                  ? [
+                      {
+                        label: 'Pre-Purchase Phone IMEI Safety Verification',
+                        path: '/imei-check',
+                      },
+                    ]
+                  : []),
               ].map((item) => (
-                <li key={item}>
+                <li key={item.label}>
                   <CheckCircle2 size={20} aria-hidden="true" />
-                  {item}
+                  {item.path ? (
+                    <Link
+                      href={asRoute(`${basePath}${item.path}`)}
+                      prefetch={false}
+                      className="underline decoration-current/35 underline-offset-4 hover:decoration-current"
+                    >
+                      {item.label}
+                    </Link>
+                  ) : (
+                    item.label
+                  )}
                 </li>
               ))}
             </ul>

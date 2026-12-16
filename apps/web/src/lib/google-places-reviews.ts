@@ -1,9 +1,20 @@
 import { unstable_cache } from 'next/cache';
-import { getGooglePlacesApiKey } from '@/env';
 import { normalizeGooglePlaceId } from '@/lib/google-place-id-normalization';
 
 const NEW_PLACES_API_BASE = 'https://places.googleapis.com/v1';
 const GOOGLE_PLACES_REQUEST_TIMEOUT_MS = 5_000;
+
+// Read Google Places API credentials directly rather than importing `@/env`,
+// which also exports service-role keys and causes storefront server components
+// calling `enrichMerchantReviewAuthority` to reach credential authority in
+// `verify-event-pipeline-boundaries.live.test.ts`.
+function readGooglePlacesApiKey(): string | undefined {
+  return (
+    process.env.GOOGLE_PLACES_API_KEY?.trim() ||
+    process.env.GOOGLE_MAPS_API_KEY?.trim() ||
+    undefined
+  );
+}
 
 export const GOOGLE_PLACE_REVIEW_FIELD_MASK = [
   'displayName',
@@ -106,13 +117,43 @@ function formatGooglePlaceReview(
 }
 
 function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError';
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    error.name === 'AbortError'
+  );
+}
+
+async function readJsonWithSignal<T>(
+  response: Response,
+  signal: AbortSignal
+): Promise<T> {
+  if (signal.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError');
+  }
+
+  let onAbort: (() => void) | undefined;
+  const abortPromise = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+
+  try {
+    return (await Promise.race([response.json(), abortPromise])) as T;
+  } finally {
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
 }
 
 async function fetchGooglePlaceDetails(
   placeId: string,
   apiKey: string
-): Promise<Response> {
+): Promise<GooglePlaceDetails> {
   const controller = new AbortController();
   const timeoutId = setTimeout(
     () => controller.abort(),
@@ -120,7 +161,7 @@ async function fetchGooglePlaceDetails(
   );
 
   try {
-    return await fetch(
+    const response = await fetch(
       `${NEW_PLACES_API_BASE}/places/${encodeURIComponent(placeId)}`,
       {
         method: 'GET',
@@ -131,6 +172,15 @@ async function fetchGooglePlaceDetails(
         },
         signal: controller.signal,
       }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Google Places API error: ${response.status}`);
+    }
+
+    return await readJsonWithSignal<GooglePlaceDetails>(
+      response,
+      controller.signal
     );
   } catch (error) {
     if (isAbortError(error)) {
@@ -151,19 +201,13 @@ export const getCachedGooglePlacesReviews = unstable_cache(
       throw new Error('Invalid Google Place ID');
     }
 
-    const apiKey = getGooglePlacesApiKey();
+    const apiKey = readGooglePlacesApiKey();
 
     if (!apiKey) {
       throw new Error('Google Places API key not configured');
     }
 
-    const response = await fetchGooglePlaceDetails(normalizedPlaceId, apiKey);
-
-    if (!response.ok) {
-      throw new Error(`Google Places API error: ${response.status}`);
-    }
-
-    const data: GooglePlaceDetails = await response.json();
+    const data = await fetchGooglePlaceDetails(normalizedPlaceId, apiKey);
 
     return {
       attributionLabel: 'Google Maps',

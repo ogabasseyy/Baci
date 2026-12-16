@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
-`a0fc4a9a049a79eeeba90bc5954b24c7c5c7d685`. Reviewed mobile template editing and private custom draft capture. Template subpages are draft-only. This source review does not establish public rollout.
+`906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.
 
 Previously reviewed 16 December 2026 against source revision
 `b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.

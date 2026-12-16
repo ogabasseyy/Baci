@@ -8,6 +8,7 @@ import {
 } from './assurance-lifecycle-notifications';
 import { getMerchantAssuranceLifecycleSnapshot } from './assurance-lifecycle-query';
 import { fetchAllPages } from './assurance-lifecycle-types';
+import { retryFailedWebhookLifecycleAlerts } from './assurance-lifecycle-webhook-retries';
 import { syncClaimsWithClient } from './insurance-claim-sync-runner';
 
 export interface AssuranceLifecycleCronSummary {
@@ -17,6 +18,7 @@ export interface AssuranceLifecycleCronSummary {
   activationRemindersSent: number;
   inspectionRemindersSent: number;
   expiryRemindersSent: number;
+  webhookAlertsRetried: number;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -79,6 +81,7 @@ export async function runAssuranceLifecycleSweep(
     activationRemindersSent: 0,
     inspectionRemindersSent: 0,
     expiryRemindersSent: 0,
+    webhookAlertsRetried: 0,
   };
 
   try {
@@ -111,6 +114,13 @@ export async function runAssuranceLifecycleSweep(
   for (const merchantId of merchantIds) {
     const context = await resolveMerchantAssuranceContext(supabase, merchantId);
     if (!context) continue;
+
+    summary.webhookAlertsRetried += await retryFailedWebhookLifecycleAlerts(
+      supabase,
+      merchantId,
+      context,
+      now
+    );
 
     const snapshot = await getMerchantAssuranceLifecycleSnapshot(
       supabase,

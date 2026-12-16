@@ -32,6 +32,7 @@ export function sendInspectionStatusNotification(params: {
   policyNumber: string;
   deviceLabel: string;
   inspectionUrl?: string | null;
+  retryCount?: number;
 }): Promise<LifecycleDispatchResult> {
   const recipientName = params.customerName?.trim() || 'Valued Customer';
   const eventType: AssuranceLifecycleEventType =
@@ -94,6 +95,14 @@ export function sendInspectionStatusNotification(params: {
         ? `${params.deviceLabel} (${params.policyNumber}) is verified and claim-ready.`
         : `Tap to complete video verification for ${params.deviceLabel} (${params.policyNumber}).`,
     pushData: { type: 'assurance_inspection', policyId: params.policyId },
+    metadata: {
+      mode: params.mode,
+      cadenceKey: params.cadenceKey,
+      ...(params.eventId ? { eventId: params.eventId } : {}),
+      ...(params.retryCount !== undefined
+        ? { retryCount: params.retryCount }
+        : {}),
+    },
   });
 }
 
@@ -113,6 +122,7 @@ export function sendClaimMilestoneNotification(params: {
   policyNumber: string;
   deviceLabel: string;
   claimUrl?: string | null;
+  retryCount?: number;
 }): Promise<LifecycleDispatchResult> {
   const recipientName = params.customerName?.trim() || 'Valued Customer';
   const emailData = {
@@ -150,5 +160,14 @@ export function sendClaimMilestoneNotification(params: {
         : `Claim Update: ${params.stageLabel}`,
     pushBody: `${params.deviceLabel} (${params.policyNumber}) — ${params.stageLabel}.`,
     pushData: { type: 'assurance_claim', policyId: params.policyId },
+    metadata: {
+      status: params.status,
+      stageLabel: params.stageLabel,
+      ...(params.comment ? { comment: params.comment } : {}),
+      ...(params.claimId ? { claimId: params.claimId } : {}),
+      ...(params.retryCount !== undefined
+        ? { retryCount: params.retryCount }
+        : {}),
+    },
   });
 }

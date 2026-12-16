@@ -12,6 +12,7 @@ const mockResolveContext = vi.fn();
 const mockSendIssued = vi.fn();
 const mockSendInspection = vi.fn();
 const mockSendClaim = vi.fn();
+const mockRecordFailedEvent = vi.fn();
 
 vi.mock('@/services/assurance-lifecycle-notifications', () => ({
   resolveMerchantAssuranceContext: (...args: unknown[]) =>
@@ -21,6 +22,11 @@ vi.mock('@/services/assurance-lifecycle-notifications', () => ({
     mockSendInspection(...args),
   sendClaimMilestoneNotification: (...args: unknown[]) =>
     mockSendClaim(...args),
+}));
+
+vi.mock('@/services/assurance-lifecycle-events', () => ({
+  recordFailedAssuranceLifecycleEvent: (...args: unknown[]) =>
+    mockRecordFailedEvent(...args),
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -52,6 +58,10 @@ describe('webhook-lifecycle-alerts', () => {
       merchantName: 'Ogabassey',
       assuranceUrl: 'https://ogabassey.com/account/assurance',
     });
+    mockSendIssued.mockResolvedValue({ sent: true, duplicate: false });
+    mockSendInspection.mockResolvedValue({ sent: true, duplicate: false });
+    mockSendClaim.mockResolvedValue({ sent: true, duplicate: false });
+    mockRecordFailedEvent.mockResolvedValue(undefined);
   });
 
   it('dispatches issued notification with pending inspection metadata', async () => {
@@ -135,6 +145,41 @@ describe('webhook-lifecycle-alerts', () => {
     });
     expect(mockSendClaim).toHaveBeenLastCalledWith(
       expect.objectContaining({ status: 'offer_sent', claimId: 'claim-1' })
+    );
+  });
+
+  it('queues retryable failed event when context is null or claim dispatch throws', async () => {
+    mockResolveContext.mockResolvedValueOnce(null);
+    await dispatchWebhookPolicyIssuedAlert(supabase, fullPolicy);
+    expect(mockRecordFailedEvent).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({
+        eventType: 'policy_issued_notified',
+        dedupeKey: 'issued:pol-1',
+        metadata: { inspectionPending: true },
+      })
+    );
+
+    mockSendClaim.mockRejectedValueOnce(new Error('smtp down'));
+    await dispatchWebhookClaimAlert(supabase, {
+      policy: fullPolicy,
+      token: 'approved',
+      stageLabel: 'Approved',
+      comment: 'Confirmed',
+      claimId: 'claim-9',
+    });
+    expect(mockRecordFailedEvent).toHaveBeenLastCalledWith(
+      supabase,
+      expect.objectContaining({
+        eventType: 'claim_status_notified',
+        dedupeKey: 'claim:pol-1:approved:claim-9',
+        metadata: {
+          status: 'approved',
+          stageLabel: 'Approved',
+          comment: 'Confirmed',
+          claimId: 'claim-9',
+        },
+      })
     );
   });
 });

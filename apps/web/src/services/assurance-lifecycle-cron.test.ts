@@ -10,6 +10,12 @@ const mockResolveContext = vi.fn();
 const mockSendActivation = vi.fn();
 const mockSendInspection = vi.fn();
 const mockSendExpiry = vi.fn();
+const mockRetryWebhookAlerts = vi.fn();
+
+vi.mock('./assurance-lifecycle-webhook-retries', () => ({
+  retryFailedWebhookLifecycleAlerts: (...args: unknown[]) =>
+    mockRetryWebhookAlerts(...args),
+}));
 
 vi.mock('./insurance-claim-sync-runner', () => ({
   syncClaimsWithClient: (...args: unknown[]) => mockSyncClaims(...args),
@@ -45,6 +51,7 @@ describe('runAssuranceLifecycleSweep', () => {
     mockSendActivation.mockResolvedValue({ sent: true });
     mockSendInspection.mockResolvedValue({ sent: true });
     mockSendExpiry.mockResolvedValue({ sent: true });
+    mockRetryWebhookAlerts.mockResolvedValue(1);
   });
 
   it('expires overdue policies and dispatches activation, inspection, and expiry reminders', async () => {
@@ -141,6 +148,7 @@ describe('runAssuranceLifecycleSweep', () => {
       activationRemindersSent: 1,
       inspectionRemindersSent: 1,
       expiryRemindersSent: 1,
+      webhookAlertsRetried: 1,
     });
     expect(mockSendActivation).toHaveBeenCalledWith(
       expect.objectContaining({ cadence: 'day_2', customerId: 'cust-1' })

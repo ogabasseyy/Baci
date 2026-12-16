@@ -81,12 +81,13 @@ export async function claimAssuranceLifecycleEvent(
     const staleCutoffIso = new Date(
       nowMs - STALE_PENDING_LEASE_MS
     ).toISOString();
-    const { data: reclaimed } = await supabase
+    const { data: reclaimed, error: reclaimErr } = await supabase
       .from('assurance_lifecycle_events')
       .update({
         status: 'pending',
         channel: input.channel,
         recipient_email: input.recipientEmail ?? null,
+        ...(input.metadata ? { metadata: input.metadata as Json } : {}),
         updated_at: nowIso,
       })
       .eq('merchant_id', input.merchantId)
@@ -97,6 +98,14 @@ export async function claimAssuranceLifecycleEvent(
       .select('id')
       .maybeSingle();
 
+    if (reclaimErr) {
+      logger.warn({
+        message: 'Failed reclaiming assurance lifecycle event',
+        error: reclaimErr,
+        merchantId: input.merchantId,
+        dedupeKey: input.dedupeKey,
+      });
+    }
     if (reclaimed?.id) {
       return { claimed: true, id: reclaimed.id };
     }
@@ -140,6 +149,20 @@ export async function finalizeAssuranceLifecycleEvent(
       error,
       eventId,
       status,
+    });
+  }
+}
+
+/** Records a retryable `failed` lifecycle event when pre-delivery setup fails. */
+export async function recordFailedAssuranceLifecycleEvent(
+  supabase: SupabaseClient,
+  input: ClaimAssuranceLifecycleEventInput
+): Promise<void> {
+  const claim = await claimAssuranceLifecycleEvent(supabase, input);
+  if (claim.claimed) {
+    await finalizeAssuranceLifecycleEvent(supabase, claim.id, 'failed', {
+      channel: input.channel,
+      metadata: input.metadata,
     });
   }
 }

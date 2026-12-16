@@ -10,6 +10,12 @@ const mockResolveContext = vi.fn();
 const mockSendActivation = vi.fn();
 const mockSendInspection = vi.fn();
 const mockSendExpiry = vi.fn();
+const mockRetryWebhookAlerts = vi.fn();
+
+vi.mock('./assurance-lifecycle-webhook-retries', () => ({
+  retryFailedWebhookLifecycleAlerts: (...args: unknown[]) =>
+    mockRetryWebhookAlerts(...args),
+}));
 
 vi.mock('./insurance-claim-sync-runner', () => ({
   syncClaimsWithClient: (...args: unknown[]) => mockSyncClaims(...args),
@@ -83,6 +89,7 @@ describe('runAssuranceLifecycleSweep reminder gating', () => {
     mockSendActivation.mockResolvedValue({ sent: true });
     mockSendInspection.mockResolvedValue({ sent: true });
     mockSendExpiry.mockResolvedValue({ sent: true });
+    mockRetryWebhookAlerts.mockResolvedValue(0);
   });
 
   it('sends expiry reminders for active policies in another stage and skips terminal policies', async () => {

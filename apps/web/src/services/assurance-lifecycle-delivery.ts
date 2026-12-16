@@ -95,6 +95,7 @@ export async function deliverLifecycleNotification(params: {
   pushTitle: string;
   pushBody: string;
   pushData: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 }): Promise<LifecycleDispatchResult> {
   const trimmedEmail = params.recipientEmail?.trim() || null;
   const userId = await resolveCustomerUserId(
@@ -121,6 +122,7 @@ export async function deliverLifecycleNotification(params: {
     dedupeKey: params.dedupeKey,
     channel: plannedChannel,
     recipientEmail: trimmedEmail,
+    metadata: params.metadata,
   });
 
   if (!claim.claimed) {

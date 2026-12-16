@@ -106,6 +106,7 @@ export function sendPolicyIssuedNotification(params: {
   certificateUrl?: string | null;
   inspectionPending?: boolean;
   inspectionUrl?: string | null;
+  retryCount?: number;
 }): Promise<LifecycleDispatchResult> {
   const recipientName = params.customerName?.trim() || 'Valued Customer';
   const emailData = {
@@ -141,6 +142,12 @@ export function sendPolicyIssuedNotification(params: {
       ? `Policy ${params.policyNumber} is active. Record your quick video check for ${params.deviceLabel}.`
       : `Policy ${params.policyNumber} for ${params.deviceLabel} is now active.`,
     pushData: { type: 'assurance_policy_issued', policyId: params.policyId },
+    metadata: {
+      inspectionPending: Boolean(params.inspectionPending),
+      ...(params.retryCount !== undefined
+        ? { retryCount: params.retryCount }
+        : {}),
+    },
   });
 }
 

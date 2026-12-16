@@ -7,6 +7,7 @@ import {
   normalizeGiglState,
 } from '@/lib/shipping/providers/gigl.location-normalizer';
 import type { UnifiedLocation } from '@/lib/shipping/types';
+import { resolveGiglStationSubdivisionCode } from './resolve-gigl-station-subdivision-code';
 
 /**
  * GIGL `/localstations/get` returns top-level regional tariff stations (~43
@@ -32,6 +33,7 @@ export interface GiglProbeDestination {
   city: string;
   state: string;
   stationId?: number;
+  stationName?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -85,12 +87,16 @@ export function dedupeVerifiedGiglStations(
   for (const loc of locations) {
     const city = loc.city?.trim();
     const state = loc.state?.trim();
+    const stationName = loc.stationName?.trim();
     if (!city || !state) continue;
     const hasStationId =
       typeof loc.stationId === 'number' && Number.isFinite(loc.stationId);
+    const stateKey =
+      resolveGiglStationSubdivisionCode({ city, state, stationName }) ??
+      normalizeGiglState(state);
     const key = hasStationId
       ? `station:${loc.stationId}`
-      : `loc:${normalizeGiglState(state)}:${normalizeGiglLocation(city)}`;
+      : `loc:${stateKey}:${normalizeGiglLocation(city)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const hasCoords =
@@ -102,6 +108,7 @@ export function dedupeVerifiedGiglStations(
       city,
       state,
       ...(hasStationId ? { stationId: loc.stationId } : {}),
+      ...(stationName ? { stationName } : {}),
       ...(hasCoords
         ? { latitude: loc.latitude, longitude: loc.longitude }
         : {}),
@@ -115,7 +122,10 @@ function hasUnresolvableDuplicateStations(
 ): boolean {
   const buckets = new Map<string, { count: number; missingId: boolean }>();
   for (const station of stations) {
-    const key = `${normalizeGiglState(station.state)}:${normalizeGiglLocation(station.city)}`;
+    const stateKey =
+      resolveGiglStationSubdivisionCode(station) ??
+      normalizeGiglState(station.state);
+    const key = `${stateKey}:${normalizeGiglLocation(station.city)}`;
     const hasId =
       typeof station.stationId === 'number' &&
       Number.isFinite(station.stationId);
@@ -138,7 +148,7 @@ function resolveSupplementalSubdivisionProbes(
   const requiredSubdivisions = getSubdivisions('NG');
   const coveredCodes = new Set<string>();
   for (const station of stations) {
-    const code = resolveSubdivisionCode('NG', station.state);
+    const code = resolveGiglStationSubdivisionCode(station);
     if (code) {
       coveredCodes.add(code);
     }
@@ -189,18 +199,18 @@ export function selectBoundedGiglProbeStations(
 
   for (const benchmark of GIGL_NIGERIA_BENCHMARK_DESTINATIONS) {
     const targetCode = resolveSubdivisionCode('NG', benchmark.state);
-    const targetCity = benchmark.city.trim().toLowerCase();
+    const targetCity = normalizeGiglLocation(benchmark.city);
     let matchIndex = stations.findIndex(
       (station, idx) =>
         !usedIndices.has(idx) &&
-        resolveSubdivisionCode('NG', station.state) === targetCode &&
-        station.city.trim().toLowerCase() === targetCity
+        resolveGiglStationSubdivisionCode(station) === targetCode &&
+        normalizeGiglLocation(station.city) === targetCity
     );
     if (matchIndex === -1) {
       matchIndex = stations.findIndex(
         (station, idx) =>
           !usedIndices.has(idx) &&
-          resolveSubdivisionCode('NG', station.state) === targetCode
+          resolveGiglStationSubdivisionCode(station) === targetCode
       );
     }
     if (matchIndex === -1) {
@@ -220,7 +230,7 @@ export function selectBoundedGiglProbeStations(
     .map((station, idx) => ({
       idx,
       station,
-      subdivisionCode: resolveSubdivisionCode('NG', station.state),
+      subdivisionCode: resolveGiglStationSubdivisionCode(station),
     }))
     .filter((entry) => !usedIndices.has(entry.idx))
     .sort((a, b) =>

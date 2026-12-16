@@ -1,19 +1,40 @@
+import { JsonLd } from '@/components/seo/json-ld';
 import { OgabasseyImeiChecker } from '@/components/storefront/ogabassey/pages/imei-checker';
 import { ImeiCheckerGuidance } from '@/components/storefront/ogabassey/pages/imei-checker-guidance';
 import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
+import { buildImeiCheckPageSchema } from '@/lib/storefront/build-imei-check-page-schema';
 import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export function ImeiCheckPageContent({
+  country,
+  isOgabassey = false,
+  merchantName,
   merchantSlug,
   omitHero = true,
   servicePageBaseUrl,
+  storeBaseUrl,
 }: {
+  country?: string | null;
+  isOgabassey?: boolean;
+  merchantName?: string;
   merchantSlug?: string;
   servicePageBaseUrl?: string;
+  storeBaseUrl?: string;
   omitHero?: boolean;
 }) {
+  const imeiSchema = storeBaseUrl
+    ? buildImeiCheckPageSchema({
+        merchantName: merchantName || 'Ogabassey',
+        isOgabassey,
+        storeBaseUrl,
+        imeiCheckUrl: `${storeBaseUrl.replace(/\/+$/, '')}/imei-check`,
+        country,
+      })
+    : null;
+
   return (
     <>
+      {imeiSchema && <JsonLd data={imeiSchema} />}
       <OgabasseyImeiChecker omitHero={omitHero} omitShell />
       <UtilitySponsoredBreak
         className="pb-10"

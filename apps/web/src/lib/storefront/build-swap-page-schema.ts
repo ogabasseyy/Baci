@@ -1,11 +1,12 @@
 import type { JsonLdGraphData } from '@/lib/json-ld-types';
+import {
+  buildFaqPageNode,
+  buildStorefrontOrganizationProvider,
+  buildStorefrontServiceArea,
+  STOREFRONT_SCHEMA_CONTEXT,
+  trimTrailingSlash,
+} from './build-storefront-service-area';
 import { SWAP_FAQ_ITEMS } from './swap-faq-items';
-
-const SCHEMA_CONTEXT = 'https://schema.org';
-
-function trimTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
 
 export function buildSwapPageSchema(input: {
   merchantName: string;
@@ -16,17 +17,13 @@ export function buildSwapPageSchema(input: {
 }): JsonLdGraphData {
   const baseUrl = trimTrailingSlash(input.storeBaseUrl);
   const swapUrl = trimTrailingSlash(input.swapUrl);
-  const countryCode = input.country?.trim() || 'NG';
-  const areaServed =
-    input.isOgabassey && countryCode.toUpperCase() === 'NG'
-      ? [
-          { '@type': 'City', name: 'Lagos' },
-          { '@type': 'Country', name: countryCode },
-        ]
-      : { '@type': 'Country', name: countryCode };
+  const areaServed = buildStorefrontServiceArea(
+    input.isOgabassey,
+    input.country
+  );
 
   return {
-    '@context': SCHEMA_CONTEXT,
+    '@context': STOREFRONT_SCHEMA_CONTEXT,
     '@graph': [
       {
         '@type': 'BreadcrumbList',
@@ -54,26 +51,13 @@ export function buildSwapPageSchema(input: {
         description:
           'Trade in an eligible phone, laptop, console, or tablet, keep working electronics in circulation, and put confirmed device value toward your next upgrade.',
         url: swapUrl,
-        provider: {
-          '@type': 'Organization',
-          '@id': `${baseUrl}/#online-store`,
-          name: input.merchantName,
-          url: baseUrl,
-        },
+        provider: buildStorefrontOrganizationProvider(
+          input.merchantName,
+          baseUrl
+        ),
         areaServed,
       },
-      {
-        '@type': 'FAQPage',
-        '@id': `${swapUrl}#faq`,
-        mainEntity: SWAP_FAQ_ITEMS.map((item) => ({
-          '@type': 'Question',
-          name: item.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: item.answer,
-          },
-        })),
-      },
+      buildFaqPageNode(`${swapUrl}#faq`, SWAP_FAQ_ITEMS),
     ],
   };
 }

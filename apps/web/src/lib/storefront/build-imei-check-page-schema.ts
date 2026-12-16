@@ -1,11 +1,12 @@
 import type { JsonLdGraphData } from '@/lib/json-ld-types';
+import {
+  buildFaqPageNode,
+  buildStorefrontOrganizationProvider,
+  buildStorefrontServiceArea,
+  STOREFRONT_SCHEMA_CONTEXT,
+  trimTrailingSlash,
+} from './build-storefront-service-area';
 import { IMEI_CHECK_FAQ_ITEMS } from './imei-check-faq-items';
-
-const SCHEMA_CONTEXT = 'https://schema.org';
-
-function trimTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
 
 export function buildImeiCheckPageSchema(input: {
   merchantName: string;
@@ -16,23 +17,17 @@ export function buildImeiCheckPageSchema(input: {
 }): JsonLdGraphData {
   const baseUrl = trimTrailingSlash(input.storeBaseUrl);
   const imeiCheckUrl = trimTrailingSlash(input.imeiCheckUrl);
-  const countryCode = input.country?.trim() || 'NG';
-  const areaServed =
-    input.isOgabassey && countryCode.toUpperCase() === 'NG'
-      ? [
-          { '@type': 'City', name: 'Lagos' },
-          { '@type': 'Country', name: countryCode },
-        ]
-      : { '@type': 'Country', name: countryCode };
-  const provider = {
-    '@type': 'Organization',
-    '@id': `${baseUrl}/#online-store`,
-    name: input.merchantName,
-    url: baseUrl,
-  };
+  const areaServed = buildStorefrontServiceArea(
+    input.isOgabassey,
+    input.country
+  );
+  const provider = buildStorefrontOrganizationProvider(
+    input.merchantName,
+    baseUrl
+  );
 
   return {
-    '@context': SCHEMA_CONTEXT,
+    '@context': STOREFRONT_SCHEMA_CONTEXT,
     '@graph': [
       {
         '@type': 'BreadcrumbList',
@@ -72,18 +67,7 @@ export function buildImeiCheckPageSchema(input: {
         provider,
         areaServed,
       },
-      {
-        '@type': 'FAQPage',
-        '@id': `${imeiCheckUrl}#faq`,
-        mainEntity: IMEI_CHECK_FAQ_ITEMS.map((item) => ({
-          '@type': 'Question',
-          name: item.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: item.answer,
-          },
-        })),
-      },
+      buildFaqPageNode(`${imeiCheckUrl}#faq`, IMEI_CHECK_FAQ_ITEMS),
     ],
   };
 }

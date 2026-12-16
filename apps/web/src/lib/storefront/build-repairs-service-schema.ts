@@ -1,11 +1,12 @@
 import type { JsonLdGraphData, JsonLdGraphNode } from '@/lib/json-ld-types';
+import {
+  buildFaqPageNode,
+  buildStorefrontOrganizationProvider,
+  buildStorefrontServiceArea,
+  STOREFRONT_SCHEMA_CONTEXT,
+  trimTrailingSlash,
+} from './build-storefront-service-area';
 import { REPAIRS_TRUST_FAQ_ITEMS } from './repairs-trust-faq';
-
-const SCHEMA_CONTEXT = 'https://schema.org';
-
-function trimTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
 
 export function buildRepairsServiceSchema(input: {
   merchantName: string;
@@ -17,14 +18,10 @@ export function buildRepairsServiceSchema(input: {
 }): JsonLdGraphData {
   const baseUrl = trimTrailingSlash(input.storeBaseUrl);
   const repairsUrl = trimTrailingSlash(input.repairsUrl);
-  const countryCode = input.country?.trim() || 'NG';
-  const areaServed =
-    input.isOgabassey && countryCode.toUpperCase() === 'NG'
-      ? [
-          { '@type': 'City', name: 'Lagos' },
-          { '@type': 'Country', name: countryCode },
-        ]
-      : { '@type': 'Country', name: countryCode };
+  const areaServed = buildStorefrontServiceArea(
+    input.isOgabassey,
+    input.country
+  );
 
   const graph: JsonLdGraphNode[] = [
     {
@@ -37,33 +34,20 @@ export function buildRepairsServiceSchema(input: {
       description:
         'Diagnostics, screen and battery replacements, and component repairs for smartphones, laptops, tablets, and gaming consoles with upfront quotes before work begins.',
       url: repairsUrl,
-      provider: {
-        '@type': 'Organization',
-        '@id': `${baseUrl}/#online-store`,
-        name: input.merchantName,
-        url: baseUrl,
-      },
+      provider: buildStorefrontOrganizationProvider(
+        input.merchantName,
+        baseUrl
+      ),
       areaServed,
     },
   ];
 
   if (input.includeFaq) {
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': `${repairsUrl}#faq`,
-      mainEntity: REPAIRS_TRUST_FAQ_ITEMS.map((item) => ({
-        '@type': 'Question',
-        name: item.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: item.answer,
-        },
-      })),
-    });
+    graph.push(buildFaqPageNode(`${repairsUrl}#faq`, REPAIRS_TRUST_FAQ_ITEMS));
   }
 
   return {
-    '@context': SCHEMA_CONTEXT,
+    '@context': STOREFRONT_SCHEMA_CONTEXT,
     '@graph': graph,
   };
 }

@@ -87,7 +87,7 @@ export async function startUpstreamFixture() {
       name,
       '-e',
       'POSTGRES_HOST_AUTH_METHOD=trust',
-      'postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
+      'mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
     );
     await waitForDatabase(docker, db);
     execFileSync(
@@ -180,7 +180,7 @@ export async function startUpstreamFixture() {
       '-p',
       '127.0.0.1::9999',
       ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]),
-      'supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b'
+      'mirror.gcr.io/supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b'
     );
     try {
       port = Number(docker('port', auth, '9999/tcp').split(':').at(-1));

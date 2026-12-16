@@ -205,6 +205,10 @@ export async function tryOgabasseyVpsChat(
     if (!parsed.ok) return null;
     const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
+    // This pilot returns prose and product references, with no typed intent,
+    // chosen index or budget. Only the shared planner can distinguish a price
+    // comparison from a recommendation and retain the decision for follow-ups.
+    if (reply.products.length > 1) return null;
     const cardSignal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(lookupMs),
@@ -225,8 +229,7 @@ export async function tryOgabasseyVpsChat(
     if (
       cardSignal.aborted ||
       !products.length ||
-      products.length !== cards.length ||
-      new Set(products.map((p) => p.id)).size !== products.length
+      products.length !== cards.length
     )
       return null;
     const prices = new Set(products.map((p) => p.price));

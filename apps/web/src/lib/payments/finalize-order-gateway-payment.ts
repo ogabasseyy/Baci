@@ -2,6 +2,7 @@ import { logger } from '@/lib/logger';
 import { classifyPaidOrderReplay } from '@/lib/payments/classify-paid-order-replay';
 import { confirmPaidOrderInventoryOrRollback } from '@/lib/payments/confirm-paid-order-inventory';
 import { fileBlockedOrderPaymentReview } from '@/lib/payments/file-blocked-order-payment-review';
+import { fileSettlementCaptureFailureReview } from '@/lib/payments/file-settlement-capture-failure-review';
 import type {
   FinalizeOrderGatewayPaymentArgs,
   FinalizeOrderGatewayPaymentOutcome,
@@ -97,6 +98,7 @@ export async function finalizeOrderGatewayPayment({
 
   const recordFailure = (error: unknown, logMessage: string) =>
     recordPostCompletionFailure({
+      fileSettlementCaptureFailureReview,
       capturedOnAlreadyPaidOrder,
       error,
       gateway,
@@ -257,6 +259,7 @@ export async function finalizeOrderGatewayPayment({
     });
   } catch (sideEffectError) {
     const recovery = await handlePaidOrderSideEffectError({
+      fileSettlementCaptureFailureReview,
       capturedOnAlreadyPaidOrder,
       gateway,
       orderId: richOrder.id,

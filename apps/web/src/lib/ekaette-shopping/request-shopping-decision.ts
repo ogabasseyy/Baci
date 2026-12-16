@@ -4,7 +4,9 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { planShoppingTurn } from './plan-shopping-turn';
 
+import { preparePhoneSearch } from './prepare-phone-search';
 export async function requestShoppingDecision(input: {
+  prefetchPublicModels?: boolean;
   santaPhase?: 'coming' | 'wishes';
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
@@ -17,6 +19,16 @@ export async function requestShoppingDecision(input: {
     !signal.aborted &&
     deadlineMs - Date.now() > 5000 &&
     (await admitPaidPhoneShopping(tenant.merchantId));
+  const latest = messages.at(-1);
+  const search =
+    input.prefetchPublicModels &&
+    admitted &&
+    !signal.aborted &&
+    !prior &&
+    latest?.role === 'user' &&
+    messages.length === 1
+      ? preparePhoneSearch(tenant.merchantId, signal, latest.content)
+      : undefined;
   const plan =
     admitted && !signal.aborted
       ? await planShoppingTurn({
@@ -33,6 +45,7 @@ export async function requestShoppingDecision(input: {
       : null;
   return {
     admitted,
+    ...(search ? { search } : {}),
     plan: signal.aborted || Date.now() >= deadlineMs ? null : plan,
   };
 }

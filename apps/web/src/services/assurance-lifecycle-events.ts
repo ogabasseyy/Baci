@@ -42,10 +42,13 @@ export type ClaimAssuranceLifecycleEventResult =
   | { claimed: true; id: string }
   | { claimed: false; duplicate: boolean };
 
+/** 15-minute lease after which an unfinalized `pending` claim may be reclaimed. */
+export const STALE_PENDING_LEASE_MS = 15 * 60 * 1000;
+
 /**
  * Atomically claims an idempotent lifecycle notification slot before external
- * email/push dispatch. Reclaims only previously `failed` rows with the same
- * `(merchant_id, dedupe_key)` so transient provider errors can retry safely.
+ * email/push dispatch. Reclaims previously `failed` rows or abandoned `pending`
+ * rows older than `STALE_PENDING_LEASE_MS` with the same `(merchant_id, dedupe_key)`.
  */
 export async function claimAssuranceLifecycleEvent(
   supabase: SupabaseClient,
@@ -73,17 +76,24 @@ export async function claimAssuranceLifecycleEvent(
   }
 
   if (error?.code === '23505') {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const staleCutoffIso = new Date(
+      nowMs - STALE_PENDING_LEASE_MS
+    ).toISOString();
     const { data: reclaimed } = await supabase
       .from('assurance_lifecycle_events')
       .update({
         status: 'pending',
         channel: input.channel,
         recipient_email: input.recipientEmail ?? null,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq('merchant_id', input.merchantId)
       .eq('dedupe_key', input.dedupeKey)
-      .eq('status', 'failed')
+      .or(
+        `status.eq.failed,and(status.eq.pending,updated_at.lt.${staleCutoffIso})`
+      )
       .select('id')
       .maybeSingle();
 

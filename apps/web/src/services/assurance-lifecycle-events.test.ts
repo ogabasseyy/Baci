@@ -45,8 +45,13 @@ describe('assurance-lifecycle-events', () => {
       error: { code: '23505', message: 'duplicate' },
     });
     const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    const orSpy = vi.fn();
     const updateChain = {
       eq: vi.fn(() => updateChain),
+      or: vi.fn((expr: string) => {
+        orSpy(expr);
+        return updateChain;
+      }),
       select: vi.fn(() => ({ maybeSingle })),
     };
     const supabase = {
@@ -64,9 +69,12 @@ describe('assurance-lifecycle-events', () => {
     });
 
     expect(result).toEqual({ claimed: false, duplicate: true });
+    expect(orSpy.mock.calls[0]?.[0]).toMatch(
+      /^status\.eq\.failed,and\(status\.eq\.pending,updated_at\.lt\..+\)$/
+    );
   });
 
-  it('reclaims a previously failed slot with the same dedupe_key', async () => {
+  it('reclaims a previously failed or stale-pending slot with the same dedupe_key', async () => {
     const single = vi.fn().mockResolvedValue({
       data: null,
       error: { code: '23505', message: 'duplicate' },
@@ -74,8 +82,13 @@ describe('assurance-lifecycle-events', () => {
     const maybeSingle = vi
       .fn()
       .mockResolvedValue({ data: { id: 'evt-retry' }, error: null });
+    const orSpy = vi.fn();
     const updateChain = {
       eq: vi.fn(() => updateChain),
+      or: vi.fn((expr: string) => {
+        orSpy(expr);
+        return updateChain;
+      }),
       select: vi.fn(() => ({ maybeSingle })),
     };
     const supabase = {
@@ -93,6 +106,9 @@ describe('assurance-lifecycle-events', () => {
     });
 
     expect(result).toEqual({ claimed: true, id: 'evt-retry' });
+    expect(orSpy.mock.calls[0]?.[0]).toMatch(
+      /^status\.eq\.failed,and\(status\.eq\.pending,updated_at\.lt\..+\)$/
+    );
   });
 
   it('updates lifecycle event status and channel cleanly', async () => {

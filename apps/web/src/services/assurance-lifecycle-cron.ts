@@ -150,6 +150,7 @@ export async function runAssuranceLifecycleSweep(
       if (
         row.stage === 'pending_inspection' &&
         row.policyId &&
+        row.policyStatus?.toLowerCase() === 'active' &&
         row.inspectionLink
       ) {
         const daysSinceCreated =
@@ -175,8 +176,8 @@ export async function runAssuranceLifecycleSweep(
       }
 
       if (
-        row.stage === 'expiring_soon' &&
         row.policyId &&
+        row.policyStatus?.toLowerCase() === 'active' &&
         row.policyExpiryDate &&
         row.daysRemaining !== null
       ) {

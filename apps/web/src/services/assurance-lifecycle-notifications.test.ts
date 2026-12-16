@@ -41,6 +41,7 @@ function makeNotifySupabase(options?: {
     .mockResolvedValue({ data: null, error: null });
   const eqChainEvent = {
     eq: vi.fn(() => eqChainEvent),
+    or: vi.fn(() => eqChainEvent),
     select: vi.fn(() => ({ maybeSingle: maybeSingleEvent })),
   };
   const updateEq = vi.fn().mockResolvedValue({ error: null });

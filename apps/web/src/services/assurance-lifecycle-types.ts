@@ -163,7 +163,13 @@ export function classifyPolicyRow(
     edgeFlags.push('refunded_with_active_policy');
   }
   if (pStatus === 'failed') edgeFlags.push('failed_activation');
-  if (inspStatus === 'failed') edgeFlags.push('inspection_retake_needed');
+  if (
+    inspStatus === 'failed' &&
+    pStatus !== 'expired' &&
+    pStatus !== 'cancelled'
+  ) {
+    edgeFlags.push('inspection_retake_needed');
+  }
   if (
     pStatus === 'processing' &&
     (daysBetween(now, policy.created_at) ?? 0) >= 1
@@ -181,7 +187,9 @@ export function classifyPolicyRow(
     !isTerminalClaimStatusToken(policy.claim_status);
 
   let stage: AssuranceLifecycleStage = 'active_protected';
-  if (
+  if (pStatus === 'expired' || pStatus === 'cancelled') {
+    stage = hasOpenClaim ? 'active_claims' : 'expired';
+  } else if (
     pStatus === 'failed' ||
     pStatus === 'processing' ||
     edgeFlags.length > 0
@@ -191,8 +199,6 @@ export function classifyPolicyRow(
       : inspStatus === 'failed'
         ? 'pending_inspection'
         : 'needs_attention';
-  } else if (pStatus === 'expired' || pStatus === 'cancelled') {
-    stage = hasOpenClaim ? 'active_claims' : 'expired';
   } else if (hasOpenClaim) {
     stage = 'active_claims';
   } else if (inspStatus === 'pending') {

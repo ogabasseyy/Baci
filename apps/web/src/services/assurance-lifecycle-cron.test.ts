@@ -71,6 +71,7 @@ describe('runAssuranceLifecycleSweep', () => {
           customerEmail: 'b@example.com',
           customerName: 'Bola',
           policyNumber: 'MCA-1',
+          policyStatus: 'active',
           deviceLabel: 'Pixel 9',
           inspectionStatus: 'pending',
           inspectionLink: 'https://inspect.mycover.ai/1',
@@ -84,6 +85,7 @@ describe('runAssuranceLifecycleSweep', () => {
           customerEmail: 'c@example.com',
           customerName: 'Chidi',
           policyNumber: 'MCA-2',
+          policyStatus: 'active',
           deviceLabel: 'MacBook',
           policyExpiryDate: '2026-12-20T00:00:00Z',
           daysRemaining: 4,
@@ -203,5 +205,95 @@ describe('runAssuranceLifecycleSweep', () => {
     const summary = await runAssuranceLifecycleSweep(supabase, now);
     expect(summary.merchantsScanned).toBe(2);
     expect(mockGetSnapshot).toHaveBeenCalledWith(supabase, 'merch-2', now);
+  });
+
+  it('sends expiry reminders for active policies even when in another stage, and skips terminal policies', async () => {
+    const now = new Date('2026-12-16T08:00:00Z');
+    mockGetSnapshot.mockResolvedValue({
+      kpis: {},
+      rows: [
+        {
+          stage: 'pending_inspection',
+          policyId: 'pol-active-both',
+          orderId: 'ord-10',
+          customerId: 'cust-10',
+          customerEmail: 'both@example.com',
+          customerName: 'Tolu',
+          policyNumber: 'MCA-BOTH',
+          policyStatus: 'active',
+          deviceLabel: 'iPhone 15 Pro',
+          inspectionStatus: 'pending',
+          inspectionLink: 'https://inspect.mycover.ai/both',
+          daysSinceDelivery: 3,
+          policyExpiryDate: '2026-12-28T00:00:00Z',
+          daysRemaining: 12,
+        },
+        {
+          stage: 'expired',
+          policyId: 'pol-term',
+          orderId: 'ord-11',
+          customerId: 'cust-11',
+          customerEmail: 'term@example.com',
+          customerName: 'Dapo',
+          policyNumber: 'MCA-TERM',
+          policyStatus: 'expired',
+          deviceLabel: 'Galaxy S23',
+          inspectionStatus: 'failed',
+          inspectionLink: 'https://inspect.mycover.ai/term',
+          daysSinceDelivery: 40,
+          policyExpiryDate: '2026-12-20T00:00:00Z',
+          daysRemaining: 4,
+        },
+      ],
+    });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'order_insurance_policies') {
+          return {
+            update: () => ({
+              eq: () => ({
+                lt: () => ({
+                  select: () => Promise.resolve({ data: [], error: null }),
+                }),
+              }),
+            }),
+            select: () => ({
+              order: () => ({
+                range: () =>
+                  Promise.resolve({
+                    data: [{ id: 'p1', merchant_id: 'merch-1' }],
+                    error: null,
+                  }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: () => ({
+                  range: () => Promise.resolve({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await runAssuranceLifecycleSweep(supabase, now);
+
+    expect(summary.inspectionRemindersSent).toBe(1);
+    expect(summary.expiryRemindersSent).toBe(1);
+    expect(mockSendExpiry).toHaveBeenCalledTimes(1);
+    expect(mockSendExpiry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        policyId: 'pol-active-both',
+        cadence: 'd30',
+        customerId: 'cust-10',
+      })
+    );
   });
 });

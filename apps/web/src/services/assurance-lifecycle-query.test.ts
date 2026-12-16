@@ -267,6 +267,28 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
         items_insured: { product_name: 'iPhone 16' },
         created_at: '2026-12-01T00:00:00Z',
       },
+      {
+        id: 'pol-expired-failed-insp',
+        order_id: null,
+        order_item_id: null,
+        customer_id: 'cust-exp2',
+        customer_name: 'Bisi',
+        customer_email: 'bisi@example.com',
+        customer_phone: null,
+        mycover_policy_number: 'MCA-EXP-2',
+        status: 'expired',
+        inspection_status: 'failed',
+        inspection_link: 'https://inspect.mycover.ai/old',
+        claim_status: null,
+        claim_stage: null,
+        claim_link: null,
+        certificate_url: null,
+        policy_expiry_date: '2026-10-01T00:00:00Z',
+        activation_failure_reason: null,
+        source: 'merchant_confirm',
+        items_insured: { product_name: 'Samsung S24' },
+        created_at: '2025-10-01T00:00:00Z',
+      },
     ];
 
     const { supabase, now } = makeSnapshotSupabase({
@@ -330,5 +352,14 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
     expect(refundedRow?.edgeFlags).toContain('refunded_with_active_policy');
     expect(refundedRow?.orderNumber).toBe('ORD-REF');
     expect(refundedRow?.customerId).toBe('cust-ref');
+
+    // Terminal policy keeps 'expired' stage even when inspection_status='failed'
+    const expiredFailedRow = snapshot.rows.find(
+      (r) => r.policyId === 'pol-expired-failed-insp'
+    );
+    expect(expiredFailedRow?.stage).toBe('expired');
+    expect(expiredFailedRow?.edgeFlags).not.toContain(
+      'inspection_retake_needed'
+    );
   });
 });

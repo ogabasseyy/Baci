@@ -26,6 +26,15 @@ export async function answerFeatureQuestion(
           )
       )
     : -1;
+  if (saved && index < 0)
+    return {
+      pick: {
+        events: [],
+        unavailableConfiguration: true,
+        text: `I couldn’t verify the original ${saved.gb} GB option I recommended. Would you like me to compare the alternatives available now?`,
+      },
+      featureChoice: null,
+    };
   const previousPick =
     saved && index >= 0
       ? { index, gb: saved.gb, condition: saved.condition }

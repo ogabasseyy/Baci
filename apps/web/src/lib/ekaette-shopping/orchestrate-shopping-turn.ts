@@ -19,6 +19,7 @@ import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
+import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -27,18 +28,6 @@ import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
-
-const INSPECTION = {
-  activation:
-    'Have the seller remove the previous owner’s account and let you complete setup. Walk away if the phone still asks for their password.',
-  battery:
-    'Check battery health on the actual phone and watch for sudden drops in charge.',
-  repairs:
-    'Ask what has been replaced and check for parts or service warnings in Settings.',
-  network: 'Try your own SIM and make a call before committing.',
-  hardware:
-    'Test the cameras, microphone, charging port and touch response across the screen.',
-};
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
   showWriter?: boolean;
@@ -239,11 +228,10 @@ export async function orchestrateShoppingTurn(input: {
   let result: ShoppingReply | null;
   if (plan?.intent === 'advice') {
     if (!plan.checks?.length) return null;
-    const tips = [...new Set(plan.checks)].map((key) => INSPECTION[key]);
     result = {
       reply: {
         events: [],
-        text: [plan.practicalAdvice, ...tips].filter(Boolean).join('\n\n'),
+        text: phoneInspectionAdvice(plan.checks, plan.practicalAdvice),
       },
       state: prior,
     };

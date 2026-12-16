@@ -1,98 +1,17 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import './run-phone-shopping-turn.test-support';
+import { expect, it } from 'vitest';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
-
-const mock = vi.hoisted(() => ({
-  plan: vi.fn(),
-  search: vi.fn(),
-  lookup: vi.fn(),
-  snapshot: vi.fn(),
-  admit: vi.fn(),
-  research: vi.fn(),
-}));
-vi.mock('./plan-shopping-turn', () => ({ planShoppingTurn: mock.plan }));
-vi.mock('@/lib/tenant-rate-limit', () => ({
-  checkTenantRateLimit: mock.admit,
-}));
-vi.mock('@/ai/ekaette-product-research', () => ({
-  researchEkaetteProductSpecs: mock.research,
-}));
-vi.mock('@/ai/chat-catalog-handlers', () => ({
-  handleSearchProducts: mock.search,
-  handleGetProductDetails: mock.lookup,
-}));
-vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
-  readStorefrontPdpCoreSnapshot: mock.snapshot,
-}));
-vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
-const merchantId = '11111111-1111-4111-8111-111111111111';
-const id = '22222222-2222-4222-8222-222222222222';
-const tenant = {
-  merchantId,
-  merchantSlug: 'ogabassey',
-  currencyCode: 'NGN',
-} as AgenticChatTenant;
-const item = {
+import {
   id,
-  name: 'iPhone 15',
-  slug: 'iphone-15',
-  price: 450000,
-  category: 'Phones',
-};
-const plan = {
-  intent: 'lookup',
-  targets: [{ model: 'iPhone 15', storage: [], colors: [], conditions: [] }],
-  priority: 'price',
-  budget: null,
-};
-const user = (content: string) => ({ role: 'user' as const, content });
-const options = () => ({
+  item,
+  merchantId,
+  mock,
+  options,
+  plan,
+  snapshot,
   tenant,
-  deadlineMs: Date.now() + 12000,
-  signal: new AbortController().signal,
-});
-function snapshot(price: number) {
-  return {
-    status: 'found',
-    value: {
-      kind: 'product',
-      product: {
-        ...item,
-        price,
-        merchant_id: merchantId,
-        status: 'active',
-        manage_stock: true,
-        stock_quantity: 2,
-        stock: 2,
-        has_variants: false,
-        has_condition_offers: false,
-        product_variants: [],
-      },
-    },
-  };
-}
-beforeEach(() => {
-  vi.resetAllMocks();
-  mock.admit.mockResolvedValue('allowed');
-  mock.research.mockResolvedValue(null);
-  mock.plan.mockResolvedValue(plan);
-  mock.search.mockResolvedValue({
-    products: [
-      {
-        ...item,
-        brand: 'Apple',
-        description: null,
-        stock: 2,
-        status: 'active',
-        has_variants: false,
-        image_url: null,
-        manage_stock: true,
-      },
-    ],
-  });
-  mock.lookup.mockImplementation(async () => (await mock.search()).products[0]);
-  mock.snapshot.mockResolvedValue(snapshot(450000));
-});
+  user,
+} from './run-phone-shopping-turn.test-support';
 
 it.each([
   'denied',
@@ -295,67 +214,4 @@ it.each([
     })
   ).resolves.toBeNull();
   expect(mock.search).not.toHaveBeenCalled();
-});
-
-const cameraDiscussion = {
-  admitted: true,
-  plan: {
-    ...plan,
-    intent: 'lookup' as const,
-    priority: 'camera' as const,
-    technicalDiscussion: true,
-  },
-};
-it('uses the grounded feature plan when the wording also sounds like a general topic', async () => {
-  mock.research.mockResolvedValue({
-    productName: 'iPhone 15',
-    topic: 'camera specifications',
-    source: 'https://support.apple.com/iphone',
-    summary: 'Camera details confirmed.',
-  });
-  const turn = await runPhoneShoppingTurn({
-    ...options(),
-    messages: [user('What’s new in the iPhone 15 camera?')],
-    decision: cameraDiscussion,
-  });
-  expect(mock.research).toHaveBeenCalled();
-  expect(turn?.reply.text).toContain('Camera details confirmed.');
-  expect(turn?.state?.targets[0].conditions).toEqual([]);
-});
-it.each([
-  'What’s new in the iPhone 15 warranty?',
-  'What’s new in the iPhone 15 case?',
-  'What’s new in the iPhone 15 repair service?',
-])('keeps unsupported scope outside technical reasoning for %s', async (content) => {
-  const turn = await runPhoneShoppingTurn({
-    ...options(),
-    messages: [user(content)],
-    decision: cameraDiscussion,
-  });
-  expect(turn).toBeNull();
-  expect(mock.research).not.toHaveBeenCalled();
-});
-it('accepts an indirect technical question only for the matching saved model', async () => {
-  const decision = {
-    ...cameraDiscussion,
-    plan: {
-      ...cameraDiscussion.plan,
-      targets: [{ ...plan.targets[0], reference: 0 }],
-    },
-  };
-  const followUp = (model: string) =>
-    runPhoneShoppingTurn({
-      ...options(),
-      messages: [user('What’s new in its camera?')],
-      decision,
-      prior: {
-        version: 1,
-        budget: null,
-        targets: [{ ...plan.targets[0], model }],
-      },
-    });
-  expect(await followUp('iphone 14')).toBeNull();
-  expect(mock.research).not.toHaveBeenCalled();
-  await followUp('iphone 15');
-  expect(mock.research).toHaveBeenCalled();
 });

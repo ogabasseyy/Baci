@@ -10,7 +10,6 @@ import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers'
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { readPhoneOrdinals } from '@/app/api/chat/read-phone-ordinals';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
-import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
@@ -19,7 +18,7 @@ import { explicitPhoneRefinement } from './explicit-phone-refinement';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
-import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import { phoneDecisionScope } from './phone-decision-scope';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
@@ -105,40 +104,13 @@ export async function runPhoneShoppingTurn(input: {
   };
   const decision =
     normalizeReference(input.decision?.plan ?? null) ?? refinement;
-  const target = decision?.targets[0];
-  const resolvedReference =
-    decision?.intent === 'lookup' &&
-    decision.targets.length === 1 &&
-    prior?.targets.length === 1 &&
-    target?.reference === 0 &&
-    target.model.toLowerCase() === prior.targets[0].model &&
-    Boolean(
-      target.storage.length || target.conditions.length || target.colors.length
-    );
-  // The planner can resolve a technical question whose wording alone is
-  // ambiguous. Keep the hard scope checks and require grounded targets below.
-  const technicalDiscussion = Boolean(
-    decision?.technicalDiscussion &&
-      (decision.intent === 'lookup' || decision.intent === 'compare') &&
-      decision.priority &&
-      decision.priority in phoneShoppingSpecTopics &&
-      decision.targets.length &&
-      (latestModels.length ||
-        decision.targets.every(
-          (t) =>
-            t.reference !== undefined &&
-            prior?.targets[t.reference]?.model === t.model.toLowerCase()
-        ))
+  const { technicalDiscussion, defer } = phoneDecisionScope(
+    latest.content,
+    latestModels.length > 0,
+    decision,
+    prior
   );
-  if (
-    shouldDeferPhoneIntent(
-      latest.content,
-      latestModels.length > 0,
-      resolvedReference,
-      technicalDiscussion
-    )
-  )
-    return null;
+  if (defer) return null;
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(
     withoutBudgetRemoval,

@@ -112,6 +112,8 @@ export async function executePhoneShopping(
         : undefined,
   });
   if (!reply || signal.aborted || Date.now() >= input.deadlineMs) return null;
+  if (reply.unavailableConfiguration && plannedIntent?.previousPick)
+    return { reply, state: plannedIntent.previousPick.prior };
   const state =
     attachShoppingProductIds(plannedIntent, reply) ??
     buildCatalogShoppingState(

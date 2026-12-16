@@ -275,41 +275,21 @@ it('pins an ordinal reference to the matching previously displayed product ID', 
   ).toBeUndefined();
 });
 
-it('remaps the previous pick across an unchanged technical comparison only', () => {
-  const original = compileShoppingIntent(plan, 'NGN');
-  if (!original) throw new Error('invalid fixture');
+it('retains the original state for a failed explanation without nesting it in a new checkpoint', () => {
   const saved = {
-    ...original.state,
-    productIds: [
-      '22222222-2222-4222-8222-222222222222',
-      '33333333-3333-4333-8333-333333333333',
-    ],
-    suggestion: { index: 0, gb: 128, condition: 'used' as const },
+    ...prior,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+    suggestion: { index: 0, gb: 256 },
   };
-  const technical = {
-    ...plan,
-    intent: 'compare' as const,
-    technicalDiscussion: true,
-    targets: [plan.targets[1], plan.targets[0]],
-  };
-  const next = compileShoppingIntent(technical, 'NGN', saved);
-  expect(next?.productIdFor(1)).toBe(saved.productIds[0]);
-  expect(next?.carriedSuggestion).toEqual({ ...saved.suggestion, index: 1 });
-  for (const change of [
-    { budget: null },
-    { targets: [{ ...plan.targets[1], storage: [128] }, plan.targets[0]] },
-    { targets: [plan.targets[1], { ...plan.targets[0], conditions: [] }] },
+  const result = compileShoppingIntent(
     {
-      targets: [
-        plan.targets[1],
-        { ...plan.targets[0], unverifiedRequirements: true },
-      ],
+      ...plan,
+      buyingGoal: { use: 'photo_library', preferredGB: 256, explain: true },
     },
-    { targets: [plan.targets[0], plan.targets[0]] },
-    { intent: 'recommend' as const },
-  ])
-    expect(
-      compileShoppingIntent({ ...technical, ...change }, 'NGN', saved)
-        ?.carriedSuggestion
-    ).toBeUndefined();
+    'NGN',
+    saved
+  );
+  expect(result?.previousPick?.prior).toBe(saved);
+  expect(result?.state).not.toHaveProperty('prior');
+  expect(result?.state).not.toHaveProperty('previousPick');
 });

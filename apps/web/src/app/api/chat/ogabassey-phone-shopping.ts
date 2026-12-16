@@ -18,7 +18,6 @@ import { getOgabasseyPhoneSpecTopic } from './get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from './has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from './has-unsupported-phone-selection';
 import { inspectPhoneOptions } from './inspect-phone-options';
-import { isMatchingPhoneListing } from './is-matching-phone-listing';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
@@ -26,9 +25,8 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import type { PhoneShoppingResult } from './phone-shopping-result';
 import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
 import { rankPhoneListings } from './rank-phone-listings';
-
-import { scorePhoneListing } from './score-phone-listing';
 import { searchOgabasseyPhoneListings } from './search-ogabassey-phone-listings';
+import { verifyPinnedPhone } from './verify-pinned-phone';
 
 const LISTING_QUESTION =
   /\b(?:how much|price|costs?|in stock|availability|available|(?:do|can) you (?:have|sell|carry|get)|you (?:get|dey sell)|buy)\b/i;
@@ -143,14 +141,12 @@ export async function answerPhoneShopping(input: {
         : (input.plannedIntent?.selectionFor(model, index).budget ??
           budgetLimit);
       const id = input.plannedIntent?.productIdFor(index);
-      const pinned = id && (await input.findProduct?.(id).catch(() => null));
-      const verifiedPin =
-        pinned &&
-        pinned.id === id &&
-        isMatchingPhoneListing(pinned, model) &&
-        scorePhoneListing(pinned, selection) !== null
-          ? pinned
-          : undefined;
+      const verifiedPin = await verifyPinnedPhone(
+        id,
+        model,
+        selection,
+        input.findProduct
+      );
       const { listings, incomplete } = verifiedPin
         ? { listings: [verifiedPin], incomplete: false }
         : await searchOgabasseyPhoneListings(

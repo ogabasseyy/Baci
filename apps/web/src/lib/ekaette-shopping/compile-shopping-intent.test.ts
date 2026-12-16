@@ -274,3 +274,22 @@ it('pins an ordinal reference to the matching previously displayed product ID', 
     )?.productIdFor(0)
   ).toBeUndefined();
 });
+
+it('retains the original state for a failed explanation without nesting it in a new checkpoint', () => {
+  const saved = {
+    ...prior,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+    suggestion: { index: 0, gb: 256 },
+  };
+  const result = compileShoppingIntent(
+    {
+      ...plan,
+      buyingGoal: { use: 'photo_library', preferredGB: 256, explain: true },
+    },
+    'NGN',
+    saved
+  );
+  expect(result?.previousPick?.prior).toBe(saved);
+  expect(result?.state).not.toHaveProperty('prior');
+  expect(result?.state).not.toHaveProperty('previousPick');
+});

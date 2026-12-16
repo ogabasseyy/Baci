@@ -256,3 +256,32 @@ it('projects both saved targets when removing one phone’s ceiling', () => {
     targets: [{ reference: 0, budget: null }, { reference: 1 }],
   });
 });
+it('binds each ceiling to the named model before grounding a reordered technical comparison', () => {
+  const pair = ['iphone 12', 'iphone 13'].map((model, reference) => ({
+    model,
+    reference,
+    storage: [],
+    colors: [],
+    conditions: [],
+  }));
+  const prior = { version: 1 as const, targets: pair, budget: null };
+  const result = preserveShoppingBudgets(
+    {
+      intent: 'compare',
+      priority: 'camera',
+      technicalDiscussion: true,
+      targets: pair,
+      budget: null,
+    },
+    'Compare the cameras of iPhone 13 under ₦500k and iPhone 12 under ₦400k',
+    'NGN',
+    { amount: 500000, exclusive: true },
+    prior
+  );
+  expect(
+    result?.targets.map((t) => [t.model, t.reference, t.budget?.amount])
+  ).toEqual([
+    ['iphone 13', 1, 500000],
+    ['iphone 12', 0, 400000],
+  ]);
+});

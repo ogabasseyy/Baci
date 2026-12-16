@@ -59,6 +59,21 @@ export const shoppingPlanSchema = z.strictObject({
     'offer',
   ]),
   // A soft preference from the planner, never a customer-selected option.
+  // Soft preference between the requested models, never a SKU or permission to act.
+  modelPreference: z.union([z.literal(0), z.literal(1), z.null()]).optional(),
+  technicalDiscussion: z.boolean().optional(),
+  decisionNeed: z.string().trim().min(1).max(300).optional(),
+  researchFocus: z
+    .enum([
+      'motion',
+      'video',
+      'optics',
+      'endurance',
+      'sustained',
+      'screen',
+      'compatibility',
+    ])
+    .optional(),
   buyingGoal: z
     .strictObject({
       use: z.enum([
@@ -75,6 +90,14 @@ export const shoppingPlanSchema = z.strictObject({
     })
     .optional(),
   selectionIndex: z.number().int().min(0).max(1).optional(),
+  practicalAdvice: z
+    .string()
+    .trim()
+    .min(1)
+    .max(240)
+    .refine((text) => !/[\p{N}\p{Sc}<>[\]@:/\\—\r\n]|\.\S/u.test(text))
+    .optional()
+    .catch(undefined),
   checks: z
     .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
     .min(1)

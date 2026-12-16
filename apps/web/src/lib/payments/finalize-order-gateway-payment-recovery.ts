@@ -1,11 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
-import { fileSettlementCaptureFailureReview } from '@/lib/payments/file-settlement-capture-failure-review';
 import { persistPaidOrderSideEffectRetry } from '@/lib/payments/paid-order-retry-persistence';
 import { persistPrePushRetryMarkers } from '@/lib/payments/persist-pre-push-retry-markers';
 
+// The finalizer owns the privileged review writer. Recovery only receives a callback.
+type FileReview = (input: {
+  error: unknown;
+  gateway: string;
+  orderId: string;
+  reference: string;
+  transactionId: string;
+}) => Promise<boolean>;
+
 export async function recordPostCompletionFailure({
   capturedOnAlreadyPaidOrder,
+  fileSettlementCaptureFailureReview,
   error,
   gateway,
   logMessage,
@@ -18,6 +27,7 @@ export async function recordPostCompletionFailure({
   wonTransactionFlip,
 }: {
   capturedOnAlreadyPaidOrder: boolean;
+  fileSettlementCaptureFailureReview: FileReview;
   error: unknown;
   gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   logMessage: string;
@@ -51,6 +61,7 @@ export async function recordPostCompletionFailure({
 
 export async function handlePaidOrderSideEffectError({
   capturedOnAlreadyPaidOrder,
+  fileSettlementCaptureFailureReview,
   gateway,
   orderId,
   reference,
@@ -60,6 +71,7 @@ export async function handlePaidOrderSideEffectError({
   transactionId,
 }: {
   capturedOnAlreadyPaidOrder: boolean;
+  fileSettlementCaptureFailureReview: FileReview;
   gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   orderId: string;
   reference: string;

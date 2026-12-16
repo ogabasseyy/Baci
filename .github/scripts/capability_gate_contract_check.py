@@ -61,6 +61,7 @@ from capability_gate_contract_ci_checks import (
 )
 from capability_gate_contract_workflow_checks import declared_checker_pin, sha256_of, workflow_failures
 
+CONTROL_RUNNER = """${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}"""
 BASE_PINS = {
     "vps-workers/baci-editorial-context/test_capability_squash_fetch.py": "ed7536cfb0fafd42e0eafd4ef55fbee337f6a6976a472e213d35d16cde128ea7",
     "vps-workers/baci-editorial-context/capability_squash_fetch.py": "bab6fce69e38d889f5e9a71dccb18c6b583f1db8984eaa52d1f3f2ec45c81626",
@@ -73,7 +74,7 @@ BASE_PINS = {
     ".github/actions/capability-gate/action.yml": "ff088cfc23f4baae4d597d2a18a07a07c097794b6b295f54c194692f41578994",
     # No self-pin: a self-hash is a fixed point. The checker's own baseline
     # lives in the workflow env (PINNED_CHECKER_SHA256, passed as argv[1]).
-    ".github/scripts/capability_gate_contract_ci_checks.py": "f8a3fc7989435f4e84b0278ffbb3f6f1d1a9213b9ac22acdfe2fc781fcd86f64",
+    ".github/scripts/capability_gate_contract_ci_checks.py": "c12163d350031bbf5cb67fdbc8c18b087dd9101f34a6850baddeed958a55837f",
     ".github/scripts/capability_gate_contract_workflow_checks.py": "a3ef086a61abeb5e1df99db204d920d73574f1825578fa2709027dadf5028150",
     ".github/workflows/capability-register-freshness.yml": "60eec995bf4da241c8aac1c3ba01fa052fb314feff547f66e423faf86aa9340e",
     "vps-workers/baci-editorial-context/capability_gate.py": "ee08cb0c94e2b0a5ee33d5250831692904168a9f241dd066638cc07aba6d6bf5",
@@ -96,7 +97,7 @@ BASE_PINS = {
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/prompt_builder.py": "59997648a8c05f9fdbba5d4a9849e96a066ae4d316a2a9d465e0e1ef58aed3ae",
     "vps-workers/baci-editorial-context/test_capability_gate_contract_exec.py": "9a03c0eb163a4bc42780fd83ea321b792085706d8deccd74080e373e67602b6c",
-    "vps-workers/baci-editorial-context/test_capability_gate_contract_scope.py": "fb234bfa1c7632894a82e91856507ab63f6a386a60f845b3e98a2670994dfe49",
+    "vps-workers/baci-editorial-context/test_capability_gate_contract_scope.py": "211bb8a330a7a565942adf46edd5f6d33ba00d6c081a76dc923c503cb1751ce9",
     "vps-workers/baci-editorial-context/test_capability_register_binding_dirs.py": "7b4ff9c060dda11ebff997c11afe29a990c73e9fc6890cadc4855133624c2a56",
     "vps-workers/baci-editorial-context/tests/fixtures/writer_stub/codex_content_agent/platform_capabilities.py": "e384cac8f670c565c2f767cd790d661c8ddad6627ecb17747cb82fa894c5d47b",
 }
@@ -230,15 +231,15 @@ def checker_file_failures(repo_root, base_pin, declared_pin):
 
 
 def execution_scope_failures(workflow_text):
-    """The checker runs at the workspace root on GitHub-hosted runners: any override would run attacker-influenced code while the pinned text matches."""
+    """Only the reviewed control route may replace the hosted runner."""
     code = [line for line in workflow_text.splitlines() if line.strip() and not line.strip().startswith("#")]
     for line in code:
         if re.match(r"^\s*[\"']?(working-directory|defaults|strategy|services|environment|outputs)[\"']?\s*:", line):
             return ["contract workflow must not override execution context"]
     for line in code:
         runs = re.match(r"^    [\"']?runs-on[\"']?\s*:\s*(.*)$", line)
-        if runs and _strip_comment(runs.group(1)).strip().strip("\"'") != "ubuntu-24.04":
-            return ["contract workflow jobs must stay on ubuntu-24.04 runners"]
+        if runs and _strip_comment(runs.group(1)).strip() not in ("ubuntu-24.04", "'ubuntu-24.04'", '"ubuntu-24.04"', CONTROL_RUNNER):
+            return ["contract workflow jobs must use ubuntu-24.04 or the exact approved CONTROL_RUNNER route"]
     return []
 
 

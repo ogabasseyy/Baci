@@ -45,7 +45,7 @@ env:
   # Baseline hash of the checker script itself. The checker cannot pin
   # itself, so the base-owned workflow carries the baseline and passes it as
   # argv[1]; a same-PR checker change declares its new hash here.
-  PINNED_CHECKER_SHA256: f6d8827bcee811a861de03b35cec387e0916b1c1fbf68d70cf753ead7e222dc5
+  PINNED_CHECKER_SHA256: e9ba7a173196de33d663c139d0c70eb7f404868d3088d44e1a2bb9880661a108
 
 jobs:
   gate-contract:

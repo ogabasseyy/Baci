@@ -63,6 +63,14 @@ describe('SwapPage', () => {
       })
     ).toBeInTheDocument();
     expect(screen.getByText(/exact model, storage size/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('What determines my final swap or trade-in value?')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'How should I prepare my device before submitting a swap?'
+      )
+    ).toBeInTheDocument();
     const jsonLd = container.querySelector(
       'script[type="application/ld+json"]'
     );

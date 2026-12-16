@@ -1,20 +1,7 @@
 import type { JsonLdGraphData } from '@/lib/json-ld-types';
+import { IMEI_CHECK_FAQ_ITEMS } from './imei-check-faq-items';
 
 const SCHEMA_CONTEXT = 'https://schema.org';
-
-const IMEI_CHECK_FAQ_ITEMS = [
-  {
-    question: 'How do I find my phone IMEI number before checking?',
-    answer:
-      'Dial *#06# on your phone, or read the exact 15-digit IMEI from device settings, the SIM tray, or the original retail box.',
-  },
-  {
-    question:
-      'What should I verify with an IMEI check before paying for a phone?',
-    answer:
-      'Compare the reported model with the phone you are inspecting and review available blacklist indicators, carrier locks, network status, model region, and warranty signals alongside physical checks of the screen, battery, biometrics, cameras, charging port, and proof of ownership.',
-  },
-] as const;
 
 function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');

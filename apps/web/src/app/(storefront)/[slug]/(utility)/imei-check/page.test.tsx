@@ -96,6 +96,14 @@ describe('ImeiCheckPage', () => {
     expect(
       screen.getByText(/network status, carrier locks/i)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('How do I find my phone IMEI number before checking?')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'What should I verify with an IMEI check before paying for a phone?'
+      )
+    ).toBeInTheDocument();
     expect(screen.getByText(/Review the available report/)).toBeInTheDocument();
   });
 

@@ -3,6 +3,7 @@ import {
   getAssuranceExpiringDaysRemaining,
   isTerminalClaimStatusToken,
 } from '@baci/shared/insurance';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type AssuranceLifecycleStage =
   | 'needs_activation'
@@ -231,4 +232,45 @@ export async function fetchAllPages<T>(
     if (batch.length < pageSize) break;
   }
   return results;
+}
+
+interface ShipmentDeliveryRow {
+  order_id: string | null;
+  delivered_at: string | null;
+}
+
+/** Loads latest shipment delivery timestamps for delivered orders missing `orders.delivered_at`. */
+export async function loadShipmentDeliveryDates(
+  supabase: SupabaseClient,
+  orders: Iterable<OrderJoinRow>,
+  deliveredStatuses: ReadonlySet<string>,
+  chunkSize = 200
+): Promise<Map<string, string>> {
+  const orderIds = Array.from(orders)
+    .filter(
+      (o) =>
+        deliveredStatuses.has((o.shipping_status ?? '').toLowerCase()) &&
+        !o.delivered_at
+    )
+    .map((o) => o.id);
+  const byOrderId = new Map<string, string>();
+  for (let i = 0; i < orderIds.length; i += chunkSize) {
+    const chunk = orderIds.slice(i, i + chunkSize);
+    const res = await supabase
+      .from('shipments')
+      .select('order_id, delivered_at')
+      .in('order_id', chunk)
+      .not('delivered_at', 'is', null);
+    if (res.error) throw new Error(res.error.message);
+    for (const row of (res.data ?? []) as ShipmentDeliveryRow[]) {
+      if (!row.order_id || !row.delivered_at) continue;
+      const candidateMs = Date.parse(row.delivered_at);
+      if (Number.isNaN(candidateMs)) continue;
+      const prev = byOrderId.get(row.order_id);
+      if (!prev || candidateMs > Date.parse(prev)) {
+        byOrderId.set(row.order_id, row.delivered_at);
+      }
+    }
+  }
+  return byOrderId;
 }

@@ -182,4 +182,93 @@ describe('getMerchantAssuranceLifecycleSnapshot', () => {
     expect(itemRow?.daysSinceDelivery).toBeNull();
     expect(itemRow?.edgeFlags).not.toContain('stale_unactivated_14d');
   });
+
+  it('resolves deliveredAt from shipments when carrier webhook left orders.delivered_at null', async () => {
+    const { supabase, now } = makeSnapshotSupabase({
+      policiesPages: [
+        [
+          {
+            id: 'pol-ship-deliv',
+            order_id: 'ord-ship-pol',
+            order_item_id: null,
+            customer_id: 'cust-1',
+            customer_name: 'Ada',
+            customer_email: 'ada@example.com',
+            customer_phone: null,
+            mycover_policy_number: 'MCA-SHIP',
+            status: 'active',
+            inspection_status: 'pending',
+            inspection_link: 'https://inspect.mycover.ai/ship',
+            claim_status: null,
+            claim_stage: null,
+            claim_link: null,
+            certificate_url: null,
+            policy_expiry_date: '2027-06-01T00:00:00Z',
+            activation_failure_reason: null,
+            source: 'merchant_confirm',
+            items_insured: { product_name: 'iPhone 16' },
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ],
+      ],
+      itemsPages: [
+        [
+          {
+            id: 'item-ship-deliv',
+            order_id: 'ord-ship-item',
+            name: 'MacBook Pro',
+            orders: {
+              id: 'ord-ship-item',
+              order_number: 'ORD-SHIP-ITEM',
+              customer_id: 'cust-2',
+              customer_name: 'Sade',
+              customer_email: 'sade@example.com',
+              customer_phone: null,
+              payment_status: 'paid',
+              shipping_status: 'delivered',
+              delivered_at: null,
+              created_at: '2026-11-20T00:00:00Z',
+            },
+          },
+        ],
+      ],
+      missingOrders: [
+        {
+          id: 'ord-ship-pol',
+          order_number: 'ORD-SHIP-POL',
+          customer_id: 'cust-1',
+          customer_name: 'Ada',
+          customer_email: 'ada@example.com',
+          customer_phone: null,
+          payment_status: 'paid',
+          shipping_status: 'delivered',
+          delivered_at: null,
+          created_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+      shipments: [
+        { order_id: 'ord-ship-pol', delivered_at: '2026-12-10T08:00:00Z' },
+        { order_id: 'ord-ship-item', delivered_at: '2026-11-30T08:00:00Z' },
+      ],
+    });
+
+    const snapshot = await getMerchantAssuranceLifecycleSnapshot(
+      supabase,
+      'merch-1',
+      now
+    );
+
+    const policyRow = snapshot.rows.find(
+      (r) => r.policyId === 'pol-ship-deliv'
+    );
+    expect(policyRow?.deliveredAt).toBe('2026-12-10T08:00:00Z');
+    expect(policyRow?.daysSinceDelivery).toBe(6);
+
+    const itemRow = snapshot.rows.find(
+      (r) => r.orderItemId === 'item-ship-deliv'
+    );
+    expect(itemRow?.deliveredAt).toBe('2026-11-30T08:00:00Z');
+    expect(itemRow?.daysSinceDelivery).toBe(16);
+    expect(itemRow?.edgeFlags).toContain('stale_unactivated_14d');
+  });
 });

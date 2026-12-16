@@ -5,6 +5,7 @@ export function makeSnapshotSupabase(overrides?: {
   policiesPages?: Record<string, unknown>[][];
   itemsPages?: Record<string, unknown>[][];
   missingOrders?: Record<string, unknown>[];
+  shipments?: Array<{ order_id: string; delivered_at: string | null }>;
 }) {
   const now = new Date('2026-12-16T08:00:00Z');
   const defaultPolicies = [
@@ -104,6 +105,7 @@ export function makeSnapshotSupabase(overrides?: {
   const policiesPages = overrides?.policiesPages ?? [defaultPolicies];
   const itemsPages = overrides?.itemsPages ?? [defaultItems];
   const missingOrders = overrides?.missingOrders ?? [];
+  const shipments = overrides?.shipments ?? [];
   let polPageIdx = 0;
   let itemPageIdx = 0;
 
@@ -152,6 +154,15 @@ export function makeSnapshotSupabase(overrides?: {
             select: () => ({
               eq: () => ({
                 in: () => Promise.resolve({ data: missingOrders, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'shipments') {
+          return {
+            select: () => ({
+              in: () => ({
+                not: () => Promise.resolve({ data: shipments, error: null }),
               }),
             }),
           };

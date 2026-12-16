@@ -1,5 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockDispatchClaimAlert = vi.fn();
+const mockDispatchInspectionAlert = vi.fn();
+vi.mock('./webhook-lifecycle-alerts', () => ({
+  dispatchWebhookClaimAlert: (...args: unknown[]) =>
+    mockDispatchClaimAlert(...args),
+  dispatchWebhookInspectionAlert: (...args: unknown[]) =>
+    mockDispatchInspectionAlert(...args),
+}));
+
 import {
   handleClaimUpdate,
   handleInspectionCompleted,
@@ -7,6 +17,9 @@ import {
 } from './webhook-claim-inspection-handlers';
 
 describe('MyCover claim and inspection webhook handlers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
   it('ignores post-loss inspection completions for policy activation state', async () => {
     const supabase = { from: vi.fn() } as unknown as SupabaseClient;
 
@@ -206,5 +219,28 @@ describe('MyCover claim and inspection webhook handlers', () => {
       inspection_status: 'failed',
       inspection_link: 'https://inspect.mycover.ai/retry/1',
     });
+  });
+
+  it('falls back to persisted updatedPolicy.claim_id when claim webhook omits data.claim_id and data.id', async () => {
+    const { supabase } = makeUpdateCapture({
+      data: { id: 'pol-row-1', claim_id: 'claim-stored-1' },
+      error: null,
+    });
+
+    await handleClaimUpdate(supabase, {
+      event: 'claim.offer_sent',
+      data: {
+        policy_id: 'pol-1',
+        essential: { status: 'Offer sent' },
+      },
+    });
+
+    expect(mockDispatchClaimAlert).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({
+        claimId: 'claim-stored-1',
+        token: 'offer_sent',
+      })
+    );
   });
 });

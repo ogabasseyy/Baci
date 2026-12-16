@@ -203,9 +203,17 @@ async function persistTrackingResult({
     return;
   }
 
+  const orderUpdate: { shipping_status: string; delivered_at?: string } = {
+    shipping_status: shippingStatus,
+  };
+  if (delivered) {
+    orderUpdate.delivered_at =
+      snapshot.delivered_at ?? new Date().toISOString();
+  }
+
   const { error: orderUpdateError } = await supabase
     .from('orders')
-    .update({ shipping_status: shippingStatus })
+    .update(orderUpdate)
     .eq('id', shipment.order_id);
 
   if (orderUpdateError) {

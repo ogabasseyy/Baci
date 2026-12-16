@@ -201,6 +201,6 @@ export async function handleClaimUpdate(
     event,
     stageLabel: stage,
     comment: claimComment ?? undefined,
-    claimId: claimId ?? undefined,
+    claimId: claimId ?? updatedPolicy.claim_id ?? undefined,
   });
 }

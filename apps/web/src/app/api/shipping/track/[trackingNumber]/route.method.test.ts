@@ -400,6 +400,7 @@ describe('/api/shipping/track/[trackingNumber] method boundary', () => {
       // delivered RPC fallback and no activation push.
       expect(mockOrderStatusUpdate).toHaveBeenCalledWith({
         shipping_status: 'delivered',
+        delivered_at: expect.any(String),
       });
       expect(mockRpc).not.toHaveBeenCalled();
       expect(mockMaybeNotifyActivateProtection).not.toHaveBeenCalled();

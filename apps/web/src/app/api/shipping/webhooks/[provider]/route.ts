@@ -335,12 +335,25 @@ export async function POST(
       returned: 'returned',
     };
 
-    await supabase
+    const nextOrderShippingStatus =
+      orderStatusMap[normalizedStatus] || 'processing';
+    const orderUpdate: { shipping_status: string; delivered_at?: string } = {
+      shipping_status: nextOrderShippingStatus,
+    };
+    if (normalizedStatus === 'delivered') {
+      orderUpdate.delivered_at = event.timestamp.toISOString();
+    }
+
+    const orderUpdateResult = await supabase
       .from('orders')
-      .update({
-        shipping_status: orderStatusMap[normalizedStatus] || 'processing',
-      })
+      .update(orderUpdate)
       .eq('id', shipment.order_id);
+    if (orderUpdateResult?.error) {
+      console.error(
+        'Failed to update order shipping status from webhook:',
+        orderUpdateResult.error
+      );
+    }
 
     // Mark webhook as processed
     await supabase

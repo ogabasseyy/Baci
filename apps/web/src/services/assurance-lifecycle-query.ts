@@ -8,6 +8,7 @@ import {
   classifyPolicyRow,
   daysBetween,
   fetchAllPages,
+  loadShipmentDeliveryDates,
   type OrderJoinRow,
   type PolicyQueryRow,
 } from './assurance-lifecycle-types';
@@ -149,6 +150,12 @@ export async function getMerchantAssuranceLifecycleSnapshot(
     }
   }
 
+  const shipmentDeliveredAtByOrderId = await loadShipmentDeliveryDates(
+    supabase,
+    orderById.values(),
+    DELIVERED_STATUSES
+  );
+
   const rows: AssuranceLifecycleRow[] = [];
   for (const p of policies) {
     const statusLower = (p.status ?? '').toLowerCase();
@@ -160,9 +167,10 @@ export async function getMerchantAssuranceLifecycleSnapshot(
     const isOrderDelivered = p.order_id
       ? DELIVERED_STATUSES.has((order?.shipping_status ?? '').toLowerCase())
       : true;
-    const deliveredIso = isOrderDelivered
-      ? (order?.delivered_at ?? null)
-      : null;
+    const resolvedDeliveredAt =
+      order?.delivered_at ??
+      (order?.id ? (shipmentDeliveredAtByOrderId.get(order.id) ?? null) : null);
+    const deliveredIso = isOrderDelivered ? resolvedDeliveredAt : null;
     const { stage, edgeFlags, daysRemaining } = classifyPolicyRow(
       p,
       order,
@@ -192,7 +200,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       policyExpiryDate: p.policy_expiry_date,
       daysRemaining,
       orderDelivered: isOrderDelivered,
-      deliveredAt: order?.delivered_at ?? null,
+      deliveredAt: resolvedDeliveredAt,
       daysSinceDelivery: isOrderDelivered
         ? daysBetween(now, deliveredIso)
         : null,
@@ -224,8 +232,10 @@ export async function getMerchantAssuranceLifecycleSnapshot(
     const isTransit = TRANSIT_STATUSES.has(shipStatus);
     if (!isDelivered && !isTransit) continue;
 
+    const resolvedDeliveredAt =
+      order.delivered_at ?? shipmentDeliveredAtByOrderId.get(order.id) ?? null;
     const daysSinceDelivery = isDelivered
-      ? daysBetween(now, order.delivered_at)
+      ? daysBetween(now, resolvedDeliveredAt)
       : null;
     const edgeFlags: AssuranceEdgeFlag[] =
       daysSinceDelivery !== null && daysSinceDelivery >= 14
@@ -254,7 +264,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       policyExpiryDate: null,
       daysRemaining: null,
       orderDelivered: isDelivered,
-      deliveredAt: order.delivered_at,
+      deliveredAt: resolvedDeliveredAt,
       daysSinceDelivery,
       daysSincePolicyCreated: null,
       failureReason: null,

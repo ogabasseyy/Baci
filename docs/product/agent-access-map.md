@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
-Reviewed 15 December 2026 against source revision
+Reviewed 16 December 2026 against source revision
+`b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.
+
+Previously reviewed 15 December 2026 against source revision
 `439683ed15531ff22da08979938de5abcba4a7d0`. Verified the source paths for opt-in self-service enrollment, signed email approval, owner-specific private allocations and reconnect. Live activation remains unverified. See [auth-service](../../apps/web/tools/builder-pilot/auth-service.ts), [verifier-target](../../apps/web/tools/builder-pilot/runtime/verifier-target.ts), [approve-builder-onboarding](../../apps/web/src/app/auth/builder-oauth/start/approve-builder-onboarding.ts), [onboarding-receipt](../../apps/web/tools/builder-auth/onboarding-receipt.ts).
 
 Previously reviewed 15 December 2026 against source revision

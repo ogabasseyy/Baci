@@ -160,7 +160,7 @@ export function captureChatOrderPaymentCompleted({
     merchant_id: string;
   };
   gateway: string;
-  gatewayPaidAt?: string | null;
+  gatewayPaidAt?: unknown;
   newOrderId: string;
   orderNumber: string;
   reference: string;

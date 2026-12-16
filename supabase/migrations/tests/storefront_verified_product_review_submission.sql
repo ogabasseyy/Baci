@@ -19,6 +19,14 @@
 
 BEGIN;
 
+-- Only the fixture owner seeds Auth. The API roles cannot write auth.users.
+INSERT INTO auth.users (
+  id, email, encrypted_password, email_confirmed_at, created_at, updated_at
+)
+VALUES (
+  '9f110000-0000-4000-8000-000000000031', 'pixel.buyer@example.com', 'x', now(), now(), now()
+);
+
 SET LOCAL ROLE service_role;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '', true);
@@ -27,7 +35,6 @@ DO $$
 DECLARE
   v_merchant_id uuid := '9f110000-0000-4000-8000-000000000001';
   v_unpublished_merchant_id uuid := '9f110000-0000-4000-8000-000000000002';
-  v_auth_buyer_user_id uuid := '9f110000-0000-4000-8000-000000000031';
   v_product_a uuid := '9f110000-0000-4000-8000-000000000011';
   v_product_b uuid := '9f110000-0000-4000-8000-000000000012';
   v_unpublished_product uuid := '9f110000-0000-4000-8000-000000000013';
@@ -36,13 +43,6 @@ DECLARE
   v_order_a uuid := '9f110000-0000-4000-8000-000000000021';
   v_order_archived uuid := '9f110000-0000-4000-8000-000000000022';
 BEGIN
-  INSERT INTO auth.users (
-    id, email, encrypted_password, email_confirmed_at, created_at, updated_at
-  )
-  VALUES (
-    v_auth_buyer_user_id, 'pixel.buyer@example.com', 'x', now(), now(), now()
-  );
-
   INSERT INTO public.merchants (id, email, business_name, slug, is_published)
   VALUES
     (v_merchant_id, 'review-rpc-published@example.com', 'Published Store', 'published-review-store', true),

@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { hasPermission } from '@/lib/api-permissions';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -8,6 +7,7 @@ import {
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
 import { logger } from '@/lib/logger';
+import { manualReminderSchema } from '@/schemas/assurance-reminders';
 import {
   resolveMerchantAssuranceContext,
   sendActivationReminder,
@@ -15,22 +15,6 @@ import {
   sendTargetedExpiryReminder,
 } from '@/services/assurance-lifecycle-notifications';
 import { formatDeviceLabel } from '@/services/insurance-expiry-reminder-delivery';
-
-const manualReminderSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('activation'),
-    orderId: z.string().uuid(),
-    orderItemId: z.string().uuid(),
-  }),
-  z.object({
-    kind: z.literal('inspection'),
-    policyId: z.string().uuid(),
-  }),
-  z.object({
-    kind: z.literal('expiry'),
-    policyId: z.string().uuid(),
-  }),
-]);
 
 /** Sends a manual single-customer Assurance lifecycle reminder (orders:edit + CSRF). */
 export async function POST(request: NextRequest) {

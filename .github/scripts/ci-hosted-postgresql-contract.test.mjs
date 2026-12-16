@@ -121,7 +121,7 @@ test('every PostgreSQL 18 pin names the same release: hosted install, psql check
   const contract = readFileSync('apps/web/tools/db/supabase-replay-contract.ts', 'utf8');
   assert.equal(/PostgreSQL\\\) 18\\\.(\d+)\(/.exec(contract)?.[1], checked, 'apps/web/tools/db/supabase-replay-contract.ts must accept the same psql release');
   const image = workflow.jobs['quality-disposable-sql'].services.postgres.image;
-  assert.match(image, new RegExp(`^mirror[.]gcr[.]io/library/postgres:18\\.${checked}@sha256:[0-9a-f]{64}$`), 'the Disposable SQL database container must use the same release, pinned by digest');
+  assert.match(image, new RegExp(`^mirror\\.gcr\\.io/library/postgres:18\\.${checked}@sha256:[0-9a-f]{64}$`), 'the Disposable SQL database container must use the same release, pinned by digest');
   // A stale or mistyped digest still matches that format, so the job also asks the running container which release it is.
   const steps = workflow.jobs['quality-disposable-sql'].steps;
   const assertion = steps.find((step) => step.name === 'Assert the database container runs the pinned PostgreSQL release');

@@ -73,7 +73,24 @@ export async function recheckShoppingSelection(
     prior
   );
   if (!intent) return clarify;
-  const checked = await executePhoneShopping(input, intent);
+  // A recommendation narrows the existing target. Compilation normally drops
+  // listing identity on changed options, but these options came from that
+  // listing, and the checks above prevent overriding shopper constraints.
+  const listing = suggested ? prior.productIds?.[pick.index] : undefined;
+  const checked = await executePhoneShopping(
+    input,
+    listing ? { ...intent, productIdFor: () => listing } : intent
+  );
+  // The catalogue may fall back to a model search if the original listing
+  // disappeared. Never quote a different product as the saved recommendation.
+  if (checked && listing && checked.reply.targetProductIds?.[0] !== listing)
+    return {
+      reply: {
+        events: [],
+        text: 'I couldn’t verify the original listing. Would you like me to check other offers for the same configuration?',
+      },
+      state: prior,
+    };
   if (checked && suggested)
     return {
       reply: checked.reply,

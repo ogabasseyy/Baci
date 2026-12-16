@@ -49,7 +49,7 @@ test('shipping suites prepare their Docker image before starting one fixture at 
   const harness = readFileSync(new URL('../../supabase/tests/shipping-quote-proof-postgres-test-harness.mjs', import.meta.url), 'utf8');
   const image = harness.match(/'(mirror\.gcr\.io\/library\/postgres:17-alpine@sha256:[a-f0-9]{64})'/)?.[1];
   assert.ok(image, 'missing fixture image');
-  const warmup = step.run.indexOf(`docker image inspect ${image} >/dev/null 2>&1 || docker pull ${image}`);
+  const warmup = step.run.indexOf(`image=${image}\ndocker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"`);
   const run = step.run.indexOf('vitest run --maxWorkers=1');
   assert.ok(warmup >= 0 && run > warmup, 'prepare the fixture before Vitest starts its hook timeout');
 });

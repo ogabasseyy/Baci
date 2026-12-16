@@ -10,7 +10,8 @@ export class GiglBenchmarkTimeoutAbortError extends Error {
 export function isGiglTimeoutOrAbortError(error: unknown): boolean {
   return (
     error instanceof GiglBenchmarkTimeoutAbortError ||
-    (error instanceof Error && error.name === 'AbortError')
+    (error instanceof Error &&
+      (error.name === 'AbortError' || error.name === 'TimeoutError'))
   );
 }
 

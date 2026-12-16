@@ -84,10 +84,7 @@ export async function answerFeatureQuestion(
       : (ranked ?? { preferred: null });
   const complete = results.every((r) => r.spec);
   const featureChoice = complete ? assessment.preferred : null;
-  const explanation =
-    assessment.explanation && plan.topic && !complete
-      ? `${assessment.explanation} I couldn’t verify all the model-specific details.`
-      : assessment.explanation;
+  const explanation = assessment.explanation;
   const citations = results.flatMap((r) =>
     r.spec ? [`${r.spec.productName}: ${r.spec.source}`] : []
   );

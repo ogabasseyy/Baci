@@ -207,7 +207,7 @@ it('answers technical questions using general principles when both searches fail
     false
   );
   expect(reply?.text).toContain(explanation);
-  expect(reply?.text.match(/couldn’t verify/g)).toHaveLength(1);
+  expect(reply?.text).toBe(explanation);
   expect(reply?.text).not.toMatch(/₦|In stock|https/);
 });
 it('retains useful neutral reasoning about a verified pair even without a technical winner', async () => {

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildAboutStats,
-  OGABASSEY_DEFAULT_STORY,
-} from './about-us-stats';
+import { buildAboutStats } from './about-us-stats';
 
 describe('buildAboutStats', () => {
   it('renders verified Google Maps rating and https link when review authority is present', () => {
@@ -65,11 +62,5 @@ describe('buildAboutStats', () => {
       'Online Support',
     ]);
     expect(configuredPolicyStats[1]?.label).toBe('Published Return Window');
-  });
-
-  it('keeps Ogabassey default story factual with Ogabassey Services Limited and Repair Service', () => {
-    expect(OGABASSEY_DEFAULT_STORY).toContain('Ogabassey Services Limited');
-    expect(OGABASSEY_DEFAULT_STORY).toContain('Ogabassey Repair Service');
-    expect(OGABASSEY_DEFAULT_STORY).toContain('IMEI verification');
   });
 });

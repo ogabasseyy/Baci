@@ -16,12 +16,10 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { asRoute } from '@/lib/routes';
 import type { MerchantReviewAuthority } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import { AboutUsMedia } from './about-us-media';
-import {
-  buildAboutStats,
-  OGABASSEY_DEFAULT_MISSION,
-  OGABASSEY_DEFAULT_STORY,
-  OGABASSEY_DEFAULT_VISION,
-} from './about-us-stats';
+import { buildAboutStats } from './about-us-stats';
+import { OGABASSEY_DEFAULT_MISSION } from './ogabassey-default-mission';
+import { OGABASSEY_DEFAULT_STORY } from './ogabassey-default-story';
+import { OGABASSEY_DEFAULT_VISION } from './ogabassey-default-vision';
 import './about-us.css';
 import './about-us-location.css';
 

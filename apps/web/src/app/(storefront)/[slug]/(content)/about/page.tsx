@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { OgabasseyV2AboutUs } from '@/components/storefront/ogabassey/pages/about-us';
-import { OGABASSEY_DEFAULT_STORY } from '@/components/storefront/ogabassey/pages/about-us-stats';
+import { OGABASSEY_DEFAULT_STORY } from '@/components/storefront/ogabassey/pages/ogabassey-default-story';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';

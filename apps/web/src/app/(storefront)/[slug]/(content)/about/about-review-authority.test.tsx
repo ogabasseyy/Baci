@@ -1,14 +1,21 @@
 import { render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getMerchantByIdentifier } from '@/lib/cached-data';
+import {
+  type CachedMerchant,
+  getMerchantByIdentifier,
+} from '@/lib/cached-data';
+import type { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { enrichMerchantReviewAuthority } from '@/lib/storefront-trust/enrich-merchant-review-authority';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import type { MerchantAboutPage } from '@/types/about-page';
 
 const mockAboutPageClient = vi.fn((_props: unknown) => (
   <div data-testid="about-client" />
 ));
-const mockBuildMerchantTrustProfile = vi.fn();
-const mockEnrichMerchantReviewAuthority = vi.fn();
+const mockBuildMerchantTrustProfile = vi.fn<typeof buildMerchantTrustProfile>();
+const mockEnrichMerchantReviewAuthority =
+  vi.fn<typeof enrichMerchantReviewAuthority>();
 
 vi.mock('@/lib/cached-data', () => ({
   getMerchantByIdentifier: vi.fn(),
@@ -29,13 +36,15 @@ vi.mock('../pages/about/about-page-client', () => ({
 }));
 
 vi.mock('@/lib/storefront-trust/build-merchant-trust-profile', () => ({
-  buildMerchantTrustProfile: (...args: unknown[]) =>
-    mockBuildMerchantTrustProfile(...args),
+  buildMerchantTrustProfile: (
+    ...args: Parameters<typeof buildMerchantTrustProfile>
+  ) => mockBuildMerchantTrustProfile(...args),
 }));
 
 vi.mock('@/lib/storefront-trust/enrich-merchant-review-authority', () => ({
-  enrichMerchantReviewAuthority: (...args: unknown[]) =>
-    mockEnrichMerchantReviewAuthority(...args),
+  enrichMerchantReviewAuthority: (
+    ...args: Parameters<typeof enrichMerchantReviewAuthority>
+  ) => mockEnrichMerchantReviewAuthority(...args),
 }));
 
 vi.mock('./about-json-ld', () => ({
@@ -44,20 +53,54 @@ vi.mock('./about-json-ld', () => ({
 
 const { default: AboutPage } = await import('./page');
 
+type AsyncAboutContentComponent = (props: {
+  params: Promise<{ slug: string }>;
+}) => Promise<ReactNode> | ReactNode;
+
+interface AboutContentElementProps {
+  children: [
+    ReactElement,
+    ReactElement<
+      { params: Promise<{ slug: string }> },
+      AsyncAboutContentComponent
+    >,
+  ];
+}
+
+function makeMerchant(overrides: Partial<CachedMerchant>): CachedMerchant {
+  return {
+    id: 'merchant-1',
+    business_name: 'Test Merchant',
+    site_title: 'Test Merchant',
+    site_tagline: 'Quality devices',
+    site_description: 'Test storefront',
+    business_type: 'electronics',
+    logo_url: 'https://example.com/logo.png',
+    phone: '+2348000000000',
+    email: 'support@example.com',
+    slug: 'test-merchant',
+    business_address: 'Lagos, Nigeria',
+    payout_currency: 'NGN',
+    is_published: true,
+    template_id: 'default',
+    plan_tier: 'pro',
+    premium_features: null,
+    ...overrides,
+  };
+}
+
 async function renderAboutContent(slug: string) {
   const tree = AboutPage({
     params: Promise.resolve({ slug }),
-  }) as ReactElement<{
-    children: [
-      ReactElement,
-      ReactElement<{ params: Promise<{ slug: string }> }>,
-    ];
-  }>;
+  });
+  if (!isValidElement<AboutContentElementProps>(tree)) {
+    throw new Error('Expected AboutPage to return a valid React element');
+  }
   const contentEl = tree.props.children[1];
-  const contentComponent = contentEl.type as unknown as (props: {
-    params: Promise<{ slug: string }>;
-  }) => Promise<ReactElement | null>;
-  const resolved = await contentComponent(contentEl.props);
+  if (typeof contentEl.type !== 'function') {
+    throw new Error('Expected AboutContent component element');
+  }
+  const resolved = await contentEl.type(contentEl.props);
   return render(resolved);
 }
 
@@ -70,36 +113,43 @@ describe('AboutPage generic merchant live review authority alignment', () => {
   });
 
   it('prefers live verified Google rating over legacy social_proof on generic storefronts', async () => {
-    vi.mocked(getMerchantByIdentifier).mockResolvedValue({
-      id: 'merchant-2',
-      slug: 'acme-store',
-      business_name: 'Acme Store',
-      template_id: 'default',
-      about_page: {
-        story: 'Built for everyday reliability.',
-        social_proof: {
-          years_in_business: 5,
-          rating: 4.1,
-          review_count: 12,
+    vi.mocked(getMerchantByIdentifier).mockResolvedValue(
+      makeMerchant({
+        id: 'merchant-2',
+        slug: 'acme-store',
+        business_name: 'Acme Store',
+        about_page: {
+          story: 'Built for everyday reliability.',
+          social_proof: {
+            years_in_business: 5,
+            rating: 4.1,
+            review_count: 12,
+          },
         },
-      },
-      pages: {},
-      is_published: true,
-    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+        pages: {},
+      })
+    );
 
-    const baseProfile = {
+    const baseProfile: MerchantTrustProfile = {
+      socialLinks: {},
       derivedLinks: {},
       merchantReviewAuthority: {
-        provider: 'google_places',
+        attributionLabel: 'Google Maps',
         placeId: 'ChIJ-test',
         googleMapsUrl: 'https://maps.google.com/?cid=123',
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
       },
     };
     mockBuildMerchantTrustProfile.mockReturnValue(baseProfile);
     mockEnrichMerchantReviewAuthority.mockResolvedValue({
       ...baseProfile,
       merchantReviewAuthority: {
-        ...baseProfile.merchantReviewAuthority,
+        attributionLabel: 'Google Maps',
+        placeId: 'ChIJ-test',
+        googleMapsUrl: 'https://maps.google.com/?cid=123',
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
         rating: 4.8,
         totalReviews: 145,
       },
@@ -121,28 +171,34 @@ describe('AboutPage generic merchant live review authority alignment', () => {
   });
 
   it('does not override legacy HTML about content when structured about fields are empty', async () => {
-    vi.mocked(getMerchantByIdentifier).mockResolvedValue({
-      id: 'merchant-3',
-      slug: 'legacy-store',
-      business_name: 'Legacy Store',
-      template_id: 'default',
-      about_page: {},
-      pages: { about: '<p>Legacy story</p>' },
-      is_published: true,
-    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+    vi.mocked(getMerchantByIdentifier).mockResolvedValue(
+      makeMerchant({
+        id: 'merchant-3',
+        slug: 'legacy-store',
+        business_name: 'Legacy Store',
+        about_page: {},
+        pages: { about: '<p>Legacy story</p>' },
+      })
+    );
 
-    const baseProfile = {
+    const baseProfile: MerchantTrustProfile = {
+      socialLinks: {},
       derivedLinks: {},
       merchantReviewAuthority: {
-        provider: 'google_places',
+        attributionLabel: 'Google Maps',
         placeId: 'ChIJ-test',
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
       },
     };
     mockBuildMerchantTrustProfile.mockReturnValue(baseProfile);
     mockEnrichMerchantReviewAuthority.mockResolvedValue({
       ...baseProfile,
       merchantReviewAuthority: {
-        ...baseProfile.merchantReviewAuthority,
+        attributionLabel: 'Google Maps',
+        placeId: 'ChIJ-test',
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
         rating: 4.7,
         totalReviews: 80,
       },

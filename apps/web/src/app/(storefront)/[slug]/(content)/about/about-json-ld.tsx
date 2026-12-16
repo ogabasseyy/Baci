@@ -1,8 +1,6 @@
 import { JsonLd } from '@/components/seo/json-ld';
-import {
-  OGABASSEY_DEFAULT_MISSION,
-  OGABASSEY_DEFAULT_STORY,
-} from '@/components/storefront/ogabassey/pages/about-us-stats';
+import { OGABASSEY_DEFAULT_MISSION } from '@/components/storefront/ogabassey/pages/ogabassey-default-mission';
+import { OGABASSEY_DEFAULT_STORY } from '@/components/storefront/ogabassey/pages/ogabassey-default-story';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';

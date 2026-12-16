@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T22:58:51Z",
-  "source_revision": "7b0efced458367330499db804ded4e0977c3fa0f",
-  "evidence_digest": "ec8ffdcf7b6778fcef12174308e538edb511d5addfc459a4b17dda5977fffdc7",
-  "claims_digest": "b1d4a7759387d5dde06b880df24b25e482e4d11247201c81548e9b7e1556c0a9",
-  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (b8bf914ea0); no change to authentication policy, permissions, or agent write access.",
+  "reviewed_at": "2026-12-16T23:02:01Z",
+  "source_revision": "bfaf8fd748bd76784a4eb96dd6347c7e5432c78e",
+  "evidence_digest": "c137f811bac5ca9fb61e8f1b3fbb0b3368e7e4085db63f4500bbb1732ff97348",
+  "claims_digest": "5a60bf16e5b25b7f01be4d0dc44b8074b231877bae34acf6d85681189f5eafe8",
+  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (0c72fabfc4); no change to authentication policy, permissions, or agent write access.",
   "capabilities": [
     {
       "id": "payments",

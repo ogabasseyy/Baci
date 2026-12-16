@@ -10,17 +10,39 @@ const title = z
   .min(1)
   .max(180)
   .regex(/^[^<>{}\r\n]+$/);
+export const mobileDesign = z.strictObject({
+  sections: z
+    .array(z.strictObject({ title: title.max(60), body: title.max(180) }))
+    .max(4)
+    .optional(),
+  layout: z.enum(['original', 'gallery', 'editorial']),
+  accent: z
+    .string()
+    .regex(/^#[a-fA-F0-9]{6}$/)
+    .nullable(),
+  image: z.enum(['none', 'waves', 'sun']),
+  note: z
+    .string()
+    .max(90)
+    .regex(/^[^<>{}\r\n]*$/),
+  placement: z.enum(['top', 'bottom']),
+});
+export type MobileDesign = z.infer<typeof mobileDesign>;
 export const mobileDraftInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('inspect'), merchantId: z.uuid() }),
   z.strictObject({
     ...revision.shape,
+    design: mobileDesign.nullable().optional(),
     action: z.literal('preview'),
     title: title.optional(),
   }),
-  z.strictObject({
-    ...revision.shape,
-    action: z.literal('save'),
-    title,
-    requestId: z.uuid(),
-  }),
+  z
+    .strictObject({
+      ...revision.shape,
+      design: mobileDesign.nullable().optional(),
+      action: z.literal('save'),
+      title: title.optional(),
+      requestId: z.uuid(),
+    })
+    .refine((v) => v.title !== undefined || v.design !== undefined),
 ]);

@@ -6,6 +6,7 @@ import {
   Alert,
   type FlatList,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -23,6 +24,10 @@ import {
   DraftSelector,
   HeadlineEditor,
 } from '@/components/customize/PrivateDraftEditor';
+import {
+  TemplateDesign,
+  TemplatePreview,
+} from '@/components/customize/TemplateDesign';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
 import { type BuilderConfig, useBuilderConfig } from '@/hooks/useBuilderConfig';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -43,6 +48,7 @@ function ConnectedCustomizeScreen() {
   );
 }
 function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
+  const [designing, setDesigning] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const { colors, shadows } = useTheme();
   const { storeUrl, merchant } = useMerchant();
@@ -228,6 +234,25 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
     );
   }
 
+  if (designing && config && configData?.canEdit)
+    return (
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        edges={['bottom']}
+      >
+        <Stack.Screen
+          options={{ title: 'AI Copilot', headerRight: () => null }}
+        />
+        <TemplateDesign
+          config={config}
+          close={() => setDesigning(false)}
+          apply={(next) => {
+            editLocalDraft(next);
+            setDesigning(false);
+          }}
+        />
+      </SafeAreaView>
+    );
   return (
     <SafeAreaView
       edges={['bottom']}
@@ -305,6 +330,24 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
         value={viewMode}
       />
 
+      {unified &&
+      configData?.canEdit &&
+      config &&
+      editing === null &&
+      viewMode === 'chat' &&
+      !isProcessingAI &&
+      !isSavingDraft &&
+      !isPublishing ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setDesigning(true)}
+          style={{ padding: 16 }}
+        >
+          <Text style={{ color: colors.primary, fontWeight: '700' }}>
+            Design storefront
+          </Text>
+        </Pressable>
+      ) : null}
       {viewMode === 'chat' &&
         merchant?.id &&
         hero &&
@@ -371,6 +414,10 @@ function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
           onSuggestionSelect={setInputText}
           shadowStyle={shadows.md}
         />
+      ) : viewMode === 'preview' && unified && config && hasUnsavedChanges ? (
+        <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <TemplatePreview config={config} />
+        </ScrollView>
       ) : viewMode === 'preview' ? (
         <CustomizePreviewPane
           colors={colors}

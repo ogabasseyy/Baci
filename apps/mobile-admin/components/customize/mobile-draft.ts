@@ -1,6 +1,8 @@
 import type { BuilderConfig } from '@/hooks/builder-ai-request';
 import { apiClient } from '@/lib/api-client';
+import type { Design } from './design';
 export interface SourceDraft {
+  design?: Design | null;
   version: number;
   title: string | null;
 }
@@ -27,10 +29,10 @@ export function readHeading(config: BuilderConfig, previous: string) {
   return title.trim();
 }
 export function draftRequest<T>(
-  input: { merchantId: string } & (
+  input: { merchantId: string; design?: Design | null } & (
     | { action: 'inspect' }
     | { action: 'preview'; version: number; title?: string }
-    | { action: 'save'; version: number; title: string; requestId: string }
+    | { action: 'save'; version: number; title?: string; requestId: string }
   )
 ) {
   return apiClient<T>('/api/builder/mobile-draft', {
@@ -66,7 +68,11 @@ export async function inspectDesigns(merchantId: string) {
         `/api/builder?slug=home&merchantId=${encodeURIComponent(merchantId)}`
       )
     : undefined;
-  return { draft, editor: resolveEditor(draft, template) };
+  return {
+    draft,
+    canOpenStarter: template?.isDefault === true && template.canEdit === true,
+    editor: resolveEditor(draft, template),
+  };
 }
 
 export function templateHeadline(config: BuilderConfig | null) {

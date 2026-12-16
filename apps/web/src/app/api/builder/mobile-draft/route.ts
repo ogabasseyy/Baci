@@ -3,6 +3,11 @@ import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { currentDraft } from '@/lib/experience/current-draft';
 import { mobileCopy } from '@/lib/experience/mobile-copy';
+import {
+  applyDesign,
+  readDesign,
+  updateDesignCss,
+} from '@/lib/experience/mobile-design';
 import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
 import { patchSource } from '@/lib/experience/source-service';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
@@ -52,18 +57,34 @@ export async function POST(request: Request) {
     const entry = manifest.files.find((f) => f.path === manifest.entry);
     if (!entry) throw Error('NO_ENTRY');
     const copy = mobileCopy(entry.content);
+    const sheets = manifest.files.filter((file) => file.path.endsWith('.css'));
+    const sheet = sheets.length === 1 ? sheets[0] : undefined;
+    let design: ReturnType<typeof readDesign> | undefined;
+    try {
+      design = sheet ? readDesign(entry.content) : undefined;
+    } catch {
+      design = undefined;
+    }
     if (input.action === 'inspect')
       return reply({
-        draft: { version: head.version, title: copy?.title ?? null },
+        draft: { version: head.version, title: copy?.title ?? null, design },
       });
     if (input.title !== undefined) {
       if (!copy)
         return reply({ error: 'This heading needs the full editor.' }, 422);
       entry.content = copy.replace(input.title);
     }
+    const changed = [entry];
+    if (input.design !== undefined) {
+      if (!sheet || design === undefined)
+        return reply({ error: 'Change this layout in the full editor.' }, 422);
+      entry.content = applyDesign(entry.content, input.design);
+      sheet.content = updateDesignCss(sheet.content, design, input.design);
+      changed.push(sheet);
+    }
     if (input.action === 'save') {
       const saved = await patchSource(ctx, {
-        files: [entry],
+        files: changed,
         baseDigest: head.baseDigest,
         expectedVersion: head.version,
         idempotencyKey: input.requestId,

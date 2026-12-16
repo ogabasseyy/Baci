@@ -17,6 +17,8 @@ import type { BuilderConfig } from '@/hooks/builder-ai-request';
 import { useTheme } from '@/hooks/useTheme';
 import { apiClient } from '@/lib/api-client';
 import { CustomizeViewModeToggle } from './CustomizeViewModeToggle';
+import { DesignPanel } from './DesignPanel';
+import { validDesign } from './design';
 import {
   draftRequest,
   headingInput,
@@ -80,18 +82,28 @@ export function DraftSelector({
       </View>
     );
   return (
-    <PrivateDraftEditor merchantId={merchantId} initial={query.data.draft} />
+    <PrivateDraftEditor
+      merchantId={merchantId}
+      initial={query.data.draft}
+      openStarter={
+        query.data.canOpenStarter ? () => choose('template') : undefined
+      }
+    />
   );
 }
 
 function PrivateDraftEditor({
   merchantId,
   initial,
+  openStarter,
 }: {
+  openStarter?: () => void;
   merchantId: string;
   initial: SourceDraft;
 }) {
   const { colors } = useTheme();
+  const [design, setDesign] = useState(initial.design);
+  const [panel, showPanel] = useState(false);
   const [draft, setDraft] = useState(initial);
   const [title, setTitle] = useState(initial.title);
 
@@ -101,7 +113,8 @@ function PrivateDraftEditor({
   const [png, setPng] = useState('');
   const [saved, setSaved] = useState(false);
   const lock = useRef(false);
-  const changed = title !== draft.title;
+  const restyled = JSON.stringify(design) !== JSON.stringify(draft.design);
+  const changed = title !== draft.title || restyled;
   async function run(label: string, work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -118,6 +131,12 @@ function PrivateDraftEditor({
   }
   function preview() {
     if (lock.current) return;
+    if (design && !validDesign(design)) {
+      setError(
+        'Use a six-digit hex colour and complete each section with plain text.'
+      );
+      return;
+    }
     if (title !== null && (!title.trim() || /[<>{}\r\n]/.test(title))) {
       setError('Enter a plain text headline before previewing.');
       return;
@@ -129,7 +148,8 @@ function PrivateDraftEditor({
         action: 'preview',
         merchantId,
         version: draft.version,
-        ...(changed && title ? { title } : {}),
+        ...(restyled ? { design } : {}),
+        ...(title !== draft.title && title ? { title } : {}),
       });
       if (!result.png || result.version !== draft.version)
         throw Error('Preview expired. Please retry.');
@@ -137,19 +157,24 @@ function PrivateDraftEditor({
     });
   }
   function save() {
-    if (!title || !changed || !png) return;
+    if (!changed || !png) return;
     void run('Saving privately…', async () => {
       const result = await draftRequest<{ version: number }>({
         action: 'save',
         merchantId,
         version: draft.version,
-        title,
+        ...(restyled ? { design } : {}),
+        ...(title !== draft.title && title ? { title } : {}),
         requestId: randomUUID(),
       });
       if (!Number.isInteger(result.version) || result.version <= draft.version)
         throw Error('Reopen Copilot to refresh your draft.');
-      setDraft({ version: result.version, title: title.trim() });
-      setTitle(title.trim());
+      setDraft({
+        version: result.version,
+        title: title?.trim() ?? null,
+        design,
+      });
+      setTitle(title?.trim() ?? null);
       setSaved(true);
     });
   }
@@ -176,6 +201,7 @@ function PrivateDraftEditor({
         }}
       />
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.body}
       >
@@ -185,25 +211,63 @@ function PrivateDraftEditor({
         </Text>
         {mode === 'chat' ? (
           <>
-            <Text style={[s.label, ink]}>Homepage headline</Text>
-            {title !== null ? (
-              <HeadlineEditor
-                merchantId={merchantId}
-                title={title}
-                busy={!!busy}
-                setBusy={setBusy}
-                onChange={(value) => {
-                  setTitle(value);
-                  setSaved(false);
+            {design !== undefined ? (
+              <Pressable
+                disabled={!!busy}
+                accessibilityRole="button"
+                onPress={() => showPanel(!panel)}
+                style={[s.button, { backgroundColor: colors.card }]}
+              >
+                <Text style={[s.label, { color: colors.primary }]}>
+                  {panel ? 'Edit headline' : 'Design storefront'}
+                </Text>
+              </Pressable>
+            ) : null}
+            {panel ? (
+              <DesignPanel
+                value={design ?? null}
+                disabled={!!busy}
+                onChange={(next) => {
+                  setDesign(next);
                   setPng('');
+                  setSaved(false);
                   setError('');
                 }}
               />
             ) : (
-              <Text style={ink}>
-                Use the full editor to change this layout.
-              </Text>
+              <>
+                <Text style={[s.label, ink]}>Homepage headline</Text>
+                {title !== null ? (
+                  <HeadlineEditor
+                    merchantId={merchantId}
+                    title={title}
+                    busy={!!busy}
+                    setBusy={setBusy}
+                    onChange={(value) => {
+                      setTitle(value);
+                      setSaved(false);
+                      setPng('');
+                      setError('');
+                    }}
+                  />
+                ) : (
+                  <Text style={ink}>
+                    Use the full editor to change this layout.
+                  </Text>
+                )}
+              </>
             )}
+            {!changed && openStarter ? (
+              <Pressable
+                disabled={!!busy}
+                accessibilityRole="button"
+                onPress={openStarter}
+              >
+                <Text style={{ color: colors.primary }}>
+                  Explore starter template
+                </Text>
+              </Pressable>
+            ) : null}
             {changed ? (
               <Pressable disabled={!!busy} onPress={preview}>
                 <Text style={[s.label, { color: colors.primary }]}>

@@ -108,3 +108,40 @@ it('rejects a preview when a newer revision arrives during rendering', async () 
   f.capture.mockResolvedValue('stale');
   expect((await request({ action: 'preview', version: 8 })).status).toBe(409);
 });
+it('saves layout and stylesheet together without requiring a static title', async () => {
+  const files = [
+    {
+      path: 'home.tsx',
+      content: 'export default ()=><main><h1>{store.name}</h1></main>',
+    },
+    { path: 'theme.css', content: 'body{}' },
+  ];
+  const query = {
+    select: () => query,
+    eq: () => query,
+    single: () => ({ data: { manifest: { entry: 'home.tsx', files } } }),
+  };
+  f.owner.mockResolvedValue({ supabase: { from: () => query } });
+  f.save.mockResolvedValue({ version: 9 });
+  expect(
+    (
+      await request({
+        ...save,
+        title: undefined,
+        design: {
+          layout: 'editorial',
+          image: 'sun',
+          note: '',
+          accent: '#704622',
+          placement: 'bottom',
+        },
+      })
+    ).status
+  ).toBe(200);
+  const patch = f.save.mock.calls[0][1];
+  expect(patch.files).toHaveLength(2);
+  expect(patch.files[0].content).toContain('<h1>{store.name}</h1>');
+  expect(patch.files[0].content).toContain('<svg');
+  expect(patch.files[1].content).toContain('#704622');
+  expect(patch.expectedVersion).toBe(8);
+});

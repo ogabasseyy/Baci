@@ -3,10 +3,16 @@ import { sanitizeUrl } from '@/lib/sanitize-core';
 import type { MerchantRegistrationInfo } from './shared';
 import { buildEscapedRegistrationLine } from './shared';
 
-interface OrderDeliveredData extends MerchantRegistrationInfo {
+export interface OrderDeliveredItem {
+  name: string;
+  quantity: number;
+  reviewUrl?: string;
+}
+
+export interface OrderDeliveredData extends MerchantRegistrationInfo {
   orderNumber: string;
   customerName: string;
-  items: { name: string; quantity: number }[];
+  items: OrderDeliveredItem[];
   merchantName: string;
   merchantUrl: string;
   supportEmail?: string;
@@ -16,34 +22,59 @@ interface OrderDeliveredData extends MerchantRegistrationInfo {
   assuranceHubUrl?: string;
 }
 
-/**
- * Generate Order Delivered email HTML - Premium 2025 Design with Google Rating CTA
- */
+function resolvePrimaryProductReviewUrl(
+  items: readonly OrderDeliveredItem[],
+  safeMerchantUrl: string
+): string {
+  for (const item of items) {
+    const safeItemUrl = item.reviewUrl ? sanitizeUrl(item.reviewUrl) : '';
+    if (safeItemUrl) {
+      return safeItemUrl;
+    }
+  }
+  if (!safeMerchantUrl) {
+    return '';
+  }
+  return `${safeMerchantUrl.replace(/\/$/, '')}/reviews`;
+}
 
+/**
+ * Generate Order Delivered email HTML with verified product review & Google Rating CTAs
+ */
 export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
+  const safeMerchantUrl = sanitizeUrl(data.merchantUrl);
+  const primaryProductReviewUrl = resolvePrimaryProductReviewUrl(
+    data.items,
+    safeMerchantUrl
+  );
+
   const itemsHtml = data.items
-    .map(
-      (item) => `
+    .map((item) => {
+      const safeReviewUrl = item.reviewUrl ? sanitizeUrl(item.reviewUrl) : '';
+      const reviewLinkHtml = safeReviewUrl
+        ? `<div style="margin-top: 4px;"><a href="${escapeHtmlAttribute(safeReviewUrl)}" style="color: #059669; font-size: 13px; font-weight: 600; text-decoration: underline;">Rate &amp; Review Product →</a></div>`
+        : '';
+      return `
     <tr>
-      <td style="padding: 8px 16px; border-bottom: 1px solid #f0f0f0; color: #1e293b; font-size: 14px;">
-        ✓ ${escapeHtmlText(item.name)}
+      <td style="padding: 10px 16px; border-bottom: 1px solid #f0f0f0; color: #1e293b; font-size: 14px;">
+        <div>✓ ${escapeHtmlText(item.name)}</div>
+        ${reviewLinkHtml}
       </td>
-      <td style="padding: 8px 16px; border-bottom: 1px solid #f0f0f0; text-align: center; color: #64748b; font-size: 14px;">
+      <td style="padding: 10px 16px; border-bottom: 1px solid #f0f0f0; text-align: center; color: #64748b; font-size: 14px; vertical-align: top;">
         x${item.quantity}
       </td>
     </tr>
-  `
-    )
+  `;
+    })
     .join('');
 
-  // Google Places review URL - opens write review modal
   const googleReviewUrl = data.googlePlaceId
     ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(data.googlePlaceId)}`
     : null;
 
   const resolvedAssuranceHubUrl =
     (data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') ||
-    `${sanitizeUrl(data.merchantUrl).replace(/\/$/, '')}/account/assurance`;
+    `${safeMerchantUrl.replace(/\/$/, '')}/account/assurance`;
   const assuranceCTA = data.hasAssurance
     ? `
     <!-- Ogabassey Assurance Post-Delivery Activation -->
@@ -67,6 +98,21 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
           Activate Protection Now
         </a>
       </div>
+    </div>
+    `
+    : '';
+
+  const productReviewCTA = primaryProductReviewUrl
+    ? `
+    <!-- Product Review Collection CTA -->
+    <div style="background: #fffbeb; border-radius: 16px; padding: 24px; margin: 24px 0; border: 1px solid #fde68a; text-align: center;">
+      <h3 style="margin: 0 0 8px 0; font-size: 20px; color: #78350f; font-weight: 700;">⭐ Review Your Purchase</h3>
+      <p style="margin: 0 0 16px 0; font-size: 14px; color: #92400e; line-height: 1.5;">
+        How is your new purchase treating you? Share a verified buyer review to help fellow shoppers decide with confidence.
+      </p>
+      <a href="${escapeHtmlAttribute(primaryProductReviewUrl)}" style="background: #d97706; color: #ffffff; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 15px; display: inline-block;">
+        ⭐ Review Your Purchase
+      </a>
     </div>
     `
     : '';
@@ -101,17 +147,12 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
   </style>
 </head>
 <body style="margin: 0; padding: 0; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f1f5f9; -webkit-font-smoothing: antialiased;">
-
   <div style="max-width: 600px; margin: 40px auto; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-
-    <!-- Header - Celebration Theme -->
     <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 40px 30px; text-align: center;">
       <div style="font-size: 56px; margin-bottom: 16px;">🎉</div>
       <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">Order Delivered!</h1>
       <p style="margin: 12px 0 0 0; color: #d1fae5; font-size: 16px;">Order #${escapeHtmlText(data.orderNumber)}</p>
     </div>
-
-    <!-- Body -->
     <div style="padding: 30px;">
       <p style="margin: 0; font-size: 16px; color: #334155; line-height: 1.6;">
         Hi <strong>${escapeHtmlText(data.customerName)}</strong>,
@@ -119,8 +160,6 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
       <p style="margin: 16px 0 0 0; font-size: 16px; color: #475569; line-height: 1.6;">
         Great news! Your order has been successfully delivered. We hope you love your purchase!
       </p>
-
-      <!-- Items Delivered -->
       <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin: 24px 0; border: 1px solid #e2e8f0;">
         <div style="font-size: 14px; font-weight: 600; color: #475569; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">
           📦 Items Delivered
@@ -129,12 +168,9 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
           ${itemsHtml}
         </table>
       </div>
-
       ${assuranceCTA}
-
+      ${productReviewCTA}
       ${ratingCTA}
-
-      <!-- Support Note -->
       <div style="background: #f0f9ff; border-radius: 12px; padding: 20px; margin-top: 24px; border: 1px solid #bae6fd;">
         <p style="margin: 0; font-size: 14px; color: #0369a1; line-height: 1.6;">
           <strong>Need Help?</strong><br>
@@ -142,15 +178,11 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
         </p>
       </div>
     </div>
-
-    <!-- CTA -->
     <div style="padding: 0 30px 30px 30px; text-align: center;">
-      <a href="${escapeHtmlAttribute(sanitizeUrl(data.merchantUrl))}" style="background: #10b981; color: #ffffff; padding: 16px 40px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.3);">
+      <a href="${escapeHtmlAttribute(safeMerchantUrl)}" style="background: #10b981; color: #ffffff; padding: 16px 40px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.3);">
         Shop Again at ${escapeHtmlText(data.merchantName)}
       </a>
     </div>
-
-    <!-- Footer -->
     <div style="background: #f8fafc; padding: 24px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
       <p style="margin: 0 0 8px 0; font-size: 14px; color: #6b7280;">
         Thank you for shopping with <strong>${escapeHtmlText(data.merchantName)}</strong>
@@ -166,7 +198,6 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
         Powered by <strong>Baci</strong> — AI E-commerce Platform
       </p>
     </div>
-
   </div>
 </body>
 </html>
@@ -176,16 +207,33 @@ export function generateOrderDeliveredEmail(data: OrderDeliveredData): string {
 /**
  * Generate plain text version of order delivered email
  */
-
 export function generateOrderDeliveredText(data: OrderDeliveredData): string {
+  const safeMerchantUrl = sanitizeUrl(data.merchantUrl);
+  const primaryProductReviewUrl = resolvePrimaryProductReviewUrl(
+    data.items,
+    safeMerchantUrl
+  );
+
   const itemsList = data.items
-    .map((item) => `✓ ${item.name} x${item.quantity}`)
+    .map((item) => {
+      const safeReviewUrl = item.reviewUrl ? sanitizeUrl(item.reviewUrl) : '';
+      return safeReviewUrl
+        ? `✓ ${item.name} x${item.quantity}\n  Rate & Review Product: ${safeReviewUrl}`
+        : `✓ ${item.name} x${item.quantity}`;
+    })
     .join('\n');
 
-  // Extract conditional strings for cleaner template (2026 best practice)
   const googleReviewUrl = data.googlePlaceId
     ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(data.googlePlaceId)}`
     : null;
+
+  const productReviewSection = primaryProductReviewUrl
+    ? `
+⭐ REVIEW YOUR PURCHASE
+Share a verified review of your delivered purchase:
+${primaryProductReviewUrl}
+`
+    : '';
 
   const reviewSection = googleReviewUrl
     ? `
@@ -201,7 +249,7 @@ ${googleReviewUrl}
 ${data.insuredItems && data.insuredItems.length > 0 ? `Covered device(s): ${data.insuredItems.join(', ')}\n` : ''}1. Open Profile -> Ogabassey Assurance on the app or web.
 2. Tap Activate Protection, confirm your date of birth, gender, IMEI/serial number, and a device photo.
 3. Finish pre-loss verification to unlock in-app claims.
-Activate now: ${(data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') || `${sanitizeUrl(data.merchantUrl).replace(/\/$/, '')}/account/assurance`}
+Activate now: ${(data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') || `${safeMerchantUrl.replace(/\/$/, '')}/account/assurance`}
 `
     : '';
 
@@ -218,9 +266,7 @@ Great news! Your order #${data.orderNumber} has been successfully delivered. We 
 
 ITEMS DELIVERED
 ${itemsList}
-${assuranceSection}
-${reviewSection}
-
+${assuranceSection}${productReviewSection}${reviewSection}
 ${contactLine}
 
 Shop again at ${data.merchantUrl}

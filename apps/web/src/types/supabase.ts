@@ -22419,6 +22419,20 @@ export type Database = {
         };
         Returns: Json;
       };
+      submit_storefront_product_review: {
+        Args: {
+          p_body?: string | null;
+          p_customer_email: string;
+          p_customer_name?: string | null;
+          p_merchant_id?: string | null;
+          p_order_id?: string | null;
+          p_product_id: string;
+          p_rating: number;
+          p_review_token?: string | null;
+          p_title?: string | null;
+        };
+        Returns: Json;
+      };
       subscribe_newsletter: {
         Args: { p_email: string; p_merchant_id?: string; p_source?: string };
         Returns: string;

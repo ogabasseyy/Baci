@@ -1,3 +1,4 @@
+import { buildFulfillmentOrderSelectQuery } from '@/lib/build-fulfillment-order-select-query';
 import { logger } from '@/lib/logger';
 import { orderFulfillmentNotificationSchemas } from '@/lib/order-fulfillment-notification-schemas';
 import { sendFulfillmentNotificationEmail } from '@/lib/order-fulfillment-notification-senders';
@@ -74,7 +75,7 @@ async function loadMerchant(
 ): Promise<MerchantRecord | null | 'invalid' | 'query_error'> {
   const query = tableQuery(supabase, 'merchants')
     .select(
-      'id, business_name, slug, support_email, email_sender_name, email, tax_identification_number, cac_rc_number'
+      'id, business_name, slug, support_email, email_sender_name, email, tax_identification_number, cac_rc_number, domains(domain, is_primary, status)'
     )
     .eq('id', merchantId);
   const { data, error } = query.maybeSingle
@@ -108,10 +109,11 @@ async function loadMerchant(
 async function loadOrder(
   supabase: SendOrderFulfillmentNotificationParams['supabase'],
   merchantId: string,
-  orderId: string
+  orderId: string,
+  eventType: OrderFulfillmentNotificationEventType
 ): Promise<FulfillmentOrderRecord | null | 'invalid' | 'query_error'> {
   const query = tableQuery(supabase, 'orders')
-    .select(ORDER_WITH_ITEMS_QUERY)
+    .select(buildFulfillmentOrderSelectQuery(ORDER_WITH_ITEMS_QUERY, eventType))
     .eq('id', orderId)
     .eq('merchant_id', merchantId);
   const { data, error } = query.maybeSingle
@@ -199,7 +201,7 @@ export async function sendOrderFulfillmentNotification({
 }: SendOrderFulfillmentNotificationParams): Promise<OrderFulfillmentNotificationResult> {
   const [merchant, order] = await Promise.all([
     loadMerchant(supabase, merchantId),
-    loadOrder(supabase, merchantId, orderId),
+    loadOrder(supabase, merchantId, orderId, eventType),
   ]);
 
   if (merchant === 'query_error' || order === 'query_error') {
@@ -253,11 +255,12 @@ export async function sendOrderFulfillmentNotification({
     return { status: 'skipped', reason: 'order_not_in_required_status' };
   }
 
+  const snapshotOrder =
+    trackingToken === undefined
+      ? order
+      : { ...order, tracking_token: trackingToken };
+
   if (eventType === 'order_shipped') {
-    const snapshotOrder =
-      trackingToken === undefined
-        ? order
-        : { ...order, tracking_token: trackingToken };
     return sendFulfillmentNotificationEmail({
       beforeProviderDispatch,
       courierName,
@@ -282,7 +285,7 @@ export async function sendOrderFulfillmentNotification({
     featureSettings,
     merchant,
     merchantId,
-    order,
+    order: snapshotOrder,
     resetProviderDispatch,
   });
 }

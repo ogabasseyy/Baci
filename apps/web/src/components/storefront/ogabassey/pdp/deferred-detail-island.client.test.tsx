@@ -152,4 +152,28 @@ describe('OgabasseyPdpDeferredDetailClient', () => {
       expect.objectContaining({ productData, storeSlug: 'ogabassey' })
     );
   });
+
+  it('activates deferred tabs immediately when deep-linked via ?review=1#reviews', async () => {
+    const previousHref = window.location.href;
+    window.history.replaceState({}, '', '/laptops/legion?review=1#reviews');
+    mockUseViewportActivation.mockReturnValue({
+      ref: { current: null },
+      isActive: false,
+    });
+
+    try {
+      render(
+        <OgabasseyPdpDeferredDetailClient
+          productData={productData}
+          storeSlug="ogabassey"
+        />
+      );
+
+      expect(
+        await screen.findByRole('region', { name: /deferred product details/i })
+      ).toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, '', previousHref);
+    }
+  });
 });

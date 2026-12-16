@@ -14,7 +14,8 @@ async function ask(
   firstTier = 128,
   explain = false,
   practicalAdvice?: string,
-  single = false
+  single = false,
+  technical = mode === 'compare'
 ) {
   const models = single ? ['iPhone 13'] : ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
@@ -22,7 +23,7 @@ async function ask(
     {
       intent: mode,
       practicalAdvice,
-      technicalDiscussion: mode === 'compare',
+      technicalDiscussion: technical,
       targets: models.map((model) => ({
         model,
         storage: [],
@@ -256,4 +257,23 @@ it('recommends an eligible capacity for one model on a feature question', async 
   );
   expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
   expect(reply?.text).toContain('long trips');
+});
+
+it('keeps useful reasoning alongside stock for a factual feature comparison without research', async () => {
+  const explanation =
+    'Compare the same moving subject in dim lighting to judge blur.';
+  const reply = await ask(
+    'compare',
+    { preferred: null, explanation },
+    'NGN',
+    false,
+    128,
+    false,
+    undefined,
+    false,
+    false
+  );
+  expect(reply?.text).toContain(explanation);
+  expect(reply?.text).toContain('₦');
+  expect(reply?.suggestion).toBeUndefined();
 });

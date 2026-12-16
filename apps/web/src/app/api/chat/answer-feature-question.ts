@@ -49,9 +49,7 @@ export async function answerFeatureQuestion(
     ((plan.outcome === 'technical' && plan.topic) ||
       (goal &&
         (results.length === 2 || (results.length === 1 && plan.topic))) ||
-      (results.length === 2 &&
-        plan.qualitative &&
-        results.every((r) => r.spec)))
+      (results.length === 2 && plan.qualitative))
       ? await input
           .recommend?.(evidence, {
             previousPick,
@@ -107,6 +105,18 @@ export async function answerFeatureQuestion(
   const citations = results.flatMap((r) =>
     r.spec ? [`${r.spec.productName}: ${r.spec.source}`] : []
   );
+  if (
+    plan.outcome === 'facts' &&
+    plan.qualitative &&
+    !complete &&
+    (explanation || plan.practicalAdvice)
+  ) {
+    const reply = presentPhoneShoppingReply(results, [], plan.topic);
+    reply.text = [explanation ?? plan.practicalAdvice, reply.text]
+      .filter(Boolean)
+      .join('\n\n');
+    return { pick: reply, featureChoice };
+  }
   if (plan.outcome === 'technical') {
     const reply = presentPhoneShoppingReply(
       results.map((r) => ({ ...r, line: r.productName ? '' : r.line })),

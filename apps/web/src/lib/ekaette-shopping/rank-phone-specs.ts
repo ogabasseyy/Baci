@@ -6,11 +6,9 @@ import {
   getOgabasseyPreferredProviders,
   OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
-import {
-  ekaettePhoneRankingSchema,
-  ekaetteTechnicalSchema,
-} from '@/schemas/ekaette-phone-ranking';
+import { ekaettePhoneRankingSchema } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { ekaetteTechnicalSchema } from '@/schemas/ekaette-technical';
 
 export type DecisionEvidence = {
   productName: string;

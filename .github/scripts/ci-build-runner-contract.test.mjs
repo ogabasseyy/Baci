@@ -64,13 +64,13 @@ function route(
   );
 }
 
-test('no-op builds do not occupy the private runner', () => {
+test('no-op build checks stay private without extending the timeout', () => {
   for (const value of [
     { web: 'false' },
     { web: '' },
     { mode: 'config-smoke' },
   ]) {
-    assert.equal(route(value), 'ubuntu-24.04');
+    assert.deepEqual(route(value), ['self-hosted', 'Linux', 'X64', 'baci-private-ci']);
     assert.equal(route(value, 'timeout-minutes'), 45);
   }
 });

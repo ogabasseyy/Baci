@@ -117,6 +117,16 @@ END $$;
 RESET ROLE;
 DO $$
 BEGIN
+  -- The legacy public route goes directly to the table. Its lookup may
+  -- have missed a pending review that was committed in the meantime.
+  BEGIN
+    INSERT INTO public.product_reviews(merchant_id,product_id,customer_email,rating,status)
+    VALUES ('b4921000-0000-4000-8000-000000000011','b4921000-0000-4000-8000-000000000031',
+            ' RATING-BUYER@example.test ',4,'pending');
+    RAISE EXCEPTION 'Direct insert duplicated a pending signed-in rating';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    NULL;
+  END;
   IF (SELECT count(*) FROM public.product_reviews
       WHERE merchant_id='b4921000-0000-4000-8000-000000000011') <> 2
     OR NOT EXISTS (SELECT FROM public.product_reviews

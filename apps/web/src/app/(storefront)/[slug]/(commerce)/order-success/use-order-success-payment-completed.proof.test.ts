@@ -56,6 +56,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.resetAllMocks();
+  window.sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
 });
 
 it('retries proof for a reopened paid order and captures once after confirmation', async () => {
@@ -145,4 +147,27 @@ it('ignores a stale lookup after the order identity changes', async () => {
     respond({ ...initialOrder, inventory_confirmed: true });
   });
   expect(captureCheckoutPaymentCompleted).not.toHaveBeenCalled();
+});
+
+it('suppresses web emission when attribution=native is present from external browser handoff', async () => {
+  window.history.replaceState(
+    {},
+    '',
+    '/ogabassey/order-success?orderId=order-1&attribution=native'
+  );
+  renderHook(() =>
+    useOrderSuccessPaymentCompleted(
+      input({
+        order: { ...initialOrder, inventory_confirmed: true },
+      })
+    )
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120_000);
+  });
+  expect(fetchOrder).not.toHaveBeenCalled();
+  expect(captureCheckoutPaymentCompleted).not.toHaveBeenCalled();
+  expect(
+    window.sessionStorage.getItem('baci:bnpl-native-attribution:order-1')
+  ).toBe('1');
 });

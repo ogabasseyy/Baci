@@ -7,6 +7,6 @@ export function getGiftCardCatalogPath(
   family: GiftCardFamily,
   market?: GiftCardMarket
 ) {
-  const path = `${giftCardCatalogPath}/${family.slug}`;
+  const path = `${giftCardCatalogPath}/brands/${family.slug}`;
   return market ? `${path}/${market.slug}` : path;
 }

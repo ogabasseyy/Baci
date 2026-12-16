@@ -16,7 +16,7 @@ it('indexes the Xbox brand at its own URL', async () => {
     params: Promise.resolve({ slug: 'ogabassey', familySlug: 'xbox' }),
     searchParams: Promise.resolve({}),
   });
-  const canonical = 'https://ogabassey.com/gift-cards/xbox';
+  const canonical = 'https://ogabassey.com/gift-cards/brands/xbox';
   expect(metadata).toMatchObject({
     alternates: { canonical },
     openGraph: { url: canonical },

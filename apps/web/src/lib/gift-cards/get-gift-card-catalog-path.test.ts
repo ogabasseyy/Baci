@@ -5,6 +5,6 @@ import { getGiftCardCatalogPath } from './get-gift-card-catalog-path';
 it('builds country paths', () => {
   const family = giftCardFamilies[0];
   expect(getGiftCardCatalogPath(family, family.markets[0])).toBe(
-    '/gift-cards/playstation-store/us'
+    '/gift-cards/brands/playstation-store/us'
   );
 });

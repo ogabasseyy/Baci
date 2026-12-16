@@ -20,7 +20,7 @@ it('keeps UK amounts on the excluded country canonical', async () => {
     }),
     searchParams: Promise.resolve({ amount: '15' }),
   });
-  const canonical = 'https://ogabassey.com/gift-cards/nintendo-eshop/gb';
+  const canonical = 'https://ogabassey.com/gift-cards/brands/nintendo-eshop/gb';
   expect(metadata).toMatchObject({
     alternates: { canonical },
     openGraph: { url: canonical },

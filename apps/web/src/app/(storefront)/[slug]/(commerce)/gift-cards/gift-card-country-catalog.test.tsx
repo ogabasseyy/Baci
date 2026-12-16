@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CountryPage, {
   generateMetadata as countryMetadata,
-} from './[familySlug]/[countrySlug]/page';
+} from './brands/[familySlug]/[countrySlug]/page';
 import BrandPage, {
   generateMetadata as brandMetadata,
-} from './[familySlug]/page';
+} from './brands/[familySlug]/page';
 
 const { notFound, redirect } = vi.hoisted(() => ({
   notFound: () => {
@@ -62,11 +62,11 @@ it('renders crawlable country links and sends dropdown selection to the country 
   });
   const html = renderToStaticMarkup(await BrandPage(page));
   expect(html).toContain('name="country"');
-  expect(html).toContain('/gift-cards/nintendo-eshop/us');
-  expect(html).toContain('/gift-cards/nintendo-eshop/fr');
+  expect(html).toContain('/gift-cards/brands/nintendo-eshop/us');
+  expect(html).toContain('/gift-cards/brands/nintendo-eshop/fr');
   await expect(
     BrandPage(props('nintendo-eshop', undefined, { country: 'fr' }))
-  ).rejects.toThrow('redirect to /gift-cards/nintendo-eshop/fr');
+  ).rejects.toThrow('redirect to /gift-cards/brands/nintendo-eshop/fr');
 });
 
 it('gives amount selections the same canonical and preserves the existing checkout link', async () => {
@@ -74,7 +74,7 @@ it('gives amount selections the same canonical and preserves the existing checko
   await expect(countryMetadata(page)).resolves.toMatchObject({
     robots: { index: true },
     alternates: {
-      canonical: 'https://ogabassey.com/gift-cards/playstation-store/us',
+      canonical: 'https://ogabassey.com/gift-cards/brands/playstation-store/us',
     },
   });
   const html = renderToStaticMarkup(await CountryPage(page));

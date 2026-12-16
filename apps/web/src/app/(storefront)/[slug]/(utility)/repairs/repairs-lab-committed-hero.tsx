@@ -28,6 +28,7 @@ export async function RepairsLabCommittedHero({
         <RepairsLabHero
           repairHref={`${basePath}/repair`}
           swapHref={`${basePath}/swap`}
+          serviceLabel="Ogabassey Repair Service"
         />
       </div>
     </div>

@@ -212,8 +212,15 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
       })
     );
 
-    render(ui);
+    const { container } = render(ui);
 
+    // A ready, cached page must expose one scroll target for the hero and details.
+    const page = container.firstElementChild;
+    expect(page?.tagName).toBe('DIV');
+    expect(page).toContainElement(screen.getByRole('heading', { level: 1 }));
+    expect(page).toContainElement(
+      screen.getByRole('region', { name: 'Product details' })
+    );
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: variantImage,

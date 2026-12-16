@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T12:15:06Z",
-  "source_revision": "26088e2e3bf2e4068005b6c4cdb4250f3e6812b3",
-  "evidence_digest": "f02bc2a76efbabce932d037275271e15f9ad9f77342c8a1b247655a4f3cd49cd",
-  "claims_digest": "719de8d579ee56ac5f4e5b26a51f4de7c19d551f2186d439926f920f34cd3cf2",
-  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia encoded-space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (32ef9d6a13); no change to authentication policy, permissions, or agent write access.",
+  "reviewed_at": "2026-12-16T18:32:31Z",
+  "source_revision": "906e18b210fb3421c65526610eb2c54f2cf16180",
+  "evidence_digest": "7b86bbb18cf562973a4b6de933e860aeb2a774741e502a393e3ea5c3f57698ba",
+  "claims_digest": "71f3de4a1d902279c46c69d3923a087b2d27863330bd7ca819ad05fc5724048a",
+  "review_scope": "Source evidence only. Re-reviewed after extracting MCP get_store_info into apps/web/mcp-server/store-info.ts to surface public Ogabassey lifecycle links (/repairs, /swap, /imei-check, /about); no change to permissions, auth, or write access.",
   "capabilities": [
     {
       "id": "payments",

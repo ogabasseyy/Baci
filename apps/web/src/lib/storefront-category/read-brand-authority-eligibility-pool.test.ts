@@ -410,4 +410,44 @@ describe('bounded brand authority inventory transport', () => {
     });
     expect(gateway).toHaveBeenCalledTimes(1);
   });
+
+  it('returns undefined without calling PostgREST categories fallback when fallbackOnMissingRpc is false', async () => {
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return Response.json(
+          { code: 'PGRST202', message: 'missing function' },
+          { status: 404 }
+        );
+      }
+      throw new Error(`Unexpected fallback call: ${url.pathname}`);
+    });
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Google'],
+        300,
+        { fallbackOnMissingRpc: false }
+      )
+    ).resolves.toBeUndefined();
+    expect(gateway).toHaveBeenCalledTimes(1);
+
+    const manyBrands = Array.from({ length: 26 }, (_, i) => `Brand${i + 1}`);
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        manyBrands,
+        300,
+        { fallbackOnMissingRpc: false }
+      )
+    ).resolves.toBeUndefined();
+    expect(gateway).toHaveBeenCalledTimes(1);
+  });
 });

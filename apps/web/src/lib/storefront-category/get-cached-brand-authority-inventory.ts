@@ -1,84 +1,32 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
 import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
 import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
 import type { RawDbProduct } from '@/lib/normalize-product';
-import { PRODUCT_KEY_SPECS_RELATION_SELECT } from '@/lib/product-key-specs-select';
-import { generateSlug } from '@/lib/seo-utils';
 import { ExpectedBrandAuthorityInventoryRejectionError } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { brandAuthorityPublicData } from '@/lib/storefront-category/brand-authority-public-data';
 import { isBrandAuthorityProductInStock } from '@/lib/storefront-category/brand-authority-stock-filter';
 import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub-types';
-import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
 import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
+import {
+  matchesBrandAuthorityCategory,
+  OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
+  readBrandAuthorityFullInventory,
+} from './read-brand-authority-full-inventory';
 import {
   BRAND_AUTHORITY_CACHE_TIMEOUT_MS,
   runBoundedBrandAuthorityCacheRead,
 } from './run-bounded-brand-authority-cache-read';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
-export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
-/** Complete-pool ceiling shared by optional PDP and article enrichment. */
-export const OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS = 300;
-export const BRAND_AUTHORITY_QUERY_PAGE_SIZE = 100;
-export const BRAND_AUTHORITY_PRODUCTS_SELECT = `
-  id, name, slug, description, images, category, brand, price,
-  compare_at_price, condition, stock, stock_quantity, manage_stock,
-  is_parent, parent_product_id, ${PRODUCT_KEY_SPECS_RELATION_SELECT},
-  has_condition_offers, updated_at,
-  categories:category_id(id, name, slug),
-  product_categories(categories(id, name, slug))
-`;
-
-export function matchesBrandAuthorityCategory(
-  product: RawDbProduct,
-  categorySlug: string
-): boolean {
-  const targetSlug = generateSlug(categorySlug);
-
-  if (
-    Array.isArray(product.product_categories) &&
-    product.product_categories.some((entry) => {
-      const slug = entry?.categories?.slug;
-      return (
-        slug === categorySlug ||
-        (slug ? generateSlug(slug) === targetSlug : false)
-      );
-    })
-  ) {
-    return true;
-  }
-
-  const directCategories = Array.isArray(product.categories)
-    ? product.categories
-    : product.categories
-      ? [product.categories]
-      : [];
-  if (
-    directCategories.some((cat) => {
-      const slug = cat?.slug;
-      return (
-        slug === categorySlug ||
-        (slug ? generateSlug(slug) === targetSlug : false)
-      );
-    })
-  ) {
-    return true;
-  }
-
-  if (
-    typeof product.category === 'string' &&
-    product.category.trim().length > 0 &&
-    generateSlug(product.category) === targetSlug
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
+export {
+  BRAND_AUTHORITY_MAX_QUERY_PAGES,
+  BRAND_AUTHORITY_PRODUCTS_SELECT,
+  BRAND_AUTHORITY_QUERY_PAGE_SIZE,
+  matchesBrandAuthorityCategory,
+  OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
+} from './read-brand-authority-full-inventory';
 export { BRAND_AUTHORITY_CACHE_TIMEOUT_MS };
 
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
@@ -96,21 +44,17 @@ async function readCachedBrandAuthorityInventory(
   'use cache';
 
   try {
-    if (maxProducts !== undefined) {
-      // The bounded pool joins the published merchant, so publish and
-      // unpublish must expire both available and unavailable results.
-      cacheLife('storefront-page');
-      cacheTag(
-        'products',
-        `products-${merchantId}`,
-        'categories',
-        `categories-${merchantId}`,
-        publicationTag
-      );
-    } else {
-      cacheLife('products');
-      cacheTag('products', `products-${merchantId}`);
-    }
+    // Both bounded and unbounded reads hit get_storefront_brand_authority_pool_v1,
+    // which filters active categories and published merchants. Tag both paths so
+    // category toggles and publish/unpublish expire cached results.
+    cacheLife(maxProducts !== undefined ? 'storefront-page' : 'products');
+    cacheTag(
+      'products',
+      `products-${merchantId}`,
+      'categories',
+      `categories-${merchantId}`,
+      publicationTag
+    );
   } catch {
     // Unit tests run without Cache Components enabled.
   }
@@ -173,73 +117,14 @@ async function readInventory(
     return summarizeInventory(products.filter(isBrandAuthorityProductInStock));
   }
 
-  return readFullInventory(supabase, merchantId, categorySlug, brandValues);
-}
-
-async function readFullInventory(
-  supabase: ReturnType<typeof brandAuthorityPublicData.createClient>,
-  merchantId: string,
-  categorySlug: string,
-  brandValues: readonly string[]
-) {
-  const { parentFilter, singleBrand } =
-    buildBrandAuthorityProductFilter(brandValues);
-  const productSelect: string = BRAND_AUTHORITY_PRODUCTS_SELECT;
-  const inStockProducts: RawDbProduct[] = [];
-  let from = 0;
-
-  for (let page = 0; page < BRAND_AUTHORITY_MAX_QUERY_PAGES; page++) {
-    const baseQuery = supabase
-      .from('products')
-      .select(productSelect)
-      .eq('merchant_id', merchantId)
-      .eq('status', 'active')
-      .or(parentFilter);
-    const brandQuery = singleBrand
-      ? baseQuery.ilike('brand', singleBrand)
-      : baseQuery;
-    const { data, error } = await brandQuery
-      .order('updated_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, from + BRAND_AUTHORITY_QUERY_PAGE_SIZE - 1);
-
-    if (error) {
-      throw error;
-    }
-
-    const rawProducts = (data ?? []) as unknown as RawDbProduct[];
-
-    if (
-      page + 1 >= BRAND_AUTHORITY_MAX_QUERY_PAGES &&
-      rawProducts.length === BRAND_AUTHORITY_QUERY_PAGE_SIZE
-    ) {
-      throw new Error(
-        'Brand authority inventory scan exceeded maximum page ceiling'
-      );
-    }
-
-    const matchingProducts = rawProducts.filter((product) =>
-      matchesBrandAuthorityCategory(product, categorySlug)
-    );
-
-    if (matchingProducts.length > 0) {
-      const hydratedProducts = await hydrateAndSanitizePublicProducts(
-        supabase,
-        merchantId,
-        matchingProducts
-      );
-      inStockProducts.push(
-        ...hydratedProducts.filter(isBrandAuthorityProductInStock)
-      );
-    }
-
-    if (rawProducts.length < BRAND_AUTHORITY_QUERY_PAGE_SIZE) {
-      break;
-    }
-    from += BRAND_AUTHORITY_QUERY_PAGE_SIZE;
-  }
-
-  return summarizeInventory(inStockProducts);
+  const products = await readBrandAuthorityFullInventory(
+    supabase,
+    merchantId,
+    categorySlug,
+    brandValues,
+    signal
+  );
+  return summarizeInventory(products);
 }
 
 function summarizeInventory(products: RawDbProduct[]) {

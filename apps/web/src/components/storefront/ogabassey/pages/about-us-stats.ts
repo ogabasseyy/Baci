@@ -91,8 +91,8 @@ export function buildAboutStats({
           icon: RefreshCw,
         }
       : {
-          label: 'Delivery & Support',
-          value: 'Nationwide',
+          label: 'Direct Storefront',
+          value: 'Online Support',
           icon: RefreshCw,
         },
   ];

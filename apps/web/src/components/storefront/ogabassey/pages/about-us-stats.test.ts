@@ -52,7 +52,7 @@ describe('buildAboutStats', () => {
       'IMEI Check',
       '14 Days',
       'Verified',
-      'Nationwide',
+      'Online Support',
     ]);
   });
 

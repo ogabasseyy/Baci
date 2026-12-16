@@ -286,7 +286,7 @@ describe('OgabasseyV2AboutUs', () => {
       expect(screen.getByText('Pre-Purchase Safety')).toBeInTheDocument();
       expect(screen.getByText('In-Store Defect Returns')).toBeInTheDocument();
       expect(screen.getByText('Quality-Checked Devices')).toBeInTheDocument();
-      expect(screen.getByText('Delivery & Support')).toBeInTheDocument();
+      expect(screen.getByText('Direct Storefront')).toBeInTheDocument();
       expect(screen.queryByText('50k+')).toBeNull();
     });
 

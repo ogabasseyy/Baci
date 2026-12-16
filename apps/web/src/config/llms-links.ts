@@ -123,7 +123,7 @@ export const STOREFRONT_PRIMARY_LINKS: readonly LlmsLink[] = [
   {
     title: 'Reviews',
     path: '/reviews',
-    note: 'Signed-in customer order review portal (public store ratings are published on Google Maps and store metadata)',
+    note: 'Signed-in customer order review portal',
   },
   {
     title: 'Blog',

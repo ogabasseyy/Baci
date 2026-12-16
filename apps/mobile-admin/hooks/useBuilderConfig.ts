@@ -40,7 +40,6 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   const [activeAiRequestSequence, setActiveAiRequestSequence] = useState<
     number | null
   >(null);
-
   useLayoutEffect(() => {
     if (merchantRequestRef.current.merchantId !== merchantId) {
       merchantRequestRef.current = {
@@ -48,11 +47,9 @@ export function useBuilderConfig(pageSlug: string = 'home') {
         revision: merchantRequestRef.current.revision + 1,
       };
     }
-    // A completion from the prior committed merchant must never become active
-    // if the user returns to that merchant later.
+    // Invalidate completions even on return to the previous merchant.
     aiRequestSequenceRef.current += 1;
   }, [merchantId]);
-
   useEffect(() => {
     setActiveAiRequestSequence(null);
     messagesMerchantIdRef.current = merchantId;
@@ -84,6 +81,10 @@ export function useBuilderConfig(pageSlug: string = 'home') {
     currentConfig?.merchantId === merchantId
       ? currentConfig.config
       : (configData?.config ?? null);
+  const expectedLastUpdated =
+    currentConfig?.merchantId === merchantId
+      ? currentConfig.expectedLastUpdated
+      : (configData?.lastUpdated ?? null);
   const aiMutation = useMutation({
     mutationFn: async (prompt: string): Promise<BuilderConfig> => {
       const token = session?.access_token;
@@ -132,6 +133,7 @@ export function useBuilderConfig(pageSlug: string = 'home') {
         setCurrentConfig({
           merchantId: requestMerchantId,
           config: data.config,
+          expectedLastUpdated,
         });
         return data.config;
       } catch (error) {
@@ -177,6 +179,7 @@ export function useBuilderConfig(pageSlug: string = 'home') {
           slug: pageSlug,
           merchantId,
           config: effectiveConfig,
+          expectedLastUpdated,
           name: pageSlug === 'home' ? 'Home' : pageSlug,
         }),
       });
@@ -263,7 +266,7 @@ export function useBuilderConfig(pageSlug: string = 'home') {
       configData?.canEdit !== true
     )
       return;
-    setCurrentConfig({ merchantId, config });
+    setCurrentConfig({ merchantId, config, expectedLastUpdated });
   }
   return {
     editLocalDraft,

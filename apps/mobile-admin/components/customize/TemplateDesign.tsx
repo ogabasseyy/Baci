@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import type { BuilderConfig } from '@/hooks/builder-ai-request';
 import { useTheme } from '@/hooks/useTheme';
+import { canvasOrigin } from './canvas-origin';
 import { DesignPanel } from './DesignPanel';
 import {
   applyTemplateDesign,
@@ -10,7 +11,6 @@ import {
   templateDesign,
   validDesign,
 } from './design';
-import { canvasOrigin } from './StorefrontCanvas';
 
 export function TemplateDesign({
   merchantId,
@@ -28,6 +28,7 @@ export function TemplateDesign({
     templateDesign(config)
   );
   const [manual, setManual] = useState<BuilderConfig['content'] | null>(null);
+  const [uploading, setUploading] = useState(false);
   const valid = !design || validDesign(design);
   const candidate =
     design && valid
@@ -47,6 +48,7 @@ export function TemplateDesign({
         Storefront design
       </Text>
       <DesignPanel
+        onUploading={setUploading}
         merchantId={merchantId}
         target="template"
         value={design}
@@ -65,7 +67,7 @@ export function TemplateDesign({
       <TemplatePreview
         config={candidate}
         moveUp={
-          valid && design
+          !uploading && valid && design
             ? (i) => {
                 const content = [...candidate.content];
                 content.splice(i - 1, 0, ...content.splice(i, 1));
@@ -77,7 +79,7 @@ export function TemplateDesign({
       />
       <Pressable
         accessibilityRole="button"
-        disabled={!valid}
+        disabled={uploading || !valid}
         onPress={() => apply(candidate)}
         style={{ backgroundColor: c.primary, padding: 16, borderRadius: 14 }}
       >

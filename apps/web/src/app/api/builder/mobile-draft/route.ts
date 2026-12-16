@@ -5,6 +5,7 @@ import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { loadOfflineAssets, storeAsset } from '@/lib/experience/asset-service';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { currentDraft } from '@/lib/experience/current-draft';
+import { mobileBanner } from '@/lib/experience/mobile-banner';
 import { mobileCopy } from '@/lib/experience/mobile-copy';
 import {
   applyDesign,
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
       const record = await storeAsset(
         ctx,
         {
-          bytes: await image.png({ palette: true }).toBuffer(),
+          bytes: await mobileBanner(image),
           mime: 'image/png',
           alt: 'Store banner',
         },

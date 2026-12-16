@@ -129,7 +129,10 @@ function renderHero({
         overlay={overlay}
         headingLevel={headingLevel}
         action={
-          ctaText?.trim() && ctaLink?.trim() ? (
+          typeof ctaText === 'string' &&
+          ctaText.trim() &&
+          typeof ctaLink === 'string' &&
+          ctaLink.trim() ? (
             <ThemedButton colorRole="primary" size="lg" asChild>
               <ScopedStorefrontLink href={ctaLink}>
                 {ctaText}

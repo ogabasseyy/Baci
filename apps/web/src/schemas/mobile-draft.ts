@@ -58,6 +58,7 @@ export const mobilePages = z.strictObject({
       title,
       design: mobileDesign.nullable(),
       existing: z.boolean(),
+      hideHeading: z.literal(true).optional(),
     })
   ),
 });

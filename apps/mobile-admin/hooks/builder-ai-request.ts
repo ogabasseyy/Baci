@@ -50,6 +50,7 @@ export interface BuilderMutationVariables {
 }
 
 export interface MerchantBuilderDraft {
+  expectedLastUpdated: string | null;
   merchantId: string;
   config: BuilderConfig;
 }

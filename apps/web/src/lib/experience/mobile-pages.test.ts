@@ -66,3 +66,15 @@ it('requires product navigation to replace a native collection', () => {
     'View product'
   );
 });
+it('inherits the storefront theme and keeps authored headings on design-only saves', () => {
+  const m = base();
+  m.routes.push({ path: '/pages/about-us', view: 'editorial' });
+  const file = editPage(m, '/pages/about-us', undefined, null);
+  m.files.push(file);
+  expect(file.content).not.toContain('#182038');
+  expect(file.content).not.toContain('<h1>');
+  expect(readPages(m).pages['/pages/about-us'].title).toBe('about us');
+  expect(editPage(m, '/pages/about-us', 'About', null).content).toContain(
+    '<h1>About</h1>'
+  );
+});

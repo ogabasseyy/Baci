@@ -110,3 +110,14 @@ it('supplies complete link props for a decorative template hero', () => {
     align: 'center',
   });
 });
+it('keeps a bottom banner below the only block without a header', () => {
+  const config = { root: {}, content: [base.content[1]] };
+  const next = applyTemplateDesign(config, {
+    placement: 'bottom',
+    image: 'sun',
+    note: '',
+    layout: 'original',
+    accent: null,
+  });
+  expect(templateDesign(next).placement).toBe('bottom');
+});

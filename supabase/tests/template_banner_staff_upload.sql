@@ -5,6 +5,7 @@ INSERT INTO auth.users (id, instance_id, aud, role, email) VALUES
   ('ba496000-0000-4000-8000-0000000000a3', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'builder-banner-staff-allowed@example.invalid'),
   ('ba496000-0000-4000-8000-0000000000a4', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'builder-banner-staff-denied@example.invalid');
 
+SELECT set_config('request.jwt.claim.sub','ba496000-0000-4000-8000-0000000000a1',true);
 INSERT INTO public.merchants (id, user_id, email, business_name, slug, country, payout_currency)
 VALUES ('ba496000-0000-4000-8000-0000000000b1', 'ba496000-0000-4000-8000-0000000000a1', 'builder-banner-owner@example.invalid', 'Synthetic Builder Banner Store', 'synthetic-builder-banner', 'NG', 'NGN');
 INSERT INTO public.staff_members (merchant_id, user_id, email, role, permissions, status) VALUES

@@ -20,3 +20,19 @@ it('shows loading, retries inspection and opens the template only after success'
   expect(await screen.findByText('Template')).toBeTruthy();
   client.clear();
 });
+it('retains the mounted template on background inspection errors', async () => {
+  const client = new QueryClient();
+  mocks.api
+    .mockResolvedValueOnce({ draft: null })
+    .mockRejectedValueOnce(Error('offline'));
+  render(
+    <QueryClientProvider client={client}>
+      <DraftSelector merchantId="qa">Template</DraftSelector>
+    </QueryClientProvider>
+  );
+  const template = await screen.findByText('Template');
+  await client.refetchQueries();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(screen.getByText('Template')).toBe(template);
+  client.clear();
+});

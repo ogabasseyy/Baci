@@ -53,6 +53,7 @@ it('selects the requested route and captures only verified output with owner ass
   );
 });
 it('rejects missing routes, invalid output and failed captures', async () => {
+  f.assets.mockResolvedValue([]);
   f.capture.mockClear();
   await expect(render('/missing')).rejects.toThrow('NO_ROUTE');
   f.verify.mockImplementationOnce(() => {

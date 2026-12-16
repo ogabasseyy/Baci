@@ -23,7 +23,7 @@ export function DraftSelector({
     refetchOnWindowFocus: false,
   });
   if (query.isPending) return <ActivityIndicator style={s.fill} />;
-  if (query.isError)
+  if (!query.data)
     return (
       <View style={s.center}>
         <Text style={{ color: colors.text }}>

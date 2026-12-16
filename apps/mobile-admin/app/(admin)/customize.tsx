@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Button } from 'react-native';
 import { DraftSelector } from '@/components/customize/DraftSelector';
 import { PageEditor } from '@/components/customize/PageEditor';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,7 +11,11 @@ export default function CustomizeScreen() {
 }
 function ConnectedCustomizeScreen() {
   const { user } = useAuth();
-  const { merchant } = useMerchant();
+  const { merchant, error, refetch } = useMerchant();
+  if (!merchant?.id && error)
+    return (
+      <Button title="Retry loading your store" onPress={() => void refetch()} />
+    );
   if (!merchant?.id || !user) return <ActivityIndicator />;
   if (user.id !== merchant.user_id)
     return <LegacyCustomizeScreen unified key={merchant.id} />;

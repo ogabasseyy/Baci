@@ -44,7 +44,7 @@ export function isolateHome(
   m.files.push(home);
   return { home, file };
 }
-function generate(state: Pages, links: boolean) {
+function generate(state: Pages, links: boolean, legacy = false) {
   const catalog = Object.keys(state.pages).some(
     (path) => !path.startsWith('/pages/') && !state.pages[path].existing
   );
@@ -98,7 +98,7 @@ function generate(state: Pages, links: boolean) {
         : '<Listing {...props}/>';
     const style = {
       padding: 20,
-      color: d?.accent ?? '#182038',
+      color: d?.accent ?? (legacy ? '#182038' : undefined),
       display: 'grid',
       gridTemplateColumns: 'minmax(0,1fr)',
       overflowWrap: 'anywhere',
@@ -108,7 +108,7 @@ function generate(state: Pages, links: boolean) {
       textAlign: d?.layout === 'editorial' ? 'center' : 'left',
     };
     const top = d?.placement !== 'bottom';
-    const heading = `<h1>${title}</h1>`;
+    const heading = page.hideHeading ? '' : `<h1>${title}</h1>`;
     lines.push(
       'if(' +
         condition +
@@ -131,8 +131,9 @@ export function readPages(m: ExperienceManifest): Pages {
     JSON.parse(source.split('\n', 1)[0].slice(3))
   );
   if (
-    generate(state, m.capabilities?.includes('navigation') ?? false) !==
-      source ||
+    (generate(state, !!m.capabilities?.includes('navigation')) !== source &&
+      generate(state, !!m.capabilities?.includes('navigation'), true) !==
+        source) ||
     state.original === wrapper ||
     (state.separateHome &&
       (state.original === homePath(state) ||
@@ -171,7 +172,15 @@ export function editPage(
     route ? m.routes : [...m.routes, { path, view }]
   );
   state.pages[path] = {
-    title: title ?? prev?.title ?? 'New page',
+    title:
+      title ??
+      prev?.title ??
+      (path.startsWith('/pages/')
+        ? path.slice(7).replaceAll('-', ' ').trim() || 'Page'
+        : path.split('/')[1]),
+    ...(!title && (prev ? prev.hideHeading : route)
+      ? { hideHeading: true as const }
+      : {}),
     design: design === undefined ? (prev?.design ?? null) : design,
     existing: prev?.existing ?? !!route,
   };

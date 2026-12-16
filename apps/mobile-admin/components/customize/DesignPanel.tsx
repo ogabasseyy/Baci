@@ -1,21 +1,22 @@
-import * as picker from 'expo-image-picker';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
-import { apiClient } from '@/lib/api-client';
 import { type Design, defaults } from './design';
+import { uploadBanner } from './upload-banner';
 export function DesignPanel({
   merchantId,
   target,
   value,
   onChange,
-  disabled = false,
+  onUploading,
+  disabled: locked = false,
 }: {
   merchantId: string;
   target: 'custom' | 'template';
   value: Design | null;
   onChange: (value: Design | null) => void;
   disabled?: boolean;
+  onUploading?: (value: boolean) => void;
 }) {
   const { colors: c } = useTheme();
   const design = value ?? defaults;
@@ -30,29 +31,22 @@ export function DesignPanel({
   };
   const [uploading, upload] = useState(false);
   const [message, notify] = useState('');
+  const disabled = locked || uploading;
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   async function pick() {
+    if (disabled) return;
+    onUploading?.(true);
     upload(true);
     notify('');
     try {
-      const result = await picker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        base64: true,
-        quality: 0.8,
-      });
-      if (result.canceled) return;
-      const bytes = result.assets[0]?.base64;
-      if (!bytes || bytes.length > 2800000) {
-        notify('Choose an image under 2 MB.');
-        return;
-      }
-      const photo = await apiClient<{ url?: string; assetId?: string }>(
-        '/api/builder/mobile-draft',
-        {
-          method: 'POST',
-          body: JSON.stringify({ action: 'upload', bytes, merchantId, target }),
-        }
-      );
-      if (target === 'custom' ? !photo.assetId : !photo.url) throw Error();
+      const photo = await uploadBanner(merchantId, target, active, notify);
+      if (!photo || !active.current) return;
       onChange({
         ...design,
         image: 'upload',
@@ -66,7 +60,10 @@ export function DesignPanel({
           : 'Could not upload this image. Try a smaller JPEG or PNG.'
       );
     } finally {
-      upload(false);
+      if (active.current) {
+        upload(false);
+        onUploading?.(false);
+      }
     }
   }
   const ink = { color: c.text };

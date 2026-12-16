@@ -4,10 +4,15 @@ import { mobileJsxText } from './mobile-jsx-text';
 // Only JSX text can be edited. Never interpolate generated code or replace strings in handlers.
 export function mobileCopy(source: string) {
   if (source.length > 262144) return null;
-  const tree = parse(source, {
-    sourceType: 'module',
-    plugins: ['jsx', 'typescript'],
-  });
+  let tree: ReturnType<typeof parse>;
+  try {
+    tree = parse(source, {
+      sourceType: 'module',
+      plugins: ['jsx', 'typescript'],
+    });
+  } catch {
+    return null;
+  }
   const headings: Array<{ start: number; end: number; title: string } | null> =
     [];
   JSON.stringify(tree, (_, node) => {
@@ -20,9 +25,13 @@ export function mobileCopy(source: string) {
       headings.push(
         node.children.length === 1 &&
           child.type === 'JSXText' &&
-          child.value.trim().length > 0 &&
+          child.value.replace(/\s+/g, ' ').trim().length > 0 &&
           child.value.length <= 180
-          ? { title: child.value.trim(), start: child.start, end: child.end }
+          ? {
+              title: child.value.replace(/\s+/g, ' ').trim(),
+              start: child.start,
+              end: child.end,
+            }
           : null
       );
     }

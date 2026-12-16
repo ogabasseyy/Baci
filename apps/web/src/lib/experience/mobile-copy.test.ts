@@ -20,3 +20,7 @@ it('does not guess between headings or overwrite expressions', () => {
   ])
     expect(mobileCopy(source)).toBeNull();
 });
+it('keeps non-TSX sources inspectable and normalizes multiline copy', () => {
+  expect(mobileCopy('const a = <string>value')).toBeNull();
+  expect(mobileCopy('const a=<h1>Shop\n now</h1>')?.title).toBe('Shop now');
+});

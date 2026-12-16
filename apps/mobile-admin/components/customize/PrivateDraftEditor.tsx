@@ -202,6 +202,10 @@ export function PrivateDraftEditor({
             ) : null}
             {panel ? (
               <DesignPanel
+                onUploading={(pending) => {
+                  lock.current = pending;
+                  setBusy(pending ? 'Uploading' : '');
+                }}
                 merchantId={merchantId}
                 target="custom"
                 value={design ?? null}

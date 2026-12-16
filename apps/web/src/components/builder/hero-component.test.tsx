@@ -174,6 +174,8 @@ it.each([
   ['', undefined],
   ['', '/'],
   ['Shop', undefined],
+  [42, '/'],
+  ['Shop', {}],
 ])('omits incomplete banner actions (%s, %s)', (ctaText, ctaLink) => {
   const renderHero = heroComponent.render as (
     props: Record<string, unknown>

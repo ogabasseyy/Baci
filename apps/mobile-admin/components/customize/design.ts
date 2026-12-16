@@ -62,7 +62,8 @@ export function templateDesign(base: BuilderConfig): Design {
         body: String(props.content),
       })),
     accent: base.theme?.colors?.primary ?? null,
-    placement: pos > 1 ? 'bottom' : 'top',
+    placement:
+      pos > (base.content[0]?.type === 'Header' ? 1 : 0) ? 'bottom' : 'top',
     note: typeof note?.props.content === 'string' ? note.props.content : '',
     ...(typeof src === 'string' &&
     (src.startsWith('https://') ||

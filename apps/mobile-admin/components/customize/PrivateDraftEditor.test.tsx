@@ -144,17 +144,12 @@ import { act, waitFor } from '@testing-library/react';
 
 it('does not save a snapshot captured before an upload changed the banner', async () => {
   let uploaded!: (value: { assetId: string }) => void;
-  let captured!: (value: { png: string; version: number }) => void;
+
   const api = vi.mocked(apiClient).mockClear();
   api
     .mockReturnValueOnce(
       new Promise((r) => {
         uploaded = r;
-      })
-    )
-    .mockReturnValueOnce(
-      new Promise((r) => {
-        captured = r;
       })
     )
     .mockResolvedValueOnce({ png: 'fresh', version: 3 });
@@ -175,9 +170,9 @@ it('does not save a snapshot captured before an upload changed the banner', asyn
   await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByText('Review changes'));
   await act(async () => uploaded({ assetId: 'a'.repeat(64) }));
-  await act(async () => captured({ png: 'old', version: 3 }));
+  expect(api).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Save private draft')).toBeNull();
-  fireEvent.click(screen.getByText('Retry preview'));
+  fireEvent.click(screen.getByText('Review changes'));
   expect(await screen.findByText('Save private draft')).toBeTruthy();
   expect(api).toHaveBeenLastCalledWith(
     '/api/builder/mobile-draft',

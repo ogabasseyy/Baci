@@ -35,7 +35,6 @@ export function TemplateControls({
   const [rewriting, setRewriting] = useState('');
   return (
     <>
-      {' '}
       {unified &&
       canEdit &&
       config &&

@@ -44,10 +44,11 @@ async function submitHelpfulVote(reviewId: string): Promise<HelpfulVoteResult> {
     const response = await fetch(`/api/reviews/${reviewId}/helpful`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ voter_identifier: voterIdentifier }),
+      body: JSON.stringify({ voterIdentifier }),
     });
 
-    const data: { helpful_count?: number } = await response.json();
+    const data: { helpfulCount?: number; helpful_count?: number } =
+      await response.json();
 
     if (response.status === 409) {
       return { status: 'already-voted' };
@@ -57,7 +58,10 @@ async function submitHelpfulVote(reviewId: string): Promise<HelpfulVoteResult> {
       return { status: 'error' };
     }
 
-    return { status: 'voted', helpfulCount: data.helpful_count ?? 0 };
+    return {
+      status: 'voted',
+      helpfulCount: data.helpfulCount ?? data.helpful_count ?? 0,
+    };
   } catch (_error) {
     return { status: 'error' };
   }
@@ -124,7 +128,7 @@ export function ReviewCard({ review, className }: ReviewCardProps) {
           <div className="flex items-center gap-2 mb-1">
             <StarRating rating={review.rating} size="sm" />
             {review.verified_purchase && (
-              <span className="inline-flex items-center gap-1 text-xs text-green-600 font-medium">
+              <span className="inline-flex items-center gap-1 text-xs text-primary font-medium">
                 <CheckCircle className="size-3" />
                 Verified Purchase
               </span>

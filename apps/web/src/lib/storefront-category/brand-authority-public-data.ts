@@ -1,3 +1,4 @@
+import type { MerchantTrustProfileDraft } from '@baci/shared';
 import { cacheLife, cacheTag } from 'next/cache';
 import { readStorefrontMerchantSnapshot } from '@/lib/storefront-merchant-snapshot';
 import { unwrapStorefrontReadResultForCache } from '@/lib/storefront-read-result';
@@ -13,6 +14,7 @@ export interface BrandAuthorityMerchant {
   is_published?: boolean;
   payout_currency: string;
   slug: string;
+  trust_profile?: MerchantTrustProfileDraft | null;
 }
 
 export interface BrandAuthorityCategory {
@@ -66,6 +68,14 @@ async function getCachedMerchant(
         typeof row.custom_domain === 'string' ? row.custom_domain : null,
     })
   );
+  const trustProfile =
+    (merchant.is_published === true || merchant.is_published === undefined) &&
+    merchant.trust_profile !== null &&
+    typeof merchant.trust_profile === 'object' &&
+    !Array.isArray(merchant.trust_profile)
+      ? (merchant.trust_profile as MerchantTrustProfileDraft)
+      : undefined;
+
   return {
     business_name: merchant.business_name,
     country:
@@ -81,6 +91,7 @@ async function getCachedMerchant(
         ? merchant.payout_currency
         : 'NGN',
     slug: merchant.slug,
+    ...(trustProfile ? { trust_profile: trustProfile } : {}),
   };
 }
 

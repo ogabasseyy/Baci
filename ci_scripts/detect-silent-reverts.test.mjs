@@ -103,3 +103,62 @@ it('uses the full checkout for the private-repository revert guard', () => {
   assert.match(guard, /BASE_SHA:.*pull_request.base.sha/);
   assert.doesNotMatch(guard, /git fetch/);
 });
+
+it('sets up Node 24 before any node invocation in silent-revert-guard and scales private runner timeouts', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/ci.yml', import.meta.url),
+    'utf8'
+  );
+  const guard =
+    workflow
+      .split('    name: Silent Revert Guard')[1]
+      ?.split('\n  quality:')[0] ?? '';
+
+  const steps = guard.split('\n      - ').slice(1);
+  const setupNodeStepIndex = steps.findIndex(
+    (step) =>
+      /uses:\s+actions\/setup-node@[0-9a-f]{40}/.test(step) &&
+      /node-version:\s*['"]24['"]/.test(step)
+  );
+  assert.ok(
+    setupNodeStepIndex >= 0,
+    'silent-revert-guard must configure Node 24'
+  );
+
+  const nodeCommandStepIndices = steps
+    .map((step, index) => (/\bnode\s+/.test(step) ? index : -1))
+    .filter((index) => index >= 0);
+  assert.equal(
+    nodeCommandStepIndices.length,
+    2,
+    'silent-revert-guard must invoke node in both verification and detection steps'
+  );
+  for (const stepIndex of nodeCommandStepIndices) {
+    assert.ok(
+      setupNodeStepIndex < stepIndex,
+      'actions/setup-node must precede every node command step in silent-revert-guard'
+    );
+  }
+
+  const prodTypecheck =
+    workflow
+      .split('  quality-typecheck-build:')[1]
+      ?.split('\n  quality-test:')[0] ?? '';
+  assert.match(
+    prodTypecheck,
+    /timeout-minutes: \$\{\{ needs\.changes\.outputs\.private_ci_trusted == 'true' && 45 \|\| 30 \}\}/
+  );
+  assert.match(
+    prodTypecheck,
+    /timeout-minutes: \$\{\{ needs\.changes\.outputs\.private_ci_trusted == 'true' && 30 \|\| 15 \}\}/
+  );
+
+  const misc =
+    workflow
+      .split('  quality-misc:')[1]
+      ?.split('\n  quality-quiz-approval:')[0] ?? '';
+  assert.match(
+    misc,
+    /timeout-minutes: \$\{\{ needs\.changes\.outputs\.private_ci_trusted == 'true' && 30 \|\| 15 \}\}/
+  );
+});

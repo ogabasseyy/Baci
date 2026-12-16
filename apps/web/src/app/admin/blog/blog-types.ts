@@ -5,6 +5,7 @@ export type PlatformAdminBlogStatus = 'draft' | 'published' | 'archived';
 export type PlatformAdminBlogPostSummary = {
   id: string;
   published_at: string | null;
+  seo_noindex?: boolean;
   slug: string;
   status: PlatformAdminBlogStatus;
   title: string;

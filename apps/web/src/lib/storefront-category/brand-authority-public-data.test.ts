@@ -73,6 +73,84 @@ describe('brandAuthorityPublicData', () => {
     );
   });
 
+  it('preserves trust_profile for published non-Ogabassey merchants and omits it when unpublished', async () => {
+    const configuredTrustProfile = {
+      return_policy: {
+        window_days: 7,
+        return_method: 'mail' as const,
+        return_fees: 'customer_pays' as const,
+      },
+      shipping_policy: {
+        shipping_fee_type: 'free' as const,
+        regions: ['NG'],
+        handling_days_min: 0,
+        handling_days_max: 1,
+        transit_days_min: 1,
+        transit_days_max: 3,
+      },
+    };
+    mockReadStorefrontMerchantSnapshot.mockResolvedValueOnce({
+      status: 'found',
+      value: {
+        custom_domain: 'gadgetworld.ng',
+        resolution_status: 'found',
+        merchant_data: {
+          business_name: 'Gadget World',
+          country: 'NG',
+          id: 'merchant-gw',
+          is_published: true,
+          payout_currency: 'NGN',
+          slug: 'gadget-world',
+          trust_profile: configuredTrustProfile,
+        },
+        feature_settings: null,
+      },
+    });
+
+    await expect(
+      brandAuthorityPublicData.getMerchant('gadget-world')
+    ).resolves.toEqual({
+      business_name: 'Gadget World',
+      country: 'NG',
+      custom_domain: 'gadgetworld.ng',
+      id: 'merchant-gw',
+      is_published: true,
+      payout_currency: 'NGN',
+      slug: 'gadget-world',
+      trust_profile: configuredTrustProfile,
+    });
+
+    mockReadStorefrontMerchantSnapshot.mockResolvedValueOnce({
+      status: 'found',
+      value: {
+        custom_domain: 'draft.example',
+        resolution_status: 'found',
+        merchant_data: {
+          business_name: 'Draft Store',
+          country: 'NG',
+          id: 'merchant-2',
+          is_published: false,
+          payout_currency: 'NGN',
+          slug: 'draft-store',
+          trust_profile: configuredTrustProfile,
+        },
+        feature_settings: null,
+      },
+    });
+
+    await expect(
+      brandAuthorityPublicData.getMerchant('draft-store')
+    ).resolves.toEqual({
+      business_name: 'Draft Store',
+      country: 'NG',
+      custom_domain: 'draft.example',
+      id: 'merchant-2',
+      is_published: false,
+      payout_currency: 'NGN',
+      slug: 'draft-store',
+    });
+  });
+
   it('propagates boolean is_published when present in the merchant snapshot', async () => {
     mockReadStorefrontMerchantSnapshot.mockResolvedValue({
       status: 'found',

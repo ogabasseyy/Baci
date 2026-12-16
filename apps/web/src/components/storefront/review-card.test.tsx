@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ReviewCard } from './review-card';
 
@@ -79,5 +79,29 @@ describe('ReviewCard', () => {
     );
 
     expect(screen.getByText('Verified customer')).toBeInTheDocument();
+  });
+
+  it('submits voterIdentifier to /api/reviews/[id]/helpful and updates count', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ success: true, helpfulCount: 4 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ReviewCard review={baseReview} />);
+    const button = screen.getByRole('button', { name: /Helpful \(0\)/i });
+    fireEvent.click(button);
+
+    expect(
+      await screen.findByRole('button', { name: /Helpful \(4\)/i })
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/reviews/review-1/helpful',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"voterIdentifier":'),
+      })
+    );
   });
 });

@@ -22,10 +22,19 @@ export function supportsGoogleRegionalShippingSchema(
   );
 }
 
+export type ProductSchemaShippingRateType = 'exact' | 'upper_bound';
+
 export interface ProductSchemaShippingRate {
   addressCountry: string;
   addressRegion?: string;
   price: number;
+  /**
+   * `'exact'` (default) emits `MonetaryAmount.value` for uniform rates.
+   * `'upper_bound'` emits `MonetaryAmount.maxValue` (without `value`, per
+   * Google Merchant Listing structured data rules) when a rate represents a
+   * verified national or multi-variant ceiling.
+   */
+  rateType?: ProductSchemaShippingRateType;
   currency: string;
   handlingDaysMin?: number;
   handlingDaysMax?: number;
@@ -161,7 +170,9 @@ export function buildOfferShippingDetailsFromRates(
     }
     const roundedPrice = Math.round(rate.price * 100) / 100;
     const normalizedPrice = Object.is(roundedPrice, -0) ? 0 : roundedPrice;
-    const dedupeKey = `${normalizedCountry}|${normalizedRegion ?? ''}|${normalizedPrice}|${normalizedCurrency}|${handlingMin}-${handlingMax}|${transitMin}-${transitMax}`;
+    const isUpperBoundRate =
+      rate.rateType === 'upper_bound' && normalizedPrice > 0;
+    const dedupeKey = `${normalizedCountry}|${normalizedRegion ?? ''}|${isUpperBoundRate ? 'max' : 'val'}:${normalizedPrice}|${normalizedCurrency}|${handlingMin}-${handlingMax}|${transitMin}-${transitMax}`;
     if (seenDetailKeys.has(dedupeKey)) {
       continue;
     }
@@ -169,11 +180,17 @@ export function buildOfferShippingDetailsFromRates(
 
     details.push({
       '@type': 'OfferShippingDetails',
-      shippingRate: {
-        '@type': 'MonetaryAmount',
-        value: normalizedPrice,
-        currency: normalizedCurrency,
-      },
+      shippingRate: isUpperBoundRate
+        ? {
+            '@type': 'MonetaryAmount',
+            maxValue: normalizedPrice,
+            currency: normalizedCurrency,
+          }
+        : {
+            '@type': 'MonetaryAmount',
+            value: normalizedPrice,
+            currency: normalizedCurrency,
+          },
       shippingDestination: {
         '@type': 'DefinedRegion',
         addressCountry: normalizedCountry,

@@ -8,6 +8,8 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import type { brandAuthorityPageLoader } from '@/lib/storefront-category/load-brand-authority-page';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { MerchantTrustProfileSource } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 type LoadedBrandAuthorityPage = NonNullable<
   Awaited<ReturnType<typeof brandAuthorityPageLoader.load>>
@@ -28,8 +30,9 @@ export type BrandAuthorityPageContentModel = Pick<
   brand: Pick<LoadedBrandAuthorityPage['brand'], 'displayName'>;
   merchant: Pick<
     LoadedBrandAuthorityPage['merchant'],
-    'country' | 'payout_currency'
-  > & { slug?: string | null };
+    'country' | 'payout_currency' | 'slug' | 'trust_profile'
+  > &
+    MerchantTrustProfileSource;
   familyLinks?: Array<{
     href: string;
     label: string;
@@ -74,12 +77,18 @@ export function BrandAuthorityPageContent({
 }: BrandAuthorityPageContentProps) {
   const isOgabassey = page.merchant.slug === 'ogabassey';
   const currency = resolveMerchantCurrencyConfig(page.merchant).code;
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (

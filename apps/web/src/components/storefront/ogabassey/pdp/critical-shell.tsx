@@ -111,7 +111,8 @@ export function OgabasseyPdpCriticalShell({
   product,
   summaryCommerce,
 }: OgabasseyPdpCriticalShellProps) {
-  const compactOffer = getCompactOffer(product.id).enabled;
+  const hero = initialImage || product.image;
+  const compactOffer = getCompactOffer(product.id, hero).enabled;
   const intro = product.descriptionExcerpt ? (
     <p data-ogabassey-pdp-intro>{product.descriptionExcerpt}</p>
   ) : null;
@@ -167,7 +168,7 @@ export function OgabasseyPdpCriticalShell({
               productId={product.id}
               alt={product.name}
               fallbackImage={fallbackImage || product.image}
-              initialImage={initialImage || product.image}
+              initialImage={hero}
             />
             <OgabasseyPdpCriticalConditionBadge
               conditionPreset={conditionPreset}

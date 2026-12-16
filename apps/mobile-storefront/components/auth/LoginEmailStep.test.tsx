@@ -1,15 +1,28 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import type { WebBrowserResultType } from 'expo-web-browser';
+import { Alert } from 'react-native';
 import { LoginEmailStep } from '@/components/auth/LoginEmailStep';
 import {
   PRIVACY_POLICY_URL,
   TERMS_OF_SERVICE_URL,
 } from '@/components/settings/constants';
 import Colors from '@/constants/Colors';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 
 jest.mock('@/components/icons/GoogleLogo', () => ({
   GoogleLogo: () => null,
 }));
+
+jest.mock('@/lib/open-in-app-browser', () => ({
+  openInAppBrowser: jest.fn(),
+}));
+
+const mockOpenInAppBrowser = jest.mocked(openInAppBrowser);
 
 describe('LoginEmailStep', () => {
   const onAppleSignIn = jest.fn();
@@ -20,7 +33,10 @@ describe('LoginEmailStep', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    mockOpenInAppBrowser.mockResolvedValue({
+      type: 'opened' as WebBrowserResultType,
+    });
+    jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   });
 
   it('renders code sign-in choices and forwards each action', () => {
@@ -59,8 +75,50 @@ describe('LoginEmailStep', () => {
     expect(onToggleAuthMethod).toHaveBeenCalledTimes(1);
     expect(onGoogleSignIn).toHaveBeenCalledTimes(1);
     expect(onAppleSignIn).toHaveBeenCalledTimes(1);
-    expect(Linking.openURL).toHaveBeenCalledWith(TERMS_OF_SERVICE_URL);
-    expect(Linking.openURL).toHaveBeenCalledWith(PRIVACY_POLICY_URL);
+    expect(mockOpenInAppBrowser).toHaveBeenCalledWith(TERMS_OF_SERVICE_URL);
+    expect(mockOpenInAppBrowser).toHaveBeenCalledWith(PRIVACY_POLICY_URL);
+  });
+
+  it('shows a graceful alert instead of rejecting when legal links fail to open', async () => {
+    mockOpenInAppBrowser
+      .mockRejectedValueOnce(new Error('Unable to open URL'))
+      .mockRejectedValueOnce(new Error('No Android Custom Tabs browser found'));
+
+    render(
+      <LoginEmailStep
+        authMethod="otp"
+        colors={Colors.light}
+        email=""
+        emailError={null}
+        isAppleLoading={false}
+        isGoogleLoading={false}
+        isLoading={false}
+        onAppleSignIn={onAppleSignIn}
+        onContinue={onContinue}
+        onEmailChange={onEmailChange}
+        onGoogleSignIn={onGoogleSignIn}
+        onToggleAuthMethod={onToggleAuthMethod}
+      />
+    );
+
+    fireEvent.press(
+      screen.getByRole('link', { name: 'Open terms of service' })
+    );
+    fireEvent.press(screen.getByRole('link', { name: 'Open privacy policy' }));
+
+    await waitFor(() => {
+      expect(Alert.alert).toHaveBeenCalledTimes(2);
+    });
+    expect(Alert.alert).toHaveBeenNthCalledWith(
+      1,
+      'Unable to open link',
+      'Unable to open link on this device.'
+    );
+    expect(Alert.alert).toHaveBeenNthCalledWith(
+      2,
+      'Unable to open link',
+      'Unable to open link on this device.'
+    );
   });
 
   // After signing out from a code sign-in, the email placeholder came back

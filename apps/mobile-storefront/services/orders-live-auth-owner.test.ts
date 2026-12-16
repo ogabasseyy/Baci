@@ -9,6 +9,7 @@ import {
   assertLiveCheckoutSendOwner,
   readActiveCheckoutSession,
   resolveCheckoutOrderAuth,
+  verifyLiveCheckoutSendOwner,
 } from './orders-live-auth-owner';
 
 jest.mock('@/lib/logger', () => ({
@@ -84,14 +85,16 @@ describe('resolveCheckoutOrderAuth', () => {
       })),
     };
 
-    const { outcome, storedSession } = await resolveCheckoutOrderAuth({
-      auth,
-      expectedOwner: accountA,
-      initialStoredSession: null,
-      readCurrentStoredSession: async () => null,
-    });
+    const { outcome, storedSession, usedActiveSessionRecovery } =
+      await resolveCheckoutOrderAuth({
+        auth,
+        expectedOwner: accountA,
+        initialStoredSession: null,
+        readCurrentStoredSession: async () => null,
+      });
 
     expect(storedSession).toEqual(active);
+    expect(usedActiveSessionRecovery).toBe(true);
     expect(outcome.result.session).toEqual(refreshed);
     expect(outcome.failureReason).toBeUndefined();
   });
@@ -312,5 +315,84 @@ describe('assertLiveCheckoutSendOwner', () => {
         storageUserId: undefined,
       })
     ).not.toThrow();
+  });
+});
+
+describe('verifyLiveCheckoutSendOwner', () => {
+  it('verifies via getSession when direct storage misses after active-session recovery', async () => {
+    const active = makeSession('active-access', 'active-refresh', accountA);
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: active },
+        error: null,
+      })),
+    };
+
+    await expect(
+      verifyLiveCheckoutSendOwner(accountA, {
+        auth,
+        resolvedUserIds: [accountA],
+        sendSession: { session: null, timedOut: false },
+        usedActiveSessionRecovery: true,
+      })
+    ).resolves.toBeUndefined();
+    expect(auth.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects as AUTH_ERROR when both storage and getSession return null after recovery', async () => {
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: null },
+        error: null,
+      })),
+    };
+
+    await expect(
+      verifyLiveCheckoutSendOwner(accountA, {
+        auth,
+        resolvedUserIds: [accountA],
+        sendSession: { session: null, timedOut: false },
+        usedActiveSessionRecovery: true,
+      })
+    ).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+  });
+
+  it('rejects as AUTH_ERROR when storage misses and getSession returns a different user', async () => {
+    const other = makeSession('other-access', 'other-refresh', accountB);
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: other },
+        error: null,
+      })),
+    };
+
+    await expect(
+      verifyLiveCheckoutSendOwner(accountA, {
+        auth,
+        resolvedUserIds: [accountA],
+        sendSession: { session: null, timedOut: false },
+        usedActiveSessionRecovery: true,
+      })
+    ).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+  });
+
+  it('rejects as AUTH_ERROR when storage was cleared after non-recovered session resolution', async () => {
+    const active = makeSession('active-access', 'active-refresh', accountA);
+    const auth = {
+      getSession: jest.fn(async () => ({
+        data: { session: active },
+        error: null,
+      })),
+    };
+
+    await expect(
+      verifyLiveCheckoutSendOwner(accountA, {
+        auth,
+        resolvedUserIds: [accountA],
+        sendSession: { session: null, timedOut: false },
+        usedActiveSessionRecovery: false,
+      })
+    ).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+    expect(auth.getSession).not.toHaveBeenCalled();
   });
 });

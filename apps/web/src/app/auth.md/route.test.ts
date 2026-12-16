@@ -81,6 +81,13 @@ describe('GET /auth.md', () => {
       'https://merchant.example.com/.well-known/oauth-authorization-server'
     );
     expect(body).toContain('## agent_auth');
+    expect(body).toContain('skill: https://merchant.example.com/auth.md');
+    expect(body).toContain(
+      'identity_endpoint: https://merchant.example.com/.well-known/agent-auth'
+    );
+    expect(body).toContain(
+      'claim_endpoint: https://merchant.example.com/.well-known/agent-auth/claim'
+    );
     expect(body).toContain(
       'register_uri: https://merchant.example.com/.well-known/agent-auth'
     );

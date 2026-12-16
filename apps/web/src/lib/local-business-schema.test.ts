@@ -123,4 +123,28 @@ describe('generateLocalBusinessSchema', () => {
       addressLocality: 'Central',
     });
   });
+
+  it('merges normalized authority profile URLs from trustProfile.socialLinks into sameAs', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      socialMedia: {
+        linkedin: 'https://www.linkedin.com/company/ogabasseyy/',
+      },
+      trustProfile: {
+        derivedLinks: {},
+        socialLinks: {
+          github: 'https://github.com/Ogabassey-Services-Limited',
+          crunchbase:
+            'https://www.crunchbase.com/organization/ogabassey-services-limited',
+        },
+      },
+    });
+
+    expect(schema.sameAs).toEqual([
+      'https://github.com/Ogabassey-Services-Limited',
+      'https://www.crunchbase.com/organization/ogabassey-services-limited',
+      'https://www.linkedin.com/company/ogabasseyy/',
+    ]);
+  });
 });

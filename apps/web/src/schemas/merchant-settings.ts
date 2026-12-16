@@ -44,6 +44,26 @@ const socialMediaSchema = z.object({
     .transform((value) => sanitizeText(value, 255))
     .optional()
     .nullable(),
+  github: z
+    .string()
+    .transform((value) => sanitizeText(value, 255))
+    .optional()
+    .nullable(),
+  crunchbase: z
+    .string()
+    .transform((value) => sanitizeText(value, 255))
+    .optional()
+    .nullable(),
+  wikidata: z
+    .string()
+    .transform((value) => sanitizeText(value, 255))
+    .optional()
+    .nullable(),
+  wikipedia: z
+    .string()
+    .transform((value) => sanitizeText(value, 255))
+    .optional()
+    .nullable(),
 });
 
 export const registeredAddressSchema: z.ZodType<RegisteredAddress> = z.object({

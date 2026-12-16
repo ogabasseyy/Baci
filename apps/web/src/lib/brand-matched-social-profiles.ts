@@ -14,8 +14,12 @@ const GENERIC_BUSINESS_NAME_TOKENS = new Set([
   'nigeria',
   'official',
   'plc',
+  'service',
+  'services',
   'shop',
   'store',
+  'group',
+  'holdings',
   'technologies',
   'technology',
 ]);
@@ -47,27 +51,76 @@ const LINKEDIN_PROFILE_PATH_PREFIXES = new Set([
   'showcase',
 ]);
 
-function profileIdentity(urlValue: string): string | null {
+const WIKIDATA_HOSTS = new Set(['wikidata.org', 'www.wikidata.org']);
+const WIKIDATA_ENTITY_ID_REGEX = /^Q[1-9]\d*$/;
+const WIKIPEDIA_HOST_REGEX = /^[a-z]{2,3}(?:-[a-z]{2,8})?\.wikipedia\.org$/;
+
+function isCanonicalWikidataEntityUrl(url: URL): boolean {
+  if (
+    url.protocol !== 'https:' ||
+    !WIKIDATA_HOSTS.has(url.hostname.toLowerCase())
+  ) {
+    return false;
+  }
+  const pathSegments = url.pathname.split('/').filter(Boolean);
+  return (
+    pathSegments.length === 2 &&
+    (pathSegments[0] === 'wiki' || pathSegments[0] === 'entity') &&
+    WIKIDATA_ENTITY_ID_REGEX.test(pathSegments[1] ?? '')
+  );
+}
+
+function profileIdentityCandidates(
+  urlValue: string
+): string[] | 'opaque-authority' {
   try {
     const url = new URL(urlValue);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-      return null;
+      return [];
+    }
+    if (isCanonicalWikidataEntityUrl(url)) {
+      return 'opaque-authority';
     }
     const pathSegments = url.pathname.split('/').filter(Boolean);
     const hostname = url.hostname.toLowerCase();
     const isLinkedIn =
       hostname === 'linkedin.com' || hostname.endsWith('.linkedin.com');
-    const profileSegment =
+    const isCrunchbase =
+      hostname === 'crunchbase.com' || hostname === 'www.crunchbase.com';
+    const isWikipedia = WIKIPEDIA_HOST_REGEX.test(hostname);
+
+    let profileSegment = pathSegments[0];
+    if (
       isLinkedIn &&
       pathSegments[0] &&
       LINKEDIN_PROFILE_PATH_PREFIXES.has(pathSegments[0].toLowerCase())
-        ? pathSegments[1]
-        : pathSegments[0];
-    return profileSegment
-      ? compactIdentity(decodeURIComponent(profileSegment))
-      : null;
+    ) {
+      profileSegment = pathSegments[1];
+    } else if (
+      isCrunchbase &&
+      pathSegments[0]?.toLowerCase() === 'organization'
+    ) {
+      profileSegment = pathSegments[1];
+    } else if (isWikipedia && pathSegments[0] === 'wiki') {
+      profileSegment = pathSegments[1];
+    }
+
+    if (!profileSegment) {
+      return [];
+    }
+
+    const decoded = decodeURIComponent(profileSegment);
+    const compact = compactIdentity(decoded);
+    const core = decoded
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(
+        (word) => word.length > 0 && !GENERIC_BUSINESS_NAME_TOKENS.has(word)
+      )
+      .join('');
+    return [...new Set([compact, core].filter((value) => value.length > 0))];
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -118,11 +171,13 @@ export function filterBrandMatchedSocialProfiles(
   const accepted = new Set<string>();
   for (const value of urls) {
     const normalized = value.trim();
-    const identity = profileIdentity(normalized);
+    const identities = profileIdentityCandidates(normalized);
     if (
-      identity &&
-      brandIdentities.some((brandIdentity) =>
-        profileMatchesBrandIdentity(identity, brandIdentity)
+      identities === 'opaque-authority' ||
+      identities.some((identity) =>
+        brandIdentities.some((brandIdentity) =>
+          profileMatchesBrandIdentity(identity, brandIdentity)
+        )
       )
     ) {
       accepted.add(normalized);

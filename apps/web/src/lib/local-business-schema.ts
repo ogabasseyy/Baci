@@ -107,10 +107,14 @@ export function generateLocalBusinessSchema(
     schema.priceRange = business.priceRange;
   }
 
-  if (business.socialMedia) {
+  const rawSocialUrls = [
+    ...Object.values(business.trustProfile?.socialLinks ?? {}),
+    ...Object.values(business.socialMedia ?? {}),
+  ].filter(Boolean);
+  if (rawSocialUrls.length > 0) {
     const sameAs = filterBrandMatchedSocialProfiles(
       business.name,
-      Object.values(business.socialMedia).filter(Boolean)
+      rawSocialUrls
     );
     if (sameAs.length > 0) {
       schema.sameAs = sameAs;

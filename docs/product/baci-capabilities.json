@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T11:10:15Z",
-  "source_revision": "2a7300064b3a6c6a3e1c3b3a62aab4c06ca55059",
-  "evidence_digest": "56e23f55a373fded9bdfc3333e37c12a746f8878cdcbe66a39266f366d1aff52",
-  "claims_digest": "a2e61736a345486ba33dc26f21c946b6933d01dfdbcdc27c0abe7c0827bcc686",
-  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, and supporting verified authority sameAs profile URLs; no change to authentication policy, permissions, or agent write access.",
+  "reviewed_at": "2026-12-16T12:15:06Z",
+  "source_revision": "26088e2e3bf2e4068005b6c4cdb4250f3e6812b3",
+  "evidence_digest": "f02bc2a76efbabce932d037275271e15f9ad9f77342c8a1b247655a4f3cd49cd",
+  "claims_digest": "719de8d579ee56ac5f4e5b26a51f4de7c19d551f2186d439926f920f34cd3cf2",
+  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia encoded-space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (32ef9d6a13); no change to authentication policy, permissions, or agent write access.",
   "capabilities": [
     {
       "id": "payments",

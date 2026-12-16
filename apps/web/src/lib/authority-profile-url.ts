@@ -117,12 +117,11 @@ function normalizeWikipediaUrl(input: string): string | undefined {
     if (!WIKIPEDIA_HOST_REGEX.test(hostname) || url.search || url.hash) {
       return undefined;
     }
-    const segments = url.pathname.split('/').filter(Boolean);
-    if (segments.length !== 2 || segments[0] !== 'wiki') {
+    if (!url.pathname.startsWith('/wiki/')) {
       return undefined;
     }
-    const rawArticle = segments[1];
-    if (!rawArticle) {
+    const rawArticle = url.pathname.slice('/wiki/'.length).replace(/\/+$/, '');
+    if (!rawArticle || rawArticle.startsWith('/')) {
       return undefined;
     }
     const decoded = decodeURIComponent(rawArticle);

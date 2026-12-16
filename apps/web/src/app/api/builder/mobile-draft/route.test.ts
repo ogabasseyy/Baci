@@ -3,13 +3,17 @@ import { POST } from './route';
 
 const f = vi.hoisted(() => ({
   runtime: vi.fn(),
+  builder: vi.fn(),
   owner: vi.fn(),
   current: vi.fn(),
   save: vi.fn(),
   capture: vi.fn(),
 }));
+vi.mock('../builder-request-context', () => ({
+  getBuilderRequestContext: f.builder,
+}));
 vi.mock('@/lib/supabase/mobile-auth', () => ({
-  getAuthenticatedUser: () => ({ authMode: 'bearer' }),
+  getAuthenticatedUser: () => ({ authMode: 'bearer', user: { id: 'staff' } }),
 }));
 vi.mock('@/lib/experience/authorization', () => ({
   requireExperienceOwner: f.owner,
@@ -208,10 +212,13 @@ vi.mock('@/lib/builder-ai/copilot-providers', () => ({
 vi.mock('@/lib/builder-ai/run-builder-ai-provider-chain', () => ({
   runBuilderAiProviderChain: run,
 }));
-it('writes a new template banner under the owner folder in media', async () => {
+it('authorizes template staff without invoking private owner access', async () => {
   const upload = vi.fn().mockResolvedValue({ error: null });
   const from = vi.fn(() => ({ upload }));
-  f.owner.mockResolvedValue({ supabase: { storage: { from } } });
+  f.owner.mockRejectedValue(Error('not owner'));
+  f.builder.mockResolvedValue({
+    context: { merchantId, supabase: { storage: { from } } },
+  });
   const bytes = (
     await sharp({
       create: { width: 1, height: 1, channels: 3, background: 'red' },
@@ -222,6 +229,13 @@ it('writes a new template banner under the owner folder in media', async () => {
   expect(
     (await request({ action: 'upload', target: 'template', bytes })).status
   ).toBe(200);
+  expect(f.owner).not.toHaveBeenCalled();
+  expect(f.builder).toHaveBeenCalledWith(
+    expect.any(Request),
+    'edit',
+    merchantId,
+    expect.objectContaining({ authMode: 'bearer' })
+  );
   expect(from).toHaveBeenCalledWith('media');
   expect(upload).toHaveBeenCalledWith(
     expect.stringContaining(`${merchantId}/builder/`),
@@ -255,4 +269,14 @@ it('admits only a current owner revision for a private text suggestion without s
   expect(f.save).not.toHaveBeenCalled();
   run.mockResolvedValue({ status: 'refused' });
   expect((await request(input)).status).toBe(422);
+});
+
+it('rejects denied or mismatched staff requests before decoding any bytes', async () => {
+  const input = { action: 'upload', target: 'template', bytes: 'YWJj' };
+  f.builder
+    .mockResolvedValueOnce({ response: new Response(null, { status: 403 }) })
+    .mockResolvedValueOnce({ context: { merchantId: 'other' } });
+  expect((await request(input)).status).toBe(403);
+  expect((await request(input)).status).toBe(403);
+  expect(f.owner).not.toHaveBeenCalled();
 });

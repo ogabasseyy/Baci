@@ -18,8 +18,22 @@ import { patchSource } from '@/lib/experience/source-service';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
+import { getBuilderRequestContext } from '../builder-request-context';
 import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
+async function bannerImage(bytes: string) {
+  const photo = sharp(Buffer.from(bytes, 'base64'), {
+    limitInputPixels: 24000000,
+  });
+  if (!['png', 'jpeg', 'webp'].includes((await photo.metadata()).format ?? ''))
+    return null;
+  return photo.rotate().resize({
+    width: 1280,
+    height: 1280,
+    fit: 'inside',
+    withoutEnlargement: true,
+  });
+}
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -34,6 +48,35 @@ export async function POST(request: Request) {
   if (!parsed?.success) return reply({ error: 'Invalid draft request.' }, 400);
   const input = parsed.data;
   const { merchantId } = input;
+  if (input.action === 'upload' && input.target === 'template') {
+    try {
+      const access = await getBuilderRequestContext(
+        request,
+        'edit',
+        merchantId,
+        auth
+      );
+      if (access.response) return access.response;
+      if (access.context.merchantId !== merchantId)
+        return reply({ error: 'Forbidden' }, 403);
+      if (!checkBuilderAiRateLimit(`mobile-images:${auth.user.id}`).allowed)
+        return reply({ error: 'Try again later.' }, 429);
+      const image = await bannerImage(input.bytes);
+      if (!image) return reply({ error: 'Choose a JPEG, WEBP or PNG.' }, 422);
+      const file = `${randomUUID()}.webp`;
+      const upload = await access.context.supabase.storage
+        .from('media')
+        .upload(
+          `${merchantId}/builder/${file}`,
+          await image.webp({ quality: 85 }).toBuffer(),
+          { contentType: 'image/webp', upsert: false }
+        );
+      if (upload.error) throw Error('Upload failed');
+      return reply({ url: `/images/builder/${merchantId}/${file}` });
+    } catch {
+      return reply({ error: 'Unable to upload template banner.' }, 503);
+    }
+  }
   const runtime = getExperienceOwnerRuntime();
   let ctx: Awaited<ReturnType<typeof requireExperienceOwner>>;
   try {
@@ -48,31 +91,8 @@ export async function POST(request: Request) {
     if (input.action === 'upload') {
       if (!checkBuilderAiRateLimit(`mobile-images:${ctx.actorUserId}`).allowed)
         return reply({ error: 'Try again later.' }, 429);
-      const photo = sharp(Buffer.from(input.bytes, 'base64'), {
-        limitInputPixels: 24000000,
-      });
-      if (
-        !['png', 'jpeg', 'webp'].includes((await photo.metadata()).format ?? '')
-      )
-        return reply({ error: 'Choose a JPEG, WEBP or PNG.' }, 422);
-      const image = photo.rotate().resize({
-        width: 1280,
-        height: 1280,
-        fit: 'inside',
-        withoutEnlargement: true,
-      });
-      if (input.target === 'template') {
-        const bucket = ctx.supabase.storage.from('media');
-        const file = `${randomUUID()}.webp`;
-        const key = `${merchantId}/builder/${file}`;
-        const upload = await bucket.upload(
-          key,
-          await image.webp({ quality: 85 }).toBuffer(),
-          { contentType: 'image/webp', upsert: false }
-        );
-        if (upload.error) throw Error('Upload failed');
-        return reply({ url: `/images/builder/${merchantId}/${file}` });
-      }
+      const image = await bannerImage(input.bytes);
+      if (!image) return reply({ error: 'Choose a JPEG, WEBP or PNG.' }, 422);
       const record = await storeAsset(
         ctx,
         {

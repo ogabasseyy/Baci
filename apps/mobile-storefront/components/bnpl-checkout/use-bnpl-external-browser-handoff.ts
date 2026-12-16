@@ -1,14 +1,24 @@
 import { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { openInAppBrowser } from '@/lib/open-in-app-browser';
-import { trackCheckoutPaymentCompletedOnce } from '@/services/analytics';
+import {
+  trackCheckoutPaymentCompletedOnce,
+  trackCheckoutPaymentStarted,
+} from '@/services/analytics';
 import { BNPL_ORDER_CANCELLED_MESSAGE } from './bnpl-checkout.helpers';
 import type { createBNPLCheckoutAppNavigation } from './bnpl-checkout-app-navigation';
 import {
   type BNPLValidatedOrder,
   buildExternalBrowserCheckoutUrl,
   buildExternalBrowserCompletedTelemetry,
+  buildExternalBrowserStartedTelemetry,
   buildExternalOrderStatusUrl,
+  EXTERNAL_OPEN_ERROR_MESSAGE,
+  EXTERNAL_REOPEN_ERROR_NOTICE,
+  EXTERNAL_STATUS_LOOKUP_NOTICE,
+  EXTERNAL_STATUS_PENDING_NOTICE,
+  EXTERNAL_STATUS_RETRY_NOTICE,
+  EXTERNAL_STATUS_TIMEOUT_MS,
   isEligibleExternalBrowserTrigger,
   resolveExternalOrderStatus,
 } from './bnpl-external-browser-status';
@@ -17,12 +27,6 @@ import type {
   BNPLSetCheckoutStatus,
 } from './use-bnpl-checkout-controller';
 
-const EXTERNAL_STATUS_TIMEOUT_MS = 15_000;
-const STATUS_PENDING_NOTICE =
-  'Payment is still pending confirmation. If you just completed checkout in your browser, wait a moment and tap Check Payment Status.';
-const STATUS_CHECK_RETRY_NOTICE =
-  'Unable to verify payment status right now. Tap Check Payment Status to try again.';
-
 export interface BNPLExternalBrowserHandoffInput {
   apiBaseUrl: string;
   bnplUrl: string;
@@ -30,6 +34,7 @@ export interface BNPLExternalBrowserHandoffInput {
   clearPendingLoadTimeout: () => void;
   isMountedRef: MutableRefObject<boolean>;
   order: BNPLValidatedOrder;
+  paymentStartRecordedRef?: MutableRefObject<boolean>;
   scheduleOrderSuccess: ReturnType<
     typeof createBNPLCheckoutAppNavigation
   >['scheduleOrderSuccess'];
@@ -51,20 +56,13 @@ export function useBNPLExternalBrowserHandoff({
   clearPendingLoadTimeout,
   isMountedRef,
   order,
+  paymentStartRecordedRef,
   scheduleOrderSuccess,
   setCheckoutStatus,
   setErrorMessage,
   statusRef,
 }: BNPLExternalBrowserHandoffInput) {
-  const {
-    amount,
-    customerEmail,
-    gateway,
-    merchantSlug,
-    orderId,
-    orderTotal,
-    trackingToken,
-  } = order;
+  const { gateway, orderId, trackingToken } = order;
 
   const [isExternalBrowserActive, setIsExternalBrowserActive] = useState(false);
   const [isCheckingExternalStatus, setIsCheckingExternalStatus] =
@@ -78,12 +76,28 @@ export function useBNPLExternalBrowserHandoff({
   const awaitingBrowserReturnRef = useRef(false);
   const isCheckingStatusRef = useRef(false);
   const statusCheckAbortRef = useRef<AbortController | null>(null);
+  const fallbackPaymentStartRef = useRef(false);
+  const effectivePaymentStartRef =
+    paymentStartRecordedRef ?? fallbackPaymentStartRef;
 
   const setExternalBrowserActiveState = (active: boolean) => {
     externalBrowserActiveRef.current = active;
     setIsExternalBrowserActive(active);
   };
   const isCheckoutSucceeded = () => statusRef.current === 'success';
+  const recordFallbackPaymentStarted = async (targetOrderId: string) => {
+    if (effectivePaymentStartRef.current) return;
+    effectivePaymentStartRef.current = true;
+    const telemetry = buildExternalBrowserStartedTelemetry({
+      ...order,
+      orderId: targetOrderId,
+    });
+    try {
+      await trackCheckoutPaymentStarted(telemetry);
+    } catch {
+      // Best-effort start telemetry; never block handoff or confirmation.
+    }
+  };
 
   useEffect(
     () => () => {
@@ -100,15 +114,13 @@ export function useBNPLExternalBrowserHandoff({
 
     const statusUrl = buildExternalOrderStatusUrl({
       apiBaseUrl,
-      customerEmail,
-      merchantSlug,
+      customerEmail: order.customerEmail,
+      merchantSlug: order.merchantSlug,
       orderId,
       trackingToken,
     });
     if (!statusUrl) {
-      setExternalBrowserNotice(
-        'Complete checkout in your browser, then check your orders to confirm status.'
-      );
+      setExternalBrowserNotice(EXTERNAL_STATUS_LOOKUP_NOTICE);
       return;
     }
 
@@ -128,7 +140,7 @@ export function useBNPLExternalBrowserHandoff({
       const response = await fetch(statusUrl, { signal: controller.signal });
       if (!isMountedRef.current || isCheckoutSucceeded()) return;
       if (!response.ok) {
-        setExternalBrowserNotice(STATUS_CHECK_RETRY_NOTICE);
+        setExternalBrowserNotice(EXTERNAL_STATUS_RETRY_NOTICE);
         return;
       }
 
@@ -136,10 +148,10 @@ export function useBNPLExternalBrowserHandoff({
       if (!isMountedRef.current || isCheckoutSucceeded()) return;
 
       const outcome = resolveExternalOrderStatus({
-        amount,
+        amount: order.amount,
         body: payload,
         orderId,
-        orderTotal,
+        orderTotal: order.orderTotal,
       });
 
       if (outcome.kind === 'cancelled') {
@@ -153,17 +165,15 @@ export function useBNPLExternalBrowserHandoff({
         setCheckoutStatus('success');
         setExternalBrowserActiveState(false);
 
-        // Telemetry and cart cleanup are best-effort once payment is confirmed:
-        // a transient offline refresh failure in clearCart must never strand
-        // the shopper on the redirecting screen without scheduleOrderSuccess.
+        await recordFallbackPaymentStarted(orderId);
+        if (!isMountedRef.current) return;
+        const completedTelemetry = buildExternalBrowserCompletedTelemetry({
+          ...order,
+          orderId,
+          resolvedValue: outcome.resolvedValue,
+        });
         try {
-          await trackCheckoutPaymentCompletedOnce(
-            buildExternalBrowserCompletedTelemetry({
-              ...order,
-              orderId,
-              resolvedValue: outcome.resolvedValue,
-            })
-          );
+          await trackCheckoutPaymentCompletedOnce(completedTelemetry);
         } catch {
           // Best-effort attribution; continue to order confirmation.
         }
@@ -183,10 +193,10 @@ export function useBNPLExternalBrowserHandoff({
         return;
       }
 
-      setExternalBrowserNotice(STATUS_PENDING_NOTICE);
+      setExternalBrowserNotice(EXTERNAL_STATUS_PENDING_NOTICE);
     } catch {
       if (isMountedRef.current && !isCheckoutSucceeded()) {
-        setExternalBrowserNotice(STATUS_CHECK_RETRY_NOTICE);
+        setExternalBrowserNotice(EXTERNAL_STATUS_RETRY_NOTICE);
       }
     } finally {
       clearTimeout(timeoutId);
@@ -246,23 +256,19 @@ export function useBNPLExternalBrowserHandoff({
         buildExternalBrowserCheckoutUrl(bnplUrl)
       );
       if (!isMountedRef.current || isCheckoutSucceeded()) return;
+      if (orderId) await recordFallbackPaymentStarted(orderId);
+      if (!isMountedRef.current || isCheckoutSucceeded()) return;
       awaitingBrowserReturnRef.current = result?.type === 'opened';
-      if (result?.type !== 'opened') {
-        await handleCheckExternalBrowserStatus();
-      }
+      if (result?.type !== 'opened') await handleCheckExternalBrowserStatus();
     } catch {
       if (!isMountedRef.current || isCheckoutSucceeded()) return;
       awaitingBrowserReturnRef.current = false;
       if (wasActive) {
-        setExternalBrowserNotice(
-          'Unable to reopen your device browser. You can check your payment status or go back.'
-        );
+        setExternalBrowserNotice(EXTERNAL_REOPEN_ERROR_NOTICE);
       } else {
         setExternalBrowserActiveState(false);
         setCheckoutStatus('error');
-        setErrorMessage(
-          'Unable to open your device browser. Please check your browser settings and try again.'
-        );
+        setErrorMessage(EXTERNAL_OPEN_ERROR_MESSAGE);
       }
     } finally {
       openingBrowserRef.current = false;

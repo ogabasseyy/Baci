@@ -95,4 +95,35 @@ describe('BnplErrorView', () => {
       screen.queryByRole('button', { name: 'Continue in Browser' })
     ).not.toBeInTheDocument();
   });
+
+  it('offers Continue in Browser in native WebView when Credit Direct script loading times out', () => {
+    const postMessage = vi.fn();
+    (window as TestReactNativeWebViewWindow).ReactNativeWebView = {
+      postMessage,
+    };
+
+    render(
+      <BnplErrorView
+        errorMessage="Timed out loading Credit Direct script"
+        gateway="credit_direct"
+        orderId="order-1"
+        onReturnHome={vi.fn()}
+        onTryAgain={vi.fn()}
+      />
+    );
+
+    const continueButton = screen.getByRole('button', {
+      name: 'Continue in Browser',
+    });
+    expect(continueButton).toBeInTheDocument();
+    fireEvent.click(continueButton);
+
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({
+        gateway: 'credit_direct',
+        orderId: 'order-1',
+        type: 'bnpl_open_external_browser',
+      })
+    );
+  });
 });

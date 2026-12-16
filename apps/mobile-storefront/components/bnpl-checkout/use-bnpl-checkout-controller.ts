@@ -168,6 +168,7 @@ export function useBNPLCheckoutController({
     clearPendingLoadTimeout,
     isMountedRef,
     order,
+    paymentStartRecordedRef,
     scheduleOrderSuccess,
     setCheckoutStatus,
     setErrorMessage,

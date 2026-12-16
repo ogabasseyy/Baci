@@ -5,6 +5,18 @@ import {
 } from './bnpl-checkout.helpers';
 import type { BNPLParamsSchema } from './bnpl-params.schema';
 
+export const EXTERNAL_STATUS_TIMEOUT_MS = 15_000;
+export const EXTERNAL_STATUS_PENDING_NOTICE =
+  'Payment is still pending confirmation. If you just completed checkout in your browser, wait a moment and tap Check Payment Status.';
+export const EXTERNAL_STATUS_RETRY_NOTICE =
+  'Unable to verify payment status right now. Tap Check Payment Status to try again.';
+export const EXTERNAL_STATUS_LOOKUP_NOTICE =
+  'Complete checkout in your browser, then check your orders to confirm status.';
+export const EXTERNAL_REOPEN_ERROR_NOTICE =
+  'Unable to reopen your device browser. You can check your payment status or go back.';
+export const EXTERNAL_OPEN_ERROR_MESSAGE =
+  'Unable to open your device browser. Please check your browser settings and try again.';
+
 export type BNPLValidatedOrder = Partial<z.infer<typeof BNPLParamsSchema>>;
 
 export type TrackedOrderStatusPayload = {
@@ -128,6 +140,25 @@ export function resolveExternalOrderStatus({
     kind: 'confirmed',
     ...(resolvedValue !== undefined &&
       Number.isFinite(resolvedValue) && { resolvedValue }),
+  };
+}
+
+export function buildExternalBrowserStartedTelemetry({
+  amount,
+  gateway,
+  orderId,
+  orderTotal,
+}: BNPLValidatedOrder & { orderId: string }) {
+  const rawValue = orderTotal
+    ? Number(orderTotal)
+    : amount
+      ? Number(amount)
+      : undefined;
+  return {
+    orderId,
+    paymentMethod: gateway || 'credit_direct',
+    ...(rawValue !== undefined &&
+      Number.isFinite(rawValue) && { value: rawValue }),
   };
 }
 

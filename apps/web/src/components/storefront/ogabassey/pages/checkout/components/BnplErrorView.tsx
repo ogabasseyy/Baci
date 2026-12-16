@@ -29,14 +29,17 @@ export function BnplErrorView({
   onContinueInBrowser,
   onReturnHome,
 }: BnplErrorViewProps) {
+  const failureReasonCode =
+    typeof errorMessage === 'string'
+      ? classifyCreditDirectInitFailureReason(errorMessage)
+      : null;
   const canFallbackInNativeBrowser =
     Boolean(onContinueInBrowser) ||
     (gateway === 'credit_direct' &&
       Boolean(orderId) &&
       isNativeBnplWebView() &&
-      typeof errorMessage === 'string' &&
-      classifyCreditDirectInitFailureReason(errorMessage) ===
-        'script_load_failed');
+      (failureReasonCode === 'script_load_failed' ||
+        failureReasonCode === 'script_load_timeout'));
 
   const handleContinueInBrowser =
     onContinueInBrowser ??

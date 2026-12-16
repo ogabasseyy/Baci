@@ -10,7 +10,10 @@ import { act, renderHook } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { openInAppBrowser } from '@/lib/open-in-app-browser';
-import { trackCheckoutPaymentCompletedOnce } from '@/services/analytics';
+import {
+  trackCheckoutPaymentCompletedOnce,
+  trackCheckoutPaymentStarted,
+} from '@/services/analytics';
 import { useBNPLCheckoutController } from './use-bnpl-checkout-controller';
 
 jest.mock('@/lib/open-in-app-browser', () => ({
@@ -131,6 +134,12 @@ describe('useBNPLCheckoutController external browser handoff', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     expect(result.current.status).toBe('success');
+    expect(trackCheckoutPaymentStarted).toHaveBeenCalledTimes(1);
+    expect(trackCheckoutPaymentStarted).toHaveBeenCalledWith({
+      orderId: 'order-123',
+      paymentMethod: 'credit_direct',
+      value: 250000,
+    });
     expect(trackCheckoutPaymentCompletedOnce).toHaveBeenCalledWith(
       expect.objectContaining({
         orderId: 'order-123',

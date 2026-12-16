@@ -10,7 +10,10 @@ import { act, renderHook } from '@testing-library/react-native';
 import { useRef } from 'react';
 import { AppState } from 'react-native';
 import { openInAppBrowser } from '@/lib/open-in-app-browser';
-import { trackCheckoutPaymentCompletedOnce } from '@/services/analytics';
+import {
+  trackCheckoutPaymentCompletedOnce,
+  trackCheckoutPaymentStarted,
+} from '@/services/analytics';
 import { BNPL_ORDER_CANCELLED_MESSAGE } from './bnpl-checkout.helpers';
 import type { BNPLCheckoutStatus } from './use-bnpl-checkout-controller';
 import { useBNPLExternalBrowserHandoff } from './use-bnpl-external-browser-handoff';
@@ -21,6 +24,7 @@ jest.mock('@/lib/open-in-app-browser', () => ({
 
 jest.mock('@/services/analytics', () => ({
   trackCheckoutPaymentCompletedOnce: jest.fn(async () => true),
+  trackCheckoutPaymentStarted: jest.fn(async () => undefined),
 }));
 
 describe('useBNPLExternalBrowserHandoff', () => {
@@ -261,6 +265,11 @@ describe('useBNPLExternalBrowserHandoff', () => {
 
     expect(setCheckoutStatus).toHaveBeenLastCalledWith('success');
     expect(result.current.externalBrowserNotice).toBeNull();
+    expect(trackCheckoutPaymentStarted).toHaveBeenCalledWith({
+      orderId: 'order-123',
+      paymentMethod: 'credit_direct',
+      value: 250000,
+    });
     expect(scheduleOrderSuccess).toHaveBeenCalledWith({
       gateway: 'credit_direct',
       orderId: 'order-123',

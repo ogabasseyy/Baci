@@ -17,7 +17,7 @@ import { DesignPanel } from './DesignPanel';
 import { validDesign } from './design';
 import { editorStyles as s } from './editorStyles';
 import { HeadlineEditor } from './HeadlineEditor';
-import { draftRequest, type SourceDraft } from './mobile-draft';
+import { draftRequest, pageDraft, type SourceDraft } from './mobile-draft';
 import { PagePicker } from './PagePicker';
 export function PrivateDraftEditor({
   page,
@@ -35,18 +35,7 @@ export function PrivateDraftEditor({
   initial: SourceDraft;
 }) {
   const { colors } = useTheme();
-  const current =
-    page === '/'
-      ? initial
-      : {
-          version: initial.version,
-          title:
-            initial.pages?.[page]?.title ??
-            (page.split('/')[1] === 'pages'
-              ? page.slice(7).replaceAll('-', ' ')
-              : page.split('/')[1]),
-          design: initial.pages?.[page]?.design ?? null,
-        };
+  const current = pageDraft(initial, page);
   const [design, setDesign] = useState(current.design);
   const [panel, showPanel] = useState(false);
   const [draft, setDraft] = useState(current);
@@ -55,7 +44,9 @@ export function PrivateDraftEditor({
   const [mode, setMode] = useState<'chat' | 'preview'>('chat');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [png, setPng] = useState('');
+  const [snapshot, setSnapshot] = useState<{ key: string; png: string }>();
+  const key = JSON.stringify([merchantId, page, draft.version, title, design]);
+  const png = snapshot?.key === key ? snapshot.png : undefined;
   const [saved, setSaved] = useState(false);
   const lock = useRef(false);
   const restyled = JSON.stringify(design) !== JSON.stringify(draft.design);
@@ -100,7 +91,7 @@ export function PrivateDraftEditor({
       });
       if (!result.png || result.version !== draft.version)
         throw Error('Preview expired. Please retry.');
-      setPng(result.png);
+      setSnapshot({ key, png: result.png });
     });
   }
   function save() {
@@ -117,12 +108,23 @@ export function PrivateDraftEditor({
       });
       if (!Number.isInteger(result.version) || result.version <= draft.version)
         throw Error('Reopen Copilot to refresh your draft.');
+      const savedTitle = title?.trim() ?? null;
       setDraft({
         version: result.version,
-        title: title?.trim() ?? null,
+        title: savedTitle,
         design,
       });
-      setTitle(title?.trim() ?? null);
+      setTitle(savedTitle);
+      setSnapshot({
+        key: JSON.stringify([
+          merchantId,
+          page,
+          result.version,
+          savedTitle,
+          design,
+        ]),
+        png,
+      });
       setSaved(true);
       await refresh();
     });
@@ -212,7 +214,7 @@ export function PrivateDraftEditor({
                 disabled={!!busy}
                 onChange={(next) => {
                   setDesign(next);
-                  setPng('');
+                  setSnapshot(undefined);
                   setSaved(false);
                   setError('');
                 }}
@@ -230,7 +232,7 @@ export function PrivateDraftEditor({
                     onChange={(value) => {
                       setTitle(value);
                       setSaved(false);
-                      setPng('');
+                      setSnapshot(undefined);
                       setError('');
                     }}
                   />

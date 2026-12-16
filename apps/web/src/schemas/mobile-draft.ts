@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { experienceSourcePathSchema } from './experience-manifest';
 
 const revision = z.object({
   merchantId: z.uuid(),
@@ -45,7 +46,7 @@ export const mobileDesign = z
   });
 export type MobileDesign = z.infer<typeof mobileDesign>;
 export const mobilePages = z.strictObject({
-  original: z.string().regex(/^[a-zA-Z0-9_/-]+\.[jt]sx?$/),
+  original: experienceSourcePathSchema.regex(/\.[jt]sx?$/),
   pages: z.record(
     z
       .string()

@@ -29,7 +29,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DraftSelector } from './DraftSelector';
 
-vi.mock('expo-image-picker', () => ({}));
+vi.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: async () => ({
+    canceled: false,
+    assets: [{ base64: 'YWJj' }],
+  }),
+}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'synthetic' }));
 vi.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
 vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }));
@@ -124,5 +129,50 @@ it('sends a custom rewrite only to the revision-bound owner endpoint', async () 
   expect(apiClient).toHaveBeenCalledWith(
     '/api/builder/mobile-draft',
     expect.objectContaining({ body: expect.stringContaining('"version":3') })
+  );
+});
+
+import { act, waitFor } from '@testing-library/react';
+
+it('does not save a snapshot captured before an upload changed the banner', async () => {
+  let uploaded!: (value: { assetId: string }) => void;
+  let captured!: (value: { png: string; version: number }) => void;
+  const api = vi.mocked(apiClient).mockClear();
+  api
+    .mockReturnValueOnce(
+      new Promise((r) => {
+        uploaded = r;
+      })
+    )
+    .mockReturnValueOnce(
+      new Promise((r) => {
+        captured = r;
+      })
+    )
+    .mockResolvedValueOnce({ png: 'fresh', version: 3 });
+  render(
+    <PrivateDraftEditor
+      merchantId="qa"
+      page="/"
+      select={vi.fn()}
+      refresh={vi.fn()}
+      initial={{ title: 'Start', version: 3, design: null }}
+    />
+  );
+  fireEvent.change(screen.getByDisplayValue('Start'), {
+    target: { value: 'Changed' },
+  });
+  fireEvent.click(screen.getByText('Design storefront'));
+  fireEvent.click(screen.getByText('Upload banner'));
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByText('Review changes'));
+  await act(async () => uploaded({ assetId: 'a'.repeat(64) }));
+  await act(async () => captured({ png: 'old', version: 3 }));
+  expect(screen.queryByText('Save private draft')).toBeNull();
+  fireEvent.click(screen.getByText('Retry preview'));
+  expect(await screen.findByText('Save private draft')).toBeTruthy();
+  expect(api).toHaveBeenLastCalledWith(
+    '/api/builder/mobile-draft',
+    expect.objectContaining({ body: expect.stringContaining('a'.repeat(64)) })
   );
 });

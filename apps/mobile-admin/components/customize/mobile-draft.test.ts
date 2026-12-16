@@ -61,3 +61,16 @@ it('changes only the selected template title and preserves layout and settings',
     })
   ).toBeNull();
 });
+
+import { pageDraft } from './mobile-draft';
+
+it('selects saved subpage content or a new page label without mutating home', () => {
+  const source = {
+    title: 'Home',
+    version: 3,
+    pages: { '/pages/team': { title: 'Meet us', design: null } },
+  };
+  expect(pageDraft(source, '/')).toBe(source);
+  expect(pageDraft(source, '/pages/team').title).toBe('Meet us');
+  expect(pageDraft(source, '/pages/our-story').title).toBe('our story');
+});

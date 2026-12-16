@@ -93,3 +93,22 @@ it('bounds design text, section counts, colour and asset identifiers', () => {
     );
   }
 });
+it('preserves dotted source paths but rejects traversal and non-entry extensions', () => {
+  const validPath = (original: string) =>
+    mobilePages.safeParse({ original, pages: {} }).success;
+  for (const path of [
+    'src/shop.client.tsx',
+    'src.v2/shop.tsx',
+    'ui.v2/index.jsx',
+  ])
+    expect(validPath(path)).toBe(true);
+  for (const path of [
+    '/shop.tsx',
+    'src/../x.tsx',
+    'src//shop.ts',
+    'main.css',
+    'app%20.tsx',
+    './foo.tsx',
+  ])
+    expect(validPath(path)).toBe(false);
+});

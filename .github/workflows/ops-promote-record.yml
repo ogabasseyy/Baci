@@ -70,7 +70,16 @@ jobs:
         # reaches the run: script (run-shell-injection hardening).
         env:
           CONFIRM_RESEED: ${{ inputs.confirm_reseed }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo '::error::GITHUB_TOKEN is required to query origin; failing closed.' >&2
+            exit 1
+          fi
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          export GIT_CONFIG_VALUE_0="$auth_header"
           # ls-remote separates a confirmed-missing ref (success, empty)
           # from auth/transport/server failures (nonzero): only the
           # former may exit green without validating anything.
@@ -96,6 +105,7 @@ jobs:
           if [ ! -f .ops-promote-last-tip ] && [ "$CONFIRM_RESEED" != 'true' ]; then
             echo '::error::no cached tip (first run or cache eviction); refusing to silently re-seed. Verify the branch history out-of-band, then re-run with confirm_reseed.'
             # Report shape state for signal, but fail closed regardless.
+            unset GITHUB_TOKEN auth_header GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
             node ci_scripts/validate-promote-record.mjs "$tip" '0000000000000000000000000000000000000000' || true
             exit 1
           fi
@@ -123,5 +133,6 @@ jobs:
           if [ "$previous" != '0000000000000000000000000000000000000000' ]; then
             git fetch origin -- "$previous" 2>/dev/null || true
           fi
+          unset GITHUB_TOKEN auth_header GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
           node ci_scripts/validate-promote-record.mjs "$tip" "$previous"
           echo "$tip" > .ops-promote-last-tip

@@ -50,16 +50,24 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
-const mockCategoryPageRoute = vi.fn(() => (
+interface DelegatedCategoryProps {
+  params: Promise<{ slug: string; category: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const mockCategoryPageRoute = vi.fn((_props: DelegatedCategoryProps) => (
   <div data-testid="category-business-fallback" />
 ));
-const mockGenerateCategoryMetadata = vi.fn(async () => ({
-  title: 'Business Category',
-}));
+const mockGenerateCategoryMetadata = vi.fn(
+  async (_props: DelegatedCategoryProps) => ({
+    title: 'Business Category',
+  })
+);
 
 vi.mock('../../(catalog)/(listing)/[category]/page', () => ({
-  default: (props: unknown) => mockCategoryPageRoute(props),
-  generateMetadata: (props: unknown) => mockGenerateCategoryMetadata(props),
+  default: (props: DelegatedCategoryProps) => mockCategoryPageRoute(props),
+  generateMetadata: (props: DelegatedCategoryProps) =>
+    mockGenerateCategoryMetadata(props),
 }));
 
 const {
@@ -152,10 +160,8 @@ describe('BusinessPage', () => {
       screen.getByTestId('category-business-fallback')
     ).toBeInTheDocument();
     expect(mockCategoryPageRoute).toHaveBeenCalledTimes(1);
-    const pageCall = mockCategoryPageRoute.mock.calls[0][0] as {
-      params: Promise<{ slug: string; category: string }>;
-      searchParams: Promise<Record<string, string | string[] | undefined>>;
-    };
+    const pageCall = mockCategoryPageRoute.mock.calls[0]?.[0];
+    expect(pageCall).toBeDefined();
     await expect(pageCall.params).resolves.toEqual({
       slug: 'demo-store',
       category: 'business',
@@ -168,10 +174,8 @@ describe('BusinessPage', () => {
     });
     expect(metadata).toEqual({ title: 'Business Category' });
     expect(mockGenerateCategoryMetadata).toHaveBeenCalledTimes(1);
-    const metaCall = mockGenerateCategoryMetadata.mock.calls[0][0] as {
-      params: Promise<{ slug: string; category: string }>;
-      searchParams: Promise<Record<string, string | string[] | undefined>>;
-    };
+    const metaCall = mockGenerateCategoryMetadata.mock.calls[0]?.[0];
+    expect(metaCall).toBeDefined();
     await expect(metaCall.params).resolves.toEqual({
       slug: 'demo-store',
       category: 'business',

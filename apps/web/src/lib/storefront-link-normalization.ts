@@ -2,17 +2,9 @@ import {
   normalizeStorefrontCategorySlug,
   STOREFRONT_CATEGORY_ALIASES,
 } from '@/lib/normalize-storefront-category-slug';
+import { stripTrackingParams } from '@/lib/strip-tracking-params';
 
 const PLATFORM_HOST = 'usebaci.com';
-
-const TRACKING_PARAM_NAMES = new Set([
-  'fbclid',
-  'gclid',
-  'gclsrc',
-  'dclid',
-  'msclkid',
-  'srsltid',
-]);
 
 // Canonical top-level storefront segments the link normalizer recognises as
 // "already internal" (so it leaves them alone / collapses legacy merchant
@@ -111,14 +103,6 @@ function getMerchantIdentifier(
     return null;
   } catch {
     return null;
-  }
-}
-
-function stripTrackingParams(searchParams: URLSearchParams) {
-  for (const key of Array.from(searchParams.keys())) {
-    if (TRACKING_PARAM_NAMES.has(key) || key.startsWith('utm_')) {
-      searchParams.delete(key);
-    }
   }
 }
 

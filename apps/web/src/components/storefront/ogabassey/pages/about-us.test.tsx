@@ -44,8 +44,12 @@ import { OgabasseyV2AboutUs } from './about-us';
 describe('OgabasseyV2AboutUs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // about-us calls window.scrollTo in a useEffect
     window.scrollTo = vi.fn();
+  });
+
+  it('leaves scroll restoration to the storefront on mount', () => {
+    render(<OgabasseyV2AboutUs />);
+    expect(window.scrollTo).not.toHaveBeenCalled();
   });
 
   describe('with full merchant data', () => {

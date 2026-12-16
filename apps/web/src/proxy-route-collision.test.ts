@@ -73,6 +73,7 @@ function collectLiveFirstSegments(
 const EXACT_LIVE_PAGE_SEGMENTS = new Set([
   'app',
   'black-friday',
+  'business',
   'gift-cards',
   'santa-savings',
   'unlock-orders',
@@ -103,8 +104,7 @@ describe('bugfix: retired-slug prefix strip shadowed a live storefront route', (
       // the alias lookup would resolve to them — the live route must still win.
       vi.mocked(getSlugForCustomDomain).mockResolvedValue(MERCHANT_SLUG);
       vi.mocked(getCurrentSlugForAlias).mockResolvedValue(MERCHANT_SLUG);
-      // Exact-path pages own only `/<segment>`; deeper paths are PDPs.
-      // Hardcoded (not read from the implementation set) so a wrong set fails.
+      // Exact-path pages own `/<segment>`; deeper paths are PDPs.
       const isExactPage = EXACT_LIVE_PAGE_SEGMENTS.has(segment);
       const livePath = isExactPage ? `/${segment}` : `/${segment}/my-post`;
       const request = new NextRequest(`https://${CUSTOM_DOMAIN}${livePath}`);

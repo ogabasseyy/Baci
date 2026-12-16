@@ -134,6 +134,7 @@ describe('buildSemanticFooterFallbackLinks', () => {
       ['Swap / Trade-in', '/swap'],
       ['IMEI Checker', '/imei-check'],
       ['Repairs', '/repairs'],
+      ['For Business', '/business'],
       ['Blog', '/blog'],
       ['Track Order', '/track-order'],
       ['Contact Us', '/contact'],
@@ -154,7 +155,7 @@ describe('buildSemanticFooterFallbackLinks', () => {
 
     const links = buildSemanticFooterFallbackLinks(' /ogabassey/ ', merchant);
 
-    expect(links.slice(8)).toEqual([
+    expect(links.slice(9)).toEqual([
       ['FAQ', '/faq'],
       ['Returns', '/returns'],
       ['Shipping', '/shipping'],

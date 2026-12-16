@@ -1,3 +1,4 @@
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import {
@@ -43,6 +44,7 @@ export function buildStorefrontHomeMarkdown(
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
+  const isOgabasseyTemplate = merchant.template_id === OGABASSEY_TEMPLATE_ID;
 
   return [
     ...buildMerchantIntro(merchant, normalizedOrigin),
@@ -51,6 +53,9 @@ export function buildStorefrontHomeMarkdown(
     `- ${normalizedOrigin}/cart`,
     `- ${normalizedOrigin}/checkout`,
     `- ${normalizedOrigin}/track-order`,
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/business (Corporate device buyback and business fleet repair enquiries)`
+      : '',
     merchant.pages?.about || merchant.about_page
       ? `- ${normalizedOrigin}/about`
       : '',

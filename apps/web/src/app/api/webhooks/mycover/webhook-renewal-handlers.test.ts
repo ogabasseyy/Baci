@@ -2,7 +2,11 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { handlePolicyRenewalFailed } from './webhook-renewal-handlers';
+import {
+  applyPolicyRenewalUpdate,
+  handlePolicyRenewalFailed,
+  shouldCompletePendingRenewal,
+} from './webhook-renewal-handlers';
 
 function makeWebhookDb(pendingRow: {
   mycover_policy_id: string;
@@ -25,6 +29,7 @@ function makeWebhookDb(pendingRow: {
             eqs.push([col, val]);
             return chain;
           }),
+          neq: vi.fn(() => chain),
           is: vi.fn((col: string, val: null) => {
             if (val === null) nullChecks.push(col);
             return chain;
@@ -138,5 +143,154 @@ describe('handlePolicyRenewalFailed', () => {
       ['mycover_policy_id', 'mc-pol-1'],
       ['last_renewal_status', 'pending'],
     ]);
+  });
+});
+
+describe('applyPolicyRenewalUpdate and shouldCompletePendingRenewal', () => {
+  const futureExpiry = '2099-06-30T00:00:00.000Z';
+  const currentExpiry = '2098-06-30T00:00:00.000Z';
+
+  it('leaves pending renewal B untouched when a delayed req-A webhook arrives', async () => {
+    const { supabase, updates } = makeWebhookDb({
+      mycover_policy_id: 'mc-pol-1',
+      last_renewal_status: 'pending',
+      last_renewal_request_id: 'req-B',
+    });
+
+    await applyPolicyRenewalUpdate(
+      supabase,
+      { column: 'mycover_policy_id', value: 'mc-pol-1' },
+      {},
+      {
+        status: 'active',
+        policy_expiry_date: currentExpiry,
+        last_renewal_status: 'pending',
+        last_renewal_request_id: 'req-B',
+      },
+      currentExpiry,
+      'active',
+      { policy_id: 'mc-pol-1', request_id: 'req-A' }
+    );
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].payload).not.toHaveProperty('last_renewal_status');
+    expect(updates[0].payload).not.toHaveProperty('last_renewal_request_id');
+  });
+
+  it('does not complete pending B on a ref-less replay with unchanged or older expiry', () => {
+    expect(
+      shouldCompletePendingRenewal(
+        {
+          status: 'active',
+          policy_expiry_date: currentExpiry,
+          last_renewal_status: 'pending',
+          last_renewal_request_id: 'req-B',
+        },
+        currentExpiry,
+        'active',
+        []
+      )
+    ).toBe(false);
+    expect(
+      shouldCompletePendingRenewal(
+        {
+          status: 'active',
+          policy_expiry_date: currentExpiry,
+          last_renewal_status: 'pending',
+          last_renewal_request_id: null,
+        },
+        currentExpiry,
+        'active',
+        []
+      )
+    ).toBe(false);
+  });
+
+  it('completes pending B with guarded WHERE predicates when request_id matches, and falls back on 0-row race', async () => {
+    const { supabase, updates } = makeWebhookDb({
+      mycover_policy_id: 'mc-pol-1',
+      last_renewal_status: 'pending',
+      last_renewal_request_id: 'req-B',
+    });
+
+    await applyPolicyRenewalUpdate(
+      supabase,
+      { column: 'mycover_policy_id', value: 'mc-pol-1' },
+      {},
+      {
+        status: 'active',
+        policy_expiry_date: currentExpiry,
+        last_renewal_status: 'pending',
+        last_renewal_request_id: 'req-B',
+      },
+      futureExpiry,
+      'active',
+      { policy_id: 'mc-pol-1', request_id: 'req-B' }
+    );
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].payload).toMatchObject({
+      last_renewal_status: 'completed',
+      last_renewal_request_id: null,
+    });
+    expect(updates[0].eqs).toEqual([
+      ['mycover_policy_id', 'mc-pol-1'],
+      ['last_renewal_status', 'pending'],
+      ['last_renewal_request_id', 'req-B'],
+    ]);
+
+    const raced = makeWebhookDb({
+      mycover_policy_id: 'mc-pol-1',
+      last_renewal_status: 'pending',
+      last_renewal_request_id: 'req-C',
+    });
+    const row = await applyPolicyRenewalUpdate(
+      raced.supabase,
+      { column: 'mycover_policy_id', value: 'mc-pol-1' },
+      {},
+      {
+        status: 'active',
+        policy_expiry_date: currentExpiry,
+        last_renewal_status: 'pending',
+        last_renewal_request_id: 'req-B',
+      },
+      futureExpiry,
+      'active',
+      { policy_id: 'mc-pol-1', request_id: 'req-B' }
+    );
+
+    expect(row).toEqual({ id: 'pol-1' });
+    expect(raced.updates).toHaveLength(2);
+    expect(raced.updates[1].payload).not.toHaveProperty('last_renewal_status');
+  });
+
+  it('completes pending B on a ref-less webhook when expiry strictly advances, and ignores failed status', () => {
+    expect(
+      shouldCompletePendingRenewal(
+        {
+          status: 'active',
+          policy_expiry_date: currentExpiry,
+          last_renewal_status: 'pending',
+          last_renewal_request_id: 'req-B',
+        },
+        futureExpiry,
+        'active',
+        []
+      )
+    ).toBe(true);
+
+    expect(
+      shouldCompletePendingRenewal(
+        {
+          status: 'active',
+          policy_expiry_date: currentExpiry,
+          last_renewal_status: 'failed',
+          last_renewal_request_id: 'req-B',
+        },
+        futureExpiry,
+        'active',
+        ['req-B']
+      )
+    ).toBe(false);
   });
 });

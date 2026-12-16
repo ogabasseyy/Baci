@@ -67,8 +67,8 @@ describe('MyCover hosted flow helpers', () => {
     });
   });
 
-  it('marks last_renewal_status completed and clears last_renewal_request_id on active renewal', () => {
-    const update = buildPolicyRenewalUpdatePayload(
+  it('marks last_renewal_status completed and clears last_renewal_request_id only when completing pending renewal', () => {
+    const completedUpdate = buildPolicyRenewalUpdatePayload(
       {},
       {
         status: 'active',
@@ -77,15 +77,33 @@ describe('MyCover hosted flow helpers', () => {
         inspection_status: 'completed',
       },
       '2027-12-30T00:00:00Z',
-      'active'
+      'active',
+      { completePendingRenewal: true }
     );
 
-    expect(update).toMatchObject({
+    expect(completedUpdate).toMatchObject({
       status: 'active',
       policy_expiry_date: '2027-12-30T00:00:00Z',
       expiry_reminder_sent_at: null,
       last_renewal_status: 'completed',
       last_renewal_request_id: null,
     });
+
+    const nonCompletingUpdate = buildPolicyRenewalUpdatePayload(
+      {},
+      {
+        status: 'active',
+        policy_expiry_date: '2028-12-30T00:00:00Z',
+        inspection_link: null,
+        inspection_status: 'completed',
+      },
+      '2027-12-30T00:00:00Z',
+      'active'
+    );
+
+    expect(nonCompletingUpdate).not.toHaveProperty('last_renewal_status');
+    expect(nonCompletingUpdate).not.toHaveProperty('last_renewal_request_id');
+    expect(nonCompletingUpdate).not.toHaveProperty('policy_expiry_date');
+    expect(nonCompletingUpdate).not.toHaveProperty('expiry_reminder_sent_at');
   });
 });

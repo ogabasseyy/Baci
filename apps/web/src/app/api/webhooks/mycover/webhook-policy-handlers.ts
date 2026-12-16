@@ -2,7 +2,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MyCoverWebhookPayload } from '@/schemas/mycover-webhook';
 import {
   buildPolicyPurchaseUpdatePayload,
-  buildPolicyRenewalUpdatePayload,
   buildPolicyUpdatedPayload,
   getCurrentPolicyInspectionState,
   getHostedFlowLinks,
@@ -18,6 +17,7 @@ import {
   getPolicyLookup,
   resolveRenewalPolicyLookup,
 } from './webhook-policy-lookups';
+import { applyPolicyRenewalUpdate } from './webhook-renewal-handlers';
 import type { MyCoverUpdatedPolicy } from './webhook-types';
 
 export async function handlePolicyPurchased(
@@ -148,25 +148,15 @@ export async function handlePolicyRenewed(
   const nextStatus = isPastPolicyExpiryDate(renewalExpiry)
     ? 'expired'
     : 'active';
-  const { data: updatedPolicy, error } = await supabase
-    .from('order_insurance_policies')
-    .update(
-      buildPolicyRenewalUpdatePayload(
-        hostedFlowLinks,
-        currentState,
-        renewalExpiry,
-        nextStatus
-      )
-    )
-    .eq(lookup.column, lookup.value)
-    .neq('status', 'cancelled')
-    .select('id, order_id')
-    .maybeSingle<MyCoverUpdatedPolicy>();
-
-  if (error) {
-    console.error('[MyCover Webhook] Failed to renew policy:', error);
-    throw error;
-  }
+  const updatedPolicy = await applyPolicyRenewalUpdate(
+    supabase,
+    lookup,
+    hostedFlowLinks,
+    currentState,
+    renewalExpiry,
+    nextStatus,
+    data
+  );
 
   if (!updatedPolicy) {
     throw new Error('MyCover renewal webhook did not match a stored policy');

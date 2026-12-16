@@ -45,7 +45,9 @@ export function PrivateDraftEditor({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [snapshot, setSnapshot] = useState<{ key: string; png: string }>();
-  const key = JSON.stringify([merchantId, page, draft.version, title, design]);
+  const snapshotKey = (v: number, t: string | null) =>
+    JSON.stringify([merchantId, page, v, t, design]);
+  const key = snapshotKey(draft.version, title);
   const png = snapshot?.key === key ? snapshot.png : undefined;
   const [saved, setSaved] = useState(false);
   const lock = useRef(false);
@@ -115,16 +117,7 @@ export function PrivateDraftEditor({
         design,
       });
       setTitle(savedTitle);
-      setSnapshot({
-        key: JSON.stringify([
-          merchantId,
-          page,
-          result.version,
-          savedTitle,
-          design,
-        ]),
-        png,
-      });
+      setSnapshot({ key: snapshotKey(result.version, savedTitle), png });
       setSaved(true);
       await refresh();
     });

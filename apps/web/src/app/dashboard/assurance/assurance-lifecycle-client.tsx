@@ -178,8 +178,10 @@ export function AssuranceLifecycleClient() {
   const visibleRows = rows.filter((row) => {
     const matchesFilter =
       filter === 'all' ||
-      row.stage === filter ||
-      (filter === 'needs_attention' && row.edgeFlags.length > 0);
+      (filter === 'active_protected'
+        ? row.policyStatus === 'active' || row.policyStatus === 'claimed'
+        : row.stage === filter ||
+          (filter === 'needs_attention' && row.edgeFlags.length > 0));
     if (!matchesFilter) return false;
     if (!normalizedQuery) return true;
     return [

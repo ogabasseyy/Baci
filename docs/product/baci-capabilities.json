@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T19:32:38Z",
-  "source_revision": "2307dde4ad1fe9272362dc31f89d5e6f8b59bd85",
-  "evidence_digest": "c7776e5203185d4b715e8f10ae3fabbc448ecc34c2a740d4939029acc107829a",
-  "claims_digest": "8db2d19a38b5780f7c1290f12b9dea59255967e6df9332e903bf66493226cd01",
+  "reviewed_at": "2026-12-16T19:39:07Z",
+  "source_revision": "220edb2533106598b986a734e3998e10238e2f1f",
+  "evidence_digest": "753356b37c833a0722b4477c1601567adc2ca021fba4975b8472ea4c66514e15",
+  "claims_digest": "d761b604fb13895bf2c71870d91397838fdb2cb748e469bc6a7fea6044985a63",
   "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (6acb1883ff); no change to authentication policy, permissions, or agent write access.",
   "capabilities": [
     {

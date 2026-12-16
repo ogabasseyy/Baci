@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
-import type { fileSettlementCaptureFailureReview } from '@/lib/payments/file-settlement-capture-failure-review';
+import type { fileSettlementCaptureFailureReview as writeSettlementReview } from '@/lib/payments/file-settlement-capture-failure-review';
 import { persistPaidOrderSideEffectRetry } from '@/lib/payments/paid-order-retry-persistence';
 import { persistPrePushRetryMarkers } from '@/lib/payments/persist-pre-push-retry-markers';
 
@@ -18,7 +18,7 @@ export async function recordPostCompletionFailure({
   transactionId,
   wonTransactionFlip,
 }: {
-  fileSettlementCaptureFailureReview: typeof fileSettlementCaptureFailureReview;
+  fileSettlementCaptureFailureReview: typeof writeSettlementReview;
   capturedOnAlreadyPaidOrder: boolean;
   error: unknown;
   gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
@@ -62,7 +62,7 @@ export async function handlePaidOrderSideEffectError({
   transactionGatewayReference,
   transactionId,
 }: {
-  fileSettlementCaptureFailureReview: typeof fileSettlementCaptureFailureReview;
+  fileSettlementCaptureFailureReview: typeof writeSettlementReview;
   capturedOnAlreadyPaidOrder: boolean;
   gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   orderId: string;

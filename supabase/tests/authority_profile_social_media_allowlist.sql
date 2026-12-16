@@ -29,15 +29,6 @@ BEGIN
   VALUES (v_sid, v_uid, now(), now())
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.merchants (id, user_id, email, business_name, social_media)
-  VALUES (
-    v_mid,
-    v_uid,
-    format('authority-sameas-merchant-%s@example.com', txid_current()),
-    'Authority SameAs Store',
-    jsonb_build_object('instagram', '@ogabassey')
-  );
-
   PERFORM set_config(
     'request.jwt.claims',
     jsonb_build_object(
@@ -50,6 +41,15 @@ BEGIN
       )
     )::text,
     true
+  );
+
+  INSERT INTO public.merchants (id, user_id, email, business_name, social_media)
+  VALUES (
+    v_mid,
+    v_uid,
+    format('authority-sameas-merchant-%s@example.com', txid_current()),
+    'Authority SameAs Store',
+    jsonb_build_object('instagram', '@ogabassey')
   );
 
   SET LOCAL ROLE authenticated;

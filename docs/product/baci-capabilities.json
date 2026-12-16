@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T17:59:46Z",
-  "source_revision": "fd02a3aa6b51144c55bea1c4f49237b841374d98",
-  "evidence_digest": "462647b1f9fa515f75a2c88c4a669e33b7b0207d0b1978dc62302c92040c2411",
-  "claims_digest": "c519e45688b274b17660590756738a7d0c63466393070e88eeffd9932d19b273",
+  "reviewed_at": "2026-12-16T18:10:50Z",
+  "source_revision": "a0fc4a9a049a79eeeba90bc5954b24c7c5c7d685",
+  "evidence_digest": "b79e41e8983a49659275fb8231a3bbaebb4bbc594dc2e6540acb89aee879371e",
+  "claims_digest": "60341a1be88d8457823f88ddcc9d9cd250f0450e841f010b1e4bda3570cbe1c2",
   "review_scope": "Source evidence only. Reviewed the opt-in mobile editor, template draft handling and private experience capture. Template subpages remain draft-only. These changes do not establish public rollout, storefront publication or general availability.",
   "capabilities": [
     {

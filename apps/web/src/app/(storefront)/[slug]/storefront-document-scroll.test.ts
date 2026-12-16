@@ -72,6 +72,40 @@ describe('storefront document scroll', () => {
     expect(scroll).toHaveBeenLastCalledWith({ top: 3100, behavior: 'instant' });
   });
 
+  it.each([
+    'reload',
+    'back_forward',
+  ])('waits for slow content on %s and stops once the offset is reachable', (navigationType) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    leave();
+    type = navigationType;
+    height = 1200;
+    stop = trackStorefrontDocumentScroll();
+    vi.advanceTimersByTime(10_000);
+    height = 2400;
+    resize();
+    expect(scroll).toHaveBeenLastCalledWith({ top: 1600, behavior: 'instant' });
+    height = 4800;
+    resize();
+    expect(scroll).toHaveBeenLastCalledWith({ top: 3100, behavior: 'instant' });
+    scroll.mockClear();
+    resize();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('honors manual scrolling while waiting for slow content', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    leave();
+    height = 1200;
+    stop = trackStorefrontDocumentScroll();
+    vi.advanceTimersByTime(10_000);
+    window.dispatchEvent(new Event('wheel'));
+    scroll.mockClear();
+    height = 4800;
+    resize();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it('keeps the footer in view as more content loads', () => {
     vi.stubGlobal('scrollY', 4200);
     leave();
@@ -143,8 +177,10 @@ describe('storefront document scroll', () => {
     'Meta',
   ])('preserves a pending target across a second reload via %s', (method) => {
     leave();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     height = 1200;
     stop = trackStorefrontDocumentScroll();
+    vi.advanceTimersByTime(10_000);
     vi.stubGlobal('scrollY', 400);
     if (method !== 'toolbar')
       window.dispatchEvent(new KeyboardEvent('keydown', { key: method }));

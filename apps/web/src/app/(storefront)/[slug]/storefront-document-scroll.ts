@@ -69,13 +69,18 @@ function restorePosition(key: string) {
     !window.location.hash &&
     window.location.pathname === path &&
     (new URLSearchParams(window.location.search).get('page') || '1') === page;
+  const outOfReach = (limit: number) =>
+    saved === 'end' ? limit === 0 : saved > limit;
+  let initialWindowElapsed = false;
   const restore = () => {
-    if (signal.aborted || !isCurrent()) return;
+    if (signal.aborted) return;
+    if (!isCurrent()) return stop();
     const limit = maxScroll();
     const top = saved === 'end' ? limit : Math.min(saved, limit);
     if (Math.abs(window.scrollY - top) > 1) {
       window.scrollTo({ top, behavior: 'instant' });
     }
+    if (initialWindowElapsed && !outOfReach(limit)) stop();
   };
   // The browser may have restored against a much shorter streaming shell.
   const observer = new ResizeObserver(restore);
@@ -84,7 +89,12 @@ function restorePosition(key: string) {
     observer.disconnect();
     window.clearTimeout(timeout);
   };
-  const timeout = window.setTimeout(stop, RESTORE_WINDOW_MS);
+  // After initial layout, keep only unreachable targets alive. A slow stream
+  // can still reach the offset on a later resize, without polling or retries.
+  const timeout = window.setTimeout(() => {
+    initialWindowElapsed = true;
+    restore();
+  }, RESTORE_WINDOW_MS);
   for (const event of [
     'wheel',
     'touchstart',
@@ -123,10 +133,7 @@ function restorePosition(key: string) {
     stop,
     // A second reload while the shell is short must not turn a saved
     // mid-page offset into an instruction to jump to the footer.
-    pending: () =>
-      !signal.aborted &&
-      isCurrent() &&
-      (saved === 'end' ? maxScroll() === 0 : saved > maxScroll()),
+    pending: () => !signal.aborted && isCurrent() && outOfReach(maxScroll()),
   };
 }
 

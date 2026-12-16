@@ -36,8 +36,7 @@ export function createFullFeed(
     if (!query || query.min_price !== BRILSTASH_PARTNER_PRICE_FLOOR)
       return fail(400);
     const pin = req.headers.get('X-Catalogue-Digest');
-    if ((query.page > 1 || pin !== null) && pin !== stage.digest)
-      return fail(400);
+    if (pin !== null && pin !== stage.digest) return fail(400);
     if (Date.now() >= expiresAt) return fail(503);
     const offset = (query.page - 1) * query.limit;
     headers.set('X-Total-Count', String(products.length));

@@ -136,7 +136,7 @@ describe('expanded BrilStash catalogue', () => {
       expect((await get(bad)).status).toBe(400);
     stage.products.pop();
     const continuation = q.replace('page=1', 'page=2');
-    expect((await get(continuation)).status).toBe(400);
+    expect((await get(continuation)).status).toBe(200);
     const page = await get(continuation, token, undefined, stage.digest);
     expect(page.headers.get('X-Total-Count')).toBe('8');
     expect(page.headers.get('Cache-Control')).toBe('no-store');

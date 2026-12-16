@@ -64,7 +64,7 @@ it('serves the pinned final page on the original endpoint with the exact categor
     })
   );
 });
-it('starts a new pull without a token and rejects wrong or missing continuation tokens', async () => {
+it('supports documented bearer-only continuation and rejects mismatched optional pins', async () => {
   const first = request('?page=1&limit=100&min_price=250000');
   rpc.mockReturnValueOnce({
     setHeader: () => ({
@@ -81,13 +81,16 @@ it('starts a new pull without a token and rejects wrong or missing continuation 
     }),
   });
   expect((await GET(first)).status).toBe(200);
-  for (const header of [null, 'f'.repeat(64)]) {
+  expect(
+    (await GET(request('?page=2&limit=100&min_price=250000'))).status
+  ).toBe(200);
+  for (const header of ['', 'f'.repeat(64)]) {
     const req = second();
     req.headers.delete('x-catalogue-digest');
-    if (header) req.headers.set('x-catalogue-digest', header);
+    req.headers.set('x-catalogue-digest', header);
     expect((await GET(req)).status).toBe(400);
   }
-  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledTimes(2);
 });
 it('fails closed on malformed configuration, stale releases and wrong prices', async () => {
   expect((await GET(request('?page=1&limit=100&min_price=0'))).status).toBe(
@@ -106,7 +109,7 @@ it('fails closed on malformed configuration, stale releases and wrong prices', a
   expect((await GET(second())).status).toBe(503);
 });
 
-it('round trips every listing through the production route with pinned continuation requests', async () => {
+it('round trips every listing through the production route with only documented request headers', async () => {
   const stage = stageFullCatalogue(fullFixture(196));
   vi.stubEnv('BRILSTASH_FULL_DIGEST', stage.digest);
   rpc.mockImplementation((_name, { p_page: n }) => ({
@@ -125,6 +128,7 @@ it('round trips every listing through the production route with pinned continuat
   }));
   expect(
     await verifyFullFeed(stage, feedFixture.bearer, (req) => {
+      expect([...req.headers.keys()]).toEqual(['authorization']);
       const next = request(new URL(req.url).search, null);
       for (const [name, value] of req.headers) next.headers.set(name, value);
       return GET(next);

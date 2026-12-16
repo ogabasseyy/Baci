@@ -37,6 +37,19 @@ BEGIN
   THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT registered_verification_shape;
+UPDATE private.brilstash_credentials
+SET bearer_digest = sha256(convert_to('verify_' || repeat('d',64),'UTF8'))
+WHERE installation_id='30000000-0000-4000-8000-000000000003'
+  AND bearer_digest=sha256(convert_to(repeat('p',43),'UTF8'));
+SET LOCAL ROLE anon;
+DO $$ BEGIN
+  IF fixture.full_page(2,repeat('e',64),'verify_' || repeat('d',64))->>'status' IS DISTINCT FROM 'ok'
+     OR fixture.full_page(2,repeat('e',64),'verify_' || repeat('c',64))->>'status' IS DISTINCT FROM 'unauthorized'
+  THEN RAISE EXCEPTION 'registered partner credential shadowed'; END IF;
+END $$;
+RESET ROLE;
+ROLLBACK TO registered_verification_shape;
 SAVEPOINT suspended_full;
 UPDATE private.brilstash_installations SET admission='suspended'
 WHERE id='30000000-0000-4000-8000-000000000003';
@@ -49,5 +62,29 @@ DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' TH
 ROLLBACK TO age_full;
 UPDATE private.brilstash_full_releases SET revoked_at = clock_timestamp();
 DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'revoked'; END IF; END $$;
+DO $$
+DECLARE prior private.brilstash_full_releases%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT prior FROM private.brilstash_full_releases WHERE digest=repeat('e',64);
+  prior.id:=gen_random_uuid();
+  prior.released_at:=clock_timestamp();
+  prior.digest:=repeat('a',64);
+  prior.revoked_at:=NULL;
+  BEGIN
+    INSERT INTO private.brilstash_full_releases SELECT prior.*;
+    RAISE EXCEPTION 'replacement during an unfinished pull';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO private.brilstash_full_drains(previous_digest,next_digest,evidence_ref)
+  VALUES (repeat('e',64),repeat('b',64),'fixture-drain');
+  BEGIN
+    INSERT INTO private.brilstash_full_releases SELECT prior.*;
+    RAISE EXCEPTION 'accepted drain for another snapshot';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  prior.digest:=repeat('b',64);
+  INSERT INTO private.brilstash_full_releases SELECT prior.*;
+  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+    OR fixture.full_page(1,prior.digest)->>'status' IS DISTINCT FROM 'ok'
+  THEN RAISE EXCEPTION 'replacement mismatch'; END IF;
+END $$;
 ROLLBACK TO full_feed;
 RELEASE SAVEPOINT full_feed;

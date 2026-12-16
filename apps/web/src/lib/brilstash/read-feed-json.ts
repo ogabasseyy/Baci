@@ -19,7 +19,9 @@ export async function readFeedJson(response: Response): Promise<unknown> {
       if (size > BRILSTASH_JSON_MAX_BYTES) throw new Error(failure);
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+    );
   } finally {
     if (!drained) await reader.cancel().catch(() => undefined);
     reader.releaseLock();

@@ -58,8 +58,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   const wholeCataloguePrice =
     query?.min_price === BRILSTASH_FULL_FEED_QUERY.min_price ||
     query?.min_price === BRILSTASH_PARTNER_PRICE_FLOOR;
-  // The deployment pins one approved snapshot. Clients must echo its
-  // digest on continuation pages, including retries across a deployment.
+  // BrilStash sends only bearer auth. The deployment pins a single immutable
+  // release for the pull. Reject conflicting pins from diagnostic clients.
   const fullDigest = deployment.singlePageOnly
     ? process.env.BRILSTASH_FULL_DIGEST
     : undefined;
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     (fullDigest
       ? query.limit === BRILSTASH_FULL_FEED_QUERY.limit &&
         query.min_price === BRILSTASH_PARTNER_PRICE_FLOOR &&
-        (pin === fullDigest || (query.page === 1 && pin === null))
+        (pin === fullDigest || pin === null)
       : !deployment.singlePageOnly ||
         (pin === null &&
           query.page === BRILSTASH_FULL_FEED_QUERY.page &&

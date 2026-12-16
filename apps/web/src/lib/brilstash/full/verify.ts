@@ -33,7 +33,6 @@ export async function verifyFullFeed(
     const res = await read(
       new Request(url, {
         headers: {
-          ...(page > 1 ? { 'X-Catalogue-Digest': stage.digest } : {}),
           Authorization: `Bearer ${token}`,
         },
         redirect: 'error',

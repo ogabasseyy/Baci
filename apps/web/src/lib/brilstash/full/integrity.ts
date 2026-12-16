@@ -28,7 +28,8 @@ export function readStage(input: unknown, fresh = true): FullStage {
   const age = Date.now() - Date.parse(stage.sourceTime);
   if (
     stageDigest(stage) !== stage.digest ||
-    (fresh && (age < 0 || age >= fullFeedMaxAgeMs))
+    age < 0 ||
+    (fresh && age >= fullFeedMaxAgeMs)
   )
     throw Error('Invalid or expired catalogue');
   return stage;

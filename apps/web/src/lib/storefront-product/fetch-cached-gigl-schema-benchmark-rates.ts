@@ -43,9 +43,13 @@ export {
   resolveExactGiglWeightKg,
 };
 
-const GIGL_LOCATIONS_TIMEOUT_MS = 2_000;
-const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 2_500;
-export const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 15_000;
+// Vercel runs in Dublin (`dub1`), where a cold GIGL `/login` + `/localstations/get`
+// handshake measures ~2.8s-3.5s and 16-way parallel `/captureshipment/pre` waves
+// measure ~2.5s-4.5s. Discovery runs detached via `after()` behind the 150ms PDP
+// render budget, so these carrier timeouts never block initial HTML TTFB.
+const GIGL_LOCATIONS_TIMEOUT_MS = 8_000;
+const GIGL_PER_WAVE_QUOTE_TIMEOUT_MS = 8_000;
+export const GIGL_BENCHMARK_TOTAL_TIMEOUT_MS = 35_000;
 export const GIGL_INITIAL_HUB_CONCURRENCY = 6;
 export const GIGL_REMAINING_WAVE_CONCURRENCY = 16;
 export const GIGL_SCHEMA_BENCHMARK_CACHE_TAG = 'gigl-schema-shipping-rates';

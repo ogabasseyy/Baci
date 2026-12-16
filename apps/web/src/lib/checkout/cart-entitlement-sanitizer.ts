@@ -1,3 +1,4 @@
+import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
 import { isNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { CartItem } from '@/hooks/cart';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
@@ -95,7 +96,13 @@ export function calculateCartTotal(
         : 0;
     const itemTotal = price * quantity;
     const assuranceCost = item.hasAssurance
-      ? itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
+      ? item.assurancePlanId
+        ? computeAssuranceFeeForItem({
+            unitPrice: price,
+            quantity,
+            planId: item.assurancePlanId,
+          })
+        : itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
       : 0;
     return total + itemTotal + assuranceCost;
   }, 0);
@@ -155,7 +162,13 @@ export function calculateCartCatalogSubtotal(
     // `assuranceRate`.
     const assuranceBasis = getCartItemCheckoutUnitPrice(item) * quantity;
     const assuranceCost = item.hasAssurance
-      ? roundCurrencyToCents(assuranceBasis * DEFAULT_ASSURANCE_RATE)
+      ? item.assurancePlanId
+        ? computeAssuranceFeeForItem({
+            unitPrice: getCartItemCheckoutUnitPrice(item),
+            quantity,
+            planId: item.assurancePlanId,
+          })
+        : roundCurrencyToCents(assuranceBasis * DEFAULT_ASSURANCE_RATE)
       : 0;
     return total + goodsTotal + assuranceCost;
   }, 0);

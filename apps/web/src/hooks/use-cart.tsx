@@ -20,6 +20,10 @@ import type {
 export { clearCartStorage } from '@/hooks/cart/cart-persistence';
 
 import {
+  type AssurancePlanId,
+  computeAssuranceFeeForItem,
+} from '@baci/shared/insurance';
+import {
   resolveAssuranceMerchantSetting,
   resolveDefaultVariantSelection,
 } from '@baci/shared/lib';
@@ -354,6 +358,17 @@ export const CartProvider = ({
     );
   };
 
+  const selectAssurancePlan = (cartItemId: string, planId: AssurancePlanId) => {
+    if (!enableSmartCartPro) return;
+    updateCart((prev) =>
+      prev.map((item) =>
+        item.cartItemId === cartItemId
+          ? { ...item, hasAssurance: true, assurancePlanId: planId }
+          : item
+      )
+    );
+  };
+
   // ========== SMART CART PRO: UPSELL ==========
 
   const dismissUpsell = () => {
@@ -378,7 +393,13 @@ export const CartProvider = ({
             : 0;
         const itemTotal = price * quantity;
         const assuranceCost = item.hasAssurance
-          ? itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
+          ? item.assurancePlanId
+            ? computeAssuranceFeeForItem({
+                unitPrice: price,
+                quantity,
+                planId: item.assurancePlanId,
+              })
+            : itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
           : 0;
         return total + itemTotal + assuranceCost;
       }, 0);
@@ -420,6 +441,7 @@ export const CartProvider = ({
 
     // Smart Cart Pro: Assurance (only if enabled)
     toggleAssurance: enableSmartCartPro ? toggleAssurance : undefined,
+    selectAssurancePlan: enableSmartCartPro ? selectAssurancePlan : undefined,
 
     // Smart Cart Pro: Upsell
     lastAddedProduct,

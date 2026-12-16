@@ -193,6 +193,7 @@ export const CartPage: React.FC<CartPageProps> = ({
       merchantSlug={merchantSlug ?? undefined}
       onOpenItemNegotiation={openItemNegotiation}
       onRemove={removeFromCart}
+      onSelectAssurancePlan={cartState.selectAssurancePlan}
       onToggleAssurance={assuranceOptOut.handleToggleAssurance}
       onUpdateQuantity={updateQuantity}
       productHref={getStorefrontProductHref(item, basePath)}
@@ -285,10 +286,7 @@ export const CartPage: React.FC<CartPageProps> = ({
       <CartPageNegotiationModeDialog
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         isOpen={showNegotiateWarning}
-        onCancel={() => {
-          setShowNegotiateWarning(false);
-          setPendingNegotiateItem(null);
-        }}
+        onCancel={() => { setShowNegotiateWarning(false); setPendingNegotiateItem(null); }}
         onOpenPendingItem={actuallyOpenItemNegotiation}
         onOpenTotalNegotiation={openTotalNegotiation}
         pendingItem={pendingNegotiateItem}

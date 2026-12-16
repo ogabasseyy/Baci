@@ -9,13 +9,28 @@ export const getMyCoverSecretKey = (): string | undefined => {
 
 /**
  * Resolves the MyCover public key across client-exposed and server-only env vars.
+ * Rejects any value shaped like a MyCover secret key (`MCASECK...`) so a
+ * misconfigured env var never exposes secret credentials to client components.
  */
-export const getMyCoverPublicKey = (): string | undefined =>
-  process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY?.trim() ||
-  (typeof window === 'undefined'
-    ? process.env.MYCOVER_PUBLIC_KEY?.trim()
-    : undefined) ||
-  undefined;
+export const getMyCoverPublicKey = (): string | undefined => {
+  const raw =
+    process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY?.trim() ||
+    (typeof window === 'undefined'
+      ? process.env.MYCOVER_PUBLIC_KEY?.trim()
+      : undefined) ||
+    undefined;
+
+  if (!raw) return undefined;
+  if (raw.toUpperCase().startsWith('MCASECK')) {
+    if (typeof window === 'undefined') {
+      console.warn(
+        '[MyCover Config] Refusing MCASECK secret key in NEXT_PUBLIC_MYCOVER_PUBLIC_KEY; expected MCAPUBK_*'
+      );
+    }
+    return undefined;
+  }
+  return raw;
+};
 
 /** Resolves the configured MyCover gadget insurance product ID or its default. */
 export const getMyCoverGadgetProductId = (): string =>

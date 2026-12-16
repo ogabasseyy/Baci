@@ -1,3 +1,7 @@
+import {
+  type AssurancePlanId,
+  computeAssuranceFeeForItem,
+} from '@baci/shared/insurance';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 
 type CheckoutOrderItemCondition = 'new' | 'used' | 'open_box' | 'refurbished';
@@ -18,6 +22,7 @@ export interface CheckoutOrderItemInput {
   selectedColor?: string;
   selectedStorage?: string;
   hasAssurance?: boolean;
+  assurancePlanId?: AssurancePlanId;
   assuranceRate?: number;
   quizAwardId?: string;
   quizVoucherToken?: string;
@@ -41,6 +46,7 @@ export interface CheckoutOrderItem {
   voucher_award_id?: string;
   voucher_token?: string;
   has_assurance: boolean;
+  assurance_plan_id?: AssurancePlanId;
   assurance_fee: number;
 }
 
@@ -95,10 +101,19 @@ export function buildCheckoutOrderItems(
           }
         : {}),
       has_assurance: hasAssurance,
+      ...(hasAssurance && item.assurancePlanId
+        ? { assurance_plan_id: item.assurancePlanId }
+        : {}),
       assurance_fee: hasAssurance
-        ? checkoutPrice *
-          unitQuantity *
-          (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
+        ? item.assurancePlanId
+          ? computeAssuranceFeeForItem({
+              unitPrice: checkoutPrice,
+              quantity: unitQuantity,
+              planId: item.assurancePlanId,
+            })
+          : checkoutPrice *
+            unitQuantity *
+            (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
         : 0,
     };
 

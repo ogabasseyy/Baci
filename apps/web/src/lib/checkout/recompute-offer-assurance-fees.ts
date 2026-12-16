@@ -1,3 +1,4 @@
+import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
 import { makeOfferLineKey } from '@baci/shared/lib';
 import {
   roundCurrency,
@@ -37,7 +38,8 @@ export function recomputeOfferAssuranceFees(
   discount: {
     applied: boolean;
     negotiation: NegotiationLineDiscounts;
-  }
+  },
+  assurancePlanIds?: ReadonlyArray<string | null | undefined>
 ): void {
   if (liveOfferPrices.size === 0) return;
   lines.forEach((line, index) => {
@@ -51,8 +53,15 @@ export function recomputeOfferAssuranceFees(
       : 0;
     const chargedUnit =
       livePrice - validatedReduction / Math.max(line.quantity, 1);
-    line.assurance_fee = roundCurrency(
-      Math.max(chargedUnit, 0) * line.quantity * SERVER_ASSURANCE_RATE
-    );
+    const planId = assurancePlanIds?.[index];
+    line.assurance_fee = planId
+      ? computeAssuranceFeeForItem({
+          unitPrice: Math.max(chargedUnit, 0),
+          quantity: line.quantity,
+          planId,
+        })
+      : roundCurrency(
+          Math.max(chargedUnit, 0) * line.quantity * SERVER_ASSURANCE_RATE
+        );
   });
 }

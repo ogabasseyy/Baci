@@ -1,4 +1,5 @@
 import {
+  getPerUnitAssuranceFee,
   isLaptopAssuranceItem,
   resolveAssuranceMyCoverProductId,
 } from '@baci/shared';
@@ -157,11 +158,16 @@ export async function purchaseOrderInsurance(
     const isLaptop =
       deviceDetails.deviceType === 'Laptop' ||
       isLaptopAssuranceItem({ name: item.name });
+    const assuranceFee = getPerUnitAssuranceFee(
+      item.assurance_fee,
+      item.quantity
+    );
     const productId = resolveAssuranceMyCoverProductId({
       isLaptop,
       insuredValue,
       gadgetProductId: getMyCoverGadgetProductId(),
       laptopProductId: getMyCoverLaptopProductId(),
+      assuranceFeePerUnit: assuranceFee,
     });
     const productConfig = MYCOVER_PRODUCTS[productId];
     const resolvedDeviceType = isLaptop ? 'Laptop' : deviceDetails.deviceType;
@@ -221,7 +227,6 @@ export async function purchaseOrderInsurance(
         ? basePolicyRow
         : { ...basePolicyRow, mycover_reference_id: claim.referenceId };
     let initiationAttempted = false;
-
     try {
       const resolvedImageId = await resolveMyCoverDeviceImage({
         myCover,

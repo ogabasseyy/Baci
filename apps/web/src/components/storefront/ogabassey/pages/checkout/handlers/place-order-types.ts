@@ -1,3 +1,4 @@
+import type { AssurancePlanId } from '@baci/shared/insurance';
 import type {
   DeliveryMethod,
   SavedAddress,
@@ -15,6 +16,7 @@ export interface CheckoutCartItem {
   price: number;
   negotiatedPrice?: number;
   hasAssurance?: boolean;
+  assurancePlanId?: AssurancePlanId;
   assuranceRate?: number;
   variantId?: string;
   variantAttributes?: Record<string, string>;

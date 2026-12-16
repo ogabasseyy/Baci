@@ -100,4 +100,25 @@ describe('recomputeOfferAssuranceFees', () => {
 
     expect(lines[0]?.assurance_fee).toBe(7);
   });
+
+  it('preserves fixed-tier plan fees when assurancePlanIds are supplied', () => {
+    const lines = [
+      {
+        product_id: 'p-flagship',
+        offer_id: 'offer-flagship',
+        has_assurance: true,
+        assurance_fee: 90_000,
+        quantity: 1,
+      },
+    ];
+
+    recomputeOfferAssuranceFees(
+      lines,
+      new Map([['p-flagship::offer-flagship', 1_800_000]]),
+      { applied: false, negotiation: null },
+      ['primeprotect_plus']
+    );
+
+    expect(lines[0]?.assurance_fee).toBe(30_000);
+  });
 });

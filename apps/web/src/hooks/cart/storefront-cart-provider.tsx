@@ -6,7 +6,6 @@ import { createCommittedSnapshotStore } from '@/lib/committed-snapshot-store';
 import type { Product } from '@/lib/products';
 import { CartContext } from './cart-context';
 import {
-  DEFAULT_ASSURANCE_RATE,
   DEFAULT_DEFERRED_VALIDATION_TIMEOUT_MS,
   getMerchantSlugFromStorage,
   saveCartToStorage,
@@ -24,7 +23,10 @@ import { useLegacyCartInstanceAdoption } from './use-legacy-cart-instance-adopti
 import { useLegacyCartValidation } from './use-legacy-cart-validation';
 import { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
 import { useStorefrontCartLineHandlers } from './use-storefront-cart-line-handlers';
-import { useStorefrontCartNegotiationHandlers } from './use-storefront-cart-negotiation-handlers';
+import {
+  buildStorefrontCartView,
+  useStorefrontCartNegotiationHandlers,
+} from './use-storefront-cart-negotiation-handlers';
 import { useStorefrontCartSessionHandlers } from './use-storefront-cart-session-handlers';
 
 export function StorefrontCartProvider({
@@ -219,6 +221,8 @@ export function StorefrontCartProvider({
     applyNegotiatedPrice,
     clearNegotiatedPrice,
     dismissUpsell,
+    resolveCartWithAssurancePlans,
+    selectAssurancePlan,
     toggleAssurance,
   } = useStorefrontCartNegotiationHandlers({
     awaitingTenantBindingRef,
@@ -230,17 +234,15 @@ export function StorefrontCartProvider({
     setCart,
     setCartWideNegotiationActive,
     setShowUpsell,
+    sharedCart: delegated ? shared.cart : undefined,
   });
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
-  const cartTotal = cart.reduce((total, item) => {
-    const itemPrice = item.negotiatedPrice ?? item.price;
-    const itemTotal = itemPrice * item.quantity;
-    const assuranceCost = item.hasAssurance
-      ? itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
-      : 0;
-    return total + itemTotal + assuranceCost;
-  }, 0);
+  const { resolvedCart, resolvedCartTotal } = buildStorefrontCartView(
+    cart,
+    delegated ? shared : undefined,
+    resolveCartWithAssurancePlans
+  );
 
   const hydrated = awaitingTenantBinding
     ? false
@@ -248,7 +250,7 @@ export function StorefrontCartProvider({
       ? shared.isHydrated
       : isHydrated;
   const value: CartContextType = {
-    cart: delegated ? shared.cart : cart,
+    cart: resolvedCart,
     merchantSlug,
     addToCart,
     removeFromCart,
@@ -259,9 +261,9 @@ export function StorefrontCartProvider({
       : completeOxygenPurchasedLines,
     setMerchantSlug,
     cartCount: delegated ? shared.cartCount : cartCount,
-    cartTotal: delegated ? shared.cartTotal : cartTotal,
+    cartTotal: resolvedCartTotal,
     totalItems: delegated ? shared.cartCount : cartCount,
-    subtotal: delegated ? shared.cartTotal : cartTotal,
+    subtotal: resolvedCartTotal,
     isCartOpen,
     setIsCartOpen,
     applyNegotiatedPrice: enableSmartCartPro ? applyNegotiatedPrice : undefined,
@@ -271,6 +273,7 @@ export function StorefrontCartProvider({
     clearNegotiatedPrice: enableSmartCartPro ? clearNegotiatedPrice : undefined,
     cartWideNegotiationActive,
     toggleAssurance: enableSmartCartPro ? toggleAssurance : undefined,
+    selectAssurancePlan: enableSmartCartPro ? selectAssurancePlan : undefined,
     lastAddedProduct,
     showUpsell: enableSmartCartPro ? showUpsell : false,
     dismissUpsell,

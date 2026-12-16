@@ -3,6 +3,7 @@ import {
   GADGET_COVER_V2_MIN_VALUE_NGN,
   isLaptopAssuranceItem,
 } from './eligibility';
+import { resolveAssurancePlanByFeePerUnit } from './plans';
 
 const PHONE_PATTERNS: readonly RegExp[] = [
   /\biphone\b/i,
@@ -112,7 +113,17 @@ export function resolveAssuranceMyCoverProductId(options: {
   insuredValue: number;
   gadgetProductId: string;
   laptopProductId: string;
+  assuranceFeePerUnit?: number | null;
 }): string {
+  const fixedPlan = resolveAssurancePlanByFeePerUnit({
+    assuranceFeePerUnit: options.assuranceFeePerUnit,
+    insuredValue: options.insuredValue,
+    isLaptop: options.isLaptop,
+  });
+  if (fixedPlan) {
+    return fixedPlan.mycoverProductId;
+  }
+
   if (
     options.isLaptop &&
     Number.isFinite(options.insuredValue) &&

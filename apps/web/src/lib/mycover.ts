@@ -20,23 +20,28 @@ import {
   normalizeMyCoverDeviceMake,
 } from './mycover-products';
 import {
+  computeMyCoverPrice,
   initiateMyCoverGadgetPurchase,
   purchaseMyCoverGadgetInsurance,
+  renewMyCoverPolicy,
   uploadMyCoverFile,
 } from './mycover-purchase';
 import {
+  type ComputeMyCoverPriceParams,
   type ListClaimsParams,
   type ListPoliciesParams,
   type MyCoverClaim,
+  type MyCoverComputePriceResponse,
   type MyCoverConfig,
   MyCoverError,
   type MyCoverInitiateResponse,
   type MyCoverPolicy,
   type MyCoverProduct,
-  type MyCoverProductConfig,
+  type MyCoverRenewalResponse,
   type MyCoverRequestStatusResponse,
   type MyCoverResponse,
   type PurchaseGadgetParams,
+  type RenewMyCoverPolicyParams,
   type WalletBalance,
 } from './mycover-types';
 
@@ -241,6 +246,20 @@ export class MyCoverClient {
   uploadFile(file: Blob, filename = 'upload'): Promise<{ upload_id: string }> {
     return uploadMyCoverFile(this.secretKey, file, filename);
   }
+  /** Quote policy pricing or renewal via `/products/compute-price`. */
+  computePrice(
+    p: ComputeMyCoverPriceParams
+  ): Promise<MyCoverComputePriceResponse> {
+    return computeMyCoverPrice((e, o) => this.request(e, o), p);
+  }
+  /** Renew a policy via `POST /products/renew/:policy_id`. */
+  renewPolicy(
+    id: string,
+    p: RenewMyCoverPolicyParams = {},
+    key?: string
+  ): Promise<MyCoverRenewalResponse & Partial<MyCoverPolicy>> {
+    return renewMyCoverPolicy((e, o) => this.request(e, o), id, p, key);
+  }
 }
 
 function withQuery(path: string, params: object): string {
@@ -267,20 +286,7 @@ export function createMyCoverClient(): MyCoverClient | null {
   return new MyCoverClient({ secretKey, publicKey });
 }
 
-export type {
-  ListClaimsParams,
-  ListPoliciesParams,
-  MyCoverClaim,
-  MyCoverConfig,
-  MyCoverInitiateResponse,
-  MyCoverPolicy,
-  MyCoverProduct,
-  MyCoverProductConfig,
-  MyCoverRequestStatusResponse,
-  MyCoverResponse,
-  PurchaseGadgetParams,
-  WalletBalance,
-};
+export type * from './mycover-types';
 export {
   estimateInsurancePremium,
   MYCOVER_PRODUCTS,

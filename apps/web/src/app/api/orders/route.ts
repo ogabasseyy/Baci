@@ -1,3 +1,4 @@
+import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { getQuizPhaseEnv, getQuizProductionApprovedEnv } from '@/env';
@@ -71,7 +72,6 @@ import {
   provisionPreResponsePayformeDva,
   queueMerchantOrderNotifications,
   roundCurrency,
-  SERVER_ASSURANCE_RATE,
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
 import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
@@ -1031,7 +1031,11 @@ export async function POST(request: NextRequest) {
       });
       // SECURITY: Recompute assurance_fee server-side — never trust client values (quantity-aware)
       const assuranceFee = hasAssurance
-        ? roundCurrency(itemPrice * item.quantity * SERVER_ASSURANCE_RATE)
+        ? computeAssuranceFeeForItem({
+            unitPrice: itemPrice,
+            quantity: item.quantity,
+            planId: item.assurance_plan_id,
+          })
         : 0;
       const voucherAwardId = verifiedQuizVoucherAwardIdsByIndex.get(index);
 
@@ -1442,10 +1446,15 @@ export async function POST(request: NextRequest) {
           ? (negotiationDiscount?.totalDiscount ?? 0)
           : 0;
 
-    recomputeOfferAssuranceFees(orderItemsPayload, liveOfferPrices, {
-      applied: shouldApplyServerDerivedDiscount,
-      negotiation: negotiationDiscount ?? null,
-    });
+    recomputeOfferAssuranceFees(
+      orderItemsPayload,
+      liveOfferPrices,
+      {
+        applied: shouldApplyServerDerivedDiscount,
+        negotiation: negotiationDiscount ?? null,
+      },
+      items.map((item) => item.assurance_plan_id)
+    );
 
     let redvaultQuote: Awaited<
       ReturnType<typeof computeRedvaultOrderQuote>

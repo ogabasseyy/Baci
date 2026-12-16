@@ -57,6 +57,12 @@ describe('sdk-claim-token', () => {
       productId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
       policyNumber: 'MC-POL-77',
       email: 'ada@example.com',
+      policyId: null,
+      claimId: null,
+      claimType: 'Gadget',
+      customerName: null,
+      phone: null,
+      action: 'claim',
     });
     expect(
       verifySdkClaimToken(token, { nowMs: nowMs + 301_000, secret })

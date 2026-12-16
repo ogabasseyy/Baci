@@ -6,7 +6,6 @@ import {
   normalizeInsuranceCertificateUrl,
   normalizeInsuranceFlowUrl,
 } from '@baci/shared/insurance';
-import mycoverai from '@mycoverai/mca-javascript-sdk';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -20,6 +19,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { fetchWithCsrf } from '@/lib/api-client';
+import { launchMyCoverSdkFlow } from '@/lib/insurance/mycover-sdk-launch';
 import {
   resolveClaimUrl,
   resolveInspectionUrl,
@@ -112,13 +112,17 @@ export function InsurancePolicyClient({
       return;
     }
 
-    // Initialize SDK
-    mycoverai({
+    // Initialize SDK with full policy and customer prefill
+    launchMyCoverSdkFlow({
       action: 'claim',
-      pk: publicKey,
-      pid: [claimProductId],
-      policy_number: policy?.policyNumber, // Pass policy number if supported/required to pre-fill
-      email: policy?.customer_email, // Pre-fill email
+      publicKey,
+      productId: claimProductId,
+      policyId: policy?.mycoverPolicyId,
+      policyNumber: policy?.policyNumber,
+      claimId: policy?.claimId,
+      email: policy?.customer_email,
+      phone: policy?.customer_phone,
+      customerName: policy?.customer_name,
       callback: () => {
         router.refresh();
       },

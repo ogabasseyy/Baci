@@ -160,11 +160,18 @@ export async function prepareInsuranceActivation(
     );
   }
 
+  const itemQty = Math.max(Math.trunc(Number(item.quantity)) || 1, 1);
+  const assuranceFeePerUnit =
+    Number(item.assurance_fee) > 0
+      ? Number(item.assurance_fee) / itemQty
+      : null;
+
   const productId = resolveAssuranceMyCoverProductId({
     isLaptop,
     insuredValue,
     gadgetProductId: getMyCoverGadgetProductId(),
     laptopProductId: getMyCoverLaptopProductId(),
+    assuranceFeePerUnit,
   });
   const providerName =
     MYCOVER_PRODUCTS[productId]?.providerName ||

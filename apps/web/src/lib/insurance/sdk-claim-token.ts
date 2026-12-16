@@ -25,6 +25,12 @@ interface SdkClaimTokenPayload {
   pid: string;
   pn?: string | null;
   em?: string | null;
+  plid?: string | null;
+  cid?: string | null;
+  ct?: 'Gadget' | null;
+  cn?: string | null;
+  ph?: string | null;
+  act?: 'claim' | 'renewal' | null;
   exp: number;
 }
 
@@ -32,6 +38,12 @@ export interface VerifiedSdkClaimPayload {
   productId: string;
   policyNumber: string | null;
   email: string | null;
+  policyId: string | null;
+  claimId: string | null;
+  claimType: 'Gadget';
+  customerName: string | null;
+  phone: string | null;
+  action: 'claim' | 'renewal';
 }
 
 function getAllowedProductIds(): Set<string> {
@@ -69,6 +81,12 @@ export function signSdkClaimToken(
     productId: string;
     policyNumber?: string | null;
     email?: string | null;
+    policyId?: string | null;
+    claimId?: string | null;
+    claimType?: 'Gadget' | null;
+    customerName?: string | null;
+    phone?: string | null;
+    action?: 'claim' | 'renewal' | null;
   },
   options?: {
     nowMs?: number;
@@ -89,6 +107,12 @@ export function signSdkClaimToken(
     pid: productId,
     pn: payload.policyNumber?.trim() || null,
     em: payload.email?.trim() || null,
+    plid: payload.policyId?.trim() || null,
+    cid: payload.claimId?.trim() || null,
+    ct: payload.claimType ?? 'Gadget',
+    cn: payload.customerName?.trim() || null,
+    ph: payload.phone?.trim() || null,
+    act: payload.action === 'renewal' ? 'renewal' : 'claim',
     exp: nowSec + ttlSeconds,
   };
 
@@ -187,6 +211,24 @@ export function verifySdkClaimToken(
         typeof parsed.em === 'string' && parsed.em.trim()
           ? parsed.em.trim()
           : null,
+      policyId:
+        typeof parsed.plid === 'string' && parsed.plid.trim()
+          ? parsed.plid.trim()
+          : null,
+      claimId:
+        typeof parsed.cid === 'string' && parsed.cid.trim()
+          ? parsed.cid.trim()
+          : null,
+      claimType: 'Gadget',
+      customerName:
+        typeof parsed.cn === 'string' && parsed.cn.trim()
+          ? parsed.cn.trim()
+          : null,
+      phone:
+        typeof parsed.ph === 'string' && parsed.ph.trim()
+          ? parsed.ph.trim()
+          : null,
+      action: parsed.act === 'renewal' ? 'renewal' : 'claim',
     };
   } catch {
     return null;
@@ -229,6 +271,12 @@ export function mintSdkClaimTokenForPolicy(
       productId: policy.mycover_product_id || getMyCoverGadgetProductId(),
       policyNumber: policy.mycover_policy_number,
       email: policy.customer_email || options.fallbackEmail || null,
+      policyId: policy.mycover_policy_id ?? null,
+      claimId: policy.claim_id ?? null,
+      claimType: 'Gadget',
+      customerName: policy.customer_name ?? null,
+      phone: policy.customer_phone ?? null,
+      action: 'claim',
     },
     options.now ? { nowMs: options.now.getTime() } : undefined
   );

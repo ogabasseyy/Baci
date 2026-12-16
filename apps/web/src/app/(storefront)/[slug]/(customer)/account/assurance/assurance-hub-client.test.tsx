@@ -178,4 +178,97 @@ describe('AssuranceHubClient', () => {
     );
     openSpy.mockRestore();
   });
+
+  it('passes full claim prefill and launches renewal SDK with payment_option gateway', async () => {
+    const expiringSoon = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          mycoverPublicKey: 'mc_pk_test_1',
+          isTestMode: true,
+          activatableItems: [],
+          policies: [
+            {
+              id: 'pol-prefill',
+              orderId: 'order-9',
+              orderItemId: 'item-9',
+              orderNumber: 'OG-1009',
+              policyType: 'gadget',
+              mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+              mycoverPolicyId: 'mc-pol-999',
+              claimId: 'mc-clm-777',
+              policyNumber: 'MCA-CLM-999',
+              provider: 'Sovereign Trust Insurance Plc',
+              status: 'active',
+              source: 'customer_activation',
+              startDate: '2026-01-01T00:00:00Z',
+              expiryDate: expiringSoon,
+              coverage: 1_200_000,
+              premium: 60_000,
+              customerEmail: 'ada@example.com',
+              customerName: 'Ada Lovelace',
+              customerPhone: '08012345678',
+              itemsInsured: {
+                device_make: 'Apple',
+                device_model: 'iPhone 15 Pro',
+                device_color: 'Titanium',
+                imei: '356938035643999',
+              },
+              inspectionStatus: 'completed',
+              inspectionLink: null,
+              claimStatus: '',
+              claimStage: null,
+              claimProgress: null,
+              claimComment: null,
+              claimLink: null,
+              activationFailureReason: null,
+              orderDelivered: true,
+              certificateUrl: null,
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    render(<AssuranceHubClient />);
+
+    const claimBtn = await screen.findByRole('button', {
+      name: 'Report Damage / File a Claim',
+    });
+    fireEvent.click(claimBtn);
+
+    expect(mockMycoverSdk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'claim',
+        pk: 'mc_pk_test_1',
+        pid: ['eec0711c-1e4a-453b-a26c-2726e0a1a7cc'],
+        policy_id: 'mc-pol-999',
+        policy_number: 'MCA-CLM-999',
+        claim_id: 'mc-clm-777',
+        claim_type: 'Gadget',
+        email: 'ada@example.com',
+        phone: '08012345678',
+        customer_name: 'Ada Lovelace',
+        first_name: 'Ada',
+      })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Renew Policy' }));
+
+    expect(mockMycoverSdk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'renewal',
+        pk: 'mc_pk_test_1',
+        pid: ['eec0711c-1e4a-453b-a26c-2726e0a1a7cc'],
+        policy_id: 'mc-pol-999',
+        policy_number: 'MCA-CLM-999',
+        payment_option: 'gateway',
+        email: 'ada@example.com',
+      })
+    );
+  });
 });

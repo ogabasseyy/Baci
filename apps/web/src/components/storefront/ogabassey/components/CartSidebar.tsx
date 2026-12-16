@@ -44,6 +44,7 @@ export const CartSidebar: React.FC = () => {
     applyNegotiatedPrice,
     applyCartWideNegotiation,
     clearNegotiatedPrice,
+    selectAssurancePlan,
     toggleAssurance,
     merchantSlug: cartMerchantSlug,
   } = useCart();
@@ -73,9 +74,7 @@ export const CartSidebar: React.FC = () => {
   const displayCartTotal = calculateCartTotal(cart, hasPriceNegotiation);
 
   const hasNonNegotiableCartItem = displayCart.some(
-    (item) =>
-      !isQuizVoucherCartItem(item) &&
-      !isProductNegotiable({ brand: item.brand, name: item.name })
+    (item) => !isQuizVoucherCartItem(item) && !isProductNegotiable(item)
   );
 
   const { partitioned: podPartitioned } = usePayOnDeliveryEligibility({
@@ -243,6 +242,7 @@ export const CartSidebar: React.FC = () => {
             onClose={closeCart}
             onNegotiate={openItemNegotiation}
             onRemove={removeFromCart}
+            onSelectAssurancePlan={selectAssurancePlan}
             onToggleAssurance={handleToggleAssurance}
             onUpdateQuantity={updateQuantity}
             podItemsCount={podPartitioned.podItems.length}

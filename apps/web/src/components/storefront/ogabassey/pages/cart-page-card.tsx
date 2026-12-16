@@ -6,8 +6,10 @@ import { type CartItem, useCart } from '@/hooks/cart';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import {
+  computeAssuranceFeeForItem,
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
+  isLaptopAssuranceItem,
 } from '@baci/shared/insurance';
 import { isProductNegotiable } from '@baci/shared/lib';
 import { Check, HandCoins, Minus, Plus, Trash2 } from 'lucide-react';
@@ -42,7 +44,12 @@ export function CartPageCard({
   shippingInsuranceEnabled = false,
   cartMerchantContextMatches = true,
 }: CartPageCardProps) {
-  const { removeFromCart, toggleAssurance, updateQuantity } = useCart();
+  const {
+    removeFromCart,
+    selectAssurancePlan,
+    toggleAssurance,
+    updateQuantity,
+  } = useCart();
   const handleToggleAssurance = onToggleAssurance ?? toggleAssurance;
   const productHref = getStorefrontProductHref(item, basePath);
   const isQuizGift = isQuizVoucherCartItem(item);
@@ -63,7 +70,16 @@ export function CartPageCard({
     (Boolean(shippingInsuranceEnabled) &&
       !isAccessoryOrGiftItem(assuranceInput) &&
       isAssuranceEligibleItem(assuranceInput));
-  const assuranceCost = item.hasAssurance ? itemTotal * assuranceRate : 0;
+  const assuranceCost = item.hasAssurance
+    ? item.assurancePlanId
+      ? computeAssuranceFeeForItem({
+          unitPrice: priceToUse,
+          quantity: item.quantity,
+          planId: item.assurancePlanId,
+        })
+      : itemTotal * assuranceRate
+    : 0;
+  const isLaptop = isLaptopAssuranceItem(assuranceInput);
   const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
   const showAssuranceRow = cartMerchantContextMatches && showAssuranceControl;
 
@@ -213,7 +229,12 @@ export function CartPageCard({
             assuranceCost={assuranceCost}
             assuranceRateLabel={assuranceRateLabel}
             cartItemId={item.cartItemId}
+            unitPrice={priceToUse}
+            quantity={item.quantity}
+            isLaptop={isLaptop}
+            selectedPlanId={item.assurancePlanId}
             onToggle={handleToggleAssurance}
+            onSelectPlan={selectAssurancePlan}
           />
         </div>
       )}

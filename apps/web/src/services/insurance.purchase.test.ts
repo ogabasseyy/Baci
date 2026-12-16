@@ -62,6 +62,10 @@ vi.mock('@/lib/mycover', () => {
         providerName: 'Sovereign Trust Insurance Plc',
         category: 'laptop',
       },
+      '4ee0455d-2ffb-4b3b-8849-935d6269d9ad': {
+        providerName: 'Sovereign Trust Insurance Plc',
+        category: 'gadget',
+      },
     },
   };
 });
@@ -258,6 +262,37 @@ describe('purchaseOrderInsurance multi-item & persistence', () => {
       );
       expect(result.results).not.toEqual(
         expect.arrayContaining([expect.objectContaining({ success: true })])
+      );
+    });
+
+    it('purchases matching fixed-tier Sovereign Trust product when order item paid PrimeProtect Plus fee', async () => {
+      const fixedPlanOrder = {
+        ...mockOrderWithInsurance,
+        order_items: [
+          {
+            ...mockOrderWithInsurance.order_items[0],
+            id: 'item-fixed-1',
+            name: 'iPhone 16 Pro Max',
+            price: 1_800_000,
+            assurance_fee: 30_000,
+            quantity: 1,
+            has_assurance: true,
+          },
+        ],
+      };
+      wireOrderSupabaseMock(mockServerSupabase.from, fixedPlanOrder);
+
+      await purchaseOrderInsurance(VALID_ORDER_ID, {
+        ...mockDeviceDetails,
+        itemId: 'item-fixed-1',
+      });
+
+      expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
+        expect.objectContaining({
+          product_id: '4ee0455d-2ffb-4b3b-8849-935d6269d9ad',
+          value: 1_800_000,
+        }),
+        expect.any(Object)
       );
     });
   });

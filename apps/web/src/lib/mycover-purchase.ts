@@ -3,12 +3,16 @@ import {
   normalizeMyCoverDeviceMake,
 } from './mycover-products';
 import {
+  type ComputeMyCoverPriceParams,
+  type MyCoverComputePriceResponse,
   MyCoverError,
   type MyCoverInitiateResponse,
   type MyCoverPolicy,
+  type MyCoverRenewalResponse,
   type MyCoverRequestStatusResponse,
   type MyCoverResponse,
   type PurchaseGadgetParams,
+  type RenewMyCoverPolicyParams,
 } from './mycover-types';
 
 export type MyCoverRequester = <T>(
@@ -183,4 +187,38 @@ export async function uploadMyCoverFile(
     upload_id: string;
   }>;
   return json.data;
+}
+
+export async function computeMyCoverPrice(
+  request: MyCoverRequester,
+  params: ComputeMyCoverPriceParams
+): Promise<MyCoverComputePriceResponse> {
+  const response = await request<MyCoverResponse<MyCoverComputePriceResponse>>(
+    '/products/compute-price',
+    {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }
+  );
+  return response.data;
+}
+
+export async function renewMyCoverPolicy(
+  request: MyCoverRequester,
+  policyId: string,
+  params: RenewMyCoverPolicyParams = {},
+  idempotencyKey?: string
+): Promise<MyCoverRenewalResponse & Partial<MyCoverPolicy>> {
+  const headers: Record<string, string> = {};
+  if (idempotencyKey) {
+    headers['x-idempotency-key'] = idempotencyKey;
+  }
+  const response = await request<
+    MyCoverResponse<MyCoverRenewalResponse & Partial<MyCoverPolicy>>
+  >(`/products/renew/${encodeURIComponent(policyId)}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  return response.data;
 }

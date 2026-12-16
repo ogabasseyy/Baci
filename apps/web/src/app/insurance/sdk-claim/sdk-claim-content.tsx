@@ -17,8 +17,13 @@ export async function SdkClaimContent({ searchParams }: SdkClaimPageProps) {
     <SdkClaimClient
       publicKey={publicKey}
       productId={verified?.productId ?? null}
+      policyId={verified?.policyId ?? null}
       policyNumber={verified?.policyNumber ?? null}
+      claimId={verified?.claimId ?? null}
       email={verified?.email ?? null}
+      phone={verified?.phone ?? null}
+      customerName={verified?.customerName ?? null}
+      action={verified?.action ?? 'claim'}
     />
   );
 }

@@ -126,6 +126,32 @@ describe('insurance-activation-prep', () => {
     expect(laptopCtx.isLaptop).toBe(true);
     expect(laptopCtx.productId).toBe('5776bfc5-a387-4980-8ca4-708c0f083314');
     expect(laptopCtx.itemsInsured.device_type).toBe('Laptop');
+
+    const fixedPlanOrder = {
+      ...phoneOrder,
+      order_items: [
+        {
+          id: BASE_INPUT.orderItemId,
+          product_id: 'prod-flagship',
+          name: 'iPhone 16 Pro Max',
+          has_assurance: true,
+          assurance_fee: 30_000,
+          price: 1_800_000,
+          quantity: 1,
+          fulfillment_data: { imei: '356938035643809' },
+        },
+      ],
+    };
+
+    const fixedCtx = await prepareInsuranceActivation(
+      makePrepSupabase({
+        order: fixedPlanOrder,
+        product: { brand: 'Apple', category: 'Smartphones', color: 'Black' },
+      }),
+      { ...BASE_INPUT, imei: '356938035643809' },
+      (color) => color || 'Black'
+    );
+    expect(fixedCtx.productId).toBe('4ee0455d-2ffb-4b3b-8849-935d6269d9ad');
   });
 
   it('rejects unpaid, undelivered, mismatched device type, and missing serial', async () => {

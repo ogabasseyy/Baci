@@ -52,5 +52,15 @@ describe('device-classification', () => {
         laptopProductId: 'laptop-basic',
       })
     ).toBe('gadget-v2');
+
+    expect(
+      resolveAssuranceMyCoverProductId({
+        isLaptop: false,
+        insuredValue: 1_800_000,
+        gadgetProductId: 'gadget-v2',
+        laptopProductId: 'laptop-basic',
+        assuranceFeePerUnit: 30_000,
+      })
+    ).toBe('4ee0455d-2ffb-4b3b-8849-935d6269d9ad');
   });
 });

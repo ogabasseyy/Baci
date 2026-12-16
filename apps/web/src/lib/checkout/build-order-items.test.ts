@@ -283,4 +283,26 @@ describe('buildCheckoutOrderItems', () => {
       }),
     ]);
   });
+
+  it('uses fixed-tier plan fee and forwards assurance_plan_id when selected', () => {
+    const items = buildCheckoutOrderItems([
+      {
+        id: 'prod_flagship',
+        name: 'iPhone 16 Pro Max',
+        quantity: 1,
+        price: 1_800_000,
+        hasAssurance: true,
+        assurancePlanId: 'primeprotect_plus',
+      },
+    ]);
+
+    expect(items).toEqual([
+      expect.objectContaining({
+        product_id: 'prod_flagship',
+        has_assurance: true,
+        assurance_plan_id: 'primeprotect_plus',
+        assurance_fee: 30_000,
+      }),
+    ]);
+  });
 });

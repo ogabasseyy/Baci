@@ -1,6 +1,9 @@
 import {
+  type AssurancePlanId,
+  computeAssuranceFeeForItem,
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
+  isLaptopAssuranceItem,
 } from '@baci/shared/insurance';
 import {
   isProductNegotiable,
@@ -30,6 +33,7 @@ interface CartPageLineItemProps {
   merchantSlug?: string;
   onOpenItemNegotiation: (item: CartItem) => void;
   onRemove: (cartItemId: string) => void;
+  onSelectAssurancePlan?: (cartItemId: string, planId: AssurancePlanId) => void;
   onToggleAssurance?: (cartItemId: string) => void;
   onUpdateQuantity: (cartItemId: string, quantity: number) => void;
   productHref: string;
@@ -44,6 +48,7 @@ export function CartPageLineItem({
   merchantSlug,
   onOpenItemNegotiation,
   onRemove,
+  onSelectAssurancePlan,
   onToggleAssurance,
   onUpdateQuantity,
   productHref,
@@ -71,7 +76,16 @@ export function CartPageLineItem({
     (Boolean(shippingInsuranceEnabled) &&
       !isAccessoryOrGiftItem(assuranceInput) &&
       isAssuranceEligibleItem(assuranceInput));
-  const assuranceCost = item.hasAssurance ? itemTotal * assuranceRate : 0;
+  const assuranceCost = item.hasAssurance
+    ? item.assurancePlanId
+      ? computeAssuranceFeeForItem({
+          unitPrice: priceToUse,
+          quantity: itemQuantity,
+          planId: item.assurancePlanId,
+        })
+      : itemTotal * assuranceRate
+    : 0;
+  const isLaptop = isLaptopAssuranceItem(assuranceInput);
   const itemIsNegotiable = isProductNegotiable({
     brand: item.brand,
     name: item.name,
@@ -189,7 +203,12 @@ export function CartPageLineItem({
                 assuranceCost={assuranceCost}
                 assuranceRateLabel={assuranceRateLabel}
                 cartItemId={item.cartItemId}
+                unitPrice={priceToUse}
+                quantity={itemQuantity}
+                isLaptop={isLaptop}
+                selectedPlanId={item.assurancePlanId}
                 onToggle={onToggleAssurance}
+                onSelectPlan={onSelectAssurancePlan}
               />
             ) : (
               <label>

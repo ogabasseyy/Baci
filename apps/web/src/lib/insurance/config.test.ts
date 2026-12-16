@@ -129,4 +129,20 @@ describe('insurance config helpers', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('rejects MCASECK secret keys misconfigured as NEXT_PUBLIC_MYCOVER_PUBLIC_KEY', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NEXT_PUBLIC_MYCOVER_PUBLIC_KEY', 'MCASECK_LIVE|secret-leak');
+    const mod1 = await loadConfigModule();
+    expect(mod1.getMyCoverPublicKey()).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    vi.stubEnv('NEXT_PUBLIC_MYCOVER_PUBLIC_KEY', 'mcaseck|legacy-secret');
+    const mod2 = await loadConfigModule();
+    expect(mod2.getMyCoverPublicKey()).toBeUndefined();
+
+    vi.stubEnv('NEXT_PUBLIC_MYCOVER_PUBLIC_KEY', 'MCAPUBK_LIVE|real-public');
+    const mod3 = await loadConfigModule();
+    expect(mod3.getMyCoverPublicKey()).toBe('MCAPUBK_LIVE|real-public');
+  });
 });

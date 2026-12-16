@@ -920,4 +920,39 @@ describe('orderCreateSchema shared cart binding', () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it('accepts valid assurance_plan_id values and rejects unknown plans', () => {
+    const valid = orderCreateSchema.safeParse({
+      ...validOrder,
+      items: [
+        {
+          name: 'iPhone 16 Pro Max',
+          price: 1_800_000,
+          productId: 'prod-1',
+          quantity: 1,
+          has_assurance: true,
+          assurance_plan_id: 'primeprotect_plus',
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.items[0]?.assurance_plan_id).toBe('primeprotect_plus');
+    }
+
+    const invalid = orderCreateSchema.safeParse({
+      ...validOrder,
+      items: [
+        {
+          name: 'iPhone 16 Pro Max',
+          price: 1_800_000,
+          productId: 'prod-1',
+          quantity: 1,
+          has_assurance: true,
+          assurance_plan_id: 'unknown_plan',
+        },
+      ],
+    });
+    expect(invalid.success).toBe(false);
+  });
 });

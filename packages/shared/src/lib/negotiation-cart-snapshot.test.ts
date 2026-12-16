@@ -6,6 +6,22 @@ import {
 } from './negotiation-cart-snapshot';
 
 describe('buildCartSnapshot', () => {
+  it('retains device attributes without a variant name and omits empty selections', () => {
+    const line = { product_id: 'p1', name: 'iPhone 13', condition: 'used' };
+    const [phone, other] = buildCartSnapshot([
+      {
+        ...line,
+        variant_attributes: { storage: ' 128GB ', color: 'Red', ram: '' },
+      },
+      { ...line, variant_attributes: { storage: ' ' } },
+    ]);
+    expect(phone.variant_attributes).toEqual({
+      storage: '128GB',
+      color: 'Red',
+    });
+    expect(other).not.toHaveProperty('variant_attributes');
+  });
+
   it('normalizes valid lines and keeps only present optional fields', () => {
     const snapshot = buildCartSnapshot([
       {

@@ -161,7 +161,8 @@ describe('useCartNegotiation', () => {
     const negotiable = createItem({
       condition: 'used',
       slug: 'iphone-13-pro',
-      variant_attributes: { color: 'Graphite', storage: '256GB' },
+      variant_attributes: { color: 'Graphite' },
+      storage: '256GB',
       variant_id: 'variant-graphite-256',
       variant_name: 'Graphite / 256GB',
     });

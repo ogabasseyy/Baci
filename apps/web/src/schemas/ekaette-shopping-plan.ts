@@ -90,6 +90,8 @@ export const shoppingPlanSchema = z.strictObject({
         'no_credit',
         'need_now',
         'compare_plans',
+        'compare_methods',
+        'credit_information',
         'flexible_budget',
         'instalments',
       ]),

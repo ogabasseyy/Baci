@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
 import { STOREFRONT_BLOG_POST_SELECT } from '@/lib/storefront-blog-post-select';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/build-blog-post-seo-decision';
 import { createPublicClient } from '@/lib/supabase/public';
 
 const PLATFORM_BLOG_CLIENT_INFO = 'baci-web-platform-blog';
@@ -53,6 +54,7 @@ export interface PlatformBlogPost extends PlatformBlogListingPost {
   featured_image_width: number | null;
   keywords: string[] | null;
   seo_description: string | null;
+  seo_noindex?: boolean | null;
   seo_title: string | null;
   status: string;
   updated_at: string;
@@ -74,6 +76,7 @@ export interface PlatformBlogFeedPost {
 
 export interface PlatformBlogSitemapPost {
   published_at: string | null;
+  seo_noindex?: boolean | null;
   slug: string;
   updated_at: string | null;
 }
@@ -352,7 +355,7 @@ export async function getPlatformBlogSitemapPosts(): Promise<
 
   const { data, error } = await getClient()
     .from('blog_posts')
-    .select('slug, published_at, updated_at')
+    .select('slug, published_at, updated_at, seo_noindex')
     .eq('is_platform_post', true)
     .is('merchant_id', null)
     .eq('status', 'published')
@@ -365,5 +368,7 @@ export async function getPlatformBlogSitemapPosts(): Promise<
     throw error;
   }
 
-  return (data as PlatformBlogSitemapPost[] | null) ?? [];
+  return ((data as PlatformBlogSitemapPost[] | null) ?? []).filter(
+    isBlogPostIndexable
+  );
 }

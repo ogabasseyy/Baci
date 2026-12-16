@@ -1003,6 +1003,7 @@ export type Database = {
           reading_time_minutes: number | null;
           search_vector: unknown;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -1041,6 +1042,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug: string;
           status?: string | null;
@@ -1079,6 +1081,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug?: string;
           status?: string | null;

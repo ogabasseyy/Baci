@@ -260,7 +260,7 @@ describe('platform-blog query helpers', () => {
       },
     ]);
     expect(mockQuery.select).toHaveBeenCalledWith(
-      'slug, published_at, updated_at'
+      'slug, published_at, updated_at, seo_noindex'
     );
     expect(mockQuery.eq).toHaveBeenCalledWith('is_platform_post', true);
     expect(mockQuery.is).toHaveBeenCalledWith('merchant_id', null);

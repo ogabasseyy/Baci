@@ -77,7 +77,12 @@ describe('the nudge workflow', () => {
     assert.equal(checkout.with['persist-credentials'], false);
     assert.equal(checkout.with['sparse-checkout'], '.github/scripts/review-first-ci');
     const text = read('review-first-ci-nudge.yml');
-    assert.doesNotMatch(text, /github\.event\.pull_request\.head/);
+    // Only runner selection may read the head repository to exclude forks.
+    const sameRepo = 'github.event.pull_request.head.repo.full_name == github.repository';
+    assert.ok(job['runs-on'].includes(sameRepo));
+    const withoutRoute = text.replace('    runs-on: ' + job['runs-on'], '');
+    assert.doesNotMatch(withoutRoute, /github\.event\.(pull_request|workflow_run)\.head/);
+    assert.doesNotMatch(job['runs-on'].replace(sameRepo, ''), /github\.event\.pull_request\.head/);
     assert.doesNotMatch(text, /github\.head_ref/);
     assert.doesNotMatch(text, /\$\{\{\s*github\.event\.(comment|issue)\.(body|title)/);
   });

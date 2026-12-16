@@ -45,7 +45,7 @@ jobs:
       github.event.pull_request.draft == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'edited' || github.event.changes.base != null)
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && ((github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-latest' }}
     # Budget (worst-case caps must sum below this): collect 10 + install 5
     # + run 10 + post 5 = 30, inside the 35-min job cap, so the fallback
     # post always retains its window plus step-overhead headroom. Phase

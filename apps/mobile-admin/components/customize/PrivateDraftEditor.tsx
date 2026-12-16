@@ -139,7 +139,6 @@ export function PrivateDraftEditor({
               '/',
               ...(initial.paths ?? []),
               '/collections/[handle]',
-              '/products/[handle]',
               page,
             ]),
           ]}

@@ -165,6 +165,15 @@ export async function POST(request: Request) {
       if (!manifest.assets.some((a) => a.assetId === assetId))
         manifest.assets.push({ assetId, alt: 'Store banner' });
     }
+    if (
+      input.page === '/products/[handle]' &&
+      (!manifest.routes.some((r) => r.path === input.page) ||
+        state.pages[input.page]?.existing === false)
+    )
+      return reply(
+        { error: 'Product pages are managed by the storefront.' },
+        422
+      );
     const changed: typeof manifest.files = [];
     if (input.page && input.page !== '/') {
       if (

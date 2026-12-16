@@ -64,6 +64,7 @@ it('selects a saved private page without writing or starting AI', async () => {
     </QueryClientProvider>
   );
   fireEvent.click(await screen.findByText('qa'));
+  expect(screen.queryByText('products')).toBeNull();
   expect(screen.getByDisplayValue('Saved')).toBeTruthy();
   expect(apiClient).toHaveBeenCalledTimes(2);
   client.clear();

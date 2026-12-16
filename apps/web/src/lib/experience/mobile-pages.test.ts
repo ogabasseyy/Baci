@@ -47,3 +47,10 @@ it('keeps line separators out of generated metadata comments', () => {
   const file = editPage(base(), '/pages/story', 'One\u2028Two', null);
   expect(file.content.split('\n')[0]).not.toContain('\u2028');
 });
+it('keeps native product ownership when no working custom product route exists', () => {
+  const m = base();
+  expect(() => editPage(m, '/products/[handle]', 'Headphones', null)).toThrow(
+    'Native product page'
+  );
+  expect(m).toEqual(base());
+});

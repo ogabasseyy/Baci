@@ -106,6 +106,8 @@ export function editPage(
     throw Error('File conflict');
   const prev = state.pages[path];
   const route = m.routes.find((r) => r.path === path);
+  if (path === '/products/[handle]' && (!route || prev?.existing === false))
+    throw Error('Native product page');
   const view =
     path === '/products/[handle]'
       ? 'product'

@@ -1,0 +1,1 @@
+supabase/tests/template_banner_staff_upload.sql

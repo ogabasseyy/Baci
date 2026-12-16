@@ -31,15 +31,17 @@ export function createPhoneShoppingResearch(
     if (signal.aborted || available <= 0) return null;
     const remaining = Math.min(6000, available - synthesisReserveMs);
     const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
-    const key = JSON.stringify([
-      merchantId,
-      product.brand,
-      product.name,
-      product.slug,
-      topic,
-      focus,
-      request.model,
-    ]);
+    const keyFor = (scope: typeof focus) =>
+      JSON.stringify([
+        merchantId,
+        product.brand,
+        product.name,
+        product.slug,
+        topic,
+        scope,
+        request.model,
+      ]);
+    const key = keyFor(focus);
     if (deferResearch && alreadyAdmitted && remaining > 0) {
       const cached = await researchEkaetteProductSpecs({
         ...request,
@@ -104,12 +106,21 @@ export function createPhoneShoppingResearch(
       remaining,
       'Phone research timed out'
     ).catch(() => null);
-    const inlineMs = 1500;
+    // A broader lookup for exactly this product and topic may already be
+    // almost done. Race it against the focused query within the same budget.
+    const broad =
+      focus && alreadyAdmitted ? warming.get(keyFor(undefined)) : undefined;
+    const inlineMs = broad ? 2100 : 1500;
     if (!alreadyAdmitted || !synthesisReserveMs || remaining <= inlineMs)
       return pending;
     try {
       const exact = await withTimeout(
-        pending,
+        broad
+          ? Promise.race([
+              pending.then((value) => value ?? broad),
+              broad.then((value) => value ?? pending),
+            ])
+          : pending,
         inlineMs,
         'Continue research after reply'
       );

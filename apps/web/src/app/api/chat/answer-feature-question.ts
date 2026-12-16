@@ -69,7 +69,15 @@ export async function answerFeatureQuestion(
     topic: r.spec?.topic ?? plan?.topic ?? null,
     summary: r.spec?.summary ?? null,
   }));
+  // Manufacturer research already contains an explanation. Keep each
+  // summary paired with its own source instead of re-generating both.
+  const readyTechnical =
+    plan?.outcome === 'technical' &&
+    plan.practicalAdvice &&
+    results.length > 0 &&
+    results.every((result) => result.spec);
   const ranked =
+    !readyTechnical &&
     plan &&
     ((plan.outcome === 'technical' && plan.topic) ||
       (goal &&

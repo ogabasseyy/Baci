@@ -256,7 +256,10 @@ it('recovers verified same-topic facts when a narrower follow-up search fails', 
   );
 });
 
-it('shares an in-flight public lookup with the next admitted turn for the same store', async () => {
+it.each([
+  undefined,
+  'motion',
+] as const)('shares pending topic evidence with focus %s', async (focus) => {
   const signal = new AbortController().signal;
   const args = [
     'same-store',
@@ -273,8 +276,16 @@ it('shares an in-flight public lookup with the next admitted turn for the same s
     })
   );
   await createPhoneShoppingResearch(...args, true)(product, topic);
-  const answer = createPhoneShoppingResearch(...args)(product, topic);
+  if (focus) mocks.research.mockResolvedValueOnce(null);
+  const answer = createPhoneShoppingResearch(
+    args[0],
+    signal,
+    true,
+    args[3],
+    focus,
+    3300
+  )(product, topic);
   finish({ summary: 'From the manufacturer' });
   expect(await answer).toEqual({ summary: 'From the manufacturer' });
-  expect(mocks.research).toHaveBeenCalledTimes(2);
+  expect(mocks.research).toHaveBeenCalledTimes(focus ? 3 : 2);
 });

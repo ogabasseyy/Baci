@@ -280,13 +280,19 @@ it('keeps useful reasoning alongside stock for a factual feature comparison with
   expect(reply?.suggestion).toBeUndefined();
 });
 
-it.each([
-  false,
-  true,
-])('keeps the same eligible pick without re-ranking when evidence availability is %s', async (available) => {
+it.each([false, true])('stable pick with evidence %s', async (available) => {
   const advice = 'Try a moving subject indoors to check for blur.';
   const args = [available, 128, false, advice, false, false, 0] as const;
   const reply = await ask('recommend', 1, 'NGN', ...args);
   expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
   expect(reply?.text).toContain(advice);
+});
+it('delivers verified technical explanations without asking another model to repeat them', async () => {
+  const advice =
+    'A steady hand reduces shake but cannot freeze a moving subject.';
+  const other = { preferred: null, explanation: 'Redundant answer.' };
+  const reply = await ask('compare', other, 'NGN', true, 128, false, advice);
+  expect(reply?.text).toContain(advice);
+  expect(reply?.text).toContain('Optical stabilisation.');
+  expect(reply?.verifiedSources).toHaveLength(2);
 });

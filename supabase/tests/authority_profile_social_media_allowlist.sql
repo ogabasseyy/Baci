@@ -29,15 +29,7 @@ BEGIN
   VALUES (v_sid, v_uid, now(), now())
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.merchants (id, user_id, email, business_name, social_media)
-  VALUES (
-    v_mid,
-    v_uid,
-    format('authority-sameas-merchant-%s@example.com', txid_current()),
-    'Authority SameAs Store',
-    jsonb_build_object('instagram', '@ogabassey')
-  );
-
+  -- Merchant creation needs an audit actor before the authenticated RPC calls.
   PERFORM set_config(
     'request.jwt.claims',
     jsonb_build_object(
@@ -50,6 +42,15 @@ BEGIN
       )
     )::text,
     true
+  );
+
+  INSERT INTO public.merchants (id, user_id, email, business_name, social_media)
+  VALUES (
+    v_mid,
+    v_uid,
+    format('authority-sameas-merchant-%s@example.com', txid_current()),
+    'Authority SameAs Store',
+    jsonb_build_object('instagram', '@ogabassey')
   );
 
   SET LOCAL ROLE authenticated;
@@ -80,12 +81,10 @@ BEGIN
   END IF;
 
   SELECT changes
-    INTO v_audit_changes
+    INTO STRICT v_audit_changes
     FROM public.audit_logs
    WHERE merchant_id = v_mid
-     AND action = 'merchant_social_media_updated'
-   ORDER BY created_at DESC
-   LIMIT 1;
+     AND action = 'merchant_social_media_updated';
 
   IF v_audit_changes #> '{trace,changed_platforms}' IS DISTINCT FROM
     '["crunchbase","github","wikidata","wikipedia"]'::jsonb THEN

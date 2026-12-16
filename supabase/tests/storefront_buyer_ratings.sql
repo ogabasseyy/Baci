@@ -85,8 +85,9 @@ DECLARE
   phone uuid := 'b4921000-0000-4000-8000-000000000031';
   accessory uuid := 'b4921000-0000-4000-8000-000000000032';
   receipt jsonb;
+  blocked jsonb := jsonb_build_object('product_id',accessory,'already_reviewed',true);
 BEGIN
-  IF public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM '[]'::jsonb THEN
+  IF public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM jsonb_build_array(blocked) THEN
     RAISE EXCEPTION 'Untrusted legacy review visible in buyer history';
   END IF;
   receipt := public.rate_delivered_product(shop,buyer,phone,5);
@@ -98,8 +99,8 @@ BEGIN
      OR public.rate_delivered_product(shop,buyer,phone,4) IS NOT NULL THEN
     RAISE EXCEPTION 'Rating retry did not preserve the original receipt';
   END IF;
-  IF public.rate_delivered_product(shop,buyer,accessory,3) IS NOT NULL
-     OR public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM jsonb_build_array(receipt) THEN
+  IF public.rate_delivered_product(shop,buyer,accessory,3) IS DISTINCT FROM blocked
+     OR public.my_storefront_ratings(shop,buyer) IS DISTINCT FROM jsonb_build_array(receipt,blocked) THEN
     RAISE EXCEPTION 'Legacy review duplicated or claimed by email';
   END IF;
 END $$;

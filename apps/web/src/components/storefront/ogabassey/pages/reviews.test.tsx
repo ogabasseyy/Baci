@@ -240,4 +240,48 @@ describe('OgabasseyV2Reviews', () => {
     view.rerender(<OgabasseyV2Reviews />);
     expect(screen.queryByText('iPhone 15 Pro')).not.toBeInTheDocument();
   });
+
+  it('clears a public-form duplicate on submit and reload without showing a private receipt', async () => {
+    useCustomerAuthMock.mockReturnValue({
+      customer: { id: 'buyer-1' },
+      isAuthenticated: true,
+    });
+    useMerchantSafeMock.mockReturnValue({
+      merchant: { id: 'merchant-1', slug: 'test-store' },
+    });
+    const blocked = { product_id: 'product-1', already_reviewed: true };
+    rpc
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: blocked, error: null })
+      .mockResolvedValueOnce({ data: [blocked], error: null });
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({
+          orders: [
+            {
+              id: 'order-1',
+              created_at: '2026-04-01',
+              shipping_status: 'delivered',
+              payment_status: 'paid',
+              items: [{ id: 'item', product_id: 'product-1', name: 'Phone' }],
+            },
+          ],
+        })
+      )
+    );
+    const view = render(<OgabasseyV2Reviews />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rate Now' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Rate 4 out of 5 stars' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Review' }));
+    expect(await screen.findByText('To Review (0)')).toBeInTheDocument();
+    expect(screen.getByText('History (0)')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    view.unmount();
+    render(<OgabasseyV2Reviews />);
+    expect(await screen.findByText('To Review (0)')).toBeInTheDocument();
+    expect(screen.getByText('History (0)')).toBeInTheDocument();
+    expect(screen.queryByText('Rate Now')).not.toBeInTheDocument();
+  });
 });

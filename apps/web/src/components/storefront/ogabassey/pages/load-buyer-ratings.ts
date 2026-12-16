@@ -17,12 +17,7 @@ export async function loadBuyerRatings(scope: BuyerScope) {
       p_merchant_id: scope.merchantId,
     }),
   ]);
-  if (
-    !response.ok ||
-    error ||
-    !Array.isArray(data) ||
-    !data.every(isBuyerRating)
-  ) {
+  if (!response.ok || error || !Array.isArray(data)) {
     throw new Error('Could not load ratings');
   }
   const { orders }: { orders: StorefrontTransformedOrder[] } =
@@ -32,7 +27,21 @@ export async function loadBuyerRatings(scope: BuyerScope) {
       (order.items ?? []).map((item) => [item.product_id, item] as const)
     )
   );
-  const reviews = (data as BuyerRating[]).map((review) => {
+  const blocked: { product_id: string }[] = [];
+  const receipts: BuyerRating[] = [];
+  for (const entry of data) {
+    if (
+      entry?.already_reviewed === true &&
+      typeof entry.product_id === 'string' &&
+      entry.product_id
+    ) {
+      blocked.push({ product_id: entry.product_id });
+      continue;
+    }
+    if (!isBuyerRating(entry)) throw new Error('Invalid rating receipt');
+    receipts.push(entry);
+  }
+  const reviews = receipts.map((review) => {
     const item = products.get(review.product_id);
     return {
       ...review,
@@ -49,5 +58,5 @@ export async function loadBuyerRatings(scope: BuyerScope) {
         : undefined,
     };
   });
-  return { orders, reviews };
+  return { orders, reviews, blocked };
 }

@@ -56,6 +56,7 @@ function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
   const [selectedProduct, setSelectedProduct] =
     useState<ReviewRatingProduct | null>(null);
 
+  const [blocked, setBlocked] = useState<{ product_id: string }[]>([]);
   const [orders, setOrders] = useState<StorefrontTransformedOrder[]>([]);
   const [reviews, setReviews] = useState<BuyerRating[]>([]);
   const [state, setState] = useState(scope ? 'loading' : 'ready');
@@ -69,6 +70,7 @@ function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
       (data) => {
         if (cancelled) return;
         setOrders(data.orders);
+        setBlocked(data.blocked);
         setReviews(data.reviews);
         setState('ready');
       },
@@ -81,13 +83,17 @@ function BuyerReviews({ scope }: { scope: BuyerScope | null }) {
     };
   }, [customerId, merchantId, merchantSlug]);
 
-  const pendingItems = reviewableItems(orders, reviews);
+  const pendingItems = reviewableItems(orders, [...reviews, ...blocked]);
 
   const handleRateSubmit = async (rating: number) => {
     if (!selectedProduct || !scope) return false;
     try {
       const review = await submitBuyerRating(scope, selectedProduct, rating);
       if (!review) return false;
+      if (review === 'already-reviewed') {
+        setBlocked((prev) => [...prev, { product_id: selectedProduct.id }]);
+        return true;
+      }
       setReviews((prev) => [review, ...prev]);
       setActiveTab('history');
       return true;

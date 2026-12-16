@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { normalizeRegisteredAddress, SOCIAL_MEDIA_KEYS } from '@baci/shared';
 import { type NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest, hasPermission } from '@/lib/api-auth';
+import { AUTHORITY_PROFILE_KEYS } from '@/lib/authority-profile-url';
 import { revalidateMerchant } from '@/lib/cache-revalidation';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
@@ -13,11 +14,16 @@ import {
   merchantSettingsRequestSchema,
 } from '@/schemas/merchant-settings';
 
+const ALL_SOCIAL_MEDIA_KEYS = [
+  ...SOCIAL_MEDIA_KEYS,
+  ...AUTHORITY_PROFILE_KEYS,
+] as const;
+
 function isFullBlankSocialMediaPayload(
   socialMedia: Record<string, string | null | undefined>
 ): boolean {
   return (
-    SOCIAL_MEDIA_KEYS.every((key) => Object.hasOwn(socialMedia, key)) &&
+    ALL_SOCIAL_MEDIA_KEYS.every((key) => Object.hasOwn(socialMedia, key)) &&
     Object.values(socialMedia).every(
       (value) => (value ?? '').trim().length === 0
     )
@@ -127,7 +133,7 @@ export async function PATCH(request: NextRequest) {
       merchantId,
       actorScope,
       client,
-      fields: SOCIAL_MEDIA_KEYS.filter((key) =>
+      fields: ALL_SOCIAL_MEDIA_KEYS.filter((key) =>
         Object.hasOwn(incomingSocialMedia, key)
       ),
       operation: shouldClearSocialMedia ? 'clear' : 'merge',

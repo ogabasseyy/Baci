@@ -118,10 +118,11 @@ class ContractExecTests(unittest.TestCase):
     def test_quoted_contract_job_permissions_fail(self):
         text = _workflow_text()
         quoted = text.replace(
-            "    runs-on: ubuntu-24.04\n",
-            '    runs-on: ubuntu-24.04\n    "permissions":\n      contents: write\n',
+            "  gate-contract:\n",
+            '  gate-contract:\n    "permissions":\n      contents: write\n',
             1,
         )
+        self.assertNotEqual(quoted, text)
         failures = check.workflow_failures(quoted)
         self.assertTrue(failures)
         self.assertIn("permissions", " ".join(failures))

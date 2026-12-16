@@ -1,0 +1,1 @@
+supabase/tests/authority_profile_social_media_allowlist.sql

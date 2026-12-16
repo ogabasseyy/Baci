@@ -1,3 +1,4 @@
+import { normalizeAuthorityProfileUrl } from '@/lib/authority-profile-url';
 import { filterBrandMatchedSocialProfiles } from '@/lib/brand-matched-social-profiles';
 import { normalizeSocialUrl } from '@/lib/social';
 
@@ -33,11 +34,13 @@ export function buildBlogPublisherSameAs(
   const sameAs = new Set<string>();
 
   for (const [platform, value] of Object.entries(socialMedia)) {
-    if (!isBlogPublisherSocialPlatform(platform) || typeof value !== 'string') {
+    if (typeof value !== 'string') {
       continue;
     }
 
-    const normalized = normalizeSocialUrl(value, platform);
+    const normalized = isBlogPublisherSocialPlatform(platform)
+      ? normalizeSocialUrl(value, platform)
+      : normalizeAuthorityProfileUrl(value, platform);
     if (normalized) {
       sameAs.add(normalized);
     }

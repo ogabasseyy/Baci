@@ -74,7 +74,11 @@ test('runs CWV contracts and production deployment for runner-only main changes'
       step(gate, 'Check CWV runner formatting').run,
       'pnpm exec biome check infra/cwv-runner .github/scripts/cwv-runner-*.mjs',
     );
-    assert.equal(step(gate, 'Run CWV workflow actionlint').uses, 'rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca');
+    if (gate === ciGate) {
+      assert.equal(step(gate, 'Run CWV workflow actionlint').run, 'docker run --rm --network none -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667');
+    } else {
+      assert.equal(step(gate, 'Run CWV workflow actionlint').uses, 'rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca');
+    }
   }
 
   assert.ok(deployProduction.needs.includes('cwv-runner-contracts'));

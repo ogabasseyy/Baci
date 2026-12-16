@@ -28,7 +28,7 @@ export async function confirmMobileSave(
   });
   return (
     !error &&
-    data &&
+    data !== null &&
     typeof data === 'object' &&
     !Array.isArray(data) &&
     data.conflict === false &&

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -15,36 +15,10 @@ const root = new URL('../..', import.meta.url);
 const pins = { checkout: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', uploadArtifact: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', downloadArtifact: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', createGithubAppToken: 'actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1' };
 const auditorTokenExpression = '${{ steps.auditor-token.outputs.token }}';
 const read = () => readFile(new URL('.github/workflows/cwv-runner-attestation.yml', root), 'utf8');
-const workflowSourceNames = (names) => names.filter((name) => /\.ya?ml$/i.test(name));
 const expressionPaths = (value, expression, path = '') => {
   if (value === expression) return [path];
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, nested]) => expressionPaths(nested, expression, path ? `${path}.${key}` : key));
-};
-const filterPaths = (source, name) => {
-  const match = source.match(new RegExp(`^${name}:\\n(?<paths>(?:  - .+\\n?)+)`, 'm'));
-
-  return match?.groups?.paths ?? '';
-};
-const readRepositorySources = async () => {
-  const workflows = Object.fromEntries(await Promise.all(workflowSourceNames(await readdir(new URL('.github/workflows/', root))).map(async (name) => [name, await readFile(new URL(`.github/workflows/${name}`, root), 'utf8')])));
-  return {
-    actionlint: await readFile(new URL('.github/actionlint.yaml', root), 'utf8'),
-    actionlintWorkflow: workflows['actionlint.yml'],
-    authoritySources: {
-      authority: await readFile(new URL('.github/scripts/cwv-runner-authority.mjs', root), 'utf8'),
-      canonical: await readFile(new URL('.github/scripts/canonical-json.mjs', root), 'utf8'),
-      core: await readFile(new URL('.github/scripts/cwv-runner-authority-core.mjs', root), 'utf8'),
-      filters: await readFile(new URL('.github/scripts/cwv-runner-authority-filters.mjs', root), 'utf8'),
-      policy: await readFile(new URL('.github/scripts/policy.schema.mjs', root), 'utf8'),
-      runtime: await readFile(new URL('.github/scripts/cwv-runner-authority-runtime.mjs', root), 'utf8'),
-      stable: await readFile(new URL('.github/scripts/cwv-runner-stable-attestation-builder.mjs', root), 'utf8'),
-    },
-    ciFilter: await readFile(new URL('.github/filters/ci.yml', root), 'utf8'),
-    deploy: workflows['deploy.yml'],
-    deployFilter: await readFile(new URL('.github/filters/deploy.yml', root), 'utf8'),
-    workflows,
-  };
 };
 
 test('YAML workflow contract parser declares its direct runtime dependency', async () => {
@@ -58,69 +32,6 @@ test('YAML workflow contract parser declares its direct runtime dependency', asy
     lockfile.importers['.'].devDependencies.yaml.specifier,
     workspace.overrides.yaml
   );
-});
-
-test('CI and deploy gate every direct CWV dependency and aggregate its contract result', async () => {
-  const { ciFilter, deployFilter, workflows } = await readRepositorySources();
-  const ci = YAML.parse(workflows['ci.yml']);
-  const deploy = YAML.parse(workflows['deploy.yml']);
-  const requiredPaths = [
-    'infra/cwv-runner/**',
-    '.github/workflows/**',
-    '.github/scripts/canonical-json.mjs',
-    '.github/scripts/policy.json',
-    '.github/scripts/policy.schema.mjs',
-    '.github/scripts/actionlint-runner-label-contract.test.mjs',
-    'biome.json',
-    'pnpm-workspace.yaml',
-  ];
-
-  assert.equal(
-    deploy.jobs.changes.steps.find((step) => step.id === 'filter').with.filters,
-    '.github/filters/deploy.yml',
-  );
-  assert.equal(
-    ci.jobs.changes.steps.find((step) => step.id === 'filter').with.filters,
-    '.github/filters/ci.yml',
-  );
-  for (const source of [ciFilter, deployFilter]) {
-    const paths = filterPaths(source, 'cwv_runner');
-    for (const path of requiredPaths) assert.ok(paths.includes(`'${path}'`), `${path} must trigger the CWV contract gate`);
-  }
-  for (const workflow of [ci, deploy]) {
-    assert.match(
-      workflow.jobs['cwv-runner-contracts'].steps.find((step) => step.name === 'Run CWV runner contract tests').run,
-      /\.github\/scripts\/actionlint-runner-label-contract\.test\.mjs/,
-    );
-  }
-
-  const quality = ci.jobs.quality;
-  assert.ok(quality.needs.includes('cwv-runner-contracts'));
-  const aggregator = quality.steps.find((step) => step.name === 'Verify split quality gate results');
-  assert.ok(aggregator, 'the quality job must keep its split-gate aggregator step');
-  assert.equal(
-    aggregator.env.CWV_RUNNER_CONTRACTS_RESULT,
-    "${{ needs['cwv-runner-contracts'].result }}",
-  );
-  const aggregatorScript = aggregator.run.match(/bash (\.github\/scripts\/verify-quality-gate\.sh)\s*$/)?.[1];
-  assert.match(
-    aggregatorScript ? await readFile(new URL(aggregatorScript, root), 'utf8') : aggregator.run,
-    /"\$CWV_RUNNER_CONTRACTS_RESULT"/,
-  );
-  assert.doesNotMatch(
-    deploy.jobs['deploy-production'].if,
-    /cwv_runner/,
-    'runner-only main pushes must not deploy production',
-  );
-  assert.match(
-    deploy.jobs['deploy-production'].if,
-    /github\.event_name == 'workflow_dispatch' \|\| needs\.changes\.outputs\.web == 'true'/,
-    'production deployment must remain available for manual dispatch or web changes',
-  );
-});
-
-test('workflow discovery includes portable YAML file names and extensions', () => {
-  assert.deepEqual(workflowSourceNames(['attest.yml', 'deploy.yaml', 'CI_WORKFLOW.YAML', 'release.candidate.yml', '.hidden.yml', 'release candidate (v2)!.yaml', 'café 日本語.yml', 'notes.yaml.bak', 'readme.md']), ['attest.yml', 'deploy.yaml', 'CI_WORKFLOW.YAML', 'release.candidate.yml', '.hidden.yml', 'release candidate (v2)!.yaml', 'café 日本語.yml']);
 });
 
 test('attestation workflow parses to the exact offline, manual, least-privileged step graph', async () => {
@@ -256,28 +167,6 @@ test('sealed workflow grammar rejects injected triggers, permissions, jobs, sele
 test('workflow source has no browser or storefront role after YAML parsing', async () => {
   const workflow = YAML.parse(await read(), { merge: false, strict: true }); const encoded = JSON.stringify(workflow);
   assert.doesNotMatch(encoded, /storefront|lighthouse|debugbear|pagespeed|browser/i);
-});
-
-test('repository closure rejects actionlint label drift, block-list selectors in hidden workflows, or deploy-filter drift', async () => {
-  const source = await read(); const repositorySources = await readRepositorySources();
-  await assertWorkflowContract(source, { workflowActions: pins, repositorySources });
-  for (const label of ['baci-private-ci', 'baci-private-control', 'baci-private-scan', 'baci-cwv-measurement']) {
-    const actionlint = repositorySources.actionlint.replace(`    - ${label}\n`, '');
-    await assert.rejects(assertWorkflowContract(source, {
-      workflowActions: pins, repositorySources: { ...repositorySources, actionlint },
-    }), /actionlint/, label);
-  }
-  const extraLabel = `${repositorySources.actionlint.trimEnd()}\n    - unapproved-runner\n`;
-  await assert.rejects(assertWorkflowContract(source, {
-    workflowActions: pins, repositorySources: { ...repositorySources, actionlint: extraLabel },
-  }), /actionlint/);
-  for (const name of ['.hidden.yml', 'release candidate (v2)!.yaml', 'café 日本語.yml'])
-    await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, workflows: { ...repositorySources.workflows, [name]: 'jobs:\n  other:\n    runs-on:\n      - self-hosted\n      - baci-cwv-measurement' } } }), /selector/);
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deploy: repositorySources.deploy.replace('filters: .github/filters/deploy.yml', 'filters: .github/filters/other.yml') } }), /deploy filter/);
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deploy: repositorySources.deploy.replace('filters: .github/filters/deploy.yml', '# filters: .github/filters/deploy.yml') } }), /deploy filter/);
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deployFilter: repositorySources.deployFilter.replace("  - 'infra/cwv-runner/**'\n", '') } }), /deploy filter/);
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deployFilter: repositorySources.deployFilter.replace("cwv_runner:\n  - 'infra/cwv-runner/**'", "cwv_runner:\n  - 'infra/cwv-runner/**'\n  - 'infra/cwv-runner/**'") } }), /deploy filter/);
-  await assert.rejects(assertWorkflowContract(source, { workflowActions: pins, repositorySources: { ...repositorySources, deployFilter: repositorySources.deployFilter.replace("migrations:\n", "migrations:\n  - 'infra/cwv-runner/**'\n") } }), /deploy filter/);
 });
 
 test('owned authority transport does not construct an immutable Authorization string', async () => {

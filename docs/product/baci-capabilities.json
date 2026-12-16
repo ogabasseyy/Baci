@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T12:39:57Z",
-  "source_revision": "0d5fb606235fc19f2003e06a6d7daaa1f0d49b0e",
-  "evidence_digest": "3e58db348ac4d1f2b3fa7fa1460cc791ac34f9a0f4633733e16429edb0d969bc",
-  "claims_digest": "466ac777cb49a2fbf89f6478205542786bab079a6af6f35994d860b4de65026e",
+  "reviewed_at": "2026-12-16T12:43:20Z",
+  "source_revision": "98293ae84bbdcacfd7826754a1b099e6beae964d",
+  "evidence_digest": "c58991f574a821425690fed78386da82000408c894e45ef2b5e4cfe2e3075697",
+  "claims_digest": "8381450ce4abca23ed49c66fcc8dac3ef48df95874f4f5049a9f3e3501ebcd1f",
   "review_scope": "Source evidence only. Re-reviewed after extracting MCP get_store_info into apps/web/mcp-server/store-info.ts to surface public Ogabassey lifecycle links (/repairs, /swap, /imei-check, /about); no change to permissions, auth, or write access.",
   "capabilities": [
     {

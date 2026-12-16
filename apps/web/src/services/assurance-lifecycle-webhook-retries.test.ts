@@ -195,7 +195,7 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
     );
   });
 
-  it('excludes scheduled d2/d5 retakes, marks exhausted/superseded/cross-merchant events exhausted, and paginates past >100 exhausted rows', async () => {
+  it('excludes scheduled d2/d5 and manual retakes, marks exhausted/superseded/cross-merchant events exhausted, and paginates past >100 exhausted rows', async () => {
     const exhaustedPage = Array.from({ length: 200 }, (_, i) => ({
       id: `ev-old-${i}`,
       policy_id: 'pol-1',
@@ -212,6 +212,12 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
         policy_id: 'pol-1',
         event_type: 'inspection_failed_notified',
         metadata: { mode: 'retake', cadenceKey: 'd2' },
+      },
+      {
+        id: 'ev-manual',
+        policy_id: 'pol-1',
+        event_type: 'inspection_failed_notified',
+        metadata: { mode: 'retake', cadenceKey: 'manual' },
       },
       {
         id: 'ev-foreign',
@@ -262,6 +268,10 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
         { id: 'ev-retake-done', status: 'exhausted' },
       ])
     );
-    expect(finalizedUpdates.some((u) => u.id === 'ev-scheduled')).toBe(false);
+    expect(
+      finalizedUpdates.some(
+        (u) => u.id === 'ev-scheduled' || u.id === 'ev-manual'
+      )
+    ).toBe(false);
   });
 });

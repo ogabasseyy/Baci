@@ -79,12 +79,16 @@ function readRetryCount(meta: Record<string, unknown>): number {
   return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0;
 }
 
-function isScheduledInspectionRow(row: FailedEventRow): boolean {
-  if (row.event_type !== 'inspection_failed_notified') return false;
+function isNonWebhookInspectionRow(row: FailedEventRow): boolean {
+  if (
+    row.event_type !== 'inspection_failed_notified' &&
+    row.event_type !== 'inspection_completed_notified'
+  ) {
+    return false;
+  }
   const meta =
     row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
-  const cadence = readMetaString(meta, 'cadenceKey');
-  return cadence === 'd2' || cadence === 'd5';
+  return readMetaString(meta, 'cadenceKey') !== 'webhook';
 }
 
 async function markRowsExhausted(
@@ -172,7 +176,7 @@ export async function retryFailedWebhookLifecycleAlerts(
   const exhaustedIds: string[] = [];
   const candidates: FailedEventRow[] = [];
   for (const row of eventRows) {
-    if (isScheduledInspectionRow(row)) continue;
+    if (isNonWebhookInspectionRow(row)) continue;
     const meta =
       row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
     if (!row.policy_id || readRetryCount(meta) >= MAX_WEBHOOK_RETRY_ATTEMPTS) {

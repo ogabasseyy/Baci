@@ -121,11 +121,11 @@ export async function claimAssuranceLifecycleEvent(
   return { claimed: false, duplicate: false };
 }
 
-/** Updates an in-flight lifecycle event row to `sent` or `failed`. */
+/** Updates an in-flight lifecycle event row to `sent`, `failed`, or `exhausted`. */
 export async function finalizeAssuranceLifecycleEvent(
   supabase: SupabaseClient,
   eventId: string,
-  status: 'sent' | 'failed',
+  status: 'sent' | 'failed' | 'exhausted',
   options?: {
     channel?: AssuranceLifecycleChannel;
     metadata?: Record<string, unknown>;

@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS "public"."assurance_lifecycle_events" (
   ),
   "recipient_email" "text" NULL,
   "status" "text" NOT NULL DEFAULT 'pending' CHECK (
-    "status" IN ('pending', 'sent', 'failed')
+    "status" IN ('pending', 'sent', 'failed', 'exhausted')
   ),
   "metadata" "jsonb" NOT NULL DEFAULT '{}'::"jsonb",
   "created_at" timestamp with time zone NOT NULL DEFAULT pg_catalog.now(),
@@ -133,3 +133,54 @@ CREATE POLICY "Staff with orders:edit can update assurance lifecycle events"
 
 REVOKE ALL ON TABLE "public"."assurance_lifecycle_events" FROM "anon";
 GRANT SELECT, INSERT, UPDATE ON TABLE "public"."assurance_lifecycle_events" TO "authenticated";
+
+CREATE OR REPLACE FUNCTION "public"."validate_assurance_lifecycle_event_tenant"()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW."policy_id" IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM "public"."order_insurance_policies" p
+    WHERE p."id" = NEW."policy_id"
+      AND p."merchant_id" = NEW."merchant_id"
+  ) THEN
+    RAISE EXCEPTION 'policy_id does not belong to merchant_id'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW."order_id" IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM "public"."orders" o
+    WHERE o."id" = NEW."order_id"
+      AND o."merchant_id" = NEW."merchant_id"
+  ) THEN
+    RAISE EXCEPTION 'order_id does not belong to merchant_id'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW."order_item_id" IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM "public"."order_items" oi
+    JOIN "public"."orders" o ON o."id" = oi."order_id"
+    WHERE oi."id" = NEW."order_item_id"
+      AND o."merchant_id" = NEW."merchant_id"
+  ) THEN
+    RAISE EXCEPTION 'order_item_id does not belong to merchant_id'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."validate_assurance_lifecycle_event_tenant"() FROM PUBLIC;
+DROP TRIGGER IF EXISTS "trg_validate_assurance_lifecycle_event_tenant"
+  ON "public"."assurance_lifecycle_events";
+CREATE TRIGGER "trg_validate_assurance_lifecycle_event_tenant"
+  BEFORE INSERT OR UPDATE OF "merchant_id", "policy_id", "order_id", "order_item_id"
+  ON "public"."assurance_lifecycle_events"
+  FOR EACH ROW
+  EXECUTE FUNCTION "public"."validate_assurance_lifecycle_event_tenant"();

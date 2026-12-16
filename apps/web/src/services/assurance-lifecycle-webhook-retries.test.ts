@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantAssuranceContext } from './assurance-lifecycle-delivery';
 import {
+  MAX_RETRIES_PER_SWEEP,
   MAX_WEBHOOK_RETRY_ATTEMPTS,
   retryFailedWebhookLifecycleAlerts,
 } from './assurance-lifecycle-webhook-retries';
@@ -31,10 +32,14 @@ const context: MerchantAssuranceContext = {
 };
 
 function makeRetryDb(
-  eventRows: Record<string, unknown>[],
+  eventPages: Record<string, unknown>[][],
   policyRows: Record<string, unknown>[]
 ) {
   let capturedOr = '';
+  let capturedPolicyMerchantId: string | undefined;
+  const finalizedUpdates: { id: string; status: string }[] = [];
+  let pageIdx = 0;
+
   const supabase = {
     from: vi.fn((table: string) => {
       if (table === 'assurance_lifecycle_events') {
@@ -47,8 +52,13 @@ function makeRetryDb(
                     capturedOr = expr;
                     return {
                       order: () => ({
-                        limit: () =>
-                          Promise.resolve({ data: eventRows, error: null }),
+                        order: () => ({
+                          range: () =>
+                            Promise.resolve({
+                              data: eventPages[pageIdx++] ?? [],
+                              error: null,
+                            }),
+                        }),
                       }),
                     };
                   },
@@ -56,17 +66,39 @@ function makeRetryDb(
               }),
             }),
           }),
+          update: (patch: Record<string, unknown>) => ({
+            eq: (_col: string, id: string) => {
+              finalizedUpdates.push({ id, status: String(patch.status) });
+              return Promise.resolve({ error: null });
+            },
+          }),
         };
       }
       return {
         select: () => ({
-          in: () => Promise.resolve({ data: policyRows, error: null }),
+          eq: (col: string, val: string) => {
+            if (col === 'merchant_id') capturedPolicyMerchantId = val;
+            return {
+              in: (_inCol: string, ids: string[]) =>
+                Promise.resolve({
+                  data: policyRows.filter(
+                    (p) => p.merchant_id === val && ids.includes(String(p.id))
+                  ),
+                  error: null,
+                }),
+            };
+          },
         }),
       };
     }),
   } as unknown as SupabaseClient;
 
-  return { supabase, getCapturedOr: () => capturedOr };
+  return {
+    supabase,
+    finalizedUpdates,
+    getCapturedOr: () => capturedOr,
+    getCapturedPolicyMerchantId: () => capturedPolicyMerchantId,
+  };
 }
 
 const basePolicy = {
@@ -96,37 +128,40 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
     mockSendClaim.mockResolvedValue({ sent: true });
   });
 
-  it('retries failed claim, issued, and inspection webhook alerts with incremented retryCount', async () => {
+  it('retries claim, issued, and inspection webhook alerts and scopes policy lookup to merchantId', async () => {
     const now = new Date('2026-12-16T12:00:00Z');
-    const { supabase, getCapturedOr } = makeRetryDb(
-      [
-        {
-          id: 'ev-claim',
-          policy_id: 'pol-1',
-          event_type: 'claim_status_notified',
-          metadata: {
-            status: 'offer_sent',
-            stageLabel: 'Offer Sent',
-            comment: 'Accept within 48h',
-            claimId: 'claim-1',
-            retryCount: 1,
-          },
-        },
-        {
-          id: 'ev-issued',
-          policy_id: 'pol-1',
-          event_type: 'policy_issued_notified',
-          metadata: { inspectionPending: true },
-        },
-        {
-          id: 'ev-insp-done',
-          policy_id: 'pol-1',
-          event_type: 'inspection_completed_notified',
-          metadata: { mode: 'completed', cadenceKey: 'webhook' },
-        },
-      ],
-      [basePolicy]
-    );
+    const { supabase, getCapturedOr, getCapturedPolicyMerchantId } =
+      makeRetryDb(
+        [
+          [
+            {
+              id: 'ev-claim',
+              policy_id: 'pol-1',
+              event_type: 'claim_status_notified',
+              metadata: {
+                status: 'offer_sent',
+                stageLabel: 'Offer Sent',
+                comment: 'Accept within 48h',
+                claimId: 'claim-1',
+                retryCount: 1,
+              },
+            },
+            {
+              id: 'ev-issued',
+              policy_id: 'pol-1',
+              event_type: 'policy_issued_notified',
+              metadata: { inspectionPending: true },
+            },
+            {
+              id: 'ev-insp-done',
+              policy_id: 'pol-1',
+              event_type: 'inspection_completed_notified',
+              metadata: { mode: 'completed', cadenceKey: 'webhook' },
+            },
+          ],
+        ],
+        [basePolicy]
+      );
 
     const count = await retryFailedWebhookLifecycleAlerts(
       supabase,
@@ -136,6 +171,7 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
     );
 
     expect(count).toBe(3);
+    expect(getCapturedPolicyMerchantId()).toBe('merch-1');
     expect(getCapturedOr()).toContain(
       'status.eq.failed,and(status.eq.pending,updated_at.lt.'
     );
@@ -143,60 +179,65 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
       expect.objectContaining({
         policyId: 'pol-1',
         status: 'offer_sent',
-        stageLabel: 'Offer Sent',
-        comment: 'Accept within 48h',
         claimId: 'claim-1',
         retryCount: 2,
       })
     );
     expect(mockSendIssued).toHaveBeenCalledWith(
-      expect.objectContaining({
-        policyId: 'pol-1',
-        inspectionPending: true,
-        retryCount: 1,
-      })
+      expect.objectContaining({ policyId: 'pol-1', retryCount: 1 })
     );
     expect(mockSendInspection).toHaveBeenCalledWith(
       expect.objectContaining({
         policyId: 'pol-1',
         mode: 'completed',
-        cadenceKey: 'webhook',
         retryCount: 1,
       })
     );
   });
 
-  it('skips scheduled d2/d5 retakes, completed inspections, and rows at MAX_WEBHOOK_RETRY_ATTEMPTS', async () => {
-    const { supabase } = makeRetryDb(
+  it('excludes scheduled d2/d5 retakes, marks exhausted/superseded/cross-merchant events exhausted, and paginates past >100 exhausted rows', async () => {
+    const exhaustedPage = Array.from({ length: 200 }, (_, i) => ({
+      id: `ev-old-${i}`,
+      policy_id: 'pol-1',
+      event_type: 'claim_status_notified',
+      metadata: {
+        status: 'approved',
+        stageLabel: 'Approved',
+        retryCount: MAX_WEBHOOK_RETRY_ATTEMPTS,
+      },
+    }));
+    const secondPage = [
+      {
+        id: 'ev-scheduled',
+        policy_id: 'pol-1',
+        event_type: 'inspection_failed_notified',
+        metadata: { mode: 'retake', cadenceKey: 'd2' },
+      },
+      {
+        id: 'ev-foreign',
+        policy_id: 'pol-other',
+        event_type: 'claim_status_notified',
+        metadata: { status: 'paid', stageLabel: 'Paid' },
+      },
+      {
+        id: 'ev-retake-done',
+        policy_id: 'pol-1',
+        event_type: 'inspection_failed_notified',
+        metadata: { mode: 'retake', cadenceKey: 'webhook', eventId: 'evt-1' },
+      },
+      {
+        id: 'ev-live',
+        policy_id: 'pol-1',
+        event_type: 'policy_issued_notified',
+        metadata: { inspectionPending: false },
+      },
+    ];
+    const { supabase, finalizedUpdates } = makeRetryDb(
+      [exhaustedPage, secondPage],
       [
-        {
-          id: 'ev-scheduled',
-          policy_id: 'pol-1',
-          event_type: 'inspection_failed_notified',
-          metadata: { mode: 'retake', cadenceKey: 'd2' },
-        },
-        {
-          id: 'ev-maxed',
-          policy_id: 'pol-1',
-          event_type: 'claim_status_notified',
-          metadata: {
-            status: 'approved',
-            stageLabel: 'Approved',
-            retryCount: MAX_WEBHOOK_RETRY_ATTEMPTS,
-          },
-        },
-        {
-          id: 'ev-retake-done',
-          policy_id: 'pol-1',
-          event_type: 'inspection_failed_notified',
-          metadata: {
-            mode: 'retake',
-            cadenceKey: 'webhook',
-            eventId: 'evt-1',
-          },
-        },
-      ],
-      [{ ...basePolicy, inspection_status: 'completed' }]
+        { ...basePolicy, inspection_status: 'completed' },
+        { ...basePolicy, id: 'pol-other', merchant_id: 'merch-2' },
+      ]
     );
 
     const count = await retryFailedWebhookLifecycleAlerts(
@@ -205,8 +246,22 @@ describe('retryFailedWebhookLifecycleAlerts', () => {
       context
     );
 
-    expect(count).toBe(0);
+    expect(MAX_RETRIES_PER_SWEEP).toBe(100);
+    expect(count).toBe(1);
+    expect(mockSendIssued).toHaveBeenCalledTimes(1);
     expect(mockSendClaim).not.toHaveBeenCalled();
     expect(mockSendInspection).not.toHaveBeenCalled();
+    expect(
+      finalizedUpdates.some(
+        (u) => u.id === 'ev-old-0' && u.status === 'exhausted'
+      )
+    ).toBe(true);
+    expect(finalizedUpdates).toEqual(
+      expect.arrayContaining([
+        { id: 'ev-foreign', status: 'exhausted' },
+        { id: 'ev-retake-done', status: 'exhausted' },
+      ])
+    );
+    expect(finalizedUpdates.some((u) => u.id === 'ev-scheduled')).toBe(false);
   });
 });

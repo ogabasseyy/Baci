@@ -126,6 +126,40 @@ BEGIN
 
   SELECT count(*) INTO v_count FROM public.assurance_lifecycle_events WHERE id = v_event_id;
   ASSERT v_count = 0, 'cross-merchant owner must not see another merchant lifecycle events';
+
+  -- Cross-merchant owner cannot insert lifecycle events referencing another merchant's policy/order/item
+  BEGIN
+    INSERT INTO public.assurance_lifecycle_events (
+      merchant_id, policy_id, event_type, dedupe_key, channel, status
+    ) VALUES (
+      v_other_merchant_id, v_policy_id, 'claim_status_notified', 'cross:pol:' || v_policy_id::text, 'email', 'failed'
+    );
+    ASSERT false, 'expected 42501 when inserting cross-merchant policy_id';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.assurance_lifecycle_events (
+      merchant_id, order_id, event_type, dedupe_key, channel, status
+    ) VALUES (
+      v_other_merchant_id, v_order_id, 'activation_reminder_d0', 'cross:ord:' || v_order_id::text, 'email', 'failed'
+    );
+    ASSERT false, 'expected 42501 when inserting cross-merchant order_id';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.assurance_lifecycle_events (
+      merchant_id, order_item_id, event_type, dedupe_key, channel, status
+    ) VALUES (
+      v_other_merchant_id, v_item_id, 'activation_reminder_d2', 'cross:item:' || v_item_id::text, 'email', 'failed'
+    );
+    ASSERT false, 'expected 42501 when inserting cross-merchant order_item_id';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
 END;
 $$;
 

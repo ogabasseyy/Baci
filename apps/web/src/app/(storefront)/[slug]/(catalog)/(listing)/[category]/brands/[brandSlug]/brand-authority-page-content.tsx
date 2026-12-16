@@ -30,7 +30,7 @@ export type BrandAuthorityPageContentModel = Pick<
   brand: Pick<LoadedBrandAuthorityPage['brand'], 'displayName'>;
   merchant: Pick<
     LoadedBrandAuthorityPage['merchant'],
-    'country' | 'payout_currency'
+    'country' | 'payout_currency' | 'slug' | 'trust_profile'
   > &
     MerchantTrustProfileSource;
   familyLinks?: Array<{

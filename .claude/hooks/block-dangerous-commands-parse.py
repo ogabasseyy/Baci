@@ -142,6 +142,8 @@ def check_gh(args: list[str]) -> str | None:
 
     if pos[:2] == ["pr", "merge"]:
         return None if help_flag or (disable_auto and not (flags & GH_MERGE_ACTION_FLAGS)) else GH_DENY_REASON
+    if pos[:2] == ["alias", "set"]:
+        return GH_DENY_REASON
     if pos[:1] == ["api"]:
         is_put = _gh_api_has_put_method(args)
         is_graphql = any(GH_API_GRAPHQL_RE.search(t) for t in args)
@@ -152,8 +154,15 @@ def check_gh(args: list[str]) -> str | None:
     return None
 
 
+def _is_dangerous_git_cfg(cfg: str) -> bool:
+    low = cfg.strip().lower()
+    if low.startswith("--config-env="):
+        low = low.split("=", 1)[1].strip()
+    return "core.hookspath" in low or low.startswith("alias.")
+
+
 def check_git(args: list[str], env_flags: set[str]) -> str | None:
-    i, hooks_overridden = 0, False
+    i, cfg_overridden = 0, False
     while i < len(args):
         t = args[i]
         if t in {"-h", "--help", "-v", "--version"}:
@@ -162,18 +171,18 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
             i += 1
             break
         if t in GIT_GLOBAL_LONG_VALUE_FLAGS:
-            hooks_overridden = hooks_overridden or (
-                t == "--config-env" and i + 1 < len(args) and "core.hookspath" in args[i + 1].lower()
+            cfg_overridden = cfg_overridden or (
+                t == "--config-env" and i + 1 < len(args) and _is_dangerous_git_cfg(args[i + 1])
             )
             i += 2
             continue
-        if t.startswith("--config-env=") and "core.hookspath" in t.lower():
-            hooks_overridden = True
+        if t.startswith("--config-env=") and _is_dangerous_git_cfg(t):
+            cfg_overridden = True
         if t.startswith("-") and not t.startswith("--") and len(t) > 1:
             for idx, ch in enumerate(t[1:], start=1):
                 if ch in {"C", "c"}:
                     cfg = args[i + 1] if idx + 1 == len(t) and i + 1 < len(args) else t[idx + 1 :]
-                    hooks_overridden = hooks_overridden or (ch == "c" and "core.hookspath" in cfg.lower())
+                    cfg_overridden = cfg_overridden or (ch == "c" and _is_dangerous_git_cfg(cfg))
                     if idx + 1 == len(t):
                         i += 1
                     break
@@ -184,9 +193,19 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
             continue
         break
 
+    if cfg_overridden or "git_config_env" in env_flags:
+        return GIT_DENY_REASON
+    if i < len(args) and args[i] == "config":
+        rest_cfg = args[i + 1 :]
+        ro = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"}
+        if not any(t in ro for t in rest_cfg) and any(
+            _is_dangerous_git_cfg(t) for t in rest_cfg if not t.startswith("-")
+        ):
+            return GIT_DENY_REASON
+        return None
     if i >= len(args) or args[i] != "push":
         return None
-    if hooks_overridden or "hooks_bypass_env" in env_flags:
+    if "hooks_bypass_env" in env_flags:
         return GIT_DENY_REASON
 
     i, push_pos, delete_flag, force_flag, after_dd = i + 1, [], False, False, False

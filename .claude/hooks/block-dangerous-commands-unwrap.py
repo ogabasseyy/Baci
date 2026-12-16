@@ -155,11 +155,11 @@ def record_env_bypass(token: str, env_flags: set[str]) -> bool:
     if not m:
         return False
     key, val = m.group(1), m.group(2).strip().lower()
-    if (
-        key in HOOK_BYPASS_ENV_KEYS
-        or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
-        or (key == "LEFTHOOK" and val not in {"1", "true"})
-    ):
+    if key in HOOK_BYPASS_ENV_KEYS or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+        env_flags.add("hooks_bypass_env")
+        if key.startswith("GIT_"):
+            env_flags.add("git_config_env")
+    elif key == "LEFTHOOK" and val not in {"1", "true"}:
         env_flags.add("hooks_bypass_env")
     return True
 

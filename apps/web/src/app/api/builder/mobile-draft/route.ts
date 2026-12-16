@@ -12,7 +12,12 @@ import {
   readDesign,
   updateDesignCss,
 } from '@/lib/experience/mobile-design';
-import { editPage, readPages } from '@/lib/experience/mobile-pages';
+import {
+  editPage,
+  homePath,
+  isolateHome,
+  readPages,
+} from '@/lib/experience/mobile-pages';
 import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
 import { patchSource } from '@/lib/experience/source-service';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
@@ -132,7 +137,7 @@ export async function POST(request: Request) {
     if (row.error) throw Error('UNAVAILABLE');
     const manifest = parseExperienceManifest(row.data.manifest);
     const state = readPages(manifest);
-    const entry = manifest.files.find((f) => f.path === state.original);
+    let entry = manifest.files.find((f) => f.path === homePath(state));
     if (!entry) throw Error('NO_ENTRY');
     const copy = mobileCopy(entry.content);
     const sheets = manifest.files.filter((file) => file.path.endsWith('.css'));
@@ -150,6 +155,8 @@ export async function POST(request: Request) {
           title: copy?.title ?? null,
           design,
           pages: state.pages,
+          canCreateCollection:
+            manifest.capabilities?.includes('navigation') ?? false,
           paths: manifest.routes?.map((r) => r.path),
         },
       });
@@ -174,6 +181,14 @@ export async function POST(request: Request) {
         { error: 'Product pages are managed by the storefront.' },
         422
       );
+    if (
+      input.page === '/collections/[handle]' &&
+      !manifest.capabilities?.includes('navigation') &&
+      (!manifest.routes.some((r) => r.path === input.page) ||
+        state.pages[input.page]?.existing === false)
+    )
+      return reply({ error: 'Collection pages need product navigation.' }, 422);
+    const previousEntry = manifest.entry;
     const changed: typeof manifest.files = [];
     if (input.page && input.page !== '/') {
       if (
@@ -188,6 +203,13 @@ export async function POST(request: Request) {
         changed.push(file);
       }
     } else {
+      if (input.title !== undefined || input.design !== undefined) {
+        const isolated = isolateHome(manifest, state, entry);
+        if (isolated) {
+          entry = isolated.home;
+          changed.push(isolated.file);
+        }
+      }
       if (input.title !== undefined) {
         if (!copy)
           return reply({ error: 'This heading needs the full editor.' }, 422);
@@ -226,7 +248,9 @@ export async function POST(request: Request) {
           expectedVersion: head.version,
           idempotencyKey: input.requestId,
         },
-        (input.page && input.page !== '/') || input.design?.image === 'upload'
+        (input.page && input.page !== '/') ||
+          manifest.entry !== previousEntry ||
+          input.design !== undefined
           ? {
               entry: manifest.entry,
               routes: manifest.routes,

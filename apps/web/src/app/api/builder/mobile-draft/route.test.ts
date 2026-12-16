@@ -1,43 +1,9 @@
+import './route.test-support';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
-const f = vi.hoisted(() => ({
-  runtime: vi.fn(),
-  builder: vi.fn(),
-  owner: vi.fn(),
-  current: vi.fn(),
-  save: vi.fn(),
-  capture: vi.fn(),
-}));
-vi.mock('../builder-request-context', () => ({
-  getBuilderRequestContext: f.builder,
-}));
-vi.mock('@/lib/supabase/mobile-auth', () => ({
-  getAuthenticatedUser: () => ({ authMode: 'bearer', user: { id: 'staff' } }),
-}));
-vi.mock('@/lib/experience/authorization', () => ({
-  requireExperienceOwner: f.owner,
-}));
-vi.mock('@/lib/experience/current-draft', () => ({ currentDraft: f.current }));
-vi.mock('@/lib/experience/source-service', () => ({ patchSource: f.save }));
-vi.mock('@/lib/experience/owner-runtime', () => ({
-  getExperienceOwnerRuntime: f.runtime,
-}));
-vi.mock('@/lib/builder-ai/builder-ai-rate-limit', () => ({
-  checkBuilderAiRateLimit: () => ({ allowed: true }),
-}));
-type ManifestModule = typeof import('@/schemas/experience-manifest');
-vi.mock('@/schemas/experience-manifest', async (original) => ({
-  ...(await original<ManifestModule>()),
-  parseExperienceManifest: (value: unknown) => value,
-}));
-const merchantId = '3c69f500-457c-4bb9-817b-b25ada159f36';
-const save = {
-  action: 'save',
-  version: 8,
-  title: 'New',
-  requestId: crypto.randomUUID(),
-};
+import { f, merchantId, save } from './route.test-support';
+
 function request(data: object) {
   return POST(
     new Request('https://example.org', {
@@ -281,4 +247,48 @@ it('rejects denied or mismatched staff requests before decoding any bytes', asyn
   expect((await request(input)).status).toBe(403);
   expect((await request(input)).status).toBe(403);
   expect(f.owner).not.toHaveBeenCalled();
+});
+it('isolates Home style and headline edits from the shared product renderer', async () => {
+  const original = {
+    path: 'src/shop.client.tsx',
+    content: 'export default function Shop(){return <main><h1>Old</h1></main>}',
+  };
+  const files = [{ ...original }, { path: 'src/site.css', content: 'main{}' }];
+  const manifest = {
+    entry: original.path,
+    files,
+    assets: [],
+    packages: [],
+    routes: [
+      { path: '/', view: 'home' },
+      { path: '/products/[handle]', view: 'product' },
+    ],
+    capabilities: [],
+  };
+  const query = {
+    select: () => query,
+    eq: () => query,
+    single: () => ({ data: { manifest } }),
+  };
+  f.owner.mockResolvedValue({ supabase: { from: () => query } });
+  f.save.mockResolvedValue({ version: 9 });
+  const design = {
+    layout: 'gallery',
+    note: 'Home only',
+    image: 'waves',
+    accent: '#123456',
+    placement: 'top',
+  };
+  expect((await request({ ...save, design })).status).toBe(200);
+  expect(files[0]).toEqual(original);
+  const [, patch, metadata] = f.save.mock.calls[0];
+  const source = (path: string) =>
+    patch.files.find((file: { path: string }) => file.path === path)?.content;
+  expect(source(metadata.entry)).toContain('props.route.routeId==="home"');
+  expect(source(metadata.entry)).toContain('return <Original');
+  expect(source('src/baci-mobile-home.tsx')).toContain('Home only');
+  expect(source('src/baci-mobile-home.tsx')).toContain('New');
+  expect(
+    (await (await request({ action: 'inspect' })).json()).draft
+  ).toMatchObject({ title: 'New', design });
 });

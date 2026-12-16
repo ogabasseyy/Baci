@@ -2,6 +2,7 @@ import type { BuilderConfig } from '@/hooks/builder-ai-request';
 import { apiClient } from '@/lib/api-client';
 import type { Design } from './design';
 export interface SourceDraft {
+  canCreateCollection?: boolean;
   paths?: string[];
   pages?: Record<string, { title: string; design: Design | null }>;
   design?: Design | null;
@@ -118,18 +119,23 @@ export function pageDraft(initial: SourceDraft, page: string): SourceDraft {
 }
 
 // Keep native product ownership and omit manifest routes outside mobileDraftInput.
-export function editablePages(paths: string[] | undefined, active: string) {
+export function editablePages(
+  paths: string[] | undefined,
+  active: string,
+  canCreateCollection = false
+) {
   const product = '/products/[handle]';
   const pages = new Set([
     '/',
     ...(paths ?? []),
-    '/collections/[handle]',
+    ...(canCreateCollection ? ['/collections/[handle]'] : []),
     active,
   ]);
   return Array.from(pages).filter(
     (path) =>
       path === '/' ||
-      path === '/collections/[handle]' ||
+      (path === '/collections/[handle]' &&
+        (canCreateCollection || paths?.includes(path))) ||
       (path === product && paths?.includes(product)) ||
       /^\/pages\/[a-z0-9-]{1,55}$/.test(path)
   );

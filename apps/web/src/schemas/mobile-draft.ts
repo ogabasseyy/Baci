@@ -46,6 +46,7 @@ export const mobileDesign = z
   });
 export type MobileDesign = z.infer<typeof mobileDesign>;
 export const mobilePages = z.strictObject({
+  separateHome: z.literal(true).optional(),
   original: experienceSourcePathSchema.regex(/\.[jt]sx?$/),
   pages: z.record(
     z

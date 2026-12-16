@@ -54,3 +54,15 @@ it('keeps native product ownership when no working custom product route exists',
   );
   expect(m).toEqual(base());
 });
+it('requires product navigation to replace a native collection', () => {
+  const m = base();
+  expect(() => editPage(m, '/collections/[handle]', 'Shop', null)).toThrow(
+    'Native collection'
+  );
+  expect(m).toEqual(base());
+  m.capabilities = ['navigation'];
+  m.packages = [];
+  expect(editPage(m, '/collections/[handle]', 'Shop', null).content).toContain(
+    'View product'
+  );
+});

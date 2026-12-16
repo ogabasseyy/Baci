@@ -139,7 +139,11 @@ export function PrivateDraftEditor({
       {mode === 'chat' && !busy && (
         <PagePicker
           custom
-          pages={editablePages(initial.paths, page)}
+          pages={editablePages(
+            initial.paths,
+            page,
+            initial.canCreateCollection
+          )}
           active={page}
           select={(next) => {
             if (next === page) return;

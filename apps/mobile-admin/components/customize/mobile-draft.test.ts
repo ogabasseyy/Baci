@@ -87,7 +87,7 @@ it('lists only mobile-editable routes, including existing product pages and a ne
     '/pages/hello',
     '/pages/hello',
   ];
-  expect(editablePages(paths, '/pages/new')).toEqual([
+  expect(editablePages(paths, '/pages/new', true)).toEqual([
     '/',
     product,
     '/pages/hello',
@@ -95,4 +95,5 @@ it('lists only mobile-editable routes, including existing product pages and a ne
     '/pages/new',
   ]);
   expect(editablePages(undefined, product)).not.toContain(product);
+  expect(editablePages([], '/')).not.toContain('/collections/[handle]');
 });

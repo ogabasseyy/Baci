@@ -6,6 +6,44 @@ import { validateExperienceRoutes } from './route-ownership';
 
 const wrapper = 'baci-mobile-pages.tsx';
 type Pages = ReturnType<typeof mobilePages.parse>;
+export function homePath(state: Pages) {
+  return state.separateHome
+    ? `${state.original.slice(0, state.original.lastIndexOf('/') + 1)}baci-mobile-home.tsx`
+    : state.original;
+}
+
+export function isolateHome(
+  m: ExperienceManifest,
+  state: Pages,
+  original: ExperienceManifest['files'][number]
+) {
+  const shared = m.routes?.some(
+    (r) => r.view !== 'home' && state.pages[r.path]?.existing !== false
+  );
+  if (state.separateHome || !shared) return;
+  const next = { ...state, separateHome: true as const };
+  const path = homePath(next);
+  if (
+    m.files.some(
+      (f) => f.path === path || (m.entry !== wrapper && f.path === wrapper)
+    )
+  )
+    throw Error('File conflict');
+  const home = { path, content: original.content };
+  const content = generate(
+    mobilePages.parse(next),
+    m.capabilities?.includes('navigation') ?? false
+  );
+  const file = m.files.find((f) => f.path === wrapper) ?? {
+    path: wrapper,
+    content,
+  };
+  if (m.entry !== wrapper) m.files.push(file);
+  file.content = content;
+  m.entry = wrapper;
+  m.files.push(home);
+  return { home, file };
+}
 function generate(state: Pages, links: boolean) {
   const catalog = Object.keys(state.pages).some(
     (path) => !path.startsWith('/pages/') && !state.pages[path].existing
@@ -26,12 +64,18 @@ function generate(state: Pages, links: boolean) {
   const lines = [
     `// ${JSON.stringify(state).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')}`,
     `import Original from "./${state.original}";`,
+    ...(state.separateHome
+      ? [`import MobileHome from "./${homePath(state)}";`]
+      : []),
     ...(Object.values(state.pages).some((p) => p.design?.image === 'upload')
       ? [imageComponent]
       : []),
     ...(catalog && links ? ['import {Link} from "@baci/experience-sdk";'] : []),
     ...(catalog ? [listing] : []),
     'export default function MobilePage(props){',
+    ...(state.separateHome
+      ? ['if(props.route.routeId==="home")return <MobileHome {...props}/>;']
+      : []),
   ];
   for (const [path, page] of Object.entries(state.pages)) {
     const d = page.design;
@@ -90,6 +134,9 @@ export function readPages(m: ExperienceManifest): Pages {
     generate(state, m.capabilities?.includes('navigation') ?? false) !==
       source ||
     state.original === wrapper ||
+    (state.separateHome &&
+      (state.original === homePath(state) ||
+        !m.files.some((f) => f.path === homePath(state)))) ||
     !m.files.some((f) => f.path === state.original)
   )
     throw Error('Modified page');
@@ -108,6 +155,12 @@ export function editPage(
   const route = m.routes.find((r) => r.path === path);
   if (path === '/products/[handle]' && (!route || prev?.existing === false))
     throw Error('Native product page');
+  if (
+    path === '/collections/[handle]' &&
+    (!route || prev?.existing === false) &&
+    !m.capabilities?.includes('navigation')
+  )
+    throw Error('Native collection');
   const view =
     path === '/products/[handle]'
       ? 'product'

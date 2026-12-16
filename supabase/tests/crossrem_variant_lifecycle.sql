@@ -1,5 +1,8 @@
 -- Synthetic, rollback-only contract against the replayed schema.
 BEGIN;
+-- Merchant inserts require an audit actor on the fully migrated schema.
+-- Match the companion withdrawal fixture and scope the claim to this transaction.
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
 DO $test$
 DECLARE
   m uuid := gen_random_uuid();

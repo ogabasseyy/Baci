@@ -2,7 +2,7 @@ import 'server-only';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createPublicClient } from '@/lib/supabase/public';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { merchantJourneyResponse } from '@/schemas/merchant-journey-response';
 import { merchantJourneySnapshot } from '@/schemas/merchant-journey-snapshot';
 
@@ -20,7 +20,7 @@ export async function merchantJourney(
     AgenticChatTenant,
     'merchantId' | 'merchantSlug' | 'currencyCode' | 'agenticCheckoutEnabled'
   >,
-  goal: NonNullable<ShoppingPlan['journey']>,
+  goal: NonNullable<ShoppingState['journey']>,
   parent: AbortSignal
 ) {
   const token = process.env.OGABASSEY_VPS_CHAT_TOKEN;

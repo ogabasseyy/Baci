@@ -20,14 +20,14 @@ it('retains refusal after history isolation and a new phone until explicit recon
       priority: null,
       journey,
     });
-  payment({ situation: 'no_credit', creditDeclined: false });
+  payment({ situation: 'no_credit', creditUpdate: 'unchanged' });
   const first = await ask("I don't want instalments");
   expect(first?.checkpoint).toBeTruthy();
   expect(first?.state?.journey?.creditDeclined).toBe(true);
   mock.plan.mockResolvedValueOnce(plan);
   const phone = await ask('How much is an iPhone 15?', first?.checkpoint);
   expect(phone?.state?.journey?.creditDeclined).toBe(true);
-  payment({ situation: 'compare_plans', creditDeclined: false });
+  payment({ situation: 'compare_plans', creditUpdate: 'unchanged' });
   const compare = await orchestrateShoppingTurn({
     ...options(),
     checkpoint: phone?.checkpoint,
@@ -46,8 +46,7 @@ it('retains refusal after history isolation and a new phone until explicit recon
   expect(compare?.state?.targets).toEqual(phone?.state?.targets);
   payment({
     situation: 'instalments',
-    creditDeclined: false,
-    reopensCredit: true,
+    creditUpdate: 'accept',
   });
   const change = await ask(
     'Actually I am now open to borrowing',

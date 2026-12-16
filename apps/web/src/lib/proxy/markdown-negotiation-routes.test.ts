@@ -58,9 +58,22 @@ it('exhaustively classifies every static route folder under apps/web/src/app/(st
 
   collectRoutes(storefrontRoot, []);
 
+  // The utility page falls back to the merchant's category on other templates.
+  // The proxy has no resolved template, so it must preserve category negotiation.
+  expect(staticFirstSegments.has('business')).toBe(true);
+  for (const path of [
+    '/business',
+    '/business.md',
+    '/business/item',
+    '/business/item.md',
+  ]) {
+    expect(isStorefrontMarkdownNegotiablePath(path), path).toBe(true);
+  }
+
   const unclassifiedRoot = [...staticFirstSegments].filter(
     (segment) =>
       segment !== 'products' &&
+      segment !== 'business' &&
       !STOREFRONT_STATIC_MARKDOWN_SEGMENTS.has(segment) &&
       !STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(segment)
   );
@@ -84,8 +97,8 @@ it('exhaustively classifies every static route folder under apps/web/src/app/(st
       ).toBe(false);
       expect(
         isStorefrontMarkdownNegotiablePath(`/${segment}/item`),
-        `/${segment}/item must respect the product route`
-      ).toBe(segment === 'business');
+        `/${segment}/item must remain HTML-only`
+      ).toBe(false);
     }
   }
   for (const subroute of staticBlogSubroutes) {

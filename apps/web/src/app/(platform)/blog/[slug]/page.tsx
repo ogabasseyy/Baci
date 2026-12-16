@@ -8,6 +8,8 @@ import {
   PLATFORM_BLOG_CONTEXT,
 } from '@/lib/platform-blog';
 import { generateMetaDescription, generateMetaTitle } from '@/lib/seo-utils';
+import { buildBlogPostSeoDecision } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { toBlogPostRobotsMetadata } from '@/lib/storefront-seo/to-blog-post-robots-metadata';
 import { BlogPostPageContent } from './blog-post-page-content';
 
 interface PageProps {
@@ -45,6 +47,16 @@ export async function generateMetadata({
   );
   const canonicalUrl = getPlatformBlogPostUrl(post.slug);
   const ogImageUrl = `${canonicalUrl}/opengraph-image`;
+  const seoDecision = buildBlogPostSeoDecision({
+    isStorePublished: true,
+    isPublished:
+      post.status !== 'draft' &&
+      post.status !== 'archived' &&
+      Boolean(post.published_at),
+    seoNoindex: post.seo_noindex === true,
+    title: post.title,
+    canonicalUrl,
+  });
 
   return {
     title,
@@ -69,13 +81,7 @@ export async function generateMetadata({
       description,
       images: [ogImageUrl],
     },
-    robots: {
-      index: true,
-      follow: true,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-      'max-video-preview': -1,
-    },
+    robots: toBlogPostRobotsMetadata(seoDecision),
   };
 }
 

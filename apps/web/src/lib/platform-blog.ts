@@ -7,7 +7,6 @@ const PLATFORM_BLOG_CLIENT_INFO = 'baci-web-platform-blog';
 const PLATFORM_BLOG_QUERY_TIMEOUT_MS = 4000;
 const MAX_LISTING_LIMIT = 100;
 const PLATFORM_BLOG_FEED_LIMIT = 50;
-const PLATFORM_BLOG_SITEMAP_LIMIT = 5000;
 
 export const PLATFORM_BLOG_CACHE_TAG = 'platform-blog';
 export const PLATFORM_BLOG_LIST_CACHE_TAG = 'platform-blog-list';
@@ -53,6 +52,7 @@ export interface PlatformBlogPost extends PlatformBlogListingPost {
   featured_image_width: number | null;
   keywords: string[] | null;
   seo_description: string | null;
+  seo_noindex?: boolean | null;
   seo_title: string | null;
   status: string;
   updated_at: string;
@@ -69,12 +69,6 @@ export interface PlatformBlogFeedPost {
   published_at: string | null;
   slug: string;
   title: string;
-  updated_at: string | null;
-}
-
-export interface PlatformBlogSitemapPost {
-  published_at: string | null;
-  slug: string;
   updated_at: string | null;
 }
 
@@ -337,33 +331,4 @@ export async function getPlatformBlogFeedPosts(): Promise<
   }
 
   return (data as PlatformBlogFeedPost[] | null) ?? [];
-}
-
-export async function getPlatformBlogSitemapPosts(): Promise<
-  PlatformBlogSitemapPost[]
-> {
-  // PR4b review (Codex, PR #3108): stays `'use cache: remote'` — same
-  // cross-instance revalidateTag contract as getPlatformBlogPost above.
-  // Joins the PR4d resilient-adapter migration set (inventory §8).
-  'use cache: remote';
-
-  cacheLife('merchant');
-  cacheTag(PLATFORM_BLOG_CACHE_TAG, PLATFORM_BLOG_SITEMAP_CACHE_TAG);
-
-  const { data, error } = await getClient()
-    .from('blog_posts')
-    .select('slug, published_at, updated_at')
-    .eq('is_platform_post', true)
-    .is('merchant_id', null)
-    .eq('status', 'published')
-    .not('published_at', 'is', null)
-    .order('published_at', { ascending: false })
-    .limit(PLATFORM_BLOG_SITEMAP_LIMIT);
-
-  if (error) {
-    console.error('Failed to load platform blog sitemap posts', { error });
-    throw error;
-  }
-
-  return (data as PlatformBlogSitemapPost[] | null) ?? [];
 }

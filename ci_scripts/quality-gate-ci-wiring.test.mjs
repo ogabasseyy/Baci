@@ -72,6 +72,8 @@ test('every test, script and doc copy the step relies on is covered by the filte
     'ci_scripts/safe-pr-merge.mjs',
     'ci_scripts/safe-pr-merge-github.mjs',
     '.claude/hooks/block-dangerous-commands.sh',
+    '.claude/hooks/block-dangerous-commands-parse.py',
+    '.claude/hooks/block-dangerous-commands-shell.py',
     '.claude/hooks/quality-gate-check-worktree.sh',
     '.codex/hooks/quality-gate-affected-scope.sh',
     'AGENTS.md',

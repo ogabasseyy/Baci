@@ -39,6 +39,8 @@ DANGEROUS_PATTERNS=(
   "git add *.env"
 )
 
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
 matches_download_pipe_shell() {
   # Keep the detector behavior without embedding literal curl|bash signatures
   # in source, which Semgrep flags as a suspicious download-and-execute pattern.
@@ -47,43 +49,6 @@ matches_download_pipe_shell() {
   local shell_re='(bash|sh)([[:space:]]|$)'
 
   printf '%s' "$COMMAND_LOWER" | grep -Eq "${download_re}.*${pipe_re}${shell_re}"
-}
-
-matches_git_push_bypass_or_main() {
-  # Evaluate each sub-command independently: block `git push --no-verify` (note
-  # `-n` on `git push` is `--dry-run`, so `-n` remains allowed) and block direct
-  # pushes targeting main/master without false-positiving on branch names like
-  # feat/main-cleanup.
-  local segment
-  while IFS= read -r segment; do
-    if ! printf '%s' "$segment" | grep -Eq '(^|[[:space:]])git([[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'; then
-      continue
-    fi
-    if printf '%s' "$segment" | grep -Eq 'push([[:space:]]+.*)?[[:space:]]+--no-verify([[:space:]]|$)'; then
-      return 0
-    fi
-    if printf '%s' "$segment" | grep -Eq 'push([[:space:]]+.*)?([[:space:]]|:)(refs/heads/)?(main|master)([[:space:]]|$)'; then
-      return 0
-    fi
-  done < <(printf '%s\n' "$COMMAND_LOWER" | tr ';&|()`' '\n')
-  return 1
-}
-
-matches_unguarded_gh_pr_merge() {
-  # Evaluate each sub-command independently: allow `gh pr merge <pr> --disable-auto`
-  # (required by AGENTS.md) only for that specific merge command, while blocking
-  # any merge sub-command that lacks `--disable-auto`.
-  local segment
-  while IFS= read -r segment; do
-    if ! printf '%s' "$segment" | grep -Eq '(^|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
-      continue
-    fi
-    if printf '%s' "$segment" | grep -Eq 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]+.*)?[[:space:]]+--disable-auto([[:space:]]|$)'; then
-      continue
-    fi
-    return 0
-  done < <(printf '%s\n' "$COMMAND_LOWER" | tr ';&|()`' '\n')
-  return 1
 }
 
 deny_with_reason() {
@@ -114,12 +79,12 @@ if matches_download_pipe_shell; then
   deny_with_reason "Command uses a download piped into a shell interpreter. If the user needs this, they should run it manually."
 fi
 
-if matches_git_push_bypass_or_main; then
-  deny_with_reason "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
+if ! PARSE_DENIAL="$(python3 "$SCRIPT_DIR/block-dangerous-commands-parse.py" "$COMMAND")"; then
+  deny_with_reason "Unable to verify branch-protection command safety (parser error)."
 fi
 
-if matches_unguarded_gh_pr_merge; then
-  deny_with_reason "Raw 'gh pr merge' is blocked on private GitHub Free so required checks, strict base sync, thread resolution, and Codex review are enforced locally. Run: node ci_scripts/safe-pr-merge.mjs <pr> --squash"
+if [ -n "$PARSE_DENIAL" ]; then
+  deny_with_reason "$PARSE_DENIAL"
 fi
 
 exit 0

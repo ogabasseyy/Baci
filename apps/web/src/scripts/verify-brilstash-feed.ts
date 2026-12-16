@@ -46,6 +46,14 @@ async function main() {
   failureStage = 'live feed and serving-state check';
   const receipt = await verifyBrilStashFeed(target, bearer, {
     fetchFeed: fetch,
+    readApprovedPayload: async () => {
+      const { data, error } = await client.rpc('inspect_brilstash_candidate', {
+        p_installation_id: installationId,
+        p_candidate_id: expectedGenerationId,
+      });
+      if (error) throw new Error('BrilStash candidate unavailable');
+      return z.object({ payload: z.array(z.unknown()) }).parse(data).payload;
+    },
     readState: async () => {
       const { data, error } = await client.rpc(
         'inspect_brilstash_probe_state',

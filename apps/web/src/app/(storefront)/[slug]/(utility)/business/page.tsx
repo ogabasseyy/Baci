@@ -23,7 +23,25 @@ import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
 } from '@/lib/validation';
+import CategoryPageRoute, {
+  generateMetadata as generateCategoryMetadata,
+} from '../../(catalog)/(listing)/[category]/page';
 import { getOgabasseyStaticParams } from '../../ogabassey-static-params';
+
+interface BusinessPageProps {
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function asCategoryProps(props: BusinessPageProps) {
+  return {
+    params: props.params.then(({ slug }) => ({
+      slug,
+      category: 'business',
+    })),
+    searchParams: props.searchParams ?? Promise.resolve({}),
+  };
+}
 
 export function generateStaticParams(): { slug: string }[] {
   return getOgabasseyStaticParams();
@@ -54,16 +72,18 @@ function getBusinessBasePath(
   return servedAtDomainRoot ? '' : `/${merchant.slug}`;
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
+export async function generateMetadata(
+  props: BusinessPageProps
+): Promise<Metadata> {
+  const { slug } = await props.params;
   const merchant = await resolveBusinessMerchant(slug);
 
-  if (!merchant || merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
+  if (!merchant) {
     return { title: 'Store Not Found' };
+  }
+
+  if (merchant.template_id !== OGABASSEY_TEMPLATE_ID) {
+    return generateCategoryMetadata(asCategoryProps(props));
   }
 
   const baseUrl = buildStoreUrl(merchant);
@@ -105,15 +125,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function BusinessPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const { slug } = await params;
-  const query = searchParams ? await searchParams : {};
+export default async function BusinessPage(props: BusinessPageProps) {
+  const { slug } = await props.params;
+  const query = props.searchParams ? await props.searchParams : {};
   const merchant = await resolveBusinessMerchant(slug);
 
   if (!merchant) {
@@ -142,7 +156,7 @@ export default async function BusinessPage({
       }
       redirect(`/${search.size ? `?${search.toString()}` : ''}`);
     }
-    notFound();
+    return <CategoryPageRoute {...asCategoryProps(props)} />;
   }
 
   const baseUrl = buildStoreUrl(merchant);

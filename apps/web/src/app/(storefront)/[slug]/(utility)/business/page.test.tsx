@@ -50,6 +50,18 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
 }));
 
+const mockCategoryPageRoute = vi.fn(() => (
+  <div data-testid="category-business-fallback" />
+));
+const mockGenerateCategoryMetadata = vi.fn(async () => ({
+  title: 'Business Category',
+}));
+
+vi.mock('../../(catalog)/(listing)/[category]/page', () => ({
+  default: (props: unknown) => mockCategoryPageRoute(props),
+  generateMetadata: (props: unknown) => mockGenerateCategoryMetadata(props),
+}));
+
 const {
   default: BusinessPage,
   generateMetadata,
@@ -60,6 +72,8 @@ describe('BusinessPage', () => {
   beforeEach(() => {
     vi.mocked(getCachedMerchant).mockReset();
     notFound.mockClear();
+    mockCategoryPageRoute.mockClear();
+    mockGenerateCategoryMetadata.mockClear();
   });
 
   it('prerenders Ogabassey static params', () => {
@@ -121,14 +135,55 @@ describe('BusinessPage', () => {
     });
   });
 
-  it('throws notFound for non-Ogabassey templates', async () => {
+  it('delegates to the category listing and metadata for non-Ogabassey templates', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
       slug: 'demo-store',
       template_id: 'default',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
+    render(
+      await BusinessPage({
+        params: Promise.resolve({ slug: 'demo-store' }),
+        searchParams: Promise.resolve({ page: '2' }),
+      })
+    );
+
+    expect(
+      screen.getByTestId('category-business-fallback')
+    ).toBeInTheDocument();
+    expect(mockCategoryPageRoute).toHaveBeenCalledTimes(1);
+    const pageCall = mockCategoryPageRoute.mock.calls[0][0] as {
+      params: Promise<{ slug: string; category: string }>;
+      searchParams: Promise<Record<string, string | string[] | undefined>>;
+    };
+    await expect(pageCall.params).resolves.toEqual({
+      slug: 'demo-store',
+      category: 'business',
+    });
+    await expect(pageCall.searchParams).resolves.toEqual({ page: '2' });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'demo-store' }),
+      searchParams: Promise.resolve({ sort: 'price' }),
+    });
+    expect(metadata).toEqual({ title: 'Business Category' });
+    expect(mockGenerateCategoryMetadata).toHaveBeenCalledTimes(1);
+    const metaCall = mockGenerateCategoryMetadata.mock.calls[0][0] as {
+      params: Promise<{ slug: string; category: string }>;
+      searchParams: Promise<Record<string, string | string[] | undefined>>;
+    };
+    await expect(metaCall.params).resolves.toEqual({
+      slug: 'demo-store',
+      category: 'business',
+    });
+    await expect(metaCall.searchParams).resolves.toEqual({ sort: 'price' });
+  });
+
+  it('throws notFound when no merchant resolves', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(null);
+
     await expect(
-      BusinessPage({ params: Promise.resolve({ slug: 'demo-store' }) })
+      BusinessPage({ params: Promise.resolve({ slug: 'missing-store' }) })
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

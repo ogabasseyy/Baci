@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import YAML from 'yaml';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const scriptPath = join(repoRoot, 'ci_scripts/pre-push-protect-refs.sh');
@@ -58,12 +59,39 @@ function runGuard(cwd, stdinText, remote = 'origin') {
   });
 }
 
-test('lefthook.yml wires protect-refs under pre-push with use_stdin: true', () => {
-  const content = readFileSync(lefthookPath, 'utf8');
-  assert.match(
-    content,
-    /protect-refs:\s*\n\s*use_stdin:\s*true\s*\n\s*run:\s*sh ci_scripts\/pre-push-protect-refs\.sh/
+test('lefthook.yml keeps a single pre-push stdin reader and replays refs to protect-refs first', (t) => {
+  const parsed = YAML.parse(readFileSync(lefthookPath, 'utf8'));
+  const prePushCommands = parsed?.['pre-push']?.commands ?? {};
+  const stdinReaders = Object.entries(prePushCommands).filter(
+    ([, cfg]) => cfg?.use_stdin === true
   );
+  assert.deepEqual(
+    stdinReaders.map(([name]) => name),
+    ['behind-base'],
+    'only behind-base may set use_stdin: true under pre-push so stdin is never split across parallel readers'
+  );
+  const behindBaseRun = prePushCommands['behind-base'].run;
+  assert.match(
+    behindBaseRun,
+    /sh ci_scripts\/pre-push-protect-refs\.sh "\$protect_remote" < "\$refs_file"/
+  );
+
+  // Execute the behind-base shell body end-to-end with a symlinked ci_scripts/
+  // to verify both protect-refs and behind-base receive the replayed stdin.
+  const dir = makeRepo('main');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hydratedScript = behindBaseRun
+    .replace('sh ci_scripts/pre-push-protect-refs.sh', `sh "${scriptPath}"`)
+    .replaceAll('{1}', 'origin');
+  const blockedMain = spawnSync('sh', ['-c', hydratedScript], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: gitEnv,
+    input: `refs/heads/feature ${SHA_A} refs/heads/main ${SHA_B}\n`,
+    timeout: 10_000,
+  });
+  assert.equal(blockedMain.status, 1);
+  assert.match(blockedMain.stderr, /blocked locally/);
 });
 
 test('blocks direct pushes, cross-ref pushes, and deletions targeting refs/heads/main and master', (t) => {

@@ -8,107 +8,44 @@ import os
 import re
 import sys
 
-_SHELL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "block-dangerous-commands-shell.py")
-_SPEC = importlib.util.spec_from_file_location("bdc_shell", _SHELL_PATH)
-if _SPEC is None or _SPEC.loader is None:
-    raise RuntimeError("Failed to load block-dangerous-commands-shell.py")
-_SHELL = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_SHELL)
+_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load(name: str, filename: str):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_DIR, filename))
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to load {filename}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_SHELL = _load("bdc_shell", "block-dangerous-commands-shell.py")
+_UNWRAP = _load("bdc_unwrap", "block-dangerous-commands-unwrap.py")
 SHELL_NAMES, scan_shell = _SHELL.SHELL_NAMES, _SHELL.scan_shell
+unwrap_command = _UNWRAP.unwrap_command
+record_export_assignments = _UNWRAP.record_export_assignments
 
 GIT_DENY_REASON = "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
 GH_DENY_REASON = "Raw 'gh pr merge' is blocked on private GitHub Free so required checks, strict base sync, thread resolution, and Codex review are enforced locally. Run: node ci_scripts/safe-pr-merge.mjs <pr> --squash"
 
 PROTECTED_BRANCH_REFS = frozenset({"main", "master", "refs/heads/main", "refs/heads/master"})
-SHELL_CONTROL_WORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "time", "coproc"})
-ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
+IMMUTABLE_TAG_PREFIXES = (
+    "ogabassey-rollout-claim/",
+    "ogabassey-rollout-progress/",
+    "ogabassey-semantic-admission/",
+    "refs/tags/ogabassey-rollout-claim/",
+    "refs/tags/ogabassey-rollout-progress/",
+    "refs/tags/ogabassey-semantic-admission/",
+)
 GH_API_MERGE_RE = re.compile(r"(?:^|/)pulls/[^/\s]+/merge(?:$|[/?])")
+GH_API_GRAPHQL_RE = re.compile(r"(?:^|/)graphql(?:$|[/?])")
+GH_MERGE_MUTATION_RE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b")
 GH_SHORT_VALUE_FLAGS = frozenset({"R", "A", "b", "F", "t"})
 GH_LONG_VALUE_FLAGS = frozenset({"--repo", "--author-email", "--body", "--body-file", "--match-head-commit", "--subject"})
 GH_MERGE_ACTION_FLAGS = frozenset({"--squash", "-s", "--merge", "-m", "--rebase", "-r", "--auto", "--admin"})
 GIT_GLOBAL_LONG_VALUE_FLAGS = frozenset({"--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"})
 GIT_PUSH_LONG_VALUE_FLAGS = frozenset({"--repo", "--recurse-submodules", "--receive-pack", "--exec", "--push-option"})
-XARGS_SHORT_VALUE_FLAGS = frozenset({"a", "d", "E", "I", "J", "L", "n", "P", "R", "S", "s"})
-XARGS_LONG_VALUE_FLAGS = frozenset({"--arg-file", "--delimiter", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"})
-
-
-def _record_env_bypass(token: str, env_flags: set[str]) -> bool:
-    m = ENV_ASSIGN_RE.match(token)
-    if not m:
-        return False
-    key, val = m.group(1), m.group(2).strip().lower()
-    if (key == "LEFTHOOK" and val in {"0", "false", "off"}) or key == "LEFTHOOK_EXCLUDE":
-        env_flags.add("lefthook_disabled")
-    return True
-
-
-def unwrap_command(tokens: list[str], subs: list[str], env_flags: set[str]) -> list[str]:
-    i, n = 0, len(tokens)
-    while i < n:
-        if tokens[i] in SHELL_CONTROL_WORDS or _record_env_bypass(tokens[i], env_flags):
-            i += 1
-            continue
-        if tokens[i] == "function" and i + 2 < n and tokens[i + 2] == "{":
-            i += 3
-            continue
-        exe = os.path.basename(tokens[i])
-        if exe == "env":
-            i += 1
-            while i < n:
-                t = tokens[i]
-                if t == "--":
-                    i += 1
-                    break
-                if _record_env_bypass(t, env_flags) or t in {"-i", "-0", "--ignore-environment"}:
-                    i += 1
-                elif t in {"-u", "--unset", "-C", "--chdir"}:
-                    i += 2
-                elif t in {"-S", "--split-string"}:
-                    if i + 1 < n:
-                        subs.append(tokens[i + 1])
-                    i += 2
-                elif t.startswith("--split-string="):
-                    subs.append(t.split("=", 1)[1])
-                    i += 1
-                elif t.startswith("-S") and len(t) > 2:
-                    subs.append(t[2:])
-                    i += 1
-                elif t.startswith("-") and len(t) > 1:
-                    i += 1
-                else:
-                    break
-            continue
-        if exe == "command":
-            i += 1
-            while i < n and tokens[i].startswith("-"):
-                if tokens[i] == "--":
-                    i += 1
-                    break
-                if "v" in tokens[i][1:] or "V" in tokens[i][1:]:
-                    return []
-                i += 1
-            continue
-        if exe in {"exec", "xargs"}:
-            i += 1
-            while i < n and tokens[i].startswith("-"):
-                t = tokens[i]
-                if t == "--":
-                    i += 1
-                    break
-                if exe == "exec":
-                    i += 2 if t == "-a" else 1
-                elif t in XARGS_LONG_VALUE_FLAGS:
-                    i += 2
-                elif not t.startswith("--") and len(t) > 1 and t[1] in XARGS_SHORT_VALUE_FLAGS:
-                    i += 2 if len(t) == 2 else 1
-                else:
-                    i += 1
-            continue
-        if exe in {"builtin", "nohup"}:
-            i += 2 if i + 1 < n and tokens[i + 1] == "--" else 1
-            continue
-        break
-    return tokens[i:]
 
 
 def _resolve_exe(tokens: list[str]) -> str:
@@ -139,6 +76,46 @@ def _gh_api_has_put_method(args: list[str]) -> bool:
         ):
             return True
     return False
+
+
+def _extract_gh_api_file_refs(args: list[str]) -> list[str]:
+    paths: list[str] = []
+    i = 0
+    while i < len(args):
+        t = args[i]
+        val = None
+        if t == "--input" and i + 1 < len(args):
+            paths.append(args[i + 1])
+            i += 2
+            continue
+        if t.startswith("--input="):
+            paths.append(t.split("=", 1)[1])
+        elif t in {"-F", "--field"} and i + 1 < len(args):
+            val = args[i + 1]
+            i += 1
+        elif t.startswith("--field="):
+            val = t.split("=", 1)[1]
+        elif t.startswith("-F") and len(t) > 2:
+            val = t[2:]
+        if val and "=" in val:
+            rhs = val.split("=", 1)[1]
+            if rhs.startswith("@"):
+                paths.append(rhs[1:])
+        i += 1
+    return paths
+
+
+def _payload_file_is_safe_graphql(path: str) -> bool:
+    if not path or path == "-" or "$" in path or not os.path.isfile(path):
+        return False
+    try:
+        if os.path.getsize(path) > 524288:
+            return False
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            content = fh.read()
+    except OSError:
+        return False
+    return not GH_MERGE_MUTATION_RE.search(content)
 
 
 def check_gh(args: list[str]) -> str | None:
@@ -174,10 +151,10 @@ def check_gh(args: list[str]) -> str | None:
         return None if help_flag or (disable_auto and not (flags & GH_MERGE_ACTION_FLAGS)) else GH_DENY_REASON
     if pos[:1] == ["api"]:
         is_put = _gh_api_has_put_method(args)
-        if any(
-            "mergePullRequest" in t or "enablePullRequestAutoMerge" in t or (is_put and GH_API_MERGE_RE.search(t))
-            for t in args
-        ):
+        is_graphql = any(GH_API_GRAPHQL_RE.search(t) for t in args)
+        if any(GH_MERGE_MUTATION_RE.search(t) or (is_put and GH_API_MERGE_RE.search(t)) for t in args):
+            return GH_DENY_REASON
+        if is_graphql and any(not _payload_file_is_safe_graphql(p) for p in _extract_gh_api_file_refs(args)):
             return GH_DENY_REASON
     return None
 
@@ -216,10 +193,10 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
 
     if i >= len(args) or args[i] != "push":
         return None
-    if hooks_overridden or "lefthook_disabled" in env_flags:
+    if hooks_overridden or "hooks_bypass_env" in env_flags:
         return GIT_DENY_REASON
 
-    i, push_pos, after_dd = i + 1, [], False
+    i, push_pos, delete_flag, force_flag, after_dd = i + 1, [], False, False, False
     while i < len(args):
         t = args[i]
         if after_dd:
@@ -230,10 +207,16 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
             return None
         elif t == "--no-verify" or t.startswith("--no-verify="):
             return GIT_DENY_REASON
+        elif t in {"--delete"}:
+            delete_flag = True
+        elif t in {"--force"} or t.startswith("--force-with-lease"):
+            force_flag = True
         elif t in GIT_PUSH_LONG_VALUE_FLAGS:
             i += 1
         elif t.startswith("-") and not t.startswith("--") and len(t) > 1:
             for idx, ch in enumerate(t[1:], start=1):
+                delete_flag = delete_flag or ch == "d"
+                force_flag = force_flag or ch == "f"
                 if ch == "o":
                     if idx + 1 == len(t):
                         i += 1
@@ -243,9 +226,14 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
         i += 1
 
     for refspec in push_pos[1:]:
+        plus = refspec.startswith("+")
         spec = refspec.lstrip("+")
-        target = spec.split(":", 1)[1] if ":" in spec else spec
+        src, sep, dst = spec.partition(":")
+        target = dst if sep else src
         if target in PROTECTED_BRANCH_REFS:
+            return GIT_DENY_REASON
+        is_delete = delete_flag or (sep and src == "")
+        if target.startswith(IMMUTABLE_TAG_PREFIXES) and (is_delete or force_flag or plus):
             return GIT_DENY_REASON
     return None
 
@@ -254,17 +242,20 @@ def check_script(script: str, depth: int = 0) -> str | None:
     if depth > 8:
         return None
     commands, subs = scan_shell(script, resolve_exe=_resolve_exe)
+    script_env_flags: set[str] = set()
     for raw_tokens in commands:
-        env_flags: set[str] = set()
-        tokens = unwrap_command(raw_tokens, subs, env_flags)
+        cmd_env_flags = set(script_env_flags)
+        tokens = unwrap_command(raw_tokens, subs, cmd_env_flags)
         if not tokens:
+            script_env_flags.update(cmd_env_flags)
             continue
+        record_export_assignments(tokens, script_env_flags)
         exe, rest = os.path.basename(tokens[0]), tokens[1:]
         if exe in SHELL_NAMES:
             extract_shell_c_script(rest, subs)
         elif exe == "gh" and (reason := check_gh(rest)):
             return reason
-        elif exe == "git" and (reason := check_git(rest, env_flags)):
+        elif exe == "git" and (reason := check_git(rest, cmd_env_flags)):
             return reason
     for sub in subs:
         if reason := check_script(sub, depth + 1):

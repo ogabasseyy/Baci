@@ -75,6 +75,7 @@ test('every test, script and doc copy the step relies on is covered by the filte
     '.claude/hooks/block-dangerous-commands.sh',
     '.claude/hooks/block-dangerous-commands-parse.py',
     '.claude/hooks/block-dangerous-commands-shell.py',
+    '.claude/hooks/block-dangerous-commands-unwrap.py',
     '.claude/hooks/quality-gate-check-worktree.sh',
     '.codex/hooks/quality-gate-affected-scope.sh',
     'AGENTS.md',

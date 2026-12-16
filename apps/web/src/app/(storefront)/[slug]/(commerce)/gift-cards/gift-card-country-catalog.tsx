@@ -1,66 +1,19 @@
-import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
-import {
-  getGiftCardAmount,
-  getGiftCardCatalogPath,
-  getGiftCardFamily,
-  giftCardCatalogPath,
-} from '@/lib/gift-cards/catalog-pages';
+import { giftCardCatalogPath } from '@/lib/gift-cards/catalog-pages';
+import { getGiftCardAmount } from '@/lib/gift-cards/get-gift-card-amount';
+import { getGiftCardCatalogPath } from '@/lib/gift-cards/get-gift-card-catalog-path';
 import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
 import { getGiftCardPreviewCatalog } from '@/lib/gift-cards/preview-catalog';
 import { asRoute } from '@/lib/routes';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
-import { buildStoreUrl } from '@/lib/store-url';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import {
-  buildGiftCardCatalogMetadata,
-  getGiftCardCatalogMerchant,
-} from './gift-card-catalog-metadata';
-
-export type GiftCardFamilyPageProps = {
-  params: Promise<{ slug: string; familySlug: string; countrySlug?: string }>;
-  searchParams: Promise<{
-    country?: string | string[];
-    amount?: string | string[];
-  }>;
-};
-
-async function resolveCatalogPage(params: GiftCardFamilyPageProps['params']) {
-  const { slug, familySlug, countrySlug } = await params;
-  const family = getGiftCardFamily(familySlug);
-  if (!family) notFound();
-  const market = family.markets.find(
-    ({ slug: region }) => region === countrySlug
-  );
-  if (countrySlug && !market) notFound();
-  const merchant = await getGiftCardCatalogMerchant(slug);
-  if (!merchant) notFound();
-  const path = getGiftCardCatalogPath(family, market);
-  const storeUrl = buildStoreUrl(merchant);
-  const title = market
-    ? `${family.name} for ${market.name} Accounts`
-    : family.name;
-  return { family, market, merchant, path, storeUrl, title };
-}
-
-export async function giftCardFamilyMetadata({
-  params,
-}: GiftCardFamilyPageProps): Promise<Metadata> {
-  const { family, market, path, storeUrl, title } =
-    await resolveCatalogPage(params);
-  return buildGiftCardCatalogMetadata({
-    title,
-    canonical: `${storeUrl}${path}`,
-    description: market
-      ? `See ${family.name} for ${market.name}. Check the required account region, face values and redemption steps before requesting a naira price.`
-      : `Compare ${family.name} by account country. See each region’s denominations and how to redeem before choosing a digital gift card.`,
-    index: market ? market.index : family.markets.some(({ index }) => index),
-  });
-}
-
+  type GiftCardFamilyPageProps,
+  resolveCatalogPage,
+} from './resolve-catalog-page';
 export async function GiftCardCountryCatalog({
   params,
   searchParams,

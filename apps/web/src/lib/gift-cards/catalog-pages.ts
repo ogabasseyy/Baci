@@ -9,7 +9,7 @@ export type GiftCardMarket = {
   amounts: readonly (readonly [amount: number, productId: string])[];
 };
 
-type GiftCardFamily = {
+export type GiftCardFamily = {
   slug: string;
   brand: string;
   name: string;
@@ -59,7 +59,7 @@ export const giftCardFamilies: readonly GiftCardFamily[] = [
     account: 'Nintendo Account',
     use: 'Add Nintendo eShop balance for digital games and other eligible eShop purchases.',
     redeemUrl:
-      'https://en-americas-support.nintendo.com/app/answers/detail/a_id/1983',
+      'https://en-americas-support.nintendo.com/app/answers/detail/a_id/22327',
     markets: [
       {
         slug: 'us',
@@ -126,41 +126,3 @@ export const giftCardFamilies: readonly GiftCardFamily[] = [
     ],
   },
 ];
-
-export function getGiftCardFamily(slug: string) {
-  return giftCardFamilies.find((family) => family.slug === slug);
-}
-
-export function getGiftCardCatalogPath(
-  family: GiftCardFamily,
-  market?: GiftCardMarket
-) {
-  const path = `${giftCardCatalogPath}/${family.slug}`;
-  return market ? `${path}/${market.slug}` : path;
-}
-
-export function getIndexableGiftCardPaths() {
-  return [
-    giftCardCatalogPath,
-    ...giftCardFamilies.flatMap((family) => {
-      const approved = family.markets.filter(
-        (market) => market.index && market.amounts.length > 0
-      );
-      return approved.length > 0
-        ? [
-            getGiftCardCatalogPath(family),
-            ...approved.map((market) => getGiftCardCatalogPath(family, market)),
-          ]
-        : [];
-    }),
-  ];
-}
-
-export function getGiftCardAmount(
-  market: GiftCardMarket,
-  amount: string | string[] | undefined
-) {
-  return typeof amount === 'string'
-    ? market.amounts.find(([faceValue]) => String(faceValue) === amount)
-    : undefined;
-}

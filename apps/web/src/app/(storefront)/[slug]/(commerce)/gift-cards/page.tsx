@@ -1,4 +1,4 @@
-import { getGiftCardHubMetadata } from './gift-card-catalog-metadata';
+import { getGiftCardHubMetadata } from './get-gift-card-hub-metadata';
 import { type GiftCardPageProps, GiftCardView } from './gift-card-view';
 
 export async function generateMetadata({

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { getGiftCardHubMetadata } from './gift-card-catalog-metadata';
+import { getGiftCardHubMetadata } from './get-gift-card-hub-metadata';
 
 const { merchant } = vi.hoisted(() => ({ merchant: vi.fn() }));
 vi.mock('@/lib/cached-data', () => ({ getRequestScopedMerchant: merchant }));

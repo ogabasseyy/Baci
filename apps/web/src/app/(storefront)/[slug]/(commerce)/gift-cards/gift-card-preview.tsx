@@ -2,10 +2,8 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
-import {
-  getGiftCardCatalogPath,
-  giftCardFamilies,
-} from '@/lib/gift-cards/catalog-pages';
+import { giftCardFamilies } from '@/lib/gift-cards/catalog-pages';
+import { getGiftCardCatalogPath } from '@/lib/gift-cards/get-gift-card-catalog-path';
 import { getGiftCardProductPath } from '@/lib/gift-cards/get-gift-card-product-path';
 import { getGiftCardReplacement } from '@/lib/gift-cards/get-gift-card-replacement';
 import { getGiftCardPilotConfig } from '@/lib/gift-cards/pilot-wallet-config';

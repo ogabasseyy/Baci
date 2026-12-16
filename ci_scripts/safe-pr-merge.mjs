@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 import {
   evaluateCodexGate,
   inspectBaseTimeline,
+  selectCanonicalCheckRuns,
 } from './safe-pr-merge-codex.mjs';
 import {
+  CANONICAL_WORKFLOW_BY_CHECK,
   fetchLiveSnapshot,
   fetchPrIdentity,
   ghJson,
+  isCanonicalCheckProvenance,
   verifyCheckRunBaseAndFreshness,
 } from './safe-pr-merge-github.mjs';
 import { evaluateMuseGate } from './safe-pr-merge-muse.mjs';
@@ -98,14 +101,12 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
   );
   if (baseTimeline.error) reasons.push(baseTimeline.error);
 
-  const latestByName = new Map();
-  for (const run of snapshot?.checkRuns ?? []) {
-    if (!run?.name) continue;
-    const prev = latestByName.get(run.name);
-    if (!prev || Number(run.id ?? 0) >= Number(prev.id ?? 0)) {
-      latestByName.set(run.name, run);
-    }
-  }
+  const latestByName = selectCanonicalCheckRuns(
+    snapshot?.checkRuns,
+    CANONICAL_WORKFLOW_BY_CHECK,
+    isCanonicalCheckProvenance,
+    reasons
+  );
   const scopeRun = latestByName.get('Detect Semgrep scope');
   const semgrepScopeClean =
     baseShaValid &&
@@ -192,49 +193,51 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
 }
 
 function parseCli(argv) {
-  let prNumber = null;
-  let method = '--squash';
-  let dryRun = false;
-  let deleteBranch = false;
-  let repo = '';
-  let expectedBaseRef = null;
-  let expectedBaseOid = null;
-  let ownerWaiveMuse = null;
+  const opts = {
+    prNumber: null,
+    method: '--squash',
+    dryRun: false,
+    deleteBranch: false,
+    repo: '',
+    expectedBaseRef: null,
+    expectedBaseOid: null,
+    ownerWaiveMuse: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (/^\d+$/.test(arg) && prNumber === null) prNumber = Number(arg);
-    else if (arg === '--squash' || arg === '--rebase') method = arg;
-    else if (arg === '--dry-run') dryRun = true;
-    else if (arg === '--delete-branch') deleteBranch = true;
-    else if (arg === '--repo' && argv[i + 1]) repo = argv[++i];
-    else if (arg === '--base' && argv[i + 1]) expectedBaseRef = argv[++i];
+    if (/^\d+$/.test(arg) && opts.prNumber === null)
+      opts.prNumber = Number(arg);
+    else if (arg === '--squash' || arg === '--rebase') opts.method = arg;
+    else if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--delete-branch') opts.deleteBranch = true;
+    else if (arg === '--repo' && argv[i + 1]) opts.repo = argv[++i];
+    else if (arg === '--base' && argv[i + 1]) opts.expectedBaseRef = argv[++i];
     else if (arg === '--owner-waive-muse' && argv[i + 1]) {
-      ownerWaiveMuse = argv[++i].trim();
-      if (ownerWaiveMuse.length < 12) {
+      opts.ownerWaiveMuse = argv[++i].trim();
+      if (opts.ownerWaiveMuse.length < 12) {
         throw new Error('--owner-waive-muse requires an explicit owner reason');
       }
     } else if (arg === '--match-base-commit' && argv[i + 1]) {
-      expectedBaseOid = argv[++i];
-      if (!SHA_RE.test(expectedBaseOid)) {
-        throw new Error(`Invalid --match-base-commit SHA '${expectedBaseOid}'`);
+      opts.expectedBaseOid = argv[++i];
+      if (!SHA_RE.test(opts.expectedBaseOid)) {
+        throw new Error(
+          `Invalid --match-base-commit SHA '${opts.expectedBaseOid}'`
+        );
       }
     } else throw new Error(`Unsupported flag '${arg}'. ${USAGE}`);
   }
-  if (!prNumber) throw new Error(`Missing PR number. ${USAGE}`);
-  if (!repo) {
-    repo = ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
+  if (!opts.prNumber) throw new Error(`Missing PR number. ${USAGE}`);
+  if (!opts.repo) {
+    opts.repo = ghJson([
+      'repo',
+      'view',
+      '--json',
+      'nameWithOwner',
+    ]).nameWithOwner;
   }
-  if (!REPO_RE.test(repo)) throw new Error(`Invalid repository slug '${repo}'`);
-  return {
-    prNumber,
-    method,
-    dryRun,
-    deleteBranch,
-    repo,
-    expectedBaseRef,
-    expectedBaseOid,
-    ownerWaiveMuse,
-  };
+  if (!REPO_RE.test(opts.repo))
+    throw new Error(`Invalid repository slug '${opts.repo}'`);
+  return opts;
 }
 
 async function main() {

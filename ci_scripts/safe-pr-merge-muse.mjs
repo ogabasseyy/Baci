@@ -1,5 +1,6 @@
 const MUSE_BOT_LOGIN = 'github-actions[bot]';
-const MUSE_WORKFLOW_PATH = '.github/workflows/muse-code-review.yml';
+const MUSE_CODE_WORKFLOW_PATH = '.github/workflows/muse-code-review.yml';
+const MUSE_COMMENT_WORKFLOW_PATH = '.github/workflows/muse-comment-review.yml';
 const MUSE_MARKER_RE =
   /^<!--\s*muse-code-review\s+sha:([0-9a-f]{40})\s+base:([0-9a-f]{10})\s*-->/i;
 const MUSE_WORKFLOW_URL_RE =
@@ -16,9 +17,20 @@ function isMuseBot(item) {
   return item?.author === MUSE_BOT_LOGIN;
 }
 
-function isMuseWorkflowRun(wf) {
-  if (wf?.path) return wf.path === MUSE_WORKFLOW_PATH;
-  return wf?.name === 'Muse Code Review';
+function getMuseWorkflowKind(wf) {
+  if (
+    wf?.path === MUSE_CODE_WORKFLOW_PATH ||
+    (!wf?.path && wf?.name === 'Muse Code Review')
+  ) {
+    return 'code';
+  }
+  if (
+    wf?.path === MUSE_COMMENT_WORKFLOW_PATH ||
+    (!wf?.path && wf?.name === 'Muse Comment Review')
+  ) {
+    return 'comment';
+  }
+  return null;
 }
 
 function extractSections(body) {
@@ -46,12 +58,16 @@ export function evaluateMuseGate(
   const basePrefix = baseSha.slice(0, 10).toLowerCase();
   const wfRuns = snapshot?.workflowRuns ?? [];
 
-  const inFlight = wfRuns.some(
-    (wf) =>
-      isMuseWorkflowRun(wf) &&
-      (!wf?.head_sha || String(wf.head_sha).toLowerCase() === headLow) &&
-      String(wf?.status ?? '').toLowerCase() !== 'completed'
-  );
+  const inFlight = wfRuns.some((wf) => {
+    const kind = getMuseWorkflowKind(wf);
+    if (!kind || String(wf?.status ?? '').toLowerCase() === 'completed') {
+      return false;
+    }
+    return (
+      kind === 'code' &&
+      (!wf?.head_sha || String(wf.head_sha).toLowerCase() === headLow)
+    );
+  });
   if (inFlight) {
     return {
       clean: false,
@@ -109,6 +125,24 @@ export function evaluateMuseGate(
   }
 
   const latest = matchingHeadBase[matchingHeadBase.length - 1];
+  const pendingCommentReq = (snapshot?.issueComments ?? []).some((c) => {
+    const line1 =
+      String(c?.body ?? '')
+        .split(/\r?\n/, 1)[0]
+        ?.trim() ?? '';
+    const ts = Date.parse(c?.created_at ?? c?.createdAt ?? '');
+    return (
+      /^@muse\s+review$/i.test(line1) && Number.isFinite(ts) && ts > latest.ms
+    );
+  });
+  if (pendingCommentReq) {
+    return {
+      clean: false,
+      inFlight: true,
+      hasActiveFindings: false,
+      reason: 'A newer @muse review request is still awaiting its Muse receipt',
+    };
+  }
   const anyPriorFindings = matchingHeadBase.slice(0, -1).some((r) => {
     if (r.body.includes('<!-- muse-fallback:v1 -->')) return false;
     const s = extractSections(r.body);
@@ -167,6 +201,7 @@ export function evaluateMuseGate(
     };
   }
   const linkedRun = wfRuns.find((wf) => String(wf?.id) === wfRunId);
+  const wfKind = getMuseWorkflowKind(linkedRun);
   const prNumber = Number(snapshot?.pr?.number ?? 0);
   const prMatchOk =
     !Array.isArray(linkedRun?.pull_requests) ||
@@ -178,19 +213,28 @@ export function evaluateMuseGate(
         (!p?.base?.sha ||
           String(p.base.sha).toLowerCase().startsWith(basePrefix))
     );
+  const runCreatedMs = Date.parse(linkedRun?.created_at ?? '');
+  const headAndBranchOk =
+    wfKind === 'code'
+      ? String(linkedRun?.head_sha ?? '').toLowerCase() === headLow && prMatchOk
+      : wfKind === 'comment' &&
+        (!linkedRun?.event || linkedRun.event === 'issue_comment') &&
+        (!linkedRun?.head_branch ||
+          !snapshot?.defaultBranch ||
+          linkedRun.head_branch === snapshot.defaultBranch) &&
+        (!Number.isFinite(runCreatedMs) || runCreatedMs <= latest.ms);
   if (
     !linkedRun ||
-    !isMuseWorkflowRun(linkedRun) ||
+    !wfKind ||
     String(linkedRun.status).toLowerCase() !== 'completed' ||
     String(linkedRun.conclusion).toLowerCase() !== 'success' ||
-    String(linkedRun.head_sha ?? '').toLowerCase() !== headLow ||
-    !prMatchOk
+    !headAndBranchOk
   ) {
     return {
       clean: false,
       inFlight: false,
       hasActiveFindings: true,
-      reason: `Muse Workflow run '${wfRunId}' could not be verified as a successful muse-code-review.yml run for ${headLow.slice(0, 10)}`,
+      reason: `Muse Workflow run '${wfRunId}' could not be verified as a successful Muse review run for ${headLow.slice(0, 10)}`,
     };
   }
 

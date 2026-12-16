@@ -73,4 +73,25 @@ test('requires a verified clean Muse review matching workflow provenance, head/b
     ).ok,
     false
   );
+
+  // Manual '@muse review' receipt from muse-comment-review.yml (default branch) passes.
+  const commentMuse = validSnapshot();
+  commentMuse.workflowRuns = [
+    {
+      id: 702,
+      name: 'Muse Comment Review',
+      path: '.github/workflows/muse-comment-review.yml',
+      event: 'issue_comment',
+      head_branch: 'main',
+      head_sha: BASE_SHA,
+      created_at: '2026-12-16T08:01:00Z',
+      status: 'completed',
+      conclusion: 'success',
+    },
+  ];
+  commentMuse.reviews = [
+    mkMuseReview({ id: 505, runId: 702, at: '2026-12-16T08:02:00Z' }),
+  ];
+  const commentVerdict = await evaluateMergeReadiness(commentMuse);
+  assert.equal(commentVerdict.ok, true, commentVerdict.reasons.join('; '));
 });

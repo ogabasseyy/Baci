@@ -68,6 +68,7 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
         name: 'Build',
         status: 'completed',
         conclusion: 'success',
+        app: { id: 15368, slug: 'github-actions' },
         details_url: 'https://github.com/o/r/actions/runs/900/job/11',
         started_at: '2026-12-16T08:06:00Z',
         completed_at: '2026-12-16T08:07:00Z',
@@ -77,6 +78,7 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
         name: 'Quality Gate',
         status: 'completed',
         conclusion: 'success',
+        app: { id: 15368, slug: 'github-actions' },
         details_url: 'https://github.com/o/r/actions/runs/900/job/12',
         started_at: '2026-12-16T08:06:00Z',
         completed_at: '2026-12-16T08:07:00Z',
@@ -86,6 +88,7 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
         name: 'Semgrep SAST',
         status: 'completed',
         conclusion: 'success',
+        app: { id: 15368, slug: 'github-actions' },
         details_url: 'https://github.com/o/r/actions/runs/901/job/13',
         started_at: '2026-12-16T08:06:00Z',
         completed_at: '2026-12-16T08:07:00Z',
@@ -94,6 +97,8 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
     [
       {
         id: 900,
+        path: '.github/workflows/ci.yml',
+        event: 'pull_request',
         created_at: '2026-12-16T08:06:00Z',
         pull_requests: [
           { number: 4916, base: { ref: 'main', sha: NEXT_BASE_SHA } },
@@ -101,6 +106,8 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
       },
       {
         id: 901,
+        path: '.github/workflows/security.yml',
+        event: 'pull_request',
         created_at: '2026-12-16T08:06:00Z',
         pull_requests: [
           { number: 4916, base: { ref: 'main', sha: NEXT_BASE_SHA } },
@@ -195,6 +202,21 @@ test('refuses when any required check is missing, in-progress, or failed, using 
     mkRun(13, 'Semgrep SAST'),
   ];
   assert.equal((await evaluateMergeReadiness(rerunFailed)).ok, false);
+
+  // A later same-name check from a non-canonical workflow or app cannot supersede a failed canonical run.
+  const collidingBuild = validSnapshot();
+  collidingBuild.checkRuns = [
+    mkRun(10, 'Build', 'failure'),
+    {
+      ...mkRun(99, 'Build', 'success'),
+      workflowPath: '.github/workflows/other.yml',
+    },
+    mkRun(12, 'Quality Gate'),
+    mkRun(13, 'Semgrep SAST'),
+  ];
+  const collisionVerdict = await evaluateMergeReadiness(collidingBuild);
+  assert.equal(collisionVerdict.ok, false);
+  assert.match(collisionVerdict.reasons.join(' '), /non-canonical provenance/i);
 });
 
 test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope succeeded', async () => {

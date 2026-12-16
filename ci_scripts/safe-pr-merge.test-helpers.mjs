@@ -2,6 +2,13 @@ export const HEAD_SHA = 'e448acbcd6e2404472ddb301cf5a2ceccef3a8d6';
 export const BASE_SHA = '331140fbbfc83dd903435ce71356930a34a3f520';
 export const NEXT_BASE_SHA = 'a1ab5bd0ee6ab402c99f30e2fd7fad83914d8cb5';
 
+const WORKFLOW_BY_CHECK = {
+  Build: '.github/workflows/ci.yml',
+  'Quality Gate': '.github/workflows/ci.yml',
+  'Semgrep SAST': '.github/workflows/security.yml',
+  'Detect Semgrep scope': '.github/workflows/security.yml',
+};
+
 export const mkRun = (
   id,
   name,
@@ -12,6 +19,9 @@ export const mkRun = (
   name,
   status,
   conclusion,
+  app: { id: 15368, slug: 'github-actions' },
+  workflowPath: WORKFLOW_BY_CHECK[name] ?? '.github/workflows/ci.yml',
+  workflowEvent: 'pull_request',
   baseRef: 'main',
   baseSha: BASE_SHA,
   runCreatedAt: '2026-12-16T07:50:00Z',

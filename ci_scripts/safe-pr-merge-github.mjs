@@ -4,7 +4,26 @@ export const GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 const COMPARE_JQ =
   '{status, behind_by, base_commit: {sha: .base_commit.sha}, merge_base_commit: {sha: .merge_base_commit.sha}}';
 const RUN_ID_FROM_URL_RE = /\/actions\/runs\/(\d+)\b/;
+const MUSE_RUN_URL_RE =
+  /^Workflow:\s*https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/(\d+)\b/m;
 const SHA_RE = /^[0-9a-f]{40}$/i;
+
+export const CANONICAL_WORKFLOW_BY_CHECK = Object.freeze({
+  Build: '.github/workflows/ci.yml',
+  'Quality Gate': '.github/workflows/ci.yml',
+  'Semgrep SAST': '.github/workflows/security.yml',
+  'Detect Semgrep scope': '.github/workflows/security.yml',
+});
+
+export function isCanonicalCheckProvenance(run) {
+  const expectedWorkflow = CANONICAL_WORKFLOW_BY_CHECK[run?.name];
+  if (!expectedWorkflow) return true;
+  const appOk =
+    Number(run?.app?.id) === 15368 || run?.app?.slug === 'github-actions';
+  const wfOk = run?.workflowPath === expectedWorkflow;
+  const eventOk = !run?.workflowEvent || run.workflowEvent === 'pull_request';
+  return appOk && wfOk && eventOk;
+}
 
 export function verifyCheckRunBaseAndFreshness(
   run,
@@ -147,14 +166,15 @@ export function attachCheckRunBaseIdentity(checkRuns, workflowRuns, prNumber) {
         baseRef: prEntry.base?.ref ?? null,
         baseSha: prEntry.base?.sha ?? null,
         runCreatedAt: wf.created_at ?? null,
+        workflowPath: wf.path ?? null,
+        workflowEvent: wf.event ?? null,
       });
     }
   }
   return (checkRuns ?? []).map((run) => {
-    if (run?.baseSha) return run;
     const runId = RUN_ID_FROM_URL_RE.exec(run?.details_url ?? '')?.[1];
     const meta = runId ? byRunId.get(runId) : null;
-    return meta ? { ...run, ...meta } : run;
+    return meta ? { ...meta, ...run } : run;
   });
 }
 
@@ -220,6 +240,22 @@ export function fetchLiveSnapshot(repo, prNumber) {
     '--slurp',
     `repos/${repo}/pulls/${prNumber}/reviews`,
   ]).flat();
+  const knownRunIds = new Set(workflowRuns.map((wf) => String(wf?.id ?? '')));
+  for (const r of reviews) {
+    const body = String(r?.body ?? '');
+    if (!body.includes('<!-- muse-code-review')) continue;
+    const runId = MUSE_RUN_URL_RE.exec(body)?.[1];
+    if (runId && !knownRunIds.has(runId)) {
+      knownRunIds.add(runId);
+      try {
+        workflowRuns.push(
+          ghJson(['api', `repos/${repo}/actions/runs/${runId}`])
+        );
+      } catch {
+        // Leave missing so evaluateMuseGate fails closed on unresolvable run IDs.
+      }
+    }
+  }
   const reviewComments = ghJson([
     'api',
     '--paginate',

@@ -112,6 +112,8 @@ def check_gh(args: list[str]) -> str | None:
         return None if help_flag or (disable_auto and not (flags & GH_MERGE_ACTION_FLAGS)) else GH_DENY_REASON
     if pos[0] == "alias" and (len(pos) < 2 or has_dynamic(pos[1]) or pos[1] == "set"):
         return GH_DENY_REASON
+    if pos[0] == "auth" and (len(pos) < 2 or has_dynamic(pos[1]) or pos[1] == "token"):
+        return GH_DENY_REASON
     if pos[:1] == ["api"]:
         endpoints = pos[1:]
         if not endpoints or any(has_dynamic(e.rsplit("/", 1)[-1].split("?", 1)[0]) for e in endpoints):
@@ -259,10 +261,7 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
             return reason
         commands.extend(extra_cmds)
         if exe in SHELL_NAMES:
-            if any(
-                t == "expand_aliases" or (t.startswith("-") and not t.startswith("--") and "i" in t[1:])
-                for t in rest
-            ):
+            if any(t == "expand_aliases" or (t.startswith("-") and not t.startswith("--") and "i" in t[1:]) for t in rest):
                 return GH_DENY_REASON
             has_c, _, operands = parse_shell_invocation(exe, rest)
             if has_c:

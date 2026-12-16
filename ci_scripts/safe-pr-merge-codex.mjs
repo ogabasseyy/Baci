@@ -237,3 +237,31 @@ export async function evaluateCodexGate(snapshot, headSha, baseGate) {
   }
   return { clean: verdict.state === 'clean', reason: verdict.reason };
 }
+
+export function selectCanonicalCheckRuns(
+  checkRuns,
+  canonicalMap,
+  isCanonicalFn,
+  reasons
+) {
+  const latestByName = new Map();
+  const seenCollisions = new Set();
+  for (const run of checkRuns ?? []) {
+    if (!run?.name) continue;
+    if (canonicalMap[run.name] && !isCanonicalFn(run)) {
+      const key = `${run.name}:${run?.workflowPath ?? 'unknown'}:${run?.app?.slug ?? run?.app?.id ?? 'unknown'}`;
+      if (!seenCollisions.has(key)) {
+        seenCollisions.add(key);
+        reasons.push(
+          `Check '${run.name}' has non-canonical provenance (app=${run?.app?.slug ?? run?.app?.id ?? 'unknown'}, workflow=${run?.workflowPath ?? 'unknown'})`
+        );
+      }
+      continue;
+    }
+    const prev = latestByName.get(run.name);
+    if (!prev || Number(run.id ?? 0) >= Number(prev.id ?? 0)) {
+      latestByName.set(run.name, run);
+    }
+  }
+  return latestByName;
+}

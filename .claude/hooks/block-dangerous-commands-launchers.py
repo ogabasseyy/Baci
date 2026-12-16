@@ -35,6 +35,11 @@ JS_INTERPRETERS = frozenset({"node", "nodejs", "bun", "tsx", "deno"})
 OTHER_CODE_INTERPRETERS = frozenset({
     "perl", "ruby", "php", "lua", "osascript", "expect", "tclsh", "wish",
 })
+BANNED_LAUNCHERS = frozenset({
+    "alias", "unalias", "make", "gmake", "bmake", "ninja", "at", "batch",
+    "crontab", "watch", "parallel", "entr", "script", "screen", "tmux",
+    "ed", "ex", "vi", "vim", "nvim", "sqlite3", "lldb", "gdb", "swift", "irb", "pry",
+})
 AWK_INTERPRETERS = frozenset({"awk", "gawk", "mawk", "nawk"})
 PY_VAL_FLAGS = frozenset({"-W", "-X", "--check-hash-based-pycs"})
 NODE_VAL_FLAGS = frozenset({
@@ -73,6 +78,8 @@ def is_safe_python_inline(code: str, has_dynamic) -> bool:
 
 def code_interpreter_reads_stdin(exe: str, args: list[str]) -> bool:
     """Return True if a non-shell code interpreter will execute code from stdin."""
+    if exe in BANNED_LAUNCHERS:
+        return True
     if PY_EXE_RE.match(exe):
         i = 0
         while i < len(args):
@@ -128,7 +135,11 @@ def check_code_launcher(
     """Return a denial string if `exe` executes inline/unsafe code, else None."""
     if any(t == "--owner-waive-muse" or t.startswith("--owner-waive-muse=") for t in args):
         return LAUNCH_DENY_REASON
-    if exe in {"alias", "unalias"}:
+    if exe in BANNED_LAUNCHERS:
+        return LAUNCH_DENY_REASON
+    if exe in {"curl", "wget"} and any(
+        "api.github.com" in t and ("/merge" in t or "/graphql" in t or has_dynamic(t)) for t in args
+    ):
         return LAUNCH_DENY_REASON
     if exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args):
         return LAUNCH_DENY_REASON

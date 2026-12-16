@@ -62,12 +62,12 @@ def scan_shell(
     heredocs: list[tuple[str, bool, bool, list[str]]] = []
     herestrings: list[tuple[str, list[str]]] = []
     pipeline: list[list[str]] = []
-    case_depth, case_pat = 0, False
+    case_depth, case_pat, awaiting_pipe = 0, False, False
     i = 0
     n = len(src)
 
     def flush_tok() -> None:
-        nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin, case_depth, case_pat
+        nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin, case_depth, case_pat, awaiting_pipe
         if not tok_active:
             return
         word = finalize_word_globs("".join(tok))
@@ -83,6 +83,7 @@ def scan_shell(
                 case_depth -= 1
                 case_pat = False
             cmd.append(word)
+            awaiting_pipe = False
         tok_active = tok_quoted = False
         redir_mode = None
         if len(cmd) == 3 and cmd[0] == "case" and cmd[2] == "in":
@@ -161,7 +162,7 @@ def scan_shell(
             i = n if nl == -1 else nl
             continue
         if ch in {"\n", "\r"}:
-            flush_cmd()
+            flush_cmd(in_pipeline=awaiting_pipe)
             i += 1
             if ch == "\n" and heredocs:
                 i = consume_heredocs(i)
@@ -172,6 +173,7 @@ def scan_shell(
             redir_mode = ">"
             continue
         if case_depth > 0 and src[i : i + 2] in {";;", ";&"}:
+            awaiting_pipe = False
             flush_cmd()
             i += 3 if src[i : i + 3] == ";;&" else 2
             case_pat = True
@@ -184,10 +186,15 @@ def scan_shell(
             i += 1
             continue
         if ch == "|" and (i + 1 >= n or src[i + 1] != "|"):
+            flush_tok()
+            if not cmd and not pipeline:
+                pipeline.append([f"{EXP_OPEN}?{EXP_CLOSE}"])
             flush_cmd(in_pipeline=True)
+            awaiting_pipe = True
             i += 2 if i + 1 < n and src[i + 1] == "&" else 1
             continue
         if ch in {";", "&", "|", "(", ")"}:
+            awaiting_pipe = False
             flush_cmd()
             i += 1
             continue

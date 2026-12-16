@@ -1,0 +1,110 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { POST } from './route';
+
+const f = vi.hoisted(() => ({
+  runtime: vi.fn(),
+  owner: vi.fn(),
+  current: vi.fn(),
+  save: vi.fn(),
+  capture: vi.fn(),
+}));
+vi.mock('@/lib/supabase/mobile-auth', () => ({
+  getAuthenticatedUser: () => ({ authMode: 'bearer' }),
+}));
+vi.mock('@/lib/experience/authorization', () => ({
+  requireExperienceOwner: f.owner,
+}));
+vi.mock('@/lib/experience/current-draft', () => ({ currentDraft: f.current }));
+vi.mock('@/lib/experience/source-service', () => ({ patchSource: f.save }));
+vi.mock('@/lib/experience/owner-runtime', () => ({
+  getExperienceOwnerRuntime: f.runtime,
+}));
+vi.mock('@/lib/builder-ai/builder-ai-rate-limit', () => ({
+  checkBuilderAiRateLimit: () => ({ allowed: true }),
+}));
+vi.mock('@/schemas/experience-manifest', () => ({
+  parseExperienceManifest: (value: unknown) => value,
+}));
+const merchantId = '3c69f500-457c-4bb9-817b-b25ada159f36';
+const save = {
+  action: 'save',
+  version: 8,
+  title: 'New',
+  requestId: crypto.randomUUID(),
+};
+function request(data: object) {
+  return POST(
+    new Request('https://example.org', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ merchantId, ...data }),
+    })
+  );
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+  f.runtime.mockReturnValue({ captureMobileDraft: f.capture });
+  const manifest = {
+    entry: 'home.tsx',
+    files: [{ path: 'home.tsx', content: 'export default ()=><h1>Old</h1>' }],
+  };
+  const query = {
+    select: () => query,
+    eq: () => query,
+    single: () => ({ data: { manifest } }),
+  };
+  f.owner.mockResolvedValue({ supabase: { from: () => query } });
+  f.current.mockResolvedValue({
+    version: 8,
+    baseDigest: 'hash',
+    artifactId: 'id',
+  });
+});
+it('keeps legacy stores in their editor', async () => {
+  f.current.mockResolvedValue(null);
+  expect(await (await request({ action: 'inspect' })).json()).toEqual({
+    draft: null,
+  });
+});
+it('checks ownership before reading the draft', async () => {
+  f.owner.mockRejectedValue(Error());
+  expect((await request(save)).status).toBe(403);
+  expect(f.current).not.toHaveBeenCalled();
+});
+it('rejects stale changes', async () => {
+  expect((await request({ ...save, version: 7 })).status).toBe(409);
+  expect(f.save).not.toHaveBeenCalled();
+});
+it('previews the changed title without saving', async () => {
+  f.capture.mockResolvedValue('png');
+  expect(
+    (await request({ action: 'preview', version: 8, title: 'New' })).status
+  ).toBe(200);
+  expect(f.capture.mock.calls[0][1].files[0].content).toContain('<h1>New</h1>');
+  expect(f.save).not.toHaveBeenCalled();
+});
+it('pins changes to the inspected source', async () => {
+  f.save.mockResolvedValue({ version: 9 });
+  expect((await request(save)).status).toBe(200);
+  expect(f.save).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      expectedVersion: 8,
+      baseDigest: 'hash',
+      idempotencyKey: save.requestId,
+    })
+  );
+});
+it('does not allow custom saves when the preview runtime is not installed', async () => {
+  f.runtime.mockReturnValue(undefined);
+  f.save.mockResolvedValue({ version: 9 });
+  expect((await request(save)).status).toBe(503);
+  expect(f.save).not.toHaveBeenCalled();
+});
+it('rejects a preview when a newer revision arrives during rendering', async () => {
+  f.current
+    .mockResolvedValueOnce({ version: 8, artifactId: 'id' })
+    .mockResolvedValueOnce({ version: 9 });
+  f.capture.mockResolvedValue('stale');
+  expect((await request({ action: 'preview', version: 8 })).status).toBe(409);
+});

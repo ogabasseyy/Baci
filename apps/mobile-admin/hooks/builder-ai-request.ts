@@ -20,6 +20,7 @@ export interface BuilderConfig {
 }
 
 export interface BuilderApiResponse {
+  canEdit?: boolean;
   config: BuilderConfig;
   seo?: Record<string, unknown>;
   storeSettings?: Record<string, unknown>;

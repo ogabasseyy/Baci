@@ -1,0 +1,44 @@
+import { parse } from '@babel/parser';
+
+// Only JSX text can be edited. Never interpolate generated code or replace strings in handlers.
+export function mobileCopy(source: string) {
+  if (source.length > 262144) return null;
+  const tree = parse(source, {
+    sourceType: 'module',
+    plugins: ['jsx', 'typescript'],
+  });
+  const headings: Array<{ start: number; end: number; title: string } | null> =
+    [];
+  JSON.stringify(tree, (_, node) => {
+    if (
+      node?.type === 'JSXElement' &&
+      node.openingElement.name.type === 'JSXIdentifier' &&
+      node.openingElement.name.name === 'h1'
+    ) {
+      const [child] = node.children;
+      headings.push(
+        node.children.length === 1 &&
+          child.type === 'JSXText' &&
+          child.value.trim().length > 0 &&
+          child.value.length <= 180
+          ? { title: child.value.trim(), start: child.start, end: child.end }
+          : null
+      );
+    }
+    return node;
+  });
+  const heading = headings[0];
+  if (headings.length !== 1 || !heading) return null;
+  return {
+    title: heading.title,
+    replace(title: string) {
+      if (!title.trim() || title.length > 180 || /[<>{}\r\n]/.test(title))
+        throw Error('INVALID_COPY');
+      return (
+        source.slice(0, heading.start) +
+        title.trim().replaceAll('&', '&amp;') +
+        source.slice(heading.end)
+      );
+    },
+  };
+}

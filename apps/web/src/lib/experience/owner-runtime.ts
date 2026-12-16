@@ -3,6 +3,10 @@ import type { BuilderIdentity } from '../builder-connector/types';
 import type { PerformanceReader } from './performance-read';
 import type { createPreviewRedeemer } from './preview-ticket';
 export interface ExperienceOwnerRuntime {
+  captureMobileDraft?(
+    ctx: import('./authorization').ExperienceContext,
+    manifest: import('@baci/shared/experience').ExperienceManifest
+  ): Promise<string>;
   redeemPreviewTicket?: ReturnType<typeof createPreviewRedeemer>;
   assertPreviewScope?(
     merchantId: string,

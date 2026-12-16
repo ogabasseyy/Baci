@@ -264,7 +264,18 @@ export function useBuilderConfig(pageSlug: string = 'home') {
   function clearChat() {
     setMessages([]);
   }
+  function editLocalDraft(config: BuilderConfig) {
+    if (
+      !merchantId ||
+      merchantRequestRef.current.merchantId !== merchantId ||
+      activeAiRequestSequence !== null ||
+      configData?.canEdit !== true
+    )
+      return;
+    setCurrentConfig({ merchantId, config });
+  }
   return {
+    editLocalDraft,
     config: effectiveConfig,
     configData,
     isLoadingConfig,

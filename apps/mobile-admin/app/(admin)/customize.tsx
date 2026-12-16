@@ -18,14 +18,35 @@ import {
 import { CustomizePreviewPane } from '@/components/customize/CustomizePreviewPane';
 import { CustomizeViewModeToggle } from '@/components/customize/CustomizeViewModeToggle';
 import { customizeStyles } from '@/components/customize/customize.styles';
+import { templateHeadline } from '@/components/customize/mobile-draft';
+import {
+  DraftSelector,
+  HeadlineEditor,
+} from '@/components/customize/PrivateDraftEditor';
 import { ScreenSkeleton } from '@/components/ui/ScreenSkeleton';
 import { type BuilderConfig, useBuilderConfig } from '@/hooks/useBuilderConfig';
 import { useMerchant } from '@/hooks/useMerchant';
 import { useTheme } from '@/hooks/useTheme';
 
 export default function CustomizeScreen() {
+  if (process.env.EXPO_PUBLIC_MOBILE_DRAFT !== 'true')
+    return <LegacyCustomizeScreen />;
+  return <ConnectedCustomizeScreen />;
+}
+function ConnectedCustomizeScreen() {
+  const { merchant } = useMerchant();
+  if (!merchant?.id) return <ActivityIndicator />;
+  return (
+    <DraftSelector key={merchant.id} merchantId={merchant.id}>
+      <LegacyCustomizeScreen unified />
+    </DraftSelector>
+  );
+}
+function LegacyCustomizeScreen({ unified = false }: { unified?: boolean }) {
+  const [editing, setEditing] = useState<string | null>(null);
   const { colors, shadows } = useTheme();
-  const { storeUrl } = useMerchant();
+  const { storeUrl, merchant } = useMerchant();
+  const [rewriting, setRewriting] = useState('');
   const router = useRouter();
   const flatListRef = useRef<FlatList<CustomizeMessage> | null>(null);
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -37,6 +58,8 @@ export default function CustomizeScreen() {
 
   const {
     config,
+    configData,
+    editLocalDraft,
     configError,
     hasUnsavedChanges,
     isLoadingConfig,
@@ -96,6 +119,7 @@ export default function CustomizeScreen() {
     }
   }
 
+  const hero = unified && configData?.canEdit ? templateHeadline(config) : null;
   const handleSend = async () => {
     const prompt = inputText.trim();
     if (!prompt || isProcessingAI) {
@@ -218,67 +242,124 @@ export default function CustomizeScreen() {
           headerShadowVisible: false,
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerRight: () => (
-            <View style={customizeStyles.headerActions}>
-              {hasUnsavedChanges ? (
+          headerRight: () =>
+            editing !== null ? null : (
+              <View style={customizeStyles.headerActions}>
+                {hasUnsavedChanges ? (
+                  <Pressable
+                    disabled={isSavingDraft}
+                    onPress={handleSaveDraft}
+                    style={customizeStyles.headerButton}
+                  >
+                    {isSavingDraft ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textSecondary}
+                      />
+                    ) : (
+                      <Text
+                        style={[
+                          customizeStyles.headerButtonText,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        Save
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
                 <Pressable
-                  disabled={isSavingDraft}
-                  onPress={handleSaveDraft}
-                  style={customizeStyles.headerButton}
+                  disabled={isPublishing || !config}
+                  onPress={handlePublish}
+                  style={[
+                    customizeStyles.publishButton,
+                    { backgroundColor: colors.primary },
+                  ]}
                 >
-                  {isSavingDraft ? (
+                  {isPublishing ? (
                     <ActivityIndicator
                       size="small"
-                      color={colors.textSecondary}
+                      color={colors.textOnPrimary}
                     />
                   ) : (
                     <Text
                       style={[
-                        customizeStyles.headerButtonText,
-                        { color: colors.textSecondary },
+                        customizeStyles.publishButtonText,
+                        { color: colors.textOnPrimary },
                       ]}
                     >
-                      Save
+                      Publish
                     </Text>
                   )}
                 </Pressable>
-              ) : null}
-              <Pressable
-                disabled={isPublishing || !config}
-                onPress={handlePublish}
-                style={[
-                  customizeStyles.publishButton,
-                  { backgroundColor: colors.primary },
-                ]}
-              >
-                {isPublishing ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.textOnPrimary}
-                  />
-                ) : (
-                  <Text
-                    style={[
-                      customizeStyles.publishButtonText,
-                      { color: colors.textOnPrimary },
-                    ]}
-                  >
-                    Publish
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          ),
+              </View>
+            ),
         }}
       />
 
       <CustomizeViewModeToggle
         colors={colors}
-        onChange={setViewMode}
+        onChange={(mode) => {
+          if (editing === null) setViewMode(mode);
+        }}
         value={viewMode}
       />
 
-      {viewMode === 'chat' ? (
+      {viewMode === 'chat' &&
+        merchant?.id &&
+        hero &&
+        !isProcessingAI &&
+        !isSavingDraft &&
+        !isPublishing &&
+        (editing === null ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setEditing(hero.title)}
+            style={{ padding: 16 }}
+          >
+            <Text style={{ color: colors.primary }}>
+              Edit homepage headline
+            </Text>
+            <Text numberOfLines={1} style={{ color: colors.text }}>
+              {hero.title}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={{ padding: 16, gap: 12 }}>
+            <HeadlineEditor
+              merchantId={merchant.id}
+              title={editing}
+              onChange={setEditing}
+              busy={!!rewriting}
+              setBusy={setRewriting}
+            />
+            {rewriting ? (
+              <Text style={{ color: colors.text }}>{rewriting}</Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={!!rewriting}
+              onPress={() => {
+                try {
+                  editLocalDraft(hero.replace(editing));
+                  setEditing(null);
+                } catch {
+                  Alert.alert('Enter a plain text headline.');
+                }
+              }}
+            >
+              <Text style={{ color: colors.primary }}>Apply to draft</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!!rewriting}
+              onPress={() => setEditing(null)}
+            >
+              <Text style={{ color: colors.text }}>Cancel</Text>
+            </Pressable>
+          </View>
+        ))}
+      {viewMode === 'chat' && editing === null ? (
         <CustomizeChatPanel
           colors={colors}
           flatListRef={flatListRef}
@@ -290,13 +371,13 @@ export default function CustomizeScreen() {
           onSuggestionSelect={setInputText}
           shadowStyle={shadows.md}
         />
-      ) : (
+      ) : viewMode === 'preview' ? (
         <CustomizePreviewPane
           colors={colors}
           previewKey={previewKey}
           previewUrl={previewUrl}
         />
-      )}
+      ) : null}
     </SafeAreaView>
   );
 }

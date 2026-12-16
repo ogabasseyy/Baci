@@ -26,7 +26,7 @@ wait_for_postgres() {
 }
 
 mkdir -p "$fixture_root/bin" "$fixture_root/migrations"
-docker run --name "$container" -e POSTGRES_PASSWORD=test -d postgres:17-alpine >/dev/null
+docker run --name "$container" -e POSTGRES_PASSWORD=test -d mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 >/dev/null
 wait_for_postgres
 
 docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -h 127.0.0.1 \

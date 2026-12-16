@@ -94,4 +94,18 @@ test('requires a verified clean Muse review matching workflow provenance, head/b
   ];
   const commentVerdict = await evaluateMergeReadiness(commentMuse);
   assert.equal(commentVerdict.ok, true, commentVerdict.reasons.join('; '));
+
+  // Structured inability-to-review verdict with empty findings is rejected.
+  const incompleteMuse = validSnapshot();
+  incompleteMuse.reviews = [
+    {
+      ...mkMuseReview({
+        id: 506,
+        verdict:
+          'Unable to complete review because required files could not be read.',
+      }),
+      body: `<!-- muse-code-review sha:${HEAD_SHA} base:${BASE_SHA.slice(0, 10)} -->\n## Muse code review (advisory)\n\nWorkflow: https://github.com/ogabasseyy/Baci/actions/runs/700\n\n## Verdict\n\nUnable to complete review because required files could not be read.\n\n## Findings\n\n- No meaningful issues found.\n\n## Suggested next steps\n\n- Rerun after restoring access.\n`,
+    },
+  ];
+  assert.equal((await evaluateMergeReadiness(incompleteMuse)).ok, false);
 });

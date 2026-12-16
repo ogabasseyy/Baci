@@ -5,10 +5,12 @@ const MUSE_MARKER_RE =
   /^<!--\s*muse-code-review\s+sha:([0-9a-f]{40})\s+base:([0-9a-f]{10})\s*-->/i;
 const MUSE_WORKFLOW_URL_RE =
   /^Workflow:\s*https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/actions\/runs\/(\d+)\b/m;
+const MUSE_POSITIVE_VERDICT_RE =
+  /\b(?:no\s+(?:[a-z-]+\s+){0,3}(?:issues?|findings?|bugs?|regressions?|vulnerabilit(?:y|ies)|concerns?|defects?|problems?)|looks?\s+good|ready\s+to\s+merge|safe\s+to\s+merge|clean(?:\s+review)?|lgtm)\b/i;
 const MUSE_BAD_VERDICT_RE =
-  /\b(?:do\s+not\s+merge|don't\s+merge|cannot\s+merge|not\s+ready\s+to\s+merge|block(?:s|ing)?\s+merge|changes\s+requested|did\s+not\s+(?:review|return)|no\s+review\s+is\s+posted|incomplete|truncated|malformed|quota)\b/i;
+  /\b(?:do\s+not\s+merge|don't\s+merge|cannot\s+(?:merge|complete|read|review|verify)|could\s+not\s+(?:complete|read|review|verify)|unable\s+to\s+(?:complete|read|review|verify)|not\s+ready|block(?:s|ed|ing)?\s*merge|changes\s+requested|did\s+not\s+(?:review|return|complete)|no\s+review\s+is\s+posted|incomplete|partial|truncated|malformed|quota|unverified|re-?run)\b/i;
 const MUSE_BAD_STEPS_RE =
-  /\b(?:do\s+not\s+merge|don't\s+merge|must\s+(?:fix|address|resolve)|block(?:er|ing)?|before\s+merg(?:e|ing))\b/i;
+  /\b(?:do\s+not\s+merge|don't\s+merge|must\s+(?:fix|address|resolve)|block(?:er|ing)?|before\s+merg(?:e|ing)|re-?run|restor(?:e|ing)|fix|resolve|address|investigate|check\s+(?:the\s+)?(?:workflow|logs))\b/i;
 
 function isMuseBot(item) {
   if (item?.user) {
@@ -146,9 +148,12 @@ export function evaluateMuseGate(
   const anyPriorFindings = matchingHeadBase.slice(0, -1).some((r) => {
     if (r.body.includes('<!-- muse-fallback:v1 -->')) return false;
     const s = extractSections(r.body);
+    const v = s.get('verdict') ?? '';
     return (
       (s.get('findings') ?? '') !== '- No meaningful issues found.' ||
-      MUSE_BAD_VERDICT_RE.test(s.get('verdict') ?? '')
+      !MUSE_POSITIVE_VERDICT_RE.test(v) ||
+      MUSE_BAD_VERDICT_RE.test(v) ||
+      MUSE_BAD_STEPS_RE.test(s.get('suggested next steps') ?? '')
     );
   });
   const laterMuseOnHead = museReviews.some(
@@ -246,6 +251,7 @@ export function evaluateMuseGate(
 
   if (
     !verdictText ||
+    !MUSE_POSITIVE_VERDICT_RE.test(verdictText) ||
     MUSE_BAD_VERDICT_RE.test(verdictText) ||
     findingsText !== '- No meaningful issues found.' ||
     !hasStepsHeading ||

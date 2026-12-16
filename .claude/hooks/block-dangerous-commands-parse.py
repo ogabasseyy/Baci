@@ -28,7 +28,7 @@ parse_shell_invocation, shell_reads_stdin = _UNWRAP.parse_shell_invocation, _UNW
 render_stream_producer = _UNWRAP.render_stream_producer
 SHELL_KEYWORDS, has_dynamic, strip_markers = _VARS.SHELL_KEYWORDS, _VARS.has_dynamic, _VARS.strip_markers
 gh_api_has_put_method, gh_api_has_unsafe_payload = _VARS.gh_api_has_put_method, _VARS.gh_api_has_unsafe_payload
-_is_dangerous_git_cfg = _VARS.is_dangerous_git_cfg
+_is_dangerous_git_cfg, _is_dangerous_git_subcmd = _VARS.is_dangerous_git_cfg, _VARS.is_dangerous_git_subcmd
 check_code_launcher, code_interpreter_reads_stdin = _LAUNCH.check_code_launcher, _LAUNCH.code_interpreter_reads_stdin
 
 GIT_DENY_REASON = "Direct pushes to main/master and git push --no-verify are blocked by local branch protection. Push a feature branch with hooks enabled and merge via PR."
@@ -112,8 +112,9 @@ def check_gh(args: list[str]) -> str | None:
         return None if help_flag or (disable_auto and not (flags & GH_MERGE_ACTION_FLAGS)) else GH_DENY_REASON
     if pos[0] == "alias" and (len(pos) < 2 or has_dynamic(pos[1]) or pos[1] == "set"):
         return GH_DENY_REASON
-    if pos[0] == "auth" and (len(pos) < 2 or has_dynamic(pos[1]) or pos[1] == "token"):
-        return GH_DENY_REASON
+    if pos[0] == "auth":
+        if len(pos) < 2 or has_dynamic(pos[1]) or pos[1] != "status" or "--show-token" in flags or "-t" in flags or dyn_before_dd or any(has_dynamic(p) for p in pos[2:]):
+            return GH_DENY_REASON
     if pos[:1] == ["api"]:
         endpoints = pos[1:]
         if not endpoints or any(has_dynamic(e.rsplit("/", 1)[-1].split("?", 1)[0]) for e in endpoints):
@@ -172,15 +173,10 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
         return GIT_DENY_REASON
     if i < len(args) and has_dynamic(args[i]):
         return GIT_DENY_REASON
-    if i < len(args) and args[i] == "config":
-        rest_cfg = args[i + 1 :]
-        ro = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"}
-        if not any(t in ro for t in rest_cfg) and any(
-            has_dynamic(t) or (not t.startswith("-") and _is_dangerous_git_cfg(t)) for t in rest_cfg
-        ):
-            return GIT_DENY_REASON
-        return None
-    if i >= len(args) or args[i] != "push":
+    sub = args[i] if i < len(args) else ""
+    if _is_dangerous_git_subcmd(sub, args[i + 1 :]):
+        return GIT_DENY_REASON
+    if sub != "push":
         return None
     if "hooks_bypass_env" in env_flags or any(has_dynamic(t) for t in args[i + 1 :]):
         return GIT_DENY_REASON

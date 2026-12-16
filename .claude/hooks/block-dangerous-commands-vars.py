@@ -43,37 +43,39 @@ def finalize_word_globs(word: str) -> str:
 
 
 def read_ansi_c_quote(src: str, start: int) -> tuple[str, int]:
-    """Read $'...' ANSI-C quoted token starting at index of '$'."""
-    i, n, buf = start + 2, len(src), []
+    """Read $'...' ANSI-C quoted token starting at index of '$', truncating at NUL."""
+    i, n, buf, nul_seen = start + 2, len(src), [], False
     while i < n and src[i] != "'":
         if src[i] != "\\" or i + 1 >= n:
-            buf.append(src[i])
+            if not nul_seen:
+                buf.append(src[i])
             i += 1
             continue
         nxt = src[i + 1]
+        ch: str | None = None
+        step = 2
         if nxt in {"x", "u", "U"}:
             width = {"x": 2, "u": 4, "U": 8}[nxt]
             m = re.match(rf"[0-9a-fA-F]{{1,{width}}}", src[i + 2 :])
             if m:
                 cp = int(m.group(0), 16)
-                buf.append(chr(cp) if cp <= 0x10FFFF else f"{GLOB_MARK}?")
-                i += 2 + len(m.group(0))
-                continue
-        if nxt in "01234567":
+                ch = chr(cp) if cp <= 0x10FFFF else f"{GLOB_MARK}?"
+                step = 2 + len(m.group(0))
+        elif nxt in "01234567":
             m_oct = re.match(r"[0-7]{1,3}", src[i + 1 :])
             if m_oct:
-                buf.append(chr(int(m_oct.group(0), 8) & 0xFF))
-                i += 1 + len(m_oct.group(0))
-                continue
-        if nxt == "c" and i + 2 < n:
-            buf.append(chr(ord(src[i + 2]) & 0x1F))
-            i += 3
-            continue
-        if nxt in ANSI_SIMPLE_ESCAPES:
-            buf.append(ANSI_SIMPLE_ESCAPES[nxt])
-        else:
-            buf.append(f"{GLOB_MARK}{nxt}")
-        i += 2
+                ch = chr(int(m_oct.group(0), 8) & 0xFF)
+                step = 1 + len(m_oct.group(0))
+        elif nxt == "c" and i + 2 < n:
+            ch = chr(ord(src[i + 2]) & 0x1F)
+            step = 3
+        if ch is None:
+            ch = ANSI_SIMPLE_ESCAPES.get(nxt, f"{GLOB_MARK}{nxt}")
+        if ch == "\x00":
+            nul_seen = True
+        elif not nul_seen:
+            buf.append(ch)
+        i += step
     return "".join(buf), (i + 1 if i < n else n)
 
 
@@ -157,14 +159,29 @@ def read_dollar_expansion(
 
 
 def gh_api_has_put_method(args: list[str]) -> bool:
-    for idx, t in enumerate(args):
-        if t in {"-X", "--method"} and idx + 1 < len(args):
-            if has_dynamic(args[idx + 1]) or args[idx + 1].upper() == "PUT":
+    api_short_vals = {"F", "H", "q", "X", "p", "f", "t"}
+    i = 0
+    while i < len(args):
+        t = args[i]
+        if t == "--":
+            break
+        if t == "--method" and i + 1 < len(args):
+            if has_dynamic(args[i + 1]) or args[i + 1].upper() == "PUT":
                 return True
-        if (t.startswith("-X") and (has_dynamic(t[2:]) or t[2:].upper() == "PUT")) or (
-            t.startswith("--method=") and (has_dynamic(t) or t.split("=", 1)[1].upper() == "PUT")
-        ):
+            i += 2
+            continue
+        if t.startswith("--method=") and (has_dynamic(t) or t.split("=", 1)[1].upper() == "PUT"):
             return True
+        if t.startswith("-") and not t.startswith("--") and len(t) > 1:
+            for idx, ch in enumerate(t[1:], start=1):
+                if ch in api_short_vals:
+                    att = t[idx + 1 :] if idx + 1 < len(t) else (args[i + 1] if i + 1 < len(args) else "")
+                    if ch == "X" and (has_dynamic(att) or att.upper() == "PUT"):
+                        return True
+                    if idx + 1 == len(t):
+                        i += 1
+                    break
+        i += 1
     return False
 
 
@@ -216,6 +233,24 @@ def is_dangerous_git_cfg(cfg: str) -> bool:
     if low.startswith("--config-env="):
         low = low.split("=", 1)[1].strip()
     return low.startswith("alias.") or any(k in low for k in BANNED_GIT_CFG)
+
+
+def is_dangerous_git_subcmd(sub: str, rest_git: list[str]) -> bool:
+    if sub == "config":
+        ro = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"}
+        return not any(t in ro for t in rest_git) and any(
+            has_dynamic(t) or (not t.startswith("-") and is_dangerous_git_cfg(t)) for t in rest_git
+        )
+    if sub in {"difftool", "mergetool", "filter-branch", "instaweb", "web--browse", "send-email"}:
+        return True
+    if (sub == "bisect" and "run" in rest_git) or (sub == "submodule" and "foreach" in rest_git):
+        return True
+    if sub == "help" and any(t in {"-w", "--web"} for t in rest_git):
+        return True
+    return sub == "rebase" and any(
+        t == "--exec" or t.startswith("--exec=") or (t.startswith("-") and not t.startswith("--") and "x" in t[1:])
+        for t in rest_git
+    )
 
 
 def unescape_c(text: str) -> str:

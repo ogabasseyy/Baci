@@ -137,10 +137,19 @@ def check_code_launcher(
         return LAUNCH_DENY_REASON
     if exe in BANNED_LAUNCHERS:
         return LAUNCH_DENY_REASON
-    if exe in {"curl", "wget"} and any(
-        "api.github.com" in t and ("/merge" in t or "/graphql" in t or has_dynamic(t)) for t in args
-    ):
-        return LAUNCH_DENY_REASON
+    if exe in {"curl", "wget", "http", "https", "xh", "curlie"}:
+        if any(
+            has_dynamic(t)
+            or t in {"-K", "--config"}
+            or t.startswith(("-K", "--config="))
+            or "@" in t
+            or "api.github.com" in t
+            or "/graphql" in t
+            or ("/pulls/" in t and "/merge" in t)
+            for t in args
+        ):
+            return LAUNCH_DENY_REASON
+        return None
     if exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args):
         return LAUNCH_DENY_REASON
     if exe in {"source", "."}:

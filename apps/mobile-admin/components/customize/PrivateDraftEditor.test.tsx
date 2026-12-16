@@ -99,3 +99,30 @@ it('requires a matching preview revision before saving a changed headline', asyn
     })
   );
 });
+it('sends a custom rewrite only to the revision-bound owner endpoint', async () => {
+  vi.mocked(apiClient)
+    .mockClear()
+    .mockResolvedValueOnce({
+      config: {
+        content: [{ type: 'Hero', props: { id: 'hero', title: 'Fresh' } }],
+      },
+    });
+  render(
+    <PrivateDraftEditor
+      merchantId="qa"
+      page="/"
+      select={vi.fn()}
+      refresh={vi.fn()}
+      initial={{ version: 3, title: 'Before' }}
+    />
+  );
+  fireEvent.change(screen.getAllByRole('textbox')[1], {
+    target: { value: 'Shorter' },
+  });
+  fireEvent.click(screen.getByText('Rewrite headline'));
+  expect(await screen.findByDisplayValue('Fresh')).toBeTruthy();
+  expect(apiClient).toHaveBeenCalledWith(
+    '/api/builder/mobile-draft',
+    expect.objectContaining({ body: expect.stringContaining('"version":3') })
+  );
+});

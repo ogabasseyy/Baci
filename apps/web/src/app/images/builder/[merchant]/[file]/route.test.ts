@@ -13,7 +13,7 @@ it('only redirects to the fixed public builder namespace', async () => {
   const res = await read(merchant, file);
   expect(res.status).toBe(307);
   expect(res.headers.get('location')).toBe(
-    `https://media.example.test/storage/v1/object/public/merchant-assets/${merchant}/builder/${file}`
+    `https://media.example.test/storage/v1/object/public/media/${merchant}/builder/${file}`
   );
   for (const name of [
     `../${file}`,

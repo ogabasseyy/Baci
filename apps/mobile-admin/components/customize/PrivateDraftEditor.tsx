@@ -222,6 +222,7 @@ export function PrivateDraftEditor({
                 <Text style={[s.label, ink]}>Page headline</Text>
                 {title !== null ? (
                   <HeadlineEditor
+                    version={draft.version}
                     merchantId={merchantId}
                     title={title}
                     busy={!!busy}

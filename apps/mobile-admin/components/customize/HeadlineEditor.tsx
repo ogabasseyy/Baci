@@ -7,12 +7,14 @@ import { editorStyles as s } from './editorStyles';
 import { headingInput, readHeading } from './mobile-draft';
 export function HeadlineEditor({
   merchantId,
+  version,
   title,
   busy,
   setBusy,
   onChange,
 }: {
   merchantId: string;
+  version?: number;
   title: string;
   busy: boolean;
   setBusy: (value: string) => void;
@@ -31,17 +33,29 @@ export function HeadlineEditor({
     setError('');
     try {
       const result = await apiClient<{ config: BuilderConfig }>(
-        '/api/builder/gemini',
+        version === undefined
+          ? '/api/builder/gemini'
+          : '/api/builder/mobile-draft',
         {
           method: 'POST',
           timeout: 35000,
-          body: JSON.stringify({
-            merchantId,
-            prompt:
-              'Update only the existing Hero title. Return a short plain text headline. ' +
-              prompt.trim(),
-            currentConfig: headingInput(title),
-          }),
+          body: JSON.stringify(
+            version !== undefined
+              ? {
+                  action: 'rewrite',
+                  merchantId,
+                  version,
+                  title,
+                  prompt: prompt.trim(),
+                }
+              : {
+                  merchantId,
+                  prompt:
+                    'Update only the existing Hero title. Return a short plain text headline. ' +
+                    prompt.trim(),
+                  currentConfig: headingInput(title),
+                }
+          ),
         }
       );
       onChange(readHeading(result.config, title));

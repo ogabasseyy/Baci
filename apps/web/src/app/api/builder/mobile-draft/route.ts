@@ -18,6 +18,7 @@ import { patchSource } from '@/lib/experience/source-service';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
+import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
         withoutEnlargement: true,
       });
       if (input.target === 'template') {
-        const bucket = ctx.supabase.storage.from('merchant-assets');
+        const bucket = ctx.supabase.storage.from('media');
         const file = `${randomUUID()}.webp`;
         const key = `${merchantId}/builder/${file}`;
         const upload = await bucket.upload(
@@ -90,6 +91,18 @@ export async function POST(request: Request) {
       return reply({ error: 'Private preview is offline.' }, 503);
     if (input.action !== 'inspect' && input.version !== head.version)
       return conflict();
+    if (input.action === 'rewrite') {
+      if (!checkBuilderAiRateLimit(`builder:${ctx.actorUserId}`).allowed)
+        return reply({ error: 'Try again later.' }, 429);
+      const config = await rewriteMobileHeadline(
+        input.title,
+        input.prompt,
+        request.signal
+      );
+      return config
+        ? reply({ config })
+        : reply({ error: 'Try a shorter headline request.' }, 422);
+    }
     const row = await ctx.supabase
       .from('experience_artifacts')
       .select('manifest')

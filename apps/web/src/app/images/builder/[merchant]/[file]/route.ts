@@ -16,7 +16,7 @@ export async function GET(
   if (!origin) return new Response(null, { status: 503 });
   return Response.redirect(
     new URL(
-      `/storage/v1/object/public/merchant-assets/${merchant}/builder/${file}`,
+      `/storage/v1/object/public/media/${merchant}/builder/${file}`,
       origin
     ),
     307

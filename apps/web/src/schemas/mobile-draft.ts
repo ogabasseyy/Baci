@@ -10,12 +10,13 @@ const revision = z.object({
     .optional(),
   version: z.int().positive(),
 });
-const title = z
+export const mobileHeadline = z
   .string()
   .trim()
   .min(1)
   .max(180)
   .regex(/^[^<>{}\r\n]+$/);
+const title = mobileHeadline;
 export const mobileDesign = z.strictObject({
   sections: z
     .array(z.strictObject({ title: title.max(60), body: title.max(180) }))
@@ -59,6 +60,12 @@ export const mobileDraftInput = z.discriminatedUnion('action', [
     merchantId: z.uuid(),
     bytes: z.base64().max(2800000),
     target: z.enum(['template', 'custom']),
+  }),
+  z.strictObject({
+    ...revision.shape,
+    action: z.literal('rewrite'),
+    title,
+    prompt: z.string().trim().min(1).max(1200),
   }),
   z.strictObject({ action: z.literal('inspect'), merchantId: z.uuid() }),
   z.strictObject({

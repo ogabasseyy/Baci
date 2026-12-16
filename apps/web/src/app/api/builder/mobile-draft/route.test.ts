@@ -43,6 +43,7 @@ function request(data: object) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv('BACI_COPILOT_MONTHLY_CENTS', '1000');
   f.runtime.mockReturnValue({ captureMobileDraft: f.capture });
   const manifest = {
     entry: 'home.tsx',
@@ -196,4 +197,62 @@ it('saves a new editorial layout under the same revision guard as its route tabl
     { path: '/pages/our-story', view: 'editorial' },
   ]);
   expect(files[0].content).toContain('Existing');
+});
+
+import sharp from 'sharp';
+
+const run = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/builder-ai/copilot-providers', () => ({
+  copilotProviders: () => ({ providers: [{}] }),
+}));
+vi.mock('@/lib/builder-ai/run-builder-ai-provider-chain', () => ({
+  runBuilderAiProviderChain: run,
+}));
+it('writes a new template banner under the owner folder in media', async () => {
+  const upload = vi.fn().mockResolvedValue({ error: null });
+  const from = vi.fn(() => ({ upload }));
+  f.owner.mockResolvedValue({ supabase: { storage: { from } } });
+  const bytes = (
+    await sharp({
+      create: { width: 1, height: 1, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer()
+  ).toString('base64');
+  expect(
+    (await request({ action: 'upload', target: 'template', bytes })).status
+  ).toBe(200);
+  expect(from).toHaveBeenCalledWith('media');
+  expect(upload).toHaveBeenCalledWith(
+    expect.stringContaining(`${merchantId}/builder/`),
+    expect.any(Buffer),
+    { contentType: 'image/webp', upsert: false }
+  );
+});
+it('admits only a current owner revision for a private text suggestion without saving', async () => {
+  const input = {
+    action: 'rewrite',
+    version: 8,
+    title: 'Old',
+    prompt: 'Shorter',
+  };
+  expect((await request({ ...input, version: 7 })).status).toBe(409);
+  expect(run).not.toHaveBeenCalled();
+  run.mockResolvedValue({
+    status: 'proposed',
+    operations: [
+      {
+        kind: 'update_component',
+        componentId: 'hero',
+        patch: { componentType: 'Hero', title: 'New' },
+      },
+    ],
+  });
+  const result = await request(input);
+  expect(await result.json()).toMatchObject({
+    config: { content: [{ props: { title: 'New' } }] },
+  });
+  expect(f.save).not.toHaveBeenCalled();
+  run.mockResolvedValue({ status: 'refused' });
+  expect((await request(input)).status).toBe(422);
 });

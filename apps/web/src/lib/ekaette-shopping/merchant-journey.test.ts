@@ -128,3 +128,63 @@ it('answers direct availability questions after a refusal without recommending o
   settings(true, false);
   expect(await read('instalments', true)).not.toContain('Pay Small Small');
 });
+
+it('answers a savings shopper without enabling a loan even when the connector returns one', async () => {
+  const ask = (
+    situation: 'instalments' | 'compare_plans' | 'compare_methods' | 'need_now'
+  ) =>
+    merchantJourney(
+      tenant,
+      { situation, creditDeclined: false, savingsPreferred: true },
+      new AbortController().signal
+    );
+  const facts = await ask('instalments');
+  expect(facts).toContain('borrowing');
+  expect(facts).not.toMatch(/checkout|avoid credit|apply/);
+  expect(await ask('need_now')).toContain('pay in full');
+  expect(mock.post).not.toHaveBeenCalled();
+  const advice = await ask('compare_plans');
+  expect(advice).toContain('Savings Wallet');
+  expect(advice).not.toContain('Pay Small Small');
+  expect(JSON.parse(mock.post.mock.calls[0][1].body)).toMatchObject({
+    enabled: { instalments: false },
+    credit_declined: false,
+  });
+  const comparison = await ask('compare_methods');
+  expect(comparison).toContain('Pay Small Small');
+  expect(comparison).toContain('Savings Wallet');
+  expect(comparison).not.toMatch(/checkout|apply/);
+});
+it('compares verified facts even when there is no savings offer to request', async () => {
+  settings(false, true);
+  const compare = () =>
+    merchantJourney(
+      tenant,
+      { situation: 'compare_methods', creditDeclined: true },
+      new AbortController().signal
+    );
+  const text = await compare();
+  expect(text).toContain('Pay Small Small');
+  expect(text).toContain('saving');
+  expect(text).not.toMatch(/apply|checkout|Start Savings/);
+  expect(mock.post).not.toHaveBeenCalled();
+  settings(false, false);
+  expect(await compare()).not.toContain('Pay Small Small');
+});
+it.each([
+  [true, false],
+  [false, true],
+  [true, true],
+])('compares without application steps with savings %s and credit %s', async (save, credit) => {
+  settings(save, credit);
+  const text = await merchantJourney(
+    tenant,
+    { situation: 'compare_methods', creditDeclined: false },
+    new AbortController().signal
+  );
+  expect(text.includes('Pay Small Small')).toBe(credit);
+  expect(text.includes('Savings Wallet')).toBe(save);
+  expect(text).toMatch(/savings|Savings/);
+  expect(text).not.toMatch(/apply|checkout|Start Savings/);
+  expect(mock.post).not.toHaveBeenCalled();
+});

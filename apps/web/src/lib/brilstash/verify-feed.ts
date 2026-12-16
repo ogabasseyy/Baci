@@ -6,8 +6,8 @@ import {
   BRILSTASH_JSON_MAX_BYTES,
 } from '../../config/brilstash-feed';
 import {
+  brilStashApprovedPayloadSchema,
   brilStashFeedResponseSchema,
-  brilstashProductSchema,
   toBrilStashFeedItem,
 } from '../../schemas/brilstash-feed';
 import {
@@ -59,9 +59,9 @@ export async function verifyBrilStashFeed(
     );
     // Phones and Phones & Tablets share a wire label. Verify the original
     // digest first, then compare the response to its exact forward projection.
-    const approved = z
-      .array(brilstashProductSchema)
-      .parse(await dependencies.readApprovedPayload());
+    const approved = brilStashApprovedPayloadSchema.parse(
+      await dependencies.readApprovedPayload()
+    );
     if (
       approved.length !== before.totalCount ||
       digestBrilStashPayload(approved) !== before.payloadDigest

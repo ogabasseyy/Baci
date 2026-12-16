@@ -35,6 +35,11 @@ export const brilstashProductSchema = z.strictObject({
   brand: plainText.optional(),
 });
 
+export const brilStashApprovedPayloadSchema = z.array(brilstashProductSchema);
+export const brilStashCandidateResponseSchema = z.object({
+  payload: z.array(z.unknown()),
+});
+
 export type BrilStashProduct = z.infer<typeof brilstashProductSchema>;
 
 // The approved snapshot stores URL objects. Yield reads ordered URL strings.

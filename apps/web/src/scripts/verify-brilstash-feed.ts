@@ -8,6 +8,7 @@ import { createBrilStashToolClient } from '../lib/brilstash/cli-client';
 import { readBrilStashCliInput } from '../lib/brilstash/cli-input';
 import { resolveBrilStashProbeMinPrice } from '../lib/brilstash/resolve-probe-min-price';
 import { verifyBrilStashFeed } from '../lib/brilstash/verify-feed';
+import { brilStashCandidateResponseSchema } from '../schemas/brilstash-feed';
 import { brilStashFeedHostSchema } from '../schemas/brilstash-feed-deployment';
 import { brilStashProbeInputSchema } from '../schemas/brilstash-probe-input';
 import { brilStashProbeStateSchema } from '../schemas/brilstash-probe-state';
@@ -52,7 +53,7 @@ async function main() {
         p_candidate_id: expectedGenerationId,
       });
       if (error) throw new Error('BrilStash candidate unavailable');
-      return z.object({ payload: z.array(z.unknown()) }).parse(data).payload;
+      return brilStashCandidateResponseSchema.parse(data).payload;
     },
     readState: async () => {
       const { data, error } = await client.rpc(

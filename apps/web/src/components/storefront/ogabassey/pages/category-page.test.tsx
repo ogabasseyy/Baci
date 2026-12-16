@@ -129,6 +129,12 @@ describe('CategoryPage', () => {
     condition: 'New' as const,
   };
 
+  it('leaves scroll restoration to the storefront on mount', () => {
+    mockMatchMedia(true);
+    render(<CategoryPage products={[PRODUCT_WITH_IMAGE]} />);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('commits price-filter edits synchronously so typed characters are not dropped (PR #3021 regression)', async () => {
     mockMatchMedia(true);
     render(<CategoryPage products={[PRODUCT_WITH_IMAGE]} />);

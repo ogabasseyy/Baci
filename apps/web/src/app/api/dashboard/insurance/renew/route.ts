@@ -41,7 +41,20 @@ export async function POST(request: NextRequest) {
     }
 
     const rawBody = await request.json().catch(() => null);
-    const parsed = insuranceRenewSchema.safeParse(rawBody);
+    const headerIdempotencyKey =
+      request.headers.get('idempotency-key')?.trim() || undefined;
+    const candidateInput =
+      rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+        ? {
+            ...rawBody,
+            idempotencyKey:
+              'idempotencyKey' in rawBody &&
+              rawBody.idempotencyKey !== undefined
+                ? rawBody.idempotencyKey
+                : headerIdempotencyKey,
+          }
+        : rawBody;
+    const parsed = insuranceRenewSchema.safeParse(candidateInput);
     if (!parsed.success) {
       return NextResponse.json(
         { error: 'Invalid renewal request', details: parsed.error.flatten() },

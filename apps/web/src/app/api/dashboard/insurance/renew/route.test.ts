@@ -42,10 +42,13 @@ vi.mock('@/services/insurance-renewal', async (importOriginal) => {
   };
 });
 
-function makeRequest(body: unknown): NextRequest {
+function makeRequest(
+  body: unknown,
+  headers: Record<string, string> = {}
+): NextRequest {
   return {
     json: async () => body,
-    headers: new Headers(),
+    headers: new Headers(headers),
   } as unknown as NextRequest;
 }
 
@@ -83,14 +86,44 @@ describe('POST /api/dashboard/insurance/renew', () => {
 
   it('validates input with Zod and invokes renewMerchantInsurancePolicy', async () => {
     expect((await POST(makeRequest({ policyId: 'bad' }))).status).toBe(400);
-
-    const res = await POST(
-      makeRequest({ policyId: validPolicyId, previewOnly: false })
+    expect((await POST(makeRequest({ policyId: validPolicyId }))).status).toBe(
+      400
     );
-    expect(res.status).toBe(200);
+
+    const previewRes = await POST(
+      makeRequest({ policyId: validPolicyId, previewOnly: true })
+    );
+    expect(previewRes.status).toBe(200);
+    expect(mockRenewPolicy).toHaveBeenCalledWith(expect.anything(), 'merch-1', {
+      policyId: validPolicyId,
+      previewOnly: true,
+    });
+
+    const bodyKeyRes = await POST(
+      makeRequest({
+        policyId: validPolicyId,
+        previewOnly: false,
+        idempotencyKey: 'renew-req-12345',
+      })
+    );
+    expect(bodyKeyRes.status).toBe(200);
     expect(mockRenewPolicy).toHaveBeenCalledWith(expect.anything(), 'merch-1', {
       policyId: validPolicyId,
       previewOnly: false,
+      idempotencyKey: 'renew-req-12345',
+    });
+
+    const headerKeyRes = await POST(
+      makeRequest(
+        { policyId: validPolicyId },
+        { 'idempotency-key': 'renew-hdr-67890' }
+      )
+    );
+    expect(headerKeyRes.status).toBe(200);
+    expect(mockRenewPolicy).toHaveBeenCalledWith(expect.anything(), 'merch-1', {
+      policyId: validPolicyId,
+      previewOnly: false,
+      idempotencyKey: 'renew-hdr-67890',
     });
   });
 });

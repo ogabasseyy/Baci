@@ -207,3 +207,25 @@ BEGIN
   EXECUTE v_definition;
 END;
 $patch_claim_activation$;
+
+ALTER TABLE "public"."order_insurance_policies"
+  ADD COLUMN IF NOT EXISTS "last_renewal_idempotency_key" "text",
+  ADD COLUMN IF NOT EXISTS "last_renewal_status" "text",
+  ADD COLUMN IF NOT EXISTS "last_renewal_request_id" "text";
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'order_insurance_policies_last_renewal_status_check'
+      AND conrelid = 'public.order_insurance_policies'::regclass
+  ) THEN
+    ALTER TABLE "public"."order_insurance_policies"
+      ADD CONSTRAINT "order_insurance_policies_last_renewal_status_check"
+      CHECK (
+        "last_renewal_status" IS NULL
+        OR "last_renewal_status" IN ('pending', 'completed')
+      );
+  END IF;
+END $$;

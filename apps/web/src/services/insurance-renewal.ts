@@ -15,8 +15,12 @@ interface RenewalPolicyRow {
   mycover_request_id: string | null;
   status: string | null;
   policy_expiry_date: string | null;
+  certificate_url: string | null;
   coverage_amount: number | null;
   premium_amount: number | null;
+  last_renewal_idempotency_key: string | null;
+  last_renewal_status: string | null;
+  last_renewal_request_id: string | null;
 }
 
 export type RenewMerchantPolicyResult =
@@ -63,12 +67,12 @@ const BLOCKED_RENEWAL_STATUSES = new Set([
 export async function renewMerchantInsurancePolicy(
   supabase: SupabaseClient,
   merchantId: string,
-  options: { policyId: string; previewOnly?: boolean }
+  options: { policyId: string; previewOnly?: boolean; idempotencyKey?: string }
 ): Promise<RenewMerchantPolicyResult> {
   const { data: policy, error } = await supabase
     .from('order_insurance_policies')
     .select(
-      'id, merchant_id, mycover_policy_id, mycover_product_id, mycover_policy_number, mycover_request_id, status, policy_expiry_date, coverage_amount, premium_amount'
+      'id, merchant_id, mycover_policy_id, mycover_product_id, mycover_policy_number, mycover_request_id, status, policy_expiry_date, certificate_url, coverage_amount, premium_amount, last_renewal_idempotency_key, last_renewal_status, last_renewal_request_id'
     )
     .eq('id', options.policyId)
     .eq('merchant_id', merchantId)
@@ -127,7 +131,37 @@ export async function renewMerchantInsurancePolicy(
     };
   }
 
-  const idempotencyKey = `renew-${policy.id}-${policy.policy_expiry_date?.slice(0, 10) ?? 'current'}`;
+  const idempotencyKey = options.idempotencyKey?.trim();
+  if (!idempotencyKey) {
+    throw new InsuranceRenewalError(
+      'An idempotencyKey is required to renew a policy safely.',
+      400
+    );
+  }
+
+  if (policy.last_renewal_idempotency_key === idempotencyKey) {
+    if (policy.last_renewal_status === 'completed') {
+      return {
+        success: true,
+        pending: false,
+        policyId: policy.id,
+        newExpiryDate: policy.policy_expiry_date,
+        certificateUrl: policy.certificate_url,
+      };
+    }
+    if (
+      policy.last_renewal_status === 'pending' &&
+      policy.last_renewal_request_id
+    ) {
+      return {
+        success: true,
+        pending: true,
+        policyId: policy.id,
+        requestId: policy.last_renewal_request_id,
+      };
+    }
+  }
+
   let response: Awaited<ReturnType<typeof myCover.renewPolicy>>;
   try {
     response = await myCover.renewPolicy(
@@ -148,6 +182,22 @@ export async function renewMerchantInsurancePolicy(
     throw err;
   }
 
+  const providerStatus =
+    typeof response.status === 'string'
+      ? response.status.trim().toLowerCase()
+      : '';
+  if (
+    providerStatus === 'failed' ||
+    providerStatus === 'rejected' ||
+    providerStatus === 'error' ||
+    providerStatus === 'cancelled'
+  ) {
+    throw new InsuranceRenewalError(
+      'MyCover rejected the policy renewal request.',
+      502
+    );
+  }
+
   const renewedPolicy: Partial<MyCoverPolicy> = response.policy ?? response;
   const newExpiryDate = renewedPolicy.expiration_date ?? null;
   const certificateUrl = renewedPolicy.certificate_url ?? null;
@@ -163,6 +213,9 @@ export async function renewMerchantInsurancePolicy(
         ...(newExpiryDate ? { policy_expiry_date: newExpiryDate } : {}),
         ...(expiryAdvanced ? { expiry_reminder_sent_at: null } : {}),
         ...(certificateUrl ? { certificate_url: certificateUrl } : {}),
+        last_renewal_idempotency_key: idempotencyKey,
+        last_renewal_status: 'completed',
+        last_renewal_request_id: null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', policy.id)
@@ -179,13 +232,24 @@ export async function renewMerchantInsurancePolicy(
     };
   }
 
-  const requestId = response.request_id || response.reference_id || 'pending';
+  const requestId =
+    response.request_id?.trim() || response.reference_id?.trim() || null;
+  if (!requestId) {
+    throw new InsuranceRenewalError(
+      'MyCover returned an incomplete renewal response without a policy update or request reference.',
+      502
+    );
+  }
+
   const { error: asyncUpdateErr } = await supabase
     .from('order_insurance_policies')
     .update({
-      ...(!policy.mycover_request_id && response.request_id
-        ? { mycover_request_id: response.request_id }
+      ...(!policy.mycover_request_id && response.request_id?.trim()
+        ? { mycover_request_id: response.request_id.trim() }
         : {}),
+      last_renewal_idempotency_key: idempotencyKey,
+      last_renewal_status: 'pending',
+      last_renewal_request_id: requestId,
       updated_at: new Date().toISOString(),
     })
     .eq('id', policy.id)

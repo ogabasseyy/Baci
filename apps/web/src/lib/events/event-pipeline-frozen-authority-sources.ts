@@ -147,10 +147,10 @@ export const eventPipelineFrozenRoutes = {
   // and email summary (summarizeOrderAssuranceForEmail); no privileged, payment,
   // notification, credential, or event-dispatch authority is added.
   'apps/web/src/app/api/orders/route.ts':
-    '3960c2188a473ed173c89439469e7b2b50ad5ca48fecac6506ba47e0818e71f6',
+    '45fabbd06d2b0af84a2ffb91e9dcfadc3744c8b048ceac3da8c45deac418208f',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.
   'apps/web/src/app/api/payments/juicyway/webhook/route.ts':
-    'a8748056acf57c8fe4aea5b5dbf6a2bbcd1599e7aa57af3130cf95c277e61ef5',
+    'edc34807c0a46fc402c5de29563e849942545b7ae278b38e926553279574ae52',
 } as const;

@@ -23,6 +23,7 @@ import {
   CreateOrderRequestSchema,
 } from './orders.schemas';
 import { recordOrderCreatedAnalytics } from './orders-analytics';
+import { resolveCheckoutAnalyticsDistinctId } from './orders-analytics-distinct-id';
 import {
   cartBindingMatchesCurrentDevice,
   readSharedCartOrderProof,
@@ -160,10 +161,14 @@ export async function createOrder(
     const attemptKeyOptions = resolvedGeneration.attemptKeyOptions;
     // The snapshotted payload can reject on storage failures, so it is built
     // inside the try block: every failure maps to an OrderError below.
+    const posthogDistinctId = resolveCheckoutAnalyticsDistinctId(
+      !authError ? user?.id : null
+    );
     const orderPayload = await buildSnapshottedOrderPayload(
       {
         merchantId: MERCHANT_ID,
         request: validatedRequest,
+        ...(posthogDistinctId && { posthogDistinctId }),
         ...(!authError && user?.id && { userId: user.id }),
       },
       effectiveCheckoutGeneration

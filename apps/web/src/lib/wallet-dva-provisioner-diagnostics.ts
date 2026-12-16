@@ -2,12 +2,9 @@ import 'server-only';
 
 const SAFE_DIAGNOSTIC_CODE = /^[A-Z0-9_]{2,64}$/;
 
-export type WalletDvaWriterExecutionPhase =
-  | 'connect'
-  | 'verify_session'
-  | 'execute';
+type WalletDvaWriterExecutionPhase = 'connect' | 'verify_session' | 'execute';
 
-export interface WalletDvaSessionVerificationDiagnostics {
+interface WalletDvaSessionVerificationDiagnostics {
   databaseMatch: boolean;
   loginMatch: boolean;
   roleMatch: boolean;
@@ -16,7 +13,7 @@ export interface WalletDvaSessionVerificationDiagnostics {
   tls: boolean;
 }
 
-export class WalletDvaSessionVerificationError extends Error {
+class WalletDvaSessionVerificationError extends Error {
   readonly diagnostics: WalletDvaSessionVerificationDiagnostics;
 
   constructor(diagnostics: WalletDvaSessionVerificationDiagnostics) {
@@ -34,7 +31,7 @@ function readSafeCodeProperty(value: unknown): string | null {
   return SAFE_DIAGNOSTIC_CODE.test(code) ? code : null;
 }
 
-export function extractSafeDiagnosticCode(error: unknown): string | null {
+function extractSafeDiagnosticCode(error: unknown): string | null {
   const directCode = readSafeCodeProperty(error);
   if (directCode) return directCode;
 
@@ -54,7 +51,7 @@ export function extractSafeDiagnosticCode(error: unknown): string | null {
   return null;
 }
 
-export function classifyUncodedDatabaseErrorReason(error: unknown): string {
+function classifyUncodedDatabaseErrorReason(error: unknown): string {
   const message =
     error instanceof Error
       ? error.message
@@ -91,47 +88,50 @@ export function classifyUncodedDatabaseErrorReason(error: unknown): string {
   return 'unknown_database_error';
 }
 
-export function logWalletDvaProvisionerConfigInvalid(
-  issues: readonly { path: readonly PropertyKey[] }[]
-): void {
-  const invalidFields = Array.from(
-    new Set(
-      issues
-        .map((issue) => issue.path.map(String).join('.'))
-        .filter((field) => field.length > 0)
-    )
-  );
-  console.error('Wallet DVA writer runtime configuration invalid', {
-    invalidFields,
-  });
-}
+export const walletDvaProvisionerDiagnostics = {
+  createSessionVerificationError(
+    diagnostics: WalletDvaSessionVerificationDiagnostics
+  ): Error {
+    return new WalletDvaSessionVerificationError(diagnostics);
+  },
 
-export function logWalletDvaProvisionerInputInvalid(
-  field: string | null
-): void {
-  console.error('Wallet DVA writer unavailable', {
-    reason: 'input_validation_failed',
-    ...(field ? { field } : {}),
-  });
-}
-
-export function logWalletDvaProvisionerFailure(
-  phase: WalletDvaWriterExecutionPhase,
-  error: unknown
-): void {
-  if (error instanceof WalletDvaSessionVerificationError) {
-    console.error('Wallet DVA writer unavailable', {
-      reason: 'session_verification_failed',
-      phase,
-      ...error.diagnostics,
+  logConfigInvalid(issues: readonly { path: readonly PropertyKey[] }[]): void {
+    const invalidFields = Array.from(
+      new Set(
+        issues
+          .map((issue) => issue.path.map(String).join('.'))
+          .filter((field) => field.length > 0)
+      )
+    );
+    console.error('Wallet DVA writer runtime configuration invalid', {
+      invalidFields,
     });
-    return;
-  }
+  },
 
-  const code = extractSafeDiagnosticCode(error);
-  console.error('Wallet DVA writer unavailable', {
-    reason: code ? 'database_error' : classifyUncodedDatabaseErrorReason(error),
-    phase,
-    ...(code ? { code } : {}),
-  });
-}
+  logInputInvalid(field: string | null): void {
+    console.error('Wallet DVA writer unavailable', {
+      reason: 'input_validation_failed',
+      ...(field ? { field } : {}),
+    });
+  },
+
+  logFailure(phase: WalletDvaWriterExecutionPhase, error: unknown): void {
+    if (error instanceof WalletDvaSessionVerificationError) {
+      console.error('Wallet DVA writer unavailable', {
+        reason: 'session_verification_failed',
+        phase,
+        ...error.diagnostics,
+      });
+      return;
+    }
+
+    const code = extractSafeDiagnosticCode(error);
+    console.error('Wallet DVA writer unavailable', {
+      reason: code
+        ? 'database_error'
+        : classifyUncodedDatabaseErrorReason(error),
+      phase,
+      ...(code ? { code } : {}),
+    });
+  },
+} as const;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { logWalletDvaProvisionerConfigInvalid } from '@/lib/wallet-dva-provisioner-diagnostics';
+import { walletDvaProvisionerDiagnostics } from '@/lib/wallet-dva-provisioner-diagnostics';
 
 export const WALLET_DVA_PROVISIONER_TLS_SERVER_NAME_PATTERN =
   /^db\.[a-z0-9]{20}\.supabase\.co$/;
@@ -58,7 +58,7 @@ export function readWalletDvaProvisionerRuntime(
   });
 
   if (!parsed.success) {
-    logWalletDvaProvisionerConfigInvalid(parsed.error.issues);
+    walletDvaProvisionerDiagnostics.logConfigInvalid(parsed.error.issues);
     return null;
   }
 

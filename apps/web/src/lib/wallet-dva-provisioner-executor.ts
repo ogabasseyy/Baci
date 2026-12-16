@@ -2,13 +2,7 @@ import 'server-only';
 import { checkServerIdentity } from 'node:tls';
 import { Client } from 'pg';
 import type { WalletDvaProvisionerRuntime } from '@/schemas/wallet-dva-provisioner-runtime';
-import {
-  logWalletDvaProvisionerFailure,
-  logWalletDvaProvisionerInputInvalid,
-  type WalletDvaSessionVerificationDiagnostics,
-  WalletDvaSessionVerificationError,
-  type WalletDvaWriterExecutionPhase,
-} from './wallet-dva-provisioner-diagnostics';
+import { walletDvaProvisionerDiagnostics } from './wallet-dva-provisioner-diagnostics';
 
 export const WALLET_DVA_PROVISIONER_STATEMENT =
   'SELECT wallet_dva_private.record_paystack_customer_wallet_dva($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::text,$9::text,$10::text,$11::text,$12::timestamptz) AS result';
@@ -170,7 +164,7 @@ export function createWalletDvaProvisionerExecutor(
     ];
     const invalidField = findInvalidWalletDvaInputField(input);
     if (parameters.length !== 12 || invalidField !== null) {
-      logWalletDvaProvisionerInputInvalid(invalidField);
+      walletDvaProvisionerDiagnostics.logInputInvalid(invalidField);
       throw new Error('Wallet DVA writer unavailable');
     }
 
@@ -199,7 +193,7 @@ export function createWalletDvaProvisionerExecutor(
       application_name: 'baci-wallet-dva-provisioner',
     });
 
-    let phase: WalletDvaWriterExecutionPhase = 'connect';
+    let phase: 'connect' | 'verify_session' | 'execute' = 'connect';
     try {
       await client.connect();
       phase = 'verify_session';
@@ -211,7 +205,7 @@ export function createWalletDvaProvisionerExecutor(
         tls: boolean;
       }>(VERIFY_SESSION);
       const session = result.rows[0];
-      const diagnostics: WalletDvaSessionVerificationDiagnostics = {
+      const diagnostics = {
         rowCountOk: result.rows.length === 1,
         databaseMatch: session?.database_name === configuration.database.name,
         loginMatch: session?.login_name === configuration.database.login,
@@ -227,7 +221,9 @@ export function createWalletDvaProvisionerExecutor(
         !diagnostics.safe ||
         !diagnostics.tls
       ) {
-        throw new WalletDvaSessionVerificationError(diagnostics);
+        throw walletDvaProvisionerDiagnostics.createSessionVerificationError(
+          diagnostics
+        );
       }
       phase = 'execute';
       const written = await client.query<{ result: unknown }>(
@@ -240,7 +236,7 @@ export function createWalletDvaProvisionerExecutor(
       if (safeCode) {
         throw new Error(safeCode);
       }
-      logWalletDvaProvisionerFailure(phase, error);
+      walletDvaProvisionerDiagnostics.logFailure(phase, error);
       throw new Error('Wallet DVA writer unavailable');
     } finally {
       await client.end().catch(() => undefined);

@@ -172,4 +172,24 @@ describe('openCheckoutCreditDirect', () => {
     expect(query.get('creditDirectCompletion')).toBe('completed-ref');
     expect(options.onIdle).not.toHaveBeenCalled();
   });
+
+  it('forwards script-load diagnostics into init-failed telemetry', async () => {
+    const { callbacks } = await open();
+    callbacks.onFailureDetails?.({
+      attemptCount: 3,
+      elapsedMs: 2600,
+      isOnline: true,
+    });
+    callbacks.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptCount: 3,
+        elapsedMs: 2600,
+        isOnline: true,
+        reason: 'Failed to load Credit Direct script',
+        source: 'checkout_redirect',
+      })
+    );
+  });
 });

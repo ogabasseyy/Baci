@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { captureCheckoutPaymentCompleted } from '@/components/storefront/ogabassey/pages/checkout/capture-checkout-payment-completed';
-import { isNativeBnplWebView } from '@/components/storefront/ogabassey/pages/checkout/is-native-bnpl-web-view';
+import { isNativeOwnedBnplAttribution } from '@/components/storefront/ogabassey/pages/checkout/is-native-owned-bnpl-attribution';
 import {
   fetchStorefrontOrderData,
   type StorefrontOrderData,
@@ -111,7 +111,7 @@ export function useOrderSuccessPaymentCompleted({
   // biome-ignore lint/correctness/useExhaustiveDependencies: primitives stand in for the order object so unrelated field refreshes do not re-trigger the effect.
   useEffect(() => {
     if (
-      isNativeBnplWebView() ||
+      isNativeOwnedBnplAttribution(orderId) ||
       !orderId ||
       !order ||
       verifiedOrderId !== orderId ||

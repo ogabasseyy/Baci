@@ -3,7 +3,7 @@ import {
   buildCheckoutFunnelProperties,
 } from '@baci/shared/contracts';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
-import { isNativeBnplWebView } from './is-native-bnpl-web-view';
+import { isNativeOwnedBnplAttribution } from './is-native-owned-bnpl-attribution';
 
 interface BnplPaymentStarted {
   orderId: string;
@@ -22,10 +22,9 @@ export function captureBnplPaymentStarted({
   value,
   currency,
 }: BnplPaymentStarted) {
-  // Inside a native BNPL WebView the native shell records the start from
-  // bnpl_provider_opened: emitting here would double-attribute every
-  // web start event.
-  if (isNativeBnplWebView()) {
+  // Inside a native BNPL WebView or external-browser native handoff the native
+  // shell owns attribution: emitting here would double-attribute or misclassify.
+  if (isNativeOwnedBnplAttribution(orderId)) {
     return;
   }
   captureClientEvent(

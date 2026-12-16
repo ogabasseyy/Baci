@@ -5,11 +5,14 @@ const WIKIPEDIA_HOST_REGEX = /^[a-z]{2,3}(?:-[a-z]{2,8})?\.wikipedia\.org$/;
 const WIKIPEDIA_DISALLOWED_NAMESPACE_REGEX =
   /^(?:special|talk|user|user_talk|wikipedia|wikipedia_talk|file|file_talk|help|category|template|portal|draft):/i;
 
-export type AuthorityProfilePlatform =
-  | 'github'
-  | 'crunchbase'
-  | 'wikidata'
-  | 'wikipedia';
+export const AUTHORITY_PROFILE_KEYS = [
+  'github',
+  'crunchbase',
+  'wikidata',
+  'wikipedia',
+] as const;
+
+export type AuthorityProfilePlatform = (typeof AUTHORITY_PROFILE_KEYS)[number];
 
 function normalizeGitHubUrl(input: string): string | undefined {
   if (/^https?:\/\//i.test(input)) {

@@ -3,59 +3,10 @@
 import { formatCanonicalProductConditionLabel } from '@baci/shared/lib';
 import { ArrowRightLeft } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { OgabasseyPdpDeferredTabProduct } from '@/components/storefront/ogabassey/pdp/deferred-product-payload';
+import { DeferredReviewsTabPanel } from './deferred-reviews-tab-panel';
 import type { ProductDetailsActiveTab } from './use-product-details-state';
-
-type ReviewsSectionComponent =
-  (typeof import('@/components/storefront/reviews-section'))['ReviewsSection'];
-
-function DeferredReviewsTabPanel({
-  productId,
-  productName,
-}: {
-  productId: string;
-  productName: string;
-}) {
-  const [LoadedReviewsSection, setLoadedReviewsSection] =
-    useState<ReviewsSectionComponent | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void import('@/components/storefront/reviews-section').then((mod) => {
-      if (!cancelled) {
-        setLoadedReviewsSection(() => mod.ReviewsSection);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!LoadedReviewsSection) {
-    return (
-      <div
-        id="reviews"
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-        aria-label="Loading customer reviews..."
-        className="animate-pulse space-y-4 py-6"
-      >
-        <div className="h-8 w-1/3 rounded bg-muted" />
-        <div className="h-24 w-full rounded bg-muted" />
-      </div>
-    );
-  }
-
-  return (
-    <LoadedReviewsSection
-      productId={productId}
-      productName={productName}
-      className="py-0"
-    />
-  );
-}
 
 const ProductComparisonTable = dynamic(
   () =>

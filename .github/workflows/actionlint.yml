@@ -122,4 +122,4 @@ jobs:
         run: node --test .github/scripts/vps-build-resource-queue.test.mjs .github/scripts/production-typecheck-scope.test.mjs
 
       - name: Run actionlint
-        run: docker run --rm --network none -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo mirror.gcr.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        run: bash .github/scripts/run-pinned-actionlint.sh

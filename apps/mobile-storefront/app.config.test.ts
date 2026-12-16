@@ -199,6 +199,7 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     expect(findPostHogPlugin(config)).toEqual([
       'posthog-react-native/expo',
       {
+        skipOnConflict: true,
         uploadNativeSymbols: true,
       },
     ]);

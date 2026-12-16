@@ -120,4 +120,23 @@ describe('OgabasseyPdpDeferredTabsClient', () => {
       })
     );
   });
+
+  it('auto-selects the reviews tab when opened via ?review=1#reviews deep link', () => {
+    const previousHref = window.location.href;
+    window.history.replaceState(
+      {},
+      '',
+      '/smartphones/iphone-13?review=1#reviews'
+    );
+    try {
+      renderTabs(productData);
+      expect(mockDeferredSections).toHaveBeenCalledWith(
+        expect.objectContaining({
+          activeTab: 'reviews',
+        })
+      );
+    } finally {
+      window.history.replaceState({}, '', previousHref);
+    }
+  });
 });

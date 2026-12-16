@@ -265,7 +265,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && 45 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -285,7 +285,7 @@ jobs:
       - name: Run production build typecheck
         if: steps.production-typecheck-scope.outputs.run == 'true'
         # A break here can end in a slow compiler abort; fail within the step instead of the job.
-        timeout-minutes: 15
+        timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && 30 || 15 }}
         env:
           # Same soft GC budget as the deploy build. apps/web pins typescript ~7.0.2, the native Go
           # compiler (only the repo root aliases `typescript` to TypeScript 6), so NODE_OPTIONS does not apply.
@@ -746,7 +746,7 @@ jobs:
     needs: [changes]
     if: (needs.changes.outputs.web == 'true' || needs.changes.outputs.mobile_storefront == 'true' || needs.changes.outputs.mobile_admin == 'true' || needs.changes.outputs.quiz_db == 'true' || needs.changes.outputs.deploy_scripts == 'true' || needs.changes.outputs.piggyvest_runbook == 'true' || needs.changes.outputs.agent_gate_scripts == 'true') && needs.changes.outputs.test_plan_mode != 'config-smoke'
     runs-on: ${{ needs.changes.outputs.private_ci_trusted == 'true' && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ needs.changes.outputs.private_ci_trusted == 'true' && 30 || 15 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1023,6 +1023,10 @@ jobs:
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit SHA' >&2; exit 1; }
             git cat-file -e "${sha}^{commit}"
           done
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
       - name: Verify CI setup contracts
         run: node --test ci_scripts/detect-silent-reverts.test.mjs ci_scripts/db-replay-toolchain.test.mjs
       - name: Detect silent reverts of recent main commits

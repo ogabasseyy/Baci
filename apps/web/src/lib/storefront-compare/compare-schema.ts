@@ -1,3 +1,5 @@
+import { buildMerchantReturnPolicyFromTrustProfile } from '@/lib/product-schema-returns';
+import { buildOfferShippingDetails } from '@/lib/product-schema-shipping';
 import { sanitizeText } from '@/lib/sanitize-core';
 import {
   generateBreadcrumbSchema,
@@ -5,6 +7,7 @@ import {
   getProductUrl,
 } from '@/lib/seo-utils';
 import type { ProductComparisonMatrix } from '@/lib/storefront-specs/spec-matrix';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 interface BreadcrumbItem {
   name: string;
@@ -65,10 +68,19 @@ export function buildProductCompareItemListSchema(input: {
   pageName: string;
   pageUrl: string;
   currency: string;
+  country?: string | null;
   products: ProductCompareSchemaProduct[];
   comparisonMatrix?: ProductComparisonMatrix | null;
+  trustProfile?: MerchantTrustProfile;
 }) {
   const pageUrl = normalizeAbsolutePageUrl(input.pageUrl);
+  const country = input.country || 'NG';
+  const shippingDetails = input.trustProfile
+    ? buildOfferShippingDetails(country, input.currency, input.trustProfile)
+    : undefined;
+  const returnPolicy = input.trustProfile
+    ? buildMerchantReturnPolicyFromTrustProfile(country, input.trustProfile)
+    : undefined;
 
   return {
     '@context': 'https://schema.org',
@@ -131,6 +143,10 @@ export function buildProductCompareItemListSchema(input: {
                   price: product.price,
                   priceCurrency: input.currency,
                   ...(availability ? { availability } : {}),
+                  ...(shippingDetails ? { shippingDetails } : {}),
+                  ...(returnPolicy
+                    ? { hasMerchantReturnPolicy: returnPolicy }
+                    : {}),
                 }
               : undefined,
         },
@@ -144,9 +160,18 @@ export function buildPriceBandPageSchemas(input: {
   pageName: string;
   pageUrl: string;
   currency: string;
+  country?: string | null;
   products: PriceBandSchemaProduct[];
+  trustProfile?: MerchantTrustProfile;
 }) {
   const pageUrl = normalizeAbsolutePageUrl(input.pageUrl);
+  const country = input.country || 'NG';
+  const shippingDetails = input.trustProfile
+    ? buildOfferShippingDetails(country, input.currency, input.trustProfile)
+    : undefined;
+  const returnPolicy = input.trustProfile
+    ? buildMerchantReturnPolicyFromTrustProfile(country, input.trustProfile)
+    : undefined;
 
   return {
     breadcrumb: generateBreadcrumbSchema(input.breadcrumbItems),
@@ -181,6 +206,10 @@ export function buildPriceBandPageSchemas(input: {
               price: product.price,
               priceCurrency: input.currency,
               availability,
+              ...(shippingDetails ? { shippingDetails } : {}),
+              ...(returnPolicy
+                ? { hasMerchantReturnPolicy: returnPolicy }
+                : {}),
             },
           },
         };

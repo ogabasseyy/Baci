@@ -233,5 +233,54 @@ describe('shipping', () => {
         { addressCountry: 'NG', price: 4500, currency: 'NGN' },
       ])
     ).toBeUndefined();
+
+    const upperBoundNgDetails = buildOfferShippingDetailsFromRates(
+      [
+        {
+          addressCountry: 'NG',
+          price: 21_200,
+          rateType: 'upper_bound',
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 5,
+        },
+      ],
+      calculatedProfile
+    );
+    expect(upperBoundNgDetails).toEqual(
+      expect.objectContaining({
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          maxValue: 21_200,
+          currency: 'NGN',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+        },
+      })
+    );
+    expect(
+      (upperBoundNgDetails as { shippingRate?: Record<string, unknown> })
+        ?.shippingRate
+    ).not.toHaveProperty('value');
+
+    const zeroRateDetails = buildOfferShippingDetailsFromRates(
+      [
+        {
+          addressCountry: 'NG',
+          price: 0,
+          rateType: 'upper_bound',
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 3,
+        },
+      ],
+      calculatedProfile
+    );
+    expect(zeroRateDetails).toMatchObject({
+      shippingRate: { '@type': 'MonetaryAmount', value: 0, currency: 'NGN' },
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   buildComparePageSchemas,
   buildPriceBandPageSchemas,
@@ -29,7 +30,6 @@ describe('buildComparePageSchemas', () => {
       breadcrumbItems: [{ name: 'Ogabassey', url: 'https://ogabassey.com' }],
       faqItems: [],
     });
-
     expect(schemas.breadcrumb['@type']).toBe('BreadcrumbList');
     expect(schemas.faq).toBeNull();
   });
@@ -232,12 +232,10 @@ describe('buildPriceBandPageSchemas', () => {
     const items = schemas.itemList.itemListElement as Array<{
       item: { name: string; description: string };
     }>;
-
     expect(items).toHaveLength(20);
     for (const item of items) {
       expect(item.item.description.length).toBeLessThanOrEqual(120);
-      expect(item.item.description).not.toContain('<');
-      expect(item.item.description).not.toContain('>');
+      expect(item.item.description).not.toMatch(/[<>]/);
     }
   });
 
@@ -251,5 +249,50 @@ describe('buildPriceBandPageSchemas', () => {
         products: [],
       })
     ).toThrow('compare schema pageUrl must be an absolute URL');
+  });
+
+  it('attaches hasMerchantReturnPolicy onto compare and price-band Offer nodes', () => {
+    const trustProfile = buildMerchantTrustProfile(
+      { slug: 'ogabassey' },
+      'https://ogabassey.com'
+    );
+    const compare = buildProductCompareItemListSchema({
+      pageName: 'Dell 16 vs MacBook Pro',
+      pageUrl: 'https://ogabassey.com/laptops/compare/dell-16-vs-macbook-pro',
+      currency: 'NGN',
+      country: 'NG',
+      trustProfile,
+      products: [{ id: '1', name: 'Dell 16', slug: 'dell-16', price: 950_000 }],
+    });
+    const band = buildPriceBandPageSchemas({
+      breadcrumbItems: [],
+      pageName: 'Best Smartphones Under ₦500,000',
+      pageUrl: 'https://ogabassey.com/smartphones/best-under/under-500k',
+      currency: 'NGN',
+      country: 'NG',
+      trustProfile,
+      products: [
+        {
+          id: 'p-1',
+          slug: 'galaxy-a56',
+          name: 'Galaxy A56',
+          category: 'Smartphones',
+          category_slug: 'smartphones',
+          price: 480_000,
+        },
+      ],
+    });
+    const expectedPolicy = {
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'NG',
+      merchantReturnDays: 14,
+      returnFees: 'https://schema.org/FreeReturn',
+    };
+    expect(compare.itemListElement[0]?.item.offers).toMatchObject({
+      hasMerchantReturnPolicy: expectedPolicy,
+    });
+    expect(band.itemList.itemListElement[0]?.item.offers).toMatchObject({
+      hasMerchantReturnPolicy: expectedPolicy,
+    });
   });
 });

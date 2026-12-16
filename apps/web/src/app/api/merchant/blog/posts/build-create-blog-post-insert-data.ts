@@ -43,6 +43,7 @@ export function buildCreateBlogPostInsertData(
     seo_title: postData.seo_title || postData.title.substring(0, 70),
     seo_description:
       postData.seo_description || generateSeoDescription(postData.content),
+    seo_noindex: postData.seo_noindex ?? false,
     focus_keyword:
       postData.focus_keyword ||
       (autoKeywords.length > 0 ? autoKeywords[0] : undefined),

@@ -14,12 +14,18 @@ import {
 import { buildProductKeySpecsSection } from '@/lib/llms-product-specs-markdown';
 import { normalizeOrigin } from '@/lib/normalize-origin';
 import { normalizeProduct, type RawDbProduct } from '@/lib/normalize-product';
+import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   coerceStorefrontManageStock,
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
+import {
+  buildMerchantTrustProfile,
+  hasPublishableReturnsPolicy,
+  hasPublishableWarrantyPolicy,
+} from '@/lib/storefront-trust/build-merchant-trust-profile';
 
 export { buildStorefrontAboutMarkdown };
 
@@ -45,6 +51,13 @@ export function buildStorefrontHomeMarkdown(
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
   const isOgabasseyTemplate = merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  const trustProfile = buildMerchantTrustProfile(merchant, normalizedOrigin);
+  const repairsEnabled =
+    isOgabasseyTemplate ||
+    isRepairsCatalogEnabled({
+      businessType: merchant.business_type,
+      repairsCatalogEnabled: merchant.feature_settings?.repairs_catalog_enabled,
+    });
 
   return [
     ...buildMerchantIntro(merchant, normalizedOrigin),
@@ -53,16 +66,31 @@ export function buildStorefrontHomeMarkdown(
     `- ${normalizedOrigin}/cart`,
     `- ${normalizedOrigin}/checkout`,
     `- ${normalizedOrigin}/track-order`,
+    repairsEnabled
+      ? `- ${normalizedOrigin}/repairs (Device repairs, diagnostics, and upfront quotes)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/swap (Device trade-in and upgrade valuation)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/imei-check (Pre-purchase phone IMEI verification and blacklist safety check)`
+      : '',
     isOgabasseyTemplate
       ? `- ${normalizedOrigin}/business (Corporate device buyback and business fleet repair enquiries)`
       : '',
-    merchant.pages?.about || merchant.about_page
+    merchant.pages?.about || merchant.about_page || isOgabasseyTemplate
       ? `- ${normalizedOrigin}/about`
       : '',
     merchant.pages?.contact ||
     resolvePublicSupportEmail(merchant) ||
     resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
+      : '',
+    hasPublishableWarrantyPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/warranty`
+      : '',
+    hasPublishableReturnsPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/returns`
       : '',
     getStorefrontFaqItems(merchant).length > 0
       ? `- ${normalizedOrigin}/faq`

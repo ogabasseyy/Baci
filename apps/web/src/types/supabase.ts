@@ -1003,6 +1003,7 @@ export type Database = {
           reading_time_minutes: number | null;
           search_vector: unknown;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -1041,6 +1042,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug: string;
           status?: string | null;
@@ -1079,6 +1081,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug?: string;
           status?: string | null;
@@ -20467,6 +20470,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -20504,6 +20508,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -22411,6 +22416,20 @@ export type Database = {
           p_question_id: string;
           p_route_proof: Json;
           p_user_id: string;
+        };
+        Returns: Json;
+      };
+      submit_storefront_product_review: {
+        Args: {
+          p_body?: string | null;
+          p_customer_email: string;
+          p_customer_name?: string | null;
+          p_merchant_id?: string | null;
+          p_order_id?: string | null;
+          p_product_id: string;
+          p_rating: number;
+          p_review_token?: string | null;
+          p_title?: string | null;
         };
         Returns: Json;
       };

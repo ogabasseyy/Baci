@@ -1,7 +1,9 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
+import { stripTrackingParams } from '@/lib/strip-tracking-params';
+import { trackStorefrontDocumentScroll } from './storefront-document-scroll';
 
 /**
  * Isolates Next's dynamic-param `usePathname()` read inside its own Suspense
@@ -18,39 +20,67 @@ export function StorefrontPathnameSync({
 }) {
   const pathname = usePathname();
 
-  const previousPath = useRef(pathname);
+  const query = new URLSearchParams(useSearchParams()?.toString());
+  const page = query.get('page') || '1';
+  query.delete('page');
+  stripTrackingParams(query);
+  query.sort();
+  const filters = query.toString();
+  const previous = useRef({ pathname, page, filters });
   const historyTarget = useRef<string | null>(null);
+
+  const manageScroll = Boolean(
+    pathname &&
+      scrollBasePath !== undefined &&
+      (pathname === scrollBasePath ||
+        pathname.startsWith(`${scrollBasePath}/`)) &&
+      canResetScroll?.(pathname) !== false
+  );
+
+  useLayoutEffect(() => {
+    if (manageScroll) return trackStorefrontDocumentScroll();
+  }, [manageScroll]);
 
   useLayoutEffect(() => {
     if (scrollBasePath === undefined) return;
     const rememberHistory = () => {
-      historyTarget.current = window.location.pathname;
+      historyTarget.current = window.location.href;
     };
-    window.addEventListener('popstate', rememberHistory);
-    return () => window.removeEventListener('popstate', rememberHistory);
+    // Browsers can commit a traversal before popstate reaches the router.
+    const navigation = window.navigation;
+    const onEntryChange = (event: NavigationCurrentEntryChangeEvent) => {
+      if (event.navigationType === 'traverse') rememberHistory();
+    };
+    navigation?.addEventListener('currententrychange', onEntryChange);
+    window.addEventListener('popstate', rememberHistory, true);
+    return () => {
+      navigation?.removeEventListener('currententrychange', onEntryChange);
+      window.removeEventListener('popstate', rememberHistory, true);
+    };
   }, [scrollBasePath]);
 
   useLayoutEffect(() => {
-    // A short route can expose the previous page's footer for one frame
-    // before its own client bundle mounts. Reset during the route commit.
-    if (pathname && previousPath.current !== pathname) {
+    // A streamed page can inherit the previous scroll position before it has a
+    // visible target. Reset new storefront paths at commit, leaving history,
+    // hashes and other query changes to the router.
+    if (pathname) {
+      const last = previous.current;
+      // Changing a filter can also remove the page number.
+      const paginating = last.page !== page && last.filters === filters;
       if (
-        previousPath.current &&
-        scrollBasePath !== undefined &&
-        historyTarget.current !== window.location.pathname &&
-        !window.location.hash &&
-        (pathname === `${scrollBasePath}/cart` ||
-          pathname === `${scrollBasePath}/search` ||
-          pathname === `${scrollBasePath}/checkout`) &&
-        canResetScroll?.(pathname) !== false
+        last.pathname &&
+        (last.pathname !== pathname || paginating) &&
+        manageScroll &&
+        historyTarget.current !== window.location.href &&
+        !window.location.hash
       ) {
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
-      previousPath.current = pathname;
+      previous.current = { pathname, page, filters };
       historyTarget.current = null;
     }
     onPathnameChange(pathname);
-  }, [canResetScroll, onPathnameChange, pathname, scrollBasePath]);
+  }, [filters, manageScroll, onPathnameChange, page, pathname]);
 
   return null;
 }

@@ -2,6 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { filterPublicBlogPosts } from '@/lib/public-blog-content-quality';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/is-blog-post-indexable';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
 import {
   createSitemapUnavailableResponse,
@@ -26,6 +27,7 @@ interface NewsSitemapPostRow {
   category?: string | null;
   published_at: string | null;
   updated_at: string | null;
+  seo_noindex?: boolean | null;
 }
 
 interface NewsSitemapEntry {
@@ -103,7 +105,7 @@ export function buildNewsSitemapEntries({
   storeUrl: string;
 }): NewsSitemapEntry[] {
   return filterPublicBlogPosts(posts).flatMap((post) => {
-    if (!isNewsSitemapCategory(post.category)) {
+    if (!isBlogPostIndexable(post) || !isNewsSitemapCategory(post.category)) {
       return [];
     }
     const publicationDate = getValidIsoDate(post.published_at);
@@ -173,9 +175,10 @@ export async function GET(
   ).toISOString();
   const { data: posts, error } = (await supabase
     .from('blog_posts')
-    .select('slug, title, category, published_at, updated_at')
+    .select('slug, title, category, published_at, updated_at, seo_noindex')
     .eq('merchant_id', merchant.id)
     .eq('status', 'published')
+    .eq('seo_noindex', false)
     .filter('category', 'imatch', '^\\s*news\\s*$')
     .not('published_at', 'is', null)
     .gte('published_at', cutoffIso)

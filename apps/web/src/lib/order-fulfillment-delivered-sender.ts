@@ -62,7 +62,10 @@ export async function sendDeliveredNotification({
   const deliveredData = {
     orderNumber: getFulfillmentOrderNumber(order),
     customerName: order.customer_name,
-    items: getFulfillmentOrderItems(order),
+    items: getFulfillmentOrderItems(order, {
+      includeReviewUrls: true,
+      merchantUrl,
+    }),
     merchantName: merchant.business_name,
     merchantUrl,
     supportEmail: merchant.support_email ?? undefined,

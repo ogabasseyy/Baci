@@ -141,6 +141,29 @@ describe('google-places-reviews', () => {
     );
   });
 
+  it('times out when reading the Google Places response body stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      const stalledBody = new ReadableStream<Uint8Array>({
+        start() {
+          // Leave the stream open so response.json() remains pending until abort.
+        },
+      });
+      mockFetch.mockResolvedValueOnce(
+        new Response(stalledBody, { status: 200 })
+      );
+
+      const expectation = expect(
+        getCachedGooglePlacesReviews('ChIJ1234')
+      ).rejects.toThrow('Google Places API request timed out');
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expectation;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects invalid place IDs before fetching', async () => {
     await expect(
       getCachedGooglePlacesReviews('../../etc/passwd')

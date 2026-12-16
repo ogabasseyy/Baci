@@ -39,14 +39,21 @@
 @source "../../components/storefront/deferred-sticky-add-to-cart.tsx";
 @source "../../components/storefront/price-range-products.tsx";
 @source "../../components/storefront/product-rail-price.tsx";
+@source "../../components/storefront/review-card.tsx";
+@source "../../components/storefront/review-form.tsx";
+@source "../../components/storefront/reviews-section.tsx";
+@source "../../components/storefront/star-rating.tsx";
 @source "../../components/themed/**/*.tsx";
 @source "../../components/ui/alert.tsx";
 @source "../../components/ui/badge.tsx";
 @source "../../components/ui/button.tsx";
+@source "../../components/ui/card.tsx";
 @source "../../components/ui/input.tsx";
 @source "../../components/ui/label.tsx";
+@source "../../components/ui/select.tsx";
 @source "../../components/ui/skeleton.tsx";
 @source "../../components/ui/skeletons.tsx";
+@source "../../components/ui/textarea.tsx";
 
 @source "../../components/storefront/sticky-add-to-cart.tsx";
 @source "../../components/ui/quantity-button.tsx";

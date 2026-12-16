@@ -17,7 +17,12 @@ import { DesignPanel } from './DesignPanel';
 import { validDesign } from './design';
 import { editorStyles as s } from './editorStyles';
 import { HeadlineEditor } from './HeadlineEditor';
-import { draftRequest, pageDraft, type SourceDraft } from './mobile-draft';
+import {
+  draftRequest,
+  editablePages,
+  pageDraft,
+  type SourceDraft,
+} from './mobile-draft';
 import { PagePicker } from './PagePicker';
 export function PrivateDraftEditor({
   page,
@@ -134,14 +139,7 @@ export function PrivateDraftEditor({
       {mode === 'chat' && !busy && (
         <PagePicker
           custom
-          pages={[
-            ...new Set([
-              '/',
-              ...(initial.paths ?? []),
-              '/collections/[handle]',
-              page,
-            ]),
-          ]}
+          pages={editablePages(initial.paths, page)}
           active={page}
           select={(next) => {
             if (next === page) return;

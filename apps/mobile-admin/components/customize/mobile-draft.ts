@@ -116,3 +116,21 @@ export function pageDraft(initial: SourceDraft, page: string): SourceDraft {
         design: initial.pages?.[page]?.design ?? null,
       };
 }
+
+// Keep native product ownership and omit manifest routes outside mobileDraftInput.
+export function editablePages(paths: string[] | undefined, active: string) {
+  const product = '/products/[handle]';
+  const pages = new Set([
+    '/',
+    ...(paths ?? []),
+    '/collections/[handle]',
+    active,
+  ]);
+  return Array.from(pages).filter(
+    (path) =>
+      path === '/' ||
+      path === '/collections/[handle]' ||
+      (path === product && paths?.includes(product)) ||
+      /^\/pages\/[a-z0-9-]{1,55}$/.test(path)
+  );
+}

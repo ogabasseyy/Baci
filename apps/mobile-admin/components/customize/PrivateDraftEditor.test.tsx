@@ -53,7 +53,12 @@ it('selects a saved private page without writing or starting AI', async () => {
       draft: {
         version: 11,
         title: 'Home',
-        paths: ['/pages/qa'],
+        paths: [
+          '/pages/qa',
+          '/pages/story/one',
+          '/pages/Upper',
+          '/pages/season.sale',
+        ],
         pages: { '/pages/qa': { title: 'Saved', design: null } },
       },
     })
@@ -65,6 +70,8 @@ it('selects a saved private page without writing or starting AI', async () => {
   );
   fireEvent.click(await screen.findByText('qa'));
   expect(screen.queryByText('products')).toBeNull();
+  for (const name of ['story/one', 'Upper', 'season.sale'])
+    expect(screen.queryByText(name)).toBeNull();
   expect(screen.getByDisplayValue('Saved')).toBeTruthy();
   expect(apiClient).toHaveBeenCalledTimes(2);
   client.clear();

@@ -74,3 +74,25 @@ it('selects saved subpage content or a new page label without mutating home', ()
   expect(pageDraft(source, '/pages/team').title).toBe('Meet us');
   expect(pageDraft(source, '/pages/our-story').title).toBe('our story');
 });
+
+import { editablePages } from './mobile-draft';
+
+it('lists only mobile-editable routes, including existing product pages and a new valid page', () => {
+  const product = '/products/[handle]';
+  const paths = [
+    '/',
+    '/pages/story/one',
+    `/pages/${'a'.repeat(56)}`,
+    product,
+    '/pages/hello',
+    '/pages/hello',
+  ];
+  expect(editablePages(paths, '/pages/new')).toEqual([
+    '/',
+    product,
+    '/pages/hello',
+    '/collections/[handle]',
+    '/pages/new',
+  ]);
+  expect(editablePages(undefined, product)).not.toContain(product);
+});

@@ -19,6 +19,12 @@ test('ci.yml coalesces pull_request and push-to-main runs while keeping merge_gr
   assert.equal(cancels('push', 'refs/heads/feature'), false);
   assert.equal(cancels('merge_group', 'refs/heads/gh-readonly-queue/main/pr-1'), false);
   assert.equal(cancels('workflow_dispatch', 'refs/heads/main'), false);
+
+  const filterStep = ci.jobs.changes.steps.find((s) => s.id === 'filter');
+  const gateStep = ci.jobs.changes.steps.find((s) => s.id === 'gate');
+  assert.equal(gateStep.env.GITHUB_REF, '${{ github.ref }}');
+  assert.equal(Boolean(evaluateExpression(filterStep.if, { 'github.event_name': 'push', 'github.ref': 'refs/heads/main' })), false);
+  assert.equal(Boolean(evaluateExpression(filterStep.if, { 'github.event_name': 'pull_request', 'github.ref': 'refs/pull/42/merge' })), true);
 });
 
 test('quality-migration-applier runs on quiz_db/deploy_scripts PRs and push/merge_group in full stage, skipping ordinary PRs', () => {

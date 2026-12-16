@@ -92,18 +92,20 @@ jobs:
         run: node --test .github/scripts/piggyvest-stuck-funds-runbook-ci.test.mjs
       - name: Test self-hosted OTA scripts and publish workflow
         run: node --test .github/scripts/storefront-ota-publish-workflow.test.mjs .github/scripts/smoke-check-ota-manifest.test.mjs .github/scripts/verify-storefront-self-hosted-ota-export.test.mjs
-      # paths-filter can't infer a base on merge_group events, so skip it there
-      # and run every gate (the queue validates the full integration anyway).
+      # paths-filter can't infer a base on merge_group events, and coalesced main
+      # pushes must validate the full integrated main commit so a docs-only push
+      # that cancels an in-flight web/DB push can never skip those gates.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           token: ''
           filters: .github/filters/ci.yml
-      - name: Resolve change flags (run all gates in the merge queue)
+      - name: Resolve change flags (run all gates on main pushes and in the merge queue)
         id: gate
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
           FILTER_MOBILE_ADMIN: ${{ steps.filter.outputs.mobile_admin }}
           FILTER_MOBILE_STOREFRONT: ${{ steps.filter.outputs.mobile_storefront }}
           FILTER_WEB: ${{ steps.filter.outputs.web }}
@@ -334,6 +336,7 @@ jobs:
           # Keep image downloads outside the database hooks and avoid concurrent cold starts.
           docker image inspect postgres:17-alpine >/dev/null 2>&1 || docker pull postgres:17-alpine
           pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
+            src/lib/shipping/shipping-quote-route-proof.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-acl.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-concurrency.postgres.test.ts \
@@ -342,6 +345,8 @@ jobs:
             src/lib/shipping/customer-checkout-shipping-recovery-aliases.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-delivery.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-retry.postgres.test.ts \
+            src/lib/shipping/customer-checkout-shipping-recovery-backstop.postgres.test.ts \
+            src/lib/shipping/customer-checkout-shipping-recovery-reconciliation.postgres.test.ts \
             src/lib/shipping/gigl-wallet-staff-access.postgres.test.ts \
             src/lib/shipping/gigl-external-waybill-link.postgres.test.ts \
             src/lib/shipping/gigl-price-round-100.postgres.test.ts

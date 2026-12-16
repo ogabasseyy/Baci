@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 const utf8 = (value: string) => new TextEncoder().encode(value).length;
-const pathSchema = z
+export const experienceSourcePathSchema = z
   .string()
   .min(1)
   .max(240)
@@ -99,11 +99,11 @@ export const experienceManifestSchema = z
     format: z.literal('baci.experience/v2'),
     runtime: z.literal('react-browser-sandbox/v1'),
     sdkVersion: z.literal('commerce-bridge/v1'),
-    entry: pathSchema,
+    entry: experienceSourcePathSchema,
     files: z
       .array(
         z.strictObject({
-          path: pathSchema,
+          path: experienceSourcePathSchema,
           content: z
             .string()
             .refine(

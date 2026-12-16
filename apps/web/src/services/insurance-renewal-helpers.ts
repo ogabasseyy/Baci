@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { MyCoverError } from '@/lib/mycover';
 
 export interface RenewalPolicyRow {
   id: string;
@@ -54,13 +55,28 @@ export const BLOCKED_RENEWAL_STATUSES = new Set([
   'failed',
 ]);
 
+/**
+ * Returns true only for definitive client-side/business rejections (4xx other
+ * than 408 timeout and 429 rate-limit). Transport drops, 408, 429, and 5xx
+ * stay recoverable under the same idempotency key.
+ */
+export function isDefinitiveProviderRejection(err: unknown): boolean {
+  if (!(err instanceof MyCoverError)) return false;
+  return (
+    err.status >= 400 &&
+    err.status < 500 &&
+    err.status !== 408 &&
+    err.status !== 429
+  );
+}
+
 export async function markPendingRenewalFailed(
   supabase: SupabaseClient,
   policyId: string,
   merchantId: string,
   idempotencyKey: string
 ) {
-  await supabase
+  const { error } = await supabase
     .from('order_insurance_policies')
     .update({
       last_renewal_status: 'failed',
@@ -70,11 +86,18 @@ export async function markPendingRenewalFailed(
     .eq('merchant_id', merchantId)
     .eq('last_renewal_idempotency_key', idempotencyKey)
     .eq('last_renewal_status', 'pending');
+
+  if (error) {
+    throw new InsuranceRenewalError(
+      `Failed to record rejected renewal state: ${error.message}`,
+      500
+    );
+  }
 }
 
 export function replayStoredRenewal(
   policy: RenewalPolicyRow
-): RenewMerchantPolicyResult {
+): RenewMerchantPolicyResult | null {
   if (policy.last_renewal_status === 'completed') {
     return {
       success: true,
@@ -96,10 +119,7 @@ export function replayStoredRenewal(
     };
   }
   if (policy.last_renewal_status === 'pending') {
-    throw new InsuranceRenewalError(
-      'A renewal request with this idempotencyKey is already in progress.',
-      409
-    );
+    return null;
   }
   throw new InsuranceRenewalError(
     'The renewal attempt for this idempotency key failed at MyCover. Submit a new idempotencyKey to retry.',
@@ -113,7 +133,7 @@ export async function reconcilePendingRenewalRace(
   merchantId: string,
   requestId: string
 ): Promise<RenewMerchantPolicyResult> {
-  const { data: reconciled } = await supabase
+  const { data: reconciled, error } = await supabase
     .from('order_insurance_policies')
     .select(
       'policy_expiry_date, certificate_url, last_renewal_status, last_renewal_request_id'
@@ -126,6 +146,10 @@ export async function reconcilePendingRenewalRace(
       last_renewal_status: string | null;
       last_renewal_request_id: string | null;
     }>();
+
+  if (error) {
+    throw new InsuranceRenewalError(error.message, 500);
+  }
 
   if (reconciled?.last_renewal_status === 'completed') {
     return {

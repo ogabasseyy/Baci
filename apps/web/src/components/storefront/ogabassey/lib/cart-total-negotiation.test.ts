@@ -52,10 +52,32 @@ describe('computeBaseCartTotal', () => {
 
   it('adds assurance at the item rate when enabled', () => {
     const total = computeBaseCartTotal([
-      makeItem({ price: 100000, quantity: 1, hasAssurance: true, assuranceRate: 0.1 }),
+      makeItem({
+        price: 100000,
+        quantity: 1,
+        hasAssurance: true,
+        assuranceRate: 0.1,
+      }),
     ]);
 
     expect(total).toBe(110000);
+  });
+
+  it('honors fixed-tier assurancePlanId in computeBaseCartTotal and planCartTotalNegotiation', () => {
+    const item = makeItem({
+      cartItemId: 'fixed-1',
+      price: 1_800_000,
+      quantity: 1,
+      hasAssurance: true,
+      assurancePlanId: 'primeprotect_plus',
+      negotiatedPrice: 1_750_000,
+      negotiationStatus: 'accepted',
+    });
+
+    expect(computeBaseCartTotal([item])).toBe(1_830_000);
+    const plan = planCartTotalNegotiation([item], 1_780_000);
+    expect(plan.requiresReset).toBe(true);
+    expect(plan.currentPrice).toBe(1_830_000);
   });
 });
 

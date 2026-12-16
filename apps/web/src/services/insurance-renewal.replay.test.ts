@@ -74,12 +74,22 @@ describe('renewMerchantInsurancePolicy replay and concurrency safety', () => {
       requestId: 'req-r1',
     });
 
+    const renewPolicyRetry = vi.fn().mockResolvedValue({
+      policy: {
+        id: 'mc-pol-2b',
+        is_active: true,
+        expiration_date: '2027-12-30T00:00:00Z',
+        certificate_url: 'https://mycover.ai/cert-2b.pdf',
+      },
+    });
+    mockCreateMyCoverClient.mockReturnValue({ renewPolicy: renewPolicyRetry });
     const inFlightSameKey = makeRenewalSupabase({
       policy: {
         id: 'pol-2b',
         merchant_id: 'merch-1',
         mycover_policy_id: 'mc-pol-2b',
         status: 'active',
+        policy_expiry_date: '2026-12-30T00:00:00Z',
         last_renewal_idempotency_key: 'renew-op-inflight',
         last_renewal_status: 'pending',
         last_renewal_request_id: null,
@@ -90,7 +100,45 @@ describe('renewMerchantInsurancePolicy replay and concurrency safety', () => {
         policyId: 'pol-2b',
         idempotencyKey: 'renew-op-inflight',
       })
-    ).rejects.toMatchObject({ status: 409 });
+    ).resolves.toEqual({
+      success: true,
+      pending: false,
+      policyId: 'pol-2b',
+      newExpiryDate: '2027-12-30T00:00:00Z',
+      certificateUrl: 'https://mycover.ai/cert-2b.pdf',
+    });
+    expect(renewPolicyRetry).toHaveBeenCalledWith(
+      'mc-pol-2b',
+      expect.any(Object),
+      'renew-op-inflight'
+    );
+    expect(inFlightSameKey.updates).toHaveLength(1);
+    expect(inFlightSameKey.updates[0].payload.last_renewal_status).toBe(
+      'completed'
+    );
+
+    mockCreateMyCoverClient.mockReturnValue({
+      renewPolicy: vi.fn().mockRejectedValue(new Error('socket hang up')),
+    });
+    const transientDropDb = makeRenewalSupabase({
+      policy: {
+        id: 'pol-drop',
+        merchant_id: 'merch-1',
+        mycover_policy_id: 'mc-pol-drop',
+        status: 'active',
+      },
+    });
+    await expect(
+      renewMerchantInsurancePolicy(transientDropDb.supabase, 'merch-1', {
+        policyId: 'pol-drop',
+        idempotencyKey: 'renew-op-drop',
+      })
+    ).rejects.toThrow('socket hang up');
+    expect(transientDropDb.updates).toHaveLength(1);
+    expect(transientDropDb.updates[0].payload.last_renewal_status).toBe(
+      'pending'
+    );
+    mockCreateMyCoverClient.mockReturnValue({ renewPolicy });
 
     const failedReplay = makeRenewalSupabase({
       policy: {

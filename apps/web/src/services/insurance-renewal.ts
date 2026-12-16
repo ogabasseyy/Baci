@@ -8,6 +8,7 @@ import {
 import {
   BLOCKED_RENEWAL_STATUSES,
   InsuranceRenewalError,
+  isDefinitiveProviderRejection,
   markPendingRenewalFailed,
   type RenewalPolicyRow,
   type RenewMerchantPolicyResult,
@@ -99,35 +100,39 @@ export async function renewMerchantInsurancePolicy(
     );
   }
 
+  let alreadyReservedForKey = false;
   if (policy.last_renewal_idempotency_key === idempotencyKey) {
-    return replayStoredRenewal(policy);
-  }
-  if (policy.last_renewal_status === 'pending') {
+    const replayed = replayStoredRenewal(policy);
+    if (replayed) return replayed;
+    alreadyReservedForKey = true;
+  } else if (policy.last_renewal_status === 'pending') {
     throw new InsuranceRenewalError(
       'A renewal request is already pending for this policy.',
       409
     );
   }
 
-  const { data: reserved, error: reserveErr } = await supabase
-    .from('order_insurance_policies')
-    .update({
-      last_renewal_idempotency_key: idempotencyKey,
-      last_renewal_status: 'pending',
-      last_renewal_request_id: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', policy.id)
-    .eq('merchant_id', merchantId)
-    .or('last_renewal_status.is.null,last_renewal_status.neq.pending')
-    .select('id')
-    .maybeSingle<{ id: string }>();
-  if (reserveErr) throw new InsuranceRenewalError(reserveErr.message, 500);
-  if (!reserved) {
-    throw new InsuranceRenewalError(
-      'A renewal request is already pending for this policy.',
-      409
-    );
+  if (!alreadyReservedForKey) {
+    const { data: reserved, error: reserveErr } = await supabase
+      .from('order_insurance_policies')
+      .update({
+        last_renewal_idempotency_key: idempotencyKey,
+        last_renewal_status: 'pending',
+        last_renewal_request_id: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', policy.id)
+      .eq('merchant_id', merchantId)
+      .or('last_renewal_status.is.null,last_renewal_status.neq.pending')
+      .select('id')
+      .maybeSingle<{ id: string }>();
+    if (reserveErr) throw new InsuranceRenewalError(reserveErr.message, 500);
+    if (!reserved) {
+      throw new InsuranceRenewalError(
+        'A renewal request is already pending for this policy.',
+        409
+      );
+    }
   }
 
   let response: Awaited<ReturnType<typeof myCover.renewPolicy>>;
@@ -144,12 +149,14 @@ export async function renewMerchantInsurancePolicy(
       idempotencyKey
     );
   } catch (err) {
-    await markPendingRenewalFailed(
-      supabase,
-      policy.id,
-      merchantId,
-      idempotencyKey
-    );
+    if (isDefinitiveProviderRejection(err)) {
+      await markPendingRenewalFailed(
+        supabase,
+        policy.id,
+        merchantId,
+        idempotencyKey
+      );
+    }
     if (err instanceof MyCoverError) {
       throw new InsuranceRenewalError(err.message, err.status || 502);
     }

@@ -143,7 +143,7 @@ async function dispatchMyCoverEvent(
       payload.event === 'inspection.failed' ||
       payload.event === 'inspection.rejected'
     ) {
-      await handleInspectionFailed(supabase, payload.data);
+      await handleInspectionFailed(supabase, payload.data, payload.event_id);
       if (payload.event_id) {
         releaseClaimOnError = false;
         await completeMyCoverWebhookEventClaim(

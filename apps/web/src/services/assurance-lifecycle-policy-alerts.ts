@@ -25,6 +25,7 @@ export function sendInspectionStatusNotification(params: {
   orderId?: string | null;
   mode: InspectionReminderMode;
   cadenceKey: 'd2' | 'd5' | 'manual' | 'webhook';
+  eventId?: string | null;
   customerId?: string | null;
   customerEmail?: string | null;
   customerName?: string | null;
@@ -47,8 +48,10 @@ export function sendInspectionStatusNotification(params: {
   const dedupeKey =
     params.cadenceKey === 'manual'
       ? `insp:manual:${params.policyId}:${randomUUID().slice(0, 8)}`
-      : params.mode === 'retake'
-        ? `insp:retake:${params.policyId}:${new Date().toISOString().slice(0, 13)}`
+      : params.cadenceKey === 'webhook'
+        ? params.mode === 'retake' && params.eventId
+          ? `insp:retake:webhook:${params.policyId}:${params.eventId}`
+          : `insp:${params.mode}:webhook:${params.policyId}`
         : `insp:${params.mode}:${params.cadenceKey}:${params.policyId}`;
 
   const emailData = {

@@ -89,7 +89,8 @@ export async function handleInspectionCompleted(
 /** Handles explicit failed/rejected pre-loss video verification events. */
 export async function handleInspectionFailed(
   supabase: SupabaseClient,
-  data: MyCoverWebhookPayload['data']
+  data: MyCoverWebhookPayload['data'],
+  eventId?: string
 ) {
   const inspectionCategory = data.meta?.category ?? data.essential?.category;
   if (inspectionCategory && inspectionCategory !== 'preloss') {
@@ -112,7 +113,7 @@ export async function handleInspectionFailed(
       updated_at: new Date().toISOString(),
     })
     .eq('mycover_policy_id', policyId)
-    .neq('inspection_status', 'completed')
+    .or('inspection_status.is.null,inspection_status.neq.completed')
     .select(POLICY_WEBHOOK_RETURN_COLUMNS)
     .maybeSingle<MyCoverUpdatedPolicy>();
 
@@ -125,7 +126,12 @@ export async function handleInspectionFailed(
   }
 
   if (updatedPolicy) {
-    await dispatchWebhookInspectionAlert(supabase, updatedPolicy, 'retake');
+    await dispatchWebhookInspectionAlert(
+      supabase,
+      updatedPolicy,
+      'retake',
+      eventId
+    );
   }
 }
 
@@ -192,6 +198,7 @@ export async function handleClaimUpdate(
   await dispatchWebhookClaimAlert(supabase, {
     policy: updatedPolicy,
     token,
+    event,
     stageLabel: stage,
     comment: claimComment ?? undefined,
     claimId: claimId ?? undefined,

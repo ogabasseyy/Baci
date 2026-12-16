@@ -172,26 +172,36 @@ describe('MyCover claim and inspection webhook handlers', () => {
     ).rejects.toMatchObject({ message: 'db down' });
   });
 
-  it('persists inspection_status=failed when handleInspectionFailed runs', async () => {
-    const calls: { update?: Record<string, unknown> } = {};
+  it('persists inspection_status=failed when handleInspectionFailed runs (including null inspection_status)', async () => {
+    const calls: { update?: Record<string, unknown>; or?: string } = {};
     const chain = {
       update: (payload: Record<string, unknown>) => {
         calls.update = payload;
         return chain;
       },
       eq: () => chain,
-      neq: () => chain,
+      or: (expr: string) => {
+        calls.or = expr;
+        return chain;
+      },
       select: () => chain,
       maybeSingle: () =>
         Promise.resolve({ data: { id: 'pol-1' }, error: null }),
     };
     const supabase = { from: () => chain } as unknown as SupabaseClient;
 
-    await handleInspectionFailed(supabase, {
-      meta: { category: 'preloss', policy_id: 'mc-pol-1' },
-      sdk: { inspection_link: 'https://inspect.mycover.ai/retry/1' },
-    });
+    await handleInspectionFailed(
+      supabase,
+      {
+        meta: { category: 'preloss', policy_id: 'mc-pol-1' },
+        sdk: { inspection_link: 'https://inspect.mycover.ai/retry/1' },
+      },
+      'evt-fail-1'
+    );
 
+    expect(calls.or).toBe(
+      'inspection_status.is.null,inspection_status.neq.completed'
+    );
     expect(calls.update).toMatchObject({
       inspection_status: 'failed',
       inspection_link: 'https://inspect.mycover.ai/retry/1',

@@ -7,6 +7,7 @@ import {
   type AssuranceReminderChip,
   classifyPolicyRow,
   daysBetween,
+  fetchAllPages,
   type OrderJoinRow,
   type PolicyQueryRow,
 } from './assurance-lifecycle-types';
@@ -30,7 +31,14 @@ interface AssuredItemRow {
 
 const DELIVERED_STATUSES = new Set(['delivered', 'completed']);
 const TRANSIT_STATUSES = new Set(['pending', 'processing', 'shipped']);
-const ACTIVE_COVERAGE_STATUSES = new Set(['active', 'processing', 'claimed']);
+const ACTIVATED_HISTORY_STATUSES = new Set([
+  'active',
+  'processing',
+  'claimed',
+  'expired',
+  'cancelled',
+]);
+const MISSING_ORDER_CHUNK_SIZE = 200;
 
 /** Loads all merchant assurance policies, unactivated paid items, and reminder events. */
 export async function getMerchantAssuranceLifecycleSnapshot(
@@ -38,24 +46,30 @@ export async function getMerchantAssuranceLifecycleSnapshot(
   merchantId: string,
   now = new Date()
 ): Promise<AssuranceLifecycleSnapshot> {
-  const [policiesRes, itemsRes, eventsRes] = await Promise.all([
-    supabase
-      .from('order_insurance_policies')
-      .select(
-        'id, order_id, order_item_id, customer_name, customer_email, customer_phone, mycover_policy_number, status, inspection_status, inspection_link, claim_status, claim_stage, claim_link, certificate_url, policy_expiry_date, activation_failure_reason, source, items_insured, created_at'
-      )
-      .eq('merchant_id', merchantId)
-      .order('created_at', { ascending: false })
-      .limit(200),
-    supabase
-      .from('order_items')
-      .select(
-        'id, order_id, name, orders!inner(id, order_number, customer_name, customer_email, customer_phone, payment_status, shipping_status, delivered_at, created_at)'
-      )
-      .eq('has_assurance', true)
-      .eq('orders.merchant_id', merchantId)
-      .eq('orders.payment_status', 'paid')
-      .limit(250),
+  const [policies, assuredItems, eventsRes] = await Promise.all([
+    fetchAllPages<PolicyQueryRow>((from, to) =>
+      supabase
+        .from('order_insurance_policies')
+        .select(
+          'id, order_id, order_item_id, customer_id, customer_name, customer_email, customer_phone, mycover_policy_number, status, inspection_status, inspection_link, claim_status, claim_stage, claim_link, certificate_url, policy_expiry_date, activation_failure_reason, source, items_insured, created_at'
+        )
+        .eq('merchant_id', merchantId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to)
+    ),
+    fetchAllPages<AssuredItemRow>((from, to) =>
+      supabase
+        .from('order_items')
+        .select(
+          'id, order_id, name, orders!inner(id, order_number, customer_id, customer_name, customer_email, customer_phone, payment_status, shipping_status, delivered_at, created_at)'
+        )
+        .eq('has_assurance', true)
+        .eq('orders.merchant_id', merchantId)
+        .eq('orders.payment_status', 'paid')
+        .order('id', { ascending: true })
+        .range(from, to)
+    ),
     supabase
       .from('assurance_lifecycle_events')
       .select(
@@ -66,8 +80,6 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       .limit(500),
   ]);
 
-  if (policiesRes.error) throw new Error(policiesRes.error.message);
-  if (itemsRes.error) throw new Error(itemsRes.error.message);
   if (eventsRes.error) throw new Error(eventsRes.error.message);
 
   const remindersByPolicy = new Map<string, AssuranceReminderChip[]>();
@@ -97,17 +109,41 @@ export async function getMerchantAssuranceLifecycleSnapshot(
   const orderById = new Map<string, OrderJoinRow>();
   const coveredItemIds = new Set<string>();
   const coveredLegacyOrderIds = new Set<string>();
-  const assuredItems = (itemsRes.data ?? []) as AssuredItemRow[];
 
   for (const item of assuredItems) {
     const order = Array.isArray(item.orders) ? item.orders[0] : item.orders;
     if (order?.id) orderById.set(order.id, order);
   }
 
+  const missingOrderIds = Array.from(
+    new Set(
+      policies
+        .map((p) => p.order_id)
+        .filter(
+          (id): id is string =>
+            typeof id === 'string' && id.length > 0 && !orderById.has(id)
+        )
+    )
+  );
+  for (let i = 0; i < missingOrderIds.length; i += MISSING_ORDER_CHUNK_SIZE) {
+    const chunk = missingOrderIds.slice(i, i + MISSING_ORDER_CHUNK_SIZE);
+    const ordersRes = await supabase
+      .from('orders')
+      .select(
+        'id, order_number, customer_id, customer_name, customer_email, customer_phone, payment_status, shipping_status, delivered_at, created_at'
+      )
+      .eq('merchant_id', merchantId)
+      .in('id', chunk);
+    if (ordersRes.error) throw new Error(ordersRes.error.message);
+    for (const order of (ordersRes.data ?? []) as OrderJoinRow[]) {
+      orderById.set(order.id, order);
+    }
+  }
+
   const rows: AssuranceLifecycleRow[] = [];
-  for (const p of (policiesRes.data ?? []) as PolicyQueryRow[]) {
+  for (const p of policies) {
     const statusLower = (p.status ?? '').toLowerCase();
-    if (ACTIVE_COVERAGE_STATUSES.has(statusLower)) {
+    if (ACTIVATED_HISTORY_STATUSES.has(statusLower)) {
       if (p.order_item_id) coveredItemIds.add(p.order_item_id);
       else if (p.order_id) coveredLegacyOrderIds.add(p.order_id);
     }
@@ -124,6 +160,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       orderId: p.order_id,
       orderItemId: p.order_item_id,
       orderNumber: order?.order_number ?? null,
+      customerId: p.customer_id || order?.customer_id || null,
       customerName:
         p.customer_name?.trim() || order?.customer_name?.trim() || 'Customer',
       customerEmail: p.customer_email || order?.customer_email || null,
@@ -184,6 +221,7 @@ export async function getMerchantAssuranceLifecycleSnapshot(
       orderId: order.id,
       orderItemId: item.id,
       orderNumber: order.order_number,
+      customerId: order.customer_id ?? null,
       customerName: order.customer_name?.trim() || 'Customer',
       customerEmail: order.customer_email,
       customerPhone: order.customer_phone,

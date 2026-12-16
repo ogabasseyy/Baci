@@ -73,17 +73,59 @@ describe('webhook-lifecycle-alerts', () => {
   });
 
   it('dispatches inspection retake alert and filters claim tokens', async () => {
-    await dispatchWebhookInspectionAlert(supabase, fullPolicy, 'retake');
+    await dispatchWebhookInspectionAlert(
+      supabase,
+      fullPolicy,
+      'retake',
+      'evt-77'
+    );
     expect(mockSendInspection).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: 'retake', cadenceKey: 'webhook' })
+      expect.objectContaining({
+        mode: 'retake',
+        cadenceKey: 'webhook',
+        eventId: 'evt-77',
+      })
     );
 
     await dispatchWebhookClaimAlert(supabase, {
       policy: fullPolicy,
-      token: 'processing',
-      stageLabel: 'Processing',
+      token: 'repair_estimate',
+      stageLabel: 'Repair Estimate Submitted',
     });
     expect(mockSendClaim).not.toHaveBeenCalled();
+
+    await dispatchWebhookClaimAlert(supabase, {
+      policy: fullPolicy,
+      token: 'pending',
+      event: 'claim.submitted',
+      stageLabel: 'Pending',
+      claimId: 'claim-0',
+    });
+    expect(mockSendClaim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'submitted', claimId: 'claim-0' })
+    );
+
+    await dispatchWebhookClaimAlert(supabase, {
+      policy: fullPolicy,
+      token: 'declined',
+      event: 'claim.disapproved',
+      stageLabel: 'Declined',
+      claimId: 'claim-2',
+    });
+    expect(mockSendClaim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'disapproved', claimId: 'claim-2' })
+    );
+
+    await dispatchWebhookClaimAlert(supabase, {
+      policy: fullPolicy,
+      token: 'declined',
+      event: 'claim.rejected',
+      stageLabel: 'Rejected',
+      claimId: 'claim-3',
+    });
+    expect(mockSendClaim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'rejected', claimId: 'claim-3' })
+    );
 
     await dispatchWebhookClaimAlert(supabase, {
       policy: fullPolicy,
@@ -91,7 +133,7 @@ describe('webhook-lifecycle-alerts', () => {
       stageLabel: 'Offer Sent',
       claimId: 'claim-1',
     });
-    expect(mockSendClaim).toHaveBeenCalledWith(
+    expect(mockSendClaim).toHaveBeenLastCalledWith(
       expect.objectContaining({ status: 'offer_sent', claimId: 'claim-1' })
     );
   });

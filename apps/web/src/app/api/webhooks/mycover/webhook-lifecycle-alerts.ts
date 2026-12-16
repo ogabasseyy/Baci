@@ -4,14 +4,34 @@ import { logger } from '@/lib/logger';
 import { formatAssuranceDeviceLabel } from '@/services/assurance-lifecycle-types';
 import type { MyCoverUpdatedPolicy } from './webhook-types';
 
-const NOTIFIABLE_CLAIM_STATUSES = new Set<ClaimMilestoneStatus>([
-  'submitted',
-  'offer_sent',
-  'approved',
-  'paid',
-  'disapproved',
-  'rejected',
-]);
+export function toClaimMilestoneStatus(
+  token: string,
+  event?: string,
+  stageLabel?: string
+): ClaimMilestoneStatus | null {
+  switch (token) {
+    case 'pending':
+    case 'submitted':
+      return 'submitted';
+    case 'offer_sent':
+      return 'offer_sent';
+    case 'approved':
+      return 'approved';
+    case 'paid':
+      return 'paid';
+    case 'disapproved':
+      return 'disapproved';
+    case 'rejected':
+      return 'rejected';
+    case 'declined':
+      return event?.toLowerCase() === 'claim.disapproved' ||
+        stageLabel?.toLowerCase().includes('disapprov')
+        ? 'disapproved'
+        : 'rejected';
+    default:
+      return null;
+  }
+}
 
 async function loadLifecycleHelpers() {
   return await import('@/services/assurance-lifecycle-notifications');
@@ -60,7 +80,8 @@ export async function dispatchWebhookPolicyIssuedAlert(
 export async function dispatchWebhookInspectionAlert(
   supabase: SupabaseClient,
   policy: MyCoverUpdatedPolicy,
-  mode: 'completed' | 'retake'
+  mode: 'completed' | 'retake',
+  eventId?: string
 ): Promise<void> {
   if (!policy.merchant_id) return;
   try {
@@ -81,6 +102,7 @@ export async function dispatchWebhookInspectionAlert(
       orderId: policy.order_id,
       mode,
       cadenceKey: 'webhook',
+      eventId,
       customerId: policy.customer_id,
       customerEmail: policy.customer_email,
       customerName: policy.customer_name,
@@ -104,15 +126,18 @@ export async function dispatchWebhookClaimAlert(
   params: {
     policy: MyCoverUpdatedPolicy;
     token: string;
+    event?: string;
     stageLabel: string;
     comment?: string;
     claimId?: string;
   }
 ): Promise<void> {
-  if (
-    !params.policy.merchant_id ||
-    !NOTIFIABLE_CLAIM_STATUSES.has(params.token as ClaimMilestoneStatus)
-  ) {
+  const status = toClaimMilestoneStatus(
+    params.token,
+    params.event,
+    params.stageLabel
+  );
+  if (!params.policy.merchant_id || !status) {
     return;
   }
   try {
@@ -129,7 +154,7 @@ export async function dispatchWebhookClaimAlert(
       context,
       policyId: params.policy.id,
       orderId: params.policy.order_id,
-      status: params.token as ClaimMilestoneStatus,
+      status,
       stageLabel: params.stageLabel,
       comment: params.comment,
       claimId: params.claimId,

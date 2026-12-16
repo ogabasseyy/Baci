@@ -57,6 +57,7 @@ describe('runAssuranceLifecycleSweep', () => {
           orderId: 'ord-1',
           orderItemId: 'item-1',
           orderNumber: 'ORD-1',
+          customerId: 'cust-1',
           customerEmail: 'a@example.com',
           customerName: 'Ada',
           deviceLabel: 'iPhone 16',
@@ -66,6 +67,7 @@ describe('runAssuranceLifecycleSweep', () => {
           stage: 'pending_inspection',
           policyId: 'pol-1',
           orderId: 'ord-2',
+          customerId: 'cust-2',
           customerEmail: 'b@example.com',
           customerName: 'Bola',
           policyNumber: 'MCA-1',
@@ -78,6 +80,7 @@ describe('runAssuranceLifecycleSweep', () => {
           stage: 'expiring_soon',
           policyId: 'pol-2',
           orderId: null,
+          customerId: 'cust-3',
           customerEmail: 'c@example.com',
           customerName: 'Chidi',
           policyNumber: 'MCA-2',
@@ -101,11 +104,13 @@ describe('runAssuranceLifecycleSweep', () => {
               }),
             }),
             select: () => ({
-              limit: () =>
-                Promise.resolve({
-                  data: [{ merchant_id: 'merch-1' }],
-                  error: null,
-                }),
+              order: () => ({
+                range: () =>
+                  Promise.resolve({
+                    data: [{ id: 'p1', merchant_id: 'merch-1' }],
+                    error: null,
+                  }),
+              }),
             }),
           };
         }
@@ -113,7 +118,9 @@ describe('runAssuranceLifecycleSweep', () => {
           select: () => ({
             eq: () => ({
               eq: () => ({
-                limit: () => Promise.resolve({ data: [], error: null }),
+                order: () => ({
+                  range: () => Promise.resolve({ data: [], error: null }),
+                }),
               }),
             }),
           }),
@@ -132,13 +139,69 @@ describe('runAssuranceLifecycleSweep', () => {
       expiryRemindersSent: 1,
     });
     expect(mockSendActivation).toHaveBeenCalledWith(
-      expect.objectContaining({ cadence: 'day_2' })
+      expect.objectContaining({ cadence: 'day_2', customerId: 'cust-1' })
     );
     expect(mockSendInspection).toHaveBeenCalledWith(
-      expect.objectContaining({ cadenceKey: 'd5', mode: 'pending' })
+      expect.objectContaining({
+        cadenceKey: 'd5',
+        mode: 'pending',
+        customerId: 'cust-2',
+      })
     );
     expect(mockSendExpiry).toHaveBeenCalledWith(
-      expect.objectContaining({ cadence: 'd7' })
+      expect.objectContaining({ cadence: 'd7', customerId: 'cust-3' })
     );
+  });
+
+  it('paginates merchant discovery past a full 1000-row page', async () => {
+    const now = new Date('2026-12-16T08:00:00Z');
+    mockGetSnapshot.mockResolvedValue({ kpis: {}, rows: [] });
+    const firstPage = Array.from({ length: 1000 }, (_, i) => ({
+      id: `p-${i}`,
+      merchant_id: 'merch-1',
+    }));
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'order_insurance_policies') {
+          return {
+            update: () => ({
+              eq: () => ({
+                lt: () => ({
+                  select: () => Promise.resolve({ data: [], error: null }),
+                }),
+              }),
+            }),
+            select: () => ({
+              order: () => ({
+                range: (from: number) =>
+                  Promise.resolve({
+                    data:
+                      from === 0
+                        ? firstPage
+                        : [{ id: 'p-1000', merchant_id: 'merch-2' }],
+                    error: null,
+                  }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: () => ({
+                  range: () => Promise.resolve({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await runAssuranceLifecycleSweep(supabase, now);
+    expect(summary.merchantsScanned).toBe(2);
+    expect(mockGetSnapshot).toHaveBeenCalledWith(supabase, 'merch-2', now);
   });
 });

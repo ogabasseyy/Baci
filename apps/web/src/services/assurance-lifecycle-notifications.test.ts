@@ -6,6 +6,7 @@ import {
   resolveMerchantAssuranceContext,
   sendActivationReminder,
   sendClaimMilestoneNotification,
+  sendInspectionStatusNotification,
   sendPolicyIssuedNotification,
 } from './assurance-lifecycle-notifications';
 
@@ -43,6 +44,7 @@ function makeNotifySupabase(options?: {
     select: vi.fn(() => ({ maybeSingle: maybeSingleEvent })),
   };
   const updateEq = vi.fn().mockResolvedValue({ error: null });
+  const insert = vi.fn(() => ({ select: () => ({ single }) }));
 
   const supabase = {
     from: vi.fn((table: string) => {
@@ -78,7 +80,7 @@ function makeNotifySupabase(options?: {
         };
       }
       return {
-        insert: () => ({ select: () => ({ single }) }),
+        insert,
         update: vi.fn((patch: { status?: string }) =>
           patch.status === 'pending' ? eqChainEvent : { eq: updateEq }
         ),
@@ -86,7 +88,7 @@ function makeNotifySupabase(options?: {
     }),
   } as unknown as SupabaseClient;
 
-  return { supabase, updateEq };
+  return { supabase, updateEq, insert };
 }
 
 describe('assurance-lifecycle-notifications', () => {
@@ -178,6 +180,56 @@ describe('assurance-lifecycle-notifications', () => {
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         subject: 'Claim Settlement Offer Ready (MCA-10)',
+      })
+    );
+  });
+
+  it('uses stable cadence keys for scheduled retakes and eventId keys for webhook retakes', async () => {
+    const d2Mock = makeNotifySupabase();
+    await sendInspectionStatusNotification({
+      supabase: d2Mock.supabase,
+      context,
+      policyId: 'pol-1',
+      mode: 'retake',
+      cadenceKey: 'd2',
+      customerEmail: 'buyer@example.com',
+      policyNumber: 'MCA-10',
+      deviceLabel: 'iPhone 16',
+    });
+    expect(d2Mock.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ dedupe_key: 'insp:retake:d2:pol-1' })
+    );
+
+    const d5Mock = makeNotifySupabase();
+    await sendInspectionStatusNotification({
+      supabase: d5Mock.supabase,
+      context,
+      policyId: 'pol-1',
+      mode: 'retake',
+      cadenceKey: 'd5',
+      customerEmail: 'buyer@example.com',
+      policyNumber: 'MCA-10',
+      deviceLabel: 'iPhone 16',
+    });
+    expect(d5Mock.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ dedupe_key: 'insp:retake:d5:pol-1' })
+    );
+
+    const whMock = makeNotifySupabase();
+    await sendInspectionStatusNotification({
+      supabase: whMock.supabase,
+      context,
+      policyId: 'pol-1',
+      mode: 'retake',
+      cadenceKey: 'webhook',
+      eventId: 'evt-9',
+      customerEmail: 'buyer@example.com',
+      policyNumber: 'MCA-10',
+      deviceLabel: 'iPhone 16',
+    });
+    expect(whMock.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dedupe_key: 'insp:retake:webhook:pol-1:evt-9',
       })
     );
   });

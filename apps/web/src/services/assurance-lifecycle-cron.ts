@@ -7,6 +7,7 @@ import {
   sendTargetedExpiryReminder,
 } from './assurance-lifecycle-notifications';
 import { getMerchantAssuranceLifecycleSnapshot } from './assurance-lifecycle-query';
+import { fetchAllPages } from './assurance-lifecycle-types';
 import { syncClaimsWithClient } from './insurance-claim-sync-runner';
 
 export interface AssuranceLifecycleCronSummary {
@@ -24,22 +25,35 @@ async function collectTargetMerchantIds(
   supabase: SupabaseClient
 ): Promise<string[]> {
   const [polMerchants, orderMerchants] = await Promise.all([
-    supabase.from('order_insurance_policies').select('merchant_id').limit(200),
-    supabase
-      .from('order_items')
-      .select('orders!inner(merchant_id)')
-      .eq('has_assurance', true)
-      .eq('orders.payment_status', 'paid')
-      .limit(200),
+    fetchAllPages<{ merchant_id: string | null }>(
+      (from, to) =>
+        supabase
+          .from('order_insurance_policies')
+          .select('id, merchant_id')
+          .order('id', { ascending: true })
+          .range(from, to),
+      1000
+    ),
+    fetchAllPages<{
+      orders: { merchant_id?: string } | Array<{ merchant_id?: string }> | null;
+    }>(
+      (from, to) =>
+        supabase
+          .from('order_items')
+          .select('id, orders!inner(merchant_id)')
+          .eq('has_assurance', true)
+          .eq('orders.payment_status', 'paid')
+          .order('id', { ascending: true })
+          .range(from, to),
+      1000
+    ),
   ]);
 
   const ids = new Set<string>();
-  for (const row of polMerchants.data ?? []) {
+  for (const row of polMerchants) {
     if (row.merchant_id) ids.add(row.merchant_id);
   }
-  for (const row of (orderMerchants.data ?? []) as Array<{
-    orders: { merchant_id?: string } | Array<{ merchant_id?: string }> | null;
-  }>) {
+  for (const row of orderMerchants) {
     const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
     if (order?.merchant_id) ids.add(order.merchant_id);
   }
@@ -124,6 +138,7 @@ export async function runAssuranceLifecycleSweep(
           orderId: row.orderId,
           orderItemId: row.orderItemId,
           orderNumber: row.orderNumber || row.orderId.slice(0, 8),
+          customerId: row.customerId,
           customerEmail: row.customerEmail,
           customerName: row.customerName,
           deviceLabel: row.deviceLabel,
@@ -148,6 +163,7 @@ export async function runAssuranceLifecycleSweep(
             orderId: row.orderId,
             mode: row.inspectionStatus === 'failed' ? 'retake' : 'pending',
             cadenceKey,
+            customerId: row.customerId,
             customerEmail: row.customerEmail,
             customerName: row.customerName,
             policyNumber: row.policyNumber || 'Active Policy',
@@ -174,6 +190,7 @@ export async function runAssuranceLifecycleSweep(
           policyId: row.policyId,
           orderId: row.orderId,
           cadence,
+          customerId: row.customerId,
           customerEmail: row.customerEmail,
           customerName: row.customerName,
           policyNumber: row.policyNumber || 'Active Policy',

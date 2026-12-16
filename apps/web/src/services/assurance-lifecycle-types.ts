@@ -1,4 +1,5 @@
 import {
+  ASSURANCE_EXPIRY_REMINDER_WINDOW_DAYS,
   getAssuranceExpiringDaysRemaining,
   isTerminalClaimStatusToken,
 } from '@baci/shared/insurance';
@@ -34,6 +35,7 @@ export interface AssuranceLifecycleRow {
   orderId: string | null;
   orderItemId: string | null;
   orderNumber: string | null;
+  customerId: string | null;
   customerName: string;
   customerEmail: string | null;
   customerPhone: string | null;
@@ -77,6 +79,7 @@ export interface PolicyQueryRow {
   id: string;
   order_id: string | null;
   order_item_id: string | null;
+  customer_id: string | null;
   customer_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;
@@ -98,6 +101,7 @@ export interface PolicyQueryRow {
 export interface OrderJoinRow {
   id: string;
   order_number: string | null;
+  customer_id: string | null;
   customer_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;
@@ -169,7 +173,8 @@ export function classifyPolicyRow(
 
   const daysRemaining = getAssuranceExpiringDaysRemaining(
     policy.policy_expiry_date,
-    now.getTime()
+    ASSURANCE_EXPIRY_REMINDER_WINDOW_DAYS,
+    now
   );
   const hasOpenClaim =
     Boolean(policy.claim_status) &&
@@ -197,4 +202,26 @@ export function classifyPolicyRow(
   }
 
   return { stage, edgeFlags, daysRemaining };
+}
+
+/** Fetches all rows in bounded pages to avoid silent truncation past default limits. */
+export async function fetchAllPages<T>(
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  pageSize = 500,
+  maxPages = 40
+): Promise<T[]> {
+  const results: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error } = await fetchPage(from, to);
+    if (error) throw new Error(error.message);
+    const batch = data ?? [];
+    results.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  return results;
 }

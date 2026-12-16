@@ -16,6 +16,7 @@ const sampleRow: AssuranceLifecycleRow = {
   orderId: 'ord-1',
   orderItemId: 'item-1',
   orderNumber: 'ORD-404',
+  customerId: 'cust-1',
   customerName: 'Amaka Obi',
   customerEmail: 'amaka@example.com',
   customerPhone: '08012345678',

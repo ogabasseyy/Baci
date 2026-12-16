@@ -30,11 +30,19 @@
 @source "../../components/storefront/brand-products.tsx";
 @source "../../components/storefront/price-range-products.tsx";
 @source "../../components/storefront/product-rail-price.tsx";
+@source "../../components/storefront/review-card.tsx";
+@source "../../components/storefront/review-form.tsx";
+@source "../../components/storefront/reviews-section.tsx";
+@source "../../components/storefront/star-rating.tsx";
 @source "../../components/ui/button.tsx";
+@source "../../components/ui/card.tsx";
 @source "../../components/ui/dialog.tsx";
 @source "../../components/ui/input.tsx";
+@source "../../components/ui/label.tsx";
+@source "../../components/ui/select.tsx";
 @source "../../components/ui/sheet.tsx";
 @source "../../components/ui/tabs.tsx";
+@source "../../components/ui/textarea.tsx";
 @source "../../components/ui/tooltip.tsx";
 
 .ogabassey-pdp-deferred-tabs-container {

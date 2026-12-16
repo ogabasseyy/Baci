@@ -94,4 +94,61 @@ describe('sendDeliveredNotification', () => {
       error: 'provider unavailable',
     });
   });
+
+  it('embeds canonical category PDP ?review=1&order=<uuid>#reviews links and prefers active primary custom domain', async () => {
+    sendEmail.mockResolvedValue({ success: true, messageId: 'message-2' });
+
+    const orderUuid = '11111111-1111-4111-8111-111111111111';
+    const result = await sendDeliveredNotification({
+      merchantId: 'merchant-1',
+      featureSettings: null,
+      merchant: {
+        ...merchant,
+        domains: [
+          { domain: 'ogabassey.com', is_primary: true, status: 'active' },
+        ],
+      },
+      order: {
+        ...order,
+        id: orderUuid,
+        order_items: [
+          {
+            name: 'iPhone 13',
+            quantity: 1,
+            product_id: '22222222-2222-4222-8222-222222222222',
+            products: {
+              id: '22222222-2222-4222-8222-222222222222',
+              slug: 'iphone-13',
+              category: 'Smartphones',
+              categories: { slug: 'smartphones', is_active: true },
+            },
+          },
+          {
+            name: 'Uncategorized Accessory',
+            quantity: 2,
+            product_id: '33333333-3333-4333-8333-333333333333',
+            products: {
+              id: '33333333-3333-4333-8333-333333333333',
+              slug: 'usb-c-cable',
+              category: null,
+            },
+          },
+        ],
+      },
+    });
+
+    expect(result.status).toBe('sent');
+    const sentPayload = sendEmail.mock.calls[0]?.[0] as {
+      htmlContent: string;
+      textContent: string;
+    };
+    expect(sentPayload.htmlContent).toContain('Rate &amp; Review Product');
+    expect(sentPayload.htmlContent).toContain('⭐ Review Your Purchase');
+    expect(sentPayload.textContent).toContain(
+      `https://ogabassey.com/smartphones/iphone-13?review=1&order=${orderUuid}#reviews`
+    );
+    expect(sentPayload.textContent).toContain(
+      `https://ogabassey.com/products/usb-c-cable?review=1&order=${orderUuid}#reviews`
+    );
+  });
 });

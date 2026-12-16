@@ -42,4 +42,59 @@ describe('ReviewForm', () => {
       );
     });
   });
+
+  it('submits camelCase review payload with optional orderId and shows thank-you state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ success: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onSuccess = vi.fn();
+
+    render(
+      <ReviewForm
+        productId="11111111-1111-4111-8111-111111111111"
+        productName="iPhone 13"
+        orderId="22222222-2222-4222-8222-222222222222"
+        onSuccess={onSuccess}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 5 out of 5' }));
+    fireEvent.change(screen.getByLabelText('Email *'), {
+      target: { value: 'buyer@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Name (optional)'), {
+      target: { value: 'Jane Buyer' },
+    });
+    fireEvent.change(screen.getByLabelText('Review Title (optional)'), {
+      target: { value: 'Authentic device' },
+    });
+    fireEvent.change(screen.getByLabelText('Your Review (optional)'), {
+      target: { value: 'Fast delivery and sealed box.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Review' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Thank You!')).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        productId: '11111111-1111-4111-8111-111111111111',
+        orderId: '22222222-2222-4222-8222-222222222222',
+        customerEmail: 'buyer@example.com',
+        customerName: 'Jane Buyer',
+        rating: 5,
+        title: 'Authentic device',
+        body: 'Fast delivery and sealed box.',
+      }),
+    });
+    expect(window.localStorage.getItem('customerEmail')).toBe(
+      'buyer@example.com'
+    );
+    expect(onSuccess).toHaveBeenCalledOnce();
+  });
 });

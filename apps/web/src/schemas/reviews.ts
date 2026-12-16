@@ -1,18 +1,49 @@
 import { z } from 'zod';
 import { sanitizeEmail, sanitizeText } from '@/lib/sanitize-core';
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeOptionalId(value: unknown): unknown {
+  if (value === null || value === undefined || value === '') {
+    return undefined;
+  }
+  return value;
+}
+
+function normalizeReviewSubmissionPayload(raw: unknown): unknown {
+  if (!isPlainRecord(raw)) {
+    return raw;
+  }
+
+  return {
+    productId: raw.productId ?? raw.product_id,
+    merchantId: normalizeOptionalId(raw.merchantId ?? raw.merchant_id),
+    orderId: normalizeOptionalId(raw.orderId ?? raw.order_id),
+    customerEmail: raw.customerEmail ?? raw.customer_email,
+    customerName: raw.customerName ?? raw.customer_name,
+    rating: raw.rating,
+    title: raw.title,
+    body: raw.body,
+  };
+}
+
 /**
  * Review Submission Schema
  *
- * Validates and sanitizes review submissions.
- * Text fields are sanitized to prevent XSS.
+ * Validates and sanitizes review submissions (accepting both camelCase and
+ * snake_case storefront payloads). `merchantId` is optional because
+ * `POST /api/reviews` resolves & verifies `product.merchant_id` authoritatively.
  */
-export const reviewSubmissionSchema = z.object({
+const reviewSubmissionObjectSchema = z.object({
   productId: z.uuid('Invalid product ID'),
-  merchantId: z.uuid('Invalid merchant ID'),
+  merchantId: z.uuid('Invalid merchant ID').optional(),
+  orderId: z.uuid('Invalid order ID').optional(),
   customerEmail: z
-    .email('Invalid email format')
-    .max(254, 'Email too long')
+    .string()
+    .trim()
+    .pipe(z.email('Invalid email format').max(254, 'Email too long'))
     .transform(sanitizeEmail),
   customerName: z
     .string()
@@ -37,5 +68,10 @@ export const reviewSubmissionSchema = z.object({
     .nullable()
     .transform((val) => (val ? sanitizeText(val, 5000) : val)),
 });
+
+export const reviewSubmissionSchema = z.preprocess(
+  normalizeReviewSubmissionPayload,
+  reviewSubmissionObjectSchema
+);
 
 export type ReviewSubmissionInput = z.infer<typeof reviewSubmissionSchema>;

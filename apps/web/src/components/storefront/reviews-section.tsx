@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { isValidUuid } from '@/lib/sanitize-core';
 import { cn } from '@/lib/utils';
 import { ReviewCard } from './review-card';
 import { ReviewForm } from './review-form';
@@ -35,82 +36,114 @@ interface ReviewStats {
   distribution: Record<string, number>;
 }
 
-interface ReviewsSectionProps {
+export interface ReviewsSectionProps {
   productId: string;
   productName: string;
+  initialOpenForm?: boolean;
+  initialOrderId?: string;
   className?: string;
 }
 
 interface ReviewsResponse {
   reviews: Review[];
-  stats: ReviewStats;
+  stats: ReviewStats | null;
   pagination: { hasMore: boolean };
 }
 
 const REVIEWS_PAGE_SIZE = 10;
 
-// Module-scope helper keeps the throw/try out of the component body so React
-// Compiler can memoize it (react-doctor `todo` bailouts).
+function readReviewDeepLinkState() {
+  if (typeof window === 'undefined') {
+    return {
+      openForm: false,
+      orderId: undefined as string | undefined,
+      shouldScroll: false,
+    };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const openForm = params.get('review') === '1';
+  const rawOrder = params.get('order')?.trim();
+  const orderId = rawOrder && isValidUuid(rawOrder) ? rawOrder : undefined;
+  return {
+    openForm,
+    orderId,
+    shouldScroll: openForm || window.location.hash === '#reviews',
+  };
+}
+
+// Module-scope helper keeps throw/try out of component body for React Compiler.
 async function fetchProductReviews(
   productId: string,
   sortBy: string,
   offset: number
 ): Promise<ReviewsResponse> {
-  const response = await fetch(
-    `/api/reviews?product_id=${productId}&sort=${sortBy}&limit=${REVIEWS_PAGE_SIZE}&offset=${offset}`
-  );
-
+  const params = new URLSearchParams({
+    productId,
+    sort: sortBy,
+    limit: String(REVIEWS_PAGE_SIZE),
+    offset: String(offset),
+  });
+  const response = await fetch(`/api/reviews?${params.toString()}`);
   if (!response.ok) {
     throw new Error('Failed to fetch reviews');
   }
-
   return (await response.json()) as ReviewsResponse;
 }
 
 export function ReviewsSection({
   productId,
   productName,
+  initialOpenForm = false,
+  initialOrderId,
   className,
 }: ReviewsSectionProps) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [stats, setStats] = useState<ReviewStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sortBy, setSortBy] = useState('newest');
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(
+    () => initialOpenForm || readReviewDeepLinkState().openForm
+  );
+  const [orderId] = useState<string | undefined>(
+    () => initialOrderId ?? readReviewDeepLinkState().orderId
+  );
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [prevProductId, setPrevProductId] = useState(productId);
 
-  // Show the loading state for a new product during render instead of via an
-  // effect (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
   if (productId !== prevProductId) {
     setPrevProductId(productId);
     setIsLoading(true);
   }
 
   useEffect(() => {
-    let cancelled = false;
+    const deepLink = readReviewDeepLinkState();
+    if (deepLink.openForm) setShowForm(true);
+    if (deepLink.shouldScroll) {
+      const target = document.getElementById('reviews');
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, []);
 
+  useEffect(() => {
+    let cancelled = false;
     fetchProductReviews(productId, sortBy, 0)
       .then((data) => {
         if (cancelled) return;
-        setReviews(data.reviews);
+        setReviews(data.reviews ?? []);
         setOffset(REVIEWS_PAGE_SIZE);
-        setStats(data.stats);
-        setHasMore(data.pagination.hasMore);
+        setStats(data.stats ?? null);
+        setHasMore(Boolean(data.pagination?.hasMore));
       })
       .catch((error) => {
-        if (!cancelled) {
-          console.error('Error fetching reviews:', error);
-        }
+        if (!cancelled) console.error('Error fetching reviews:', error);
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -120,17 +153,13 @@ export function ReviewsSection({
     setIsLoadingMore(true);
     fetchProductReviews(productId, sortBy, offset)
       .then((data) => {
-        setReviews((prev) => [...prev, ...data.reviews]);
+        setReviews((prev) => [...prev, ...(data.reviews ?? [])]);
         setOffset((prev) => prev + REVIEWS_PAGE_SIZE);
-        setStats(data.stats);
-        setHasMore(data.pagination.hasMore);
+        setStats(data.stats ?? null);
+        setHasMore(Boolean(data.pagination?.hasMore));
       })
-      .catch((error) => {
-        console.error('Error fetching reviews:', error);
-      })
-      .finally(() => {
-        setIsLoadingMore(false);
-      });
+      .catch((error) => console.error('Error fetching reviews:', error))
+      .finally(() => setIsLoadingMore(false));
   };
 
   const handleSortChange = (value: string) => {
@@ -138,21 +167,6 @@ export function ReviewsSection({
     setSortBy(value);
     setOffset(0);
   };
-
-  const handleReviewSuccess = () => {
-    setShowForm(false);
-    // Don't refresh immediately since review is pending
-  };
-
-  if (isLoading) {
-    return (
-      <div className={cn('py-8', className)}>
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="size-8 animate-spin text-muted-foreground" />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <section className={cn('py-8', className)} id="reviews">
@@ -171,12 +185,18 @@ export function ReviewsSection({
           <ReviewForm
             productId={productId}
             productName={productName}
-            onSuccess={handleReviewSuccess}
+            orderId={orderId}
+            onSuccess={() => setShowForm(false)}
           />
         </div>
       )}
 
-      {stats && stats.reviewCount > 0 ? (
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12" role="status">
+          <Loader2 className="size-8 animate-spin text-muted-foreground" />
+          <span className="sr-only">Loading reviews...</span>
+        </div>
+      ) : stats && stats.reviewCount > 0 ? (
         <>
           <RatingSummary
             averageRating={stats.averageRating}
@@ -184,7 +204,6 @@ export function ReviewsSection({
             distribution={stats.distribution}
             className="mb-8 p-6 bg-muted/30 rounded-lg"
           />
-
           <div className="flex items-center justify-between mb-6">
             <span className="text-muted-foreground">
               Showing {reviews.length} of {stats.reviewCount} reviews
@@ -202,13 +221,11 @@ export function ReviewsSection({
               </SelectContent>
             </Select>
           </div>
-
           <div className="space-y-6">
             {reviews.map((review) => (
               <ReviewCard key={review.id} review={review} />
             ))}
           </div>
-
           {hasMore && (
             <div className="mt-6 text-center">
               <Button
@@ -240,7 +257,6 @@ export function ReviewsSection({
   );
 }
 
-// Compact version for product cards
 interface ProductRatingProps {
   averageRating: number;
   reviewCount: number;
@@ -255,7 +271,6 @@ export function ProductRating({
   className,
 }: ProductRatingProps) {
   if (reviewCount === 0) return null;
-
   return (
     <div className={cn('flex items-center gap-1', className)}>
       <StarRating rating={averageRating} size={size} />

@@ -8,7 +8,11 @@ import {
 } from '@/lib/get-merchant-for-api-request';
 import { createClient } from '@/lib/supabase/server';
 import { reviewSubmissionSchema } from '@/schemas/reviews';
+import { applyReviewSort } from './apply-review-sort';
 import { getReviewsReadClient } from './get-reviews-read-client';
+import { normalizeProductReviewStats } from './normalize-product-review-stats';
+import { parseReviewsGetParams } from './parse-reviews-get-params';
+import { parseSubmitReviewRpcResult } from './parse-submit-review-rpc-result';
 
 const PUBLIC_REVIEW_LIST_SELECT = `
   id,
@@ -59,25 +63,33 @@ const DASHBOARD_REVIEW_LIST_SELECT = `
 /**
  * Product Reviews API
  *
- * GET /api/reviews?productId=xxx - Get reviews for a product (public)
- * GET /api/reviews?merchantId=xxx - Get all reviews for merchant (authenticated)
- * POST /api/reviews - Submit a new review
+ * GET /api/reviews?productId=xxx - Get approved reviews for a product (public)
+ * GET /api/reviews?merchantId=xxx - Get reviews for merchant (authenticated)
+ * POST /api/reviews - Submit a new customer review via least-privilege RPC
  */
 
-// GET - Fetch reviews
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const productId = searchParams.get('productId');
-    const merchantId = searchParams.get('merchantId');
-    const status = searchParams.get('status');
-    const page = Number.parseInt(searchParams.get('page') || '1', 10);
-    const limit = Number.parseInt(searchParams.get('limit') || '10', 10);
-    const offset = (page - 1) * limit;
+    const parsedParams = parseReviewsGetParams(searchParams);
+    if (!parsedParams.ok) {
+      return NextResponse.json(
+        { error: parsedParams.error },
+        { status: parsedParams.status }
+      );
+    }
 
-    // Merchant-scoped review lists are dashboard data even when filtered to
-    // approved reviews; public storefront reads should use productId only.
-    const isDashboardRequest = Boolean(merchantId);
+    const {
+      isDashboardRequest,
+      productId,
+      merchantId,
+      status,
+      customerEmail,
+      sort,
+      page,
+      limit,
+      offset,
+    } = parsedParams.params;
 
     const supabase = await getReviewsReadClient(isDashboardRequest);
 
@@ -90,7 +102,6 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
 
-      // Verify user owns or is staff of this merchant
       const merchantContext = await getMerchantForApiRequest(supabase, user.id);
       if (!merchantContext || merchantContext.merchantId !== merchantId) {
         return NextResponse.json(
@@ -115,33 +126,27 @@ export async function GET(request: NextRequest) {
 
     if (productId) {
       query = query.eq('product_id', productId);
-      // For public product page, only show approved reviews
-      if (!merchantId) {
+      if (!isDashboardRequest) {
         query = query.eq('status', 'approved');
       }
     }
 
-    if (merchantId) {
+    if (isDashboardRequest && merchantId) {
       query = query.eq('merchant_id', merchantId);
       if (status) {
         query = query.eq('status', status);
       }
+      if (customerEmail) {
+        query = query.eq('customer_email', customerEmail);
+      }
     }
 
-    if (searchParams.get('customerEmail')) {
-      query = query.eq(
-        'customer_email',
-        searchParams.get('customerEmail')?.toLowerCase()
-      );
-    }
-
+    const sortedQuery = applyReviewSort(query, sort);
     const {
       data: reviews,
       error,
       count,
-    } = await query
-      .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+    } = await sortedQuery.range(offset, offset + limit - 1);
 
     if (error) {
       console.error('Error fetching reviews:', error);
@@ -151,27 +156,28 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Get rating stats if fetching for a product
     let stats = null;
     if (productId) {
       const { data: statsData } = await supabase.rpc(
         'get_product_rating_stats',
         { p_product_id: productId }
       );
-
-      if (statsData && statsData.length > 0) {
-        stats = statsData[0];
-      }
+      stats = normalizeProductReviewStats(statsData);
     }
 
+    const total = count || 0;
+    const returnedCount = reviews?.length ?? 0;
+
     return NextResponse.json({
-      reviews,
+      reviews: reviews ?? [],
       stats,
       pagination: {
         page,
         limit,
-        total: count || 0,
-        totalPages: Math.ceil((count || 0) / limit),
+        offset,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasMore: offset + returnedCount < total,
       },
     });
   } catch (error) {
@@ -183,7 +189,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - Submit a new review
 export async function POST(request: NextRequest) {
   try {
     // CSRF: handled by Origin-based middleware in proxy.ts (guest storefront route)
@@ -203,6 +208,7 @@ export async function POST(request: NextRequest) {
     const {
       productId,
       merchantId,
+      orderId,
       customerEmail,
       customerName,
       rating,
@@ -213,82 +219,43 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
 
-    // Check if product exists
-    const { data: product, error: productError } = await supabase
-      .from('products')
-      .select('id, merchant_id, name')
-      .eq('id', productId)
-      .single();
+    const { data: rpcData, error: rpcError } = await supabase.rpc(
+      'submit_storefront_product_review',
+      {
+        p_product_id: productId,
+        p_customer_email: customerEmail,
+        p_rating: rating,
+        p_merchant_id: merchantId ?? null,
+        p_order_id: orderId ?? null,
+        p_customer_name: customerName ?? null,
+        p_title: title ?? null,
+        p_body: reviewBody ?? null,
+      }
+    );
 
-    if (productError || !product) {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-    }
-
-    // Check if customer already reviewed this product
-    const { data: existingReview } = await supabase
-      .from('product_reviews')
-      .select('id')
-      .eq('product_id', productId)
-      .eq('customer_email', customerEmail) // Already sanitized and lowercased by schema
-      .single();
-
-    if (existingReview) {
+    if (rpcError) {
+      console.error('Error submitting review via RPC:', rpcError);
       return NextResponse.json(
-        { error: 'You have already reviewed this product' },
-        { status: 409 }
+        { error: 'Failed to submit review' },
+        { status: 500 }
       );
     }
 
-    // Check for verified purchase
-    let verifiedPurchase = false;
-    let orderId: string | null = null;
+    const outcome = parseSubmitReviewRpcResult(rpcData);
 
-    const { data: orders } = await supabase
-      .from('orders')
-      .select('id')
-      .eq('customer_email', customerEmail) // Already sanitized
-      .eq('merchant_id', merchantId)
-      .in('payment_status', ['paid'])
-      .limit(1);
-
-    if (orders && orders.length > 0) {
-      // Check if order contains this product
-      const { data: orderItems } = await supabase
-        .from('order_items')
-        .select('id')
-        .eq('order_id', orders[0].id)
-        .eq('product_id', productId)
-        .limit(1);
-
-      if (orderItems && orderItems.length > 0) {
-        verifiedPurchase = true;
-        orderId = orders[0].id;
-      }
+    if (outcome.code === 'product_not_found') {
+      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
-
-    // Insert the review
-    const { data: review, error: insertError } = await supabase
-      .from('product_reviews')
-      .insert({
-        product_id: productId,
-        merchant_id: merchantId,
-        order_id: orderId,
-        customer_email: customerEmail,
-        customer_name: customerName || null,
-        rating,
-        title: title || null,
-        body: reviewBody || null,
-        status: 'pending',
-        verified_purchase: verifiedPurchase,
-      })
-      // PERFORMANCE: Use explicit column selection instead of .select() to prevent overfetching full review rows on insertion
-      .select(
-        'id, product_id, merchant_id, order_id, customer_email, customer_name, rating, title, body, status, verified_purchase, created_at'
-      )
-      .single();
-
-    if (insertError) {
-      console.error('Error inserting review:', insertError);
+    if (
+      outcome.code === 'merchant_mismatch' ||
+      outcome.code === 'invalid_input'
+    ) {
+      return NextResponse.json({ error: outcome.error }, { status: 400 });
+    }
+    if (outcome.code === 'duplicate_review') {
+      return NextResponse.json({ error: outcome.error }, { status: 409 });
+    }
+    if (outcome.code !== 'created') {
       return NextResponse.json(
         { error: 'Failed to submit review' },
         { status: 500 }
@@ -297,15 +264,15 @@ export async function POST(request: NextRequest) {
 
     // Notify merchant of new review (fire-and-forget)
     notifyNewReview(
-      merchantId,
-      product.name || 'Product',
+      outcome.merchantId,
+      outcome.productName,
       rating,
       customerName || 'A customer'
     ).catch((err) => console.error('Review notification failed:', err));
 
     return NextResponse.json({
       success: true,
-      review,
+      review: outcome.review,
       message:
         'Thank you for your review! It will be visible after moderation.',
     });

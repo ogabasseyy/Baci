@@ -272,6 +272,13 @@ describe('checkout browser regression follows the same stage', () => {
     assert.equal(checkout.with['fetch-depth'], 0, 'the base commit must be in the checkout for git archive');
   });
 
+  it('makes base objects available to git archive without persisted credentials', () => {
+    const checkout = browser.jobs.stage.steps.find((step) => String(step.uses).startsWith('actions/checkout@'));
+    assert.equal(checkout.with['persist-credentials'], false);
+    assert.equal(checkout.with['sparse-checkout'], undefined);
+    assert.equal(checkout.with.filter, undefined);
+  });
+
   it('only runs the browser job in the full stage', () => {
     const job = browser.jobs['checkout-browser'];
     assert.deepEqual(job.needs, ['stage']);

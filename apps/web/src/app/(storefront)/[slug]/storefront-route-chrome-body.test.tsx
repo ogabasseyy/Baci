@@ -17,6 +17,7 @@ vi.mock('next/dynamic', async () => {
 });
 
 vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => {
     if (pathnameState.pending) {
       throw pathnameState.pending;

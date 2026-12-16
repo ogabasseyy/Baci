@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "417f8277a8dc3c30be9f17325ea55d763c9edf39",
+  "originMainSha": "0374c4c8e081759984f0cf2068ee9d8e13aa5708",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "8999f67093b3e731cecbd5c062e6494ecae1ed00db7069e9abaa9d98bdfe3e97",
-  "routingProxyInputSha256": "a2a7532a6098938229d786ab92eb65c343e2779e04556441173f0372a131b376",
+  "routeTreeSha256": "3d493de0e6b4c15f99063e6eea4990e721973edd2f1059aaab57d168749f5bf8",
+  "routingProxyInputSha256": "4168c417ccad4a295586faec0d660065ee3d57a3e156284225d29205a918f283",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -7454,6 +7454,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(utility)/business/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/business",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(utility)/business/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(utility)/imei-check/page.tsx",
       "methods": [
         "GET",
@@ -9065,6 +9077,22 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(utility)/business/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/business",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(utility)/business/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(utility)/imei-check/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -9885,5 +9913,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "af98b3c97edb1acb1c977df388ad9406fac80894076fab42fdedf60be00211e1"
+  "inventorySha256": "d36fd972b14937552f98f7847fe51613ef7eadfba7988c9e367f17a3cce533b3"
 }

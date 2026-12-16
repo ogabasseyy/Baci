@@ -120,10 +120,7 @@ describe('BrilStash feed GET', () => {
     const requestId = response.headers.get('x-request-id');
     expect(requestId).toBeTruthy();
     expect(response.headers.get('x-baci-catalogue-correlation')).toBeNull();
-    const { images, ...item } = result.products[0];
-    expect(await response.json()).toEqual([
-      { ...item, image_urls: images.map((image) => image.url) },
-    ]);
+    expect(await response.json()).toEqual(feedFixture.expectedResponse);
     expect(dependencies.rpc).toHaveBeenCalledWith('read_brilstash_page', {
       p_bearer: bearer,
       p_page: 1,

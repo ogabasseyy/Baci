@@ -37,6 +37,7 @@ const bearer = 'S'.repeat(43);
 
 function fixture(
   options: {
+    category?: string;
     image?: string;
     price?: number;
     credentialId?: string;
@@ -60,6 +61,7 @@ function fixture(
       [
         {
           ...item,
+          category: options.category ?? 'Phones & Tablets',
           image_urls: [options.image ?? images[0].url],
           price_naira: options.price ?? payload[0].price_naira,
         },
@@ -80,7 +82,7 @@ function fixture(
       }
     )
   );
-  return { readState, fetchFeed };
+  return { readState, fetchFeed, readApprovedPayload: async () => payload };
 }
 
 describe('full BrilStash feed verification', () => {
@@ -130,6 +132,8 @@ describe('full BrilStash feed verification', () => {
 
   it.each([
     { image: 'https://media.example.invalid/other.jpg' },
+    { category: 'Phones' },
+    { category: 'Electronics & Accessories' },
     { price: 350000 },
     { total: '2' },
     { credentialId: 'c0000000-0000-4000-8000-000000000002' },
@@ -142,11 +146,36 @@ describe('full BrilStash feed verification', () => {
   });
 });
 
+it.each([
+  'Phones & Tablets',
+  'Laptops & Computers',
+  'Headphones',
+])('preserves %s', (category) => {
+  expect(toBrilStashFeedItem({ ...payload[0], category }).category).toBe(
+    category
+  );
+});
+
+it('rejects a different approved source even if it projects to the same partner label', async () => {
+  await expect(
+    verifyBrilStashFeed(target, bearer, {
+      ...fixture(),
+      readApprovedPayload: async () => [
+        { ...payload[0], category: 'Phones & Tablets' },
+      ],
+    })
+  ).rejects.toThrow('BrilStash feed verification failed');
+});
+
 describe('Yield image projection', () => {
   const first = payload[0].images[0].url;
   const second = 'https://media.example.invalid/second.jpg';
   const snapshot = [
-    { ...payload[0], images: [{ url: first }, { url: second }] },
+    {
+      ...payload[0],
+      category: 'Phones & Tablets',
+      images: [{ url: first }, { url: second }],
+    },
   ];
   const item = toBrilStashFeedItem(snapshot[0]);
   it('binds every URL and its position to the approved digest', () => {

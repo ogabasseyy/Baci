@@ -95,6 +95,16 @@ BEGIN
      OR receipt->>'id' IS NULL OR receipt ? 'customer_email' THEN
     RAISE EXCEPTION 'Eligible mixed-case purchase did not return a private pending receipt';
   END IF;
+  -- Check the two-part transaction lock shared with public review submissions.
+  IF NOT EXISTS (
+    SELECT FROM pg_catalog.pg_locks
+    WHERE pid = pg_catalog.pg_backend_pid() AND locktype = 'advisory'
+      AND granted AND mode = 'ExclusiveLock' AND objsubid = 2
+      AND classid = pg_catalog.hashtext('review:' || phone::text)::oid
+      AND objid = pg_catalog.hashtext('rating-buyer@example.test')::oid
+  ) THEN
+    RAISE EXCEPTION 'Rating submission does not serialize with the public form';
+  END IF;
   IF public.rate_delivered_product(shop,buyer,phone,5) IS DISTINCT FROM receipt
      OR public.rate_delivered_product(shop,buyer,phone,4) IS NOT NULL THEN
     RAISE EXCEPTION 'Rating retry did not preserve the original receipt';

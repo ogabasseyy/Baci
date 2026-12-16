@@ -107,7 +107,8 @@ export async function executePhoneShopping(
               (plannedIntent?.qualitative ||
                 plannedIntent?.outcome === 'technical')
               ? SYNTHESIS_TIMEOUT_MS
-              : 0
+              : 0,
+            plannedIntent?.outcome === 'recommend'
           )
         : undefined,
   });

@@ -1,11 +1,47 @@
+import { createHash } from 'node:crypto';
 import { logger } from '@/lib/logger';
 
 export const OPENAI_API_BASE_URL = 'https://api.openai.com/v1';
 const OPENAI_FAILOVER_STATUSES = new Set([401, 408, 429]);
 
+// Workers share only fingerprints of credential pairs, never bearer tokens.
+// Ordinary throttling must not suppress a healthy key for other shoppers.
+const exhaustedUntil = new Map<string, number>();
+async function isBillingFailure(response: Response) {
+  if (response.body?.locked) return false;
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  const timer = setTimeout(() => {
+    void reader.cancel().catch(() => undefined);
+  }, 150);
+  try {
+    const decoder = new TextDecoder();
+    let body = '';
+    while (body.length < 8192) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        const { error } = JSON.parse(body + decoder.decode());
+        return (
+          error?.code === 'credit_balance_exhausted' ||
+          error?.code === 'insufficient_quota' ||
+          error?.type === 'insufficient_quota'
+        );
+      }
+      if (chunk.value.byteLength > 8192) break;
+      body += decoder.decode(chunk.value, { stream: true });
+    }
+  } catch {
+    // An unreadable error gives no evidence of a billing outage.
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => undefined);
+  }
+  return false;
+}
+
 export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
   // Provider instances are created per operation. Stay on the working key
-  // for subsequent Responses tool steps without changing other chat turns.
+  // for subsequent tool steps. Only confirmed billing failures span turns.
   let useBackup = false;
 
   return async (input, init) => {
@@ -19,7 +55,16 @@ export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
       headers.set('Authorization', `Bearer ${backupKey}`);
       return fetch(target, { ...init, headers });
     };
-    if (useBackup) return sendWithBackup(input);
+    const auth = new Headers(init?.headers ?? request?.headers).get(
+      'authorization'
+    );
+    const pair = auth
+      ? createHash('sha256')
+          .update(JSON.stringify([auth, backupKey]))
+          .digest('hex')
+      : null;
+    if (useBackup || (pair && (exhaustedUntil.get(pair) ?? 0) > Date.now()))
+      return sendWithBackup(input);
 
     if (
       init?.body instanceof ReadableStream ||
@@ -55,7 +100,9 @@ export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
       signal?.throwIfAborted();
 
       // Retry once within the original deadline before the SDK consumes the error.
-      void response?.body?.cancel().catch(() => undefined);
+      const billing =
+        pair && response?.status === 429 ? isBillingFailure(response) : null;
+      if (!billing) void response?.body?.cancel().catch(() => undefined);
       const primaryDetails = {
         event: 'ogabassey_openai_key_failover',
         ...(response
@@ -78,6 +125,16 @@ export function createOpenAIFailoverFetch(backupKey: string): typeof fetch {
       };
       if (backupResponse.ok) {
         useBackup = true;
+        if (pair && billing) {
+          void billing.then((exhausted) => {
+            if (!exhausted) return;
+            for (const [key, until] of exhaustedUntil) {
+              if (until <= Date.now() || exhaustedUntil.size >= 32)
+                exhaustedUntil.delete(key);
+            }
+            exhaustedUntil.set(pair, Date.now() + 600_000);
+          });
+        }
         logger.info({ ...details, message: 'OpenAI backup key accepted' });
       } else {
         logger.warn({ ...details, message: 'OpenAI backup request failed' });

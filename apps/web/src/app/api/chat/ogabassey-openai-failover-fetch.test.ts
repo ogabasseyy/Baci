@@ -73,3 +73,41 @@ it('logs the skip without retrying a streaming request body', async () => {
     })
   );
 });
+
+it.each([
+  'credit_balance_exhausted',
+  'insufficient_quota',
+  'rate_limit_exceeded',
+])('isolates and expires confirmed billing failures (%s)', async (code) => {
+  const sent: string[] = [];
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (_, init) => {
+      sent.push(new Headers(init?.headers).get('authorization') ?? '');
+      return sent.length === 1
+        ? Response.json({ error: { code } }, { status: 429 })
+        : new Response('ok');
+    })
+  );
+  const turn = (key = code) =>
+    createOpenAIFailoverFetch('alternate')(
+      'https://api.openai.com/v1/responses',
+      { headers: { authorization: `Bearer ${key}` } }
+    );
+  await turn();
+  await turn();
+  await turn('rotated');
+  vi.mocked(Date.now).mockReturnValue(now + 601000);
+  await turn();
+  expect(sent).toEqual(
+    [
+      code,
+      'alternate',
+      code === 'rate_limit_exceeded' ? code : 'alternate',
+      'rotated',
+      code,
+    ].map((k) => `Bearer ${k}`)
+  );
+});

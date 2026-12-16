@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   type EkaetteProductSpecResult,
@@ -8,13 +9,17 @@ import { withTimeout } from '@/app/api/chat/route-helpers';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 
+// Coalesce public lookups only. Each turn still checks its own live offers.
+const warming = new Set<string>();
+
 export function createPhoneShoppingResearch(
   merchantId: string,
   signal: AbortSignal,
   alreadyAdmitted: boolean,
   deadlineMs = Number.POSITIVE_INFINITY,
   focus?: ShoppingPlan['researchFocus'],
-  synthesisReserveMs = 0
+  synthesisReserveMs = 0,
+  deferResearch = false
 ) {
   return async (
     product: ChatProductResult,
@@ -26,6 +31,40 @@ export function createPhoneShoppingResearch(
     if (signal.aborted || available <= 0) return null;
     const remaining = Math.min(6000, available - synthesisReserveMs);
     const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    if (deferResearch && alreadyAdmitted && remaining > 0) {
+      const cached = await researchEkaetteProductSpecs({
+        ...request,
+        abortSignal: signal,
+        cacheOnly: true,
+      });
+      if (cached || signal.aborted) return cached;
+      const key = JSON.stringify([
+        merchantId,
+        product.brand,
+        product.name,
+        product.slug,
+        topic,
+        focus,
+        request.model,
+      ]);
+      try {
+        after(async () => {
+          if (warming.has(key) || warming.size >= 16) return;
+          warming.add(key);
+          try {
+            await researchEkaetteProductSpecs({
+              ...request,
+              abortSignal: AbortSignal.timeout(6000),
+            });
+          } finally {
+            warming.delete(key);
+          }
+        });
+      } catch {
+        // Outside Next request scope, return the decision without scheduling work.
+      }
+      return null;
+    }
     if (remaining <= 0) {
       // Reuse previously verified facts without starting another external call.
       return alreadyAdmitted
@@ -49,9 +88,32 @@ export function createPhoneShoppingResearch(
         abortSignal,
       });
     };
+    // A technical question gets a live lookup. Preserve time for the
+    // model to reason even when search is slower than the initial answer.
+    const pending = withTimeout(
+      lookup(),
+      remaining,
+      'Phone research timed out'
+    ).catch(() => null);
+    const inlineMs = 1500;
+    if (!alreadyAdmitted || !synthesisReserveMs || remaining <= inlineMs)
+      return pending;
     try {
-      return await withTimeout(lookup(), remaining, 'Phone research timed out');
+      return await withTimeout(
+        pending,
+        inlineMs,
+        'Continue research after reply'
+      );
     } catch {
+      if (!signal.aborted) {
+        try {
+          after(async () => {
+            await pending;
+          });
+        } catch {
+          // No request lifecycle in standalone callers. The original deadline still applies.
+        }
+      }
       return null;
     }
   };

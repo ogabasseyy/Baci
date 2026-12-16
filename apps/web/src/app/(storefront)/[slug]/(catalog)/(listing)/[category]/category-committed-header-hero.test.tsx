@@ -36,11 +36,9 @@ vi.mock(
   })
 );
 
-const {
-  CategoryCommittedHeaderHero,
-  CategoryListingFilteredMarker,
-  CategoryListingStreamFallback,
-} = await import('./category-committed-header-hero');
+const { CategoryCommittedHeaderHero } = await import(
+  './category-committed-header-hero'
+);
 
 const ogabasseyMerchant = {
   id: 'merchant-1',
@@ -161,37 +159,5 @@ describe('CategoryCommittedHeaderHero', () => {
         }),
       })
     ).toBeNull();
-  });
-
-  it('streams filtered marker only when static tenant query is paginated or filtered', async () => {
-    expect(
-      await CategoryListingFilteredMarker({
-        params: Promise.resolve({
-          slug: 'ogabassey.com',
-          category: 'smartphones',
-        }),
-        searchParams: Promise.resolve({}),
-      })
-    ).toBeNull();
-
-    const marker = await CategoryListingFilteredMarker({
-      params: Promise.resolve({
-        slug: 'ogabassey.com',
-        category: 'smartphones',
-      }),
-      searchParams: Promise.resolve({ page: '2' }),
-    });
-    const { container } = render(marker);
-    expect(
-      container.querySelector('[data-category-listing-filtered]')
-    ).toBeInTheDocument();
-  });
-
-  it('renders a compact status fallback without a full-screen grid skeleton', () => {
-    render(<CategoryListingStreamFallback />);
-
-    expect(
-      screen.getByRole('status', { name: 'Loading product listing' })
-    ).toHaveTextContent('Loading product listing');
   });
 });

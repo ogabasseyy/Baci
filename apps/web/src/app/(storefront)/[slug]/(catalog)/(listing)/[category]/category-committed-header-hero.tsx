@@ -21,7 +21,6 @@ import {
 } from './category-page-content-helpers';
 import { isCategoryUnavailable } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
-import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
 
 const CATEGORY_COMMITTED_HERO_HIDE_CSS =
   'body:has([data-category-listing-filtered]) [data-category-committed-hero]{display:none}';
@@ -29,11 +28,6 @@ const CATEGORY_COMMITTED_HERO_HIDE_CSS =
 interface CategoryCommittedHeroProps {
   params: Promise<{ slug: string; category: string }>;
   titleHeading?: 'h1' | 'h2';
-}
-
-interface CategoryFilteredMarkerProps {
-  params: Promise<{ slug: string; category: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
@@ -145,50 +139,4 @@ export async function CategoryCommittedHeaderHero({
     unstable_rethrow(error);
     return null;
   }
-}
-
-/**
- * Streams a lightweight marker as soon as `searchParams` resolve when a
- * static Ogabassey request is paginated or graphics-filtered, hiding the
- * uncommitted page-1 hero before the full listing stream completes.
- */
-export async function CategoryListingFilteredMarker({
-  params,
-  searchParams,
-}: CategoryFilteredMarkerProps) {
-  const [{ slug }, resolvedSearchParams] = await Promise.all([
-    params,
-    searchParams,
-  ]);
-
-  if (
-    isOgabasseyStaticTenant(slug) &&
-    !shouldUseCommittedCategoryHero({
-      slug,
-      pageParam: resolvedSearchParams.page,
-      graphicsParam: resolvedSearchParams.graphics,
-      emitStaticQuerySeoTags: true,
-    })
-  ) {
-    return <div data-category-listing-filtered="" hidden />;
-  }
-
-  return null;
-}
-
-/**
- * Compact status line shown under the committed category hero while the
- * interactive toolbar, product grid, and hub sections stream in.
- */
-export function CategoryListingStreamFallback() {
-  return (
-    <div
-      role="status"
-      aria-label="Loading product listing"
-      aria-live="polite"
-      className={`${styles.page} px-4 py-8 text-sm text-store-background-text md:px-6`}
-    >
-      Loading product listing
-    </div>
-  );
 }

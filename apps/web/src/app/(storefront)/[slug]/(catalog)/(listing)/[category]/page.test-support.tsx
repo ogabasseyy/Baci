@@ -228,7 +228,13 @@ vi.mock('./category-lead-image-preload', () => ({
 
 vi.mock('./category-committed-header-hero', () => ({
   CategoryCommittedHeaderHero: () => null,
+}));
+
+vi.mock('./category-listing-filtered-marker', () => ({
   CategoryListingFilteredMarker: () => null,
+}));
+
+vi.mock('./category-listing-stream-fallback', () => ({
   CategoryListingStreamFallback: () => (
     <div role="status" aria-label="Loading product listing">
       Loading product listing

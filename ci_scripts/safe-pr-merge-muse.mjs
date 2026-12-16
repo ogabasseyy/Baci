@@ -1,0 +1,225 @@
+const MUSE_BOT_LOGIN = 'github-actions[bot]';
+const MUSE_WORKFLOW_PATH = '.github/workflows/muse-code-review.yml';
+const MUSE_MARKER_RE =
+  /^<!--\s*muse-code-review\s+sha:([0-9a-f]{40})\s+base:([0-9a-f]{10})\s*-->/i;
+const MUSE_WORKFLOW_URL_RE =
+  /^Workflow:\s*https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/actions\/runs\/(\d+)\b/m;
+const MUSE_BAD_VERDICT_RE =
+  /\b(?:do\s+not\s+merge|don't\s+merge|cannot\s+merge|not\s+ready\s+to\s+merge|block(?:s|ing)?\s+merge|changes\s+requested|did\s+not\s+(?:review|return)|no\s+review\s+is\s+posted|incomplete|truncated|malformed|quota)\b/i;
+const MUSE_BAD_STEPS_RE =
+  /\b(?:do\s+not\s+merge|don't\s+merge|must\s+(?:fix|address|resolve)|block(?:er|ing)?|before\s+merg(?:e|ing))\b/i;
+
+function isMuseBot(item) {
+  if (item?.user) {
+    return item.user.login === MUSE_BOT_LOGIN && item.user.type === 'Bot';
+  }
+  return item?.author === MUSE_BOT_LOGIN;
+}
+
+function isMuseWorkflowRun(wf) {
+  if (wf?.path) return wf.path === MUSE_WORKFLOW_PATH;
+  return wf?.name === 'Muse Code Review';
+}
+
+function extractSections(body) {
+  const sections = new Map();
+  const headingRe = /^##\s+([^\r\n]+)\r?\n/gm;
+  const matches = [...body.matchAll(headingRe)];
+  for (let i = 0; i < matches.length; i += 1) {
+    const title = matches[i][1].trim().toLowerCase();
+    const start = matches[i].index + matches[i][0].length;
+    const end = i + 1 < matches.length ? matches[i + 1].index : body.length;
+    sections.set(title, body.slice(start, end).trim());
+  }
+  return sections;
+}
+
+export function evaluateMuseGate(
+  snapshot,
+  headSha,
+  baseName,
+  baseSha,
+  baseGate,
+  repo = ''
+) {
+  const headLow = headSha.toLowerCase();
+  const basePrefix = baseSha.slice(0, 10).toLowerCase();
+  const wfRuns = snapshot?.workflowRuns ?? [];
+
+  const inFlight = wfRuns.some(
+    (wf) =>
+      isMuseWorkflowRun(wf) &&
+      (!wf?.head_sha || String(wf.head_sha).toLowerCase() === headLow) &&
+      String(wf?.status ?? '').toLowerCase() !== 'completed'
+  );
+  if (inFlight) {
+    return {
+      clean: false,
+      inFlight: true,
+      hasActiveFindings: false,
+      reason: 'Muse Code Review workflow is still running on current head',
+    };
+  }
+
+  const museInlineOnHead = (snapshot?.reviewComments ?? []).some(
+    (c) =>
+      isMuseBot(c) &&
+      String(c?.commit_id ?? c?.commit ?? '').toLowerCase() === headLow &&
+      String(c?.body ?? '').includes('Useful? React with')
+  );
+
+  const minMs = Math.max(
+    (baseGate?.effectiveFloorMs ?? 0) + 1,
+    baseGate?.headPushMs ?? 0
+  );
+
+  const museReviews = (snapshot?.reviews ?? [])
+    .filter(
+      (r) =>
+        isMuseBot(r) && String(r?.body ?? '').includes('<!-- muse-code-review')
+    )
+    .map((r, idx) => ({
+      id: Number(r?.id ?? idx + 1),
+      commitId: String(r?.commit_id ?? r?.commit ?? '').toLowerCase(),
+      submittedAt: r?.submitted_at ?? r?.submittedAt ?? '',
+      ms: Date.parse(r?.submitted_at ?? r?.submittedAt ?? ''),
+      body: String(r?.body ?? ''),
+    }))
+    .sort((a, b) => a.ms - b.ms || a.id - b.id);
+
+  const matchingHeadBase = museReviews.filter((r) => {
+    const m = MUSE_MARKER_RE.exec(r.body.trimStart());
+    return (
+      m &&
+      r.commitId === headLow &&
+      m[1].toLowerCase() === headLow &&
+      m[2].toLowerCase() === basePrefix &&
+      Number.isFinite(r.ms) &&
+      r.ms >= minMs
+    );
+  });
+
+  if (matchingHeadBase.length === 0) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: museInlineOnHead,
+      reason: `Missing clean Muse code review receipt for ${headLow.slice(0, 10)} on base ${basePrefix}`,
+    };
+  }
+
+  const latest = matchingHeadBase[matchingHeadBase.length - 1];
+  const anyPriorFindings = matchingHeadBase.slice(0, -1).some((r) => {
+    if (r.body.includes('<!-- muse-fallback:v1 -->')) return false;
+    const s = extractSections(r.body);
+    return (
+      (s.get('findings') ?? '') !== '- No meaningful issues found.' ||
+      MUSE_BAD_VERDICT_RE.test(s.get('verdict') ?? '')
+    );
+  });
+  const laterMuseOnHead = museReviews.some(
+    (r) =>
+      r.commitId === headLow &&
+      (r.ms > latest.ms || (r.ms === latest.ms && r.id > latest.id))
+  );
+  if (laterMuseOnHead) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: 'A later Muse review supersedes the base-matching Muse receipt',
+    };
+  }
+
+  if (latest.body.includes('<!-- muse-fallback:v1 -->')) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: museInlineOnHead || anyPriorFindings,
+      reason: `Muse review for ${headLow.slice(0, 10)} posted a fallback/unavailable notice (not a clean review)`,
+    };
+  }
+  if (latest.body.includes('[... review truncated at ')) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: 'Muse review output was truncated (fail-closed)',
+    };
+  }
+
+  const wfMatch = MUSE_WORKFLOW_URL_RE.exec(latest.body);
+  if (!wfMatch) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: 'Muse review is missing a valid Workflow provenance URL',
+    };
+  }
+  const [, wfRepo, wfRunId] = wfMatch;
+  if (repo && wfRepo.toLowerCase() !== repo.toLowerCase()) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: `Muse Workflow URL repository '${wfRepo}' does not match '${repo}'`,
+    };
+  }
+  const linkedRun = wfRuns.find((wf) => String(wf?.id) === wfRunId);
+  const prNumber = Number(snapshot?.pr?.number ?? 0);
+  const prMatchOk =
+    !Array.isArray(linkedRun?.pull_requests) ||
+    linkedRun.pull_requests.length === 0 ||
+    linkedRun.pull_requests.some(
+      (p) =>
+        Number(p?.number) === prNumber &&
+        (!p?.base?.ref || p.base.ref === baseName) &&
+        (!p?.base?.sha ||
+          String(p.base.sha).toLowerCase().startsWith(basePrefix))
+    );
+  if (
+    !linkedRun ||
+    !isMuseWorkflowRun(linkedRun) ||
+    String(linkedRun.status).toLowerCase() !== 'completed' ||
+    String(linkedRun.conclusion).toLowerCase() !== 'success' ||
+    String(linkedRun.head_sha ?? '').toLowerCase() !== headLow ||
+    !prMatchOk
+  ) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: `Muse Workflow run '${wfRunId}' could not be verified as a successful muse-code-review.yml run for ${headLow.slice(0, 10)}`,
+    };
+  }
+
+  const sections = extractSections(latest.body);
+  const verdictText = sections.get('verdict') ?? '';
+  const findingsText = sections.get('findings') ?? '';
+  const stepsText = sections.get('suggested next steps') ?? '';
+  const hasStepsHeading = sections.has('suggested next steps');
+
+  if (
+    !verdictText ||
+    MUSE_BAD_VERDICT_RE.test(verdictText) ||
+    findingsText !== '- No meaningful issues found.' ||
+    !hasStepsHeading ||
+    MUSE_BAD_STEPS_RE.test(stepsText) ||
+    museInlineOnHead
+  ) {
+    return {
+      clean: false,
+      inFlight: false,
+      hasActiveFindings: true,
+      reason: `Muse review for ${headLow.slice(0, 10)} reported findings or non-clean verdict`,
+    };
+  }
+
+  return {
+    clean: true,
+    inFlight: false,
+    hasActiveFindings: false,
+    reason: null,
+  };
+}

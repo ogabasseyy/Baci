@@ -10,7 +10,9 @@ import {
   fetchLiveSnapshot,
   fetchPrIdentity,
   ghJson,
+  verifyCheckRunBaseAndFreshness,
 } from './safe-pr-merge-github.mjs';
+import { evaluateMuseGate } from './safe-pr-merge-muse.mjs';
 
 export const REQUIRED_CHECKS = Object.freeze([
   'Build',
@@ -21,32 +23,7 @@ export const REQUIRED_CHECKS = Object.freeze([
 const SHA_RE = /^[0-9a-f]{40}$/i;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const USAGE =
-  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo] [--base branch] [--match-base-commit sha]';
-
-function verifyCheckRunBaseAndFreshness(run, baseName, baseSha, floorMs) {
-  const runBaseSha = String(run?.baseSha ?? '');
-  if (
-    !SHA_RE.test(runBaseSha) ||
-    runBaseSha.toLowerCase() !== baseSha.toLowerCase()
-  ) {
-    return `ran against base '${runBaseSha.slice(0, 10) || 'unknown'}', expected '${baseSha.slice(0, 10)}'`;
-  }
-  if (run?.baseRef && run.baseRef !== baseName) {
-    return `ran against base branch '${run.baseRef}', expected '${baseName}'`;
-  }
-  if (floorMs !== null) {
-    const ts =
-      run?.started_at ??
-      run?.startedAt ??
-      run?.completed_at ??
-      run?.completedAt;
-    const ms = Date.parse(ts ?? '');
-    if (!Number.isFinite(ms) || ms <= floorMs) {
-      return 'predates current base tip';
-    }
-  }
-  return null;
-}
+  'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo] [--base branch] [--match-base-commit sha] [--owner-waive-muse reason]';
 
 export async function evaluateMergeReadiness(snapshot, options = {}) {
   const reasons = [];
@@ -194,6 +171,21 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
       baseName,
     });
     if (!codex.clean) reasons.push(codex.reason);
+
+    const muse = evaluateMuseGate(
+      snapshot,
+      headSha,
+      baseName,
+      baseShaValid ? baseSha : '',
+      baseTimeline,
+      options.repo ?? ''
+    );
+    if (!muse.clean) {
+      const waiver = String(options.ownerWaiveMuse ?? '').trim();
+      const canWaive =
+        waiver.length >= 12 && !muse.inFlight && !muse.hasActiveFindings;
+      if (!canWaive) reasons.push(muse.reason);
+    }
   }
 
   return { ok: reasons.length === 0, reasons };
@@ -207,6 +199,7 @@ function parseCli(argv) {
   let repo = '';
   let expectedBaseRef = null;
   let expectedBaseOid = null;
+  let ownerWaiveMuse = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (/^\d+$/.test(arg) && prNumber === null) prNumber = Number(arg);
@@ -215,7 +208,12 @@ function parseCli(argv) {
     else if (arg === '--delete-branch') deleteBranch = true;
     else if (arg === '--repo' && argv[i + 1]) repo = argv[++i];
     else if (arg === '--base' && argv[i + 1]) expectedBaseRef = argv[++i];
-    else if (arg === '--match-base-commit' && argv[i + 1]) {
+    else if (arg === '--owner-waive-muse' && argv[i + 1]) {
+      ownerWaiveMuse = argv[++i].trim();
+      if (ownerWaiveMuse.length < 12) {
+        throw new Error('--owner-waive-muse requires an explicit owner reason');
+      }
+    } else if (arg === '--match-base-commit' && argv[i + 1]) {
       expectedBaseOid = argv[++i];
       if (!SHA_RE.test(expectedBaseOid)) {
         throw new Error(`Invalid --match-base-commit SHA '${expectedBaseOid}'`);
@@ -235,6 +233,7 @@ function parseCli(argv) {
     repo,
     expectedBaseRef,
     expectedBaseOid,
+    ownerWaiveMuse,
   };
 }
 

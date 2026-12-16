@@ -135,6 +135,28 @@ assert_denied "ruby -e 'system(\"gh pr merge 4916 --squash\")'"
 assert_denied "awk 'BEGIN { system(\"gh pr merge 4916 --squash\") }'"
 assert_denied "find . -maxdepth 0 -exec gh pr merge 4916 --squash \\;"
 assert_denied "git -c 'core.sshCommand=gh pr merge 4916 --squash' fetch"
+DEEP_CMD=$(python3 -c '
+import shlex
+s = "gh pr merge 4916 --squash"
+for _ in range(9):
+    s = "bash -c " + shlex.quote(s)
+print(s)
+')
+ALLOWED_DEPTH_CMD=$(python3 -c '
+import shlex
+s = "echo ok"
+for _ in range(8):
+    s = "bash -c " + shlex.quote(s)
+print(s)
+')
+assert_denied "$DEEP_CMD"
+assert_allowed "$ALLOWED_DEPTH_CMD"
+assert_denied "pnpm exec gh pr merge 4916 --squash"
+assert_denied "npx gh pr merge 4916 --squash"
+assert_denied "shopt -s expand_aliases; alias x='gh'; x pr merge 4916 --squash"
+assert_denied "zsh -c \"alias x='gh'; x pr merge 4916 --squash\""
+assert_denied "bash -i -c 'gh pr merge 4916 --squash'"
+assert_denied "node ci_scripts/safe-pr-merge.mjs 4916 --squash --owner-waive-muse 'agent self-waive attempt'"
 
 assert_allowed "git push -n origin feat/x"
 assert_allowed "git push --dry-run origin feat/x"

@@ -39,7 +39,7 @@ AWK_INTERPRETERS = frozenset({"awk", "gawk", "mawk", "nawk"})
 PY_VAL_FLAGS = frozenset({"-W", "-X", "--check-hash-based-pycs"})
 NODE_VAL_FLAGS = frozenset({
     "-r", "--require", "--import", "--loader", "--experimental-loader",
-    "--input-type", "--conditions", "-C", "-- watch-path",
+    "--input-type", "--conditions", "-C", "--watch-path",
 })
 
 
@@ -126,19 +126,34 @@ def check_code_launcher(
     extra_commands: list[list[str]],
 ) -> str | None:
     """Return a denial string if `exe` executes inline/unsafe code, else None."""
+    if any(t == "--owner-waive-muse" or t.startswith("--owner-waive-muse=") for t in args):
+        return LAUNCH_DENY_REASON
+    if exe in {"alias", "unalias"}:
+        return LAUNCH_DENY_REASON
+    if exe == "shopt" and any("expand_aliases" in t or has_dynamic(t) for t in args):
+        return LAUNCH_DENY_REASON
     if exe in {"source", "."}:
         if not args or _is_unsafe_script_path(args[0], has_dynamic):
             return LAUNCH_DENY_REASON
         return None
-    if exe in {"sh", "bash", "zsh", "dash", "ksh"}:
-        for t in args:
-            if t == "--":
-                break
-            if t == "-c" or (t.startswith(("-", "+")) and not t.startswith("--") and "c" in t[1:]):
-                return None
-        for t in args:
-            if not t.startswith(("-", "+")) and t.startswith(TEMP_SCRIPT_PREFIXES + ("\x1c",)):
+    if exe == "pnpm":
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in {"-C", "--dir", "--filter", "-F", "--workspace-root"} else 1
+        if i < len(args) and args[i] == "exec" and i + 1 < len(args):
+            rest = args[i + 2 :] if args[i + 1] == "--" else args[i + 1 :]
+            if rest:
+                extra_commands.append(rest)
+        return None
+    if exe in {"npx", "pnpx", "bunx"}:
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            if args[i] in {"-c", "--call"}:
                 return LAUNCH_DENY_REASON
+            i += 2 if args[i] in {"-p", "--package"} else 1
+        rest = args[i + 1 :] if i < len(args) and args[i] == "--" else args[i:]
+        if rest:
+            extra_commands.append(rest)
         return None
     if PY_EXE_RE.match(exe):
         i = 0

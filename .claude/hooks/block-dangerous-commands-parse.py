@@ -62,12 +62,6 @@ def _code_reads_stdin(raw_tokens: list[str]) -> bool:
     return bool(u) and code_interpreter_reads_stdin(os.path.basename(u[0]), u[1:])
 
 
-def extract_shell_c_script(exe: str, args: list[str], subs: list[str]) -> None:
-    has_c, _, operands = parse_shell_invocation(exe, args)
-    if has_c and operands:
-        subs.append(operands[0])
-
-
 def check_gh(args: list[str]) -> str | None:
     pos, flags, disable_auto, help_flag, after_dd, dyn_before_dd, i = [], set(), False, False, False, False, 0
     while i < len(args):
@@ -233,7 +227,7 @@ def check_git(args: list[str], env_flags: set[str]) -> str | None:
 
 def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = None) -> str | None:
     if depth > 8:
-        return None
+        return GH_DENY_REASON
     commands, subs = scan_shell(
         script, resolve_exe=_resolve_exe, shell_reads_stdin=shell_reads_stdin,
         code_reads_stdin=_code_reads_stdin, render_stream_producer=render_stream_producer,
@@ -265,12 +259,18 @@ def check_script(script: str, depth: int = 0, inherited_env: set[str] | None = N
             return reason
         commands.extend(extra_cmds)
         if exe in SHELL_NAMES:
-            shell_subs: list[str] = []
-            extract_shell_c_script(exe, rest, shell_subs)
-            for s in shell_subs:
-                if has_dynamic(s):
+            if any(
+                t == "expand_aliases" or (t.startswith("-") and not t.startswith("--") and "i" in t[1:])
+                for t in rest
+            ):
+                return GH_DENY_REASON
+            has_c, _, operands = parse_shell_invocation(exe, rest)
+            if has_c:
+                if not operands or has_dynamic(operands[0]):
                     return GH_DENY_REASON
-                nested.append((s, set(cmd_env_flags)))
+                nested.append((operands[0], set(cmd_env_flags)))
+            elif operands and (operands[0] == "-" or has_dynamic(operands[0]) or operands[0].startswith(_LAUNCH.TEMP_SCRIPT_PREFIXES)):
+                return GH_DENY_REASON
         elif exe == "eval":
             ev_args = rest[1:] if rest and rest[0] == "--" else rest
             if ev_args:

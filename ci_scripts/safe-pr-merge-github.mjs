@@ -4,6 +4,36 @@ export const GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 const COMPARE_JQ =
   '{status, behind_by, base_commit: {sha: .base_commit.sha}, merge_base_commit: {sha: .merge_base_commit.sha}}';
 const RUN_ID_FROM_URL_RE = /\/actions\/runs\/(\d+)\b/;
+const SHA_RE = /^[0-9a-f]{40}$/i;
+
+export function verifyCheckRunBaseAndFreshness(
+  run,
+  baseName,
+  baseSha,
+  floorMs
+) {
+  const runBaseSha = String(run?.baseSha ?? '');
+  if (
+    !SHA_RE.test(runBaseSha) ||
+    runBaseSha.toLowerCase() !== baseSha.toLowerCase()
+  ) {
+    return `ran against base '${runBaseSha.slice(0, 10) || 'unknown'}', expected '${baseSha.slice(0, 10)}'`;
+  }
+  if (run?.baseRef && run.baseRef !== baseName) {
+    return `ran against base branch '${run.baseRef}', expected '${baseName}'`;
+  }
+  if (floorMs !== null) {
+    const ts =
+      run?.started_at ??
+      run?.startedAt ??
+      run?.completed_at ??
+      run?.completedAt;
+    const ms = Date.parse(ts ?? '');
+    if (!Number.isFinite(ms) || ms <= floorMs)
+      return 'predates current base tip';
+  }
+  return null;
+}
 
 export function ghJson(args, execImpl = execFileSync) {
   const out = execImpl('gh', args, {
@@ -219,6 +249,7 @@ export function fetchLiveSnapshot(repo, prNumber) {
     compare,
     baseRefActivity,
     headRefActivity,
+    workflowRuns,
     checkRuns,
     issueComments,
     reviews,

@@ -2,74 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateMergeReadiness } from './safe-pr-merge.mjs';
 import {
+  HEAD_SHA,
+  mkMuseReview,
+  mkRun,
+  NEXT_BASE_SHA,
+  validSnapshot,
+} from './safe-pr-merge.test-helpers.mjs';
+import {
   attachCheckRunBaseIdentity,
   GH_MAX_BUFFER_BYTES,
   ghJson,
   normalizeBaseTimelineNodes,
 } from './safe-pr-merge-github.mjs';
-
-const HEAD_SHA = 'e448acbcd6e2404472ddb301cf5a2ceccef3a8d6';
-const BASE_SHA = '331140fbbfc83dd903435ce71356930a34a3f520';
-const NEXT_BASE_SHA = 'a1ab5bd0ee6ab402c99f30e2fd7fad83914d8cb5';
-const mkRun = (id, name, conclusion = 'success', status = 'completed') => ({
-  id,
-  name,
-  status,
-  conclusion,
-  baseRef: 'main',
-  baseSha: BASE_SHA,
-  runCreatedAt: '2026-12-16T07:50:00Z',
-  started_at: '2026-12-16T07:50:05Z',
-  completed_at: '2026-12-16T07:55:00Z',
-});
-
-function validSnapshot() {
-  return {
-    defaultBranch: 'main',
-    pr: {
-      number: 4916,
-      state: 'OPEN',
-      isDraft: false,
-      headRefOid: HEAD_SHA,
-      baseRefName: 'main',
-      baseRefOid: BASE_SHA,
-      createdAt: '2026-12-16T07:45:00Z',
-    },
-    compare: {
-      status: 'ahead',
-      behind_by: 0,
-      base_commit: { sha: BASE_SHA },
-      merge_base_commit: { sha: BASE_SHA },
-    },
-    baseRefActivity: [
-      {
-        activity_type: 'pr_merge',
-        after: BASE_SHA,
-        timestamp: '2026-12-16T07:30:00Z',
-      },
-    ],
-    checkRuns: [
-      mkRun(1, 'Build'),
-      mkRun(2, 'Quality Gate'),
-      mkRun(3, 'Semgrep SAST'),
-    ],
-    unresolvedThreads: [],
-    threadsTruncated: false,
-    baseChangeEvents: [],
-    baseTimelineTruncated: false,
-    issueComments: [
-      {
-        id: 100,
-        author: 'chatgpt-codex-connector[bot]',
-        createdAt: '2026-12-16T08:00:00Z',
-        updatedAt: '2026-12-16T08:00:00Z',
-        body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}} -->`,
-      },
-    ],
-    reviews: [],
-    reviewComments: [],
-  };
-}
+import './safe-pr-merge-muse.test.mjs';
 
 test('approves a non-draft, up-to-date PR with all required checks green, threads resolved, and Codex clean', async () => {
   const verdict = await evaluateMergeReadiness(validSnapshot());
@@ -172,7 +117,23 @@ test('refuses ordinary base advances (stacked-PR fast-forwards) and retargets wi
   });
   assert.equal((await evaluateMergeReadiness(advanced)).ok, false);
 
-  // Explicit '@codex review' after 08:05Z followed by a clean Codex receipt passes.
+  // Explicit '@codex review' + fresh Muse review after 08:05Z passes.
+  advanced.workflowRuns.push({
+    id: 701,
+    name: 'Muse Code Review',
+    path: '.github/workflows/muse-code-review.yml',
+    head_sha: HEAD_SHA,
+    status: 'completed',
+    conclusion: 'success',
+  });
+  advanced.reviews.push(
+    mkMuseReview({
+      id: 502,
+      base: NEXT_BASE_SHA,
+      runId: 701,
+      at: '2026-12-16T08:07:30Z',
+    })
+  );
   advanced.issueComments.push(
     {
       id: 102,

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 export const GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 const COMPARE_JQ =
   '{status, behind_by, base_commit: {sha: .base_commit.sha}, merge_base_commit: {sha: .merge_base_commit.sha}}';
+const RUN_ID_FROM_URL_RE = /\/actions\/runs\/(\d+)\b/;
 
 export function ghJson(args, execImpl = execFileSync) {
   const out = execImpl('gh', args, {
@@ -105,6 +106,28 @@ export function normalizeBaseTimelineNodes(nodes) {
   }));
 }
 
+export function attachCheckRunBaseIdentity(checkRuns, workflowRuns, prNumber) {
+  const byRunId = new Map();
+  for (const wf of workflowRuns ?? []) {
+    const prEntry = (wf?.pull_requests ?? []).find(
+      (p) => Number(p?.number) === Number(prNumber)
+    );
+    if (wf?.id && prEntry) {
+      byRunId.set(String(wf.id), {
+        baseRef: prEntry.base?.ref ?? null,
+        baseSha: prEntry.base?.sha ?? null,
+        runCreatedAt: wf.created_at ?? null,
+      });
+    }
+  }
+  return (checkRuns ?? []).map((run) => {
+    if (run?.baseSha) return run;
+    const runId = RUN_ID_FROM_URL_RE.exec(run?.details_url ?? '')?.[1];
+    const meta = runId ? byRunId.get(runId) : null;
+    return meta ? { ...run, ...meta } : run;
+  });
+}
+
 export function fetchPrIdentity(repo, prNumber) {
   return ghJson([
     'pr',
@@ -113,7 +136,7 @@ export function fetchPrIdentity(repo, prNumber) {
     '--repo',
     repo,
     '--json',
-    'number,state,isDraft,headRefOid,baseRefName,baseRefOid',
+    'number,state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,baseRefOid,createdAt',
   ]);
 }
 
@@ -126,13 +149,34 @@ export function fetchLiveSnapshot(repo, prNumber) {
     '--jq',
     COMPARE_JQ,
   ]);
-  const checkPages = ghJson([
+  const baseRefActivity = ghJson([
+    'api',
+    `repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${pr.baseRefName}`)}&per_page=30`,
+  ]);
+  const headRefActivity =
+    !pr.isCrossRepository && pr.headRefName
+      ? ghJson([
+          'api',
+          `repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${pr.headRefName}`)}&per_page=10`,
+        ])
+      : [];
+  const workflowRuns = ghJson([
+    'api',
+    '--paginate',
+    '--slurp',
+    `repos/${repo}/actions/runs?head_sha=${pr.headRefOid}&per_page=100`,
+  ]).flatMap((page) => page?.workflow_runs ?? []);
+  const rawCheckRuns = ghJson([
     'api',
     '--paginate',
     '--slurp',
     `repos/${repo}/commits/${pr.headRefOid}/check-runs`,
-  ]);
-  const checkRuns = checkPages.flatMap((page) => page?.check_runs ?? []);
+  ]).flatMap((page) => page?.check_runs ?? []);
+  const checkRuns = attachCheckRunBaseIdentity(
+    rawCheckRuns,
+    workflowRuns,
+    prNumber
+  );
 
   const issueComments = ghJson([
     'api',
@@ -140,14 +184,12 @@ export function fetchLiveSnapshot(repo, prNumber) {
     '--slurp',
     `repos/${repo}/issues/${prNumber}/comments`,
   ]).flat();
-
   const reviews = ghJson([
     'api',
     '--paginate',
     '--slurp',
     `repos/${repo}/pulls/${prNumber}/reviews`,
   ]).flat();
-
   const reviewComments = ghJson([
     'api',
     '--paginate',
@@ -162,10 +204,6 @@ export function fetchLiveSnapshot(repo, prNumber) {
     THREADS_QUERY,
     (res) => res?.data?.repository?.pullRequest?.reviewThreads
   );
-  const defaultBranch =
-    threadPages.rootData?.repository?.defaultBranchRef?.name ?? null;
-  const unresolvedThreads = threadPages.nodes.filter((n) => !n.isResolved);
-
   const timelinePages = paginateGraphql(
     owner,
     name,
@@ -173,19 +211,21 @@ export function fetchLiveSnapshot(repo, prNumber) {
     BASE_TIMELINE_QUERY,
     (res) => res?.data?.repository?.pullRequest?.timelineItems
   );
-  const baseChangeEvents = normalizeBaseTimelineNodes(timelinePages.nodes);
 
   return {
     pr,
-    defaultBranch,
+    defaultBranch:
+      threadPages.rootData?.repository?.defaultBranchRef?.name ?? null,
     compare,
+    baseRefActivity,
+    headRefActivity,
     checkRuns,
     issueComments,
     reviews,
     reviewComments,
-    unresolvedThreads,
+    unresolvedThreads: threadPages.nodes.filter((n) => !n.isResolved),
     threadsTruncated: threadPages.truncated,
-    baseChangeEvents,
+    baseChangeEvents: normalizeBaseTimelineNodes(timelinePages.nodes),
     baseTimelineTruncated: timelinePages.truncated,
   };
 }

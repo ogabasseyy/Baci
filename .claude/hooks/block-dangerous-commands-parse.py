@@ -10,7 +10,6 @@ import sys
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 
-
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, os.path.join(_DIR, filename))
     if spec is None or spec.loader is None:
@@ -18,7 +17,6 @@ def _load(name: str, filename: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 _SHELL = _load("bdc_shell", "block-dangerous-commands-shell.py")
 _UNWRAP = _load("bdc_unwrap", "block-dangerous-commands-unwrap.py")

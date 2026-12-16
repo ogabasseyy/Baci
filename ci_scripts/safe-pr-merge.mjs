@@ -23,12 +23,29 @@ const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const USAGE =
   'Usage: node ci_scripts/safe-pr-merge.mjs <pr> [--squash|--rebase] [--delete-branch] [--dry-run] [--repo owner/repo] [--base branch] [--match-base-commit sha]';
 
-function checkRunFreshAfterBaseChange(run, latestBaseChangeMs) {
-  if (latestBaseChangeMs === null) return true;
-  const ts =
-    run?.started_at ?? run?.startedAt ?? run?.completed_at ?? run?.completedAt;
-  const ms = Date.parse(ts ?? '');
-  return Number.isFinite(ms) && ms > latestBaseChangeMs;
+function verifyCheckRunBaseAndFreshness(run, baseName, baseSha, floorMs) {
+  const runBaseSha = String(run?.baseSha ?? '');
+  if (
+    !SHA_RE.test(runBaseSha) ||
+    runBaseSha.toLowerCase() !== baseSha.toLowerCase()
+  ) {
+    return `ran against base '${runBaseSha.slice(0, 10) || 'unknown'}', expected '${baseSha.slice(0, 10)}'`;
+  }
+  if (run?.baseRef && run.baseRef !== baseName) {
+    return `ran against base branch '${run.baseRef}', expected '${baseName}'`;
+  }
+  if (floorMs !== null) {
+    const ts =
+      run?.started_at ??
+      run?.startedAt ??
+      run?.completed_at ??
+      run?.completedAt;
+    const ms = Date.parse(ts ?? '');
+    if (!Number.isFinite(ms) || ms <= floorMs) {
+      return 'predates current base tip';
+    }
+  }
+  return null;
 }
 
 export async function evaluateMergeReadiness(snapshot, options = {}) {
@@ -58,7 +75,8 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
     );
   }
   const baseSha = String(pr.baseRefOid ?? '');
-  if (!SHA_RE.test(baseSha)) {
+  const baseShaValid = SHA_RE.test(baseSha);
+  if (!baseShaValid) {
     reasons.push(`Invalid baseRefOid '${baseSha}'`);
   } else {
     const expectedBaseOid =
@@ -95,7 +113,12 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
     );
   }
 
-  const baseTimeline = inspectBaseTimeline(snapshot, baseName);
+  const baseTimeline = inspectBaseTimeline(
+    snapshot,
+    baseName,
+    baseShaValid ? baseSha : '',
+    SHA_RE.test(headSha) ? headSha : ''
+  );
   if (baseTimeline.error) reasons.push(baseTimeline.error);
 
   const latestByName = new Map();
@@ -108,10 +131,16 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
   }
   const scopeRun = latestByName.get('Detect Semgrep scope');
   const semgrepScopeClean =
+    baseShaValid &&
     scopeRun &&
     String(scopeRun.status).toLowerCase() === 'completed' &&
     String(scopeRun.conclusion).toLowerCase() === 'success' &&
-    checkRunFreshAfterBaseChange(scopeRun, baseTimeline.latestMs);
+    !verifyCheckRunBaseAndFreshness(
+      scopeRun,
+      baseName,
+      baseSha,
+      baseTimeline.effectiveFloorMs
+    );
   for (const required of REQUIRED_CHECKS) {
     const run = latestByName.get(required);
     if (!run) {
@@ -120,11 +149,17 @@ export async function evaluateMergeReadiness(snapshot, options = {}) {
       );
       continue;
     }
-    if (!checkRunFreshAfterBaseChange(run, baseTimeline.latestMs)) {
-      reasons.push(
-        `Required check '${required}' predates base change at ${baseTimeline.latestIso}`
+    if (baseShaValid) {
+      const baseProblem = verifyCheckRunBaseAndFreshness(
+        run,
+        baseName,
+        baseSha,
+        baseTimeline.effectiveFloorMs
       );
-      continue;
+      if (baseProblem) {
+        reasons.push(`Required check '${required}' ${baseProblem}`);
+        continue;
+      }
     }
     const status = String(run.status).toLowerCase();
     const conclusion = String(run.conclusion).toLowerCase();

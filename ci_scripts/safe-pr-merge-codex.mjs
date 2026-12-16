@@ -55,17 +55,19 @@ const BASE_EVENT_TYPES = Object.freeze({
   BASE_REF_FORCE_PUSHED_EVENT: 'BASE_REF_FORCE_PUSHED_EVENT',
 });
 
-export function inspectBaseTimeline(snapshot, baseName) {
+export function inspectBaseTimeline(snapshot, baseName, baseSha, headSha = '') {
+  const fail = (error) => ({
+    error,
+    effectiveFloorMs: null,
+    effectiveFloorIso: null,
+    headPushMs: null,
+    requiresExplicitRequest: false,
+  });
   if (
     snapshot?.baseTimelineTruncated ||
     !Array.isArray(snapshot?.baseChangeEvents)
   ) {
-    return {
-      error: 'Base-change timeline is missing or truncated (fail-closed)',
-      latestMs: null,
-      latestIso: null,
-      hasBaseRefChange: false,
-    };
+    return fail('Base-change timeline is missing or truncated (fail-closed)');
   }
   let latestMs = null;
   let latestIso = null;
@@ -73,21 +75,15 @@ export function inspectBaseTimeline(snapshot, baseName) {
   for (const ev of snapshot.baseChangeEvents) {
     const normalizedType = BASE_EVENT_TYPES[ev?.type ?? ev?.__typename];
     if (!normalizedType) {
-      return {
-        error: `Base-change timeline contains unrecognized event type '${ev?.type ?? ev?.__typename ?? 'missing'}' (fail-closed)`,
-        latestMs: null,
-        latestIso: null,
-        hasBaseRefChange: false,
-      };
+      return fail(
+        `Base-change timeline contains unrecognized event type '${ev?.type ?? ev?.__typename ?? 'missing'}' (fail-closed)`
+      );
     }
     const ms = Date.parse(ev?.createdAt ?? '');
     if (!Number.isFinite(ms)) {
-      return {
-        error: 'Base-change timeline contains invalid timestamp (fail-closed)',
-        latestMs: null,
-        latestIso: null,
-        hasBaseRefChange: false,
-      };
+      return fail(
+        'Base-change timeline contains invalid timestamp (fail-closed)'
+      );
     }
     if (latestMs === null || ms >= latestMs) {
       latestMs = ms;
@@ -103,18 +99,68 @@ export function inspectBaseTimeline(snapshot, baseName) {
     latestRetarget?.currentRefName &&
     latestRetarget.currentRefName !== baseName
   ) {
-    return {
-      error: `Base-change timeline records '${latestRetarget.currentRefName}', but PR targets '${baseName}'`,
-      latestMs,
-      latestIso,
-      hasBaseRefChange: true,
-    };
+    return fail(
+      `Base-change timeline records '${latestRetarget.currentRefName}', but PR targets '${baseName}'`
+    );
   }
+
+  if (
+    !Array.isArray(snapshot?.baseRefActivity) ||
+    snapshot.baseRefActivity.length === 0
+  ) {
+    return fail('Base branch activity log is missing or empty (fail-closed)');
+  }
+  const latestTip = snapshot.baseRefActivity[0];
+  const activitySha = String(latestTip?.after ?? '');
+  if (baseSha && activitySha.toLowerCase() !== baseSha.toLowerCase()) {
+    return fail(
+      `Base branch activity tip '${activitySha.slice(0, 10) || 'missing'}' does not match pr.baseRefOid '${baseSha.slice(0, 10)}'`
+    );
+  }
+  const tipMs = Date.parse(latestTip?.timestamp ?? '');
+  if (!Number.isFinite(tipMs)) {
+    return fail('Base branch activity tip has invalid timestamp (fail-closed)');
+  }
+
+  let effectiveFloorMs = tipMs;
+  let effectiveFloorIso = latestTip.timestamp;
+  if (latestMs !== null && latestMs >= effectiveFloorMs) {
+    effectiveFloorMs = latestMs;
+    effectiveFloorIso = latestIso;
+  }
+
+  const prCreatedMs = Date.parse(snapshot?.pr?.createdAt ?? '');
+  const baseMovedAfterPrOpen =
+    !Number.isFinite(prCreatedMs) || tipMs >= prCreatedMs;
+  const latestHeadAct = Array.isArray(snapshot?.headRefActivity)
+    ? snapshot.headRefActivity[0]
+    : null;
+  const rawHeadPushMs =
+    !snapshot?.pr?.isCrossRepository &&
+    headSha &&
+    String(latestHeadAct?.after ?? '').toLowerCase() === headSha.toLowerCase()
+      ? Date.parse(latestHeadAct?.timestamp ?? '')
+      : Number.NaN;
+  const headPushMs = Number.isFinite(rawHeadPushMs) ? rawHeadPushMs : null;
+  const hasPreFloorPrRun = (snapshot?.checkRuns ?? []).some(
+    (run) =>
+      run?.baseSha &&
+      (String(run.baseSha).toLowerCase() !== baseSha.toLowerCase() ||
+        Date.parse(
+          run?.runCreatedAt ?? run?.started_at ?? run?.startedAt ?? ''
+        ) <= effectiveFloorMs)
+  );
+  const headPushedAfterFloor =
+    headPushMs !== null && headPushMs > effectiveFloorMs && !hasPreFloorPrRun;
+  const requiresExplicitRequest =
+    Boolean(latestRetarget) || (baseMovedAfterPrOpen && !headPushedAfterFloor);
+
   return {
     error: null,
-    latestMs,
-    latestIso,
-    hasBaseRefChange: Boolean(latestRetarget),
+    effectiveFloorMs,
+    effectiveFloorIso,
+    headPushMs,
+    requiresExplicitRequest,
   };
 }
 
@@ -151,28 +197,27 @@ export async function evaluateCodexGate(snapshot, headSha, baseGate) {
     }
   }
 
-  let minCleanMs = null;
-  if (baseGate.latestMs !== null) {
-    if (baseGate.hasBaseRefChange) {
-      const reqTimes = normalized.issueComments
-        .filter((c) => CODEX_REQUEST_RE.test(c.body))
-        .map((c) => Date.parse(c.created_at))
-        .filter((ms) => Number.isFinite(ms) && ms > baseGate.latestMs);
-      if (reqTimes.length === 0) {
-        return {
-          clean: false,
-          reason: `Base retargeted to '${baseGate.baseName}' at ${baseGate.latestIso}; request a fresh '@codex review'`,
-        };
-      }
-      minCleanMs = Math.max(...reqTimes);
-    } else {
-      minCleanMs = baseGate.latestMs + 1;
+  let minCleanMs = Math.max(
+    baseGate.effectiveFloorMs + 1,
+    baseGate.headPushMs ?? 0
+  );
+  if (baseGate.requiresExplicitRequest) {
+    const reqTimes = normalized.issueComments
+      .filter((c) => CODEX_REQUEST_RE.test(c.body))
+      .map((c) => Date.parse(c.created_at))
+      .filter((ms) => Number.isFinite(ms) && ms > baseGate.effectiveFloorMs);
+    if (reqTimes.length === 0) {
+      return {
+        clean: false,
+        reason: `Base '${baseGate.baseName}' updated at ${baseGate.effectiveFloorIso}; request a fresh '@codex review' for the current base`,
+      };
     }
+    minCleanMs = Math.max(...reqTimes);
   }
 
   const filtered = evidence
     .filter((entry) => {
-      if (minCleanMs === null || entry.kind !== 'clean') return true;
+      if (entry.kind !== 'clean') return true;
       const ms = Date.parse(entry.time);
       return Number.isFinite(ms) && ms >= minCleanMs;
     })
@@ -184,14 +229,10 @@ export async function evaluateCodexGate(snapshot, headSha, baseGate) {
     resolveSha: async () => null,
     carryOver: async () => false,
   });
-  if (
-    verdict.state !== 'clean' &&
-    minCleanMs !== null &&
-    verdict.state === 'none'
-  ) {
+  if (verdict.state !== 'clean' && verdict.state === 'none') {
     return {
       clean: false,
-      reason: `Codex clean review predates base change to '${baseGate.baseName}' at ${baseGate.latestIso}; wait for fresh Codex review`,
+      reason: `Codex clean review predates base '${baseGate.baseName}' update at ${baseGate.effectiveFloorIso}; wait for fresh Codex review`,
     };
   }
   return { clean: verdict.state === 'clean', reason: verdict.reason };

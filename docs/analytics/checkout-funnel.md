@@ -66,8 +66,17 @@ Analytics ecommerce events](https://developers.google.com/analytics/devguides/co
   “Payment completed” must not be added to that branch merely because the
   invoice page loaded.
 - `payment_completed` is emitted only from verified provider completion or a
-  server-confirmed paid order. Reloads of the web confirmation page are
-  session-deduplicated by order.
+  server-confirmed paid / `bnpl_approved` order (both on verified server
+  settlement transitions and on confirmed web/mobile success surfaces).
+  Server emissions supply deterministic `uuid`, persisted order/payment
+  `timestamp`, and `$insert_id` (`payment_completed:<order_id>`) so webhook
+  replays and concurrent confirmation races deduplicate in PostHog ingestion;
+  reloads of the web confirmation page are session-deduplicated by order, and
+  cross-surface funnels deduplicate by `order_id`.
+- Pre-boot queued `sendInstantly` events (`payment_completed`) short-circuit the
+  web deferred PostHog boot delay and flush on `pagehide` / `visibilitychange`
+  via boot-free `sendBeacon` capture if the shopper closes the tab before
+  `posthog-js` initializes.
 - Existing title-case ecommerce events remain for historical reports. New
   funnels should use the lowercase, versioned contract above; do not mix the
   legacy and canonical events in one conversion definition.

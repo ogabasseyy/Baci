@@ -21,6 +21,7 @@ import {
 } from '@/lib/payments/handle-payment-for-cancelled-order';
 import { buildInventoryConfirmationFailurePayload } from '@/lib/payments/inventory-confirmation-response';
 import { resolveCreditDirectConfirmationReview } from '@/lib/payments/resolve-credit-direct-confirmation-review';
+import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import { escapeHtmlText } from '@/lib/sanitize';
 import { createServiceClient } from '@/lib/supabase/service';
 import { respondCustomerInventoryFailure } from './customer-inventory-failure';
@@ -272,7 +273,7 @@ export async function POST(request: NextRequest) {
     const { data: orders, error: orderError } = await supabase
       .from('orders')
       .select(
-        'id, merchant_id, total, amount_paid, wallet_amount_used, payment_status, shipping_status, payment_method, customer_email, customer_name, order_number, notes'
+        'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
       )
       .in('payment_method', ['credit_direct', 'klump'])
       .ilike('notes', `%${payload.checkoutTransactionId}%`);
@@ -293,12 +294,20 @@ export async function POST(request: NextRequest) {
     let order: {
       id: string;
       merchant_id: string;
+      customer_id?: string | null;
       total: number;
       amount_paid: number | string | null;
       wallet_amount_used: number | string | null;
+      currency?: string | null;
       payment_status: string;
       shipping_status: string | null;
       payment_method: string | null;
+      source?: string | null;
+      external_source?: string | null;
+      import_job_id?: string | null;
+      recorded_by_user_id?: string | null;
+      created_at?: string | null;
+      updated_at?: string | null;
       customer_email: string;
       customer_name: string;
       order_number: string | null;
@@ -309,7 +318,7 @@ export async function POST(request: NextRequest) {
       const { data: orderById } = await supabase
         .from('orders')
         .select(
-          'id, merchant_id, total, amount_paid, wallet_amount_used, payment_status, shipping_status, payment_method, customer_email, customer_name, order_number, notes'
+          'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
         )
         .eq('id', payload.metaData)
         .single();
@@ -511,6 +520,29 @@ export async function POST(request: NextRequest) {
             previousShippingStatus: order.shipping_status ?? null,
             gatewayReference: payload.checkoutTransactionId ?? null,
             inventoryError,
+          });
+        }
+
+        if (!customerPaymentAlreadyApproved) {
+          await captureServerCheckoutPaymentCompleted({
+            createdAt: order.created_at,
+            currency: order.currency ?? 'NGN',
+            customerId: order.customer_id,
+            externalSource: order.external_source,
+            gateway: 'credit_direct',
+            importJobId: order.import_job_id,
+            merchantId: order.merchant_id,
+            orderId: order.id,
+            orderNumber: order.order_number,
+            paidAt: payload.timeStamp,
+            paymentMethod: order.payment_method ?? 'credit_direct',
+            paymentStatus: 'bnpl_approved',
+            recordedByUserId: order.recorded_by_user_id,
+            reference: payload.checkoutTransactionId,
+            shippingStatus: order.shipping_status,
+            source: order.source,
+            total: order.total,
+            updatedAt: order.updated_at,
           });
         }
 
@@ -990,6 +1022,30 @@ export async function POST(request: NextRequest) {
             { error: 'Payment reconciliation review unavailable' },
             { status: 500 }
           );
+        }
+
+        if (order.payment_status !== 'bnpl_approved') {
+          await captureServerCheckoutPaymentCompleted({
+            cancelledAt: updatedOrder.cancelled_at,
+            createdAt: order.created_at,
+            currency: order.currency ?? 'NGN',
+            customerId: order.customer_id,
+            externalSource: order.external_source,
+            gateway: 'credit_direct',
+            importJobId: order.import_job_id,
+            merchantId: order.merchant_id,
+            orderId: order.id,
+            orderNumber: order.order_number,
+            paidAt: payload.timeStamp,
+            paymentMethod: order.payment_method ?? 'credit_direct',
+            paymentStatus: updatedOrder.payment_status ?? 'paid',
+            recordedByUserId: order.recorded_by_user_id,
+            reference: payload.checkoutTransactionId,
+            shippingStatus: updatedOrder.shipping_status,
+            source: order.source,
+            total: order.total,
+            updatedAt: order.updated_at,
+          });
         }
 
         // Notify merchant of new order and payment (non-blocking)

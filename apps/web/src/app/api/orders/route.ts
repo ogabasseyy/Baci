@@ -79,6 +79,7 @@ import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
+import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import {
   enforcePrizeProductionGuard,
   QuizProductionNotApprovedError,
@@ -928,6 +929,19 @@ export async function POST(request: NextRequest) {
                     );
                   }
                   claimedOrder = refreshedOrder;
+                  await captureServerCheckoutPaymentCompleted({
+                    currency: 'NGN',
+                    customerId: claimedOrder.customer_id ?? null,
+                    gateway: 'quiz_voucher',
+                    merchantId: claimedOrder.merchant_id,
+                    orderId: claimedOrder.id,
+                    orderNumber: claimedOrder.order_number,
+                    paymentMethod: 'quiz_voucher',
+                    paymentStatus: 'paid',
+                    shippingStatus: claimedOrder.shipping_status,
+                    source,
+                    total: claimedOrder.total,
+                  });
                 }
                 return NextResponse.json(
                   {
@@ -3524,6 +3538,33 @@ export async function POST(request: NextRequest) {
       userAgent: clientUserAgent,
       value: orderTotal,
     });
+
+    if (walletFinalized || storeCreditFinalized || quizVoucherFinalized) {
+      await captureServerCheckoutPaymentCompleted({
+        createdAt:
+          typeof order.created_at === 'string' ? order.created_at : undefined,
+        currency: orderCurrency,
+        customerId: customer_id,
+        gateway: responseOrder.payment_method,
+        itemCount: orderItemsPayload.reduce(
+          (count, item) => count + (Number(item?.quantity) || 0),
+          0
+        ),
+        merchantId: merchant_id,
+        orderId: order.id,
+        orderNumber: orderNum,
+        paidAt:
+          typeof order.created_at === 'string' ? order.created_at : undefined,
+        paymentMethod: responseOrder.payment_method,
+        paymentStatus: 'paid',
+        shippingStatus:
+          typeof order.shipping_status === 'string'
+            ? order.shipping_status
+            : shipping_status,
+        source,
+        total: orderTotal,
+      });
+    }
 
     const responseBody = {
       order: responseOrder,

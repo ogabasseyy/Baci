@@ -1,3 +1,8 @@
+import {
+  isProformaInvoicePaymentMethod,
+  isVerifiedSettlementPaymentStatus,
+} from '@baci/shared/contracts';
+import { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 import type { TrackOrderData } from '@/components/track-order/TrackOrderScreen.types';
 import {
   TRACK_ORDER_API_BASE_URL,
@@ -126,7 +131,18 @@ export async function checkTrackedOrderPaid(
     // verify endpoint after the row was written.
     return { paid: false, terminalFailure: 'cancelled' };
   }
-  if (read.order.payment_status !== 'paid') {
+  const shippingStatusKey = getCustomerOrderStatusKey(
+    read.order.shipping_status ?? read.order.status
+  );
+  if (shippingStatusKey === 'cancelled' || shippingStatusKey === 'returned') {
+    return { paid: false, terminalFailure: 'cancelled' };
+  }
+  const isBnplApproved = trackedPaymentStatus === 'bnpl_approved';
+  const hasVerifiedSettlement =
+    isVerifiedSettlementPaymentStatus(trackedPaymentStatus) &&
+    !isProformaInvoicePaymentMethod(read.order.payment_method) &&
+    (!isBnplApproved || read.order.inventory_confirmed === true);
+  if (!hasVerifiedSettlement) {
     // Unpaid now, but the projection already carries the checkout identity
     // and breakdown the finalized path below would otherwise lose.
     return { paid: false, pending: attribution };

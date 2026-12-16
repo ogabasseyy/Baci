@@ -179,8 +179,13 @@ describe('useOrderSuccessPaymentCompleted (synthetic payment validation)', () =>
       'credit_direct',
     ],
     [
-      'bnpl_approved before paid settlement',
-      makeOrder({ id: 'order-approved', payment_status: 'bnpl_approved' }),
+      'bnpl_approved before inventory confirmation',
+      makeOrder({
+        id: 'order-approved-unconfirmed',
+        inventory_confirmed: false,
+        payment_method: 'credit_direct',
+        payment_status: 'bnpl_approved',
+      }),
       'credit_direct',
     ],
     [

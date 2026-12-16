@@ -24,6 +24,7 @@ import { JUICYWAY_UNDERPAYMENT_TOLERANCE } from '@/lib/payments/juicyway-settlem
 import { handleJuicywayWalletTopUpIfNeeded } from '@/lib/payments/juicyway-wallet-top-up';
 import { recordJuicywayOrderSettlement } from '@/lib/payments/record-juicyway-order-settlement';
 import { scheduleLegacyPurchaseConversion } from '@/lib/payments/schedule-legacy-purchase-conversion';
+import { captureServerCheckoutPaymentCompleted } from '@/lib/posthog/capture-server-checkout-payment-completed';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   type OrderForConversion,
@@ -540,7 +541,7 @@ export async function POST(request: NextRequest) {
         .eq('id', transaction.order_id)
         .in('payment_status', ELIGIBLE_ORDER_PAYMENT_STATUSES)
         .select(
-          'id, order_number, merchant_id, customer_id, total, subtotal, shipping_fee, customer_name, customer_email, customer_phone, shipping_address, currency, payment_status, shipping_status, cancelled_at, updated_at, ad_tracking, order_items(id, product_id, condition, name, price, quantity, variant_name)'
+          'id, order_number, merchant_id, customer_id, total, subtotal, shipping_fee, customer_name, customer_email, customer_phone, shipping_address, currency, payment_method, payment_status, shipping_status, cancelled_at, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, ad_tracking, order_items(id, product_id, condition, name, price, quantity, variant_name)'
         )
         .maybeSingle();
 
@@ -709,9 +710,15 @@ export async function POST(request: NextRequest) {
           state?: string;
         } | null;
         currency: string;
+        payment_method?: string | null;
         payment_status: string;
         shipping_status: string;
         cancelled_at: string | null;
+        source?: string | null;
+        external_source?: string | null;
+        import_job_id?: string | null;
+        recorded_by_user_id?: string | null;
+        created_at?: string | null;
         updated_at: string;
         ad_tracking: Record<string, unknown> | null;
         order_items: Array<{
@@ -804,6 +811,34 @@ export async function POST(request: NextRequest) {
         logger.info({
           message: 'Order updated successfully via Juicyway',
           orderId: transaction.order_id,
+        });
+
+        await captureServerCheckoutPaymentCompleted({
+          cancelledAt: order.cancelled_at,
+          createdAt: order.created_at,
+          currency: order.currency,
+          customerId: order.customer_id,
+          externalSource: order.external_source,
+          gateway: 'juicyway',
+          importJobId: order.import_job_id,
+          itemCount: Array.isArray(order.order_items)
+            ? order.order_items.reduce(
+                (count, item) => count + (Number(item?.quantity) || 0),
+                0
+              )
+            : undefined,
+          merchantId: order.merchant_id,
+          orderId: order.id,
+          orderNumber: order.order_number,
+          paidAt: data.date ?? order.updated_at,
+          paymentMethod: order.payment_method ?? 'juicyway',
+          paymentStatus: order.payment_status,
+          recordedByUserId: order.recorded_by_user_id,
+          reference,
+          shippingStatus: order.shipping_status,
+          source: order.source,
+          total: order.total,
+          updatedAt: order.updated_at,
         });
 
         // Send order confirmation email

@@ -3,16 +3,61 @@ import {
   buildCheckoutFunnelProperties,
   CHECKOUT_FUNNEL_EVENTS,
   getCheckoutPaymentIntent,
+  isCancelledOrRefundedOrderState,
+  isExcludedStorefrontOrderSource,
+  isProformaInvoicePaymentMethod,
+  isVerifiedSettlementPaymentStatus,
   resolveFinalizedCheckoutPaymentMethod,
 } from './checkout-funnel-analytics';
 
 describe('checkout funnel analytics contract', () => {
   it('maps the invoice choice to the proforma-invoice intent', () => {
     expect(getCheckoutPaymentIntent('invoice')).toBe('proforma_invoice');
+    expect(getCheckoutPaymentIntent('card')).toBe('pay_now');
     expect(getCheckoutPaymentIntent('paystack')).toBe('pay_now');
     expect(getCheckoutPaymentIntent('uba_redvault')).toBe('pay_now');
     expect(getCheckoutPaymentIntent('credpal')).toBe('installments');
+    expect(getCheckoutPaymentIntent(' credit_direct ')).toBe('installments');
     expect(getCheckoutPaymentIntent('unknown_method')).toBeUndefined();
+  });
+
+  it('recognizes verified settlement payment statuses and excluded sources', () => {
+    expect(isVerifiedSettlementPaymentStatus('paid')).toBe(true);
+    expect(isVerifiedSettlementPaymentStatus(' bnpl_approved ')).toBe(true);
+    expect(isVerifiedSettlementPaymentStatus('pending')).toBe(false);
+    expect(isVerifiedSettlementPaymentStatus('unpaid')).toBe(false);
+    expect(isVerifiedSettlementPaymentStatus('failed')).toBe(false);
+
+    expect(isProformaInvoicePaymentMethod('invoice')).toBe(true);
+    expect(isProformaInvoicePaymentMethod(' INVOICE ')).toBe(true);
+    expect(isProformaInvoicePaymentMethod('paystack')).toBe(false);
+
+    expect(isExcludedStorefrontOrderSource({ source: 'online_store' })).toBe(
+      false
+    );
+    expect(isExcludedStorefrontOrderSource({ source: 'physical' })).toBe(true);
+    expect(isExcludedStorefrontOrderSource({ externalSource: 'jumia' })).toBe(
+      true
+    );
+    expect(isExcludedStorefrontOrderSource({ importJobId: 'job-1' })).toBe(
+      true
+    );
+    expect(
+      isExcludedStorefrontOrderSource({ recordedByUserId: 'staff-1' })
+    ).toBe(true);
+
+    expect(
+      isCancelledOrRefundedOrderState({ shippingStatus: 'canceled' })
+    ).toBe(true);
+    expect(
+      isCancelledOrRefundedOrderState({ cancelledAt: '2026-12-01T00:00:00Z' })
+    ).toBe(true);
+    expect(
+      isCancelledOrRefundedOrderState({
+        paymentStatus: 'paid',
+        shippingStatus: 'processing',
+      })
+    ).toBe(false);
   });
 
   it.each([

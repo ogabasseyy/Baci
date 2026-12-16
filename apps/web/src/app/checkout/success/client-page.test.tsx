@@ -1,10 +1,27 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SuccessPageContent } from './client-page';
 
+const captureCheckoutPaymentCompletedMock = vi.hoisted(() => vi.fn());
+const fetchWithCsrfMock = vi.hoisted(() => vi.fn());
+
+vi.mock(
+  '@/components/storefront/ogabassey/pages/checkout/capture-checkout-payment-completed',
+  () => ({
+    captureCheckoutPaymentCompleted: (...args: unknown[]) =>
+      captureCheckoutPaymentCompletedMock(...args),
+  })
+);
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (...args: unknown[]) => fetchWithCsrfMock(...args),
+}));
+
 const merchantMock = vi.hoisted(() => ({
-  merchant: { country: 'NG' } as { country: string } | null,
+  merchant: { country: 'NG', slug: 'ogabassey' } as {
+    country: string;
+    slug?: string;
+  } | null,
 }));
 
 vi.mock('@/hooks/merchant/merchant-provider', () => ({
@@ -39,13 +56,16 @@ vi.mock('next/link', () => ({
 
 describe('checkout success client page', () => {
   beforeEach(() => {
-    merchantMock.merchant = { country: 'NG' };
+    merchantMock.merchant = { country: 'NG', slug: 'ogabassey' };
     sessionStorage.clear();
+    window.history.replaceState({}, '', '/checkout/success');
+    vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
     sessionStorage.clear();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   const order = {
@@ -115,5 +135,122 @@ describe('checkout success client page', () => {
     expect(screen.getAllByText('$4,000.00')).toHaveLength(2);
     expect(screen.getByText('$5.00')).toBeInTheDocument();
     expect(screen.getByText('$4,005.00')).toBeInTheDocument();
+  });
+
+  it('verifies ?reference and captures payment_completed only after completed verification', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/checkout/success?reference=paystack-ref-1'
+    );
+    fetchWithCsrfMock.mockResolvedValue({
+      json: async () => ({
+        currency: 'NGN',
+        finalizationOutcome: 'completed',
+        orderId: 'order-root-1',
+        orderNumber: 'BAC-1001',
+        orderTotal: 4000,
+        paymentMethod: 'paystack',
+        status: 'success',
+        success: true,
+      }),
+      ok: true,
+    });
+
+    render(<SuccessPageContent />);
+
+    await waitFor(() => {
+      expect(captureCheckoutPaymentCompletedMock).toHaveBeenCalledWith({
+        currency: 'NGN',
+        orderId: 'order-root-1',
+        orderNumber: 'BAC-1001',
+        paymentMethod: 'paystack',
+        reference: 'paystack-ref-1',
+        total: 4000,
+      });
+    });
+  });
+
+  it('never emits payment_completed from unverified sessionStorage or unpaid POD / cancelled verification', async () => {
+    sessionStorage.setItem(
+      'lastOrder',
+      JSON.stringify({ ...order, order_id: 'order-pod-1' })
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        json: async () => ({
+          order: {
+            id: 'order-pod-1',
+            inventory_confirmed: false,
+            payment_method: 'pod',
+            payment_status: 'unpaid',
+            shipping_status: 'pending',
+          },
+        }),
+        ok: true,
+      })
+    );
+
+    render(<SuccessPageContent />);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(captureCheckoutPaymentCompletedMock).not.toHaveBeenCalled();
+
+    window.history.replaceState(
+      {},
+      '',
+      '/checkout/success?reference=cancelled-ref-1'
+    );
+    fetchWithCsrfMock.mockResolvedValue({
+      json: async () => ({
+        finalizationOutcome: 'order_cancelled',
+        orderId: 'order-cancelled-1',
+        paymentMethod: 'paystack',
+        status: 'success',
+        success: true,
+      }),
+      ok: true,
+    });
+
+    render(<SuccessPageContent />);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(captureCheckoutPaymentCompletedMock).not.toHaveBeenCalled();
+  });
+
+  it('captures payment_completed via verified track-order lookup when payment settles with confirmed inventory', async () => {
+    sessionStorage.setItem(
+      'lastOrder',
+      JSON.stringify({ ...order, order_id: 'order-tracked-1', total: 4000 })
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        json: async () => ({
+          order: {
+            currency: 'NGN',
+            id: 'order-tracked-1',
+            inventory_confirmed: true,
+            order_number: 'BAC-1001',
+            payment_method: 'credit_direct',
+            payment_status: 'bnpl_approved',
+            shipping_status: 'pending',
+            total: 4000,
+          },
+        }),
+        ok: true,
+      })
+    );
+
+    render(<SuccessPageContent />);
+
+    await waitFor(() => {
+      expect(captureCheckoutPaymentCompletedMock).toHaveBeenCalledWith({
+        currency: 'NGN',
+        orderId: 'order-tracked-1',
+        orderNumber: 'BAC-1001',
+        paymentMethod: 'credit_direct',
+        total: 4000,
+      });
+    });
   });
 });

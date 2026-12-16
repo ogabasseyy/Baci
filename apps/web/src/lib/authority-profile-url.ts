@@ -126,14 +126,20 @@ function normalizeWikipediaUrl(input: string): string | undefined {
       return undefined;
     }
     const decoded = decodeURIComponent(rawArticle);
+    const normalizedTitle = decoded.trim().replace(/ +/g, '_');
     if (
-      !decoded ||
-      /\s/.test(decoded) ||
-      WIKIPEDIA_DISALLOWED_NAMESPACE_REGEX.test(decoded)
+      !normalizedTitle ||
+      /\s/.test(normalizedTitle) ||
+      WIKIPEDIA_DISALLOWED_NAMESPACE_REGEX.test(normalizedTitle)
     ) {
       return undefined;
     }
-    return `https://${hostname}/wiki/${rawArticle}`;
+    const normalizedArticle = rawArticle
+      .replace(/^(?:%20)+|(?:%20)+$/gi, '')
+      .replace(/(?:%20)+/gi, '_');
+    return normalizedArticle
+      ? `https://${hostname}/wiki/${normalizedArticle}`
+      : undefined;
   } catch {
     return undefined;
   }

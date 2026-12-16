@@ -70,6 +70,36 @@ describe('normalizeAuthorityProfileUrl', () => {
     ).toBe('https://en.wikipedia.org/wiki/Ogabassey');
     expect(
       normalizeAuthorityProfileUrl(
+        'https://en.wikipedia.org/wiki/Acme%20Corporation',
+        'wikipedia'
+      )
+    ).toBe('https://en.wikipedia.org/wiki/Acme_Corporation');
+    expect(
+      normalizeAuthorityProfileUrl(
+        'https://en.wikipedia.org/wiki/Acme%20%20Corporation',
+        'wikipedia'
+      )
+    ).toBe('https://en.wikipedia.org/wiki/Acme_Corporation');
+    expect(
+      normalizeAuthorityProfileUrl(
+        'https://en.wikipedia.org/wiki/User%20talk:Ogabassey',
+        'wikipedia'
+      )
+    ).toBeUndefined();
+    expect(
+      normalizeAuthorityProfileUrl(
+        'https://en.wikipedia.org/wiki/%20%20',
+        'wikipedia'
+      )
+    ).toBeUndefined();
+    expect(
+      normalizeAuthorityProfileUrl(
+        'https://en.wikipedia.org/wiki/Acme%0ACorporation',
+        'wikipedia'
+      )
+    ).toBeUndefined();
+    expect(
+      normalizeAuthorityProfileUrl(
         'https://en.wikipedia.org/wiki/Draft:Ogabassey',
         'wikipedia'
       )

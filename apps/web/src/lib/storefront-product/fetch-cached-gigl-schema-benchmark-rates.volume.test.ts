@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -133,19 +134,43 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
         'tryConsumeQuotes'
       );
 
-      // 5th discovery in the same 10m window negatively caches [] before Wave 1 fans out
+      // 5th discovery in the same 10m window defers via GiglProbeBudgetExhaustedError
+      // BEFORE Wave 1 fans out, WITHOUT poisoning Next.js 'use cache' across Lambdas,
+      // even when React Flight reconstructs & obfuscates the thrown Error across `'use cache'`.
+      const detachedFlightContext = AsyncLocalStorage.snapshot();
+      const simulateFlightCacheBoundary = <T>(
+        fn: () => Promise<T>
+      ): Promise<T> =>
+        detachedFlightContext(
+          () =>
+            new Promise<T>((resolve, reject) => {
+              setImmediate(() => {
+                fn().then(resolve, () => {
+                  reject(
+                    new Error(
+                      'An error occurred in the Server Components render.'
+                    )
+                  );
+                });
+              });
+            })
+        );
+
+      mockCacheLife.mockClear();
       await expect(
         runGiglBenchmarkDiscovery(
           'm-5|ikeja|lagos|0.5|250000',
           undefined,
           () =>
-            fetchCachedGiglNigeriaBenchmarkRates({
-              merchantId: 'm-5',
-              originCity: 'Ikeja',
-              originState: 'Lagos',
-              weightKg: 0.5,
-              itemValueNgn: 250_000,
-            }),
+            simulateFlightCacheBoundary(() =>
+              fetchCachedGiglNigeriaBenchmarkRates({
+                merchantId: 'm-5',
+                originCity: 'Ikeja',
+                originState: 'Lagos',
+                weightKg: 0.5,
+                itemValueNgn: 250_000,
+              })
+            ),
           { merchantId: 'm-5', fallbackWhenBudgetExhausted: [] }
         )
       ).resolves.toEqual([]);
@@ -164,13 +189,13 @@ describe('fetchCachedGiglNigeriaBenchmarkRates provider-call volume ceiling', ()
           receiver: expect.objectContaining({ phone: '' }),
         })
       );
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
+      expect(mockCacheLife).not.toHaveBeenCalledWith(
         GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
       );
       expect(consumeSpy).toHaveBeenCalledTimes(1);
       expect(consumeQuotesSpy).toHaveBeenCalledTimes(1);
 
-      // Second crawl within the 3-minute negative window hits warmed negative cache with ZERO budget/provider calls
+      // Immediate burst crawl on the same Lambda coalesces in memory with ZERO budget/provider calls
       mockGetProviderLocations.mockClear();
       consumeSpy.mockClear();
       consumeQuotesSpy.mockClear();

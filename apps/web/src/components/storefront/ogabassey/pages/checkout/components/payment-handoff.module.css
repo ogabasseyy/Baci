@@ -49,6 +49,7 @@
 .description,
 .muted,
 .note,
+.fallbackNote,
 .label,
 .reference {
   color: var(--handoff-muted);
@@ -62,11 +63,27 @@
   margin-block-start: 1rem;
 }
 
+.fallbackNote {
+  margin-block: 1rem;
+}
+
 .progressIcon {
   position: relative;
   inline-size: 3.75rem;
   block-size: 3.75rem;
   margin: 0 auto 1rem;
+}
+
+.errorIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 4rem;
+  block-size: 4rem;
+  margin: 0 auto 1rem;
+  border-radius: 9999px;
+  background: var(--handoff-error-soft);
+  color: var(--handoff-error);
 }
 
 .primary,

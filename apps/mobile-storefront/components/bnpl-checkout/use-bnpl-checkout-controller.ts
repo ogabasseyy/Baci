@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WebView } from 'react-native-webview';
 import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { useCartStore } from '@/stores/cart-store';
@@ -7,7 +7,6 @@ import {
   getBNPLGatewayName,
   parseBNPLParams,
 } from './bnpl-checkout.helpers';
-import { createBNPLCheckoutAppNavigation } from './bnpl-checkout-app-navigation';
 import { shouldHandleBNPLNavigationMessage } from './bnpl-checkout-controller-actions';
 import {
   type BNPLWebViewMessageEvent,
@@ -15,10 +14,15 @@ import {
 } from './bnpl-checkout-message-handler';
 import { createBNPLNavigationHandlers } from './bnpl-checkout-navigation-handlers';
 import { createBNPLProviderBridgeHandlers } from './bnpl-checkout-provider-bridge';
-import { createBNPLLoadTimers } from './bnpl-checkout-timers';
+import { useBNPLControllerLifecycle } from './bnpl-checkout-timers';
 import { createBNPLWebViewErrorHandlers } from './bnpl-checkout-webview-error-handlers';
+import {
+  type BNPLValidatedOrder,
+  canOfferExternalBrowserFallback,
+} from './bnpl-external-browser-status';
 import { createBNPLLoadHandlers } from './bnpl-load-handlers';
 import { createBNPLOpenWindowHandler } from './bnpl-open-window-handler';
+import { useBNPLExternalBrowserHandoff } from './use-bnpl-external-browser-handoff';
 import { useBNPLFailureRecorder } from './use-bnpl-failure-recorder';
 import { useIsMountedRef } from './use-is-mounted-ref';
 
@@ -44,31 +48,10 @@ export function useBNPLCheckoutController({
   params,
 }: BNPLCheckoutControllerInput) {
   const webViewRef = useRef<WebView>(null);
-  const loadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearCart = useCartStore((state) => state.clearCart);
-  const appNavigationRef = useRef<ReturnType<
-    typeof createBNPLCheckoutAppNavigation
-  > | null>(null);
-  const getAppNavigation = () => {
-    if (appNavigationRef.current === null) {
-      appNavigationRef.current = createBNPLCheckoutAppNavigation();
-    }
-    return appNavigationRef.current;
-  };
   const validatedParams = parseBNPLParams(params);
-  const {
-    orderId,
-    gateway,
-    amount,
-    orderTotal,
-    trackingToken,
-    merchantSlug,
-    customerEmail,
-    customerPhone,
-    subtotal,
-    shipping,
-    tax,
-  } = validatedParams.data || {};
+  const order: BNPLValidatedOrder = validatedParams.data || {};
+  const { amount, gateway, merchantSlug, orderId, orderTotal } = order;
   const bnplUrl = buildBNPLCheckoutUrl({
     apiBaseUrl,
     params: validatedParams,
@@ -84,13 +67,6 @@ export function useBNPLCheckoutController({
     useBNPLFailureRecorder({ orderId, gateway, orderTotal });
   const statusRef = useRef<BNPLCheckoutStatus>('loading');
   const isMountedRef = useIsMountedRef();
-  const documentUrlRef = useRef(bnplUrl);
-  const trackDocumentUrl = (url: unknown) => {
-    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
-      return;
-    }
-    documentUrlRef.current = url;
-  };
   // The start is recorded only once the launcher confirms the provider
   // flow opened: initialization failures before that point (order lookup,
   // SDK load, popup creation) must not count as a start. A ref (not state)
@@ -110,26 +86,19 @@ export function useBNPLCheckoutController({
     statusRef.current = resolvedStatus;
     setStatusState(resolvedStatus);
   };
-  const getLoadTimers = () =>
-    createBNPLLoadTimers({
-      loadTimeoutRef,
-      setCheckoutStatus,
-      setErrorMessage,
-      statusRef,
-    });
-  const clearPendingLoadTimeout = () =>
-    getLoadTimers().clearPendingLoadTimeout();
-  const scheduleLoadTimeout = () => getLoadTimers().scheduleLoadTimeout();
-  useEffect(
-    () => () => {
-      if (loadTimeoutRef.current) {
-        clearTimeout(loadTimeoutRef.current);
-        loadTimeoutRef.current = null;
-      }
-      appNavigationRef.current?.cancelOrderSuccessNavigation();
-    },
-    []
-  );
+  const {
+    clearPendingLoadTimeout,
+    documentUrlRef,
+    getAppNavigation,
+    scheduleLoadTimeout,
+    scheduleOrderSuccess,
+    trackDocumentUrl,
+  } = useBNPLControllerLifecycle({
+    bnplUrl,
+    setCheckoutStatus,
+    setErrorMessage,
+    statusRef,
+  });
   const returnToAppFromProviderExit = () => {
     if (hasReturnedToAppRef.current || statusRef.current === 'success') {
       return;
@@ -154,8 +123,8 @@ export function useBNPLCheckoutController({
       apiBaseUrl,
       clearCart: clearCompletedCart,
       clearPendingLoadTimeout,
-      customerEmail,
-      customerPhone,
+      customerEmail: order.customerEmail,
+      customerPhone: order.customerPhone,
       gateway,
       isMountedRef,
       merchantDomain,
@@ -164,16 +133,15 @@ export function useBNPLCheckoutController({
       orderTotal,
       recordCheckoutFailure,
       returnToAppFromProviderExit,
-      scheduleOrderSuccess: (scheduleParams) =>
-        getAppNavigation().scheduleOrderSuccess(scheduleParams),
+      scheduleOrderSuccess,
       setCheckoutStatus,
       setErrorMessage,
-      shipping,
+      shipping: order.shipping,
       statusRef,
-      subtotal,
-      tax,
+      subtotal: order.subtotal,
+      tax: order.tax,
       trackDocumentUrl,
-      trackingToken,
+      trackingToken: order.trackingToken,
     });
 
   const handleClose = () =>
@@ -193,30 +161,43 @@ export function useBNPLCheckoutController({
       statusRef,
     });
 
+  const externalHandoff = useBNPLExternalBrowserHandoff({
+    apiBaseUrl,
+    bnplUrl,
+    clearCart: clearCompletedCart,
+    clearPendingLoadTimeout,
+    isMountedRef,
+    order,
+    scheduleOrderSuccess,
+    setCheckoutStatus,
+    setErrorMessage,
+    statusRef,
+  });
+
   const handleWebViewMessage = (event: BNPLWebViewMessageEvent) =>
     createBNPLWebViewMessageHandler({
       onCloseMessage: returnToAppFromProviderExit,
+      onOpenExternalBrowserMessage: externalHandoff.handleOpenExternalBrowser,
       onProviderErrorMessage: handleProviderErrorMessage,
       onProviderOpenedMessage: handleProviderOpenedMessage,
       onNavigationMessage: (url) => {
         if (
-          !shouldHandleBNPLNavigationMessage({
+          shouldHandleBNPLNavigationMessage({
             apiBaseUrl,
             merchantDomain,
             merchantSlug,
             url,
           })
         ) {
-          return;
+          handleNavigationUrl(url);
         }
-
-        handleNavigationUrl(url);
       },
     })(event);
 
   const handleRetry = () => {
     clearPendingLoadTimeout();
     resetCheckoutFailure();
+    externalHandoff.resetExternalBrowserHandoff();
     // A new attempt must emit its own payment_started: without this reset
     // a retried provider flow that opens and fails again produces an
     // unmatched payment_failed and corrupts retry funnel measurements.
@@ -224,9 +205,7 @@ export function useBNPLCheckoutController({
     setCheckoutStatus('loading');
     setErrorMessage(null);
     setCurrentUrl(bnplUrl);
-    const shouldReloadCurrentCheckout =
-      Boolean(bnplUrl) && currentUrl === bnplUrl;
-    if (shouldReloadCurrentCheckout) {
+    if (bnplUrl && currentUrl === bnplUrl) {
       webViewRef.current?.reload();
     }
   };
@@ -273,22 +252,36 @@ export function useBNPLCheckoutController({
     trackDocumentUrl,
   });
 
+  const canContinueInBrowser = canOfferExternalBrowserFallback({
+    bnplUrl,
+    errorMessage,
+    gateway,
+    isValid: validatedParams.isValid,
+  });
+
   return {
     amount,
     bnplUrl,
+    canContinueInBrowser,
     currentUrl,
     errorMessage,
+    externalBrowserNotice: externalHandoff.externalBrowserNotice,
     gatewayName: getBNPLGatewayName(gateway),
+    handleCheckExternalBrowserStatus:
+      externalHandoff.handleCheckExternalBrowserStatus,
     handleClose,
     handleLoadEnd,
     handleLoadStart,
     handleNavigationChange,
+    handleOpenExternalBrowser: externalHandoff.handleOpenExternalBrowser,
     handleOpenWindow,
     handleRetry,
     handleShouldStartLoadWithRequest,
     handleWebViewError,
     handleWebViewHttpError,
     handleWebViewMessage,
+    isCheckingExternalStatus: externalHandoff.isCheckingExternalStatus,
+    isExternalBrowserActive: externalHandoff.isExternalBrowserActive,
     status,
     validatedParams,
     webViewRef,

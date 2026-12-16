@@ -1,15 +1,10 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type Colors from '@/constants/Colors';
-import { BRAND, RADIUS, SPACING, withAlpha } from '@/constants/Colors';
+import { BRAND, withAlpha } from '@/constants/Colors';
+import { bnplStatusViewStyles as styles } from './BNPLCheckoutStatusView.styles';
 
 type ThemeColors = typeof Colors.light;
 
@@ -25,6 +20,7 @@ type ErrorCheckoutStatusProps = {
   gatewayName: string;
   message: string | null;
   onBack: () => void;
+  onOpenExternalBrowser?: () => void;
   onRetry: () => void;
   retryAccessibilityLabel?: string;
   retryLabel?: string;
@@ -193,6 +189,26 @@ export function BNPLCheckoutStatusView(props: BNPLCheckoutStatusViewProps) {
               {props.retryLabel ?? 'Try Again'}
             </Text>
           </Pressable>
+          {props.onOpenExternalBrowser ? (
+            <Pressable
+              accessibilityLabel="Continue in browser"
+              accessibilityRole="button"
+              style={[
+                styles.secondaryButton,
+                { borderColor: props.colors.border },
+              ]}
+              onPress={props.onOpenExternalBrowser}
+            >
+              <Text
+                style={[
+                  styles.secondaryButtonText,
+                  { color: props.colors.text },
+                ]}
+              >
+                Continue in Browser
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityLabel="Go back"
             accessibilityRole="button"
@@ -213,69 +229,3 @@ export function BNPLCheckoutStatusView(props: BNPLCheckoutStatusViewProps) {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  statusContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: SPACING.xl,
-  },
-  statusIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-  statusTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: SPACING.sm,
-    textAlign: 'center',
-  },
-  invalidTitle: {
-    marginTop: SPACING.lg,
-  },
-  statusMessage: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  statusLoader: {
-    marginTop: SPACING.lg,
-  },
-  errorActions: {
-    marginTop: SPACING.xl,
-    gap: SPACING.sm,
-    width: '100%',
-  },
-  primaryButton: {
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    width: '100%',
-  },
-  invalidButton: {
-    marginTop: SPACING.lg,
-  },
-  primaryButtonText: {
-    color: BRAND.onPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  secondaryButtonText: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-});

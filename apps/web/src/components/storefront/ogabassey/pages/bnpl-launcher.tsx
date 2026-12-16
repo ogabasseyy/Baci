@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
 import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
-import { ShieldCheck, AlertCircle } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useCartSafe } from '@/hooks/cart';
@@ -26,6 +26,7 @@ import { useCreditDirectVerification } from './checkout/hooks/use-credit-direct-
 import { useCreditDirectConfirmationRedirect } from './checkout/hooks/use-credit-direct-confirmation-redirect';
 import { useCreditDirectScriptPreload } from './checkout/hooks/use-credit-direct-script-preload';
 import { CreditDirectVerificationView } from './checkout/components/CreditDirectVerificationView';
+import { BnplErrorView } from './checkout/components/BnplErrorView';
 import { captureKlumpCallbackSettlementIfPaid } from './checkout/klump-callback-settlement';
 import { launchCreditDirectCheckout } from './checkout/bnpl-launch-credit-direct';
 import { launchCredPalCheckout } from './checkout/bnpl-launch-credpal';
@@ -561,39 +562,21 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
 
     if (status === 'error') {
         return (
-            <div className={styles.screen}>
-                {shouldLoadKlumpScript && (
-                    <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
-                )}
-                <div className={styles.panel}>
-                    <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <AlertCircle aria-hidden="true" className="size-8 text-red-600" />
-                    </div>
-                    <h1 className={styles.title}>
-                        Something went wrong
-                    </h1>
-                    <p className={styles.description} role="alert">{errorMessage}</p>
-                    <button type="button"
-                        onClick={() => {
-                            // A cancelled/errored SDK attempt may have left a
-                            // popup marker behind; clear it so the reload
-                            // relaunches checkout instead of entering the
-                            // verification flow.
-                            clearCreditDirectPopupMarker(orderId);
-                            window.location.reload();
-                        }}
-                        className={styles.primary}
-                    >
-                        Try Again
-                    </button>
-                    <button type="button"
-                        onClick={() => router.push('/')}
-                        className={styles.secondary}
-                    >
-                        Return to Home
-                    </button>
-                </div>
-            </div>
+            <BnplErrorView
+                errorMessage={errorMessage}
+                gateway={gateway}
+                orderId={orderId}
+                shouldLoadKlumpScript={shouldLoadKlumpScript}
+                onTryAgain={() => {
+                    // A cancelled/errored SDK attempt may have left a
+                    // popup marker behind; clear it so the reload
+                    // relaunches checkout instead of entering the
+                    // verification flow.
+                    clearCreditDirectPopupMarker(orderId);
+                    window.location.reload();
+                }}
+                onReturnHome={() => router.push('/')}
+            />
         );
     }
 

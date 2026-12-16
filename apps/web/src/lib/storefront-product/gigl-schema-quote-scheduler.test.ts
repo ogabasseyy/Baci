@@ -40,6 +40,12 @@ describe('gigl-schema-quote-scheduler', () => {
     expect(
       isGiglTimeoutOrAbortError(new GiglBenchmarkTimeoutAbortError())
     ).toBe(true);
+    const providerTimeoutError = new Error('GIGL stations request timed out');
+    providerTimeoutError.name = 'TimeoutError';
+    expect(isGiglTimeoutOrAbortError(providerTimeoutError)).toBe(true);
+    const abortError = new Error('GIGL request aborted');
+    abortError.name = 'AbortError';
+    expect(isGiglTimeoutOrAbortError(abortError)).toBe(true);
   });
 
   it('removes aborted queued waiters immediately so live waiters acquire freed slots without starvation', async () => {

@@ -24,7 +24,7 @@ export function useCreditDirectScriptPreload({
       return;
     }
 
-    void loadCreditDirectScript().catch(() => {
+    void loadCreditDirectScript({ preload: true }).catch(() => {
       // Preload is best-effort; openCreditDirectCheckout handles retry and error reporting.
     });
   }, [enabled, orderId]);

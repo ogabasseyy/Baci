@@ -15,6 +15,8 @@ import type {
   ChatAutoReply,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { technicalResearchBrief } from './technical-research-brief';
 
 const MODEL_QUALIFIER =
   /^(?: pro| max| plus| ultra| mini| se| lite| fe| air)\b/;
@@ -93,6 +95,8 @@ function hasCompletedWebSearchCall(rawBody: unknown): boolean {
 }
 
 export async function researchEkaetteProductSpecs(input: {
+  focus?: ShoppingPlan['researchFocus'];
+  cacheOnly?: boolean;
   model: string;
   topic: (typeof ekaetteSpecTopics)[number];
   product: ChatProductResult;
@@ -100,10 +104,8 @@ export async function researchEkaetteProductSpecs(input: {
 }): Promise<EkaetteProductSpecResult | null> {
   const { product, topic } = input;
   const domain = getEkaetteManufacturerDomain(product.brand);
-  const openai = createOgabasseyOpenAIProvider();
   if (
     !domain ||
-    !openai ||
     input.abortSignal?.aborted ||
     !/^[\p{L}\p{N} .(),+"'&/-]{1,100}$/u.test(product.name)
   ) {
@@ -117,11 +119,15 @@ export async function researchEkaetteProductSpecs(input: {
     product.name,
     product.slug,
     topic,
+    input.focus,
     input.model,
   ]);
   const cached = verifiedSpecCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.spec;
   verifiedSpecCache.delete(cacheKey);
+  if (input.cacheOnly) return null;
+  const openai = createOgabasseyOpenAIProvider();
+  if (!openai) return null;
 
   try {
     const timeoutSignal = AbortSignal.timeout(9_000);
@@ -132,7 +138,7 @@ export async function researchEkaetteProductSpecs(input: {
     // Send only a public catalog label and a fixed topic for technical questions.
     const result = await generateText({
       model: openai.responses(input.model),
-      prompt: `Using only official manufacturer documentation, explain ${topic} for the exact product ${JSON.stringify(product.name)} in at most two short sentences. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
+      prompt: `Using only official manufacturer documentation, explain ${technicalResearchBrief(topic, input.focus)} for the exact product ${JSON.stringify(product.name)} in plain text, at most 40 words. Lead with the most relevant verified fact and its practical effect. Mention a limitation only if it changes the advice. No lists, Markdown emphasis, em dashes or specification dumps. Cite the manufacturer. The listing’s condition is irrelevant to technical specifications. Answer only the technical question. Omit all shopping terms, price, availability, payment, warranty, and delivery. If the source does not confirm the exact model, say so.`,
       tools: {
         web_search: openai.tools.webSearch({
           filters: { allowedDomains: [domain] },
@@ -140,7 +146,7 @@ export async function researchEkaetteProductSpecs(input: {
         }),
       },
       toolChoice: 'required',
-      maxOutputTokens: 450,
+      maxOutputTokens: 260,
       maxRetries: 0,
       abortSignal,
       providerOptions: {
@@ -168,6 +174,8 @@ export async function researchEkaetteProductSpecs(input: {
         /\(\[.*?\]\(https?:\/\/[^)]+\)\)|\[.*?\]\(https?:\/\/[^)]+\)|https?:\/\/\S+/gu,
         ''
       )
+      .replaceAll('**', '')
+      .replace(/\s+/gu, ' ')
       .trim();
 
     if (!source || !summary || summary.length > 700) return null;

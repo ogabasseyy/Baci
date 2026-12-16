@@ -30,7 +30,7 @@ wait_for_postgres_final_readiness() {
 
 main() {
   trap cleanup EXIT
-  docker run --name "$container" -e POSTGRES_PASSWORD=test -d postgres:17-alpine >/dev/null
+  docker run --name "$container" -e POSTGRES_PASSWORD=test -d mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 >/dev/null
   if ! wait_for_postgres_final_readiness "$container"; then
     echo 'PostgreSQL did not reach final readiness' >&2
     exit 1

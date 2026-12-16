@@ -61,12 +61,18 @@ const webPackageJson = parseWebPackageJson(
   readFileSync(webPackageJsonPath, 'utf8')
 );
 const WEB_FILTER_REGEX = /^web:\n(?<body>(?:\s{2}- .+\n)+)/m;
+const MOBILE_STOREFRONT_FILTER_REGEX =
+  /^mobile_storefront:\n(?<body>(?:\s{2}- .+\n)+)/m;
 const DEPLOY_WEB_FILTER_REGEX = /^web:\n(?<body>(?:\s{2}- .+\n)+)/m;
 const DEPLOY_MIGRATIONS_FILTER_REGEX =
   /^migrations:\n(?<body>(?:\s{2}- .+\n)+)/m;
 
 function getWebFilter(filterContent = ciFilters) {
   return filterContent.match(WEB_FILTER_REGEX)?.groups?.body;
+}
+
+function getMobileStorefrontFilter(filterContent = ciFilters) {
+  return filterContent.match(MOBILE_STOREFRONT_FILTER_REGEX)?.groups?.body;
 }
 
 function getDeployWebFilter() {
@@ -91,21 +97,19 @@ describe('CI workflow quiz asset coverage', () => {
       "- 'apps/mobile-storefront/assets/quiz/**'"
     );
     expect(workflow).toMatch(
-      /if: needs\.changes\.outputs\.web == 'true' \|\| needs\.changes\.outputs\.quiz_db == 'true'\n\s+run: pnpm --filter @baci\/web verify:quiz-assets/
+      /if: needs\.changes\.outputs\.web == 'true' \|\| needs\.changes\.outputs\.quiz_db == 'true' \|\| needs\.changes\.outputs\.mobile_storefront == 'true'\n\s+run: pnpm --filter @baci\/web verify:quiz-assets/
     );
   });
 
-  it('runs quiz asset verification when scanned mobile quiz source roots change', () => {
+  it('runs quiz asset verification when scanned mobile quiz source roots change without pulling mobile sources into web builds', () => {
     const webFilter = getWebFilter();
+    const storefrontFilter = getMobileStorefrontFilter();
 
-    expect(webFilter).toContain("- 'apps/mobile-storefront/app/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/components/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/constants/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/hooks/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/lib/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/schemas/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/services/**'");
-    expect(webFilter).toContain("- 'apps/mobile-storefront/stores/**'");
+    expect(storefrontFilter).toContain("- 'apps/mobile-storefront/**'");
+    expect(webFilter).not.toContain("- 'apps/mobile-storefront/app/**'");
+    expect(workflow).toMatch(
+      /quality-misc:[\s\S]*needs\.changes\.outputs\.mobile_storefront == 'true'[\s\S]*verify:quiz-assets/
+    );
   });
 
   it('runs web quality and deploy workflows when root Next config changes', () => {

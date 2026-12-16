@@ -6,6 +6,7 @@ import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import { type CartItem, useCartStore } from '@/stores/cart-store';
 import { markSharedCartIntent } from '@/stores/shared-cart-writer';
 import { useUIStore } from '@/stores/ui-store';
+import { cartNegotiationAttributes } from '../negotiation/negotiation-offer-helpers';
 
 interface UseCartNegotiationParams {
   items: CartItem[];
@@ -45,7 +46,7 @@ export function useCartNegotiation({
       productSlug: item.slug,
       variantId: item.variant_id,
       variantName: item.variant_name,
-      variantAttributes: item.variant_attributes,
+      variantAttributes: cartNegotiationAttributes(item),
       condition: item.condition,
     });
     setShowNegotiateWarning(false);

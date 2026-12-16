@@ -20,6 +20,7 @@ export interface BuilderConfig {
 }
 
 export interface BuilderApiResponse {
+  canEdit?: boolean;
   config: BuilderConfig;
   seo?: Record<string, unknown>;
   storeSettings?: Record<string, unknown>;
@@ -49,6 +50,7 @@ export interface BuilderMutationVariables {
 }
 
 export interface MerchantBuilderDraft {
+  expectedLastUpdated: string | null;
   merchantId: string;
   config: BuilderConfig;
 }

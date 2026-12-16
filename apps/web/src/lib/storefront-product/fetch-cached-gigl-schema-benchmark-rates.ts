@@ -106,10 +106,17 @@ export async function fetchCachedGiglNigeriaBenchmarkRates({
   try {
     let verifiedStations: GiglProbeDestination[];
     try {
+      const locationsTimeoutMs = Math.min(
+        GIGL_LOCATIONS_TIMEOUT_MS,
+        deadlineAt - Date.now()
+      );
       const locations = await withGiglWaveTimeout(
         (signal) =>
-          shippingService.getProviderLocations('GIGL', 'NG', { signal }),
-        Math.min(GIGL_LOCATIONS_TIMEOUT_MS, deadlineAt - Date.now()),
+          shippingService.getProviderLocations('GIGL', 'NG', {
+            signal,
+            timeout: locationsTimeoutMs,
+          }),
+        locationsTimeoutMs,
         benchmarkController.signal
       );
       verifiedStations = dedupeVerifiedGiglStations(locations);

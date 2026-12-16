@@ -10,6 +10,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { projectShoppingPlanTarget } from './project-shopping-plan-target';
 import { referencesPreviousComparison } from './references-previous-comparison';
+import { resolveProposedModels } from './resolve-proposed-models';
 
 const REFERENCED_CEILING =
   /\b(first|second|former|latter)(?:\s+(?:one|phone|option|model))?(?:\s*[,;:]\s*|\s+)(?:(?:keep|cap|limit)\s+(?:it\s+)?|(?:must|should|needs to|has to)\s+(?:be|cost|stay)\s+)?(?=under\b|below\b|within\b|up to\b|less than\b|at most\b|(?:no|not) more than\b)/gi;
@@ -62,13 +63,18 @@ function appliesToBudgetTarget(
 }
 
 export function preserveShoppingBudgets(
-  plan: ShoppingPlan,
+  proposal: ShoppingPlan,
   text: string,
   currency: string,
   explicitBudget?: { amount: number; exclusive: boolean },
   prior?: ShoppingState,
   transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
+  // Bind positional ceilings only after aligning the complete targets.
+  const plan =
+    proposal.technicalDiscussion && proposal.intent === 'compare'
+      ? resolveProposedModels(proposal, text, true, false).plan
+      : proposal;
   if (!explicitBudget) {
     const budgetReference = analyzeFastCatalogBudget(text, currency);
     const removal = CLEAR_SHOPPING_BUDGET.exec(text);

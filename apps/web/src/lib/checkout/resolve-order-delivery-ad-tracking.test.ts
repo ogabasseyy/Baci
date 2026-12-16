@@ -35,4 +35,22 @@ describe('resolveStorefrontOrderDeliveryAdTracking', () => {
       resolveStorefrontOrderDeliveryAdTracking(payload, 'door', 'ship')
     ).toBe(payload);
   });
+
+  it('preserves posthog_distinct_id across pickup delivery overrides', () => {
+    expect(
+      resolveStorefrontOrderDeliveryAdTracking(
+        {
+          __baci_delivery_method: 'pickup_station',
+          posthog_distinct_id: 'ph-checkout-anon-1',
+          utm_source: 'ig',
+        },
+        'pickup_station',
+        'pickup'
+      )
+    ).toEqual({
+      __baci_delivery_method: 'pickup',
+      posthog_distinct_id: 'ph-checkout-anon-1',
+      utm_source: 'ig',
+    });
+  });
 });

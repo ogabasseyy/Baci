@@ -60,6 +60,37 @@ describe('useBuilderConfig', () => {
     });
   });
 
+  it('retains the revision at first manual edit across background refresh', async () => {
+    const { queryClient, Wrapper } = createBuilderConfigWrapper();
+    mockApiClient.mockResolvedValue({
+      config: baseConfig,
+      canEdit: true,
+      lastUpdated: 'first',
+    });
+    const { result } = renderHook(() => useBuilderConfig('home'), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(result.current.config).toEqual(baseConfig));
+    act(() => result.current.editLocalDraft({ ...baseConfig, content: [] }));
+    mockApiClient.mockResolvedValue({
+      config: baseConfig,
+      canEdit: true,
+      lastUpdated: 'second',
+    });
+    await act(async () => {
+      await result.current.refetchConfig();
+    });
+    act(() => result.current.saveDraft());
+    await waitFor(() =>
+      expect(mockApiClient).toHaveBeenCalledWith(
+        '/api/builder',
+        expect.objectContaining({
+          body: expect.stringContaining('"expectedLastUpdated":"first"'),
+        })
+      )
+    );
+    queryClient.clear();
+  });
   it('loads builder config through the centralized mobile API client', async () => {
     const { queryClient, Wrapper } = createBuilderConfigWrapper();
     const { result } = renderHook(() => useBuilderConfig('home'), {

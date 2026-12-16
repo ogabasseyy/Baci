@@ -46,6 +46,7 @@ export const MENU_LINKS = [
   ['Swap / Trade-in', '/swap'],
   ['IMEI Checker', '/imei-check'],
   ['Repairs', '/repairs'],
+  ['For Business', '/business'],
   ['Blog', '/blog'],
   ['About Us', '/about'],
 ] as const;

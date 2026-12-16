@@ -1,3 +1,5 @@
+import { chooseMerchantOffer } from '@/lib/ekaette-shopping/choose-merchant-offer';
+import type { PhoneAssessment } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { formatPhoneStorage } from './format-phone-storage';
 import type { PhoneShoppingResult } from './phone-shopping-result';
@@ -26,14 +28,18 @@ const reasons = {
 export function recommendPhoneOption(
   results: PhoneShoppingResult[],
   goal: Goal,
-  money: Intl.NumberFormat
+  money: Intl.NumberFormat,
+  assessment?: PhoneAssessment,
+  previousPick?: { index: number; gb: number; condition?: string },
+  practicalAdvice?: string,
+  planned = false
 ) {
   const offers = results.flatMap(({ facts, products, productName }, index) => {
     if (!productName || products.length !== 1 || facts?.min === undefined)
       return [];
     return (facts.offers ?? [])
       .filter((o) => o.gb > 0 && o.price > 0 && Number.isFinite(o.price))
-      .map((o) => ({ ...o, index, productName }));
+      .map((o) => ({ ...o, tier: o.gb, index, productName }));
   });
   if (
     !offers.length ||
@@ -44,12 +50,42 @@ export function recommendPhoneOption(
     )
   )
     return null;
-  const floor = goal.use === 'savings' ? 0 : (goal.preferredGB ?? 128);
+  const minimizePrice = goal.use === 'savings';
+  // The selector honours a verified pair first. Unverified model output
+  // must never change the fallback used when that comparison fails.
+  const floor = minimizePrice ? 0 : (goal.preferredGB ?? (planned ? 0 : 128));
   const cheapest = (a: (typeof offers)[number], b: (typeof offers)[number]) =>
     a.price - b.price || b.gb - a.gb;
-  const best =
-    offers.filter((o) => o.gb >= floor).sort(cheapest)[0] ??
-    offers.sort((a, b) => b.gb - a.gb || a.price - b.price)[0];
+  const choice =
+    assessment?.choice === undefined
+      ? assessment?.preferred
+      : assessment.choice;
+  const decision = chooseMerchantOffer(
+    offers,
+    floor,
+    choice ?? null,
+    assessment?.tiers,
+    minimizePrice
+  );
+  if (!decision) return null;
+  const saved =
+    previousPick &&
+    offers
+      .filter(
+        (o) =>
+          o.index === previousPick.index &&
+          o.gb === previousPick.gb &&
+          (!previousPick.condition || o.condition === previousPick.condition)
+      )
+      .sort(cheapest)[0];
+  const best = saved ?? decision.best;
+  const peer =
+    best.index === decision.best.index ? decision.peer : decision.best;
+  const matched =
+    decision.matched &&
+    best === decision.best &&
+    (peer ||
+      results.every((r, index) => index === best.index || r.facts?.failure));
   const size = formatPhoneStorage(best.gb);
   const name = [best.condition?.replace('_', ' '), best.productName]
     .filter(Boolean)
@@ -59,11 +95,36 @@ export function recommendPhoneOption(
     : [
         `I’d pick the ${name} with ${size}${best.color ? ` in ${best.color}` : ''}, starting at ${money.format(best.price)}.`,
       ];
-  if (best.gb < floor)
+  if (!matched && !saved && best.gb < floor)
     lines.push(
       `It’s a compromise. That’s the most space I could confirm for your requirements. You’ll need to move files off the phone more often.`
     );
-  else lines.push(reasons[goal.use]);
+  else if (peer && practicalAdvice && results.every((r) => !r.spec)) {
+    // Without external evidence the model can advise on workload, while
+    // comparative claims come exclusively from the two verified offers.
+    const delta = best.gb - peer.gb;
+    lines.push(
+      practicalAdvice,
+      delta === 0
+        ? 'Both options have the same storage.'
+        : `The ${name} has ${formatPhoneStorage(Math.abs(delta))} ${delta > 0 ? 'more' : 'less'} storage than the alternative.`
+    );
+  } else if (practicalAdvice && !(assessment?.explanation && matched))
+    lines.push(practicalAdvice);
+  else if (planned) lines.push(reasons[goal.use]);
+  else if (assessment) {
+    if (assessment.explanation && matched) lines.push(assessment.explanation);
+    else if (saved) lines.push(reasons[goal.use]);
+    else if (assessment.preferred === best.index)
+      lines.push('The manufacturer evidence favours it for your priority.');
+    else if (assessment.preferred != null && peer)
+      lines.push(reasons[goal.use]);
+    else
+      lines.push(
+        'I couldn’t verify a technical advantage worth paying extra for.',
+        reasons[goal.use]
+      );
+  } else lines.push(reasons[goal.use]);
   const peers = offers.filter(
     (o) => o.index === best.index && o.condition === best.condition
   );
@@ -71,18 +132,24 @@ export function recommendPhoneOption(
   const smaller = peers
     .filter((o) => o.gb < best.gb && o.price < best.price)
     .sort((a, b) => b.gb - a.gb || cheapest(a, b))[0];
-  const others = offers.filter((o) => o.index !== best.index);
-  const peer =
-    others.filter((o) => o.gb >= floor).sort(cheapest)[0] ??
-    others.sort((a, b) => b.gb - a.gb || cheapest(a, b))[0];
   if (peer) {
+    const peerName = [
+      peer.condition !== best.condition
+        ? peer.condition?.replace('_', ' ')
+        : undefined,
+      peer.productName,
+    ]
+      .filter(Boolean)
+      .join(' ');
     const difference = peer.price - best.price;
     const saving =
       difference > 0
         ? ` You save ${money.format(difference)} with the ${name}.`
-        : '';
+        : difference < 0
+          ? ` That’s ${money.format(-difference)} less than my pick.`
+          : '';
     lines.push(
-      `The ${peer.productName} with ${formatPhoneStorage(peer.gb)} starts at ${money.format(peer.price)}.${saving}`
+      `The ${peerName} with ${formatPhoneStorage(peer.gb)} starts at ${money.format(peer.price)}.${saving}`
     );
   } else if (larger && larger.price > best.price && best.gb >= floor) {
     lines.push(

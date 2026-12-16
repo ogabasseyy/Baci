@@ -25,10 +25,19 @@ path:
 - `WALLET_DVA_PROVISIONER_DB_NAME`
 - `WALLET_DVA_PROVISIONER_DB_PASSWORD`
 - `WALLET_DVA_PROVISIONER_DB_CA`
+- `WALLET_DVA_PROVISIONER_DB_TLS_SERVER_NAME` (optional; set to
+  `db.<project_ref>.supabase.co` when connecting via the
+  `pg-relay.usebaci.com` TCP forwarder)
 
 `WALLET_DVA_PROVISIONER_DB_HOST` must be a DNS FQDN accepted by the runtime
 schema; IP literals, localhost, and short hostnames are rejected. TLS certificate
-verification uses the supplied CA. Paystack's create response may omit
+verification uses the supplied CA. When running in an IPv4-only runtime (such as
+Vercel) behind the `pg-relay.usebaci.com` TCP passthrough forwarder to
+Supabase's IPv6 direct host, set `WALLET_DVA_PROVISIONER_DB_HOST=pg-relay.usebaci.com`,
+`WALLET_DVA_PROVISIONER_DB_PORT=15432`, and
+`WALLET_DVA_PROVISIONER_DB_TLS_SERVER_NAME=db.<project_ref>.supabase.co` so TLS
+certificate identity is verified against the Supabase direct host while keeping
+`rejectUnauthorized: true`. Paystack's create response may omit
 `split_config`; in that case the server validates the returned numeric DVA ID
 and performs a read-only GET to `/dedicated_account/:dedicated_account_id` to
 verify the exact new assignment before persistence. It never retries the create

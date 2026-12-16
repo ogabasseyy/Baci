@@ -250,5 +250,32 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
     ]);
     // 35 direct stations + 2 hub-served states (Kebbi, Yobe) + 6 remote GPS probes = 43 probes
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+    expect(mockGetProviderLocations).toHaveBeenCalledWith(
+      'GIGL',
+      'NG',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        timeout: 8_000,
+      })
+    );
+  });
+
+  it('rethrows provider TimeoutError from getProviderLocations without negatively caching []', async () => {
+    const providerTimeout = new Error('GIGL stations request timed out');
+    providerTimeout.name = 'TimeoutError';
+    mockGetProviderLocations.mockRejectedValue(providerTimeout);
+
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        merchantId: 'merchant-timeout',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightKg: 1,
+        itemValueNgn: 350_000,
+      })
+    ).rejects.toThrow('GIGL stations request timed out');
+    expect(mockCacheLife).not.toHaveBeenCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 });

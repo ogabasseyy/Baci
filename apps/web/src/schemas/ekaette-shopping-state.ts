@@ -12,7 +12,8 @@ export const shoppingStateSchema = z.strictObject({
   version: z.literal(1),
   journey: shoppingPlanSchema.shape.journey
     .unwrap()
-    .omit({ reopensCredit: true })
+    .pick({ situation: true })
+    .extend({ creditDeclined: z.boolean() })
     .optional(),
   checkpoint: checkpointSchema.optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),

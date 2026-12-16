@@ -4,13 +4,13 @@ export function paymentPreference(
   goal: NonNullable<ShoppingPlan['journey']>,
   prior?: ShoppingState
 ) {
-  const { situation, creditDeclined, reopensCredit } = goal;
+  const { situation, creditUpdate } = goal;
   const journey = {
     situation,
     creditDeclined:
       situation === 'no_credit' ||
-      creditDeclined ||
-      (prior?.journey?.creditDeclined === true && !reopensCredit),
+      creditUpdate === 'decline' ||
+      (prior?.journey?.creditDeclined === true && creditUpdate !== 'accept'),
   };
   const state = {
     version: 1,

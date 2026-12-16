@@ -61,6 +61,9 @@ CREATE INDEX IF NOT EXISTS "idx_assurance_lifecycle_events_policy_created"
   ON "public"."assurance_lifecycle_events" ("policy_id", "created_at" DESC)
   WHERE "policy_id" IS NOT NULL;
 
+CREATE INDEX IF NOT EXISTS "idx_assurance_lifecycle_events_order_id"
+  ON "public"."assurance_lifecycle_events" ("order_id");
+
 CREATE INDEX IF NOT EXISTS "idx_assurance_lifecycle_events_item_created"
   ON "public"."assurance_lifecycle_events" ("order_item_id", "created_at" DESC)
   WHERE "order_item_id" IS NOT NULL;

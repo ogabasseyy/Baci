@@ -296,3 +296,67 @@ export async function handlePolicyPurchaseFailed(
     }
   }
 }
+
+/**
+ * Reconciles pending dashboard renewals when MyCover reports `renewal.failed`
+ * without altering policy activation `status` or expiry.
+ */
+export async function handlePolicyRenewalFailed(
+  supabase: SupabaseClient,
+  data: MyCoverWebhookPayload['data']
+) {
+  const primary = getPolicyLookup(data, { dataIdColumn: 'mycover_policy_id' });
+  const requestId =
+    data.request_id?.trim() || data.essential?.request_id?.trim();
+  const referenceId =
+    data.reference_id?.trim() || data.essential?.reference_id?.trim();
+
+  const candidates: Array<{ column: string; value: string }> = [];
+  const seen = new Set<string>();
+  const addCandidate = (column: string, value: string | null | undefined) => {
+    const normalized = value?.trim();
+    if (!normalized) return;
+    const key = `${column}:${normalized}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ column, value: normalized });
+  };
+
+  if (primary) {
+    addCandidate(primary.column, primary.value);
+  }
+  addCandidate('last_renewal_request_id', requestId);
+  addCandidate('last_renewal_request_id', referenceId);
+
+  if (candidates.length === 0) {
+    console.warn(
+      '[MyCover Webhook] Failed renewal without policy or request reference'
+    );
+    return;
+  }
+
+  for (const candidate of candidates) {
+    const { data: row, error } = await supabase
+      .from('order_insurance_policies')
+      .update({
+        last_renewal_status: 'failed',
+        updated_at: new Date().toISOString(),
+      })
+      .eq(candidate.column, candidate.value)
+      .eq('last_renewal_status', 'pending')
+      .select('id')
+      .maybeSingle<MyCoverUpdatedPolicy>();
+
+    if (error) {
+      console.error(
+        '[MyCover Webhook] Failed to record failed policy renewal:',
+        error
+      );
+      throw error;
+    }
+
+    if (row) {
+      return;
+    }
+  }
+}

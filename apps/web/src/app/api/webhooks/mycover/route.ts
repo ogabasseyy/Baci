@@ -18,6 +18,7 @@ import {
   handlePolicyExpired,
   handlePolicyPurchased,
   handlePolicyPurchaseFailed,
+  handlePolicyRenewalFailed,
   handlePolicyRenewed,
   handlePolicyUpdated,
 } from './webhook-policy-handlers';
@@ -124,9 +125,7 @@ async function dispatchMyCoverEvent(
     }
 
     if (payload.event === 'renewal.failed') {
-      console.warn(
-        '[MyCover Webhook] Acknowledging renewal.failed without altering policy activation status'
-      );
+      await handlePolicyRenewalFailed(supabase, payload.data);
       if (payload.event_id) {
         releaseClaimOnError = false;
         await completeMyCoverWebhookEventClaim(

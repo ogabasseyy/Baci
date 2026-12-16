@@ -225,7 +225,7 @@ BEGIN
       ADD CONSTRAINT "order_insurance_policies_last_renewal_status_check"
       CHECK (
         "last_renewal_status" IS NULL
-        OR "last_renewal_status" IN ('pending', 'completed')
+        OR "last_renewal_status" IN ('pending', 'completed', 'failed')
       );
   END IF;
 END $$;

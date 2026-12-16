@@ -160,6 +160,12 @@ export async function renewMerchantInsurancePolicy(
         requestId: policy.last_renewal_request_id,
       };
     }
+    if (policy.last_renewal_status === 'failed') {
+      throw new InsuranceRenewalError(
+        'The renewal attempt for this idempotency key failed at MyCover. Submit a new idempotencyKey to retry.',
+        502
+      );
+    }
   }
 
   let response: Awaited<ReturnType<typeof myCover.renewPolicy>>;

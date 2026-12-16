@@ -155,6 +155,9 @@ export function buildPolicyRenewalUpdatePayload(
   return {
     policy_expiry_date: renewalExpiry,
     status: nextStatus,
+    ...(nextStatus === 'active'
+      ? { last_renewal_status: 'completed', last_renewal_request_id: null }
+      : {}),
     ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
     updated_at: new Date().toISOString(),
     ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),

@@ -182,9 +182,29 @@ describe('renewMerchantInsurancePolicy', () => {
       requestId: 'req-r1',
     });
 
+    const failedReplay = makeRenewalSupabase({
+      id: 'pol-3',
+      merchant_id: 'merch-1',
+      mycover_policy_id: 'mc-pol-3',
+      mycover_product_id: 'prod-1',
+      mycover_policy_number: 'MCA-3',
+      status: 'active',
+      policy_expiry_date: '2026-12-30T00:00:00Z',
+      last_renewal_idempotency_key: 'renew-op-fail-replay',
+      last_renewal_status: 'failed',
+      last_renewal_request_id: 'req-r3',
+    });
+    await expect(
+      renewMerchantInsurancePolicy(failedReplay.supabase, 'merch-1', {
+        policyId: 'pol-3',
+        idempotencyKey: 'renew-op-fail-replay',
+      })
+    ).rejects.toMatchObject({ status: 502 });
+
     expect(renewPolicy).not.toHaveBeenCalled();
     expect(completedReplay.update).not.toHaveBeenCalled();
     expect(pendingReplay.update).not.toHaveBeenCalled();
+    expect(failedReplay.update).not.toHaveBeenCalled();
   });
 
   it('stores mycover_request_id when renewal is async and rejects expired, cancelled, or failed responses', async () => {

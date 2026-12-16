@@ -189,7 +189,16 @@ export function compileShoppingIntent(
             ? { productIds: pinnedProducts }
             : {}),
         };
+  const previous =
+    plan.intent === 'recommend' && plan.buyingGoal?.explain
+      ? prior?.suggestion
+      : undefined;
+  const productId = previous && prior?.productIds?.[previous.index];
   return {
+    previousPick:
+      previous && productId
+        ? { productId, gb: previous.gb, condition: previous.condition }
+        : undefined,
     latest,
     inheritedRequests: [],
     targets: clarify ? [] : targets.map(({ model }) => model),
@@ -255,6 +264,11 @@ export function compileShoppingIntent(
       (plan.intent === 'recommend' || plan.intent === 'compare'),
     state,
   } satisfies NonNullable<ReturnType<typeof resolvePhoneIntent>> & {
+    previousPick?: {
+      productId: string;
+      gb: number;
+      condition?: NonNullable<ShoppingState['suggestion']>['condition'];
+    };
     state: ShoppingState;
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };

@@ -48,3 +48,10 @@ it('binds the rationale to the verified pair and rejects unlisted tiers', () => 
   expect(chooseMerchantOffer(offers, 128, 0, [512, 128])?.matched).toBe(false);
   expect(chooseMerchantOffer(offers, 128, 0, [256, 999])?.matched).toBe(false);
 });
+it('lets a verified comparison outweigh an inferred capacity preference', () => {
+  const offers = [
+    { index: 0, tier: 128, price: 400 },
+    { index: 1, tier: 256, price: 340 },
+  ];
+  expect(chooseMerchantOffer(offers, 256, 0, [128, 256])?.best).toBe(offers[0]);
+});

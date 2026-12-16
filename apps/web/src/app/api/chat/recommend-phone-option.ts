@@ -29,7 +29,8 @@ export function recommendPhoneOption(
   results: PhoneShoppingResult[],
   goal: Goal,
   money: Intl.NumberFormat,
-  assessment?: PhoneAssessment
+  assessment?: PhoneAssessment,
+  previousPick?: { index: number; gb: number; condition?: string }
 ) {
   const offers = results.flatMap(({ facts, products, productName }, index) => {
     if (!productName || products.length !== 1 || facts?.min === undefined)
@@ -66,7 +67,20 @@ export function recommendPhoneOption(
     minimizePrice
   );
   if (!decision) return null;
-  const { best, peer } = decision;
+  const saved =
+    previousPick &&
+    offers
+      .filter(
+        (o) =>
+          o.index === previousPick.index &&
+          o.gb === previousPick.gb &&
+          (!previousPick.condition || o.condition === previousPick.condition)
+      )
+      .sort(cheapest)[0];
+  const best = saved ?? decision.best;
+  const peer =
+    best.index === decision.best.index ? decision.peer : decision.best;
+  const matched = decision.matched && best === decision.best;
   const size = formatPhoneStorage(best.gb);
   const name = [best.condition?.replace('_', ' '), best.productName]
     .filter(Boolean)
@@ -76,19 +90,17 @@ export function recommendPhoneOption(
     : [
         `I’d pick the ${name} with ${size}${best.color ? ` in ${best.color}` : ''}, starting at ${money.format(best.price)}.`,
       ];
-  if (best.gb < floor)
+  if (!matched && !saved && best.gb < floor)
     lines.push(
       `It’s a compromise. That’s the most space I could confirm for your requirements. You’ll need to move files off the phone more often.`
     );
   else if (assessment) {
-    if (assessment.explanation && decision.matched)
-      lines.push(assessment.explanation);
+    if (assessment.explanation && matched) lines.push(assessment.explanation);
+    else if (saved) lines.push(reasons[goal.use]);
     else if (assessment.preferred === best.index)
       lines.push('The manufacturer evidence favours it for your priority.');
     else if (assessment.preferred != null && peer)
-      lines.push(
-        'The other model has a technical advantage, but this one fits your requirements.'
-      );
+      lines.push(reasons[goal.use]);
     else
       lines.push(
         'I couldn’t verify a technical advantage worth paying extra for.',

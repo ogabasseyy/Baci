@@ -11,7 +11,8 @@ async function ask(
     | import('@/schemas/ekaette-phone-ranking').PhoneAssessment,
   currency = 'NGN',
   available = true,
-  firstTier = 128
+  firstTier = 128,
+  explain = false
 ) {
   const models = ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
@@ -28,10 +29,32 @@ async function ask(
       priority: 'camera',
       budget: null,
       ...(firstTier === 128
-        ? { buyingGoal: { use: 'photo_library' as const, preferredGB: 128 } }
+        ? {
+            buyingGoal: {
+              use: 'photo_library' as const,
+              preferredGB: 128,
+              explain,
+            },
+          }
         : {}),
     },
-    currency
+    currency,
+    explain
+      ? {
+          version: 1,
+          targets: models.map((model) => ({
+            model: model.toLowerCase(),
+            storage: [],
+            conditions: ['used'],
+            colors: [],
+          })),
+          productIds: models.map(
+            (_, i) => `395dcde4-95a2-482d-9842-a8c625c1428${i}`
+          ),
+          suggestion: { index: 0, gb: 128, condition: 'used' },
+          budget: null,
+        }
+      : undefined
   );
   if (!plannedIntent) throw Error();
   return answerPhoneShopping({
@@ -146,4 +169,18 @@ it('keeps an eligible feature winner without inventing a storage or price requir
   );
   expect(reply?.suggestion).toMatchObject({ index: 0, gb: 64 });
   expect(reply?.text).toContain('Better stabilisation');
+});
+
+it('explains the previous in-stock offer instead of silently switching to a cheaper rival', async () => {
+  const reply = await ask(
+    'recommend',
+    { choice: 1, preferred: 1, tiers: [128, 128], explanation: 'Switch now.' },
+    'NGN',
+    true,
+    128,
+    true
+  );
+  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
+  expect(reply?.text).not.toContain('Switch now.');
+  expect(reply?.text).toContain('photos');
 });

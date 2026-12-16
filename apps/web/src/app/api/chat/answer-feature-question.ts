@@ -11,15 +11,37 @@ export async function answerFeatureQuestion(
   const plan = input.plannedIntent;
   const [first, second] = results;
   const goal = plan?.buyingGoal;
+  const saved = plan?.previousPick;
+  const index = saved
+    ? results.findIndex(
+        (r) =>
+          r.products.length === 1 &&
+          r.products[0].id === saved.productId &&
+          r.facts?.offers?.some(
+            (o) =>
+              o.gb === saved.gb &&
+              (!saved.condition || saved.condition === o.condition) &&
+              o.price > 0 &&
+              Number.isFinite(o.price)
+          )
+      )
+    : -1;
+  const previousPick =
+    saved && index >= 0
+      ? { index, gb: saved.gb, condition: saved.condition }
+      : undefined;
   if (!plan?.topic)
     return {
-      pick: goal && recommendPhoneOption(results, goal, money),
+      pick:
+        goal &&
+        recommendPhoneOption(results, goal, money, undefined, previousPick),
       featureChoice: null,
     };
   const ranked =
     plan.qualitative && first?.spec && second?.spec
       ? await input
           .recommend?.([first.spec, second.spec], {
+            previousPick,
             mode: plan.outcome,
             question: plan.latest,
             currency: input.currency,
@@ -56,7 +78,13 @@ export async function answerFeatureQuestion(
     return { pick: reply, featureChoice };
   }
   if (!goal || results.length !== 2) return { pick: null, featureChoice };
-  const pick = recommendPhoneOption(results, goal, money, assessment);
+  const pick = recommendPhoneOption(
+    results,
+    goal,
+    money,
+    assessment,
+    previousPick
+  );
   if (pick) {
     const citations = results.flatMap((r) =>
       r.spec ? [`${r.spec.productName}: ${r.spec.source}`] : []

@@ -25,7 +25,8 @@ export function chooseMerchantOffer<
     : valid.filter((o) => o.tier === maximum);
   // Model output identifies existing offers only. Validate both sides before
   // accepting the explanation, including the alternative it compares against.
-  const selected = pool
+  // Explicit requirements have already filtered valid offers. The workload floor is a fallback preference only.
+  const selected = valid
     .filter((o) => o.index === choice && o.tier === tiers?.[o.index])
     .sort(byValue)[0];
   const alternative = valid

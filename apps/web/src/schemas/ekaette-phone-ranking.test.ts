@@ -51,3 +51,25 @@ it('keeps technical reasoning when the provider explicitly omits shopping tiers'
   expect(parsed.explanation).toBe(explanation);
   expect(parsed.tiers).toBeUndefined();
 });
+
+it('requires a safe explanation and strips offer fields for technical responses', async () => {
+  const { ekaetteTechnicalSchema } = await import('./ekaette-phone-ranking');
+  const explanation = 'A shorter exposure can reduce blur.';
+  expect(
+    ekaetteTechnicalSchema.parse({
+      preferred: null,
+      explanation,
+      choice: 1,
+      tiers: [],
+    })
+  ).toEqual({ preferred: null, explanation });
+  expect(ekaetteTechnicalSchema.safeParse({ preferred: 1 }).success).toBe(
+    false
+  );
+  expect(
+    ekaetteTechnicalSchema.safeParse({
+      preferred: 1,
+      explanation: 'https://unverified.invalid',
+    }).success
+  ).toBe(false);
+});

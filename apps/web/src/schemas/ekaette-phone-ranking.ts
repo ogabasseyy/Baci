@@ -19,3 +19,10 @@ export const ekaettePhoneRankingSchema = z.strictObject({
     .optional(),
 });
 export type PhoneAssessment = z.infer<typeof ekaettePhoneRankingSchema>;
+
+// A technical explanation never selects merchandise. Keep the validated
+// explanation even if the model also emits irrelevant offer fields.
+export const ekaetteTechnicalSchema = ekaettePhoneRankingSchema
+  .pick({ preferred: true, explanation: true })
+  .strip()
+  .required({ explanation: true });

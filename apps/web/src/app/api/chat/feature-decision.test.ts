@@ -159,7 +159,6 @@ it('discards reasoning about a configuration the store cannot supply', async () 
   expect(reply?.text).not.toContain('512');
   expect(reply?.suggestion?.gb).toBe(128);
 });
-
 it('keeps an eligible feature winner without inventing a storage or price requirement', async () => {
   const reply = await ask(
     'recommend',
@@ -176,7 +175,6 @@ it('keeps an eligible feature winner without inventing a storage or price requir
   expect(reply?.suggestion).toMatchObject({ index: 0, gb: 64 });
   expect(reply?.text).toContain('Better stabilisation');
 });
-
 it('explains the previous in-stock offer instead of silently switching to a cheaper rival', async () => {
   const reply = await ask(
     'recommend',
@@ -228,7 +226,6 @@ it('retains useful neutral reasoning about a verified pair even without a techni
   expect(reply?.text).toContain(explanation);
   expect(reply?.suggestion?.index).toBe(1);
 });
-
 it.each([
   'recommend',
   'compare',
@@ -240,7 +237,6 @@ it.each([
   expect(reply?.text).not.toContain('everyday apps');
   expect(reply?.verifiedSources).toEqual([]);
 });
-
 it('recommends an eligible capacity for one model on a feature question', async () => {
   const reply = await ask(
     'recommend',
@@ -281,11 +277,17 @@ it('keeps useful reasoning alongside stock for a factual feature comparison with
 });
 
 it.each([false, true])('stable pick with evidence %s', async (available) => {
-  const advice = 'Try a moving subject indoors to check for blur.';
-  const args = [available, 128, false, advice, false, false, 0] as const;
+  const advice = 'Try a moving subject indoors.';
+  const args = [available, 64, false, advice, false, false, 0] as const;
   const reply = await ask('recommend', 1, 'NGN', ...args);
-  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
+  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 64 });
   expect(reply?.text).toContain(advice);
+});
+it('honours the plan when advice is filtered', async () => {
+  const args = [true, 128, false, undefined, false, false, 0] as const;
+  expect((await ask('recommend', 1, 'NGN', ...args))?.suggestion?.index).toBe(
+    0
+  );
 });
 it('delivers verified technical explanations without asking another model to repeat them', async () => {
   const advice =

@@ -111,3 +111,30 @@ it.each([
     ].map((k) => `Bearer ${k}`)
   );
 });
+it('checks a cold primary once while concurrent requests keep separate payloads', async () => {
+  const keys: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (_, init) => {
+      const key = new Headers(init?.headers).get('authorization') ?? '';
+      keys.push(key);
+      if (key === 'Bearer cold')
+        return Response.json(
+          { error: { code: 'credit_balance_exhausted' } },
+          { status: 429 }
+        );
+      return new Response(String(init?.body));
+    })
+  );
+  const replies = await Promise.all(
+    ['one', 'two', 'three'].map(async (body) => {
+      const response = await createOpenAIFailoverFetch('warm')(
+        'https://api.openai.com/v1/responses',
+        { method: 'POST', headers: { authorization: 'Bearer cold' }, body }
+      );
+      return response.text();
+    })
+  );
+  expect(replies).toEqual(['one', 'two', 'three']);
+  expect(keys.filter((k) => k === 'Bearer cold')).toHaveLength(1);
+});

@@ -31,7 +31,8 @@ export function recommendPhoneOption(
   money: Intl.NumberFormat,
   assessment?: PhoneAssessment,
   previousPick?: { index: number; gb: number; condition?: string },
-  practicalAdvice?: string
+  practicalAdvice?: string,
+  planned = false
 ) {
   const offers = results.flatMap(({ facts, products, productName }, index) => {
     if (!productName || products.length !== 1 || facts?.min === undefined)
@@ -52,7 +53,7 @@ export function recommendPhoneOption(
   const minimizePrice = goal.use === 'savings';
   // The selector honours a verified pair first. Unverified model output
   // must never change the fallback used when that comparison fails.
-  const floor = minimizePrice ? 0 : (goal.preferredGB ?? 128);
+  const floor = minimizePrice ? 0 : (goal.preferredGB ?? (planned ? 0 : 128));
   const cheapest = (a: (typeof offers)[number], b: (typeof offers)[number]) =>
     a.price - b.price || b.gb - a.gb;
   const choice =
@@ -110,6 +111,7 @@ export function recommendPhoneOption(
     );
   } else if (practicalAdvice && !(assessment?.explanation && matched))
     lines.push(practicalAdvice);
+  else if (planned) lines.push(reasons[goal.use]);
   else if (assessment) {
     if (assessment.explanation && matched) lines.push(assessment.explanation);
     else if (saved) lines.push(reasons[goal.use]);

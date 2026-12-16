@@ -15,7 +15,7 @@ it('overlaps only canonical identifiers and reuses only an exact search in the s
   expect(search).toHaveBeenCalledWith(
     { query: 'iphone 12' },
     { merchantId: 'store-a' },
-    signal,
+    expect.any(AbortSignal),
     'ranked-option-price'
   );
   await turn('iphone 12');
@@ -44,4 +44,26 @@ it('retries a failed speculative read only when requested', async () => {
   );
   expect(await turn('iphone 13')).toEqual([]);
   expect(search).toHaveBeenCalledTimes(2);
+});
+it('bounds a stalled speculative read and retries only a needed model', async () => {
+  vi.useFakeTimers();
+  try {
+    search
+      .mockReset()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ products: [] });
+    const turn = preparePhoneSearch(
+      'store-a',
+      new AbortController().signal,
+      'iPhone 13'
+    );
+    await vi.advanceTimersByTimeAsync(1800);
+    const done = vi.fn();
+    void turn('iphone 13').then(done);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(done).toHaveBeenCalledWith([]);
+    expect(search).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

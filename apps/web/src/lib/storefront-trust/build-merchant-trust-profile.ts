@@ -2,12 +2,12 @@ import type { RegisteredAddress } from '@baci/shared';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { normalizeGooglePlaceId } from '@/lib/google-place-id-normalization';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
-import { isSocialPlatform, normalizeSocialUrl } from '@/lib/social';
 import type {
   MerchantTrustProfile,
   MerchantTrustProfileRouteLinks,
   MerchantTrustProfileSource,
 } from './merchant-trust-profile-types';
+import { normalizeMerchantSocialLinks } from './normalize-merchant-social-links';
 import { buildOgabasseyApprovedPolicyDraft } from './ogabassey-approved-policy';
 
 function normalizeString(value: string | null | undefined): string | undefined {
@@ -104,37 +104,6 @@ function normalizeRegisteredAddress(
   return Object.values(normalized).some(Boolean) ? normalized : undefined;
 }
 
-function normalizeSocialLinks(
-  socialMedia: MerchantTrustProfileSource['social_media']
-): Record<string, string> {
-  if (!socialMedia) {
-    return {};
-  }
-
-  const normalized: Record<string, string> = {};
-
-  for (const [platform, value] of Object.entries(socialMedia)) {
-    const cleaned = normalizeString(value ?? undefined);
-    if (!cleaned) {
-      continue;
-    }
-
-    if (isSocialPlatform(platform)) {
-      const normalizedUrl = normalizeSocialUrl(cleaned, platform);
-      if (normalizedUrl) {
-        normalized[platform] = normalizedUrl;
-      }
-      continue;
-    }
-
-    if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
-      normalized[platform] = cleaned;
-    }
-  }
-
-  return normalized;
-}
-
 function buildDerivedLinks(
   merchant: MerchantTrustProfileSource,
   normalizedBaseUrl: string | undefined,
@@ -186,7 +155,7 @@ export function buildMerchantTrustProfile(
   const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
 
   const result: MerchantTrustProfile = {
-    socialLinks: normalizeSocialLinks(merchant.social_media),
+    socialLinks: normalizeMerchantSocialLinks(merchant.social_media),
     derivedLinks: {},
   };
 

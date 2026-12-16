@@ -36,6 +36,24 @@ describe('buildStorefrontHomeMarkdown lifecycle routes', () => {
     expect(home).toContain('https://ogabassey.com/returns');
   });
 
+  it('omits warranty and returns routes for non-ogabassey tenants on the ogabassey template without published policies', () => {
+    const home = buildStorefrontHomeMarkdown(
+      {
+        ...baseMerchant,
+        business_name: 'Kano Gadgets',
+        slug: 'kano-gadgets',
+        template_id: 'ogabassey',
+        trust_profile: null,
+      },
+      'https://kanogadgets.example'
+    );
+
+    expect(home).toContain('https://kanogadgets.example/repairs');
+    expect(home).toContain('https://kanogadgets.example/swap');
+    expect(home).not.toContain('https://kanogadgets.example/warranty');
+    expect(home).not.toContain('https://kanogadgets.example/returns');
+  });
+
   it('omits Ogabassey-only utility routes on standard fashion storefronts', () => {
     const home = buildStorefrontHomeMarkdown(
       {

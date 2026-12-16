@@ -16,7 +16,10 @@ import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { enrichMerchantReviewAuthority } from '@/lib/storefront-trust/enrich-merchant-review-authority';
 import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
-import type { MerchantAboutPage } from '@/types/about-page';
+import {
+  hasAnyRenderedAboutField,
+  type MerchantAboutPage,
+} from '@/types/about-page';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
 import { AboutPageClient } from '../pages/about/about-page-client';
 import { AboutJsonLd } from './about-json-ld';
@@ -118,22 +121,24 @@ async function AboutContent({ params }: PageProps) {
   // the data, JSX stays outside as before.
   const TemplateAbout =
     merchant.template_id === OGABASSEY_TEMPLATE_ID ? OgabasseyV2AboutUs : null;
+  const baseTrustProfile = buildMerchantTrustProfile(
+    merchant,
+    buildStoreUrl(merchant)
+  );
+  const trustProfile = baseTrustProfile?.merchantReviewAuthority
+    ? await enrichMerchantReviewAuthority(baseTrustProfile)
+    : baseTrustProfile;
+  const reviewAuthority = trustProfile?.merchantReviewAuthority;
+
   // Resolve the component data, but construct the JSX outside —
   // try/catch cannot catch React render errors.
   if (TemplateAbout) {
     const merchantData = toTemplateMerchantData(merchant);
-    const baseTrustProfile = buildMerchantTrustProfile(
-      merchant,
-      buildStoreUrl(merchant)
-    );
-    const trustProfile = baseTrustProfile.merchantReviewAuthority
-      ? await enrichMerchantReviewAuthority(baseTrustProfile)
-      : baseTrustProfile;
     return (
       <>
         <TemplateAbout
           merchant={merchantData}
-          reviewAuthority={trustProfile.merchantReviewAuthority}
+          reviewAuthority={reviewAuthority}
         />
         <ContentPageCrawlSummary
           kind="about"
@@ -144,11 +149,26 @@ async function AboutContent({ params }: PageProps) {
     );
   }
 
+  const resolvedAboutPage: MerchantAboutPage =
+    hasAnyRenderedAboutField(aboutPage) &&
+    typeof reviewAuthority?.rating === 'number' &&
+    typeof reviewAuthority?.totalReviews === 'number' &&
+    reviewAuthority.totalReviews > 0
+      ? {
+          ...aboutPage,
+          social_proof: {
+            ...aboutPage.social_proof,
+            rating: reviewAuthority.rating,
+            review_count: reviewAuthority.totalReviews,
+          },
+        }
+      : aboutPage;
+
   // Fallback to default about page
   return (
     <AboutPageClient
       merchant={merchant}
-      aboutPage={aboutPage}
+      aboutPage={resolvedAboutPage}
       legacyContent={legacyAboutContent}
     >
       <ContentPageCrawlSummary

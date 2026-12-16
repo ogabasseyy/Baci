@@ -21,6 +21,11 @@ import {
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
+import {
+  buildMerchantTrustProfile,
+  hasPublishableReturnsPolicy,
+  hasPublishableWarrantyPolicy,
+} from '@/lib/storefront-trust/build-merchant-trust-profile';
 
 export { buildStorefrontAboutMarkdown };
 
@@ -46,6 +51,7 @@ export function buildStorefrontHomeMarkdown(
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
   const isOgabasseyTemplate = merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  const trustProfile = buildMerchantTrustProfile(merchant, normalizedOrigin);
   const repairsEnabled =
     isOgabasseyTemplate ||
     isRepairsCatalogEnabled({
@@ -77,8 +83,12 @@ export function buildStorefrontHomeMarkdown(
     resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
       : '',
-    isOgabasseyTemplate ? `- ${normalizedOrigin}/warranty` : '',
-    isOgabasseyTemplate ? `- ${normalizedOrigin}/returns` : '',
+    hasPublishableWarrantyPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/warranty`
+      : '',
+    hasPublishableReturnsPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/returns`
+      : '',
     getStorefrontFaqItems(merchant).length > 0
       ? `- ${normalizedOrigin}/faq`
       : '',

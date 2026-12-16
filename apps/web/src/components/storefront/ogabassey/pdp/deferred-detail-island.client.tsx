@@ -28,6 +28,16 @@ function loadDeferredTabs() {
   return import('./deferred-tabs.client');
 }
 
+function hasReviewDeepLinkIntent(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  if (window.location.hash === '#reviews') {
+    return true;
+  }
+  return new URLSearchParams(window.location.search).get('review') === '1';
+}
+
 interface OgabasseyPdpDeferredDetailClientProps {
   descriptionSlot?: ReactNode;
   productData: OgabasseyPdpDeferredTabProduct;
@@ -46,12 +56,28 @@ export function OgabasseyPdpDeferredDetailClient({
     rootMargin: '200px 0px',
     timeoutMs: 8000,
   });
+  const [deepLinkActive, setDeepLinkActive] = useState(false);
   const [DetailComponent, setDetailComponent] =
     useState<DeferredTabsComponent | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
 
   useEffect(() => {
-    if (!isActive || DetailComponent) {
+    const activateIfReviewDeepLink = () => {
+      if (hasReviewDeepLinkIntent()) {
+        setDeepLinkActive(true);
+      }
+    };
+    activateIfReviewDeepLink();
+    window.addEventListener('hashchange', activateIfReviewDeepLink);
+    return () => {
+      window.removeEventListener('hashchange', activateIfReviewDeepLink);
+    };
+  }, []);
+
+  const shouldLoadTabs = isActive || deepLinkActive;
+
+  useEffect(() => {
+    if (!shouldLoadTabs || DetailComponent) {
       return;
     }
     let cancelled = false;
@@ -70,11 +96,17 @@ export function OgabasseyPdpDeferredDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [isActive, DetailComponent, loadDetailsComponent]);
+  }, [shouldLoadTabs, DetailComponent, loadDetailsComponent]);
+
+  const isTabsMounted = shouldLoadTabs && DetailComponent !== null;
 
   return (
-    <div ref={ref} data-ogabassey-pdp-deferred-detail-client>
-      {isActive && DetailComponent ? (
+    <div
+      ref={ref}
+      id={isTabsMounted ? undefined : 'reviews'}
+      data-ogabassey-pdp-deferred-detail-client
+    >
+      {isTabsMounted && DetailComponent ? (
         <DetailComponent
           descriptionSlot={descriptionSlot}
           productData={productData}
@@ -97,10 +129,7 @@ export function OgabasseyPdpDeferredDetailClient({
               </div>
             </div>
           ) : hasLoadError ? (
-            <div
-              data-ogabassey-pdp-deferred-description-error
-              role="alert"
-            >
+            <div data-ogabassey-pdp-deferred-description-error role="alert">
               Product details could not be loaded. Refresh to try again.
             </div>
           ) : null}

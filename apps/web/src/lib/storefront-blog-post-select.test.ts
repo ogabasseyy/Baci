@@ -15,6 +15,7 @@ describe('STOREFRONT_BLOG_POST_SELECT', () => {
     expect(fields).toContain('focus_keyword');
     expect(fields).toContain('seo_title');
     expect(fields).toContain('seo_description');
+    expect(fields).toContain('seo_noindex');
     expect(fields).toContain('featured_image_width');
     expect(fields).toContain('featured_image_height');
     expect(fields).toContain('featured_image_variants');

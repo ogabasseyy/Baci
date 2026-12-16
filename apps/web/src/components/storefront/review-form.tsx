@@ -16,15 +16,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { StarRating } from './star-rating';
 
-interface ReviewFormProps {
+export interface ReviewFormProps {
   productId: string;
   productName: string;
+  orderId?: string;
+  reviewToken?: string;
   onSuccess?: () => void;
   className?: string;
 }
 
 interface SubmitReviewPayload {
   productId: string;
+  orderId?: string;
+  reviewToken?: string;
   customerEmail: string;
   customerName: string;
   rating: number;
@@ -46,9 +50,11 @@ async function submitReview(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        product_id: payload.productId,
-        customer_email: payload.customerEmail,
-        customer_name: payload.customerName || undefined,
+        productId: payload.productId,
+        orderId: payload.orderId || undefined,
+        reviewToken: payload.reviewToken || undefined,
+        customerEmail: payload.customerEmail,
+        customerName: payload.customerName || undefined,
         rating: payload.rating,
         title: payload.title || undefined,
         body: payload.body || undefined,
@@ -80,6 +86,8 @@ function getStoredCustomerEmail(): string {
 export function ReviewForm({
   productId,
   productName,
+  orderId,
+  reviewToken,
   onSuccess,
   className,
 }: ReviewFormProps) {
@@ -119,6 +127,8 @@ export function ReviewForm({
 
     const result = await submitReview({
       productId,
+      orderId,
+      reviewToken,
       customerEmail,
       customerName,
       rating,
@@ -144,7 +154,6 @@ export function ReviewForm({
         'Thank you for your feedback. Your review is pending approval.',
     });
 
-    // Store email for future use
     localStorage.setItem('customerEmail', customerEmail);
 
     onSuccess?.();
@@ -155,7 +164,7 @@ export function ReviewForm({
       <Card className={className}>
         <CardContent className="pt-6">
           <div className="text-center py-8">
-            <CheckCircle className="size-12 text-green-500 mx-auto mb-4" />
+            <CheckCircle className="size-12 text-primary mx-auto mb-4" />
             <h3 className="text-lg font-semibold mb-2">Thank You!</h3>
             <p className="text-muted-foreground">
               Your review has been submitted and is pending approval.
@@ -205,6 +214,7 @@ export function ReviewForm({
                 placeholder="Your name"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
+                maxLength={100}
               />
             </div>
           </div>
@@ -216,7 +226,7 @@ export function ReviewForm({
               placeholder="Summarize your experience"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              maxLength={255}
+              maxLength={200}
             />
           </div>
 
@@ -228,6 +238,7 @@ export function ReviewForm({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={4}
+              maxLength={5000}
             />
           </div>
 

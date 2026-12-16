@@ -19,21 +19,24 @@ const UNRECOGNIZED_MODEL =
 export function shouldDeferPhoneIntent(
   latest: string,
   hasModel: boolean,
-  resolvedReference = false
+  resolvedReference = false,
+  technicalDiscussion = false
 ) {
   return (
     hasUnrecognizedHandset(latest) ||
     resolveWifiOnly(latest).wifiOnly ||
     (!hasModel &&
       (UNRECOGNIZED_MODEL.test(latest) ||
-        (!resolvedReference && isUnrelatedPhoneDetailQuestion(latest)))) ||
+        (!technicalDiscussion &&
+          !resolvedReference &&
+          isUnrelatedPhoneDetailQuestion(latest)))) ||
     nonCatalogRequest.test(latest) ||
     hasNegatedBudget(latest) ||
     hasAccessorySignal(latest) ||
     LAPTOP_SIGNAL.test(latest) ||
     TABLET_SIGNAL.test(latest) ||
     isOgabasseyPhonePart(latest) ||
-    /\bwhat(?:['’]s|\s+is)\s+new\b/i.test(latest) ||
+    (!technicalDiscussion && /\bwhat(?:['’]s|\s+is)\s+new\b/i.test(latest)) ||
     hasUnsupportedStockRequest(latest) ||
     hasExternalPhoneCapacity(latest) ||
     isIndependentTopic(latest) ||

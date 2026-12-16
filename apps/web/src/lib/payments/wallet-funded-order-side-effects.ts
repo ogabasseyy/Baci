@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderWalletFundingIntent } from '@/lib/order-wallet-funding-intent-types';
+import { captureRichPaidOrderPaymentCompleted } from '@/lib/payments/capture-rich-paid-order-payment-completed';
 import { fetchPaidOrder } from '@/lib/payments/order-wallet-funding-queries';
 import type {
   PaidOrderSideEffectTransaction,
@@ -107,6 +108,12 @@ export async function runWalletFundedPaidOrderSideEffects({
         intent,
         supabase,
       }),
+  });
+
+  await captureRichPaidOrderPaymentCompleted(order, {
+    gateway: order.payment_method || intent.provider,
+    paidAt: gatewayResponse.paid_at,
+    reference: gatewayReference,
   });
 
   await withContext({

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T00:15:01Z",
-  "source_revision": "b6ca51bb35f07ac2836be7af51b58874bac8e679",
-  "evidence_digest": "fa531bff1bb0791c9bdcc130df1108d3670fb21d9ea6b61b3eb1e5dd1c9f0bd1",
-  "claims_digest": "12607dd0c311c93d678d8caf11f0c2316420478cf3b477f203219c35a35cef8b",
-  "review_scope": "Source evidence only. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.",
+  "reviewed_at": "2026-12-16T20:24:33Z",
+  "source_revision": "2da25afb549909c1973d6af72e87c53efb8ea365",
+  "evidence_digest": "c96a729358f0bd8290ef24c51b20d9914afb99323e688cb88d11ea93d05e83c0",
+  "claims_digest": "b4cb236a6d81163272784821cd7e1013b86ed97d1b7f6fffc533ed6f6a770949",
+  "review_scope": "Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.",
   "capabilities": [
     {
       "id": "payments",

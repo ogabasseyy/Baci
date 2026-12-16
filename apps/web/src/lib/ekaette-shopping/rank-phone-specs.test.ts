@@ -41,3 +41,105 @@ it('leaves the decision open when evidence is inconclusive or generation fails',
   await expect(rankPhoneSpecs(evidence, signal, 1000)).resolves.toBeNull();
   await expect(rankPhoneSpecs(evidence, signal, 1000)).resolves.toBeNull();
 });
+it('reasons over the question and eligible merchant offers without sending account data or URLs', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({
+    object: {
+      preferred: null,
+      choice: 0,
+      explanation: 'A zoom lens matters less for close portraits.',
+    },
+  });
+  const context = {
+    question: 'Do I need zoom for portraits?',
+    mode: 'recommend' as const,
+    offers: [[{ price: 100, gb: 128 }], [{ price: 200, gb: 128 }]],
+  };
+  const result = await rankPhoneSpecs(
+    evidence,
+    new AbortController().signal,
+    2000,
+    context
+  );
+  expect(result).toMatchObject({ choice: 0, preferred: null });
+  const prompt = mocks.generate.mock.lastCall?.[0].prompt;
+  expect(prompt).toContain('portraits');
+  expect(prompt).toContain('128');
+  expect(prompt).not.toContain('https:');
+});
+it('keeps partial evidence indexed and prevents an unverified feature verdict', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({
+    object: {
+      preferred: 1,
+      choice: 0,
+      tiers: [128, 128],
+      explanation: 'Allow room for local photos.',
+    },
+  });
+  const result = await rankPhoneSpecs(
+    [
+      evidence[0],
+      {
+        productName: 'iPhone 15 Pro',
+        topic: 'camera specifications',
+        summary: null,
+      },
+    ],
+    new AbortController().signal,
+    3000,
+    {
+      mode: 'recommend',
+      question: 'Family pictures?',
+      offers: [[{ gb: 128, price: 150 }], [{ gb: 128, price: 320 }]],
+    }
+  );
+  expect(result).toMatchObject({ preferred: null, choice: 0 });
+  expect(
+    JSON.parse(mocks.generate.mock.lastCall?.[0].prompt).evidence[1].summary
+  ).toBeNull();
+});
+it('reasons from the workload without priming unsourced device claims on outage', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: null } });
+  await rankPhoneSpecs(
+    [{ productName: 'Phone X', topic: 'camera specifications', summary: null }],
+    new AbortController().signal,
+    3000,
+    {
+      mode: 'technical',
+      question: 'Does Phone X help?',
+      need: 'Reduce blur for indoor sport',
+      offers: [[]],
+    }
+  );
+  const prompt = mocks.generate.mock.lastCall?.[0].prompt;
+  expect(prompt).not.toContain('Phone X');
+  expect(prompt).toContain('indoor sport');
+});
+it('keeps technical reasoning independent of unrelated shopping output', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const explanation = 'A faster shutter can reduce motion blur.';
+  mocks.generate.mockImplementationOnce(async ({ schema }) => ({
+    object: schema.parse({
+      preferred: null,
+      tiers: [],
+      choice: 1,
+      explanation,
+    }),
+  }));
+  const result = await rankPhoneSpecs(
+    evidence,
+    new AbortController().signal,
+    2000,
+    {
+      mode: 'technical',
+      question: 'Why are people blurry?',
+      offers: [[{ price: 555, gb: 128 }]],
+    }
+  );
+  expect(result).toEqual({ preferred: null, explanation });
+  expect(
+    JSON.parse(mocks.generate.mock.lastCall?.[0].prompt)
+  ).not.toHaveProperty('offers');
+});

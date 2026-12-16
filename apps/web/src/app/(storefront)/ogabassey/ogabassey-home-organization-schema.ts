@@ -10,6 +10,7 @@ import {
 import { buildStoreUrl } from '@/lib/store-url';
 import { resolveStructuredStoreAddress } from '@/lib/storefront-postal-address';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 export type OgabasseyMerchant = NonNullable<
   Awaited<ReturnType<typeof getRequestScopedMerchant>>
@@ -20,9 +21,13 @@ export type OgabasseyMerchant = NonNullable<
  * Split from OgabasseyHomeDiscoverySection to honor the one-export-per-file
  * rule; the section awaits the category/launch legs and embeds this graph.
  */
-export function buildOrganizationGraphSchema(merchant: OgabasseyMerchant) {
+export function buildOrganizationGraphSchema(
+  merchant: OgabasseyMerchant,
+  enrichedTrustProfile?: MerchantTrustProfile
+) {
   const baseUrl = buildStoreUrl(merchant);
-  const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+  const trustProfile =
+    enrichedTrustProfile ?? buildMerchantTrustProfile(merchant, baseUrl);
   const description =
     merchant.site_description ||
     merchant.site_tagline ||

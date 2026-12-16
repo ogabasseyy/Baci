@@ -19,6 +19,7 @@ import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
+import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -27,18 +28,6 @@ import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
-
-const INSPECTION = {
-  activation:
-    'Have the seller remove the previous owner’s account and let you complete setup. Walk away if the phone still asks for their password.',
-  battery:
-    'Check battery health on the actual phone and watch for sudden drops in charge.',
-  repairs:
-    'Ask what has been replaced and check for parts or service warnings in Settings.',
-  network: 'Try your own SIM and make a call before committing.',
-  hardware:
-    'Test the cameras, microphone, charging port and touch response across the screen.',
-};
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
   showWriter?: boolean;
@@ -112,7 +101,9 @@ export async function orchestrateShoppingTurn(input: {
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
       : 'off';
-  const { admitted, plan } = await requestShoppingDecision({
+  const { admitted, plan, search } = await requestShoppingDecision({
+    // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
+    prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
     santaPhase: santaPhase === 'off' ? undefined : santaPhase,
     tenant,
     signal,
@@ -143,23 +134,18 @@ export async function orchestrateShoppingTurn(input: {
         };
       }
     }
+    if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {
+      const text =
+        'Are you choosing a payment plan or deciding which device to buy?';
+      return { reply: { events: [], text }, ...(await retainChoice()) };
+    }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
-      if (
+      const walletActivity =
         service === 'payment_help' &&
         plan.paymentQuestion === 'wallet_activity' &&
-        tenant.merchantSlug === 'ogabassey'
-      ) {
-        return {
-          service,
-          reply: {
-            events: [],
-            text: 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.',
-          },
-          ...(await retainChoice()),
-        };
-      }
-      if (service === 'payment_help' && plan.journey) {
+        tenant.merchantSlug === 'ogabassey';
+      if (!walletActivity && service === 'payment_help' && plan.journey) {
         const state = paymentPreference(plan.journey, prior);
         const [text, checkpoint] = await Promise.all([
           merchantJourney(tenant, state.journey, signal),
@@ -167,9 +153,12 @@ export async function orchestrateShoppingTurn(input: {
         ]);
         return { service, state, checkpoint, reply: { text, events: [] } };
       }
+      const text = walletActivity
+        ? 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.'
+        : serviceGuidance[service];
       return {
         service,
-        reply: { events: [], text: serviceGuidance[service] },
+        reply: { events: [], text },
         ...(await retainChoice()),
       };
     }
@@ -241,8 +230,13 @@ export async function orchestrateShoppingTurn(input: {
   let result: ShoppingReply | null;
   if (plan?.intent === 'advice') {
     if (!plan.checks?.length) return null;
-    const tips = [...new Set(plan.checks)].map((key) => INSPECTION[key]);
-    result = { reply: { events: [], text: tips.join('\n\n') }, state: prior };
+    result = {
+      reply: {
+        events: [],
+        text: phoneInspectionAdvice(plan.checks, plan.practicalAdvice),
+      },
+      state: prior,
+    };
   } else if (plan?.intent === 'recheck') {
     result = await recheckShoppingSelection({
       tenant,
@@ -260,7 +254,7 @@ export async function orchestrateShoppingTurn(input: {
       signal,
       prior,
       legacyFallback: true,
-      decision: { plan, admitted },
+      decision: { plan, admitted, search },
     });
   }
   if (signal.aborted) return null;

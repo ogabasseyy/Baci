@@ -206,8 +206,13 @@ export function generateAboutPageJsonLd(
     organizationData.award = aboutPage.awards.map((award) => award.title);
   }
 
-  // Add aggregate rating if available
-  if (aboutPage.social_proof?.rating && aboutPage.social_proof?.review_count) {
+  // Prefer verified review-authority AggregateRating from generateOrganizationSchema;
+  // fall back to legacy social_proof only when no verified rating is present.
+  if (
+    !organizationData.aggregateRating &&
+    aboutPage.social_proof?.rating &&
+    aboutPage.social_proof?.review_count
+  ) {
     organizationData.aggregateRating = {
       '@type': 'AggregateRating',
       ratingValue: aboutPage.social_proof.rating,

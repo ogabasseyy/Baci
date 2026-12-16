@@ -71,8 +71,8 @@ describe('heavy jobs wait for the full stage, quick jobs do not', () => {
     'needs.changes.outputs.test_plan_mode': 'full-affected',
     'github.event_name': 'pull_request',
   };
-  const HEAVY = ['cwv-runner-contracts', 'quality-test', 'quality-test-web', 'quality-repo-scans', 'quality-db-replay', 'quality-disposable-sql'];
-  const QUICK = ['quality-lint', 'quality-typecheck', 'quality-typecheck-build', 'quality-misc', 'quality-migration-applier', 'silent-revert-guard'];
+  const HEAVY = ['cwv-runner-contracts', 'quality-typecheck', 'quality-typecheck-build', 'quality-test', 'quality-test-web', 'quality-repo-scans', 'quality-misc', 'quality-migration-applier', 'quality-db-replay', 'quality-disposable-sql'];
+  const QUICK = ['quality-lint', 'silent-revert-guard'];
 
   for (const jobId of HEAVY) {
     it(`${jobId} runs only in the full stage`, () => {
@@ -127,10 +127,14 @@ describe('split speed jobs (2026-11-15) still gate the Quality Gate aggregate', 
     });
   }
 
-  it('the split-out jobs run exactly when the jobs they came from run', () => {
-    assert.equal(ci.jobs['quality-typecheck-build'].if, ci.jobs['quality-typecheck'].if);
-    assert.equal(ci.jobs['quality-migration-applier'].if, ci.jobs['quality-misc'].if);
+  it('the split-out jobs serialize production typecheck and scope migration applier to DB/deploy/push', () => {
+    assert.deepEqual(ci.jobs['quality-typecheck-build'].needs, ['changes', 'quality-typecheck']);
+    assert.equal(ci.jobs['quality-typecheck-build'].if, "needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'");
+    assert.match(ci.jobs['quality-migration-applier'].if, /quiz_db == 'true' \|\| needs\.changes\.outputs\.deploy_scripts == 'true' \|\| github\.event_name == 'push' \|\| github\.event_name == 'merge_group'/);
     assert.equal(ci.jobs['quality-misc'].steps.some((step) => step.name === 'Test Migration Applier Collision Handling'), false);
+    assert.notEqual(runAggregate({ TYPECHECK_RESULT: 'failure', TYPECHECK_BUILD_RESULT: 'skipped' }).status, 0);
+    assert.equal(runAggregate({ MIGRATION_APPLIER_RESULT: 'skipped' }).status, 0);
+    assert.notEqual(runAggregate({ QUIZ_DB_CHANGED: 'true', MIGRATION_APPLIER_RESULT: 'skipped' }).status, 0);
   });
 
   it('the repository scans job hydrates blobs and the test jobs skip the scans', () => {
@@ -270,6 +274,13 @@ describe('checkout browser regression follows the same stage', () => {
     assert.equal(fromBrowser.if, fromCi.if);
     const checkout = browser.jobs.stage.steps.find((step) => String(step.uses).startsWith('actions/checkout@'));
     assert.equal(checkout.with['fetch-depth'], 0, 'the base commit must be in the checkout for git archive');
+  });
+
+  it('makes base objects available to git archive without persisted credentials', () => {
+    const checkout = browser.jobs.stage.steps.find((step) => String(step.uses).startsWith('actions/checkout@'));
+    assert.equal(checkout.with['persist-credentials'], false);
+    assert.equal(checkout.with['sparse-checkout'], undefined);
+    assert.equal(checkout.with.filter, undefined);
   });
 
   it('only runs the browser job in the full stage', () => {

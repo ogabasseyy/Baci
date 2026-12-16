@@ -85,6 +85,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(customer)/receipts/claim/[token]/page.tsx',
   '(customer)/receipts/page.tsx',
   'storefront/[legacySlug]/swap/route.ts',
+  '(utility)/business/page.tsx',
   '(utility)/imei-check/[serviceSlug]/page.tsx',
   '(utility)/imei-check/page.tsx',
   '(utility)/member-status/page.tsx',

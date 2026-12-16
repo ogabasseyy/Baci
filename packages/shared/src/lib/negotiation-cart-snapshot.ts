@@ -12,6 +12,7 @@
  */
 
 import { isFiniteNumber } from './is-finite-number';
+import { cleanVariantAttributes } from './negotiation-item-info';
 
 /** A single normalized line item in a persisted cart snapshot. */
 export interface NegotiationCartLine {
@@ -22,6 +23,7 @@ export interface NegotiationCartLine {
   image?: string;
   variant_id?: string;
   variant_name?: string;
+  variant_attributes?: Record<string, string>;
   brand?: string;
   condition?: string;
 }
@@ -83,6 +85,8 @@ export function buildCartSnapshot(
     if (variantId) snapshotLine.variant_id = variantId;
     const variantName = cleanString(line.variant_name);
     if (variantName) snapshotLine.variant_name = variantName;
+    const attributes = cleanVariantAttributes(line.variant_attributes);
+    if (attributes) snapshotLine.variant_attributes = attributes;
     const brand = cleanString(line.brand);
     if (brand) snapshotLine.brand = brand;
     const condition = cleanString(line.condition);

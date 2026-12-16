@@ -9,6 +9,8 @@ export const BNPL_LOAD_TIMEOUT_MESSAGE =
   'Payment page is taking longer than expected. Check your connection and try again.';
 export const BNPL_UNTRUSTED_POPUP_MESSAGE =
   'Payment provider opened an untrusted checkout window.';
+export const BNPL_ORDER_CANCELLED_MESSAGE =
+  'This order was cancelled and can no longer be paid.';
 
 export { BNPL_INJECTED_JAVASCRIPT } from './bnpl-checkout-injected-javascript';
 export {

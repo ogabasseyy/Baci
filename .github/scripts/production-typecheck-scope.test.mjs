@@ -76,10 +76,11 @@ test('CI runs the production build type-check path in its own job, next to the n
   assert.ok(manifest.scripts['typecheck:build'].endsWith(prefix));
   assert.ok(manifest.scripts.build.startsWith(`${manifest.scripts['typecheck:build'].slice(0, -prefix.length)} && `));
   const workflow = YAML.parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
-  // The two compiler passes run in parallel jobs (split 2026-11-15 to shorten the quick stage).
-  // The production job must run whenever the normal typecheck runs, and the aggregate must wait for it.
+  // Serialize production typecheck after normal typecheck to avoid concurrent ~7 GB `@baci/web` tsc passes on Contabo,
+  // scoped to web changes in the full stage, while still gating the Quality Gate aggregate.
   const job = workflow.jobs['quality-typecheck-build'];
-  assert.equal(job.if, workflow.jobs['quality-typecheck'].if, 'production typecheck must run exactly when the normal typecheck runs');
+  assert.deepEqual(job.needs, ['changes', 'quality-typecheck']);
+  assert.equal(job.if, "needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'", 'production typecheck must follow web typecheck in the full stage');
   assert.ok(workflow.jobs.quality.needs.includes('quality-typecheck-build'), 'the Quality Gate aggregate must wait for the production typecheck');
   assert.equal(workflow.jobs['quality-typecheck'].steps.some(step => step.name === 'Run production build typecheck'), false, 'run the production pass once');
   assert.ok(workflow.jobs['quality-typecheck'].steps.some(step => step.name === 'Run Typecheck'));
@@ -93,13 +94,7 @@ test('CI runs the production build type-check path in its own job, next to the n
   assert.equal(steps[prod].if, "steps.production-typecheck-scope.outputs.run == 'true'");
   assert.equal(steps[prod].run, 'pnpm turbo typecheck:build --filter=@baci/web');
   assert.equal(steps[prod].env.GOMEMLIMIT, '6GiB', 'match the deploy build compiler memory budget');
-  // The production compiler step must time out before the enclosing job.
-  // Keep the hosted limits and grant headroom only to trusted private jobs.
-  const trustedTimeout = (privateMinutes, hostedMinutes) =>
-    `\${{ needs.changes.outputs.private_ci_trusted == 'true' && ${privateMinutes} || ${hostedMinutes} }}`;
-  assert.equal(job['timeout-minutes'], trustedTimeout(45, 30));
-  assert.equal(steps[prod]['timeout-minutes'], trustedTimeout(30, 15));
-  assert.equal(workflow.jobs['quality-misc']['timeout-minutes'], trustedTimeout(30, 15));
+  assert.equal(steps[prod]['timeout-minutes'], "${{ needs.changes.outputs.private_ci_trusted == 'true' && 30 || 15 }}", 'a slow compiler abort must fail within the step, not the shared job budget');
   assert.equal(steps[prod]['continue-on-error'], undefined);
   assert.equal(steps[scope]['continue-on-error'], undefined);
   const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));

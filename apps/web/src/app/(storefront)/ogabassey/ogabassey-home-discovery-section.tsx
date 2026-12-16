@@ -21,6 +21,7 @@ import { OGABASSEY_ENTITY } from '@/lib/storefront/ogabassey-entity';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontHomeSemanticGraph } from '@/lib/storefront-home-semantic-graph';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { enrichMerchantReviewAuthority } from '@/lib/storefront-trust/enrich-merchant-review-authority';
 import type { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
 import {
   buildOrganizationGraphSchema,
@@ -58,11 +59,17 @@ export async function OgabasseyHomeDiscoverySection({
   categoriesPromise,
   launchProductsPromise,
 }: OgabasseyHomeDiscoverySectionProps) {
-  const [products, categories, launchProducts] = await Promise.all([
-    productsPromise,
-    categoriesPromise,
-    launchProductsPromise,
-  ]);
+  const baseUrl = buildStoreUrl(merchant);
+  const baseTrustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+  const [products, categories, launchProducts, trustProfile] =
+    await Promise.all([
+      productsPromise,
+      categoriesPromise,
+      launchProductsPromise,
+      baseTrustProfile.merchantReviewAuthority
+        ? enrichMerchantReviewAuthority(baseTrustProfile)
+        : Promise.resolve(baseTrustProfile),
+    ]);
   // Yield one macrotask after the discovery legs resolve so that when
   // 'use cache' resolves in memory during PPR resume or SSR, the above-fold
   // <Hero> boundary flushes to the wire before ~29 KB of JSON-LD and
@@ -120,7 +127,6 @@ export async function OgabasseyHomeDiscoverySection({
     ...inStockSchemaProducts,
     ...outOfStockSchemaProducts,
   ].slice(0, OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT);
-  const baseUrl = buildStoreUrl(merchant);
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant);
   const homeDescription = generateMetaDescription(
     merchant.site_description ||
@@ -137,7 +143,7 @@ export async function OgabasseyHomeDiscoverySection({
           merchantName: merchant.business_name,
           country: merchant.country || 'NG',
           currency: merchantCurrency.code,
-          trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
+          trustProfile,
         })
       : null;
   const categoryDiscoveryLinks = Array.from(
@@ -183,7 +189,7 @@ export async function OgabasseyHomeDiscoverySection({
     categories: categoryDiscoveryLinks,
     collectionSchema: homeCollectionSchema,
     description: homeDescription,
-    identityGraph: buildOrganizationGraphSchema(merchant),
+    identityGraph: buildOrganizationGraphSchema(merchant, trustProfile),
     merchantName: merchant.business_name,
     products: merchantProducts,
     topicalFocus: OGABASSEY_ENTITY.topicalFocus,

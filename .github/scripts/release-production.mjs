@@ -49,11 +49,11 @@ export function assertVercelAccess(readAlias = readServingDeploymentId) {
   }
 }
 
-// Covers the sequential job allowance (45 + 10 + 80 + 10 + 240 = 385 min:
-// vps-worker-sync, vps-drain-readiness, db-migrations,
+// Covers the sequential job allowance (5 + 45 + 10 + 80 + 10 + 240 = 390 min:
+// verify-main-ci, vps-worker-sync, vps-drain-readiness, db-migrations,
 // gigl-worker-capability, deploy-production) plus queue and approval slack, so
 // a healthy slow release is never abandoned while it may publish.
-export const RUN_WATCH_TIMEOUT_MS = 465 * 60 * 1000;
+export const RUN_WATCH_TIMEOUT_MS = 470 * 60 * 1000;
 
 export async function waitForRunCompletion(runId, readStatus, options = {}) {
   const { pollMs = 10000, timeoutMs = RUN_WATCH_TIMEOUT_MS, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), onWait = null } = options;

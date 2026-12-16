@@ -4,6 +4,10 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { hasPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
+import {
+  hasPendingInstantClientEvents,
+  subscribeToUrgentClientEvent,
+} from '@/lib/posthog/capture-client-event';
 import { stopCheckoutRecordingBeforeLeaving } from '@/lib/posthog/checkout-recording-boundary';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
@@ -56,7 +60,12 @@ async function bootPostHogForPathname(
     // protect on the settled document — re-waiting would only delay
     // instrumentation for the new route.
     let yieldAfterImport = false;
-    if (idleReason !== 'interaction' && !hasPostHogBrowserInitialized()) {
+    if (
+      idleReason !== 'interaction' &&
+      !hasPostHogBrowserInitialized() &&
+      !abortSignal?.aborted &&
+      !hasPendingInstantClientEvents()
+    ) {
       let interactedDuringLcpWait = false;
       const markInteracted = () => {
         interactedDuringLcpWait = true;
@@ -69,7 +78,7 @@ async function bootPostHogForPathname(
         window.addEventListener('keydown', markInteracted, { once: true });
       }
       try {
-        await waitForLcpWindowEnd();
+        await waitForLcpWindowEnd(undefined, undefined, abortSignal);
       } finally {
         if (typeof window !== 'undefined') {
           window.removeEventListener('pointerdown', markInteracted);
@@ -81,8 +90,12 @@ async function bootPostHogForPathname(
       }
       // Yield an extra idle turn past the UI island hydrations so PostHog's
       // bundle parse/init does not collide with them in the same frame —
-      // unless the shopper already interacted (skip stagger immediately).
-      if (!interactedDuringLcpWait) {
+      // unless the shopper already interacted or an instant funnel event arrived.
+      if (
+        !interactedDuringLcpWait &&
+        !abortSignal?.aborted &&
+        !hasPendingInstantClientEvents()
+      ) {
         yieldAfterImport = true;
         await waitForPostLcpTurn(POSTHOG_POST_LCP_STAGGER_MS, {
           signal: abortSignal,
@@ -191,27 +204,49 @@ export function PostHogClientBootstrap() {
       return;
     }
     cancelledRef.current = false;
-    const abortController = new AbortController();
+    const waitAbortController = new AbortController();
     const isCancelled = () => cancelledRef.current;
+    let bootStarted = false;
 
-    const cancelIdleBoot = scheduleIdleBoot((reason) => {
-      hasIdledRef.current = true;
+    const startBoot = (reason?: IdleBootReason) => {
+      if (bootStarted || isCancelled()) {
+        return;
+      }
       const currentPathname =
         pathnameRef.current ?? globalThis.location?.pathname;
-      if (!isCancelled() && currentPathname) {
-        void bootPostHogForPathname(
-          currentPathname,
-          isCancelled,
-          reason,
-          () => pathnameRef.current ?? globalThis.location?.pathname,
-          abortController.signal
-        );
+      if (!currentPathname) {
+        return;
       }
+      bootStarted = true;
+      hasIdledRef.current = true;
+      void bootPostHogForPathname(
+        currentPathname,
+        isCancelled,
+        reason,
+        () => pathnameRef.current ?? globalThis.location?.pathname,
+        waitAbortController.signal
+      );
+    };
+
+    const cancelIdleBoot = scheduleIdleBoot((reason) => {
+      startBoot(reason);
     });
+
+    const handleUrgentEvent = () => {
+      cancelIdleBoot();
+      waitAbortController.abort();
+      startBoot('interaction');
+    };
+
+    const unsubscribeUrgent = subscribeToUrgentClientEvent(handleUrgentEvent);
+    if (hasPendingInstantClientEvents()) {
+      handleUrgentEvent();
+    }
 
     return () => {
       cancelledRef.current = true;
-      abortController.abort();
+      unsubscribeUrgent();
+      waitAbortController.abort();
       cancelIdleBoot();
     };
   }, []);

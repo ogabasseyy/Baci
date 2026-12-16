@@ -129,6 +129,12 @@ describe('filterBrandMatchedSocialProfiles', () => {
       'https://www.wikidata.org/wiki/Q123456',
       'https://en.wikipedia.org/wiki/Ogabassey',
     ]);
+    expect(
+      filterBrandMatchedSocialProfiles('24/7.ai', [
+        'https://en.wikipedia.org/wiki/24/7.ai',
+        'https://en.wikipedia.org/wiki/24/7_Support',
+      ])
+    ).toEqual(['https://en.wikipedia.org/wiki/24/7.ai']);
   });
 
   it('rejects malformed URLs and deduplicates accepted profiles', () => {

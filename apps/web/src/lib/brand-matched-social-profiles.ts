@@ -101,8 +101,8 @@ function profileIdentityCandidates(
       pathSegments[0]?.toLowerCase() === 'organization'
     ) {
       profileSegment = pathSegments[1];
-    } else if (isWikipedia && pathSegments[0] === 'wiki') {
-      profileSegment = pathSegments[1];
+    } else if (isWikipedia && url.pathname.startsWith('/wiki/')) {
+      profileSegment = url.pathname.slice('/wiki/'.length).replace(/\/+$/, '');
     }
 
     if (!profileSegment) {

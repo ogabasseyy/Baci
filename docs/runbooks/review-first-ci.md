@@ -121,8 +121,9 @@ Use the existing output contract in `.github/scripts/muse-review/post.sh`; a suc
 ## Who can change the gate
 
 The `changes` job loads the review stage decision from the base commit with `git archive`.
-The browser regression inherits that stage from CI. The impact filter and test planner run from
-the checked-out change. The initial introduction of the review scripts uses the PR copy with a warning. Editing `ci.yml` itself is still possible in any pull
+The browser regression inherits that stage from CI. For PRs the impact resolver and its
+dependencies also come from the base commit. If the base lacks the resolver, both checkout
+and hook coverage stay on. The test planner runs from the checked-out change. Editing `ci.yml` itself is still possible in any pull
 request, as for every other CI rule, and shows up as a workflow change for human review (trusted-change tripwire,
 code owners). The `Review-first CI nudge` workflow is base-owned too. `changes` keeps its read-only permissions
 and the capability-gate contract is untouched.

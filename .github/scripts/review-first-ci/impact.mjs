@@ -23,6 +23,7 @@ function changedFiles(base) {
 
 function singleAppModule(path) {
   if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) || isFullAffectedTrigger(path)) return '';
+  if (/^apps\/web\/src\/(?:test|tests|testing|test-utils|__mocks__)\//.test(path)) return '';
   if (path.startsWith('apps/web/src/')) return 'web';
   if (isTargetableMobileStorefrontFile(path)) return 'mobile_storefront';
   if (/^apps\/mobile-admin\/(?:app|components|hooks|lib|schemas|services|stores)\//.test(path)) return 'mobile_admin';

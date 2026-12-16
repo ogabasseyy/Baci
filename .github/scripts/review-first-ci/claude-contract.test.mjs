@@ -15,5 +15,8 @@ test('one Claude workflow handles explicit commands with separate permissions', 
   assert.match(review.if, /issue.pull_request/);
   assert.match(review.steps[0].run, /== '\/claude review'/);
   assert.equal(review.permissions.contents, 'read');
+  const prompt = review.steps.find(step => step.id === 'claude-review').with.prompt;
+  assert.match(prompt, /including draft PRs and repeat requests/);
+  assert.match(prompt, /earlier Claude comment/);
   assert.equal(existsSync(new URL('../../workflows/claude-code-review.yml', import.meta.url)), false);
 });

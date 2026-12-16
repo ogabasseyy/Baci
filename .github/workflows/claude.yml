@@ -113,7 +113,8 @@ jobs:
             /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.issue.number }}
 
             Review contract:
-            - Always post a PR review. If there are no meaningful issues, post a concise no-findings review.
+            - Review this explicit request, including draft PRs and repeat requests. An earlier Claude comment does not satisfy a fresh request.
+            - If the plugin skips an open PR on either ground, review its current diff directly. Always post a PR review, including a concise verdict when there are no findings.
             - Prioritize correctness, security, data safety, auth/tenant isolation, payment safety, regressions, and missing tests.
             - Enforce Baci rules: pnpm/Turborepo only, Biome not ESLint, React Compiler means no routine React.memo/useMemo/useCallback, Zod at API boundaries, auth first in protected routes, no select('*'), and append-only migrations.
             - For Next.js 16 and React 19, prefer Server Components, avoid client-side data waterfalls, keep uncached data behind Suspense where required, use next/image and next/font, and preserve storefront Core Web Vitals.

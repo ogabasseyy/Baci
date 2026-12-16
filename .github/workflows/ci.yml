@@ -82,7 +82,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node .github/scripts/review-first-ci/impact.mjs
+        run: |
+          set -euo pipefail
+          scripts=.github/scripts
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # A change to the resolver or its dependencies cannot exempt its own PR.
+            if ! [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$BASE_SHA:$scripts/review-first-ci/impact.mjs"; then
+              echo "No base resolver. Keeping checkout and hook coverage."
+              printf 'checkout_browser=true\nhook_tests=true\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            root=$(mktemp -d "$RUNNER_TEMP/ci-impact.XXXXXXXX")
+            git archive "$BASE_SHA" "$scripts" | tar -x -C "$root"
+            scripts="$root/$scripts"
+          fi
+          node "$scripts/review-first-ci/impact.mjs"
       - name: Test Android release SDK alignment
         run: node --test .github/scripts/android-release-sdk.test.mjs .github/scripts/android-release-sdk-platform.test.mjs .github/scripts/android-release-sdk-compat.test.mjs .github/scripts/android-admin-release-budget.test.mjs .github/scripts/mobile-gradle-wrapper.test.mjs .github/scripts/rn-suite-migration.test.mjs
       - name: Test release retries and dependency update policy

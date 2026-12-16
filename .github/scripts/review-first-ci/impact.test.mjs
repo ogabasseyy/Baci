@@ -15,13 +15,13 @@ const impact = (paths, overrides) => resolveImpact({
 });
 
 test('only an exact green main base and a narrow module diff permit scoped main checks', async () => {
-  for (const [path, app] of [[web, 'web'], [admin, 'mobile_admin'], [storefront, 'mobile_storefront']]) {
+  for (const [path, app] of [[web, 'web'], ['apps/web/src/lib/foo.test.ts', 'web'], [admin, 'mobile_admin'], [storefront, 'mobile_storefront']]) {
     const scope = await impact([path]);
     assert.equal(scope.main_app, app);
     assert.equal(scope.main_base, base);
   }
   for (const files of [[], [web, admin], ['apps/web/src/lib/assets.json'], ['apps/web/vitest.config.ts'],
-    ['apps/web/src/lib/seo/vite.config.ts'], ['.github/workflows/ci.yml'], ['supabase/migrations/000.sql'],
+    ['apps/web/src/lib/seo/vite.config.ts'], ['apps/web/vitest.setup.shared.ts'], ['apps/web/src/test/setup.ts'], ['.github/workflows/ci.yml'], ['supabase/migrations/000.sql'],
     ['packages/shared/src/index.ts'], [web, 'docs/notes.md'], ['pnpm-lock.yaml'], ['other-app/a.ts']]) {
     assert.equal((await impact(files)).main_base, '', files.join(','));
   }

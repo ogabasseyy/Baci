@@ -97,6 +97,7 @@ export async function RepairsPageContent({
           <OgabasseyV2Repairs
             basePath={basePath}
             groups={groups}
+            merchantName={merchant.business_name}
             storeDevices={storeDevices}
             omitHero={omitHero}
           />

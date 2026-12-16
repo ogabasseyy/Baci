@@ -12,7 +12,11 @@ vi.mock('next/link', () => ({
 describe('RepairsLabHero', () => {
   it('paints the Repair Lab heading and a visible short supporting line', () => {
     render(
-      <RepairsLabHero repairHref="/repair" swapHref="/swap" />
+      <RepairsLabHero
+        repairHref="/repair"
+        swapHref="/swap"
+        serviceLabel="Ogabassey Repair Service"
+      />
     );
 
     expect(
@@ -46,6 +50,7 @@ describe('RepairsLabHero', () => {
   it('can paint the LCP copy without Next.js links in a loading shell', () => {
     render(<RepairsLabHero />);
 
+    expect(screen.getByText('Device Repair Service')).toBeInTheDocument();
     expect(
       screen.getByText(/keep good tech working longer with upfront repair quotes/i)
     ).toBeInTheDocument();

@@ -16,6 +16,7 @@ function releaseNeeds() {
       result: 'success',
       outputs: { web: 'true', migrations: 'true', tracking: 'false' },
     },
+    'verify-main-ci': { result: 'success', outputs: {} },
     'vps-drain-readiness': {
       result: 'success',
       outputs: {
@@ -156,6 +157,15 @@ test('rejects malformed results without echoing input or credentials', (t) => {
 test('does not apply the production outcome check to other branches', (t) => {
   const result = check(t, {}, { GITHUB_REF: 'refs/heads/feature' });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test('fails required publication when verify-main-ci fails and skips deploy-production', (t) => {
+  const needs = releaseNeeds();
+  needs['verify-main-ci'].result = 'failure';
+  const result = check(t, needs);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /verify-main-ci: failure/);
+  assert.match(result.stderr, /deploy-production is skipped/);
 });
 
 test('workflow waits for terminal job results and invokes the outcome check without secrets', async () => {

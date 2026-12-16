@@ -148,6 +148,11 @@ export const STOREFRONT_FEATURE_LINKS = {
     path: '/imei-check',
     note: 'Pre-purchase phone IMEI verification and blacklist safety check before buying, swapping, repairing, or reselling',
   },
+  business: {
+    title: 'For Business (Corporate Buyback & Fleet Repair)',
+    path: '/business',
+    note: 'Corporate device buyback, trade-in, and business fleet repair enquiries',
+  },
 } as const satisfies Record<string, LlmsLink>;
 
 export const STOREFRONT_OPTIONAL_LINKS: readonly LlmsLink[] = [

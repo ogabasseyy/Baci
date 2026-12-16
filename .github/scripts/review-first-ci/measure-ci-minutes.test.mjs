@@ -28,10 +28,10 @@ describe('billedMinutes', () => {
 
 describe('classifyJob', () => {
   it('puts the long suites in the heavy stage and the cheap checks in the quick stage', () => {
-    for (const name of ['Quality Gate - Test (web shard 3)', 'Quality Gate - Test', 'Build', 'Quality Gate - DB Replay', 'Quality Gate - Disposable SQL Suites', 'CWV Runner Contracts', 'Checkout - Chromium and WebKit', 'Quality Gate']) {
+    for (const name of ['Quality Gate - Test (web shard 3)', 'Quality Gate - Test', 'Quality Gate - Typecheck', 'Quality Gate - Production Typecheck', 'Quality Gate - Migration Applier', 'Quality Gate - Misc', 'Quality Gate - Repository Scans', 'Build', 'Quality Gate - DB Replay', 'Quality Gate - Disposable SQL Suites', 'CWV Runner Contracts', 'Checkout - Chromium and WebKit', 'Quality Gate']) {
       assert.equal(classifyJob(name), 'heavy', name);
     }
-    for (const name of ['changes', 'Quality Gate - Lint', 'Quality Gate - Typecheck', 'Quality Gate - Misc', 'Mobile Admin Guardrails', 'Silent Revert Guard', 'Review-first CI stage']) {
+    for (const name of ['changes', 'Quality Gate - Lint', 'Mobile Admin Guardrails', 'Silent Revert Guard', 'Review-first CI stage']) {
       assert.equal(classifyJob(name), 'quick', name);
     }
   });

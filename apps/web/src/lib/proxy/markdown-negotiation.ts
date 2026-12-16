@@ -139,7 +139,8 @@ export function isStorefrontMarkdownNegotiablePath(
     }
     if (
       STOREFRONT_STATIC_MARKDOWN_SEGMENTS.has(first) ||
-      STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)
+      // /business is a single utility page. Its children still route to [category]/[productSlug].
+      (first !== 'business' && STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first))
     ) {
       return false;
     }

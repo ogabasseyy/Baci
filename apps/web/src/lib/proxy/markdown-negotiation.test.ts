@@ -300,8 +300,8 @@ describe('markdown content negotiation', () => {
         ).toBe(false);
         expect(
           isStorefrontMarkdownNegotiablePath(`/${segment}/item`),
-          `/${segment}/item must remain HTML-only`
-        ).toBe(false);
+          `/${segment}/item must respect the product route`
+        ).toBe(segment === 'business');
       }
     }
     for (const subroute of staticBlogSubroutes) {

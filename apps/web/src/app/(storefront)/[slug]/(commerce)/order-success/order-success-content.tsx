@@ -161,7 +161,15 @@ export function OrderSuccessContent() {
     isPayForMeUnpaid,
     payerName,
   });
-  const googleCustomerReviewProducts = buildGoogleReviewProducts(order);
+  const isOgabassey = merchant?.slug === 'ogabassey';
+  const surveyEligible =
+    !isOgabassey ||
+    (!isLoading &&
+      !isCancelled &&
+      order?.payment_status === 'paid' &&
+      order.shipping_status?.trim().toLowerCase() !== 'refunded' &&
+      !order.import_job_id &&
+      !order.external_source);
 
   return (
     <div
@@ -171,14 +179,14 @@ export function OrderSuccessContent() {
       className="min-h-screen bg-store-secondary pb-20 pt-10"
     >
       {/* Google Customer Reviews Opt-in */}
-      {merchant && order?.customer_email && (
+      {surveyEligible && merchant && order?.customer_email && (
         <GoogleCustomerReviews
           merchant={merchant}
           orderId={order.id}
           email={order.customer_email}
           deliveryDate={estimatedDeliveryDate}
           country={merchant.country || 'NG'}
-          products={googleCustomerReviewProducts}
+          products={isOgabassey ? undefined : buildGoogleReviewProducts(order)}
         />
       )}
 

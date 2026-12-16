@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { admitPaidPhoneShopping } from '@/lib/ekaette-shopping/admit-paid-phone-shopping';
+import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { getTrustedClientIdentifier } from '@/lib/rate-limit-client';
 import { vpsCardReference } from '@/schemas/ogabassey-vps-card-reference';
@@ -22,6 +23,7 @@ import { ogabasseyVpsCard } from './ogabassey-vps-card';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { generateChatSessionId, withTimeout } from './route-helpers';
 import { verifyVpsCardContext } from './verify-vps-card-context';
+import { vpsShoppingState } from './vps-shopping-state';
 
 type Tenant = Pick<
   AgenticChatTenant,
@@ -79,6 +81,36 @@ export async function tryOgabasseyVpsChat(
   const previous = conversation.at(-2);
   if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
     return null;
+  // An explicit Options choice or a complete SKU can be rechecked remotely.
+  // Ordinary cards cannot encode all the shopper's constraints and budget.
+  if (h.has('x-baci-shopping-state')) {
+    const cardContext =
+      previous?.role === 'assistant'
+        ? readOgabasseyChatCardContext(previous.content)
+        : undefined;
+    const focus = cardContext?.focus;
+    const saved = readShoppingStateHeader(h.get('x-baci-shopping-state'));
+    // Opaque checkpoints and constrained choices must stay with the planner
+    // that can load them and apply the verified Options selection.
+    if (
+      !saved ||
+      saved.checkpoint ||
+      saved.journey ||
+      saved.budget ||
+      saved.targets.some((t) => t.budget || t.unverifiedRequirements)
+    )
+      return null;
+    const single =
+      cardContext?.cards.length === 1 ? cardContext.cards[0] : undefined;
+    const complete =
+      single &&
+      'variantId' in single &&
+      single.variantId &&
+      saved.targets.length === 1 &&
+      saved.productIds?.[0] === single.id;
+    if (!complete && (!focus || !('variantId' in focus) || !focus.variantId))
+      return null;
+  }
   // Reconstruct prior choices by ID on the server. Never forward past free text.
   const prior = history
     .slice(0, -1)
@@ -173,6 +205,10 @@ export async function tryOgabasseyVpsChat(
     if (!parsed.ok) return null;
     const reply = ogabasseyVpsReplySchema.parse(parsed.body);
     if (reply.merchantId !== tenant.merchantId || signal.aborted) return null;
+    // This pilot returns prose and product references, with no typed intent,
+    // chosen index or budget. Only the shared planner can distinguish a price
+    // comparison from a recommendation and retain the decision for follow-ups.
+    if (reply.products.length > 1) return null;
     const cardSignal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(lookupMs),
@@ -188,13 +224,12 @@ export async function tryOgabasseyVpsChat(
     );
     const verified = cards.filter((p) => p !== null);
     const products = verified.map(
-      ({ verifiedOffer: _offer, ...product }) => product
+      ({ verifiedOffer: _offer, option: _option, ...product }) => product
     );
     if (
       cardSignal.aborted ||
       !products.length ||
-      products.length !== cards.length ||
-      new Set(products.map((p) => p.id)).size !== products.length
+      products.length !== cards.length
     )
       return null;
     const prices = new Set(products.map((p) => p.price));
@@ -249,6 +284,8 @@ export async function tryOgabasseyVpsChat(
       }),
       events
     );
+    const state = vpsShoppingState(verified);
+    if (state) res.headers.set('x-baci-shopping-state', state);
     return withChatTenantHeader(res, tenant.merchantSlug);
   } catch {
     // The remote path is read-only. Local shopping can safely answer on failure.

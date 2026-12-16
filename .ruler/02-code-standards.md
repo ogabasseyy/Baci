@@ -41,7 +41,7 @@ Before submitting, lint, typecheck and tests must pass for the packages your cha
 ```bash
 base=$(sh ci_scripts/quality-gate-affected-base.sh)   # empty output: run the full gate
 env ${base:+TURBO_SCM_BASE=$base} pnpm turbo lint ${base:+--affected}        # Zero Biome errors
-env ${base:+TURBO_SCM_BASE=$base} pnpm turbo typecheck ${base:+--affected}   # Zero TypeScript errors
+env ${base:+TURBO_SCM_BASE=$base} pnpm turbo run typecheck:local --concurrency=2 ${base:+--affected}   # Zero TypeScript errors
 env ${base:+TURBO_SCM_BASE=$base} pnpm turbo test ${base:+--affected}        # All tests pass
 ```
 

@@ -168,3 +168,18 @@ it('answers checkout prerequisites without initiating collection on either chann
   expect(chat).not.toHaveProperty('checkoutNameRequested');
   expect(chat).not.toHaveProperty('suggestions');
 });
+it('routes wallet history to the account without selling a payment plan', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'payment_help',
+    paymentQuestion: 'wallet_activity',
+    targets: [],
+    priority: null,
+  });
+  const result = await orchestrateShoppingTurn(
+    request('How do I check an existing wallet transaction?')
+  );
+  expect(result?.reply.text).toContain('Recent Transactions');
+  expect(result?.state).toEqual(prior);
+  expect(result?.reply.text).not.toMatch(/apply|instalments/i);
+});

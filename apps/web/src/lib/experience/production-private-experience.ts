@@ -17,6 +17,7 @@ import {
   createProductionPrerenderPipeline,
   type PrerenderPipelineSettings,
 } from './local-prerender-pipeline';
+import { captureMobileDraft } from './mobile-capture';
 import type { ExperienceOwnerRuntime } from './owner-runtime';
 import { createPreviewVault } from './preview-service';
 import {
@@ -189,6 +190,17 @@ export function createProductionPrivateExperience(
     preview: async (ctx, input) => (await pipelineFor(ctx)).capture(ctx, input),
   };
   const owner: ExperienceOwnerRuntime = {
+    async captureMobileDraft(ctx, manifest, page) {
+      await pipelineFor(ctx);
+      return captureMobileDraft(
+        ctx,
+        manifest,
+        execute,
+        previewOrigin,
+        'production',
+        page
+      );
+    },
     ...(pilot
       ? {
           async assertPreviewScope(merchantId: string, actorUserId: string) {

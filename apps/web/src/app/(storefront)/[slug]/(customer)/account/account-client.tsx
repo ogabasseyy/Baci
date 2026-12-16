@@ -8,6 +8,7 @@ import {
   MapPin,
   Package,
   Settings,
+  ShieldCheck,
   User,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -36,6 +37,12 @@ const accountLinks = [
     icon: Package,
     title: 'Orders',
     description: 'View and track your orders',
+  },
+  {
+    href: '/account/assurance',
+    icon: ShieldCheck,
+    title: 'Ogabassey Assurance',
+    description: 'Activate protection, view policies, and file claims',
   },
   {
     href: '/account/addresses',

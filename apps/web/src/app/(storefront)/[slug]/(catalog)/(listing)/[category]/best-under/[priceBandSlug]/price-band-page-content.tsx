@@ -9,6 +9,7 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
 import { loadPriceBandPage } from '@/lib/storefront-compare/load-price-band-page';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 
 type LoadedPriceBandPage = NonNullable<
   Awaited<ReturnType<typeof loadPriceBandPage>>
@@ -79,12 +80,18 @@ export async function PriceBandPageContent({
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     });
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency: page.payoutCurrency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (
@@ -115,12 +122,14 @@ export async function PriceBandPageContent({
 
           <h2 className="sr-only">Matching products</h2>
           <ul className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {page.products.map((product) => (
+            {page.products.map((product, index) => (
               <li key={product.id}>
                 <ProductIndexCard
                   formattedPrice={formatProductPrice(product.price)}
                   pathPrefix={page.pathPrefix}
                   modern={isOgabassey}
+                  imagePriority={isOgabassey && index === 0}
+                  imageLoading={isOgabassey && index < 2 ? 'eager' : undefined}
                   headingLevel="h3"
                   product={toProductIndexCardModel(product)}
                 />

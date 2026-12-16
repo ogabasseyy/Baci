@@ -101,6 +101,17 @@ test('the reseed input reaches the script through env, never interpolation', () 
   assert.deepEqual(runScriptInterpolations(workflow), []);
 });
 
+test('git ls-remote and fetch authenticate against private origin without persisting credentials on disk', () => {
+  assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(workflow, /GIT_CONFIG_KEY_0='http\.https:\/\/github\.com\/\.extraheader'/);
+  assert.ok(
+    workflow.indexOf("GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'") <
+      workflow.indexOf('git ls-remote --heads origin ops/gigl-promote-record'),
+    'ephemeral GitHub auth header must be configured before querying origin',
+  );
+});
+
 // Collects every ${{ }} interpolation inside a run: script block by
 // tracking block-scalar indentation: a `run: |` line opens a script
 // region that ends at the first line indented at or above the run key.

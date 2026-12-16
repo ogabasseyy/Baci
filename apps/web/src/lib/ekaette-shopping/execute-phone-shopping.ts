@@ -17,10 +17,14 @@ import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import type { compileShoppingIntent } from './compile-shopping-intent';
 import { createPhoneShoppingResearch } from './create-phone-shopping-research';
+import type { preparePhoneSearch } from './prepare-phone-search';
 import { rankPhoneSpecs } from './rank-phone-specs';
+
+const SYNTHESIS_TIMEOUT_MS = 3300;
 
 export async function executePhoneShopping(
   input: {
+    search?: ReturnType<typeof preparePhoneSearch>;
     tenant: AgenticChatTenant;
     signal: AbortSignal;
     deadlineMs: number;
@@ -36,15 +40,17 @@ export async function executePhoneShopping(
     messages,
     currency: tenant.currencyCode,
     ...(plannedIntent ? { plannedIntent } : {}),
-    search: async (query, maxPrice) =>
-      (
-        await handleSearchProducts(
-          { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
-          tenant,
-          signal,
-          'ranked-option-price'
-        )
-      ).products,
+    search:
+      input.search ??
+      (async (query, maxPrice) =>
+        (
+          await handleSearchProducts(
+            { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
+            tenant,
+            signal,
+            'ranked-option-price'
+          )
+        ).products),
     findProduct: (productId) =>
       handleGetProductDetails({ productId }, tenant, signal),
     inspect: async (slug) => {
@@ -85,19 +91,34 @@ export async function executePhoneShopping(
         : null;
     },
     recommend: paidBudget
-      ? (evidence) =>
+      ? (evidence, context) =>
           rankPhoneSpecs(
             evidence,
             signal,
-            Math.min(2000, input.deadlineMs - Date.now() - 250)
+            Math.min(SYNTHESIS_TIMEOUT_MS, input.deadlineMs - Date.now() - 250),
+            context
           )
       : undefined,
     research:
       paidBudget || allowResearch
-        ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
+        ? createPhoneShoppingResearch(
+            tenant.merchantId,
+            signal,
+            paidBudget,
+            input.deadlineMs,
+            plannedIntent?.researchFocus,
+            paidBudget &&
+              (plannedIntent?.qualitative ||
+                plannedIntent?.outcome === 'technical')
+              ? SYNTHESIS_TIMEOUT_MS
+              : 0,
+            plannedIntent?.outcome === 'recommend'
+          )
         : undefined,
   });
   if (!reply || signal.aborted || Date.now() >= input.deadlineMs) return null;
+  if (reply.unavailableConfiguration && plannedIntent?.previousPick)
+    return { reply, state: plannedIntent.previousPick.prior };
   const state =
     attachShoppingProductIds(plannedIntent, reply) ??
     buildCatalogShoppingState(

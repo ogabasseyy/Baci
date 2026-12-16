@@ -70,14 +70,17 @@ export async function resolveCheckoutOrderAuth({
 }): Promise<{
   outcome: CheckoutAuthOutcome;
   storedSession: Session | null;
+  usedActiveSessionRecovery: boolean;
 }> {
   const authenticatedOwner = isAuthenticatedExpectedOwner(expectedOwner);
   let storedSession = initialStoredSession;
+  let usedActiveSessionRecovery = false;
 
   if (!storedSession && authenticatedOwner) {
     const activeSession = await readActiveCheckoutSession(auth);
     if (activeSession?.user?.id === expectedOwner) {
       storedSession = activeSession;
+      usedActiveSessionRecovery = true;
     }
   }
 
@@ -86,7 +89,11 @@ export async function resolveCheckoutOrderAuth({
     if (stored || !authenticatedOwner) {
       return stored;
     }
-    return readActiveCheckoutSession(auth);
+    const activeSession = await readActiveCheckoutSession(auth);
+    if (activeSession?.user?.id === expectedOwner) {
+      usedActiveSessionRecovery = true;
+    }
+    return activeSession;
   };
 
   let outcome = await resolveCheckoutAuthDetailed(
@@ -107,6 +114,7 @@ export async function resolveCheckoutOrderAuth({
       activeSession?.user?.id === expectedOwner &&
       activeSession.refresh_token
     ) {
+      usedActiveSessionRecovery = true;
       const rotated =
         !storedSession ||
         activeSession.access_token !== storedSession.access_token ||
@@ -135,7 +143,7 @@ export async function resolveCheckoutOrderAuth({
     }
   }
 
-  return { outcome, storedSession };
+  return { outcome, storedSession, usedActiveSessionRecovery };
 }
 
 /**
@@ -212,4 +220,42 @@ export function assertLiveCheckoutSendOwner(
   }
 
   throw new OrderError('Session expired. Please sign in again.', 'AUTH_ERROR');
+}
+
+/**
+ * Verifies send-time owner authorization for live checkouts. When auth
+ * resolution recovered from an active GoTrue session because direct storage
+ * missed a pending/split-brain write, re-checks `auth.getSession()` if direct
+ * storage is still empty without timeout so genuine sign-outs or account
+ * switches still fail closed.
+ */
+export async function verifyLiveCheckoutSendOwner(
+  expectedOwner: string | undefined,
+  input: {
+    auth: Pick<CheckoutAuthWithGetSession, 'getSession'>;
+    authFailureReason?: CheckoutAuthFailureReason;
+    resolvedUserIds: readonly (string | undefined)[];
+    sendSession: { session: Session | null; timedOut: boolean };
+    usedActiveSessionRecovery?: boolean;
+  }
+): Promise<void> {
+  const storageReadInconclusive = input.sendSession.timedOut;
+  let storageUserId = input.sendSession.session?.user?.id;
+
+  if (
+    !storageReadInconclusive &&
+    !input.sendSession.session &&
+    input.usedActiveSessionRecovery &&
+    isAuthenticatedExpectedOwner(expectedOwner)
+  ) {
+    const activeSession = await readActiveCheckoutSession(input.auth);
+    storageUserId = activeSession?.user?.id;
+  }
+
+  assertLiveCheckoutSendOwner(expectedOwner, {
+    authFailureReason: input.authFailureReason,
+    resolvedUserIds: input.resolvedUserIds,
+    storageReadInconclusive,
+    storageUserId,
+  });
 }

@@ -90,6 +90,7 @@ it('leaves native, non-pilot, checkout and private turns on Baci', async () => {
   ).toBeNull();
   const cases: Record<string, string>[] = [
     { origin: '' },
+    { 'x-baci-shopping-state': 'ek1.22222222-2222-4222-8222-222222222222' },
     { origin: 'https://other.example' },
     { host: 'other.example' },
     { [ui.santaLetterHeader]: '1' },
@@ -131,7 +132,6 @@ it('falls back on timeouts, invalid results, mismatched tenant or stale products
   card.mockResolvedValueOnce(null);
   expect(await ask()).toBeNull();
 });
-
 it('routes the direct guest widget through the preferred web response', async () => {
   const response = await tryOgabasseyPreferredResponse(
     new Request('https://ogabassey.com/api/chat', { method: 'POST', headers }),
@@ -265,35 +265,6 @@ it('uses the verified minimum without assigning it to an invented configuration'
     })
   );
   const res = await ask();
+  expect(res?.headers.get('x-baci-shopping-state')).toBeTruthy();
   expect((await res?.json())?.text).toEqual(verifiedOffer);
-});
-it('pairs multi-phone prices with the verified cards even when narration transposes them', async () => {
-  const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const products = [
-    data.products[0],
-    { id, slug: 'iphone-12', variantId: null, price: null },
-  ];
-  upstream.mockResolvedValueOnce(
-    Response.json({
-      ...data,
-      products,
-      text: 'The iPhone 11 costs ₦180,000 and the iPhone 12 costs ₦120,000.',
-    })
-  );
-  card
-    .mockResolvedValueOnce({
-      ...samplePhone,
-      verifiedOffer: 'The iPhone 11 starts at ₦120,000.',
-    })
-    .mockResolvedValueOnce({
-      ...samplePhone,
-      id,
-      name: 'iPhone 12',
-      slug: 'iphone-12',
-      price: 180000,
-      verifiedOffer: 'The iPhone 12 starts at ₦180,000.',
-    });
-  expect((await (await ask())?.json())?.text).toMatch(
-    /iPhone 11 starts at ₦120,000.*iPhone 12 starts at ₦180,000/s
-  );
 });

@@ -89,14 +89,21 @@ it('previews tax from subtotal excluding assurance and sends quantity-multiplied
     expect(orderCall).toBeDefined();
     const body = JSON.parse(orderCall?.[1]?.body as string);
 
-    // Items assurance fee should be quantity multiplied
+    // Items assurance fee is split per unit (2 units x NGN 4,000 x 5% = 200 each)
     expect(body.items).toEqual([
       expect.objectContaining({
         product_id: 'item-1',
-        quantity: 2,
+        quantity: 1,
         price: 4000,
         has_assurance: true,
-        assurance_fee: 400, // (4000 * 2) * 0.05
+        assurance_fee: 200,
+      }),
+      expect.objectContaining({
+        product_id: 'item-1',
+        quantity: 1,
+        price: 4000,
+        has_assurance: true,
+        assurance_fee: 200,
       }),
     ]);
 

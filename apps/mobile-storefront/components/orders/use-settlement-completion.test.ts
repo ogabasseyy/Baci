@@ -736,7 +736,7 @@ describe('useSettlementCompletion', () => {
     }
   });
 
-  it('completes delayed credit_direct confirmation when tracked order reaches paid with inventory_confirmed', async () => {
+  it('completes delayed credit_direct confirmation when tracked order reaches bnpl_approved with inventory_confirmed', async () => {
     jest.useFakeTimers();
     try {
       mockFetchSequence([
@@ -745,7 +745,7 @@ describe('useSettlementCompletion', () => {
           order_number: 'ORD-CD-1',
           payment_status: 'bnpl_approved',
           shipping_status: 'pending',
-          inventory_confirmed: true,
+          inventory_confirmed: false,
           subtotal: 300000,
           shipping_cost: 25000,
           discount_amount: 0,
@@ -755,8 +755,8 @@ describe('useSettlementCompletion', () => {
         trackedResponse({
           id: 'order-cd-1',
           order_number: 'ORD-CD-1',
-          payment_status: 'paid',
-          shipping_status: 'processing',
+          payment_status: 'bnpl_approved',
+          shipping_status: 'pending',
           inventory_confirmed: true,
           subtotal: 300000,
           shipping_cost: 25000,

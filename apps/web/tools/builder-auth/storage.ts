@@ -114,13 +114,14 @@ export function createAuthStorage(
     async listActiveEditConnections(
       after: string | null,
       limit: number,
-      enrolled?: BuilderPilotTarget | null
+      enrolled?: BuilderPilotTarget | null,
+      selfService = false
     ) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 20)
         throw new Error('Invalid connection limit');
       if (after !== null) z.uuid().parse(after);
       const rows = await pool.query<{ id: string }>(
-        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (((actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid]) OR (actor_user_id=$6 AND allowed_merchant_ids=ARRAY[$7::uuid])) AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
+        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (((actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid]) OR (actor_user_id=$6 AND allowed_merchant_ids=ARRAY[$7::uuid]) OR ($8::boolean AND EXISTS (SELECT 1 FROM builder_authorization.connections AS allocation WHERE allocation.actor_user_id=connections.actor_user_id AND allocation.allowed_merchant_ids=connections.allowed_merchant_ids AND allocation.allow_create_store AND allocation.status='revoked' AND allocation.revoked_at IS NOT NULL AND allocation.provider_grant_id='pilot-private-store:' || allocation.id::text))) AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
         [
           after,
           limit,
@@ -129,6 +130,7 @@ export function createAuthStorage(
           builderPilotScopes,
           enrolled?.actorUserId ?? null,
           enrolled?.merchantId ?? null,
+          selfService,
         ]
       );
       return rows.rows.map((row) => row.id);

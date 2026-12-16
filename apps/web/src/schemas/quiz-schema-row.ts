@@ -55,6 +55,10 @@ export const quizEventRowSchema = z.object({
   title: z.string(),
 });
 
+export const legacyQuizListingRowSchema = quizEventRowSchema.extend({
+  compliance_ready: z.boolean(),
+});
+
 export const quizEventQuestionCountRowSchema = z.object({
   event_id: quizUuidSchema,
   question_count: z.coerce.number().int().nonnegative(),

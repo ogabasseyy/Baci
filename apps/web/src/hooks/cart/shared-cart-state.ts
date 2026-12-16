@@ -33,6 +33,7 @@ export interface SharedCartAddAttachments {
 export type SharedCartIntent =
   | {
       kind: 'add';
+      recovered?: boolean;
       tempId: string;
       product: Product;
       quantity: number;

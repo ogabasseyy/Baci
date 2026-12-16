@@ -26,9 +26,10 @@ const receiptInput = {
   notBefore,
 };
 
-function fixture() {
+function fixture(selfService = false) {
   const transactions = new Map<string, unknown>();
   const onboarding = createBuilderOnboarding({
+    selfService,
     key,
     email,
     enrollmentId,
@@ -183,4 +184,20 @@ test('allows the same enrolled actor to retry with a new OAuth state and approva
   );
   assert.equal(await onboarding.takeApprovedReceipt(receiptInput), false);
   assert.equal(await onboarding.takeApprovedReceipt(retry), true);
+});
+
+test('self-service requires the verified subject email to match the signed receipt', async () => {
+  const proof = { ...receiptInput, email: 'new@example.com' };
+  for (const expected of [email, proof.email]) {
+    const auth = fixture(true);
+    assert.equal(
+      await auth.post(signBuilderOnboardingReceipt(proof, key)),
+      204
+    );
+    assert.equal(
+      await auth.takeApprovedReceipt(proof, expected),
+      expected === proof.email
+    );
+    assert.equal(await auth.takeApprovedReceipt(proof, expected), false);
+  }
 });

@@ -83,6 +83,7 @@ export function useOgabasseyChat({
           : [
               {
                 role: 'model',
+                localGreeting: true,
                 text: resolveChatGreeting({
                   isSanta,
                   storefrontSlug,

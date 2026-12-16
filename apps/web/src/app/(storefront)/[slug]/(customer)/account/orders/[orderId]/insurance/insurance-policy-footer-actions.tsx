@@ -1,4 +1,10 @@
-import { ExternalLink, FileText, ShieldCheck } from 'lucide-react';
+import {
+  ExternalLink,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CardFooter } from '@/components/ui/card';
 import type { InsuranceCta } from './claim-action-helpers';
@@ -8,6 +14,8 @@ interface InsurancePolicyFooterActionsProps {
   cta: InsuranceCta;
   onCompleteInspection: () => void;
   onFileClaim: () => void;
+  onCheckStatus?: () => void;
+  checkingStatus?: boolean;
 }
 
 export function InsurancePolicyFooterActions({
@@ -15,6 +23,8 @@ export function InsurancePolicyFooterActions({
   cta,
   onCompleteInspection,
   onFileClaim,
+  onCheckStatus,
+  checkingStatus = false,
 }: InsurancePolicyFooterActionsProps) {
   return (
     <CardFooter className="flex flex-col sm:flex-row gap-3 pt-4">
@@ -52,7 +62,23 @@ export function InsurancePolicyFooterActions({
         </p>
       )}
 
-      {cta.kind === 'activation_pending' && (
+      {onCheckStatus && (
+        <Button
+          variant="outline"
+          className="w-full sm:w-auto gap-2 sm:ml-auto"
+          disabled={checkingStatus}
+          onClick={onCheckStatus}
+        >
+          {checkingStatus ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+          Check Activation Status
+        </Button>
+      )}
+
+      {cta.kind === 'activation_pending' && !onCheckStatus && (
         <p className="text-sm text-muted-foreground sm:ml-auto sm:self-center">
           Activation link pending
         </p>

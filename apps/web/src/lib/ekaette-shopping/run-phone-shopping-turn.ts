@@ -8,15 +8,17 @@ import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
+import { readPhoneOrdinals } from '@/app/api/chat/read-phone-ordinals';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
-import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { executePhoneShopping } from './execute-phone-shopping';
+import { explicitPhoneRefinement } from './explicit-phone-refinement';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
+import { phoneDecisionScope } from './phone-decision-scope';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
@@ -48,8 +50,67 @@ export async function runPhoneShoppingTurn(input: {
   )
     return null;
   const latestModels = matchOgabasseyPhoneModels(latest.content);
-  if (shouldDeferPhoneIntent(latest.content, latestModels.length > 0))
-    return null;
+  // The generic subject detector only has the current sentence. A planner
+  // reference to the one active phone already identifies the subject.
+  const refinement =
+    input.decision?.plan === null &&
+    prior?.targets.length === 1 &&
+    !latestModels.length
+      ? explicitPhoneRefinement(latest.content, prior.targets[0].model)
+      : undefined;
+  const normalizeReference = (
+    proposed: NonNullable<typeof input.decision>['plan']
+  ) => {
+    const choice = proposed?.targets[0];
+    // Rebase stale references only for a single unambiguous model.
+    const ordinals = readPhoneOrdinals(latest.content);
+    // The transcript may still contain a discarded comparison. Keep the
+    // sole explicit state reference when the planner also emitted a stale peer.
+    if (
+      proposed?.intent === 'recommend' &&
+      proposed.buyingGoal &&
+      proposed.targets.length === 2 &&
+      prior?.targets.length === 1 &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
+    ) {
+      const active = proposed.targets.filter(
+        (t) =>
+          t.reference === 0 && t.model.toLowerCase() === prior.targets[0].model
+      );
+      const stale = proposed.targets.find(
+        (t) =>
+          t.reference === undefined &&
+          t.model.toLowerCase() !== prior.targets[0].model
+      );
+      if (
+        active.length === 1 &&
+        stale &&
+        !stale.budget &&
+        !stale.unverifiedRequirements
+      )
+        return { ...proposed, targets: active };
+    }
+    return proposed?.targets.length === 1 &&
+      prior?.targets.length === 1 &&
+      choice?.reference === 1 &&
+      choice.model.toLowerCase() === prior.targets[0].model &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
+      ? { ...proposed, targets: [{ ...choice, reference: 0 }] }
+      : proposed;
+  };
+  const decision =
+    normalizeReference(input.decision?.plan ?? null) ?? refinement;
+  const { technicalDiscussion, defer } = phoneDecisionScope(
+    latest.content,
+    latestModels.length > 0,
+    decision,
+    prior
+  );
+  if (defer) return null;
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
   const localBudget = analyzeFastCatalogBudget(
     withoutBudgetRemoval,
@@ -95,11 +156,11 @@ export async function runPhoneShoppingTurn(input: {
       ({ role, content }) => role === 'user' && !isPhoneShoppingRetry(content)
     )?.content;
   const explanationPlan =
-    prior && budgetChange === undefined
+    !decision && prior && budgetChange === undefined
       ? planShoppingExplanation(latest.content, previousQuestion, prior)
       : null;
   if (
-    !input.decision?.plan &&
+    !decision &&
     hasContext &&
     !latestModels.length &&
     !localBudget.price &&
@@ -115,13 +176,17 @@ export async function runPhoneShoppingTurn(input: {
     rechecksCurrentPhoneChoice(latest.content)
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null;
-  const selectedPlan = explanationPlan ?? lookupPlan;
-  const { admitted: paidBudget, plan: providerPlan } =
-    input.decision ??
-    (hasContext && !selectedPlan
-      ? await requestShoppingDecision({ ...input, messages, prior })
-      : { admitted: false, plan: null });
+  const selectedPlan = refinement ?? explanationPlan ?? lookupPlan;
+  const {
+    admitted: paidBudget,
+    plan: proposed,
+    search,
+  } = input.decision ??
+  (hasContext && !selectedPlan
+    ? await requestShoppingDecision({ ...input, messages, prior })
+    : { admitted: false, plan: null, search: undefined });
   if (signal.aborted) return null;
+  const providerPlan = normalizeReference(proposed);
   const plan =
     (lookupPlan?.intent === 'clarify' ? lookupPlan : providerPlan) ??
     selectedPlan ??
@@ -135,8 +200,13 @@ export async function runPhoneShoppingTurn(input: {
     (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
+  // Only a single target can promote its per-device ceiling.
   const proposedBudget =
-    plan?.targets.length === 1 ? (plan.targets[0].budget ?? plan.budget) : null;
+    plan?.targets.length === 1
+      ? (plan.targets[0].budget ?? plan.budget)
+      : plan?.targets.length === 2 && !plan.targets.some((item) => item.budget)
+        ? plan.budget
+        : null;
   const amounts =
     proposedBudget && !localBudget.price
       ? readShoppingAmounts(latest.content, tenant.currencyCode)
@@ -162,10 +232,21 @@ export async function runPhoneShoppingTurn(input: {
     groundPhoneShoppingPlan({
       latest: latest.content,
       plan: validatedPlan,
+      semanticPlan:
+        plan === providerPlan &&
+        (plan.intent === 'recommend' ||
+          plan.technicalDiscussion === true ||
+          !!plan.researchFocus),
       prior,
       historyIntent,
     });
   if (plan && !validatedPlan) return null;
+  if (technicalDiscussion && !grounded) return null;
+  if (!grounded && plan?.intent === 'recommend' && proposedBudget) {
+    const text =
+      'I couldn’t verify those choices within your budget. Can you confirm the full model names?';
+    return { reply: { events: [], text }, state: prior };
+  }
   const plannedIntent = grounded
     ? compileShoppingIntent(
         grounded,
@@ -201,7 +282,7 @@ export async function runPhoneShoppingTurn(input: {
   )
     return null;
   const result = await executePhoneShopping(
-    { ...input, messages },
+    { ...input, messages, search },
     plannedIntent,
     paidBudget,
     !!explanationPlan

@@ -6,7 +6,6 @@ import {
   type Session,
 } from '@supabase/supabase-js';
 import {
-  assertLiveCheckoutSendOwner,
   readActiveCheckoutSession,
   resolveCheckoutOrderAuth,
 } from './orders-live-auth-owner';
@@ -25,7 +24,6 @@ jest.mock('@/services/analytics', () => ({
 }));
 
 const accountA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const accountB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 function makeSession(
   accessToken: string,
@@ -84,14 +82,16 @@ describe('resolveCheckoutOrderAuth', () => {
       })),
     };
 
-    const { outcome, storedSession } = await resolveCheckoutOrderAuth({
-      auth,
-      expectedOwner: accountA,
-      initialStoredSession: null,
-      readCurrentStoredSession: async () => null,
-    });
+    const { outcome, storedSession, usedActiveSessionRecovery } =
+      await resolveCheckoutOrderAuth({
+        auth,
+        expectedOwner: accountA,
+        initialStoredSession: null,
+        readCurrentStoredSession: async () => null,
+      });
 
     expect(storedSession).toEqual(active);
+    expect(usedActiveSessionRecovery).toBe(true);
     expect(outcome.result.session).toEqual(refreshed);
     expect(outcome.failureReason).toBeUndefined();
   });
@@ -230,87 +230,5 @@ describe('resolveCheckoutOrderAuth', () => {
 
     expect(networkReject.outcome.failureReason).toBe('refresh_transient');
     expect(bugReject.outcome.failureReason).toBe('refresh_rejected');
-  });
-});
-
-describe('assertLiveCheckoutSendOwner', () => {
-  it('allows guest or undefined expectedOwner', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(undefined, { resolvedUserIds: [] })
-    ).not.toThrow();
-    expect(() =>
-      assertLiveCheckoutSendOwner('guest', { resolvedUserIds: [] })
-    ).not.toThrow();
-  });
-
-  it('throws AUTH_ERROR when resolved user belongs to another account', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        resolvedUserIds: [accountB],
-        storageUserId: accountA,
-      })
-    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
-  });
-
-  it('throws TIMEOUT_ERROR when storage read timed out with no resolved owner', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        resolvedUserIds: [],
-        storageReadInconclusive: true,
-      })
-    ).toThrow(expect.objectContaining({ code: 'TIMEOUT_ERROR' }));
-  });
-
-  it('throws TIMEOUT_ERROR or NETWORK_ERROR when refresh failed transiently with storage still matching', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        authFailureReason: 'refresh_timeout',
-        resolvedUserIds: [],
-        storageUserId: accountA,
-      })
-    ).toThrow(expect.objectContaining({ code: 'TIMEOUT_ERROR' }));
-
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        authFailureReason: 'refresh_transient',
-        resolvedUserIds: [],
-        storageUserId: accountA,
-      })
-    ).toThrow(expect.objectContaining({ code: 'NETWORK_ERROR' }));
-  });
-
-  it('throws AUTH_ERROR when refresh was rejected or session is missing', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        authFailureReason: 'refresh_rejected',
-        resolvedUserIds: [],
-        storageUserId: accountA,
-      })
-    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
-
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        resolvedUserIds: [],
-        storageUserId: undefined,
-      })
-    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
-  });
-
-  it('throws AUTH_ERROR when storage read conclusively sees sign-out after owner resolved, but allows inconclusive timeout', () => {
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        resolvedUserIds: [accountA],
-        storageReadInconclusive: false,
-        storageUserId: undefined,
-      })
-    ).toThrow(expect.objectContaining({ code: 'AUTH_ERROR' }));
-
-    expect(() =>
-      assertLiveCheckoutSendOwner(accountA, {
-        resolvedUserIds: [accountA],
-        storageReadInconclusive: true,
-        storageUserId: undefined,
-      })
-    ).not.toThrow();
   });
 });

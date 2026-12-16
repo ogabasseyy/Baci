@@ -80,3 +80,55 @@ it('leaves state alone when the shopper has yet to clarify a model', () => {
     )
   ).toEqual(intent.state);
 });
+
+it('maps relative cost to the original target order independently of presentation order', () => {
+  const reply = {
+    ...cards([second, first]),
+    targetProductIds: [first, second],
+  };
+  reply.events[0].products[0].price = 5;
+  expect(attachShoppingProductIds(intent, reply)?.lowerStartingPriceIndex).toBe(
+    1
+  );
+  expect(
+    attachShoppingProductIds(intent, {
+      ...reply,
+      targetProductIds: [first, first],
+    })?.lowerStartingPriceIndex
+  ).toBeUndefined();
+});
+
+it('remembers a suggestion independently of selected options and prices', () => {
+  const suggestion = { index: 1, gb: 256, condition: 'used' as const };
+  const reply = { ...cards([first, second]), suggestion };
+  const saved = attachShoppingProductIds(intent, reply);
+  expect(saved).toMatchObject({ suggestion, focusedIndex: 1 });
+  expect(saved?.targets[1].storage).toEqual([]);
+});
+it('keeps the suggested tier when the other phone has no affordable card', () => {
+  const suggestion = { index: 1, gb: 128 };
+  const saved = attachShoppingProductIds(intent, {
+    ...cards([second]),
+    targetProductIds: [],
+    suggestion,
+  });
+  expect(saved).toMatchObject({ suggestion, focusedIndex: 1 });
+  expect(saved?.productIds).toBeUndefined();
+});
+
+it('retains a technical detour’s suggestion only after confirming both original listings', () => {
+  if (!intent) throw new Error('missing comparison');
+  const detour = {
+    ...intent,
+    carriedSuggestion: { index: 1, gb: 128 },
+    productIdFor: (index: number) => [first, second][index],
+  };
+  expect(
+    attachShoppingProductIds(detour, cards([first, second]))
+  ).toMatchObject({ suggestion: { index: 1, gb: 128 }, focusedIndex: 1 });
+  for (const ids of [[first], [second, first], [first, first]]) {
+    expect(
+      attachShoppingProductIds(detour, cards(ids))?.suggestion
+    ).toBeUndefined();
+  }
+});

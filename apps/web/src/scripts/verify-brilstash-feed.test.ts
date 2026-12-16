@@ -104,6 +104,16 @@ describe('BrilStash verification installation price', () => {
       bearer,
       expect.any(Object)
     );
+    const deps = mocks.verifyFeed.mock.calls[0][2];
+    mocks.rpc.mockResolvedValueOnce({
+      data: { payload: ['fixture'] },
+      error: null,
+    });
+    await expect(deps.readApprovedPayload()).resolves.toEqual(['fixture']);
+    expect(mocks.rpc).toHaveBeenLastCalledWith('inspect_brilstash_candidate', {
+      p_installation_id: input.installationId,
+      p_candidate_id: input.expectedGenerationId,
+    });
   });
 
   it.each([

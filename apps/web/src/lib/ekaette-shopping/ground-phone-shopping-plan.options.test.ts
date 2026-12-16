@@ -137,3 +137,91 @@ it('deduplicates repeated capacities before checking the state bounds', () => {
   expect(result?.targets[0]).toMatchObject({ storage: [128, 256, 512] });
   expect(result?.targets[0].unverifiedRequirements).toBeUndefined();
 });
+
+it.each([
+  'My old phone had 64 GB. Is it available?',
+  'My old phone was blue. Do you still have it?',
+  'My colleague bought a used phone. How much is this one?',
+])('does not turn incidental details into changes to the active phone: %s', (latest) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          model: 'iphone 15',
+          storage: [128],
+          colors: ['black'],
+          conditions: ['new'],
+        },
+      ],
+    },
+    plan: {
+      ...lookup,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          storage: [64],
+          colors: ['blue'],
+          conditions: ['used'],
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject({
+    storage: [128],
+    colors: ['black'],
+    conditions: ['new'],
+  });
+});
+
+it('checks a colour question and a separate storage preference on the active device together', () => {
+  const result = groundPhoneShoppingPlan({
+    latest: 'What about blue? I prefer 256 GB.',
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [
+        { ...phone, model: 'iphone 15', storage: [128], colors: ['black'] },
+      ],
+    },
+    plan: {
+      ...lookup,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          storage: [256],
+          colors: ['blue'],
+          optionEvidence: { storage: 'I prefer 256 GB' },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: ['blue'],
+  });
+});
+it('scopes colours to the two models in an abbreviated comparison', () => {
+  const plan = {
+    intent: 'recommend' as const,
+    buyingGoal: { use: 'photo_library' as const, preferredGB: 256 },
+    budget: null,
+    priority: 'storage' as const,
+    targets: ['iPhone 11', 'iPhone 12'].map((model, i) => ({
+      model,
+      colors: [i ? 'white' : 'black'],
+      conditions: [],
+      storage: [],
+    })),
+  };
+  const result = groundPhoneShoppingPlan({
+    latest: 'Pick between iPhone 11 in black and 12 in white for photos',
+    plan,
+  });
+  expect(result?.targets.map((t) => t.colors)).toEqual([['black'], ['white']]);
+});

@@ -168,6 +168,15 @@ export function enforcePrizeProductionGuard(
   eventRow: QuizProductionGuardEvent,
   complianceVerified: boolean
 ): void {
+  enforceQuizListingProductionGuard(
+    complianceVerified && getQuizComplianceEvidence(eventRow) !== null
+  );
+}
+
+/** The customer listing RPC checks the evidence without disclosing it. */
+export function enforceQuizListingProductionGuard(
+  complianceReady: boolean
+): void {
   const phase = getQuizPhaseEnv();
   const isProductionPhase = phase === 'production';
 
@@ -183,13 +192,8 @@ export function enforcePrizeProductionGuard(
   }
 
   const hasComplianceApproval = getQuizProductionApprovedEnv();
-  const complianceEvidence = getQuizComplianceEvidence(eventRow);
-  const hasComplianceEvidence = complianceVerified;
   const canClaimProductionPrize =
-    isProductionPhase &&
-    hasComplianceApproval &&
-    complianceEvidence !== null &&
-    hasComplianceEvidence;
+    isProductionPhase && hasComplianceApproval && complianceReady;
 
   // Fail closed until operations has approved production prizes and the event
   // row has an explicit jurisdiction-aware compliance basis and evidence.

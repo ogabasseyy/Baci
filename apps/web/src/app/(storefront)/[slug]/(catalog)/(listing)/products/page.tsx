@@ -22,6 +22,7 @@ import {
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
 import { isValidMerchantIdentifier } from '@/lib/validation';
+import { ProductsLeadImagePreload } from './products-lead-image-preload';
 import { ProductsPageContent } from './products-page-content';
 
 interface PageProps {
@@ -171,8 +172,11 @@ async function ProductsListing({ params, searchParams }: PageProps) {
 
 export default function ProductsPage(props: PageProps) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <ProductsListing {...props} />
-    </Suspense>
+    <>
+      <ProductsLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <ProductsListing {...props} />
+      </Suspense>
+    </>
   );
 }

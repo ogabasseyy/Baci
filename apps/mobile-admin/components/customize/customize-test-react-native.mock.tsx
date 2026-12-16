@@ -26,11 +26,13 @@ export function createCustomizeReactNativeMock(
             accessibilityLabel,
             accessibilityRole,
             accessibilityState,
+            disabled,
             children,
             onPress,
           }: {
             accessibilityLabel?: string;
             accessibilityRole?: string;
+            disabled?: boolean;
             accessibilityState?: {
               disabled?: boolean;
               selected?: boolean;
@@ -41,7 +43,7 @@ export function createCustomizeReactNativeMock(
             <button
               aria-label={accessibilityLabel}
               aria-pressed={accessibilityState?.selected}
-              disabled={accessibilityState?.disabled}
+              disabled={disabled || accessibilityState?.disabled}
               onClick={() => onPress?.()}
               role={accessibilityRole}
               type="button"

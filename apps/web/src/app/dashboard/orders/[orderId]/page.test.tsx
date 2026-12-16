@@ -7,6 +7,9 @@ vi.mock('../actions', () => ({ getOrder: vi.fn() }));
 vi.mock('@/lib/orders/should-show-order-refund-panel', () => ({
   shouldShowOrderRefundPanel: vi.fn(),
 }));
+vi.mock('./initial-order-policies', () => ({
+  getInitialOrderPolicies: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('./initial-refund-summary', () => ({
   getInitialRefundSummary: vi.fn(),
 }));

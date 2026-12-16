@@ -33,10 +33,12 @@ import type {
   SharedCartState,
 } from './shared-cart-state';
 
+export const MAX_AUTO_RETRIES = 5;
 export const MAX_CONFLICT_ATTEMPTS = 3;
 
 export function deriveSyncStatus(state: SharedCartState): SharedCartSyncStatus {
-  if (state.queue.some((entry) => entry.state === 'failed')) return 'retrying';
+  const failed = state.queue.find((entry) => entry.state === 'failed');
+  if (failed) return failed.attempts >= MAX_AUTO_RETRIES ? 'error' : 'retrying';
   if (state.queue.length > 0) return 'pending';
   if (state.syncError) return 'error';
   return 'synced';

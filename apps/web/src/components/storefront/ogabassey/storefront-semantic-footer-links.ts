@@ -5,13 +5,22 @@ import {
   hasPublishableShippingPolicy,
   hasPublishableWarrantyPolicy,
 } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import {
+  buildFooterCategoryLinks,
+  MAX_FOOTER_CATEGORY_LINKS,
+  type SemanticFooterLink,
+} from './build-footer-category-links';
+
+export {
+  buildFooterCategoryLinks,
+  MAX_FOOTER_CATEGORY_LINKS,
+  type SemanticFooterLink,
+};
 
 function normalizeFooterBasePath(basePath: string): string {
   const normalized = basePath.trim().replace(/\/+$/g, '');
   return normalized === '/' ? '' : normalized;
 }
-
-export type SemanticFooterLink = [label: string, path: string];
 
 export function buildSemanticFooterFallbackLinks(
   basePath: string,
@@ -38,6 +47,7 @@ export function buildSemanticFooterFallbackLinks(
     ['Swap / Trade-in', '/swap'],
     ['IMEI Checker', '/imei-check'],
     ['Repairs', '/repairs'],
+    ['For Business', '/business'],
     ['Blog', '/blog'],
     ['Track Order', '/track-order'],
     ['Contact Us', '/contact'],

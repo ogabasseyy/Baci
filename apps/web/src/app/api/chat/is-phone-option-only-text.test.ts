@@ -5,6 +5,7 @@ it.each([
   ['the    ', true],
   ['the   storage, please?', true],
   ['the phone', true],
+  ['   with    ', true],
   ['a PS5? I want it in    .', false],
   ['a   shirt', false],
   ['the   one for Black Friday', false],

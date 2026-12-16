@@ -6,6 +6,7 @@ import {
   type OrderDeliveryExceptionKind,
   orderDeliveryExceptionSubject,
 } from '@/lib/email-templates';
+import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
 import { logger } from '@/lib/logger';
 import {
   buildFulfillmentTrackingUrl,
@@ -54,16 +55,30 @@ export async function sendDeliveredNotification({
     return { status: 'skipped', reason: recipient.reason, hasGoogleRating };
   }
   const { merchantUrl, replyToEmail } = buildMerchantEmailContext(merchant);
+  const assuranceSummary = summarizeOrderAssuranceForEmail(
+    order.order_items,
+    merchantUrl
+  );
   const deliveredData = {
     orderNumber: getFulfillmentOrderNumber(order),
     customerName: order.customer_name,
-    items: getFulfillmentOrderItems(order),
+    items: getFulfillmentOrderItems(order, {
+      includeReviewUrls: true,
+      merchantUrl,
+    }),
     merchantName: merchant.business_name,
     merchantUrl,
     supportEmail: merchant.support_email ?? undefined,
     merchantTin: merchant.tax_identification_number ?? undefined,
     merchantRcNumber: merchant.cac_rc_number ?? undefined,
     googlePlaceId: featureSettings?.google_place_id || null,
+    ...(assuranceSummary.hasAssurance
+      ? {
+          hasAssurance: assuranceSummary.hasAssurance,
+          insuredItems: assuranceSummary.insuredItems,
+          assuranceHubUrl: assuranceSummary.assuranceHubUrl,
+        }
+      : {}),
   };
   const senderName = merchant.email_sender_name || merchant.business_name;
   const emailResult = await sendEmail({

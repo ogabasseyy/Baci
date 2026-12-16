@@ -1,12 +1,71 @@
 # Baci capabilities and agent access
 
-Reviewed 14 December 2026 against source revision
-`ddf8c4f08ac42c74f0a9fcc9b6e78765245a975d`. The private storefront builder can recover the saved draft and its latest job.
+Reviewed 16 December 2026 against source revision
+`2da25afb549909c1973d6af72e87c53efb8ea365`. Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.
+
+Previously reviewed 16 December 2026 against source revision
+`906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
+`b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.
+
+Previously reviewed 15 December 2026 against source revision
+`439683ed15531ff22da08979938de5abcba4a7d0`. Verified the source paths for opt-in self-service enrollment, signed email approval, owner-specific private allocations and reconnect. Live activation remains unverified. See [auth-service](../../apps/web/tools/builder-pilot/auth-service.ts), [verifier-target](../../apps/web/tools/builder-pilot/runtime/verifier-target.ts), [approve-builder-onboarding](../../apps/web/src/app/auth/builder-oauth/start/approve-builder-onboarding.ts), [onboarding-receipt](../../apps/web/tools/builder-auth/onboarding-receipt.ts).
+
+Previously reviewed 15 December 2026 against source revision
+`6d21685f2b0ba1215ff18f6a8ef7fb84d4ec00f0`. Rechecked single-route browser proof grouping and early rejection of incomplete captures. Both parent origins, both viewport widths and both verification passes remain required. No change to pilot eligibility, tools or publication authority.
+
+Previously reviewed 15 December 2026 against source revision
+`12e379f3522510e79336c8c7436e7b9e952984a8`. Rechecked transient binding probes and explicit pilot account switching after failed preview launch against main including Assurance. No change to permissions or merchant eligibility.
+
+Previously reviewed 15 December 2026 against source revision
+`116d22557a090c8723304ee2424af2d812b41c2d`. Re-reviewed after requiring Vault HMAC server attestation for `fail_merchant_insurance_claim`, removing direct authenticated failure transitions on `order_insurance_policies`, and syncing `origin/main` (`1747113721`); no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
+`4bda5da944a76c93f0610e5262d7475a6140da95`. Re-reviewed after preserving category metadata during shared-cart hydration, routing protective accessory upsells through `useCart().addToCart`, and syncing `origin/main` (`93a65bc26a`); no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
+`6908bce27f5d99ab965018e22338aaf073e64993`. Re-reviewed after splitting expanded webhook and insurance test suites below 300 lines, syncing `origin/main` (`e7faae33c4`), and refreshing the storefront edge inventory snapshot; no production capability promotion or agent access change.
+
+Previously reviewed 15 December 2026 against source revision
+`517acb5186e31794d957dbda4aa103aab627cead`. The pilot can opt in to a separate local Codex OAuth client with a loopback callback for the existing synthetic owner. The hosted ChatGPT callback remains separate.
+The private storefront builder can recover the saved draft and its latest job.
+
+Previously reviewed 14 December 2026 against source revision
+`8a7dbd9fd397048fbc83ef8f82f1d0a72ecef32d`. Re-reviewed after extracting `reconcilePolicySchema` into `src/schemas/insurance-reconcile.ts` with colocated tests and syncing `main` (`1e70e602b5`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`033e2dc2f43d9b2e418f649f68ccc6f2c88a8738`. Re-reviewed after revalidating delegated shared-cart assurance, adding GIGL deferred-activation reminders, exposing customer processing-activation status reconcile, and syncing `main` (`626c8e13ae`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`5d6103423cd9ddb46323bca20efabd902452e4f5`. Re-reviewed after reclaiming failed merchant insurance attempts with distinct retry references, extracting `resumeExistingMerchantPurchase`, and syncing `main` (`98af8f281a`); no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`6f1990d3949d73af3c739ddc5dd01a7cdc08e274`. Re-reviewed after merging `main` (`4c07da5861`) and completing assurance negotiation, `/insurance/sdk-claim` proxy passthrough, and activation error test fixes; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`da74c033ed2ab80358c7a55fd91f4e8bf2b3ccd8`. Re-reviewed after preserving post-initiation assurance reservations, keeping expired policies with ongoing claims actionable, matching shared-cart splitting on mobile, passing through `/insurance/sdk-claim` across custom domains and subdomains, and syncing `main`; no production capability promotion or agent access change.
 Source reads and edits use separate tools. Both retain owner authoring permissions.
 Clients must refresh discovery before editing. The signed-in preview can reuse an eligible
 owner's Baci session in the same browser when the original build grant is live.
 The pilot redeems a short-lived ticket against that grant. This review covers source only.
 Additional builder references include `apps/web/src/lib/experience/current-draft.ts`, `apps/web/src/lib/experience/tool-policy.ts`, `apps/web/src/app/auth/builder-oauth/preview-session/route.ts`, `apps/web/src/app/api/builder-experience/preview/route.ts`.
+
+Previously reviewed 14 December 2026 against source revision
+`b35b801f2b52382f7849ad6a241217e9ad450d71`. Re-reviewed after claiming merchant insurance slots pre-purchase, including metadata-incomplete active policies in legacy sync, extracting insurance config helpers from `env.ts`, adding server component tests, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`98975f07663bda660ba46f98c597660cc383fa03`. Re-reviewed after recovering webhook-activated assurance metadata on retry, extracting `useAssuranceOptOut` from `CartSidebar` and `CartPage`, selecting assurance fields in paid-order queries, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`d064bbcd06aa82f86f28f4f02f3d4bb55b0e3900`. Re-reviewed after extracting dashboard `ConfirmInsuranceFormFields`, sharing protective accessory selection in `@baci/shared/insurance`, preserving selected `policyId` in policy detail links, and checking assurance eligibility against effective negotiated prices; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`2ea878044b732a3ec3bd42ecfc744406f76c0685`. Re-reviewed after extracting dashboard `OrderAssuranceCard`, opening mobile assurance PDF certificates externally via `Linking.openURL`, and syncing `main`; no production capability promotion or agent access change.
+
+Previously reviewed 14 December 2026 against source revision
+`87c8c932b1fd36d8051a90cf28ab105eeeb24135`. Re-reviewed after syncing `main`
+and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.
 
 Previously reviewed 13 December 2026 against source revision
 `8c4df98a7ec0777b439a2922459c1fd1fff1fdf7`. Rechecked Ogabassey homepage and Santa Savings social cards.
@@ -145,7 +204,7 @@ does not prove a complete supported workflow.
 | Merchant storefront protocols | `apps/web/src/app/.well-known/acp.json/route.ts`, `apps/web/src/app/.well-known/ucp/route.ts`, `apps/web/src/lib/agentic/acp-discovery-profile.ts`, `apps/web/src/lib/agentic/ucp-shopping-profile.ts`, `apps/web/src/lib/agentic/checkout.ts`, `apps/web/src/lib/agentic/checkout-session-tax.ts`, `apps/web/src/lib/agentic/agentic-line-tax.ts`, `apps/web/src/lib/agentic/checkout-totals.ts`, `apps/web/src/lib/agentic/ucp-response-adapters.ts` | Merchant-scoped, published-only ACP/UCP discovery, catalog, carts, checkout and orders; `storefront_brand_settings.allow_agent_discovery` opt-out and enabled capabilities/auth/payment readiness apply. A REST interface is not automatically an MCP tool. |
 | Browser tools | `apps/web/src/components/storefront/webmcp-storefront-tools-builder.ts` | Browser-bound storefront tools. Inspect current registrations and browser session authority. |
 | Merchant connector gateway | `apps/web/src/lib/connector/manifest.ts`, `apps/web/tools/connector-gateway/` | R0 manifest names (version `r0.4`, data-only, no routes) for four read-only tools planned for the R1 pilot: `orders.list`, `orders.get`, `inventory.levels`, `analytics.summary`. The gateway implementation — scoped owner grants, branch selection, tool-time permission checks and revocation — lives in `apps/web/tools/connector-gateway/`, but the R1 pilot runtime is unverified; do not treat these tools as pilot-callable. REST/OpenAPI, not a ChatGPT MCP server. |
-| Store-builder ChatGPT integration | Private full-code MCP pilot for the configured synthetic owner and store, plus optional onboarding for one enrolled synthetic email | Onboarding uses one branded approval and email verification before it grants access to the first private store. Enrolled-owner reconnect requires a signed intent and authenticated apex enrollment lookup. Invalid cancellation state leaves the pending transaction available. The public pilot listeners wait for the private runner and verifier handlers to become ready. The pilot tools allow store discovery, private code editing and upload, isolated builds, and signed-in previews with simulated shopping. Store creation happens during onboarding. The tool allowlist excludes applying drafts, publication, rollback, orders, payments and Baci AI. Deployed ChatGPT access requires separate verification. [Pilot service](../../apps/web/tools/builder-pilot/service.ts) · [Builder tool allowlist](../../apps/web/builder-mcp-server/pilot-builder-tools.ts) · [Experience tool allowlist](../../apps/web/builder-mcp-server/pilot-experience-tools.ts) · [Qualification package](../connectors/experience-runner-delivery-qualification.md) |
+| Store-builder ChatGPT integration | Private full-code MCP pilot for the configured synthetic owner and store, plus one enrolled synthetic email by default. An explicit self-service option permits separate private stores for newly verified owners | Onboarding uses one branded approval and email verification before it grants access to the first private store. Enrolled-owner reconnect requires a signed intent and authenticated apex enrollment lookup. Invalid cancellation state leaves the pending transaction available. The public pilot listeners wait for the private runner and verifier handlers to become ready. The pilot tools allow store discovery, private code editing and upload, isolated builds, and signed-in previews with simulated shopping. Store creation happens during onboarding. The tool allowlist excludes applying drafts, publication, rollback, orders, payments and Baci AI. Deployed ChatGPT access requires separate verification. [Pilot service](../../apps/web/tools/builder-pilot/service.ts) · [Builder tool allowlist](../../apps/web/builder-mcp-server/pilot-builder-tools.ts) · [Experience tool allowlist](../../apps/web/builder-mcp-server/pilot-experience-tools.ts) · [Qualification package](../connectors/experience-runner-delivery-qualification.md) |
 
 The storefront support-chat health check probes catalog and conversation paths.
 For Ogabassey it also checks tenant and catalog-lookup response markers. A

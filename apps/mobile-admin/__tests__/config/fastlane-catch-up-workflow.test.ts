@@ -70,13 +70,20 @@ describe('admin iOS catch-up lane', () => {
 
 describe('admin iOS catch-up workflow', () => {
   it('runs on a schedule or by hand, and never builds', () => {
-    expect(catchUp).toMatch(/^ {2}schedule:\n {4}- cron: '/m);
+    expect(catchUp).toMatch(/^ {2}schedule:\n {4}- cron: '23 6 \* \* \*'/m);
     expect(catchUp).toContain('workflow_dispatch:');
     expect(catchUp).not.toMatch(/^ {2}(push|pull_request):/m);
     expect(catchUp).toContain('bundle exec fastlane ios catch_up');
     expect(catchUp).not.toMatch(
       /expo prebuild|pod install|fastlane ios release|pnpm|upload-app/
     );
+  });
+
+  it('requires explicit opt-in for scheduled macos-26 runs without relying on missing schedule repository payload', () => {
+    expect(catchUp).toContain(
+      "if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.BACI_IOS_CATCH_UP_SCHEDULE_ENABLED == 'true')"
+    );
+    expect(catchUp).not.toContain('github.event.repository');
   });
 
   it('holds the App Store key only for code on main', () => {

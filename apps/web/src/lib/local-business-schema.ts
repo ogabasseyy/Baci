@@ -117,6 +117,16 @@ export function generateLocalBusinessSchema(
     }
   }
 
+  const reviewAuthority = business.trustProfile?.merchantReviewAuthority;
+  const googleMapsUrl =
+    reviewAuthority?.googleMapsUrl ||
+    (reviewAuthority?.placeId
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.name)}&query_place_id=${encodeURIComponent(reviewAuthority.placeId)}`
+      : undefined);
+  if (googleMapsUrl) {
+    schema.hasMap = googleMapsUrl;
+  }
+
   const aggregateRating = buildVerifiedMerchantAggregateRating(
     business.rating,
     business.trustProfile

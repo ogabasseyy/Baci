@@ -86,12 +86,6 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
   const { filters, setFilters } = serverGraphicsFilter;
 
   useEffect(() => {
-    if (categoryName) {
-      window.scrollTo(0, 0);
-    }
-  }, [categoryName]);
-
-  useEffect(() => {
     if (!isMobileFilterOpen) return;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsMobileFilterOpen(false);

@@ -88,6 +88,7 @@ $$;
 \ir ../migrations/20261201111135_enforce_brilstash_installation_price_floor.sql
 \ir ../migrations/20261214120000_brilstash_optional_descriptions.sql
 \ir ../migrations/20261214161000_brilstash_internal_verification.sql
+\ir ../migrations/20261215181500_brilstash_live_refresh.sql
 \ir brilstash_catalogue_privileges.sql
 \ir brilstash_catalogue_digest.sql
 CREATE SCHEMA fixture;

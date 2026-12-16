@@ -37,6 +37,7 @@
 @source "../../components/storefront/ogabassey/components/Logo.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/pages/about-us.tsx";
 @source "../../components/storefront/ogabassey/pages/help-support.tsx";
 @source "../../components/storefront/ogabassey/pages/legal-dispute.tsx";

@@ -1,22 +1,17 @@
 'use client';
 
-import {
-  effectiveLaunchPins,
-  LAUNCH_CAROUSEL_LIMIT,
-  OGABASSEY_LAUNCH_PINS_SINCE,
-  OGABASSEY_PINNED_LAUNCH_SLUGS,
-  selectLaunchProducts,
-} from '@baci/shared/storefront';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import { preferFirstPartyCdnLeadItem } from '@/lib/prefer-first-party-cdn-lead-item';
+import {
+  cleanUsableImage,
+  selectCategoryRecentCarouselProducts,
+} from '@/lib/category-recent-carousel-selection';
 import { getProductUrl } from '@/lib/product-url';
 import {
   AD_CONFIG,
   CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS,
 } from '../config/ads';
 import type { Product } from '../types';
-import { cleanUsableImage, usableImageUrl } from './category-recent-carousel-images';
 import { DeferredAdUnit } from './deferred-ad-unit';
 import { useDeferredActivation } from './deferred-shell-feature';
 import {
@@ -24,8 +19,6 @@ import {
   type LaunchProductSlide,
   type LaunchSlide,
 } from './LaunchCarousel';
-
-const RECENT_SLIDE_LIMIT = LAUNCH_CAROUSEL_LIMIT;
 
 // The configured in-feed banner placement for the carousel ad slide.
 const AD_PLACEMENT = 'CATEGORY_CAROUSEL_BANNER' as const;
@@ -50,15 +43,6 @@ interface CategoryRecentCarouselProps {
  * product has a usable image it falls back to the category artwork (preserving
  * the legacy banner behaviour) and otherwise renders nothing.
  */
-interface CategoryLaunchCandidate {
-  created_at?: string | null;
-  category?: string;
-  category_slug?: string;
-  imageUrl: string;
-  product: Product;
-  slug?: string;
-}
-
 export function CategoryRecentCarousel({
   categoryName,
   categoryImage,
@@ -69,46 +53,20 @@ export function CategoryRecentCarousel({
   const merchant = useMerchantSafe();
   const basePath = merchant?.basePath || '';
 
-  const candidates: CategoryLaunchCandidate[] = products.flatMap((product) => {
-    const imageUrl = usableImageUrl(product);
-    if (!imageUrl) {
-      return [];
-    }
-    return [
-      {
-        created_at: product.created_at,
-        category: product.category,
-        category_slug: product.category_slug ?? product.categorySlug,
+  const productSlides: LaunchProductSlide[] =
+    selectCategoryRecentCarouselProducts(products).map(
+      ({ product, imageUrl }) => ({
+        kind: 'product',
+        id: String(product.id),
+        name: product.name,
+        priceLabel: product.price,
+        // Raw path; LaunchCarousel applies asRoute() at the link.
+        href: `${basePath}${getProductUrl({ ...product, id: String(product.id) })}`,
         imageUrl,
-        product,
-        slug: product.slug,
-      },
-    ];
-  });
-
-  const launchPins = effectiveLaunchPins(
-    candidates,
-    OGABASSEY_PINNED_LAUNCH_SLUGS,
-    OGABASSEY_LAUNCH_PINS_SINCE
-  );
-
-  const productSlides: LaunchProductSlide[] = preferFirstPartyCdnLeadItem(
-    selectLaunchProducts(candidates, {
-      pinned: launchPins,
-      limit: RECENT_SLIDE_LIMIT,
-    }),
-    (entry) => entry.imageUrl
-  ).map(({ product, imageUrl }) => ({
-    kind: 'product',
-    id: String(product.id),
-    name: product.name,
-    priceLabel: product.price,
-    // Raw path; LaunchCarousel applies asRoute() at the link.
-    href: `${basePath}${getProductUrl({ ...product, id: String(product.id) })}`,
-    imageUrl,
-    imageAlt: product.name,
-    ctaLabel: 'Shop now',
-  }));
+        imageAlt: product.name,
+        ctaLabel: 'Shop now',
+      })
+    );
 
   const isAdActivated = useDeferredActivation({
     activateOnIdle: false,

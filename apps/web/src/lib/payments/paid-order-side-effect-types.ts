@@ -14,7 +14,9 @@ export type MerchantDetails = {
 };
 
 export type RichOrderItem = {
+  assurance_fee?: number | string | null;
   condition?: string | null;
+  has_assurance?: boolean | null;
   id?: string | null;
   name: string | null;
   price: number | string | null;
@@ -27,19 +29,24 @@ export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'cancelled';
 
 export type RichPaidOrder = {
   ad_tracking?: Record<string, unknown> | null;
+  cancelled_at?: string | null;
+  created_at?: string | null;
   currency?: string | null;
   customer_email?: string | null;
   customer_id?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
   discount_amount: number;
+  external_source?: string | null;
   gift_wrapping_fee: number;
   id: string;
+  import_job_id?: string | null;
   merchant_id: string;
   order_items?: RichOrderItem[] | null;
   order_number?: string | null;
   payment_method?: string | null;
   payment_status: PaymentStatus;
+  recorded_by_user_id?: string | null;
   shipping_address?: {
     address?: string | null;
     city?: string | null;
@@ -49,10 +56,13 @@ export type RichPaidOrder = {
   shipping_funding_source?: 'customer_checkout' | 'merchant_wallet' | null;
   shipping_provider?: string | null;
   shipping_platform_retained_amount?: number | string | null;
+  shipping_status?: string | null;
+  source?: string | null;
   subtotal: number;
   tax_amount: number;
   tax_basis: 'exclusive' | 'inclusive' | null;
   total: number;
+  updated_at?: string | null;
 };
 
 export type PaidOrderSideEffectTransaction = PaidTransaction & {

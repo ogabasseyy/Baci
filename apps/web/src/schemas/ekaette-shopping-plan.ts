@@ -58,7 +58,46 @@ export const shoppingPlanSchema = z.strictObject({
     'cart',
     'offer',
   ]),
+  // A soft preference from the planner, never a customer-selected option.
+  // Soft preference between the requested models, never a SKU or permission to act.
+  modelPreference: z.union([z.literal(0), z.literal(1), z.null()]).optional(),
+  technicalDiscussion: z.boolean().optional(),
+  decisionNeed: z.string().trim().min(1).max(300).optional(),
+  researchFocus: z
+    .enum([
+      'motion',
+      'video',
+      'optics',
+      'endurance',
+      'sustained',
+      'screen',
+      'compatibility',
+    ])
+    .optional(),
+  buyingGoal: z
+    .strictObject({
+      use: z.enum([
+        'savings',
+        'everyday',
+        'photo_library',
+        'large_files',
+        'offline',
+        'cloud',
+        'growth',
+      ]),
+      explain: z.boolean().optional(),
+      preferredGB: z.number().int().min(16).max(16384).nullable(),
+    })
+    .optional(),
   selectionIndex: z.number().int().min(0).max(1).optional(),
+  practicalAdvice: z
+    .string()
+    .trim()
+    .min(1)
+    .max(240)
+    .refine((text) => !/[\p{N}\p{Sc}<>[\]@:/\\—\r\n]|\.\S/u.test(text))
+    .optional()
+    .catch(undefined),
   checks: z
     .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
     .min(1)
@@ -66,6 +105,22 @@ export const shoppingPlanSchema = z.strictObject({
     .optional(),
   targets: z.array(target).max(2),
   budget: budget.nullable(),
+  paymentQuestion: z.literal('wallet_activity').optional(),
+  journey: z
+    .strictObject({
+      situation: z.enum([
+        'save_first',
+        'no_credit',
+        'need_now',
+        'compare_plans',
+        'compare_methods',
+        'credit_information',
+        'flexible_budget',
+        'instalments',
+      ]),
+      creditUpdate: z.enum(['unchanged', 'decline', 'accept']),
+    })
+    .optional(),
   priority: z
     .enum([
       'price',

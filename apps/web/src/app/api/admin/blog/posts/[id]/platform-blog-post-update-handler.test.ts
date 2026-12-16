@@ -255,4 +255,23 @@ describe('updatePlatformBlogPost', () => {
       error: 'A post with this slug already exists',
     });
   });
+
+  it('forwards seo_noindex boolean updates to mutate_platform_blog_post_atomic', async () => {
+    const supabase = createSupabase({
+      data: [{ id: 'post-1', slug: 'old-slug', seo_noindex: true }],
+      error: null,
+    });
+    mocks.createClient.mockResolvedValue(supabase);
+
+    const response = await updatePlatformBlogPost(
+      request({ seo_noindex: true }),
+      { params: Promise.resolve({ id: 'post-1' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(rpcPatch(supabase)).toEqual({ seo_noindex: true });
+    await expect(response.json()).resolves.toEqual(
+      expect.objectContaining({ seo_noindex: true })
+    );
+  });
 });

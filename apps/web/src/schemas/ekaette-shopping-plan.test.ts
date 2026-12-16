@@ -39,3 +39,51 @@ it.each([
     false
   );
 });
+it('requires a single current-turn credit decision and rejects legacy preference flags', () => {
+  const question = {
+    ...plan,
+    intent: 'payment_help',
+    targets: [],
+    budget: null,
+    priority: null,
+  };
+  const choice = { situation: 'compare_plans', creditUpdate: 'unchanged' };
+  expect(
+    shoppingPlanSchema.safeParse({ ...question, journey: choice }).success
+  ).toBe(true);
+  for (const journey of [
+    { ...choice, creditDeclined: true },
+    { situation: 'compare_plans' },
+    { situation: 'need_now', reopensCredit: true, creditDeclined: true },
+  ]) {
+    expect(shoppingPlanSchema.safeParse({ ...question, journey }).success).toBe(
+      false
+    );
+  }
+});
+it('accepts a short inspection reason without links, money or identifiers', () => {
+  const advice = {
+    ...plan,
+    intent: 'advice',
+    checks: ['battery'],
+    targets: [],
+    priority: null,
+    budget: null,
+  };
+  expect(
+    shoppingPlanSchema.parse({
+      ...advice,
+      practicalAdvice: 'Long days out make battery life important.',
+    }).practicalAdvice
+  ).toContain('Long days');
+  for (const practicalAdvice of [
+    '₦5000',
+    'https://example.com',
+    'me@example.com',
+    '123456789',
+    'x'.repeat(241),
+  ])
+    expect(
+      shoppingPlanSchema.parse({ ...advice, practicalAdvice }).practicalAdvice
+    ).toBeUndefined();
+});

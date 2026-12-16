@@ -5,8 +5,21 @@ import type { BrandAuthorityPageContentModel } from './brand-authority-page-cont
 vi.mock(
   '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card',
   () => ({
-    ProductIndexCard: ({ product }: { product: { name: string } }) => (
-      <div>{product.name}</div>
+    ProductIndexCard: ({
+      imageLoading,
+      imagePriority,
+      product,
+    }: {
+      imageLoading?: 'eager' | 'lazy';
+      imagePriority?: boolean;
+      product: { name: string };
+    }) => (
+      <div
+        data-loading={imageLoading ?? 'default'}
+        data-priority={String(Boolean(imagePriority))}
+      >
+        {product.name}
+      </div>
     ),
   })
 );
@@ -117,6 +130,14 @@ describe('BrandAuthorityPageContent', () => {
               item: expect.objectContaining({
                 '@type': 'Product',
                 name: 'Samsung Galaxy A56',
+                offers: expect.objectContaining({
+                  '@type': 'Offer',
+                  hasMerchantReturnPolicy: expect.objectContaining({
+                    '@type': 'MerchantReturnPolicy',
+                    applicableCountry: 'NG',
+                    merchantReturnDays: 14,
+                  }),
+                }),
               }),
             }),
           ],
@@ -154,5 +175,72 @@ describe('BrandAuthorityPageContent', () => {
     expect(
       screen.queryByRole('heading', { name: 'Shop by model family' })
     ).not.toBeInTheDocument();
+  });
+
+  it('prioritizes card 0 and marks first two cards eager only for ogabassey', async () => {
+    const { BrandAuthorityPageContent } = await import(
+      './brand-authority-page-content'
+    );
+    const threeProducts = [
+      page.products[0],
+      {
+        ...page.products[0],
+        id: 'product-2',
+        name: 'Samsung Galaxy A36',
+        slug: 'samsung-galaxy-a36',
+      },
+      {
+        ...page.products[0],
+        id: 'product-3',
+        name: 'Samsung Galaxy A26',
+        slug: 'samsung-galaxy-a26',
+      },
+    ];
+
+    const { rerender } = render(
+      <BrandAuthorityPageContent page={{ ...page, products: threeProducts }} />
+    );
+    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
+      'data-priority',
+      'true'
+    );
+    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
+      'data-loading',
+      'eager'
+    );
+    expect(screen.getByText('Samsung Galaxy A36')).toHaveAttribute(
+      'data-priority',
+      'false'
+    );
+    expect(screen.getByText('Samsung Galaxy A36')).toHaveAttribute(
+      'data-loading',
+      'eager'
+    );
+    expect(screen.getByText('Samsung Galaxy A26')).toHaveAttribute(
+      'data-priority',
+      'false'
+    );
+    expect(screen.getByText('Samsung Galaxy A26')).toHaveAttribute(
+      'data-loading',
+      'default'
+    );
+
+    rerender(
+      <BrandAuthorityPageContent
+        page={{
+          ...page,
+          merchant: { ...page.merchant, slug: 'other-store' },
+          products: threeProducts,
+        }}
+      />
+    );
+    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
+      'data-priority',
+      'false'
+    );
+    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
+      'data-loading',
+      'default'
+    );
   });
 });

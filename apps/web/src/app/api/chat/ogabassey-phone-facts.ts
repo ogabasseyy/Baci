@@ -8,7 +8,7 @@ import { matchesPhoneFinish } from './matches-phone-finish';
 
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
-type Selection = ReturnType<typeof parsePhoneOptions>;
+type Selection = ReturnType<typeof parsePhoneOptions> & { variantId?: string };
 type Budget = { amount: number; exclusive: boolean };
 const CONDITION_LABEL = { new: 'new', used: 'used', open_box: 'open box' };
 
@@ -23,6 +23,12 @@ export function summarizePhoneFacts(
   min?: number;
   failure?: 'out_of_stock' | 'over_budget';
   storage: number[];
+  offers?: {
+    color?: string;
+    gb: number;
+    price: number;
+    condition?: keyof typeof CONDITION_LABEL;
+  }[];
   selection?: StorefrontAgentUiProduct['selection'];
 } {
   const listing = parsePhoneOptions(card.name);
@@ -64,6 +70,8 @@ export function summarizePhoneFacts(
     variant.condition ?? listingCondition;
   const candidates = variants.filter(
     (variant) =>
+      (!selection.variantId ||
+        ('id' in variant && variant.id === selection.variantId)) &&
       !isWifiOnlyConnectivity(variant.attributes) &&
       (!selection.storage.length ||
         selection.storage.includes(storageOf(variant))) &&
@@ -99,14 +107,69 @@ export function summarizePhoneFacts(
       : available.length
         ? 'over_budget'
         : 'out_of_stock';
+    // Relax one dimension at a time, retaining condition, stock and budget.
+    // The alternatives are evidence for the shopper, never a selected SKU.
+    const alternatives = variants.filter(
+      (v) =>
+        v.availability === 'in_stock' &&
+        !isWifiOnlyConnectivity(v.attributes) &&
+        (!selection.conditions.length ||
+          selection.conditions.includes(conditionOf(v) ?? '')) &&
+        (!budget ||
+          (budget.exclusive
+            ? v.price < budget.amount
+            : v.price <= budget.amount))
+    );
+    const sizes = [
+      ...new Set(
+        alternatives
+          .filter(
+            (v) =>
+              !selection.colors.length ||
+              selection.colors.some((c) => matchesPhoneFinish(colorOf(v), c))
+          )
+          .map(storageOf)
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a - b);
+    const colors = [
+      ...new Set(
+        alternatives
+          .filter(
+            (v) =>
+              !selection.storage.length ||
+              selection.storage.includes(storageOf(v))
+          )
+          .map(colorOf)
+          .filter(Boolean)
+      ),
+    ];
+    const other =
+      selection.storage.length && sizes.length
+        ? `Available storage: ${sizes.map(formatPhoneStorage).join(', ')}.`
+        : selection.colors.length && colors.length
+          ? `Available colours: ${colors.slice(0, 8).join(', ')}.`
+          : '';
+    const known =
+      card.variants.length > 0 &&
+      variants.every(
+        (v) =>
+          (!selection.storage.length || storageOf(v)) &&
+          (!selection.colors.length || colorOf(v)) &&
+          (!selection.conditions.length || conditionOf(v))
+      );
     const reason = !candidates.length
-      ? 'I couldn’t verify that configuration in the catalog.'
+      ? known
+        ? 'This combination isn’t listed.'
+        : 'I couldn’t verify that configuration in the catalog.'
       : available.length && budget
         ? `In stock, but no matching option meets your ${money.format(budget.amount)} budget.`
         : 'Out of stock for the requested options.';
     return {
       name,
-      line: `${name} — ${reason}`,
+      line: [`${name}.`, reason, !selection.variantId && other]
+        .filter(Boolean)
+        .join(' '),
       storage: [],
       ...(failure ? { failure } : {}),
     };
@@ -148,7 +211,7 @@ export function summarizePhoneFacts(
       )
   );
   const quotedVariant =
-    selected.length && sameConfiguration
+    (selection.variantId || selected.length) && sameConfiguration
       ? eligible.find((variant) => variant.price === min && 'id' in variant)
       : undefined;
   return {
@@ -159,5 +222,11 @@ export function summarizePhoneFacts(
     line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
     min,
     storage,
+    offers: eligible.map((variant) => ({
+      color: selection.colors.length === 1 ? colorOf(variant) : undefined,
+      gb: storageOf(variant),
+      price: variant.price,
+      condition: conditionOf(variant),
+    })),
   };
 }

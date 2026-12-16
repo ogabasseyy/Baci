@@ -179,3 +179,19 @@ test('accepts a dedicated enrollment key and rejects reuse of a vault key', asyn
     /INVALID_AUTH_CONFIG/
   );
 });
+
+test('local Codex client requires explicit boolean opt-in', async () => {
+  const input = await fixture();
+  assert.equal(
+    parseProductionAuthConfig(input).provider.enableLocalCodex,
+    undefined
+  );
+  assert.equal(
+    parseProductionAuthConfig({ ...input, enableLocalCodex: true }).provider
+      .enableLocalCodex,
+    true
+  );
+  assert.throws(() =>
+    parseProductionAuthConfig({ ...input, enableLocalCodex: 'true' })
+  );
+});

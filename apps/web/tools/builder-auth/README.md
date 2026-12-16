@@ -73,3 +73,23 @@ Task 9 owns full release replay, real staging/ChatGPT journeys and packaging.
 Expired provider/transaction records are ignored on read. Release operations
 must schedule bounded retention cleanup. Owner disconnect immediately stops
 access via the canonical row; encrypted session cleanup may follow separately.
+
+## Standalone Codex pilot
+
+The hosted ChatGPT app keeps its existing registration. For a separate local
+Codex connection, the pilot broker accepts an optional top-level boolean
+`enableLocalCodex` in its trusted auth configuration. It defaults to off.
+Enable it only on the reviewed broker with the intended synthetic primary
+pilot account. The local client skips new-store onboarding and requires
+the primary pilot owner and merchant. Dynamic registration remains disabled.
+
+After activation, use [the standalone configuration](local-codex.example.toml)
+in a dedicated Codex profile and run `codex mcp login baci` on the Mac.
+Keep the callback URL and port together. The client uses S256 PKCE and the
+exact loopback redirect. MCP discovery supplies the resource, so an extra
+`oauth_resource` would send it twice. No client secret is needed. Do not
+include this profile in the OpenAI submission ZIP.
+
+Verify owner consent identifies local Codex, then check the connected store
+before editing any drafts. To retire the pilot, revoke its grant through Baci,
+remove the opt-in, restart the broker and run `codex mcp logout baci`.

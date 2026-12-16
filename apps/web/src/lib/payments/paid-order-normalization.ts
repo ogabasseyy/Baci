@@ -100,6 +100,12 @@ export function toRichPaidOrderItems(
       };
     }
     return {
+      ...(typeof item.has_assurance === 'boolean'
+        ? { has_assurance: item.has_assurance }
+        : {}),
+      ...(item.assurance_fee !== undefined && item.assurance_fee !== null
+        ? { assurance_fee: optionalMoney(item, 'assurance_fee') }
+        : {}),
       condition: optionalString(item, 'condition'),
       id: optionalString(item, 'id'),
       name: optionalString(item, 'name'),
@@ -128,14 +134,18 @@ export function toRichPaidOrder(
 
   return {
     ad_tracking: isRecord(order.ad_tracking) ? order.ad_tracking : null,
+    cancelled_at: optionalString(order, 'cancelled_at'),
+    created_at: optionalString(order, 'created_at'),
     currency: optionalString(order, 'currency'),
     customer_email: optionalString(order, 'customer_email'),
     customer_id: optionalString(order, 'customer_id'),
     customer_name: optionalString(order, 'customer_name'),
     customer_phone: optionalString(order, 'customer_phone'),
     discount_amount: numberOrDefault(order, 'discount_amount', 0),
+    external_source: optionalString(order, 'external_source'),
     gift_wrapping_fee: numberOrDefault(order, 'gift_wrapping_fee', 0),
     id: requiredString(order, 'id'),
+    import_job_id: optionalString(order, 'import_job_id'),
     merchant_id:
       typeof order.merchant_id === 'string' && order.merchant_id.trim() !== ''
         ? order.merchant_id
@@ -144,6 +154,7 @@ export function toRichPaidOrder(
     order_number: optionalString(order, 'order_number'),
     payment_method: optionalString(order, 'payment_method'),
     payment_status: 'paid',
+    recorded_by_user_id: optionalString(order, 'recorded_by_user_id'),
     shipping_address: shippingAddress,
     shipping_fee: numberOrDefault(order, 'shipping_fee', 0),
     shipping_funding_source:
@@ -156,6 +167,8 @@ export function toRichPaidOrder(
       'shipping_platform_retained_amount'
     ),
     shipping_provider: optionalString(order, 'shipping_provider'),
+    shipping_status: optionalString(order, 'shipping_status'),
+    source: optionalString(order, 'source'),
     // Nullable on legacy/imported orders; the old inline email path treated
     // it as 0, and a throw here would wedge the post-commit drain loop.
     subtotal: numberOrDefault(order, 'subtotal', 0),
@@ -165,5 +178,6 @@ export function toRichPaidOrder(
         ? order.tax_basis
         : null,
     total: requiredNumber(order, 'total'),
+    updated_at: optionalString(order, 'updated_at'),
   };
 }

@@ -1,29 +1,150 @@
+import { after } from 'next/server';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   type EkaetteProductSpecResult,
   researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
 import { OGABASSEY_CHAT_MODEL_ID } from '@/app/api/chat/ogabassey-model-providers';
+import { withTimeout } from '@/app/api/chat/route-helpers';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
+
+// Coalesce public lookups only. Each turn still checks its own live offers.
+const warming = new Map<string, Promise<EkaetteProductSpecResult | null>>();
 
 export function createPhoneShoppingResearch(
   merchantId: string,
   signal: AbortSignal,
-  alreadyAdmitted: boolean
+  alreadyAdmitted: boolean,
+  deadlineMs = Number.POSITIVE_INFINITY,
+  focus?: ShoppingPlan['researchFocus'],
+  synthesisReserveMs = 0,
+  deferResearch = false
 ) {
   return async (
     product: ChatProductResult,
     topic: EkaetteProductSpecResult['topic']
   ) => {
-    if (signal.aborted) return null;
-    const admitted =
-      alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
-    if (!admitted || signal.aborted) return null;
-    return researchEkaetteProductSpecs({
-      model: OGABASSEY_CHAT_MODEL_ID,
-      product,
-      topic,
-      abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-    });
+    // Optional manufacturer evidence must leave time to checkpoint and
+    // deliver the verified listings, even if a provider ignores cancellation.
+    const available = deadlineMs - Date.now() - 500;
+    if (signal.aborted || available <= 0) return null;
+    const remaining = Math.min(6000, available - synthesisReserveMs);
+    const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    const keyFor = (scope: typeof focus) =>
+      JSON.stringify([
+        merchantId,
+        product.brand,
+        product.name,
+        product.slug,
+        topic,
+        scope,
+        request.model,
+      ]);
+    const key = keyFor(focus);
+    if (deferResearch && alreadyAdmitted && remaining > 0) {
+      const cached = await researchEkaetteProductSpecs({
+        ...request,
+        abortSignal: signal,
+        cacheOnly: true,
+      });
+      if (cached || signal.aborted) return cached;
+      if (warming.has(key) || warming.size >= 16) return null;
+      // Start now so a quick follow-up can use the evidence. Next keeps the
+      // bounded task alive after delivery, without blocking the buyer.
+      const task = withTimeout(
+        researchEkaetteProductSpecs({
+          ...request,
+          abortSignal: AbortSignal.timeout(6000),
+        }),
+        6000,
+        'Background research timed out'
+      )
+        .catch(() => null)
+        .finally(() => {
+          warming.delete(key);
+        });
+      warming.set(key, task);
+      try {
+        after(async () => {
+          await task;
+        });
+      } catch {
+        // Standalone callers have no Next lifecycle. The task is still bounded.
+      }
+      return null;
+    }
+    if (remaining <= 0) {
+      // Reuse previously verified facts without starting another external call.
+      return alreadyAdmitted
+        ? researchEkaetteProductSpecs({
+            ...request,
+            abortSignal: signal,
+            cacheOnly: true,
+          })
+        : null;
+    }
+    const abortSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(remaining),
+    ]);
+    const lookup = async () => {
+      const admitted =
+        alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
+      if (!admitted || abortSignal.aborted) return null;
+      const active = warming.get(key);
+      if (active) return active;
+      return researchEkaetteProductSpecs({
+        ...request,
+        abortSignal,
+      });
+    };
+    // A technical question gets a live lookup. Preserve time for the
+    // model to reason even when search is slower than the initial answer.
+    const pending = withTimeout(
+      lookup(),
+      remaining,
+      'Phone research timed out'
+    ).catch(() => null);
+    // A broader lookup for exactly this product and topic may already be
+    // almost done. Race it against the focused query within the same budget.
+    const broad =
+      focus && alreadyAdmitted ? warming.get(keyFor(undefined)) : undefined;
+    const inlineMs = broad ? 2100 : 1500;
+    if (!alreadyAdmitted || !synthesisReserveMs || remaining <= inlineMs)
+      return pending;
+    try {
+      const exact = await withTimeout(
+        broad
+          ? Promise.race([
+              pending.then((value) => value ?? broad),
+              broad.then((value) => value ?? pending),
+            ])
+          : pending,
+        inlineMs,
+        'Continue research after reply'
+      );
+      if (exact) return exact;
+    } catch {
+      if (!signal.aborted) {
+        try {
+          after(async () => {
+            await pending;
+          });
+        } catch {
+          // No request lifecycle in standalone callers. The original deadline still applies.
+        }
+      }
+    }
+    // Broader verified facts for this same product and topic can still
+    // inform the answer. Never substitute another focus or a different model.
+    return focus && !signal.aborted
+      ? researchEkaetteProductSpecs({
+          ...request,
+          focus: undefined,
+          cacheOnly: true,
+          abortSignal: signal,
+        })
+      : null;
   };
 }

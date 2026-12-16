@@ -129,11 +129,16 @@ function renderHero({
         overlay={overlay}
         headingLevel={headingLevel}
         action={
-          <ThemedButton colorRole="primary" size="lg" asChild>
-            <ScopedStorefrontLink href={ctaLink}>
-              {ctaText}
-            </ScopedStorefrontLink>
-          </ThemedButton>
+          typeof ctaText === 'string' &&
+          ctaText.trim() &&
+          typeof ctaLink === 'string' &&
+          ctaLink.trim() ? (
+            <ThemedButton colorRole="primary" size="lg" asChild>
+              <ScopedStorefrontLink href={ctaLink}>
+                {ctaText}
+              </ScopedStorefrontLink>
+            </ThemedButton>
+          ) : null
         }
       />
     </AnimatedWrapper>

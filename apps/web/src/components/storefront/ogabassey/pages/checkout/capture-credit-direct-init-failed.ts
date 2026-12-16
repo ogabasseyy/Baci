@@ -20,12 +20,26 @@ export type CreditDirectInitFailureReasonCode =
 
 interface CreditDirectInitFailedInput {
   amount?: number;
+  attemptCount?: number;
   currency?: string;
+  elapsedMs?: number;
+  isOnline?: boolean;
   merchantSlug?: string;
   orderId: string;
   orderNumber?: string;
+  preloadFailed?: boolean;
   reason: string;
   source: CreditDirectInitFailureSource;
+}
+
+const MAX_BOUNDED_ATTEMPT_COUNT = 20;
+const MAX_BOUNDED_ELAPSED_MS = 300_000;
+
+function normalizeBoundedInt(value: unknown, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return Math.min(Math.trunc(value), max);
 }
 
 export function classifyCreditDirectInitFailureReason(
@@ -63,10 +77,14 @@ export function classifyCreditDirectInitFailureReason(
  */
 export function captureCreditDirectInitFailed({
   amount,
+  attemptCount,
   currency,
+  elapsedMs,
+  isOnline,
   merchantSlug,
   orderId,
   orderNumber,
+  preloadFailed,
   reason,
   source,
 }: CreditDirectInitFailedInput): void {
@@ -76,16 +94,34 @@ export function captureCreditDirectInitFailed({
     const trimmedSlug = merchantSlug?.trim();
     const trimmedCurrency = currency?.trim();
     const trimmedOrderNumber = orderNumber?.trim();
+    const boundedAttemptCount = normalizeBoundedInt(
+      attemptCount,
+      MAX_BOUNDED_ATTEMPT_COUNT
+    );
+    const boundedElapsedMs = normalizeBoundedInt(
+      elapsedMs,
+      MAX_BOUNDED_ELAPSED_MS
+    );
     captureClientEvent('credit_direct_checkout_init_failed', {
       ...(typeof amount === 'number' && Number.isFinite(amount)
         ? { amount }
         : {}),
+      ...(boundedAttemptCount !== undefined
+        ? { attempt_count: boundedAttemptCount }
+        : {}),
       ...(trimmedCurrency ? { currency: trimmedCurrency } : {}),
+      ...(boundedElapsedMs !== undefined
+        ? { elapsed_ms: boundedElapsedMs }
+        : {}),
       is_native_webview: isNativeBnplWebView(),
+      ...(typeof isOnline === 'boolean' ? { is_online: isOnline } : {}),
       ...(trimmedSlug ? { merchant_slug: trimmedSlug } : {}),
       order_id: orderId,
       ...(trimmedOrderNumber ? { order_number: trimmedOrderNumber } : {}),
       payment_method: 'credit_direct',
+      ...(typeof preloadFailed === 'boolean'
+        ? { preload_failed: preloadFailed }
+        : {}),
       reason_code: reasonCode,
       error_message: CREDIT_DIRECT_INIT_FAILURE_DETAILS[reasonCode],
       source,

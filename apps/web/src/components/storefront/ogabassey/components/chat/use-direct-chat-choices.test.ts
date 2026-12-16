@@ -1,3 +1,5 @@
+import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
+import { chatHistoryContent } from './chat-history-content';
 import { act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import { it, expect } from 'vitest';
@@ -37,6 +39,9 @@ it('binds scrollback changes to the originating message and focuses the latest c
   expect(messages[0].uiEvents?.[0].products[0].price).toBe(700);
   expect(messages[0].directChoice).toEqual(first);
   expect(messages[2].directChoice).toEqual(second);
-  expect(takeHistory(messages).at(-1)?.directChoice).toEqual(first);
+  const hint=takeHistory(messages).at(-1);
+  if(!hint) throw Error('missing focus');
+  expect(hint.directChoice).toEqual(first);
+  expect(readOgabasseyChatCardContext(chatHistoryContent(hint))?.focus).toMatchObject(first);
   expect(takeHistory(messages)).toEqual(messages);
 });

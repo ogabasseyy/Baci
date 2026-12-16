@@ -1,11 +1,9 @@
-import { normalizeCatalogModelPunctuation } from '@/app/api/chat/fast-catalog-language';
 import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options';
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasRequestedPhoneFinish } from '@/app/api/chat/has-requested-phone-finish';
-import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
@@ -19,6 +17,7 @@ import { phoneOptionWords } from './phone-option-words';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
+import { resolveProposedModels } from './resolve-proposed-models';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
 
 const SINGULAR_REFERENCE = /\b(?:it|its|that one|this one)\b/i;
@@ -29,14 +28,6 @@ function isCondition(condition: string): condition is Condition {
   return (
     condition === 'new' || condition === 'used' || condition === 'open_box'
   );
-}
-
-function exactModel(text: string) {
-  const matches = matchOgabasseyPhoneModels(text);
-  const [match] = matches;
-  return matches.length === 1 && match?.start === 0 && match.end === text.length
-    ? match.model
-    : undefined;
 }
 
 function groundedColors(text: string, parsed: string[], proposed: string[]) {
@@ -64,10 +55,11 @@ function groundedColors(text: string, parsed: string[], proposed: string[]) {
 
 function groundedPhoneOptions(
   clause: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  referenced = false
 ) {
   const options = parseRequestedPhoneOptions(clause);
-  const evidenced = readPhoneOptionEvidence(clause, target);
+  const evidenced = readPhoneOptionEvidence(clause, target, referenced);
   const colors = groundedColors(clause, options.colors, target.colors);
   return {
     ...options,
@@ -81,10 +73,12 @@ function groundedPhoneOptions(
 
 export function groundPhoneShoppingPlan({
   latest,
-  plan,
+  plan: proposal,
   prior,
   historyIntent,
+  semanticPlan = false,
 }: {
+  semanticPlan?: boolean;
   latest: string;
   plan: ShoppingPlan;
   prior?: ShoppingState;
@@ -93,15 +87,27 @@ export function groundPhoneShoppingPlan({
     'targets' | 'selectionFor'
   >;
 }): ShoppingPlan | null {
-  const text = normalizeCatalogModelPunctuation(latest);
-  const topic = getOgabasseyPhoneSpecTopic(text);
+  const { plan, models, named, text } = resolveProposedModels(
+    proposal,
+    latest,
+    semanticPlan,
+    !prior && !historyIntent
+  );
+  const topic =
+    semanticPlan ||
+    (plan.intent === 'recommend' &&
+      plan.buyingGoal &&
+      (plan.priority === 'storage' ||
+        plan.priority === 'price' ||
+        !plan.priority))
+      ? undefined
+      : getOgabasseyPhoneSpecTopic(text);
   if (topic === null) return null;
-  const named = matchOgabasseyPhoneModels(text);
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
-  const models = plan.targets.map(({ model }) => exactModel(model));
+
   const { scoped, shared } =
     models.length === 2
       ? splitSharedPhoneComparisonOptions(text)
@@ -183,8 +189,7 @@ export function groundPhoneShoppingPlan({
   const mixed = namedPeer
     ? getMixedPhoneComparisonClauses(scoped, named[0], models)
     : undefined;
-  const sameModelPair =
-    namedPeer && models.every((model) => model === namedPeer);
+  const sameModelPair = namedPeer && models[0] === models[1];
   function clauseFor(index: number) {
     if (expandedModels && referenceClauses) return referenceClauses[index];
     if (mixed) return mixed[index];
@@ -206,7 +211,9 @@ export function groundPhoneShoppingPlan({
     ...plan,
     priority: priority ?? plan.priority,
     targets: plan.targets.map((target, index) => {
+      const technical = semanticPlan && plan.technicalDiscussion;
       const allowPrior =
+        technical ||
         !named.length ||
         priorPair ||
         !!expandedModels ||
@@ -227,7 +234,15 @@ export function groundPhoneShoppingPlan({
           historySelection)
         : undefined;
       const options = fillMissingOptions(
-        groundedPhoneOptions(clauseFor(index), target),
+        groundedPhoneOptions(
+          clauseFor(index),
+          target,
+          !named.length &&
+            plan.intent === 'lookup' &&
+            models.length === 1 &&
+            previous.length === 1 &&
+            target.reference === 0
+        ),
         groundedPhoneOptions(shared, target)
       );
       const storage = targetFields.storage.safeParse(

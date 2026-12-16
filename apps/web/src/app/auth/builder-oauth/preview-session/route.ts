@@ -67,7 +67,11 @@ export function OPTIONS(req: NextRequest) {
 
 // Only a signed, exact-build ticket leaves the apex. The pilot must
 // independently resolve its linked user and the same live grant.
-async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
+async function ownerRequest(
+  req: NextRequest,
+  method: 'GET' | 'POST',
+  retryUntil = 0
+): Promise<Response> {
   if (!trusted(req)) return denied();
   try {
     const pilot = pilotBindings();
@@ -79,7 +83,8 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
     if (
       data.user.id !== pilot.ownerId &&
       (!data.user.email_confirmed_at ||
-        data.user.email?.trim().toLowerCase() !== enrollment.email)
+        (process.env.BACI_BUILDER_SELF_SERVICE !== 'true' &&
+          data.user.email?.trim().toLowerCase() !== enrollment.email))
     )
       return unavailable(403);
     const selection =
@@ -92,6 +97,13 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
     if (!merchant?.staffAccess.isOwner || merchant.merchantId !== merchantId)
       return unavailable(403);
     if ('bindingId' in operation) {
+      // Only repeat a failed, read-only binding probe. Reauthorize from
+      // scratch and never replay a launch or override an inactive result.
+      const transient = (status: number) =>
+        method === 'GET' &&
+        [0, 502, 503, 504].includes(status) &&
+        !req.signal.aborted &&
+        Date.now() < retryUntil;
       const owned = await client
         .from('experience_preview_bindings')
         .select('id')
@@ -99,10 +111,14 @@ async function ownerRequest(req: NextRequest, method: 'GET' | 'POST') {
         .eq('actor_user_id', data.user.id)
         .eq('id', operation.bindingId)
         .maybeSingle();
+      if (owned.error && transient(owned.status))
+        return ownerRequest(req, 'GET');
       if (owned.error || !owned.data) return unavailable(403);
       const active = await client.rpc('experience_preview_binding_active', {
         p_binding: operation.bindingId,
       });
+      if (active.error && transient(active.status))
+        return ownerRequest(req, 'GET');
       return Response.json(
         { active: !active.error && active.data === true },
         { headers: cors }
@@ -240,7 +256,7 @@ async function launchSelection(req: NextRequest) {
   return { merchantId: parsed.data.merchantId, operation: parsed.data };
 }
 export function GET(req: NextRequest) {
-  return ownerRequest(req, 'GET');
+  return ownerRequest(req, 'GET', Date.now() + 1500);
 }
 export function POST(req: NextRequest) {
   return ownerRequest(req, 'POST');

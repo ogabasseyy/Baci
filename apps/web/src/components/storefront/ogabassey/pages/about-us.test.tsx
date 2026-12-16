@@ -44,8 +44,12 @@ import { OgabasseyV2AboutUs } from './about-us';
 describe('OgabasseyV2AboutUs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // about-us calls window.scrollTo in a useEffect
     window.scrollTo = vi.fn();
+  });
+
+  it('leaves scroll restoration to the storefront on mount', () => {
+    render(<OgabasseyV2AboutUs />);
+    expect(window.scrollTo).not.toHaveBeenCalled();
   });
 
   describe('with full merchant data', () => {
@@ -281,15 +285,6 @@ describe('OgabasseyV2AboutUs', () => {
   });
 
   describe('static sections', () => {
-    it('renders the stats strip with all four stats labels', () => {
-      render(<OgabasseyV2AboutUs />);
-
-      expect(screen.getByText('Happy Customers')).toBeInTheDocument();
-      expect(screen.getByText('Gadgets Sold')).toBeInTheDocument();
-      expect(screen.getByText('Years of Trust')).toBeInTheDocument();
-      expect(screen.getByText('Team Members')).toBeInTheDocument();
-    });
-
     it('renders the three core value headings', () => {
       render(<OgabasseyV2AboutUs />);
 

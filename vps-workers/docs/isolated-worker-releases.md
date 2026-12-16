@@ -25,8 +25,11 @@ remediation jobs are not scheduled for `baci-worker`.
 1. `vps-worker-sync` runs `vps-workers/release/sync-from-runner.sh <sha>` on the
    `baci-deploy` runner. It checks host readiness, then runs
    `worker-release.sh` as `baci-worker` with an empty environment.
-2. `worker-release.sh build` fetches `main` from the public GitHub origin over
-   HTTPS, refuses a commit that is not on `origin/main`, checks it out to
+2. `worker-release.sh build` fetches `main` from the GitHub origin (using a
+   read-only SSH deploy key at `/srv/baci-worker/.ssh/id_ed25519` +
+   `/srv/baci-worker/.ssh/known_hosts` when provisioned for private-repo
+   access, or public HTTPS otherwise), reconciles `repo.git`'s `origin` URL,
+   refuses a commit that is not on `origin/main`, checks it out to
    `/srv/baci-worker/releases/<sha>/app`, installs dependencies with the frozen
    lockfiles and stages the worker tree.
 3. `worker-release.sh activate` re-verifies the commit is on `main`, waits for

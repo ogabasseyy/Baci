@@ -1,15 +1,18 @@
 import { type ReactNode, Suspense } from 'react';
 import { DeferredExperienceShell } from '@/components/storefront/experience/deferred-experience-shell';
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { StorefrontLayoutRenderer } from './storefront-layout-renderer';
 export async function ResolvedExperienceStorefrontLayout({
   merchant,
+  navigationCategories,
   children,
   preloadHeroLcpImages,
   routingMode,
 }: {
   merchant: MerchantData;
+  navigationCategories?: readonly CategoryNavItem[];
   children: ReactNode;
   preloadHeroLcpImages: boolean;
   routingMode: 'domain' | 'path';
@@ -29,6 +32,7 @@ export async function ResolvedExperienceStorefrontLayout({
         checkoutFallback={
           <StorefrontLayoutRenderer
             merchant={merchant}
+            navigationCategories={navigationCategories}
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >
@@ -42,6 +46,7 @@ export async function ResolvedExperienceStorefrontLayout({
     return (
       <StorefrontLayoutRenderer
         merchant={merchant}
+        navigationCategories={navigationCategories}
         preloadHeroLcpImages={preloadHeroLcpImages}
         routingMode={routingMode}
       >
@@ -59,6 +64,7 @@ export async function ResolvedExperienceStorefrontLayout({
         nativeLayout={
           <StorefrontLayoutRenderer
             merchant={merchant}
+            navigationCategories={navigationCategories}
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >

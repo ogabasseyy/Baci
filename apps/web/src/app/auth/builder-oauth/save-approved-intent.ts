@@ -12,7 +12,7 @@ export async function saveApprovedIntent(flow: ApprovedFlow) {
   const cookieStore = await cookies();
   cookieStore.set(
     onboardingCookie.name,
-    `${flow.token}.${signOnboardingApproval(flow, config.key)}`,
+    `${flow.token}.${signOnboardingApproval(flow, config.key)}${flow.selfService ? `.${Buffer.from(flow.email).toString('base64url')}` : ''}`,
     {
       ...onboardingCookie.options,
       expires: new Date(flow.intent.expiresAt),

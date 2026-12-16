@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+const merchantDomain = z.object({
+  domain: z.string().min(1),
+  is_primary: z.boolean().nullable().optional(),
+  status: z.string().nullable().optional(),
+});
+
 const merchant = z.object({
   id: z.string().min(1),
   business_name: z.string().min(1),
@@ -9,6 +15,7 @@ const merchant = z.object({
   email: z.string().nullable(),
   tax_identification_number: z.string().nullable().optional(),
   cac_rc_number: z.string().nullable().optional(),
+  domains: z.array(merchantDomain).nullable().optional(),
 });
 
 const shippingStatus = z.enum([
@@ -55,6 +62,11 @@ const order = z.object({
       z.object({
         name: z.string().nullable(),
         quantity: z.number().nullable(),
+        product_id: z.string().nullable().optional(),
+        products: z.unknown().optional(),
+        price: z.union([z.number(), z.string()]).nullable().optional(),
+        has_assurance: z.boolean().nullable().optional(),
+        assurance_fee: z.union([z.number(), z.string()]).nullable().optional(),
       })
     )
     .nullable(),

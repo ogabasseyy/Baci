@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
-import type { MerchantData } from '@/hooks/merchant/types';
+import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { MerchantData } from '@/hooks/merchant/types';
 
 vi.mock('next/dynamic', () => ({
   default: () => {
@@ -29,20 +30,15 @@ vi.mock('./components/AdUnit', () => ({
 
 vi.mock('./components/deferred-shell-feature', () => ({
   DeferredShellFeature: ({
-    children,
     fallback = null,
   }: {
     children: ReactNode;
     fallback?: ReactNode;
-  }) => (
-    <section aria-label="deferred shell">{fallback}</section>
-  ),
+  }) => <section aria-label="deferred shell">{fallback}</section>,
 }));
 
 vi.mock('./components/GoogleAdManager', () => ({
-  GoogleAdManager: () => (
-    <aside aria-label="Google Ad Manager" />
-  ),
+  GoogleAdManager: () => <aside aria-label="Google Ad Manager" />,
 }));
 
 vi.mock('./components/Footer', () => {
@@ -54,11 +50,7 @@ vi.mock('./components/chat/DeferredChatWidget', () => ({
 }));
 
 vi.mock('./storefront-deferred-footer-chrome', () => ({
-  StorefrontDeferredFooterChrome: ({
-    basePath,
-  }: {
-    basePath: string;
-  }) => (
+  StorefrontDeferredFooterChrome: ({ basePath }: { basePath: string }) => (
     <section aria-label="deferred footer commerce">
       <footer aria-label="Full storefront footer">
         <a href={`${basePath}/about`}>About Us</a>
@@ -88,7 +80,15 @@ const merchantWithPublishablePolicies = {
   },
 } as unknown as MerchantData;
 
-describe('StorefrontChromeRuntime - Footer and Mobile Nav Removal', () => {
+const moneyCategories = [
+  { name: 'Smartphones', slug: 'smartphones' },
+  { name: 'Laptops', slug: 'laptops' },
+  { name: 'Tablets', slug: 'tablets' },
+  { name: 'Gaming', slug: 'gaming' },
+  { name: 'Accessories', slug: 'accessories' },
+];
+
+describe('StorefrontChromeRuntime - SSR Semantic Footer Link Equity', () => {
   it('renders lightweight semantic footer links immediately without a fixed mobile bottom nav while deferring full footer commerce widgets', () => {
     render(
       <StorefrontChromeRuntime
@@ -100,6 +100,9 @@ describe('StorefrontChromeRuntime - Footer and Mobile Nav Removal', () => {
 
     expect(
       screen.queryByRole('navigation', { name: /mobile footer/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: /shop categories/i })
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole('contentinfo', {
@@ -136,5 +139,64 @@ describe('StorefrontChromeRuntime - Footer and Mobile Nav Removal', () => {
     expect(
       screen.queryByRole('contentinfo', { name: /full storefront footer/i })
     ).not.toBeInTheDocument();
+  });
+
+  it('places crawlable Shop Categories nav with semantic ul/li ahead of utility & GMC policy links in SSR HTML', () => {
+    render(
+      <StorefrontChromeRuntime
+        basePath=""
+        merchant={merchantWithPublishablePolicies}
+        navigationCategories={moneyCategories}
+        section="footer"
+      />
+    );
+
+    const fallbackFooter = screen.getByRole('contentinfo', {
+      name: /semantic storefront footer/i,
+    });
+    expect(fallbackFooter).toHaveClass(
+      'min-h-[968px]',
+      'md:min-h-[628px]',
+      'lg:min-h-[488px]'
+    );
+
+    const categoryNav = screen.getByRole('navigation', {
+      name: 'Shop Categories',
+    });
+    const utilityNav = screen.getByRole('navigation', {
+      name: 'Footer navigation',
+    });
+
+    expect(
+      categoryNav.compareDocumentPosition(utilityNav) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    const listItems = within(categoryNav).getAllByRole('listitem');
+    expect(listItems).toHaveLength(5);
+
+    for (const { name, slug } of moneyCategories) {
+      const link = within(categoryNav).getByRole('link', { name });
+      expect(link).toHaveAttribute('href', `/${slug}`);
+      expect(link).toHaveClass('min-h-6', 'min-w-6', 'justify-center');
+    }
+
+    const ssrHtml = renderToStaticMarkup(
+      <StorefrontChromeRuntime
+        basePath=""
+        merchant={merchantWithPublishablePolicies}
+        navigationCategories={moneyCategories}
+        section="footer"
+      />
+    );
+    expect(ssrHtml).toContain('aria-label="Shop Categories"');
+    expect(ssrHtml.indexOf('href="/smartphones"')).toBeLessThan(
+      ssrHtml.indexOf('href="/contact"')
+    );
+    expect(ssrHtml).toContain('href="/returns"');
+    expect(ssrHtml).toContain('href="/shipping"');
+    expect(ssrHtml).toContain('href="/warranty"');
+    expect(ssrHtml).toContain('href="/terms"');
+    expect(ssrHtml).toContain('href="/privacy"');
   });
 });

@@ -92,6 +92,20 @@ export function OgabasseyHolidayHomeBanners({
           />
         </Link>
       ) : null}
+      <Link
+        className={`${styles.banner} ${styles.quiz}`}
+        href={asRoute(`${pathPrefix}/quiz`)}
+        prefetch={false}
+      >
+        <div className={styles.copy}>
+          <h2>Santa’s SuperQuiz</h2>
+          <p>Free to play • 18+ • No purchase needed</p>
+          <span className={styles.action}>
+            See how to win <ArrowRight aria-hidden="true" size={16} />
+          </span>
+        </div>
+        <Image src="/campaigns/superquiz.png" alt="" width={112} height={112} />
+      </Link>
     </section>
   );
 }

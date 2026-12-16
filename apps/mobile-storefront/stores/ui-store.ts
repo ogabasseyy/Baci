@@ -25,6 +25,7 @@ interface UIState {
   isChatOpen: boolean;
   chatInitialMessage: string | null;
   chatMode: ChatMode;
+  letterRequest: number;
   isChatDismissed: boolean;
   openChat: (initialMessage?: string, mode?: ChatMode) => void;
   closeChat: () => void;
@@ -43,13 +44,17 @@ export const useUIStore = create<UIState>((set) => ({
   isChatOpen: false,
   chatInitialMessage: null,
   chatMode: 'assistant',
+  letterRequest: 0,
   isChatDismissed: false,
   openChat: (initialMessage, mode = 'assistant') =>
-    set({
+    set((state) => ({
       isChatOpen: true,
       chatInitialMessage: initialMessage || null,
       chatMode: mode,
-    }),
+      // Each explicit request can reopen the editor even when a previous reply is visible.
+      letterRequest:
+        mode === 'wish' ? state.letterRequest + 1 : state.letterRequest,
+    })),
   closeChat: () =>
     set({
       isChatOpen: false,

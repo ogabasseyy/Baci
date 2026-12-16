@@ -25,7 +25,7 @@
 }
 
 .banner img {
-  inline-size: clamp(3.75rem, 19vw, 7rem);
+  inline-size: clamp(3.75rem, 25%, 7rem);
   block-size: auto;
   flex-shrink: 0;
 }
@@ -48,6 +48,15 @@
   border-color: var(--store-holiday-savings-border);
 }
 
+.quiz {
+  background: radial-gradient(
+    ellipse at 100% 20%,
+    var(--store-holiday-quiz-glow),
+    var(--store-holiday-quiz-background)
+  );
+  border-color: var(--store-holiday-quiz-glow);
+}
+
 .savingsDetailsHero {
   background-color: var(--store-holiday-savings-panel-background);
   color: var(--store-holiday-banner-foreground);
@@ -58,6 +67,8 @@
 }
 
 .copy {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 0.5rem;
 }

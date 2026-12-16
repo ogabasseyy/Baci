@@ -1003,6 +1003,7 @@ export type Database = {
           reading_time_minutes: number | null;
           search_vector: unknown;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -1041,6 +1042,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug: string;
           status?: string | null;
@@ -1079,6 +1081,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug?: string;
           status?: string | null;
@@ -7979,6 +7982,7 @@ export type Database = {
       };
       order_insurance_policies: {
         Row: {
+          activation_failure_reason: string | null;
           activation_reminder_sent_at: string | null;
           certificate_url: string | null;
           claim_comment: string | null;
@@ -7990,19 +7994,26 @@ export type Database = {
           coverage_amount: number;
           created_at: string | null;
           customer_email: string | null;
+          customer_id: string | null;
           customer_name: string | null;
           customer_phone: string | null;
+          expiry_reminder_sent_at: string | null;
           id: string;
           inspection_link: string | null;
           inspection_status: string | null;
           items_insured: Json;
+          legacy_linked_notified_at: string | null;
           merchant_id: string;
           mycover_customer_id: string | null;
-          mycover_policy_id: string;
+          mycover_policy_id: string | null;
           mycover_policy_number: string | null;
           mycover_product_id: string | null;
+          mycover_provider_reference_id: string | null;
           mycover_purchase_id: string | null;
-          order_id: string;
+          mycover_reference_id: string | null;
+          mycover_request_id: string | null;
+          order_id: string | null;
+          order_item_id: string | null;
           policy_expiry_date: string | null;
           policy_start_date: string | null;
           policy_type: string | null;
@@ -8010,10 +8021,12 @@ export type Database = {
           premium_currency: string | null;
           provider_name: string | null;
           shipping_address: Json | null;
+          source: string;
           status: string | null;
           updated_at: string | null;
         };
         Insert: {
+          activation_failure_reason?: string | null;
           activation_reminder_sent_at?: string | null;
           certificate_url?: string | null;
           claim_comment?: string | null;
@@ -8025,19 +8038,26 @@ export type Database = {
           coverage_amount: number;
           created_at?: string | null;
           customer_email?: string | null;
+          customer_id?: string | null;
           customer_name?: string | null;
           customer_phone?: string | null;
+          expiry_reminder_sent_at?: string | null;
           id?: string;
           inspection_link?: string | null;
           inspection_status?: string | null;
           items_insured: Json;
+          legacy_linked_notified_at?: string | null;
           merchant_id: string;
           mycover_customer_id?: string | null;
-          mycover_policy_id: string;
+          mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
-          order_id: string;
+          mycover_reference_id?: string | null;
+          mycover_request_id?: string | null;
+          order_id?: string | null;
+          order_item_id?: string | null;
           policy_expiry_date?: string | null;
           policy_start_date?: string | null;
           policy_type?: string | null;
@@ -8045,10 +8065,12 @@ export type Database = {
           premium_currency?: string | null;
           provider_name?: string | null;
           shipping_address?: Json | null;
+          source?: string;
           status?: string | null;
           updated_at?: string | null;
         };
         Update: {
+          activation_failure_reason?: string | null;
           activation_reminder_sent_at?: string | null;
           certificate_url?: string | null;
           claim_comment?: string | null;
@@ -8060,19 +8082,26 @@ export type Database = {
           coverage_amount?: number;
           created_at?: string | null;
           customer_email?: string | null;
+          customer_id?: string | null;
           customer_name?: string | null;
           customer_phone?: string | null;
+          expiry_reminder_sent_at?: string | null;
           id?: string;
           inspection_link?: string | null;
           inspection_status?: string | null;
           items_insured?: Json;
+          legacy_linked_notified_at?: string | null;
           merchant_id?: string;
           mycover_customer_id?: string | null;
-          mycover_policy_id?: string;
+          mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
-          order_id?: string;
+          mycover_reference_id?: string | null;
+          mycover_request_id?: string | null;
+          order_id?: string | null;
+          order_item_id?: string | null;
           policy_expiry_date?: string | null;
           policy_start_date?: string | null;
           policy_type?: string | null;
@@ -8080,10 +8109,18 @@ export type Database = {
           premium_currency?: string | null;
           provider_name?: string | null;
           shipping_address?: Json | null;
+          source?: string;
           status?: string | null;
           updated_at?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'order_insurance_policies_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'order_insurance_policies_merchant_id_fkey';
             columns: ['merchant_id'];
@@ -8108,8 +8145,15 @@ export type Database = {
           {
             foreignKeyName: 'order_insurance_policies_order_id_fkey';
             columns: ['order_id'];
-            isOneToOne: true;
+            isOneToOne: false;
             referencedRelation: 'orders';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'order_insurance_policies_order_item_id_fkey';
+            columns: ['order_item_id'];
+            isOneToOne: false;
+            referencedRelation: 'order_items';
             referencedColumns: ['id'];
           },
         ];
@@ -8874,6 +8918,7 @@ export type Database = {
           delivered_at: string | null;
           delivery_method: string | null;
           airport_type: string | null;
+          assurance_activation_reminder_sent_at: string | null;
           discount_amount: number | null;
           discount_code_id: string | null;
           exchange_rate: number | null;
@@ -8961,6 +9006,7 @@ export type Database = {
           delivered_at?: string | null;
           delivery_method?: string | null;
           airport_type?: string | null;
+          assurance_activation_reminder_sent_at?: string | null;
           discount_amount?: number | null;
           discount_code_id?: string | null;
           exchange_rate?: number | null;
@@ -9048,6 +9094,7 @@ export type Database = {
           delivered_at?: string | null;
           delivery_method?: string | null;
           airport_type?: string | null;
+          assurance_activation_reminder_sent_at?: string | null;
           discount_amount?: number | null;
           discount_code_id?: string | null;
           exchange_rate?: number | null;
@@ -16543,6 +16590,52 @@ export type Database = {
         };
         Returns: Json;
       };
+      claim_customer_insurance_activation: {
+        Args: {
+          p_items_insured: Json;
+          p_mycover_product_id: string;
+          p_order_id: string;
+          p_order_item_id: string;
+          p_provider_name: string;
+          p_reference_id: string;
+        };
+        Returns: Json;
+      };
+      fail_merchant_insurance_claim: {
+        Args: {
+          p_failure_reason?: string;
+          p_merchant_id: string;
+          p_order_id: string;
+          p_reference_id: string;
+          p_server_proof?: Json;
+        };
+        Returns: boolean;
+      };
+      finalize_customer_insurance_activation: {
+        Args: {
+          p_certificate_url?: string;
+          p_failure_reason?: string;
+          p_items_insured?: Json;
+          p_mycover_customer_id?: string;
+          p_mycover_policy_id?: string;
+          p_mycover_policy_number?: string;
+          p_mycover_provider_reference_id?: string;
+          p_mycover_purchase_id?: string;
+          p_mycover_request_id?: string;
+          p_policy_expiry_date?: string;
+          p_policy_id: string;
+          p_policy_start_date?: string;
+          p_premium_amount?: number;
+          p_reference_id?: string;
+          p_server_proof?: Json;
+          p_status: string;
+        };
+        Returns: boolean;
+      };
+      link_customer_legacy_insurance_policies: {
+        Args: { p_merchant_id?: string };
+        Returns: number;
+      };
       commerce_cart_prepare_checkout_subset: {
         Args: {
           p_cart_id: string;
@@ -20377,6 +20470,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -20414,6 +20508,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -22321,6 +22416,20 @@ export type Database = {
           p_question_id: string;
           p_route_proof: Json;
           p_user_id: string;
+        };
+        Returns: Json;
+      };
+      submit_storefront_product_review: {
+        Args: {
+          p_body?: string | null;
+          p_customer_email: string;
+          p_customer_name?: string | null;
+          p_merchant_id?: string | null;
+          p_order_id?: string | null;
+          p_product_id: string;
+          p_rating: number;
+          p_review_token?: string | null;
+          p_title?: string | null;
         };
         Returns: Json;
       };

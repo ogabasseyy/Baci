@@ -39,9 +39,10 @@ export class GiglStationsService {
 
   async getLocations(
     _countryCode = 'NG',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    timeout?: number
   ): Promise<UnifiedLocation[]> {
-    const stations = await this.getStations(undefined, signal);
+    const stations = await this.getStations(timeout, signal);
     return stations.map((station) => ({
       state: station.StateName || station.State || station.StationName,
       city: station.City || station.StationName,

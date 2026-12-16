@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { reviewSubmissionSchema } from '@/schemas/reviews';
 
+const PRODUCT_ID = '123e4567-e89b-12d3-a456-426614174000';
+const MERCHANT_ID = '123e4567-e89b-12d3-a456-426614174001';
+const ORDER_ID = '123e4567-e89b-12d3-a456-426614174002';
+
 describe('Review Submission Schema', () => {
-  it('should sanitize input fields', () => {
+  it('should sanitize camelCase input fields', () => {
     const maliciousInput = {
-      productId: '123e4567-e89b-12d3-a456-426614174000',
-      merchantId: '123e4567-e89b-12d3-a456-426614174001',
-      customerEmail: 'test@example.com',
+      productId: PRODUCT_ID,
+      merchantId: MERCHANT_ID,
+      customerEmail: 'TEST@Example.com ',
       rating: 5,
       title: '<img src=x onerror=alert(1)>Good product',
       body: '<img src=x onerror=alert(1)>Really good!',
@@ -16,24 +20,71 @@ describe('Review Submission Schema', () => {
     const result = reviewSubmissionSchema.safeParse(maliciousInput);
     expect(result.success).toBe(true);
     if (result.success) {
+      expect(result.data.customerEmail).toBe('test@example.com');
       expect(result.data.title).toBe('Good product');
       expect(result.data.body).toBe('Really good!');
-      // script tag is removed, but content might remain if it wasn't self-closing,
-      // but here <script> is just a tag, so it should be removed.
-      // "John <script> Doe" -> "John  Doe"
       expect(result.data.customerName).toBe('John  Doe');
     }
   });
 
-  it('should validate rating range', () => {
-    const invalidInput = {
-      productId: '123e4567-e89b-12d3-a456-426614174000',
-      merchantId: '123e4567-e89b-12d3-a456-426614174001',
-      customerEmail: 'test@example.com',
-      rating: 6,
+  it('should normalize snake_case ReviewForm payloads without merchantId', () => {
+    const snakeCaseInput = {
+      product_id: PRODUCT_ID,
+      order_id: ORDER_ID,
+      customer_email: 'Buyer@Example.com',
+      customer_name: 'Ada Lovelace',
+      rating: 5,
+      title: 'Verified phone',
+      body: 'Arrived sealed and authentic.',
     };
 
-    const result = reviewSubmissionSchema.safeParse(invalidInput);
+    const result = reviewSubmissionSchema.safeParse(snakeCaseInput);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({
+        productId: PRODUCT_ID,
+        merchantId: undefined,
+        orderId: ORDER_ID,
+        reviewToken: undefined,
+        customerEmail: 'buyer@example.com',
+        customerName: 'Ada Lovelace',
+        rating: 5,
+        title: 'Verified phone',
+        body: 'Arrived sealed and authentic.',
+      });
+    }
+  });
+
+  it('should accept valid 64-hex reviewToken and reject malformed tokens', () => {
+    const validToken = 'A'.repeat(64);
+    const ok = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      orderId: ORDER_ID,
+      reviewToken: validToken,
+      customerEmail: 'buyer@example.com',
+      rating: 5,
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.reviewToken).toBe('a'.repeat(64));
+    }
+
+    const bad = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      orderId: ORDER_ID,
+      reviewToken: 'not-a-valid-hmac',
+      customerEmail: 'buyer@example.com',
+      rating: 5,
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('should validate rating range', () => {
+    const result = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      customerEmail: 'test@example.com',
+      rating: 6,
+    });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues[0].message).toBe('Rating must be at most 5');
@@ -41,34 +92,39 @@ describe('Review Submission Schema', () => {
   });
 
   it('should validate email format', () => {
-    const invalidInput = {
-      productId: '123e4567-e89b-12d3-a456-426614174000',
-      merchantId: '123e4567-e89b-12d3-a456-426614174001',
+    const result = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
       customerEmail: 'invalid-email',
       rating: 5,
-    };
-
-    const result = reviewSubmissionSchema.safeParse(invalidInput);
+    });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues[0].message).toBe('Invalid email format');
     }
   });
 
-  it('should validate UUIDs', () => {
-    const invalidInput = {
+  it('should validate UUIDs for productId, merchantId, and orderId', () => {
+    const badProduct = reviewSubmissionSchema.safeParse({
       productId: 'invalid-uuid',
-      merchantId: '123e4567-e89b-12d3-a456-426614174001',
       customerEmail: 'test@example.com',
       rating: 5,
-    };
+    });
+    expect(badProduct.success).toBe(false);
 
-    const result = reviewSubmissionSchema.safeParse(invalidInput);
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toMatch(
-        /Invalid product ID|Invalid uuid/i
-      );
-    }
+    const badMerchant = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      merchantId: 'not-a-uuid',
+      customerEmail: 'test@example.com',
+      rating: 5,
+    });
+    expect(badMerchant.success).toBe(false);
+
+    const badOrder = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      orderId: 'not-a-uuid',
+      customerEmail: 'test@example.com',
+      rating: 5,
+    });
+    expect(badOrder.success).toBe(false);
   });
 });

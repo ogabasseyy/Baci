@@ -6,10 +6,12 @@ import {
 } from '../credit-direct-popup-return';
 import { useCreditDirectScriptPreload } from './use-credit-direct-script-preload';
 
-const mockLoadCreditDirectScript = vi.fn<() => Promise<void>>();
+const mockLoadCreditDirectScript =
+  vi.fn<(options?: { preload?: boolean }) => Promise<void>>();
 
 vi.mock('@/lib/credit-direct-script-loader', () => ({
-  loadCreditDirectScript: () => mockLoadCreditDirectScript(),
+  loadCreditDirectScript: (options?: { preload?: boolean }) =>
+    mockLoadCreditDirectScript(options),
 }));
 
 describe('useCreditDirectScriptPreload', () => {
@@ -67,6 +69,7 @@ describe('useCreditDirectScriptPreload', () => {
     );
 
     expect(mockLoadCreditDirectScript).toHaveBeenCalledTimes(1);
+    expect(mockLoadCreditDirectScript).toHaveBeenCalledWith({ preload: true });
   });
 
   it('preloads on retry after a popup marker is cleared and enabled flips true', () => {

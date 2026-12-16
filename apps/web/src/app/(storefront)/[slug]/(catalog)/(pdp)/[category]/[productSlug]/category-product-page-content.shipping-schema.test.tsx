@@ -15,6 +15,9 @@ vi.mock(
       mockFetchCachedMerchantZoneSchemaRates(...args),
   })
 );
+vi.mock('@/lib/storefront-product/get-cached-product-schema-reviews', () => ({
+  getCachedProductSchemaReviews: () => Promise.resolve(undefined),
+}));
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
@@ -231,7 +234,7 @@ describe('CategoryProductPageContent streamed merchant shippingDetails', () => {
     }
   });
 
-  it('bounds streamed JSON-LD wait at 150ms while detached background zone warming populates the cache for the next request', async () => {
+  it('bounds streamed JSON-LD wait at SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS (600ms) while detached background zone warming populates the cache for the next request', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       let cachedZoneResult: unknown = null;
@@ -248,12 +251,12 @@ describe('CategoryProductPageContent streamed merchant shippingDetails', () => {
                   hasConfiguredMerchantRates: true,
                 };
                 resolve(cachedZoneResult);
-              }, 400);
+              }, 700);
             })
       );
 
       const firstStream = streamPdpElement(await renderPdp());
-      await vi.advanceTimersByTimeAsync(160);
+      await vi.advanceTimersByTimeAsync(610);
       expect(
         parseJsonLdByType(await firstStream.fullHtmlPromise, 'Product')
       ).toMatchObject({
@@ -262,7 +265,7 @@ describe('CategoryProductPageContent streamed merchant shippingDetails', () => {
         offers: { '@type': 'Offer', price: 850_000 },
       });
 
-      await vi.advanceTimersByTimeAsync(280);
+      await vi.advanceTimersByTimeAsync(150);
       const secondStream = streamPdpElement(await renderPdp());
       await vi.advanceTimersByTimeAsync(5);
       expect(

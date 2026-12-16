@@ -5,14 +5,11 @@ import { createAdminClient } from '@/lib/supabase/admin';
 const DELIVERED_SHIPPING_STATUSES = new Set(['delivered', 'completed']);
 
 /**
- * Send the one-time "Activate Protection" push for an order that has just been
- * delivered, when it carries gadget cover whose pre-loss inspection is still
- * pending.
- *
- * Safe to call from every delivery transition point (carrier webhook, merchant
- * manual update, customer tracking sync): the reminder is claimed atomically
- * via `activation_reminder_sent_at`, so it is sent at most once per policy even
- * if delivery is reported more than once.
+ * Send the one-time "Activate Protection" push for a delivered order:
+ * 1) Policy already exists with `inspection_status = 'pending'` & `inspection_link`, OR
+ * 2) Option B: Order is `paid` + `delivered`/`completed`, has assured `order_items`,
+ *    has no active/processing policy yet, and `orders.assurance_activation_reminder_sent_at`
+ *    has not yet been claimed.
  */
 export async function maybeNotifyActivateProtection(
   orderId: string,
@@ -22,7 +19,9 @@ export async function maybeNotifyActivateProtection(
 
   let orderQuery = supabase
     .from('orders')
-    .select('order_number, customer_id, shipping_status')
+    .select(
+      'order_number, customer_id, shipping_status, payment_status, assurance_activation_reminder_sent_at'
+    )
     .eq('id', orderId);
   if (merchantId) {
     orderQuery = orderQuery.eq('merchant_id', merchantId);
@@ -40,7 +39,7 @@ export async function maybeNotifyActivateProtection(
     return;
   }
 
-  // Inspectable policies still awaiting activation that we haven't nudged yet.
+  // 1. Inspectable policies still awaiting pre-loss verification.
   const { data: policies, error: policiesError } = await supabase
     .from('order_insurance_policies')
     .select('id, status, claim_status')
@@ -53,20 +52,129 @@ export async function maybeNotifyActivateProtection(
     console.error('[ActivateProtection] policy lookup failed:', policiesError);
     return;
   }
-  // Don't nudge "Activate Protection" for a policy whose claim already closed
-  // (paid/declined/etc.) or that is no longer active — e.g. when an
-  // inspection.completed webhook was missed but a claim webhook already landed.
+
   const eligiblePolicies = (policies ?? []).filter(
     (policy) =>
       policy.status === 'active' &&
       !isTerminalClaimStatusToken(policy.claim_status)
   );
-  if (eligiblePolicies.length === 0) return;
 
+  if (eligiblePolicies.length > 0) {
+    await notifyPendingInspectionPolicies({
+      supabase,
+      orderId,
+      orderNumber: order.order_number,
+      customerId: order.customer_id,
+      merchantId,
+      eligiblePolicies,
+    });
+    return;
+  }
+
+  // 2. Option B deferred activation: paid + delivered order with assured items,
+  // no active/processing policy yet, and no prior activation nudge.
+  const isPaid = String(order.payment_status ?? '').toLowerCase() === 'paid';
+  if (!isPaid || order.assurance_activation_reminder_sent_at) {
+    return;
+  }
+
+  const { data: assuredItems, error: itemsError } = await supabase
+    .from('order_items')
+    .select('id')
+    .eq('order_id', orderId)
+    .eq('has_assurance', true);
+
+  if (itemsError) {
+    console.error('[ActivateProtection] item lookup failed:', itemsError);
+    return;
+  }
+  if (!assuredItems || assuredItems.length === 0) {
+    return;
+  }
+
+  const { data: existingPolicies, error: existingError } = await supabase
+    .from('order_insurance_policies')
+    .select('id')
+    .eq('order_id', orderId)
+    .in('status', ['active', 'processing']);
+
+  if (existingError) {
+    console.error(
+      '[ActivateProtection] existing policy check failed:',
+      existingError
+    );
+    return;
+  }
+  if (existingPolicies && existingPolicies.length > 0) {
+    return;
+  }
+
+  const customerUserId = await getCustomerUserId(supabase, order.customer_id);
+  if (!customerUserId) return;
+
+  const { data: claimedOrder, error: claimOrderError } = await supabase
+    .from('orders')
+    .update({ assurance_activation_reminder_sent_at: new Date().toISOString() })
+    .eq('id', orderId)
+    .is('assurance_activation_reminder_sent_at', null)
+    .select('id')
+    .maybeSingle();
+
+  if (claimOrderError || !claimedOrder) {
+    if (claimOrderError) {
+      console.error(
+        '[ActivateProtection] Option B order claim failed:',
+        claimOrderError
+      );
+    }
+    return;
+  }
+
+  const releaseOrderClaim = async (message: string) => {
+    const { error: releaseError } = await supabase
+      .from('orders')
+      .update({ assurance_activation_reminder_sent_at: null })
+      .eq('id', orderId);
+    if (releaseError) {
+      console.error(message, releaseError);
+    }
+  };
+
+  try {
+    const result = merchantId
+      ? await notifyActivateProtection(
+          customerUserId,
+          orderId,
+          order.order_number,
+          { merchantId }
+        )
+      : await notifyActivateProtection(
+          customerUserId,
+          orderId,
+          order.order_number
+        );
+
+    if (result.sent === 0) {
+      await releaseOrderClaim(
+        '[ActivateProtection] failed to release undelivered Option B claim:'
+      );
+    }
+  } catch (error) {
+    console.error('[ActivateProtection] Option B push send failed:', error);
+    await releaseOrderClaim(
+      '[ActivateProtection] failed to release failed Option B claim:'
+    );
+  }
+}
+
+async function getCustomerUserId(
+  supabase: ReturnType<typeof createAdminClient>,
+  customerId: string
+): Promise<string | null> {
   const { data: customer, error: customerError } = await supabase
     .from('customers')
     .select('user_id')
-    .eq('id', order.customer_id)
+    .eq('id', customerId)
     .maybeSingle();
 
   if (customerError) {
@@ -74,14 +182,31 @@ export async function maybeNotifyActivateProtection(
       '[ActivateProtection] customer lookup failed:',
       customerError
     );
-    return;
+    return null;
   }
-  // Guests without an app account can't receive a push; MyCover still emails
-  // them the activation link, so we leave the reminder unclaimed.
-  if (!customer?.user_id) return;
+  return customer?.user_id ?? null;
+}
 
-  // Claim each candidate atomically; only notify if we win at least one. The
-  // `is(..., null)` predicate makes concurrent deliveries race-safe.
+async function notifyPendingInspectionPolicies(options: {
+  supabase: ReturnType<typeof createAdminClient>;
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  merchantId?: string;
+  eligiblePolicies: Array<{ id: string }>;
+}) {
+  const {
+    supabase,
+    orderId,
+    orderNumber,
+    customerId,
+    merchantId,
+    eligiblePolicies,
+  } = options;
+
+  const customerUserId = await getCustomerUserId(supabase, customerId);
+  if (!customerUserId) return;
+
   const claimedIds: string[] = [];
   for (const policy of eligiblePolicies) {
     const { data: claimed, error: claimError } = await supabase
@@ -97,7 +222,6 @@ export async function maybeNotifyActivateProtection(
     }
     if (claimed) claimedIds.push(policy.id);
   }
-
   if (claimedIds.length === 0) return;
 
   const releaseReminderClaims = async (message: string) => {
@@ -113,17 +237,10 @@ export async function maybeNotifyActivateProtection(
   let result: Awaited<ReturnType<typeof notifyActivateProtection>>;
   try {
     result = merchantId
-      ? await notifyActivateProtection(
-          customer.user_id,
-          orderId,
-          order.order_number,
-          { merchantId }
-        )
-      : await notifyActivateProtection(
-          customer.user_id,
-          orderId,
-          order.order_number
-        );
+      ? await notifyActivateProtection(customerUserId, orderId, orderNumber, {
+          merchantId,
+        })
+      : await notifyActivateProtection(customerUserId, orderId, orderNumber);
   } catch (error) {
     console.error('[ActivateProtection] push send failed:', error);
     await releaseReminderClaims(
@@ -132,8 +249,6 @@ export async function maybeNotifyActivateProtection(
     return;
   }
 
-  // If nothing was actually delivered (no token / send failure), release the
-  // claim so a later delivery can retry the reminder.
   if (result.sent === 0) {
     await releaseReminderClaims(
       '[ActivateProtection] failed to release undelivered reminder claim:'

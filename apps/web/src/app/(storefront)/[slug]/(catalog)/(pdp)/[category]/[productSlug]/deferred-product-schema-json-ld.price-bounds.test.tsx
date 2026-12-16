@@ -11,6 +11,9 @@ vi.mock('@/lib/storefront-product/get-cached-product-schema-shipping', () => ({
   getCachedProductSchemaShipping: (...args: unknown[]) =>
     mockGetCachedProductSchemaShipping(...args),
 }));
+vi.mock('@/lib/storefront-product/get-cached-product-schema-reviews', () => ({
+  getCachedProductSchemaReviews: () => Promise.resolve(undefined),
+}));
 
 import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
 
@@ -36,73 +39,65 @@ describe('DeferredProductSchemaJsonLd purchasable-only OfferShippingDetails pari
     vi.clearAllMocks();
   });
 
-  it('includes in-stock restricted Wi-Fi-only variant prices so non-uniform GIGL shipping claims are suppressed', async () => {
-    const cellularProductWithRestrictedVariant = {
+  it('includes all in-stock variant prices and defaults null catalog weight_value to 1 kg while hoisting @id OfferShippingDetails with maxValue across multi-variant ProductGroup', async () => {
+    const cellularProductWithNullWeightAndMultiPriceVariants = {
       id: 'prod-cellular-1',
-      name: 'iPhone 15 Pro',
-      slug: 'iphone-15-pro',
+      name: 'iPhone 13',
+      slug: 'iphone-13',
       description: '5G SIM + eSIM smartphone',
       status: 'active',
-      price: 1_200_000,
-      manage_stock: true,
-      stock: 5,
-      image: 'https://ogabassey.com/iphone-15-pro.jpg',
-      imageLarge: 'https://ogabassey.com/iphone-15-pro.jpg',
+      price: 397_727.28,
+      manage_stock: false,
+      stock: 0,
+      image: 'https://ogabassey.com/iphone-13.jpg',
+      imageLarge: 'https://ogabassey.com/iphone-13.jpg',
       imageHint: '',
       brand: 'Apple',
       gtin: '',
       mpn: '',
       category: 'Smartphones',
       category_slug: 'smartphones',
-      weight_value: 400,
-      weight_unit: 'g',
+      weight_value: null,
+      weight_unit: 'kg',
       has_variants: true,
       variants: [
         {
-          id: 'var-sim',
+          id: 'var-128gb',
           merchant_id: 'merchant-1',
           product_id: 'prod-cellular-1',
-          price_override: 1_200_000,
+          price_override: 397_727.28,
           stock_quantity: 5,
-          attributes: { storage: '256GB', connectivity: 'Physical SIM' },
+          attributes: { storage: '128GB', color: 'Midnight' },
         },
         {
-          id: 'var-wifi-only',
+          id: 'var-512gb',
           merchant_id: 'merchant-1',
           product_id: 'prod-cellular-1',
-          price_override: 950_000,
+          price_override: 515_000,
           stock_quantity: 3,
-          attributes: { storage: '256GB', connectivity: 'WiFi Only' },
+          attributes: { storage: '512GB', color: 'Starlight' },
         },
       ],
     } as unknown as Product;
 
     const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
     const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
-      product: cellularProductWithRestrictedVariant,
+      product: cellularProductWithNullWeightAndMultiPriceVariants,
       merchant,
       baseUrl,
     });
-    mockGetCachedProductSchemaShipping.mockImplementation(
-      async (input: {
-        minProductPrice?: number | null;
-        maxProductPrice?: number | null;
-      }) =>
-        input.minProductPrice !== input.maxProductPrice
-          ? undefined
-          : {
-              '@type': 'OfferShippingDetails',
-              shippingRate: {
-                '@type': 'MonetaryAmount',
-                value: 6500,
-                currency: 'NGN',
-              },
-              shippingDestination: {
-                '@type': 'DefinedRegion',
-                addressCountry: 'NG',
-              },
-            }
-    );
+    mockGetCachedProductSchemaShipping.mockResolvedValue({
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        maxValue: 21_200,
+        currency: 'NGN',
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'NG',
+      },
+    });
 
     const node = await DeferredProductSchemaJsonLd({
       acceptedPaymentMethods: ['Card'],
@@ -110,7 +105,7 @@ describe('DeferredProductSchemaJsonLd purchasable-only OfferShippingDetails pari
       currency: 'NGN',
       derivedSpecData,
       merchant,
-      product: cellularProductWithRestrictedVariant,
+      product: cellularProductWithNullWeightAndMultiPriceVariants,
       productUrl,
       trustProfile,
     });
@@ -118,14 +113,35 @@ describe('DeferredProductSchemaJsonLd purchasable-only OfferShippingDetails pari
 
     expect(mockGetCachedProductSchemaShipping).toHaveBeenCalledWith(
       expect.objectContaining({
-        minProductPrice: 950_000,
-        maxProductPrice: 1_200_000,
+        minProductPrice: 397_727.28,
+        maxProductPrice: 515_000,
+        weightKg: 1,
       })
     );
     const script = container.querySelector(
       'script[type="application/ld+json"]'
     );
-    expect(script?.textContent ?? '').not.toContain('OfferShippingDetails');
+    const parsed = JSON.parse(script?.textContent ?? '{}') as {
+      '@type': string;
+      hasVariant: Array<{ offers: Record<string, unknown> }>;
+    };
+    expect(parsed['@type']).toBe('ProductGroup');
+    expect(parsed.hasVariant[0]?.offers.shippingDetails).toEqual({
+      '@type': 'OfferShippingDetails',
+      '@id': `${productUrl}#shipping-policy`,
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        maxValue: 21_200,
+        currency: 'NGN',
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'NG',
+      },
+    });
+    expect(parsed.hasVariant[1]?.offers.shippingDetails).toEqual({
+      '@id': `${productUrl}#shipping-policy`,
+    });
   });
 
   it('excludes heavier/differently-priced out-of-stock variants from price/weight gates AND omits shippingDetails on out-of-stock variant Offers', async () => {

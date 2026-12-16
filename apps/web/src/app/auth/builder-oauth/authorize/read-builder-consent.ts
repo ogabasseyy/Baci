@@ -2,6 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import type { createClient } from '@/lib/supabase/server';
 import { upstreamAuthorizationBindings } from '@/schemas/builder-upstream-oauth';
+import { selfServiceId } from '../../../../../tools/builder-auth/self-service-id';
 import { readIntent } from '../onboarding-intent';
 import { reconnectIntentCookie } from '../reconnect-intent-cookie';
 import type { BuilderCallback } from './authorization';
@@ -29,7 +30,14 @@ export async function readBuilderConsent(
     const { data, error } = await supabase.rpc('is_builder_pilot_enrolled', {
       p_enrollment: flow.intent.enrollmentId,
     });
-    if (error || data !== true) return null;
+    if (error) return null;
+    if (data !== true) {
+      if (!flow.selfService) return null;
+      const own = await supabase.rpc('is_builder_pilot_enrolled', {
+        p_enrollment: selfServiceId(flow.intent.enrollmentId, actorUserId),
+      });
+      if (own.error || own.data !== true) return null;
+    }
   }
   return readDedicatedBuilderConsent(
     supabase.auth.oauth,

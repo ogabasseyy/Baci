@@ -17,7 +17,24 @@ export async function recheckShoppingSelection(
   const { plan, prior, tenant } = input;
   const index =
     plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
-  const target = index === undefined ? undefined : prior?.targets[index];
+  const saved = index === undefined ? undefined : prior?.targets[index];
+  const pick = prior?.suggestion;
+  // Never override a verified Options selection or a hard requirement.
+  const suggested =
+    saved &&
+    pick &&
+    pick.index === index &&
+    !prior?.selectedSkus?.[pick.index] &&
+    (!saved.storage.length || saved.storage.includes(pick.gb)) &&
+    (!saved.conditions.length ||
+      (pick.condition && saved.conditions.includes(pick.condition)));
+  const target = suggested
+    ? {
+        ...saved,
+        storage: [pick.gb],
+        conditions: pick.condition ? [pick.condition] : saved.conditions,
+      }
+    : saved;
   const clarify = {
     reply: {
       events: [],
@@ -56,7 +73,29 @@ export async function recheckShoppingSelection(
     prior
   );
   if (!intent) return clarify;
-  const checked = await executePhoneShopping(input, intent);
+  // A recommendation narrows the existing target. Compilation normally drops
+  // listing identity on changed options, but these options came from that
+  // listing, and the checks above prevent overriding shopper constraints.
+  const listing = suggested ? prior.productIds?.[pick.index] : undefined;
+  const checked = await executePhoneShopping(
+    input,
+    listing ? { ...intent, productIdFor: () => listing } : intent
+  );
+  // The catalogue may fall back to a model search if the original listing
+  // disappeared. Never quote a different product as the saved recommendation.
+  if (checked && listing && checked.reply.targetProductIds?.[0] !== listing)
+    return {
+      reply: {
+        events: [],
+        text: 'I couldn’t verify the original listing. Would you like me to check other offers for the same configuration?',
+      },
+      state: prior,
+    };
+  if (checked && suggested)
+    return {
+      reply: checked.reply,
+      state: { ...prior, focusedIndex: pick.index },
+    };
   if (!checked || prior.targets.length !== 2 || index === undefined)
     return checked;
   // A read changes focus, not the order or option constraints of the comparison.

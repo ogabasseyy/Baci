@@ -287,7 +287,7 @@ it('keeps the active choice when an explored configuration is unavailable', asyn
   expect(result?.state?.targets).toEqual([target]);
 });
 it('explains why the suggested inspection matters for this shopper', async () => {
-  const inspectionReason =
+  const practicalAdvice =
     'For long shifts away from power, unexpected shutdowns matter more than small scratches.';
   mock.plan.mockResolvedValue({
     ...plan,
@@ -295,12 +295,12 @@ it('explains why the suggested inspection matters for this shopper', async () =>
     checks: ['battery'],
     targets: [],
     priority: null,
-    inspectionReason,
+    practicalAdvice,
   });
   const result = await orchestrateShoppingTurn(
     request('I work long shifts outside. What should I inspect?')
   );
-  expect(result?.reply.text).toContain(inspectionReason);
+  expect(result?.reply.text).toContain(practicalAdvice);
   expect(result?.reply.text).toContain('Check battery health');
   expect(result?.state?.targets).toEqual([target]);
 });

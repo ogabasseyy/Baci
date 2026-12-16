@@ -12,13 +12,15 @@ async function ask(
   currency = 'NGN',
   available = true,
   firstTier = 128,
-  explain = false
+  explain = false,
+  practicalAdvice?: string
 ) {
   const models = ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
   const plannedIntent = compileShoppingIntent(
     {
       intent: mode,
+      practicalAdvice,
       technicalDiscussion: mode === 'compare',
       targets: models.map((model) => ({
         model,
@@ -221,4 +223,16 @@ it('retains useful neutral reasoning about a verified pair even without a techni
   );
   expect(reply?.text).toContain(explanation);
   expect(reply?.suggestion?.index).toBe(1);
+});
+
+it.each([
+  'recommend',
+  'compare',
+] as const)('keeps practical reasoning if synthesis also fails in %s mode', async (mode) => {
+  const advice =
+    'Test moving subjects in dim light because a still portrait can hide motion blur.';
+  const reply = await ask(mode, null, 'NGN', false, 128, false, advice);
+  expect(reply?.text).toContain(advice);
+  expect(reply?.text).not.toContain('everyday apps');
+  expect(reply?.verifiedSources).toEqual([]);
 });

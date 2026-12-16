@@ -39,3 +39,15 @@ it('keeps a shopping choice separate from technical superiority', () => {
       }).success
     ).toBe(false);
 });
+it('keeps technical reasoning when the provider explicitly omits shopping tiers', () => {
+  const explanation =
+    'Hand motion and subject motion require different techniques.';
+  const parsed = ekaettePhoneRankingSchema.parse({
+    preferred: null,
+    choice: null,
+    tiers: null,
+    explanation,
+  });
+  expect(parsed.explanation).toBe(explanation);
+  expect(parsed.tiers).toBeUndefined();
+});

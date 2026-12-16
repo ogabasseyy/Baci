@@ -284,6 +284,7 @@ export function compileShoppingIntent(
         : plan.technicalDiscussion
           ? ('technical' as const)
           : ('facts' as const),
+    practicalAdvice: plan.practicalAdvice,
     decisionNeed: plan.decisionNeed,
     researchFocus: plan.researchFocus,
     compareStorage: plan.priority === 'storage',
@@ -312,6 +313,7 @@ export function compileShoppingIntent(
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };
     outcome: 'recommend' | 'technical' | 'facts';
+    practicalAdvice?: string;
     decisionNeed?: string;
     researchFocus: ShoppingPlan['researchFocus'];
     compareStorage: boolean;

@@ -74,7 +74,14 @@ export async function answerFeatureQuestion(
     return {
       pick:
         goal &&
-        recommendPhoneOption(results, goal, money, undefined, previousPick),
+        recommendPhoneOption(
+          results,
+          goal,
+          money,
+          undefined,
+          previousPick,
+          plan?.practicalAdvice
+        ),
       featureChoice: null,
     };
   if (!plan) return { pick: null, featureChoice: null };
@@ -94,6 +101,10 @@ export async function answerFeatureQuestion(
       [],
       plan.topic
     );
+    if (!explanation && plan.practicalAdvice)
+      reply.text = [plan.practicalAdvice, reply.text]
+        .filter(Boolean)
+        .join('\n\n');
     if (explanation) reply.text = [explanation, ...citations].join('\n\n');
     return { pick: reply, featureChoice };
   }
@@ -103,7 +114,8 @@ export async function answerFeatureQuestion(
     goal,
     money,
     { ...assessment, preferred: featureChoice, explanation },
-    previousPick
+    previousPick,
+    plan.practicalAdvice
   );
   if (pick && citations.length) pick.text += `\n\n${citations.join('\n')}`;
   return { pick, featureChoice };

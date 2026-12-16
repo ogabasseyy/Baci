@@ -73,10 +73,10 @@ it('accepts a short inspection reason without links, money or identifiers', () =
   expect(
     shoppingPlanSchema.parse({
       ...advice,
-      inspectionReason: 'Long days out make battery life important.',
-    }).inspectionReason
+      practicalAdvice: 'Long days out make battery life important.',
+    }).practicalAdvice
   ).toContain('Long days');
-  for (const inspectionReason of [
+  for (const practicalAdvice of [
     '₦5000',
     'https://example.com',
     'me@example.com',
@@ -84,6 +84,6 @@ it('accepts a short inspection reason without links, money or identifiers', () =
     'x'.repeat(241),
   ])
     expect(
-      shoppingPlanSchema.safeParse({ ...advice, inspectionReason }).success
-    ).toBe(false);
+      shoppingPlanSchema.parse({ ...advice, practicalAdvice }).practicalAdvice
+    ).toBeUndefined();
 });

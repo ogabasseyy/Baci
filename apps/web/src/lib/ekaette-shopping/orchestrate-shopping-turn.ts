@@ -243,7 +243,7 @@ export async function orchestrateShoppingTurn(input: {
     result = {
       reply: {
         events: [],
-        text: [plan.inspectionReason, ...tips].filter(Boolean).join('\n\n'),
+        text: [plan.practicalAdvice, ...tips].filter(Boolean).join('\n\n'),
       },
       state: prior,
     };

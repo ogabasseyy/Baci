@@ -7,6 +7,8 @@ export const ekaettePhoneRankingSchema = z.strictObject({
   tiers: z
     .array(z.number().int().min(1).max(16384).nullable())
     .length(2)
+    .nullish()
+    .transform((tiers) => tiers ?? undefined)
     .optional(),
   explanation: z
     .string()

@@ -71,3 +71,20 @@ it('binds a single eligible offer only if the missing side is explicit and verif
   );
   expect(chooseMerchantOffer([left], 128, 0, [256, null])?.matched).toBe(false);
 });
+it('uses the assessed pair when the model sees no feature winner, unless the shopper prioritised minimum spend', () => {
+  const offers = [
+    { index: 0, price: 270, tier: 64 },
+    { index: 0, price: 320, tier: 128 },
+    { index: 1, price: 399, tier: 128 },
+  ];
+  expect(chooseMerchantOffer(offers, 0, null, [128, 128])).toMatchObject({
+    best: offers[1],
+    peer: offers[2],
+    matched: true,
+  });
+  expect(chooseMerchantOffer(offers, 0, null, [128, 128], true)).toMatchObject({
+    best: offers[0],
+    matched: false,
+  });
+  expect(chooseMerchantOffer(offers, 0, null, [512, 128])?.matched).toBe(false);
+});

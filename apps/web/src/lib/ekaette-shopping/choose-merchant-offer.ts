@@ -26,12 +26,12 @@ export function chooseMerchantOffer<
   // Model output identifies existing offers only. Validate both sides before
   // accepting the explanation, including the alternative it compares against.
   // Explicit requirements have already filtered valid offers. The workload floor is a fallback preference only.
-  const selected = valid
-    .filter((o) => o.index === choice && o.tier === tiers?.[o.index])
-    .sort(byValue)[0];
-  const alternative = valid
-    .filter((o) => o.index !== choice && o.tier === tiers?.[o.index])
-    .sort(byValue)[0];
+  // When the model can't establish a winner it may still have evaluated
+  // a valid pair. Break the tie within that pair, not across unrelated tiers.
+  const quoted = valid.filter((o) => o.tier === tiers?.[o.index]).sort(byValue);
+  const selected =
+    choice === null ? quoted[0] : quoted.find((o) => o.index === choice);
+  const alternative = quoted.find((o) => o.index !== selected?.index);
   // A null peer reflects a confirmed exclusion only when no competing
   // offer exists. Never let the model omit an eligible comparison.
   const onlyEligible =
@@ -55,10 +55,5 @@ export function chooseMerchantOffer<
   const peer =
     others.filter((o) => o.tier >= floor).sort(byValue)[0] ??
     others.sort((a, b) => b.tier - a.tier || byValue(a, b))[0];
-  const neutralPair =
-    choice === null &&
-    !!peer &&
-    tiers?.[best.index] === best.tier &&
-    tiers?.[peer.index] === peer.tier;
-  return { best, peer, matched: neutralPair };
+  return { best, peer, matched: false };
 }

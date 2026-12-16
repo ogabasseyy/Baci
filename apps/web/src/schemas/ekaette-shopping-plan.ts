@@ -88,13 +88,14 @@ export const shoppingPlanSchema = z.strictObject({
     })
     .optional(),
   selectionIndex: z.number().int().min(0).max(1).optional(),
-  inspectionReason: z
+  practicalAdvice: z
     .string()
     .trim()
     .min(1)
     .max(240)
     .refine((text) => !/[\p{N}\p{Sc}<>[\]@:/\\—\r\n]|\.\S/u.test(text))
-    .optional(),
+    .optional()
+    .catch(undefined),
   checks: z
     .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
     .min(1)

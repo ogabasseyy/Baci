@@ -30,7 +30,8 @@ export function recommendPhoneOption(
   goal: Goal,
   money: Intl.NumberFormat,
   assessment?: PhoneAssessment,
-  previousPick?: { index: number; gb: number; condition?: string }
+  previousPick?: { index: number; gb: number; condition?: string },
+  practicalAdvice?: string
 ) {
   const offers = results.flatMap(({ facts, products, productName }, index) => {
     if (!productName || products.length !== 1 || facts?.min === undefined)
@@ -98,6 +99,8 @@ export function recommendPhoneOption(
     lines.push(
       `It’s a compromise. That’s the most space I could confirm for your requirements. You’ll need to move files off the phone more often.`
     );
+  else if (practicalAdvice && !(assessment?.explanation && matched))
+    lines.push(practicalAdvice);
   else if (assessment) {
     if (assessment.explanation && matched) lines.push(assessment.explanation);
     else if (saved) lines.push(reasons[goal.use]);

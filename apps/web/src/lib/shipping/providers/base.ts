@@ -73,7 +73,7 @@ export interface ShippingProvider {
    */
   getLocations?(
     countryCode: string,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; timeout?: number }
   ): Promise<UnifiedLocation[]>;
 }
 

@@ -1,3 +1,4 @@
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import {
@@ -13,6 +14,7 @@ import {
 import { buildProductKeySpecsSection } from '@/lib/llms-product-specs-markdown';
 import { normalizeOrigin } from '@/lib/normalize-origin';
 import { normalizeProduct, type RawDbProduct } from '@/lib/normalize-product';
+import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   coerceStorefrontManageStock,
@@ -43,6 +45,13 @@ export function buildStorefrontHomeMarkdown(
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
+  const isOgabasseyTemplate = merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  const repairsEnabled =
+    isOgabasseyTemplate ||
+    isRepairsCatalogEnabled({
+      businessType: merchant.business_type,
+      repairsCatalogEnabled: merchant.feature_settings?.repairs_catalog_enabled,
+    });
 
   return [
     ...buildMerchantIntro(merchant, normalizedOrigin),
@@ -51,7 +60,16 @@ export function buildStorefrontHomeMarkdown(
     `- ${normalizedOrigin}/cart`,
     `- ${normalizedOrigin}/checkout`,
     `- ${normalizedOrigin}/track-order`,
-    merchant.pages?.about || merchant.about_page
+    repairsEnabled
+      ? `- ${normalizedOrigin}/repairs (Device repairs, diagnostics, and upfront quotes)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/swap (Device trade-in and upgrade valuation)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/imei-check (Pre-purchase phone IMEI verification and blacklist safety check)`
+      : '',
+    merchant.pages?.about || merchant.about_page || isOgabasseyTemplate
       ? `- ${normalizedOrigin}/about`
       : '',
     merchant.pages?.contact ||
@@ -59,6 +77,8 @@ export function buildStorefrontHomeMarkdown(
     resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
       : '',
+    isOgabasseyTemplate ? `- ${normalizedOrigin}/warranty` : '',
+    isOgabasseyTemplate ? `- ${normalizedOrigin}/returns` : '',
     getStorefrontFaqItems(merchant).length > 0
       ? `- ${normalizedOrigin}/faq`
       : '',

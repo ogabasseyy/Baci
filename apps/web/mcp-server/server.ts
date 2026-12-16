@@ -1831,7 +1831,7 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
     async (args) => {
       const info: Record<string, string> = {
         general:
-          '**Ogabassey** sells physical consumer electronics. Browse products and check current details at https://ogabassey.com.',
+          '**Ogabassey** (Ogabassey Services Limited, Ikeja, Lagos) sells new, open-box, and tested pre-owned smartphones, laptops, gaming consoles, and accessories at https://ogabassey.com. Beyond retail, customers can book diagnostics and repairs via Ogabassey Repair Service (https://ogabassey.com/repairs), trade in devices toward an upgrade (https://ogabassey.com/swap), verify phone IMEI status before buying or swapping (https://ogabassey.com/imei-check), and read store background at https://ogabassey.com/about.',
         contact:
           '**Contact**\n\nUse the current Ogabassey help page: https://ogabassey.com/contact.',
         shipping:

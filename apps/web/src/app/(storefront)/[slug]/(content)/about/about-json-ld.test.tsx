@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 
 const mockBuildMerchantTrustProfile = vi.fn();
+const mockEnrichMerchantReviewAuthority = vi.fn();
 
 vi.mock('@/lib/cached-data', () => ({
   getMerchantByIdentifier: vi.fn(),
@@ -15,6 +16,11 @@ vi.mock('@/lib/sanitize-json-ld', () => ({
 vi.mock('@/lib/storefront-trust/build-merchant-trust-profile', () => ({
   buildMerchantTrustProfile: (...args: unknown[]) =>
     mockBuildMerchantTrustProfile(...args),
+}));
+
+vi.mock('@/lib/storefront-trust/enrich-merchant-review-authority', () => ({
+  enrichMerchantReviewAuthority: (...args: unknown[]) =>
+    mockEnrichMerchantReviewAuthority(...args),
 }));
 
 vi.mock('@/types/about-page', async () => {
@@ -37,6 +43,7 @@ describe('AboutJsonLd', () => {
   beforeEach(() => {
     vi.mocked(getMerchantByIdentifier).mockReset();
     mockBuildMerchantTrustProfile.mockReset();
+    mockEnrichMerchantReviewAuthority.mockReset();
     mockedGenerateAboutPageJsonLd.mockClear();
   });
 
@@ -86,5 +93,74 @@ describe('AboutJsonLd', () => {
     const script = document.querySelector('script[type="application/ld+json"]');
     expect(script?.textContent).toContain('Public story');
     expect(mockedGenerateAboutPageJsonLd).toHaveBeenCalledTimes(1);
+  });
+
+  it('emits AboutPage JSON-LD with enriched Google AggregateRating for the Ogabassey template even when DB about_page is empty', async () => {
+    vi.mocked(getMerchantByIdentifier).mockResolvedValue({
+      business_name: 'Ogabassey',
+      is_published: true,
+      template_id: 'ogabassey',
+      about_page: {},
+      pages: {},
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+      country: 'NG',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+    mockBuildMerchantTrustProfile.mockReturnValue({
+      supportEmail: 'support@ogabassey.com',
+      socialLinks: {},
+      derivedLinks: {},
+      merchantReviewAuthority: {
+        attributionLabel: 'Google Maps',
+        placeId: 'ChIJychoUsKNOxARHWCwVgvx670',
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
+      },
+    });
+    mockEnrichMerchantReviewAuthority.mockResolvedValue({
+      supportEmail: 'support@ogabassey.com',
+      socialLinks: {},
+      derivedLinks: {},
+      merchantReviewAuthority: {
+        attributionLabel: 'Google Maps',
+        googleMapsUrl: 'https://maps.google.com/?cid=13685296923696717853',
+        placeId: 'ChIJychoUsKNOxARHWCwVgvx670',
+        rating: 4.6,
+        reviewsSortedBy: 'relevance',
+        source: 'google_maps',
+        totalReviews: 269,
+      },
+    });
+
+    const ui = await AboutJsonLd({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(ui).not.toBeNull();
+    render(ui);
+
+    const scripts = document.querySelectorAll(
+      'script[type="application/ld+json"]'
+    );
+    const parsed = JSON.parse(
+      scripts[scripts.length - 1]?.textContent || '{}'
+    ) as {
+      '@type': string;
+      mainEntity: {
+        description?: string;
+        aggregateRating?: Record<string, unknown>;
+      };
+    };
+    expect(parsed['@type']).toBe('AboutPage');
+    expect(parsed.mainEntity.description).toContain(
+      'Ogabassey Services Limited'
+    );
+    expect(parsed.mainEntity.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.6,
+      reviewCount: 269,
+      bestRating: 5,
+      worstRating: 1,
+    });
   });
 });

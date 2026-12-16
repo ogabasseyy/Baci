@@ -1,9 +1,20 @@
 import { unstable_cache } from 'next/cache';
-import { getGooglePlacesApiKey } from '@/env';
 import { normalizeGooglePlaceId } from '@/lib/google-place-id-normalization';
 
 const NEW_PLACES_API_BASE = 'https://places.googleapis.com/v1';
 const GOOGLE_PLACES_REQUEST_TIMEOUT_MS = 5_000;
+
+// Read Google Places API credentials directly rather than importing `@/env`,
+// which also exports service-role keys and causes storefront server components
+// calling `enrichMerchantReviewAuthority` to reach credential authority in
+// `verify-event-pipeline-boundaries.live.test.ts`.
+function readGooglePlacesApiKey(): string | undefined {
+  return (
+    process.env.GOOGLE_PLACES_API_KEY?.trim() ||
+    process.env.GOOGLE_MAPS_API_KEY?.trim() ||
+    undefined
+  );
+}
 
 export const GOOGLE_PLACE_REVIEW_FIELD_MASK = [
   'displayName',
@@ -151,7 +162,7 @@ export const getCachedGooglePlacesReviews = unstable_cache(
       throw new Error('Invalid Google Place ID');
     }
 
-    const apiKey = getGooglePlacesApiKey();
+    const apiKey = readGooglePlacesApiKey();
 
     if (!apiKey) {
       throw new Error('Google Places API key not configured');

@@ -123,7 +123,7 @@ export const STOREFRONT_PRIMARY_LINKS: readonly LlmsLink[] = [
   {
     title: 'Reviews',
     path: '/reviews',
-    note: 'Customer review surface',
+    note: 'Signed-in customer order review portal (public store ratings are published on Google Maps and store metadata)',
   },
   {
     title: 'Blog',
@@ -136,17 +136,17 @@ export const STOREFRONT_FEATURE_LINKS = {
   repairs: {
     title: 'Repairs',
     path: '/repairs',
-    note: 'Bookable device repair services and diagnostics',
+    note: 'Bookable device repair services, diagnostics, and upfront quotes to keep electronics working longer',
   },
   swap: {
     title: 'Swap & Trade-In',
     path: '/swap',
-    note: 'Device trade-in and upgrade valuation flow',
+    note: 'Device trade-in and upgrade valuation flow to put an existing device toward a replacement',
   },
   imeiCheck: {
     title: 'IMEI Check',
     path: '/imei-check',
-    note: 'Phone IMEI status verification tool',
+    note: 'Pre-purchase phone IMEI verification and blacklist safety check before buying, swapping, repairing, or reselling',
   },
 } as const satisfies Record<string, LlmsLink>;
 

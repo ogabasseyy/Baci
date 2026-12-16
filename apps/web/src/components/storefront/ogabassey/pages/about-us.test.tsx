@@ -281,13 +281,13 @@ describe('OgabasseyV2AboutUs', () => {
   });
 
   describe('static sections', () => {
-    it('renders the stats strip with all four stats labels', () => {
+    it('renders verifiable trust stats without placeholder counts', () => {
       render(<OgabasseyV2AboutUs />);
-
-      expect(screen.getByText('Happy Customers')).toBeInTheDocument();
-      expect(screen.getByText('Gadgets Sold')).toBeInTheDocument();
-      expect(screen.getByText('Years of Trust')).toBeInTheDocument();
-      expect(screen.getByText('Team Members')).toBeInTheDocument();
+      expect(screen.getByText('Pre-Purchase Safety')).toBeInTheDocument();
+      expect(screen.getByText('In-Store Defect Returns')).toBeInTheDocument();
+      expect(screen.getByText('Quality-Checked Devices')).toBeInTheDocument();
+      expect(screen.getByText('Delivery & Support')).toBeInTheDocument();
+      expect(screen.queryByText('50k+')).toBeNull();
     });
 
     it('renders the three core value headings', () => {

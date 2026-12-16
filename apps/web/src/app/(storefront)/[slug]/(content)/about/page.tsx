@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { OgabasseyV2AboutUs } from '@/components/storefront/ogabassey/pages/about-us';
+import { OGABASSEY_DEFAULT_STORY } from '@/components/storefront/ogabassey/pages/about-us-stats';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
@@ -12,6 +13,8 @@ import {
 import { buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { enrichMerchantReviewAuthority } from '@/lib/storefront-trust/enrich-merchant-review-authority';
 import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import type { MerchantAboutPage } from '@/types/about-page';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
@@ -34,11 +37,13 @@ export async function generateMetadata({
 
   const aboutPage = (merchant.about_page || {}) as MerchantAboutPage;
   const legacyAboutContent = merchant.pages?.about;
+  const isOgabasseyMerchant = merchant.slug?.toLowerCase() === 'ogabassey';
 
   const description =
     aboutPage.story ||
     aboutPage.mission ||
     legacyAboutContent ||
+    (isOgabasseyMerchant ? OGABASSEY_DEFAULT_STORY : undefined) ||
     merchant.site_description ||
     `Discover ${merchant.business_name}'s story, mission, verified store details, and customer support commitments before you shop.`;
   const baseUrl = buildStoreUrl(merchant);
@@ -117,9 +122,19 @@ async function AboutContent({ params }: PageProps) {
   // try/catch cannot catch React render errors.
   if (TemplateAbout) {
     const merchantData = toTemplateMerchantData(merchant);
+    const baseTrustProfile = buildMerchantTrustProfile(
+      merchant,
+      buildStoreUrl(merchant)
+    );
+    const trustProfile = baseTrustProfile.merchantReviewAuthority
+      ? await enrichMerchantReviewAuthority(baseTrustProfile)
+      : baseTrustProfile;
     return (
       <>
-        <TemplateAbout merchant={merchantData} />
+        <TemplateAbout
+          merchant={merchantData}
+          reviewAuthority={trustProfile.merchantReviewAuthority}
+        />
         <ContentPageCrawlSummary
           kind="about"
           merchantName={merchant.business_name}

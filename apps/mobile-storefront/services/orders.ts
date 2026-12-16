@@ -30,8 +30,8 @@ import {
 import { buildSnapshottedOrderPayload } from './orders-credit-freeze';
 import { releaseCreditAfterDefinitiveRejection } from './orders-credit-release';
 import {
-  assertLiveCheckoutSendOwner,
   resolveCheckoutOrderAuth,
+  verifyLiveCheckoutSendOwner,
 } from './orders-live-auth-owner';
 import {
   getCustomerOrders as getCustomerOrdersForMerchant,
@@ -126,14 +126,17 @@ export async function createOrder(
   // A persisted token can still be accepted by Auth while the Data API no
   // longer has a compatible signing key for it. Refresh before the money/order
   // boundary so PostgREST receives a token minted by the active signing key.
-  const { outcome: authOutcome, storedSession } =
-    await resolveCheckoutOrderAuth({
-      auth: supabase.auth,
-      expectedOwner: options?.expectedOwner,
-      initialStoredSession: initialSession.session,
-      readCurrentStoredSession: () =>
-        getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey),
-    });
+  const {
+    outcome: authOutcome,
+    storedSession,
+    usedActiveSessionRecovery,
+  } = await resolveCheckoutOrderAuth({
+    auth: supabase.auth,
+    expectedOwner: options?.expectedOwner,
+    initialStoredSession: initialSession.session,
+    readCurrentStoredSession: () =>
+      getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey),
+  });
   const { session } = authOutcome.result;
   const {
     data: { user },
@@ -199,11 +202,12 @@ export async function createOrder(
         storageUserId: sendSession.session?.user?.id,
       });
     } else {
-      assertLiveCheckoutSendOwner(options?.expectedOwner, {
+      await verifyLiveCheckoutSendOwner(options?.expectedOwner, {
+        auth: supabase.auth,
         authFailureReason: authOutcome.failureReason,
         resolvedUserIds: [user?.id, session?.user?.id],
-        storageReadInconclusive: sendSession.timedOut,
-        storageUserId: sendSession.session?.user?.id,
+        sendSession,
+        usedActiveSessionRecovery,
       });
     }
 

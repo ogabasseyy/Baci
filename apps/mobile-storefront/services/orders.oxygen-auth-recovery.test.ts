@@ -51,6 +51,38 @@ describe('createOrder live authenticated Oxygen checkout recovery', () => {
     });
   });
 
+  it('recovers when both initial and final direct storage reads miss but getSession holds the active session', async () => {
+    const active = sessionFixture('active-access', 'active-refresh', userAId);
+    const refreshed = sessionFixture(
+      'refreshed-access',
+      'refreshed-refresh',
+      userAId
+    );
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: null,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(null);
+    mocks.mockGetSession.mockResolvedValue({
+      data: { session: active },
+      error: null,
+    });
+    mocks.mockRefreshSession.mockResolvedValue({
+      data: { session: refreshed },
+      error: null,
+    });
+
+    const result = await createOrder(oxygenRequest, {
+      checkoutGeneration: 'cart-oxygen-1',
+      expectedOwner: userAId,
+    });
+
+    expect(result.order.id).toBe('11111111-1111-4111-8111-111111111111');
+    expect(mocks.mockFetchWithRetry.mock.calls[0]?.[1]?.headers).toMatchObject({
+      Authorization: 'Bearer refreshed-access',
+    });
+  });
+
   it('recovers from AuthRefreshDiscardedError when getSession holds the rotated session', async () => {
     const stale = sessionFixture('stale-access', 'stale-refresh', userAId);
     const rotated = sessionFixture(

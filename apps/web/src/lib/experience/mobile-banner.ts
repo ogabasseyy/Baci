@@ -1,4 +1,4 @@
-import type { Sharp } from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 // Match the asset service's full-colour PNG encoding before enforcing its byte limit.
 export async function mobileBanner(photo: Sharp) {
   const png = await photo.clone().png().toBuffer();
@@ -14,4 +14,18 @@ export async function mobileBanner(photo: Sharp) {
     })
     .png()
     .toBuffer();
+}
+
+export async function bannerImage(bytes: string) {
+  const photo = sharp(Buffer.from(bytes, 'base64'), {
+    limitInputPixels: 24000000,
+  });
+  if (!['png', 'jpeg', 'webp'].includes((await photo.metadata()).format ?? ''))
+    return null;
+  return photo.rotate().resize({
+    width: 1280,
+    height: 1280,
+    fit: 'inside',
+    withoutEnlargement: true,
+  });
 }

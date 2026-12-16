@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { experienceSourcePathSchema } from './experience-manifest';
+import { experienceDigest } from './experience-upload';
 
 const revision = z.object({
   merchantId: z.uuid(),
@@ -87,6 +88,7 @@ export const mobileDraftInput = z.discriminatedUnion('action', [
       ...revision.shape,
       design: mobileDesign.nullable().optional(),
       action: z.literal('save'),
+      baseDigest: experienceDigest.optional(),
       title: title.optional(),
       requestId: z.uuid(),
     })

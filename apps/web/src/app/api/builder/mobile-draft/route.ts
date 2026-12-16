@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import sharp from 'sharp';
+
 import { checkBuilderAiRateLimit } from '@/lib/builder-ai/builder-ai-rate-limit';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { loadOfflineAssets, storeAsset } from '@/lib/experience/asset-service';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { currentDraft } from '@/lib/experience/current-draft';
-import { mobileBanner } from '@/lib/experience/mobile-banner';
+import { bannerImage, mobileBanner } from '@/lib/experience/mobile-banner';
 import { mobileCopy } from '@/lib/experience/mobile-copy';
 import {
   applyDesign,
@@ -25,21 +25,9 @@ import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
 import { getBuilderRequestContext } from '../builder-request-context';
+import { confirmMobileSave } from './confirm-mobile-save';
 import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
-async function bannerImage(bytes: string) {
-  const photo = sharp(Buffer.from(bytes, 'base64'), {
-    limitInputPixels: 24000000,
-  });
-  if (!['png', 'jpeg', 'webp'].includes((await photo.metadata()).format ?? ''))
-    return null;
-  return photo.rotate().resize({
-    width: 1280,
-    height: 1280,
-    fit: 'inside',
-    withoutEnlargement: true,
-  });
-}
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -115,7 +103,22 @@ export async function POST(request: Request) {
       return input.action === 'inspect' ? reply({ draft: null }) : conflict();
     if (!runtime?.captureMobileDraft)
       return reply({ error: 'Private preview is offline.' }, 503);
-    if (input.action !== 'inspect' && input.version !== head.version)
+    const replayBase =
+      input.action === 'save' && input.version + 1 === head.version
+        ? input.baseDigest
+        : undefined;
+    if (
+      input.action === 'save' &&
+      input.baseDigest &&
+      !replayBase &&
+      input.baseDigest !== head.baseDigest
+    )
+      return conflict();
+    if (
+      !replayBase &&
+      input.action !== 'inspect' &&
+      input.version !== head.version
+    )
       return conflict();
     if (input.action === 'rewrite') {
       if (!checkBuilderAiRateLimit(`builder:${ctx.actorUserId}`).allowed)
@@ -133,7 +136,7 @@ export async function POST(request: Request) {
       .from('experience_artifacts')
       .select('manifest')
       .eq('merchant_id', merchantId)
-      .eq('id', head.artifactId)
+      .eq(replayBase ? 'source_digest' : 'id', replayBase ?? head.artifactId)
       .single();
     if (row.error) throw Error('UNAVAILABLE');
     const manifest = parseExperienceManifest(row.data.manifest);
@@ -241,6 +244,16 @@ export async function POST(request: Request) {
         );
     }
     if (input.action === 'save') {
+      if (replayBase)
+        return (await confirmMobileSave(
+          ctx,
+          head,
+          parseExperienceManifest(manifest),
+          replayBase,
+          input.requestId
+        ))
+          ? reply({ version: head.version })
+          : conflict();
       const saved = await patchSource(
         ctx,
         {
@@ -271,7 +284,7 @@ export async function POST(request: Request) {
       input.page
     );
     if ((await currentDraft(ctx))?.version !== head.version) return conflict();
-    return reply({ png, version: head.version });
+    return reply({ png, version: head.version, baseDigest: head.baseDigest });
   } catch {
     return reply({ error: 'Unable to load this private draft.' }, 503);
   }

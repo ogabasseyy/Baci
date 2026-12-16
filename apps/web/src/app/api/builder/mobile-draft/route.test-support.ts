@@ -16,6 +16,7 @@ vi.mock('@/lib/supabase/mobile-auth', () => ({
 }));
 vi.mock('@/lib/experience/authorization', () => ({
   requireExperienceOwner: f.owner,
+  ownerRpcArgs: () => ({}),
 }));
 vi.mock('@/lib/experience/current-draft', () => ({ currentDraft: f.current }));
 vi.mock('@/lib/experience/source-service', () => ({ patchSource: f.save }));

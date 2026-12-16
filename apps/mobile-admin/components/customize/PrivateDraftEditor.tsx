@@ -3,7 +3,6 @@ import { Stack } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -13,10 +12,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { CustomizeViewModeToggle } from './CustomizeViewModeToggle';
+import { confirmPageChange } from './confirm-page-change';
 import { DesignPanel } from './DesignPanel';
 import { validDesign } from './design';
 import { editorStyles as s } from './editorStyles';
 import { HeadlineEditor } from './HeadlineEditor';
+import type { PreviewResult, Snapshot } from './mobile-draft';
 import {
   draftRequest,
   editablePages,
@@ -45,11 +46,10 @@ export function PrivateDraftEditor({
   const [panel, showPanel] = useState(false);
   const [draft, setDraft] = useState(current);
   const [title, setTitle] = useState(current.title);
-
   const [mode, setMode] = useState<'chat' | 'preview'>('chat');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [snapshot, setSnapshot] = useState<{ key: string; png: string }>();
+  const [snapshot, setSnapshot] = useState<Snapshot>();
   const snapshotKey = (v: number, t: string | null) =>
     JSON.stringify([merchantId, page, v, t, design]);
   const key = snapshotKey(draft.version, title);
@@ -88,7 +88,7 @@ export function PrivateDraftEditor({
     setMode('preview');
     if (png) return;
     void run('Rendering your private storefront…', async () => {
-      const result = await draftRequest<{ png: string; version: number }>({
+      const result = await draftRequest<PreviewResult>({
         action: 'preview',
         page,
         merchantId,
@@ -98,11 +98,16 @@ export function PrivateDraftEditor({
       });
       if (!result.png || result.version !== draft.version)
         throw Error('Preview expired. Please retry.');
-      setSnapshot({ key, png: result.png });
+      setSnapshot({
+        key,
+        png: result.png,
+        baseDigest: result.baseDigest,
+        requestId: randomUUID(),
+      });
     });
   }
   function save() {
-    if (!changed || !png) return;
+    if (!changed || !png || !snapshot) return;
     void run('Saving privately…', async () => {
       const result = await draftRequest<{ version: number }>({
         action: 'save',
@@ -111,7 +116,8 @@ export function PrivateDraftEditor({
         version: draft.version,
         ...(restyled ? { design } : {}),
         ...((created || title !== draft.title) && title ? { title } : {}),
-        requestId: randomUUID(),
+        requestId: snapshot.requestId,
+        baseDigest: snapshot.baseDigest,
       });
       if (!Number.isInteger(result.version) || result.version <= draft.version)
         throw Error('Reopen Copilot to refresh your draft.');
@@ -122,7 +128,10 @@ export function PrivateDraftEditor({
         design,
       });
       setTitle(savedTitle);
-      setSnapshot({ key: snapshotKey(result.version, savedTitle), png });
+      setSnapshot({
+        ...snapshot,
+        key: snapshotKey(result.version, savedTitle),
+      });
       setSaved(true);
       await refresh();
     });
@@ -148,19 +157,7 @@ export function PrivateDraftEditor({
           select={(next) => {
             if (next === page) return;
             if (!changed) select(next);
-            else
-              Alert.alert(
-                'Discard unsaved edits?',
-                'Save your draft first to keep these changes.',
-                [
-                  { text: 'Stay', style: 'cancel' },
-                  {
-                    text: 'Discard',
-                    style: 'destructive',
-                    onPress: () => select(next),
-                  },
-                ]
-              );
+            else confirmPageChange(() => select(next));
           }}
         />
       )}

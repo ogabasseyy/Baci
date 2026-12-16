@@ -35,7 +35,13 @@ export function draftRequest<T>(
   input: { page?: string; merchantId: string; design?: Design | null } & (
     | { action: 'inspect' }
     | { action: 'preview'; version: number; title?: string }
-    | { action: 'save'; version: number; title?: string; requestId: string }
+    | {
+        action: 'save';
+        version: number;
+        title?: string;
+        requestId: string;
+        baseDigest?: string;
+      }
   )
 ) {
   return apiClient<T>('/api/builder/mobile-draft', {
@@ -139,4 +145,13 @@ export function editablePages(
       (path === product && paths?.includes(product)) ||
       /^\/pages\/[a-z0-9-]{1,55}$/.test(path)
   );
+}
+export interface PreviewResult {
+  png: string;
+  version: number;
+  baseDigest?: string;
+}
+export interface Snapshot extends Omit<PreviewResult, 'version'> {
+  key: string;
+  requestId: string;
 }

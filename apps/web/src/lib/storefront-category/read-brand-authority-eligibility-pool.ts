@@ -105,6 +105,7 @@ export async function readBrandAuthorityEligibilityPool(
   options?: ReadBrandAuthorityEligibilityPoolOptions
 ): Promise<BrandAuthorityEligibilityPoolResult | null | undefined> {
   const fallbackOnMissingRpc = options?.fallbackOnMissingRpc ?? true;
+  options?.signal?.throwIfAborted();
   buildBrandAuthorityProductFilter(brandValues);
   const normalizedBrands = brandValues.map((brand) => brand.trim());
   const uniqueNormalizedBrandCount = new Set(
@@ -142,6 +143,7 @@ export async function readBrandAuthorityEligibilityPool(
       ? abortableQuery.retry(false)
       : abortableQuery;
   const { data, error } = await singleAttemptQuery;
+  options?.signal?.throwIfAborted();
 
   if (error) {
     if (isMissingBrandAuthorityPoolRpcError(error)) {

@@ -47,7 +47,11 @@ async function readCachedBrandAuthorityInventory(
     // Both bounded and unbounded reads hit get_storefront_brand_authority_pool_v1,
     // which filters active categories and published merchants. Tag both paths so
     // category toggles and publish/unpublish expire cached results.
-    cacheLife(maxProducts !== undefined ? 'storefront-page' : 'products');
+    if (maxProducts !== undefined) {
+      cacheLife('storefront-page');
+    } else {
+      cacheLife('products');
+    }
     cacheTag(
       'products',
       `products-${merchantId}`,

@@ -5,7 +5,11 @@ import {
   BRILSTASH_FULL_FEED_QUERY,
   BRILSTASH_JSON_MAX_BYTES,
 } from '../../config/brilstash-feed';
-import { brilStashFeedResponseSchema } from '../../schemas/brilstash-feed';
+import {
+  brilStashApprovedPayloadSchema,
+  brilStashFeedResponseSchema,
+  toBrilStashFeedItem,
+} from '../../schemas/brilstash-feed';
 import {
   type BrilStashProbeState,
   brilStashProbeStateSchema,
@@ -46,12 +50,23 @@ export async function verifyBrilStashFeed(
   dependencies: {
     readState: () => Promise<BrilStashProbeState>;
     fetchFeed: typeof fetch;
+    readApprovedPayload: () => Promise<unknown>;
   }
 ) {
   try {
     const before = brilStashProbeStateSchema.parse(
       await dependencies.readState()
     );
+    // Phones and Phones & Tablets share a wire label. Verify the original
+    // digest first, then compare the response to its exact forward projection.
+    const approved = brilStashApprovedPayloadSchema.parse(
+      await dependencies.readApprovedPayload()
+    );
+    if (
+      approved.length !== before.totalCount ||
+      digestBrilStashPayload(approved) !== before.payloadDigest
+    )
+      throw new Error(failure);
     const response = await dependencies.fetchFeed(target, {
       redirect: 'error',
       cache: 'no-store',
@@ -77,15 +92,10 @@ export async function verifyBrilStashFeed(
       throw new Error(failure);
     }
 
-    const payload = brilStashFeedResponseSchema.parse(
-      await readFeedJson(response)
-    );
-    if (
-      payload.length !== before.totalCount ||
-      digestBrilStashPayload(payload) !== before.payloadDigest
-    ) {
+    const wire = await readFeedJson(response);
+    brilStashFeedResponseSchema.parse(wire);
+    if (!isDeepStrictEqual(wire, approved.map(toBrilStashFeedItem)))
       throw new Error(failure);
-    }
 
     const after = brilStashProbeStateSchema.parse(
       await dependencies.readState()

@@ -37,9 +37,9 @@ DECLARE
   v_review record;
 BEGIN
   v_email := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_customer_email, '')));
-  v_customer_name := pg_catalog.nullif(pg_catalog.btrim(COALESCE(p_customer_name, '')), '');
-  v_title := pg_catalog.nullif(pg_catalog.btrim(COALESCE(p_title, '')), '');
-  v_body := pg_catalog.nullif(pg_catalog.btrim(COALESCE(p_body, '')), '');
+  v_customer_name := NULLIF(pg_catalog.btrim(COALESCE(p_customer_name, '')), '');
+  v_title := NULLIF(pg_catalog.btrim(COALESCE(p_title, '')), '');
+  v_body := NULLIF(pg_catalog.btrim(COALESCE(p_body, '')), '');
 
   IF p_product_id IS NULL
      OR v_email = ''

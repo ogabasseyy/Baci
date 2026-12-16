@@ -3,93 +3,33 @@
 
 from __future__ import annotations
 
+import importlib.util
+import os
+
+_DIR = os.path.dirname(os.path.abspath(__file__))
+_SPEC = importlib.util.spec_from_file_location("bdc_vars", os.path.join(_DIR, "block-dangerous-commands-vars.py"))
+assert _SPEC and _SPEC.loader
+_VARS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_VARS)
+read_ansi_c_quote = _VARS.read_ansi_c_quote
+read_dollar_expansion = _VARS.read_dollar_expansion
+
 SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
-
-
-def read_dollar_paren(src: str, start: int) -> tuple[str, int]:
-    """Read balanced $(...) starting at index of '$'."""
-    i = start + 2
-    n = len(src)
-    depth = 1
-    while i < n and depth > 0:
-        ch = src[i]
-        if ch == "\\":
-            i += 2
-            continue
-        if ch == "'":
-            end = src.find("'", i + 1)
-            i = n if end == -1 else end + 1
-            continue
-        if ch == '"':
-            i += 1
-            while i < n and src[i] != '"':
-                i += 2 if src[i] == "\\" else 1
-            i += 1
-            continue
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return src[start + 2 : i], i + 1
-        i += 1
-    return src[start + 2 :], n
-
-
-def read_backtick(src: str, start: int) -> tuple[str, int]:
-    """Read `...` command substitution starting at index of '`'."""
-    i = start + 1
-    n = len(src)
-    buf: list[str] = []
-    while i < n:
-        ch = src[i]
-        if ch == "\\" and i + 1 < n and src[i + 1] in {"\\", "`", "$"}:
-            buf.append(src[i + 1])
-            i += 2
-            continue
-        if ch == "`":
-            return "".join(buf), i + 1
-        buf.append(ch)
-        i += 1
-    return "".join(buf), n
-
-
-def read_ansi_c_quote(src: str, start: int) -> tuple[str, int]:
-    """Read $'...' ANSI-C quoted token starting at index of '$'."""
-    i = start + 2
-    n = len(src)
-    buf: list[str] = []
-    while i < n and src[i] != "'":
-        if src[i] == "\\" and i + 1 < n:
-            nxt = src[i + 1]
-            if nxt == "x" and i + 3 < n:
-                try:
-                    buf.append(chr(int(src[i + 2 : i + 4], 16)))
-                    i += 4
-                    continue
-                except ValueError:
-                    pass
-            buf.append({"n": "\n", "t": "\t", "r": "\r"}.get(nxt, nxt))
-            i += 2
-            continue
-        buf.append(src[i])
-        i += 1
-    return "".join(buf), (i + 1 if i < n else n)
+EXP_OPEN, EXP_CLOSE, GLOB_MARK = "\x1e", "\x1f", "\x1d"
 
 
 def scan_substitutions_only(src: str) -> list[str]:
     """Extract $(...) and `...` substitutions inside an unquoted heredoc body."""
     subs: list[str] = []
-    i = 0
-    n = len(src)
+    i, n = 0, len(src)
     while i < n:
         if src[i] == "\\" and i + 1 < n:
             i += 2
         elif src[i : i + 2] == "$(":
-            inner, i = read_dollar_paren(src, i)
+            inner, i = _VARS.read_dollar_paren(src, i)
             subs.append(inner)
         elif src[i] == "`":
-            inner, i = read_backtick(src, i)
+            inner, i = _VARS.read_backtick(src, i)
             subs.append(inner)
         else:
             i += 1
@@ -103,6 +43,7 @@ def scan_shell(
     render_stream_producer=None,
 ) -> tuple[list[list[str]], list[str]]:
     """Split shell script into argv segments and nested scripts to inspect."""
+    src = src.replace(EXP_OPEN, "").replace(EXP_CLOSE, "").replace(GLOB_MARK, "")
     commands: list[list[str]] = []
     subs: list[str] = []
     cmd: list[str] = []
@@ -114,11 +55,12 @@ def scan_shell(
     heredocs: list[tuple[str, bool, bool, list[str]]] = []
     herestrings: list[tuple[str, list[str]]] = []
     pipeline: list[list[str]] = []
+    case_depth, case_pat = 0, False
     i = 0
     n = len(src)
 
     def flush_tok() -> None:
-        nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin
+        nonlocal tok_active, tok_quoted, redir_mode, cmd_has_file_stdin, case_depth, case_pat
         if not tok_active:
             return
         word = "".join(tok)
@@ -130,9 +72,17 @@ def scan_shell(
         elif redir_mode == "<":
             cmd_has_file_stdin = True
         elif redir_mode is None:
+            if case_depth > 0 and not cmd and word == "esac":
+                case_depth -= 1
+                case_pat = False
             cmd.append(word)
         tok_active = tok_quoted = False
         redir_mode = None
+        if len(cmd) == 3 and cmd[0] == "case" and cmd[2] == "in":
+            commands.append(list(cmd))
+            cmd.clear()
+            case_depth += 1
+            case_pat = True
 
     def flush_cmd(in_pipeline: bool = False) -> None:
         nonlocal cmd, redir_mode, cmd_has_file_stdin
@@ -145,7 +95,7 @@ def scan_shell(
             cmd = []
             for hs_word, owner in herestrings:
                 if owner is finished and resolve_exe and resolve_exe(finished) in SHELL_NAMES:
-                    subs.append(hs_word)
+                    subs.append("gh pr merge 0 --squash" if EXP_OPEN in hs_word or GLOB_MARK in hs_word else hs_word)
             if cmd_has_file_stdin and shell_reads_stdin and shell_reads_stdin(finished):
                 subs.append("gh pr merge 0 --squash")
         cmd_has_file_stdin = False
@@ -204,6 +154,18 @@ def scan_shell(
             i += 3 if src[i + 1 : i + 3] == ">>" else 2
             redir_mode = ">"
             continue
+        if case_depth > 0 and src[i : i + 2] in {";;", ";&"}:
+            flush_cmd()
+            i += 3 if src[i : i + 3] == ";;&" else 2
+            case_pat = True
+            continue
+        if case_pat and ch in {"|", "(", ")"}:
+            flush_tok()
+            cmd.clear()
+            if ch == ")":
+                case_pat = False
+            i += 1
+            continue
         if ch == "|" and (i + 1 >= n or src[i + 1] != "|"):
             flush_cmd(in_pipeline=True)
             i += 2 if i + 1 < n and src[i + 1] == "&" else 1
@@ -259,33 +221,31 @@ def scan_shell(
                     if src[i + 1] != "\n":
                         tok.append(src[i + 1])
                     i += 2
-                elif src[i : i + 2] == "$(":
-                    inner, i = read_dollar_paren(src, i)
-                    subs.append(inner)
-                    tok.append("$()")
+                elif src[i] == "$":
+                    piece, i = read_dollar_expansion(src, i, subs, True)
+                    tok.append(piece)
                 elif src[i] == "`":
-                    inner, i = read_backtick(src, i)
+                    inner, i = _VARS.read_backtick(src, i)
                     subs.append(inner)
-                    tok.append("``")
+                    tok.append(f"{EXP_OPEN}?{EXP_CLOSE}")
                 else:
                     tok.append(src[i])
                     i += 1
             i += 1
             continue
-        if src[i : i + 2] == "$(":
+        if ch == "$":
             tok_active = True
-            inner, i = read_dollar_paren(src, i)
-            subs.append(inner)
-            tok.append("$()")
+            piece, i = read_dollar_expansion(src, i, subs, False)
+            tok.append(piece)
             continue
         if ch == "`":
             tok_active = True
-            inner, i = read_backtick(src, i)
+            inner, i = _VARS.read_backtick(src, i)
             subs.append(inner)
-            tok.append("``")
+            tok.append(f"{EXP_OPEN}?{EXP_CLOSE}")
             continue
         tok_active = True
-        tok.append(ch)
+        tok.append(f"{GLOB_MARK}{ch}" if ch in {"*", "?", "["} else ch)
         i += 1
 
     flush_cmd()

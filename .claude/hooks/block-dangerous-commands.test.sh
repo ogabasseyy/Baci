@@ -105,6 +105,24 @@ assert_denied "exec -ca fake gh pr merge 4916 --squash"
 assert_denied "xargs -0n 1 gh pr merge 4916 --squash </dev/null"
 assert_denied "coproc MYJOB { gh pr merge 4916 --squash; }"
 assert_denied "'eval' 'gh pr merge 4916 --squash'"
+assert_denied "\$'\\147h' pr merge 4916 --squash"
+assert_denied "\$'\\x67h' pr merge 4916 --squash"
+assert_denied "\$'\\u0067h' pr merge 4916 --squash"
+assert_denied "\$'\\g'h pr merge 4916 --squash"
+assert_denied 'g=gh; "$g" pr merge 4916 --squash'
+assert_denied 'a=g; a+=h; "$a" pr merge 4916 --squash'
+assert_denied 'cmd="gh pr merge 4916 --squash"; $cmd'
+assert_denied 'e=; $e gh pr merge 4916 --squash'
+assert_denied 'sub=merge; gh pr "$sub" 4916 --squash'
+assert_denied 'gh pr "${sub:-merge}" 4916 --squash'
+assert_denied '"${g:-gh}" pr merge 4916 --squash'
+assert_denied '$(printf gh) pr merge 4916 --squash'
+assert_denied '/usr/local/bin/g? pr merge 4916 --squash'
+assert_denied 'read g <<< gh; "$g" pr merge 4916 --squash'
+assert_denied 'v="gh pr merge 4916 --squash"; echo "$v" | bash'
+assert_denied 'v="gh pr merge 4916 --squash"; bash <<< "$v"'
+assert_denied 'git push "$UNKNOWN_FLAG" origin feat/x'
+assert_denied 'git push origin "$UNKNOWN_REF"'
 
 assert_allowed "git push -n origin feat/x"
 assert_allowed "git push --dry-run origin feat/x"
@@ -123,6 +141,11 @@ assert_allowed 'gh pr comment 4916 --body "Do not run gh pr merge 4916 --squash;
 assert_allowed "$(printf "cat <<'EOF'\ngh pr merge 4916 --squash\nEOF")"
 assert_allowed "printf '%s\n' 'echo safe' | bash"
 assert_allowed "node ci_scripts/safe-pr-merge.mjs 4916 --squash"
+assert_allowed 'BR=feat/my-branch; git push -u origin "$BR"'
+assert_allowed 'base=$(git merge-base HEAD origin/main 2>/dev/null); TURBO_SCM_BASE=$base pnpm turbo test ${base:+--affected}'
+assert_allowed 'gh api "repos/$REPO/issues/$PR/comments" --paginate'
+assert_allowed "gh api graphql -f query='query(\$owner: String!) { viewer { login } }' -f owner=\"\$OWNER\""
+assert_allowed 'case "$x" in *.js|*.ts) echo ok ;; esac'
 
 TMP_GQL_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_GQL_DIR"' EXIT

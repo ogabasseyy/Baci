@@ -9,7 +9,7 @@ import re
 SHELL_CONTROL_WORDS = frozenset(
     {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "coproc"}
 )
-ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
+ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?=(.*)$", re.DOTALL)
 HOOK_BYPASS_ENV_KEYS = frozenset({
     "LEFTHOOK_EXCLUDE", "LEFTHOOK_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
     "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG",
@@ -44,10 +44,12 @@ def _unescape_c(text: str) -> str:
             i += 1
             continue
         nxt = text[i + 1]
-        if nxt == "x" and i + 2 < n:
-            m = re.match(r"[0-9a-fA-F]{1,2}", text[i + 2 :])
+        if nxt in {"x", "u", "U"} and i + 2 < n:
+            width = {"x": 2, "u": 4, "U": 8}[nxt]
+            m = re.match(rf"[0-9a-fA-F]{{1,{width}}}", text[i + 2 :])
             if m:
-                out.append(chr(int(m.group(0), 16)))
+                cp = int(m.group(0), 16)
+                out.append(chr(cp) if cp <= 0x10FFFF else "\ufffd")
                 i += 2 + len(m.group(0))
                 continue
         m_oct = re.match(r"0?[0-7]{1,3}", text[i + 1 :])
@@ -98,6 +100,8 @@ def shell_reads_stdin(raw_tokens: list[str]) -> bool:
 
 
 def render_stream_producer(raw_tokens: list[str]) -> str | None:
+    if any("\x1e" in t or "\x1d" in t for t in raw_tokens):
+        return None
     u = unwrap_command(raw_tokens, [], set())
     if not u:
         return ""

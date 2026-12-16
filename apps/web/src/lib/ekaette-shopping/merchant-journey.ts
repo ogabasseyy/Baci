@@ -90,6 +90,20 @@ export async function merchantJourney(
         situation !== 'need_now',
       instalments: canFinance && !avoidOffers,
     };
+    // A comparison needs verified facts, even if neither action is appropriate.
+    if (compare && avoidOffers) {
+      if (signal.aborted || (!enabled.device_savings && !canFinance))
+        return unavailable;
+      const savingsFacts = enabled.device_savings
+        ? 'With Savings Wallet, you set money aside and buy when you reach your target, without borrowing.'
+        : 'I can’t confirm a store savings plan. You can still set money aside yourself and buy when you have the full amount.';
+      return [
+        savingsFacts,
+        canFinance
+          ? creditFacts
+          : 'I can’t confirm instalments for this store right now.',
+      ].join('\n\n');
+    }
     if (!enabled.device_savings && !enabled.instalments) return unavailable;
     const response = await fetch(
       'https://api.ekaette.site/api/v1/journeys/baci',
@@ -118,8 +132,6 @@ export async function merchantJourney(
     );
     if (!actions.length) return unavailable;
     const guidance = actions.map((action) => copy[action]).join('\n\n');
-    if (compare && avoidOffers && canFinance)
-      return [guidance, creditFacts].join('\n\n');
     if (declined) return [guidance, immediate].join('\n\n');
     if (actions.length === 2)
       return [

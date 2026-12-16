@@ -155,3 +155,19 @@ it('answers a savings shopper without enabling a loan even when the connector re
   expect(comparison).toContain('Savings Wallet');
   expect(comparison).not.toMatch(/checkout|apply/);
 });
+it('compares verified facts even when there is no savings offer to request', async () => {
+  settings(false, true);
+  const compare = () =>
+    merchantJourney(
+      tenant,
+      { situation: 'compare_methods', creditDeclined: true },
+      new AbortController().signal
+    );
+  const text = await compare();
+  expect(text).toContain('Pay Small Small');
+  expect(text).toContain('saving');
+  expect(text).not.toMatch(/apply|checkout|Start Savings/);
+  expect(mock.post).not.toHaveBeenCalled();
+  settings(false, false);
+  expect(await compare()).not.toContain('Pay Small Small');
+});

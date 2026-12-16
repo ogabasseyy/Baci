@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import {
+  CategoryCommittedHeaderHero,
+  CategoryListingFilteredMarker,
+  CategoryListingStreamFallback,
+} from './category-committed-header-hero';
 import { CategoryLeadImagePreload } from './category-lead-image-preload';
 import { CategoryPageContent } from './category-page-content';
 import {
@@ -47,7 +51,17 @@ export default function CategoryPageRoute(props: PageProps) {
   return (
     <>
       <CategoryLeadImagePreload params={props.params} />
-      <Suspense fallback={<CatalogListingLoading />}>
+      <CategoryCommittedHeaderHero
+        params={props.params}
+        titleHeading={props.titleHeading}
+      />
+      <Suspense fallback={null}>
+        <CategoryListingFilteredMarker
+          params={props.params}
+          searchParams={props.searchParams}
+        />
+      </Suspense>
+      <Suspense fallback={<CategoryListingStreamFallback />}>
         <CategoryListingRuntime {...props} />
       </Suspense>
     </>

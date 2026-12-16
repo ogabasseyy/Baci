@@ -114,4 +114,16 @@ describe('CategoryPageToolbar', () => {
       screen.queryByRole('heading', { name: 'Smartphones', level: 1 })
     ).not.toBeInTheDocument();
   });
+
+  it('omits the hero header while keeping results controls when hideCommittedHero is true', () => {
+    renderToolbar({ hideCommittedHero: true });
+
+    expect(
+      screen.queryByRole('heading', { name: 'Smartphones' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: 'Breadcrumb' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('42 results found')).toBeInTheDocument();
+  });
 });

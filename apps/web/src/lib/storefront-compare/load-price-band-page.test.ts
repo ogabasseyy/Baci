@@ -271,4 +271,17 @@ describe('loadPriceBandPage', () => {
 
     expect(result?.isIndexable).toBe(false);
   });
+
+  it('skips reading headers() for custom-domain requests when resolving pathPrefix', async () => {
+    const { getPriceBandStorefrontPathPrefix } = await import(
+      './load-price-band-page'
+    );
+    const prefix = await getPriceBandStorefrontPathPrefix(
+      'ogabassey.com',
+      'ogabassey'
+    );
+
+    expect(prefix).toBe('');
+    expect(mockHeaders).not.toHaveBeenCalled();
+  });
 });

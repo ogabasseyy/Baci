@@ -28,6 +28,8 @@ interface CategoryRecentCarouselProps {
    *  descending), so the first slides are the most recently added. */
   products: Product[];
   categoryName: string;
+  /** Optional explicit basePath for static-shell rendering before MerchantProvider mounts. */
+  basePath?: string;
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
   prioritizeLeadImage?: boolean;
@@ -44,6 +46,7 @@ interface CategoryRecentCarouselProps {
  * the legacy banner behaviour) and otherwise renders nothing.
  */
 export function CategoryRecentCarousel({
+  basePath: basePathOverride,
   categoryName,
   categoryImage,
   prioritizeLeadImage = true,
@@ -51,7 +54,7 @@ export function CategoryRecentCarousel({
   products,
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
-  const basePath = merchant?.basePath || '';
+  const basePath = basePathOverride ?? merchant?.basePath ?? '';
 
   const productSlides: LaunchProductSlide[] =
     selectCategoryRecentCarouselProducts(products).map(

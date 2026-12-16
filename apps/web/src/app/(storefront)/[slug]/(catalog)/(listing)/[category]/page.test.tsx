@@ -14,6 +14,7 @@ import {
 import type { CategoryHubModel } from '@/lib/storefront-category/category-hub-types';
 import { headphoneProducts, smartphoneHubProducts } from './page.test-fixtures';
 import {
+  categoryHubSectionsSpy,
   categoryPageData,
   categoryPageSpy,
   defaultCategoryPageImplementation,
@@ -39,6 +40,12 @@ const actualCategoryPageContentModule = await vi.importActual<
 >('./category-page-content');
 
 function getLastHubContent() {
+  const lastHubCall = categoryHubSectionsSpy.mock.calls.at(-1)?.[0] as
+    | { hub?: CategoryHubModel }
+    | undefined;
+  if (lastHubCall?.hub) {
+    return lastHubCall.hub;
+  }
   const lastCall = categoryPageSpy.mock.calls.at(-1)?.[0] as
     | { hubContent?: CategoryHubModel }
     | undefined;
@@ -64,6 +71,7 @@ describe('category page route', () => {
     vi.mocked(getCachedCategoryPageGraphicsOptionsStrict).mockReset();
     categoryPageSpy.mockClear();
     categoryPageSpy.mockImplementation(defaultCategoryPageImplementation);
+    categoryHubSectionsSpy.mockClear();
     notFound.mockClear();
     mockGenerateBreadcrumbSchema.mockClear();
     mockGenerateCollectionPageSchema.mockClear();
@@ -164,6 +172,8 @@ describe('category page route', () => {
       props: {
         children: [
           { type: unknown; props: { params: unknown } },
+          { type: unknown; props: { params: unknown } },
+          { type: unknown },
           {
             type: unknown;
             props: {
@@ -178,8 +188,15 @@ describe('category page route', () => {
     };
 
     expect(ui.type).toBe(Fragment);
-    const [preloadElement, suspenseElement] = ui.props.children;
+    const [
+      preloadElement,
+      committedHeroElement,
+      markerSuspenseElement,
+      suspenseElement,
+    ] = ui.props.children;
     expect(preloadElement.props).toHaveProperty('params');
+    expect(committedHeroElement.props).toHaveProperty('params');
+    expect(markerSuspenseElement.type).toBe(Suspense);
     expect(suspenseElement.type).toBe(Suspense);
 
     const runtimeElement = suspenseElement.props.children;
@@ -187,6 +204,56 @@ describe('category page route', () => {
 
     expect(screen.getByText('Category page content')).toBeInTheDocument();
     expect(mockConnection).not.toHaveBeenCalled();
+  });
+
+  it('hides the in-content hero only for unfiltered page-1 static Ogabassey listings', async () => {
+    vi.mocked(getMerchantByIdentifier).mockResolvedValueOnce({
+      ...merchant,
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+
+    const unfilteredUi =
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({}),
+      });
+    render(unfilteredUi);
+
+    expect(categoryPageSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hasExternalHubSections: true,
+        hideCommittedHero: true,
+      })
+    );
+
+    vi.mocked(getMerchantByIdentifier).mockResolvedValueOnce({
+      ...merchant,
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+
+    const paginatedUi =
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '2' }),
+      });
+    render(paginatedUi);
+
+    expect(categoryPageSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hasExternalHubSections: true,
+        hideCommittedHero: false,
+      })
+    );
   });
 
   it('renders curated smartphone hub content when merchant-authored SEO is absent', async () => {

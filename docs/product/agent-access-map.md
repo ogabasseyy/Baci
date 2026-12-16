@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
-`4690de5fab422e7459b4c6f89ff9c4ea8e5e6060`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`4168fd31b5`); no change to authentication policy, permissions, or agent write access.
+`2307dde4ad1fe9272362dc31f89d5e6f8b59bd85`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`83c7e645c5`); no change to authentication policy, permissions, or agent write access.
 
 Previously reviewed 16 December 2026 against source revision
 `906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.

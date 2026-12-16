@@ -270,6 +270,10 @@ def check_script(
             extract_shell_c_script(exe, rest, shell_subs)
             for s in shell_subs:
                 nested.append((s, set(cmd_env_flags)))
+        elif exe == "eval":
+            ev_args = rest[1:] if rest and rest[0] == "--" else rest
+            if ev_args:
+                nested.append((" ".join(ev_args), set(cmd_env_flags)))
         elif exe == "gh" and (reason := check_gh(rest)):
             return reason
         elif exe == "git" and (reason := check_git(rest, cmd_env_flags)):

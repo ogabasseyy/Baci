@@ -289,12 +289,8 @@ it('adds only approved gift-card paths for the enabled Ogabassey catalog', () =>
     expect(matches()).toEqual([]);
     vi.stubEnv('OGABASSEY_GIFT_CARD_PREVIEW', 'true');
     expect(matches()).toHaveLength(7);
-    expect(matches()).toContain(
-      'https://ogabassey.com/gift-cards/nintendo-eshop/us'
-    );
-    expect(matches()).not.toContain(
-      'https://ogabassey.com/gift-cards/nintendo-eshop/fr'
-    );
+    expect(matches()).toContain(`${storeUrl}/gift-cards/nintendo-eshop/us`);
+    expect(matches()).not.toContain(`${storeUrl}/gift-cards/nintendo-eshop/fr`);
   } finally {
     vi.unstubAllEnvs();
   }

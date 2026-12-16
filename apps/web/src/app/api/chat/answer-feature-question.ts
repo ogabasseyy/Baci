@@ -45,6 +45,25 @@ export async function answerFeatureQuestion(
     saved && index >= 0
       ? { index, gb: saved.gb, condition: saved.condition }
       : undefined;
+  // The plan describes a preference, never a verified feature verdict.
+  // Apply it once to current inventory. A cache hit must not change the
+  // selected offer or turn an inference into a manufacturer claim.
+  if (
+    goal &&
+    plan?.outcome === 'recommend' &&
+    plan.practicalAdvice &&
+    plan.modelPreference !== undefined
+  ) {
+    const pick = recommendPhoneOption(
+      results,
+      goal,
+      money,
+      { preferred: null, choice: plan.modelPreference },
+      previousPick,
+      plan.practicalAdvice
+    );
+    return { pick, featureChoice: null };
+  }
   const evidence = results.map((r, i) => ({
     productName: r.spec?.productName ?? r.productName ?? plan?.targets[i] ?? '',
     topic: r.spec?.topic ?? plan?.topic ?? null,

@@ -17,12 +17,14 @@ import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import type { compileShoppingIntent } from './compile-shopping-intent';
 import { createPhoneShoppingResearch } from './create-phone-shopping-research';
+import type { preparePhoneSearch } from './prepare-phone-search';
 import { rankPhoneSpecs } from './rank-phone-specs';
 
 const SYNTHESIS_TIMEOUT_MS = 3300;
 
 export async function executePhoneShopping(
   input: {
+    search?: ReturnType<typeof preparePhoneSearch>;
     tenant: AgenticChatTenant;
     signal: AbortSignal;
     deadlineMs: number;
@@ -38,15 +40,17 @@ export async function executePhoneShopping(
     messages,
     currency: tenant.currencyCode,
     ...(plannedIntent ? { plannedIntent } : {}),
-    search: async (query, maxPrice) =>
-      (
-        await handleSearchProducts(
-          { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
-          tenant,
-          signal,
-          'ranked-option-price'
-        )
-      ).products,
+    search:
+      input.search ??
+      (async (query, maxPrice) =>
+        (
+          await handleSearchProducts(
+            { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
+            tenant,
+            signal,
+            'ranked-option-price'
+          )
+        ).products),
     findProduct: (productId) =>
       handleGetProductDetails({ productId }, tenant, signal),
     inspect: async (slug) => {

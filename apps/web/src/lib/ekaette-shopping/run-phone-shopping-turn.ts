@@ -177,11 +177,14 @@ export async function runPhoneShoppingTurn(input: {
       ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null;
   const selectedPlan = refinement ?? explanationPlan ?? lookupPlan;
-  const { admitted: paidBudget, plan: proposed } =
-    input.decision ??
-    (hasContext && !selectedPlan
-      ? await requestShoppingDecision({ ...input, messages, prior })
-      : { admitted: false, plan: null });
+  const {
+    admitted: paidBudget,
+    plan: proposed,
+    search,
+  } = input.decision ??
+  (hasContext && !selectedPlan
+    ? await requestShoppingDecision({ ...input, messages, prior })
+    : { admitted: false, plan: null, search: undefined });
   if (signal.aborted) return null;
   const providerPlan = normalizeReference(proposed);
   const plan =
@@ -279,7 +282,7 @@ export async function runPhoneShoppingTurn(input: {
   )
     return null;
   const result = await executePhoneShopping(
-    { ...input, messages },
+    { ...input, messages, search },
     plannedIntent,
     paidBudget,
     !!explanationPlan

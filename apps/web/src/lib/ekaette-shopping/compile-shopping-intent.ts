@@ -28,6 +28,21 @@ export function compileShoppingIntent(
     plan.targets.some(({ budget }) => budget && budget.currency !== currency)
   )
     return null;
+  const featurePair =
+    plan.intent === 'recommend' &&
+    plan.targets.length === 2 &&
+    plan.priority !== 'price' &&
+    plan.priority !== 'storage';
+  // A feature preference should not lose to a guessed library size. Explicit
+  // storage is enforced separately on each target before ranking.
+  const goal =
+    featurePair &&
+    plan.modelPreference != null &&
+    plan.buyingGoal &&
+    (plan.buyingGoal.use === 'everyday' ||
+      plan.buyingGoal.use === 'photo_library')
+      ? { ...plan.buyingGoal, preferredGB: null }
+      : plan.buyingGoal;
   const matchesByTarget = plan.targets.map(({ model }) =>
     matchOgabasseyPhoneModels(model)
   );
@@ -240,13 +255,14 @@ export function compileShoppingIntent(
         : plan.technicalDiscussion
           ? ('technical' as const)
           : ('facts' as const),
+    modelPreference: featurePair ? plan.modelPreference : null,
     practicalAdvice: plan.practicalAdvice,
     decisionNeed: plan.decisionNeed,
     researchFocus: plan.researchFocus,
     compareStorage: plan.priority === 'storage',
     buyingGoal:
       plan.intent === 'recommend'
-        ? (plan.buyingGoal ?? {
+        ? (goal ?? {
             use:
               plan.priority === 'price'
                 ? ('savings' as const)
@@ -270,6 +286,7 @@ export function compileShoppingIntent(
     productIdFor: (index: number) => string | undefined;
     budget?: { amount: number; exclusive: boolean };
     outcome: 'recommend' | 'technical' | 'facts';
+    modelPreference?: ShoppingPlan['modelPreference'];
     practicalAdvice?: string;
     decisionNeed?: string;
     researchFocus: ShoppingPlan['researchFocus'];

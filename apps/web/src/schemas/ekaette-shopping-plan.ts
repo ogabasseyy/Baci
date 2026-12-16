@@ -59,6 +59,8 @@ export const shoppingPlanSchema = z.strictObject({
     'offer',
   ]),
   // A soft preference from the planner, never a customer-selected option.
+  // Soft preference between the requested models, never a SKU or permission to act.
+  modelPreference: z.union([z.literal(0), z.literal(1), z.null()]).optional(),
   technicalDiscussion: z.boolean().optional(),
   decisionNeed: z.string().trim().min(1).max(300).optional(),
   researchFocus: z

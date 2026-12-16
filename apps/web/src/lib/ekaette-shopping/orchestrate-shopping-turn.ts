@@ -101,7 +101,9 @@ export async function orchestrateShoppingTurn(input: {
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
       : 'off';
-  const { admitted, plan } = await requestShoppingDecision({
+  const { admitted, plan, search } = await requestShoppingDecision({
+    // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
+    prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
     santaPhase: santaPhase === 'off' ? undefined : santaPhase,
     tenant,
     signal,
@@ -252,7 +254,7 @@ export async function orchestrateShoppingTurn(input: {
       signal,
       prior,
       legacyFallback: true,
-      decision: { plan, admitted },
+      decision: { plan, admitted, search },
     });
   }
   if (signal.aborted) return null;

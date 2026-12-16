@@ -15,13 +15,15 @@ async function ask(
   explain = false,
   practicalAdvice?: string,
   single = false,
-  technical = mode === 'compare'
+  technical = mode === 'compare',
+  modelPreference?: 0 | 1 | null
 ) {
   const models = single ? ['iPhone 13'] : ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
   const plannedIntent = compileShoppingIntent(
     {
       intent: mode,
+      modelPreference,
       practicalAdvice,
       technicalDiscussion: technical,
       targets: models.map((model) => ({
@@ -276,4 +278,15 @@ it('keeps useful reasoning alongside stock for a factual feature comparison with
   expect(reply?.text).toContain(explanation);
   expect(reply?.text).toContain('₦');
   expect(reply?.suggestion).toBeUndefined();
+});
+
+it.each([
+  false,
+  true,
+])('keeps the same eligible pick without re-ranking when evidence availability is %s', async (available) => {
+  const advice = 'Try a moving subject indoors to check for blur.';
+  const args = [available, 128, false, advice, false, false, 0] as const;
+  const reply = await ask('recommend', 1, 'NGN', ...args);
+  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
+  expect(reply?.text).toContain(advice);
 });

@@ -92,10 +92,12 @@ assert_allowed "node ci_scripts/safe-pr-merge.mjs 4916 --squash"
 
 TMP_GQL_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_GQL_DIR"' EXIT
-printf 'mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { pullRequest { id } } }\n' > "$TMP_GQL_DIR/merge.graphql"
-printf 'query { viewer { login } }\n' > "$TMP_GQL_DIR/read.graphql"
-assert_denied "gh api graphql -F query=@$TMP_GQL_DIR/merge.graphql"
-assert_denied "gh api graphql --input $TMP_GQL_DIR/merge.graphql"
-assert_allowed "gh api graphql -F query=@$TMP_GQL_DIR/read.graphql"
+mkdir -p "$TMP_GQL_DIR/operations"
+printf 'query { viewer { login } }\n' > "$TMP_GQL_DIR/payload.graphql"
+printf 'mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { pullRequest { id } } }\n' > "$TMP_GQL_DIR/operations/payload.graphql"
+assert_denied "gh api graphql -F query=@$TMP_GQL_DIR/operations/payload.graphql"
+assert_denied "gh api graphql --input $TMP_GQL_DIR/operations/payload.graphql"
+assert_denied "cd $TMP_GQL_DIR/operations && gh api graphql -F query=@payload.graphql"
+assert_allowed "gh api graphql -f query='query { viewer { login } }'"
 
 echo "block-dangerous-commands tests passed"

@@ -48,6 +48,13 @@ function normalizeCodexInputs(snapshot) {
   return { issueComments, reviews, reviewComments };
 }
 
+const BASE_EVENT_TYPES = Object.freeze({
+  BaseRefChangedEvent: 'BASE_REF_CHANGED_EVENT',
+  BaseRefForcePushedEvent: 'BASE_REF_FORCE_PUSHED_EVENT',
+  BASE_REF_CHANGED_EVENT: 'BASE_REF_CHANGED_EVENT',
+  BASE_REF_FORCE_PUSHED_EVENT: 'BASE_REF_FORCE_PUSHED_EVENT',
+});
+
 export function inspectBaseTimeline(snapshot, baseName) {
   if (
     snapshot?.baseTimelineTruncated ||
@@ -64,6 +71,15 @@ export function inspectBaseTimeline(snapshot, baseName) {
   let latestIso = null;
   let latestRetarget = null;
   for (const ev of snapshot.baseChangeEvents) {
+    const normalizedType = BASE_EVENT_TYPES[ev?.type ?? ev?.__typename];
+    if (!normalizedType) {
+      return {
+        error: `Base-change timeline contains unrecognized event type '${ev?.type ?? ev?.__typename ?? 'missing'}' (fail-closed)`,
+        latestMs: null,
+        latestIso: null,
+        hasBaseRefChange: false,
+      };
+    }
     const ms = Date.parse(ev?.createdAt ?? '');
     if (!Number.isFinite(ms)) {
       return {
@@ -77,7 +93,7 @@ export function inspectBaseTimeline(snapshot, baseName) {
       latestMs = ms;
       latestIso = ev.createdAt;
     }
-    if (ev?.type === 'BASE_REF_CHANGED_EVENT') {
+    if (normalizedType === 'BASE_REF_CHANGED_EVENT') {
       if (!latestRetarget || ms >= latestRetarget.ms) {
         latestRetarget = { ms, currentRefName: ev.currentRefName ?? null };
       }

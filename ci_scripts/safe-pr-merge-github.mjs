@@ -80,6 +80,24 @@ function paginateGraphql(owner, name, prNumber, query, pickConnection) {
   return { nodes, truncated, rootData };
 }
 
+const GRAPHQL_TIMELINE_TYPES = Object.freeze({
+  BaseRefChangedEvent: 'BASE_REF_CHANGED_EVENT',
+  BaseRefForcePushedEvent: 'BASE_REF_FORCE_PUSHED_EVENT',
+  BASE_REF_CHANGED_EVENT: 'BASE_REF_CHANGED_EVENT',
+  BASE_REF_FORCE_PUSHED_EVENT: 'BASE_REF_FORCE_PUSHED_EVENT',
+});
+
+export function normalizeBaseTimelineNodes(nodes) {
+  return (nodes ?? []).map((node) => ({
+    type: GRAPHQL_TIMELINE_TYPES[node?.__typename ?? node?.type] ?? 'UNKNOWN',
+    createdAt: node?.createdAt ?? null,
+    previousRefName: node?.previousRefName ?? null,
+    currentRefName: node?.currentRefName ?? null,
+    beforeOid: node?.beforeCommit?.oid ?? node?.beforeOid ?? null,
+    afterOid: node?.afterCommit?.oid ?? node?.afterOid ?? null,
+  }));
+}
+
 export function fetchPrIdentity(repo, prNumber) {
   return ghJson([
     'pr',
@@ -146,14 +164,7 @@ export function fetchLiveSnapshot(repo, prNumber) {
     BASE_TIMELINE_QUERY,
     (res) => res?.data?.repository?.pullRequest?.timelineItems
   );
-  const baseChangeEvents = timelinePages.nodes.map((node) => ({
-    type: node.__typename ?? 'UNKNOWN',
-    createdAt: node.createdAt ?? null,
-    previousRefName: node.previousRefName ?? null,
-    currentRefName: node.currentRefName ?? null,
-    beforeOid: node.beforeCommit?.oid ?? null,
-    afterOid: node.afterCommit?.oid ?? null,
-  }));
+  const baseChangeEvents = normalizeBaseTimelineNodes(timelinePages.nodes);
 
   return {
     pr,

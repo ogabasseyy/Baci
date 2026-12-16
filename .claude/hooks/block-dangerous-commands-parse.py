@@ -78,44 +78,35 @@ def _gh_api_has_put_method(args: list[str]) -> bool:
     return False
 
 
-def _extract_gh_api_file_refs(args: list[str]) -> list[str]:
-    paths: list[str] = []
+def _gh_api_has_external_payload(args: list[str]) -> bool:
+    """Return True if `gh api` reads request body/fields from a file or stdin."""
+    api_short_vals = {"F", "H", "q", "X", "p", "f", "t"}
     i = 0
     while i < len(args):
         t = args[i]
+        if t == "--":
+            break
+        if t == "--input" or t.startswith("--input="):
+            return True
         val = None
-        if t == "--input" and i + 1 < len(args):
-            paths.append(args[i + 1])
-            i += 2
-            continue
-        if t.startswith("--input="):
-            paths.append(t.split("=", 1)[1])
-        elif t in {"-F", "--field"} and i + 1 < len(args):
+        if t == "--field" and i + 1 < len(args):
             val = args[i + 1]
             i += 1
         elif t.startswith("--field="):
             val = t.split("=", 1)[1]
-        elif t.startswith("-F") and len(t) > 2:
-            val = t[2:]
-        if val and "=" in val:
-            rhs = val.split("=", 1)[1]
-            if rhs.startswith("@"):
-                paths.append(rhs[1:])
+        elif t.startswith("-") and not t.startswith("--") and len(t) > 1:
+            for idx, ch in enumerate(t[1:], start=1):
+                if ch in api_short_vals:
+                    attached = t[idx + 1 :] if idx + 1 < len(t) else (args[i + 1] if i + 1 < len(args) else "")
+                    if ch == "F":
+                        val = attached
+                    if idx + 1 == len(t):
+                        i += 1
+                    break
+        if val and "=" in val and val.split("=", 1)[1].startswith("@"):
+            return True
         i += 1
-    return paths
-
-
-def _payload_file_is_safe_graphql(path: str) -> bool:
-    if not path or path == "-" or "$" in path or not os.path.isfile(path):
-        return False
-    try:
-        if os.path.getsize(path) > 524288:
-            return False
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            content = fh.read()
-    except OSError:
-        return False
-    return not GH_MERGE_MUTATION_RE.search(content)
+    return False
 
 
 def check_gh(args: list[str]) -> str | None:
@@ -154,7 +145,7 @@ def check_gh(args: list[str]) -> str | None:
         is_graphql = any(GH_API_GRAPHQL_RE.search(t) for t in args)
         if any(GH_MERGE_MUTATION_RE.search(t) or (is_put and GH_API_MERGE_RE.search(t)) for t in args):
             return GH_DENY_REASON
-        if is_graphql and any(not _payload_file_is_safe_graphql(p) for p in _extract_gh_api_file_refs(args)):
+        if is_graphql and _gh_api_has_external_payload(args):
             return GH_DENY_REASON
     return None
 

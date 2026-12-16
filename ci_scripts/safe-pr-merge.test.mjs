@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateMergeReadiness } from './safe-pr-merge.mjs';
+import { normalizeBaseTimelineNodes } from './safe-pr-merge-github.mjs';
 
 const HEAD_SHA = 'e448acbcd6e2404472ddb301cf5a2ceccef3a8d6';
 const BASE_SHA = '331140fbbfc83dd903435ce71356930a34a3f520';
+const mkRun = (id, name, conclusion = 'success', status = 'completed') => ({
+  id,
+  name,
+  status,
+  conclusion,
+});
 
 function validSnapshot() {
   return {
@@ -23,19 +30,9 @@ function validSnapshot() {
       merge_base_commit: { sha: BASE_SHA },
     },
     checkRuns: [
-      { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
-      {
-        id: 2,
-        name: 'Quality Gate',
-        status: 'completed',
-        conclusion: 'success',
-      },
-      {
-        id: 3,
-        name: 'Semgrep SAST',
-        status: 'completed',
-        conclusion: 'success',
-      },
+      mkRun(1, 'Build'),
+      mkRun(2, 'Quality Gate'),
+      mkRun(3, 'Semgrep SAST'),
     ],
     unresolvedThreads: [],
     threadsTruncated: false,
@@ -105,14 +102,14 @@ test('refuses base branch mismatch, baseRefOid mismatch, or pre-retarget Codex/C
   );
 
   const staleAfterRetarget = validSnapshot();
-  staleAfterRetarget.baseChangeEvents = [
+  staleAfterRetarget.baseChangeEvents = normalizeBaseTimelineNodes([
     {
-      type: 'BASE_REF_CHANGED_EVENT',
+      __typename: 'BaseRefChangedEvent',
       createdAt: '2026-12-16T08:05:00Z',
       previousRefName: 'feat/parent',
       currentRefName: 'main',
     },
-  ];
+  ]);
   staleAfterRetarget.checkRuns = staleAfterRetarget.checkRuns.map((c) => ({
     ...c,
     started_at: '2026-12-16T08:06:00Z',
@@ -121,6 +118,20 @@ test('refuses base branch mismatch, baseRefOid mismatch, or pre-retarget Codex/C
   const staleVerdict = await evaluateMergeReadiness(staleAfterRetarget);
   assert.equal(staleVerdict.ok, false);
   assert.match(staleVerdict.reasons.join(' '), /retargeted|predates/i);
+
+  // Even a post-retarget Codex receipt from an in-flight review of the old base
+  // must be rejected when no fresh '@codex review' request was posted after the retarget.
+  const receiptWithoutPostRetargetRequest = structuredClone(staleAfterRetarget);
+  receiptWithoutPostRetargetRequest.issueComments.push({
+    id: 101,
+    author: 'chatgpt-codex-connector[bot]',
+    createdAt: '2026-12-16T08:08:00Z',
+    body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${HEAD_SHA.slice(0, 10)}\``,
+  });
+  assert.equal(
+    (await evaluateMergeReadiness(receiptWithoutPostRetargetRequest)).ok,
+    false
+  );
 
   const freshAfterRetarget = structuredClone(staleAfterRetarget);
   freshAfterRetarget.issueComments.push(
@@ -152,39 +163,19 @@ test('refuses when any required check is missing, in-progress, or failed, using 
 
   const rerunPassed = validSnapshot();
   rerunPassed.checkRuns = [
-    { id: 10, name: 'Build', status: 'completed', conclusion: 'failure' },
-    { id: 11, name: 'Build', status: 'completed', conclusion: 'success' },
-    {
-      id: 12,
-      name: 'Quality Gate',
-      status: 'completed',
-      conclusion: 'success',
-    },
-    {
-      id: 13,
-      name: 'Semgrep SAST',
-      status: 'completed',
-      conclusion: 'success',
-    },
+    mkRun(10, 'Build', 'failure'),
+    mkRun(11, 'Build'),
+    mkRun(12, 'Quality Gate'),
+    mkRun(13, 'Semgrep SAST'),
   ];
   assert.equal((await evaluateMergeReadiness(rerunPassed)).ok, true);
 
   const rerunFailed = validSnapshot();
   rerunFailed.checkRuns = [
-    { id: 10, name: 'Build', status: 'completed', conclusion: 'success' },
-    { id: 14, name: 'Build', status: 'completed', conclusion: 'failure' },
-    {
-      id: 12,
-      name: 'Quality Gate',
-      status: 'completed',
-      conclusion: 'success',
-    },
-    {
-      id: 13,
-      name: 'Semgrep SAST',
-      status: 'completed',
-      conclusion: 'success',
-    },
+    mkRun(10, 'Build'),
+    mkRun(14, 'Build', 'failure'),
+    mkRun(12, 'Quality Gate'),
+    mkRun(13, 'Semgrep SAST'),
   ];
   assert.equal((await evaluateMergeReadiness(rerunFailed)).ok, false);
 });
@@ -192,23 +183,18 @@ test('refuses when any required check is missing, in-progress, or failed, using 
 test('accepts intentionally skipped Semgrep SAST only when Detect Semgrep scope succeeded', async () => {
   const docsOnly = validSnapshot();
   docsOnly.checkRuns = [
-    { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
-    { id: 2, name: 'Quality Gate', status: 'completed', conclusion: 'success' },
-    {
-      id: 3,
-      name: 'Detect Semgrep scope',
-      status: 'completed',
-      conclusion: 'success',
-    },
-    { id: 4, name: 'Semgrep SAST', status: 'completed', conclusion: 'skipped' },
+    mkRun(1, 'Build'),
+    mkRun(2, 'Quality Gate'),
+    mkRun(3, 'Detect Semgrep scope'),
+    mkRun(4, 'Semgrep SAST', 'skipped'),
   ];
   assert.equal((await evaluateMergeReadiness(docsOnly)).ok, true);
 
   const skippedWithoutScope = validSnapshot();
   skippedWithoutScope.checkRuns = [
-    { id: 1, name: 'Build', status: 'completed', conclusion: 'success' },
-    { id: 2, name: 'Quality Gate', status: 'completed', conclusion: 'success' },
-    { id: 4, name: 'Semgrep SAST', status: 'completed', conclusion: 'skipped' },
+    mkRun(1, 'Build'),
+    mkRun(2, 'Quality Gate'),
+    mkRun(4, 'Semgrep SAST', 'skipped'),
   ];
   assert.equal((await evaluateMergeReadiness(skippedWithoutScope)).ok, false);
 });

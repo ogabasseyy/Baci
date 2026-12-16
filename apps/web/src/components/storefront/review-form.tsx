@@ -20,6 +20,7 @@ export interface ReviewFormProps {
   productId: string;
   productName: string;
   orderId?: string;
+  reviewToken?: string;
   onSuccess?: () => void;
   className?: string;
 }
@@ -27,6 +28,7 @@ export interface ReviewFormProps {
 interface SubmitReviewPayload {
   productId: string;
   orderId?: string;
+  reviewToken?: string;
   customerEmail: string;
   customerName: string;
   rating: number;
@@ -50,6 +52,7 @@ async function submitReview(
       body: JSON.stringify({
         productId: payload.productId,
         orderId: payload.orderId || undefined,
+        reviewToken: payload.reviewToken || undefined,
         customerEmail: payload.customerEmail,
         customerName: payload.customerName || undefined,
         rating: payload.rating,
@@ -84,6 +87,7 @@ export function ReviewForm({
   productId,
   productName,
   orderId,
+  reviewToken,
   onSuccess,
   className,
 }: ReviewFormProps) {
@@ -124,6 +128,7 @@ export function ReviewForm({
     const result = await submitReview({
       productId,
       orderId,
+      reviewToken,
       customerEmail,
       customerName,
       rating,

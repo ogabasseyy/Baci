@@ -98,7 +98,8 @@ export function getFulfillmentOrderItems(
           ? buildDeliveredOrderItemReviewUrl(
               item,
               options.merchantUrl,
-              order.id
+              order.id,
+              order.tracking_token
             )
           : undefined;
 

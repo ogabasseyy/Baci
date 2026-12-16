@@ -45,6 +45,7 @@ describe('Review Submission Schema', () => {
         productId: PRODUCT_ID,
         merchantId: undefined,
         orderId: ORDER_ID,
+        reviewToken: undefined,
         customerEmail: 'buyer@example.com',
         customerName: 'Ada Lovelace',
         rating: 5,
@@ -52,6 +53,30 @@ describe('Review Submission Schema', () => {
         body: 'Arrived sealed and authentic.',
       });
     }
+  });
+
+  it('should accept valid 64-hex reviewToken and reject malformed tokens', () => {
+    const validToken = 'A'.repeat(64);
+    const ok = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      orderId: ORDER_ID,
+      reviewToken: validToken,
+      customerEmail: 'buyer@example.com',
+      rating: 5,
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.reviewToken).toBe('a'.repeat(64));
+    }
+
+    const bad = reviewSubmissionSchema.safeParse({
+      productId: PRODUCT_ID,
+      orderId: ORDER_ID,
+      reviewToken: 'not-a-valid-hmac',
+      customerEmail: 'buyer@example.com',
+      rating: 5,
+    });
+    expect(bad.success).toBe(false);
   });
 
   it('should validate rating range', () => {

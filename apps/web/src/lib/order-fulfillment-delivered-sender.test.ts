@@ -95,10 +95,18 @@ describe('sendDeliveredNotification', () => {
     });
   });
 
-  it('embeds canonical category PDP ?review=1&order=<uuid>#reviews links and prefers active primary custom domain', async () => {
+  it('embeds canonical category PDP ?review=1&order=<uuid>&rt=<hmac>#reviews links and prefers active primary custom domain', async () => {
     sendEmail.mockResolvedValue({ success: true, messageId: 'message-2' });
+    const { deriveOrderReviewToken } = await import(
+      './derive-order-review-token'
+    );
 
     const orderUuid = '11111111-1111-4111-8111-111111111111';
+    const trackingToken = 'track-token-delivered-123';
+    const expectedReviewToken = deriveOrderReviewToken(
+      orderUuid,
+      trackingToken
+    );
     const result = await sendDeliveredNotification({
       merchantId: 'merchant-1',
       featureSettings: null,
@@ -111,6 +119,7 @@ describe('sendDeliveredNotification', () => {
       order: {
         ...order,
         id: orderUuid,
+        tracking_token: trackingToken,
         order_items: [
           {
             name: 'iPhone 13',
@@ -145,10 +154,10 @@ describe('sendDeliveredNotification', () => {
     expect(sentPayload.htmlContent).toContain('Rate &amp; Review Product');
     expect(sentPayload.htmlContent).toContain('⭐ Review Your Purchase');
     expect(sentPayload.textContent).toContain(
-      `https://ogabassey.com/smartphones/iphone-13?review=1&order=${orderUuid}#reviews`
+      `https://ogabassey.com/smartphones/iphone-13?review=1&order=${orderUuid}&rt=${expectedReviewToken}#reviews`
     );
     expect(sentPayload.textContent).toContain(
-      `https://ogabassey.com/products/usb-c-cable?review=1&order=${orderUuid}#reviews`
+      `https://ogabassey.com/products/usb-c-cable?review=1&order=${orderUuid}&rt=${expectedReviewToken}#reviews`
     );
   });
 });

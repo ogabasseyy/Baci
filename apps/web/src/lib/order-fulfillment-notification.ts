@@ -255,11 +255,12 @@ export async function sendOrderFulfillmentNotification({
     return { status: 'skipped', reason: 'order_not_in_required_status' };
   }
 
+  const snapshotOrder =
+    trackingToken === undefined
+      ? order
+      : { ...order, tracking_token: trackingToken };
+
   if (eventType === 'order_shipped') {
-    const snapshotOrder =
-      trackingToken === undefined
-        ? order
-        : { ...order, tracking_token: trackingToken };
     return sendFulfillmentNotificationEmail({
       beforeProviderDispatch,
       courierName,
@@ -284,7 +285,7 @@ export async function sendOrderFulfillmentNotification({
     featureSettings,
     merchant,
     merchantId,
-    order,
+    order: snapshotOrder,
     resetProviderDispatch,
   });
 }

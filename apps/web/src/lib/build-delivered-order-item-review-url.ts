@@ -1,3 +1,4 @@
+import { deriveOrderReviewToken } from '@/lib/derive-order-review-token';
 import type { FulfillmentOrderItemRecord } from '@/lib/order-fulfillment-notification-types';
 import { isValidUuid, sanitizeUrl } from '@/lib/sanitize-core';
 import {
@@ -16,7 +17,8 @@ function unwrapJoinedProductRow(raw: unknown): ProductPurgeCategoryRow | null {
 export function buildDeliveredOrderItemReviewUrl(
   item: FulfillmentOrderItemRecord,
   merchantUrl: string,
-  orderId?: string
+  orderId?: string,
+  trackingToken?: string | null
 ): string | undefined {
   const safeBaseUrl = sanitizeUrl(merchantUrl).replace(/\/$/, '');
   if (!safeBaseUrl) {
@@ -44,12 +46,14 @@ export function buildDeliveredOrderItemReviewUrl(
   const productPath = categorySegment
     ? `/${encodeURIComponent(categorySegment)}/${encodeURIComponent(effectiveSlug)}`
     : `/products/${encodeURIComponent(effectiveSlug)}`;
-  const orderParam =
-    orderId && isValidUuid(orderId)
-      ? `&order=${encodeURIComponent(orderId)}`
+  const normalizedOrderId = orderId?.trim().toLowerCase();
+  const reviewToken = deriveOrderReviewToken(normalizedOrderId, trackingToken);
+  const verifiedOrderParams =
+    normalizedOrderId && isValidUuid(normalizedOrderId) && reviewToken
+      ? `&order=${encodeURIComponent(normalizedOrderId)}&rt=${encodeURIComponent(reviewToken)}`
       : '';
   const safeReviewUrl = sanitizeUrl(
-    `${safeBaseUrl}${productPath}?review=1${orderParam}#reviews`
+    `${safeBaseUrl}${productPath}?review=1${verifiedOrderParams}#reviews`
   );
 
   return safeReviewUrl || undefined;

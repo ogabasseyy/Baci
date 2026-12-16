@@ -41,6 +41,7 @@ export interface ReviewsSectionProps {
   productName: string;
   initialOpenForm?: boolean;
   initialOrderId?: string;
+  initialReviewToken?: string;
   className?: string;
 }
 
@@ -51,22 +52,28 @@ interface ReviewsResponse {
 }
 
 const REVIEWS_PAGE_SIZE = 10;
+const REVIEW_TOKEN_PATTERN = /^[0-9a-f]{64}$/i;
 
 function readReviewDeepLinkState() {
   if (typeof window === 'undefined') {
     return {
       openForm: false,
       orderId: undefined as string | undefined,
+      reviewToken: undefined as string | undefined,
       shouldScroll: false,
     };
   }
   const params = new URLSearchParams(window.location.search);
   const openForm = params.get('review') === '1';
   const rawOrder = params.get('order')?.trim();
+  const rawToken = params.get('rt')?.trim().toLowerCase();
   const orderId = rawOrder && isValidUuid(rawOrder) ? rawOrder : undefined;
+  const reviewToken =
+    rawToken && REVIEW_TOKEN_PATTERN.test(rawToken) ? rawToken : undefined;
   return {
     openForm,
     orderId,
+    reviewToken,
     shouldScroll: openForm || window.location.hash === '#reviews',
   };
 }
@@ -95,6 +102,7 @@ export function ReviewsSection({
   productName,
   initialOpenForm = false,
   initialOrderId,
+  initialReviewToken,
   className,
 }: ReviewsSectionProps) {
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -106,6 +114,9 @@ export function ReviewsSection({
   );
   const [orderId] = useState<string | undefined>(
     () => initialOrderId ?? readReviewDeepLinkState().orderId
+  );
+  const [reviewToken] = useState<string | undefined>(
+    () => initialReviewToken ?? readReviewDeepLinkState().reviewToken
   );
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -186,6 +197,7 @@ export function ReviewsSection({
             productId={productId}
             productName={productName}
             orderId={orderId}
+            reviewToken={reviewToken}
             onSuccess={() => setShowForm(false)}
           />
         </div>

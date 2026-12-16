@@ -63,10 +63,11 @@ describe('ReviewsSection', () => {
     const scrollIntoViewMock = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoViewMock;
 
+    const reviewToken = 'c'.repeat(64);
     window.history.replaceState(
       {},
       '',
-      `/smartphones/iphone-13?review=1&order=${ORDER_ID}#reviews`
+      `/smartphones/iphone-13?review=1&order=${ORDER_ID}&rt=${reviewToken}#reviews`
     );
 
     vi.stubGlobal(

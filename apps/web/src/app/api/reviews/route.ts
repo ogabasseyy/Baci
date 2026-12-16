@@ -209,6 +209,7 @@ export async function POST(request: NextRequest) {
       productId,
       merchantId,
       orderId,
+      reviewToken,
       customerEmail,
       customerName,
       rating,
@@ -230,6 +231,7 @@ export async function POST(request: NextRequest) {
         p_customer_name: customerName ?? null,
         p_title: title ?? null,
         p_body: reviewBody ?? null,
+        p_review_token: reviewToken ?? null,
       }
     );
 
@@ -245,6 +247,9 @@ export async function POST(request: NextRequest) {
 
     if (outcome.code === 'product_not_found') {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+    if (outcome.code === 'invalid_review_proof') {
+      return NextResponse.json({ error: outcome.error }, { status: 403 });
     }
     if (
       outcome.code === 'merchant_mismatch' ||

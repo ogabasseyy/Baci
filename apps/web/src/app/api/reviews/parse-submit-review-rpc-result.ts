@@ -9,6 +9,7 @@ export type SubmitReviewRpcOutcome =
       code:
         | 'duplicate_review'
         | 'invalid_input'
+        | 'invalid_review_proof'
         | 'merchant_mismatch'
         | 'product_not_found'
         | 'unknown_error';
@@ -45,6 +46,7 @@ export function parseSubmitReviewRpcResult(
   if (
     data.code === 'duplicate_review' ||
     data.code === 'invalid_input' ||
+    data.code === 'invalid_review_proof' ||
     data.code === 'merchant_mismatch' ||
     data.code === 'product_not_found'
   ) {

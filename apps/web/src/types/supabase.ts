@@ -22423,6 +22423,7 @@ export type Database = {
           p_order_id?: string | null;
           p_product_id: string;
           p_rating: number;
+          p_review_token?: string | null;
           p_title?: string | null;
         };
         Returns: Json;

@@ -29,6 +29,16 @@ describe('parseSubmitReviewRpcResult', () => {
       error: 'You have already reviewed this product',
     });
 
+    expect(
+      parseSubmitReviewRpcResult({
+        code: 'invalid_review_proof',
+        error: 'Invalid review verification link',
+      })
+    ).toEqual({
+      code: 'invalid_review_proof',
+      error: 'Invalid review verification link',
+    });
+
     expect(parseSubmitReviewRpcResult(null)).toEqual({
       code: 'unknown_error',
       error: 'Failed to submit review',

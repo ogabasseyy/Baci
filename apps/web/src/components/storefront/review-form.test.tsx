@@ -51,11 +51,13 @@ describe('ReviewForm', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onSuccess = vi.fn();
 
+    const reviewToken = 'b'.repeat(64);
     render(
       <ReviewForm
         productId="11111111-1111-4111-8111-111111111111"
         productName="iPhone 13"
         orderId="22222222-2222-4222-8222-222222222222"
+        reviewToken={reviewToken}
         onSuccess={onSuccess}
       />
     );
@@ -85,6 +87,7 @@ describe('ReviewForm', () => {
       body: JSON.stringify({
         productId: '11111111-1111-4111-8111-111111111111',
         orderId: '22222222-2222-4222-8222-222222222222',
+        reviewToken,
         customerEmail: 'buyer@example.com',
         customerName: 'Jane Buyer',
         rating: 5,

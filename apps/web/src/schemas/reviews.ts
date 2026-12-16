@@ -12,6 +12,17 @@ function normalizeOptionalId(value: unknown): unknown {
   return value;
 }
 
+function normalizeOptionalString(value: unknown): unknown {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? undefined : trimmed;
+  }
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  return value;
+}
+
 function normalizeReviewSubmissionPayload(raw: unknown): unknown {
   if (!isPlainRecord(raw)) {
     return raw;
@@ -21,6 +32,9 @@ function normalizeReviewSubmissionPayload(raw: unknown): unknown {
     productId: raw.productId ?? raw.product_id,
     merchantId: normalizeOptionalId(raw.merchantId ?? raw.merchant_id),
     orderId: normalizeOptionalId(raw.orderId ?? raw.order_id),
+    reviewToken: normalizeOptionalString(
+      raw.reviewToken ?? raw.review_token ?? raw.rt
+    ),
     customerEmail: raw.customerEmail ?? raw.customer_email,
     customerName: raw.customerName ?? raw.customer_name,
     rating: raw.rating,
@@ -40,6 +54,11 @@ const reviewSubmissionObjectSchema = z.object({
   productId: z.uuid('Invalid product ID'),
   merchantId: z.uuid('Invalid merchant ID').optional(),
   orderId: z.uuid('Invalid order ID').optional(),
+  reviewToken: z
+    .string()
+    .toLowerCase()
+    .regex(/^[0-9a-f]{64}$/, 'Invalid review verification token')
+    .optional(),
   customerEmail: z
     .string()
     .trim()

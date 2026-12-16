@@ -74,10 +74,12 @@ describe('POST /api/reviews', () => {
       supabase as unknown as never
     );
 
+    const reviewToken = 'f'.repeat(64);
     const res = await POST(
       buildPostRequest({
         product_id: PRODUCT_ID,
         order_id: ORDER_ID,
+        review_token: reviewToken,
         customer_email: 'Test@Example.com',
         customer_name: 'Test User',
         rating: 5,
@@ -98,6 +100,7 @@ describe('POST /api/reviews', () => {
         p_customer_name: 'Test User',
         p_title: 'Great product',
         p_body: 'Loved it.',
+        p_review_token: reviewToken,
       }
     );
     expect(pushMod.notifyNewReview).toHaveBeenCalledWith(
@@ -190,5 +193,35 @@ describe('POST /api/reviews', () => {
       })
     );
     expect(res.status).toBe(409);
+  });
+
+  it('returns 403 when verified-purchase buyer proof is invalid or missing', async () => {
+    const supabase = buildPostSupabase({
+      rpcResult: {
+        data: {
+          code: 'invalid_review_proof',
+          error: 'Invalid review verification link',
+        },
+        error: null,
+      },
+    });
+    const supabaseMod = await import('@/lib/supabase/server');
+    vi.mocked(supabaseMod.createClient).mockReturnValue(
+      supabase as unknown as never
+    );
+
+    const res = await POST(
+      buildPostRequest({
+        productId: PRODUCT_ID,
+        orderId: ORDER_ID,
+        reviewToken: 'd'.repeat(64),
+        customerEmail: 'test@example.com',
+        rating: 5,
+      })
+    );
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({
+      error: 'Invalid review verification link',
+    });
   });
 });

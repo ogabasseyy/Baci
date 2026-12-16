@@ -13,9 +13,10 @@ async function ask(
   available = true,
   firstTier = 128,
   explain = false,
-  practicalAdvice?: string
+  practicalAdvice?: string,
+  single = false
 ) {
-  const models = ['iPhone 13', 'iPhone 12'];
+  const models = single ? ['iPhone 13'] : ['iPhone 13', 'iPhone 12'];
   const prices = currency === 'NGN' ? [399000, 320000] : [310, 350];
   const plannedIntent = compileShoppingIntent(
     {
@@ -235,4 +236,24 @@ it.each([
   expect(reply?.text).toContain(advice);
   expect(reply?.text).not.toContain('everyday apps');
   expect(reply?.verifiedSources).toEqual([]);
+});
+
+it('recommends an eligible capacity for one model on a feature question', async () => {
+  const reply = await ask(
+    'recommend',
+    {
+      choice: 0,
+      preferred: null,
+      tiers: [128, null],
+      explanation: 'Leave room for photos from long trips.',
+    },
+    'NGN',
+    true,
+    128,
+    false,
+    undefined,
+    true
+  );
+  expect(reply?.suggestion).toMatchObject({ index: 0, gb: 128 });
+  expect(reply?.text).toContain('long trips');
 });

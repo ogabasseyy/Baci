@@ -1,18 +1,18 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { expect, it, vi } from 'vitest';
-import { shoppingProvider, withShoppingProvider } from './shopping-provider';
+import { shoppingProvider } from './shopping-provider';
 
 const makeProvider = () => createOpenAI({ apiKey: 'test-provider' });
 
 it('shares one lazy provider across concurrent steps, isolated from overlapping customer turns', async () => {
   const create = vi.fn(makeProvider);
   const run = () =>
-    withShoppingProvider(async () => {
-      const planner = shoppingProvider(create);
+    shoppingProvider.run(async () => {
+      const planner = shoppingProvider.get(create);
       const steps = await Promise.all(
         [0, 1].map(async () => {
           await Promise.resolve();
-          return shoppingProvider(create);
+          return shoppingProvider.get(create);
         })
       );
       for (const step of steps) expect(step).toBe(planner);
@@ -24,21 +24,21 @@ it('shares one lazy provider across concurrent steps, isolated from overlapping 
 });
 
 it('restores the parent provider when a nested turn rejects', async () => {
-  await withShoppingProvider(async () => {
-    const parent = shoppingProvider(makeProvider);
+  await shoppingProvider.run(async () => {
+    const parent = shoppingProvider.get(makeProvider);
     await expect(
-      withShoppingProvider(async () => {
+      shoppingProvider.run(async () => {
         await Promise.resolve();
-        expect(shoppingProvider(makeProvider)).not.toBe(parent);
+        expect(shoppingProvider.get(makeProvider)).not.toBe(parent);
         throw new Error('cancelled');
       })
     ).rejects.toThrow('cancelled');
-    expect(shoppingProvider(makeProvider)).toBe(parent);
+    expect(shoppingProvider.get(makeProvider)).toBe(parent);
   });
 });
 
 it('keeps calls outside a shopping turn independent', () => {
-  expect(shoppingProvider(makeProvider)).not.toBe(
-    shoppingProvider(makeProvider)
+  expect(shoppingProvider.get(makeProvider)).not.toBe(
+    shoppingProvider.get(makeProvider)
   );
 });

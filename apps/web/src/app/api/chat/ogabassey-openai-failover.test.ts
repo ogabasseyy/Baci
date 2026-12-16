@@ -261,7 +261,7 @@ describe('Ogabassey OpenAI key failover', () => {
   });
 
   it('shares successful failover within one turn without crossing shopper or custom key boundaries', async () => {
-    const { withShoppingProvider } = await import(
+    const { shoppingProvider } = await import(
       '@/lib/ekaette-shopping/shopping-provider'
     );
     vi.stubEnv('OPENAI_API_KEY', primaryKey);
@@ -274,11 +274,11 @@ describe('Ogabassey OpenAI key failover', () => {
         return calls.length === 1 ? failedResponse(429) : successResponse();
       })
     );
-    await withShoppingProvider(async () => {
+    await shoppingProvider.run(async () => {
       await sendPrompt();
       await Promise.all([sendPrompt(), sendPrompt()]);
       await sendPrompt('merchant-owned');
-      await withShoppingProvider(() => sendPrompt());
+      await shoppingProvider.run(() => sendPrompt());
       await sendPrompt();
     });
     await sendPrompt();

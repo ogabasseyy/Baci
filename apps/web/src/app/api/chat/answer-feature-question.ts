@@ -47,8 +47,11 @@ export async function answerFeatureQuestion(
   const ranked =
     plan &&
     ((plan.outcome === 'technical' && plan.topic) ||
+      (goal &&
+        (results.length === 2 || (results.length === 1 && plan.topic))) ||
       (results.length === 2 &&
-        (goal || (plan.qualitative && results.every((r) => r.spec)))))
+        plan.qualitative &&
+        results.every((r) => r.spec)))
       ? await input
           .recommend?.(evidence, {
             previousPick,
@@ -117,7 +120,7 @@ export async function answerFeatureQuestion(
     if (explanation) reply.text = [explanation, ...citations].join('\n\n');
     return { pick: reply, featureChoice };
   }
-  if (!goal || results.length !== 2) return { pick: null, featureChoice };
+  if (!goal || !results.length) return { pick: null, featureChoice };
   const pick = recommendPhoneOption(
     results,
     goal,

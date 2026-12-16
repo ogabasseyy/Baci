@@ -99,7 +99,7 @@ export function createOgabasseyOpenAIProvider(
 
   if (!backupKey || backupKey === primaryKey)
     return createOpenAI({ apiKey: primaryKey });
-  return shoppingProvider(() =>
+  return shoppingProvider.get(() =>
     createOpenAI({
       apiKey: primaryKey,
       fetch: createOpenAIFailoverFetch(backupKey),

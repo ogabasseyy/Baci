@@ -1,7 +1,10 @@
 import { toast } from '@/hooks/use-toast';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import { toCreditDirectItems } from '@/lib/checkout/credit-direct-items';
-import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
+import {
+  type CreditDirectFailureDiagnostics,
+  openCreditDirectCheckout,
+} from '@/lib/credit-direct-client';
 import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
 import { captureCreditDirectInitFailed } from '../capture-credit-direct-init-failed';
 import { captureCreditDirectClientCompletion } from '../credit-direct-client-completion';
@@ -43,6 +46,7 @@ export async function openCheckoutCreditDirect(
 ): Promise<void> {
   let paymentStarted = false;
   let initializedReference: string | undefined;
+  let failureDetails: CreditDirectFailureDiagnostics | undefined;
 
   await openCheckout({
     merchantSlug,
@@ -73,6 +77,9 @@ export async function openCheckoutCreditDirect(
         })
       );
     },
+    onFailureDetails: (details) => {
+      failureDetails = details;
+    },
     onError: (error) => {
       console.error('Credit Direct error:', error);
       if (paymentStarted) {
@@ -94,6 +101,7 @@ export async function openCheckoutCreditDirect(
           orderNumber,
           reason: error,
           source: 'checkout_redirect',
+          ...(failureDetails ?? {}),
         });
       }
       toast({

@@ -8,9 +8,14 @@ describe('Ogabassey offer visibility on small screens', () => {
       {
         id: '967242c8-41aa-4657-8fbe-5d3c0bb6a88b',
         slug: 'samsung-galaxy-s10',
+        image: 'https://cdn.ogabassey.com/core-assets/products/samsung-galaxy-s10-prism-white.png',
         descriptionExcerpt: 'Compare storage and condition.',
       },
       <button type="button">Add to cart</button>
+    );
+    expect(container.querySelector('picture source')?.getAttribute('sizes')).toContain('26svh');
+    expect(container.querySelector('picture img')?.getAttribute('sizes')).toBe(
+      container.querySelector('picture source')?.getAttribute('sizes')
     );
     const price = container.querySelector('[data-ogabassey-pdp-price]');
     const buy = container.querySelector('button');

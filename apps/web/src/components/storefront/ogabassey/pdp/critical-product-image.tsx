@@ -1,11 +1,21 @@
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
+import { compactImageSizes } from './compact-offer';
 import { CriticalProductImageController } from './critical-product-image-controller.client';
 import { getCriticalProductImageInput } from './critical-product-image-props';
 
-function InitialPicture({ alt, src }: { alt: string; src: string }) {
-  const { avifSource, imgProps } = getOgabasseyImageFormatProps(
-    getCriticalProductImageInput(alt, src)
-  );
+function InitialPicture({
+  alt,
+  src,
+  productId,
+}: {
+  alt: string;
+  src: string;
+  productId?: string;
+}) {
+  const { avifSource, imgProps } = getOgabasseyImageFormatProps({
+    ...getCriticalProductImageInput(alt, src),
+    sizes: compactImageSizes(productId, src),
+  });
   // biome-ignore lint/performance/noImgElement: preserve the explicit AVIF/JPEG picture and the shared responsive preload.
   const image = <img {...imgProps} alt={alt} />;
   if (!avifSource) return image;
@@ -28,10 +38,12 @@ export function OgabasseyPdpCriticalProductImage({
   alt,
   fallbackImage,
   initialImage = fallbackImage,
+  productId,
 }: {
   alt: string;
   fallbackImage: string;
   initialImage?: string;
+  productId?: string;
 }) {
   return (
     <CriticalProductImageController
@@ -39,7 +51,9 @@ export function OgabasseyPdpCriticalProductImage({
       fallbackImage={fallbackImage}
       initialImage={initialImage}
     >
-      {initialImage ? <InitialPicture alt={alt} src={initialImage} /> : null}
+      {initialImage ? (
+        <InitialPicture productId={productId} alt={alt} src={initialImage} />
+      ) : null}
     </CriticalProductImageController>
   );
 }

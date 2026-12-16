@@ -4,9 +4,9 @@ import {
   OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-  OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { compactImageSizes } from '@/components/storefront/ogabassey/pdp/compact-offer';
 import {
   isOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
@@ -17,6 +17,7 @@ import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 type ProductResourceHintInput = {
   src: string | null | undefined;
+  productId?: string;
   fetchPriority?: 'high' | 'low';
   media?: string;
   omitCdnPreconnect?: boolean;
@@ -45,8 +46,10 @@ type ProductResourceHintInput = {
 function preloadOgabasseyPdpHeroImage(
   src: string,
   fetchPriority: 'high' | 'low',
-  media?: string
+  media?: string,
+  productId?: string
 ): void {
+  const heroSizes = compactImageSizes(productId, src);
   const {
     avifSource,
     imgProps: { srcSet, sizes },
@@ -55,7 +58,7 @@ function preloadOgabasseyPdpHeroImage(
     fill: true,
     minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-    sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
+    sizes: heroSizes,
     src,
   });
 
@@ -64,7 +67,7 @@ function preloadOgabasseyPdpHeroImage(
     src,
     width: OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   });
-  const imageSizes = sizes ?? OGABASSEY_PDP_PRIMARY_IMAGE_SIZES;
+  const imageSizes = sizes ?? heroSizes;
   const fallbackSrcSet =
     srcSet ??
     `${fallbackHref} ${OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH}w`;
@@ -98,6 +101,7 @@ function preloadOgabasseyPdpHeroImage(
 
 export function preloadOgabasseyPdpProductResources({
   src,
+  productId,
   fetchPriority = 'high',
   media,
   omitCdnPreconnect = false,
@@ -117,7 +121,7 @@ export function preloadOgabasseyPdpProductResources({
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift
   // when rendered <link> nodes precede the first critical-shell host node, so
   // this emits a react-dom preload() rather than a rendered <link>.
-  preloadOgabasseyPdpHeroImage(src, fetchPriority, media);
+  preloadOgabasseyPdpHeroImage(src, fetchPriority, media, productId);
 }
 
 export function OgabasseyPdpProductResourceHints(

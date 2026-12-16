@@ -5,9 +5,10 @@ name: iOS Admin App Store Catch-up
 # It never withdraws or cancels a review. To pause it, disable this workflow.
 
 # Once daily, off the hour because GitHub delays top-of-hour schedules.
-# Scheduled macos-26 runs are skipped on private repositories (10x minute
-# multiplier) unless BACI_PRIVATE_IOS_CATCH_UP_ENABLED is 'true'; manual
-# workflow_dispatch runs remain enabled regardless of repository visibility.
+# Scheduled runs carry no webhook repository payload, so scheduled macos-26
+# runs (10x private minute multiplier) require explicit opt-in via
+# BACI_IOS_CATCH_UP_SCHEDULE_ENABLED == 'true'; manual workflow_dispatch runs
+# remain enabled without setting that variable.
 on:
   schedule:
     - cron: '23 6 * * *'
@@ -30,7 +31,7 @@ jobs:
   catch-up:
     name: Send the newest main build if the slot is free
     # This job holds the App Store Connect key, so it runs main's code only.
-    if: github.ref == 'refs/heads/main' && (!github.event.repository.private || github.event_name == 'workflow_dispatch' || vars.BACI_PRIVATE_IOS_CATCH_UP_ENABLED == 'true')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.BACI_IOS_CATCH_UP_SCHEDULE_ENABLED == 'true')
     runs-on: macos-26
     timeout-minutes: 45
 

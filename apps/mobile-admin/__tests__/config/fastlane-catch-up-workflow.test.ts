@@ -79,10 +79,11 @@ describe('admin iOS catch-up workflow', () => {
     );
   });
 
-  it('skips scheduled macos-26 runs on private repos unless opted in, while allowing manual dispatch', () => {
+  it('requires explicit opt-in for scheduled macos-26 runs without relying on missing schedule repository payload', () => {
     expect(catchUp).toContain(
-      "(!github.event.repository.private || github.event_name == 'workflow_dispatch' || vars.BACI_PRIVATE_IOS_CATCH_UP_ENABLED == 'true')"
+      "if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.BACI_IOS_CATCH_UP_SCHEDULE_ENABLED == 'true')"
     );
+    expect(catchUp).not.toContain('github.event.repository');
   });
 
   it('holds the App Store key only for code on main', () => {

@@ -2,6 +2,28 @@ import type { AdPlacement } from '../config/ads';
 
 type GptCreativeSize = [number, number];
 
+// One anonymous draw per document, shared across lazy slots. No visitor ID.
+let blogArm: 'control' | 'multi' | undefined;
+
+function blogExperiment(path: string, position?: string) {
+  if (
+    path !== '/23331099951/blog_sidebar_mpu' ||
+    !position?.startsWith('blog_') ||
+    typeof location === 'undefined' ||
+    !/^(www\.)?ogabassey\.com$/.test(location.hostname) ||
+    !/^\/blog(?:\/|$)/.test(location.pathname)
+  )
+    return;
+  const now = Date.now();
+  if (
+    now < Date.parse('2026-12-22T00:00:00+01:00') ||
+    now >= Date.parse('2027-01-19T00:00:00+01:00')
+  )
+    return;
+  blogArm ??= Math.random() < 0.5 ? 'control' : 'multi';
+  return blogArm;
+}
+
 function resolveViewportSizes(
   configuredSizes: ReadonlyArray<readonly [number, number]> | undefined,
   fallbackWidth: number,
@@ -36,12 +58,24 @@ export function defineGptAdSlot(
   }: AdPlacement,
   slotTargeting?: Readonly<Record<string, string>>
 ): googletag.Slot | null {
-  const desktopSizeArg = resolveViewportSizes(desktopSizes, width, height);
+  const arm = blogExperiment(slotPath, slotTargeting?.slot_position);
+  const trialSizes =
+    arm === 'multi'
+      ? ([
+          [300, 250],
+          [250, 250],
+        ] as const)
+      : undefined;
+  const desktopSizeArg = resolveViewportSizes(
+    trialSizes ?? desktopSizes,
+    width,
+    height
+  );
   const slot = googletag.defineSlot(slotPath, desktopSizeArg, id);
   if (!slot) return null;
   if ((mobileWidth && mobileHeight) || desktopSizes || mobileSizes) {
     const mobileSizeArg = resolveViewportSizes(
-      mobileSizes,
+      trialSizes ?? mobileSizes,
       mobileWidth || width,
       mobileHeight || height
     );
@@ -53,6 +87,7 @@ export function defineGptAdSlot(
     slot.defineSizeMapping(mapping);
   }
   if (slotTargeting && typeof slot.setTargeting === 'function') {
+    if (arm) slot.setTargeting('blog_mpu_test', arm);
     for (const [key, value] of Object.entries(slotTargeting)) {
       if (value) {
         slot.setTargeting(key, value);

@@ -78,3 +78,14 @@ it('inherits the storefront theme and keeps authored headings on design-only sav
     '<h1>About</h1>'
   );
 });
+it('composes new editorial pages while leaving original routes untouched', () => {
+  const m = base();
+  const file = editPage(m, '/pages/look-book', undefined, null);
+  m.files.push(file);
+  expect(file.content).toContain('data-baci-story');
+  expect(file.content).toContain('Look book');
+  expect(readPages(m).pages['/pages/look-book'].existing).toBe(false);
+  expect(file.content).toContain('system-ui');
+  expect(file.content).toContain('clamp(');
+  expect(file.content).not.toContain('https://');
+});

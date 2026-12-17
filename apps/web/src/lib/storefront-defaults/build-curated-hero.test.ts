@@ -46,3 +46,17 @@ describe('buildCuratedHero', () => {
     expect(new Set(gradients)).toHaveLength(5);
   });
 });
+it('composes a brand-coloured cover without external media', () => {
+  const hero = buildCuratedHero(
+    'electronics',
+    buildCuratedCopy({
+      businessType: 'electronics',
+      businessName: 'Studio',
+      country: 'Nigeria',
+    }).hero
+  );
+  expect(hero.backgroundGradient).toMatch(
+    /^linear-gradient\(135deg, var\(--store-primary\), var\(--store-background\)\)$/
+  );
+  expect(hero.backgroundGradient).toContain('var(--store-primary)');
+});

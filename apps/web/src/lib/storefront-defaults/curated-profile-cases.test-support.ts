@@ -22,7 +22,7 @@ export const curatedProfileCases: {
     businessType: 'electronics',
     subject: 'devices',
     shopNavLabel: 'Gadgets',
-    contentOrder: ['hero', 'features', 'products', 'story', 'newsletter'],
+    contentOrder: ['hero', 'products', 'features', 'story', 'newsletter'],
   },
   {
     businessType: 'pharmacy',

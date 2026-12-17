@@ -1,5 +1,8 @@
 import type { ReactElement } from 'react';
-import { HeroPresentation } from '@/components/storefront/portable/hero-presentation';
+import {
+  HeroPresentation,
+  isStarterCover,
+} from '@/components/storefront/portable/hero-presentation';
 import { ThemedButton } from '@/components/themed/themed-button';
 import { AnimatedWrapper, type AnimationType } from './animated-wrapper';
 import { ImagePickerField } from './fields/image-picker-field';
@@ -133,7 +136,20 @@ function renderHero({
           ctaText.trim() &&
           typeof ctaLink === 'string' &&
           ctaLink.trim() ? (
-            <ThemedButton colorRole="primary" size="lg" asChild>
+            <ThemedButton
+              colorRole="primary"
+              size="lg"
+              asChild
+              style={
+                !backgroundImage && isStarterCover(backgroundGradient)
+                  ? {
+                      backgroundColor: 'var(--theme-hero-foreground,white)',
+                      color: 'var(--theme-hero-overlay,#111827)',
+                      borderRadius: 999,
+                    }
+                  : undefined
+              }
+            >
               <ScopedStorefrontLink href={ctaLink}>
                 {ctaText}
               </ScopedStorefrontLink>

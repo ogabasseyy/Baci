@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`e690152739b8dd68d73dd339676096a396c83a2d`. The private mobile route can forward inspect, preview and save for one explicitly enabled merchant. This does not enable publication or establish production activation.
+
+Previously reviewed 17 December 2026 against source revision
 `4cf8d784af35b48cc2d0cb30093b06b793ee202c`. The [builder guidance](../../apps/web/src/lib/experience/tool-dispatcher.ts) now covers mobile layout, truthful empty states and merchant-approved media. Tool access and private preview limits are unchanged.
 
 Previously reviewed 16 December 2026 against source revision

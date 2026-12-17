@@ -24,21 +24,38 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub','af1e0000-0000-4000-8000-000000000002',true);
     DELETE FROM public.customers WHERE id=c;
     RAISE EXCEPTION 'Foreign checkout was discarded';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION
+    WHEN foreign_key_violation THEN NULL;
+    WHEN insufficient_privilege THEN
+      -- The financial guard can block order detachment before the workflow FK.
+      IF SQLERRM <> 'order_edit_forbidden' THEN RAISE; END IF;
   END;
   BEGIN
     INSERT INTO oxygen_private.provider_states(workflow_id,state)
       VALUES(w,'{"applicationReference":"af1e0000-0000-4000-8000-000000000071"}');
     PERFORM public.delete_current_storefront_account();
     RAISE EXCEPTION 'Provider state was discarded';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION
+    WHEN foreign_key_violation THEN NULL;
+    WHEN insufficient_privilege THEN
+      -- The financial guard can block order detachment before the workflow FK.
+      IF SQLERRM <> 'order_edit_forbidden' THEN RAISE; END IF;
   END;
   BEGIN
     UPDATE public.oxygen_workflows SET stage='booked',version=1 WHERE id=w;
     PERFORM public.delete_current_storefront_account();
     RAISE EXCEPTION 'Booking was discarded';
-  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  EXCEPTION
+    WHEN foreign_key_violation THEN NULL;
+    WHEN insufficient_privilege THEN
+      -- The financial guard can block order detachment before the workflow FK.
+      IF SQLERRM <> 'order_edit_forbidden' THEN RAISE; END IF;
   END;
+  IF NOT EXISTS (SELECT FROM auth.users WHERE id=auth.uid())
+    OR NOT EXISTS (SELECT FROM public.oxygen_workflows WHERE id=w AND customer_id=c)
+    OR NOT EXISTS (SELECT FROM public.orders WHERE id='af1e0000-0000-4000-8000-000000000031'
+      AND customer_id=c AND total=400000 AND payment_status='unpaid')
+  THEN RAISE EXCEPTION 'Protected checkout changed'; END IF;
   PERFORM public.delete_current_storefront_account();
   IF EXISTS (SELECT FROM auth.users WHERE id=auth.uid())
     OR EXISTS (SELECT FROM public.customers WHERE id=c)

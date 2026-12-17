@@ -174,7 +174,7 @@ export function createOrderRequest(overrides: Record<string, unknown> = {}) {
   });
 }
 
-export function buildSupabaseMock() {
+export function buildSupabaseMock(slug = 'test-merchant') {
   const rpc = vi.fn().mockResolvedValue({
     data: [
       {
@@ -201,7 +201,7 @@ export function buildSupabaseMock() {
         business_name: 'Test Merchant',
         country: 'NG',
         plan_tier: 'pro',
-        slug: 'test-merchant',
+        slug,
         support_email: 'support@example.com',
         email_sender_name: 'Test Store',
         email: 'merchant@example.com',
@@ -222,9 +222,9 @@ export function buildSupabaseMock() {
   return { rpc, supabase };
 }
 
-export function resetOrderRouteMocks(userId?: string) {
+export function resetOrderRouteMocks(userId?: string, slug?: string) {
   vi.clearAllMocks();
-  const { supabase } = buildSupabaseMock();
+  const { supabase } = buildSupabaseMock(slug);
   mockAuthenticateApiRequest.mockResolvedValue({
     error: null,
     supabase,

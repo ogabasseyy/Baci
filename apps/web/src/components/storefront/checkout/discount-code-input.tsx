@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Loader2, Tag, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,9 +15,11 @@ import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useToast } from '@/hooks/use-toast';
 import { buildCsrfHeaders } from '@/lib/csrf';
 import { isImeComposing } from '@/lib/is-ime-composing';
+import { giftHandle, previewGift } from '@/lib/share-earn';
 
 export interface DiscountResult {
   valid: boolean;
+  giftCart?: string;
   code: string;
   discount_type: 'percentage' | 'fixed';
   discount_value: number;
@@ -38,6 +40,7 @@ interface DiscountTargeting {
 }
 
 interface DiscountCodeInputProps extends DiscountTargeting {
+  shareEarn?: boolean;
   merchantId: string;
   cartTotal: number;
   onApply: (discount: DiscountResult) => void;
@@ -112,6 +115,7 @@ async function requestDiscountValidation(
 }
 
 export function DiscountCodeInput({
+  shareEarn,
   merchantId,
   cartTotal,
   onApply,
@@ -132,6 +136,28 @@ export function DiscountCodeInput({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!shareEarn || appliedDiscount) return;
+    const invite = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith('oga_gift='))
+      ?.slice(9);
+    if (invite && giftHandle(`@${invite}`)) {
+      setCode((current) => current || `@${invite}`);
+      // biome-ignore lint/suspicious/noDocumentCookie: one-time invite on browsers without Cookie Store support
+      document.cookie = 'oga_gift=; Max-Age=0; Path=/; SameSite=Lax; Secure';
+    }
+  }, [shareEarn, appliedDiscount]);
+
+  const giftCart = JSON.stringify([merchantId, productIds, cartTotal]);
+  useEffect(() => {
+    if (
+      appliedDiscount?.giftCart &&
+      (!shareEarn || appliedDiscount.giftCart !== giftCart)
+    )
+      onRemove();
+  }, [giftCart, appliedDiscount, shareEarn, onRemove]);
+
   const handleApply = async () => {
     if (!code.trim()) {
       setError('Please enter a discount code');
@@ -141,15 +167,21 @@ export function DiscountCodeInput({
     setLoading(true);
     setError(null);
 
-    const result = await requestDiscountValidation(
-      merchantId,
-      code,
-      cartTotal,
-      {
-        productIds,
-        categoryIds,
-      }
-    );
+    const handle = shareEarn && giftHandle(code.trim());
+    const result = handle
+      ? await previewGift(
+          merchantId,
+          handle,
+          productIds ?? [],
+          async (args) => {
+            const { createClient } = await import('@/lib/supabase/client');
+            return createClient().rpc('share_gift', args);
+          }
+        ).catch(() => null)
+      : await requestDiscountValidation(merchantId, code, cartTotal, {
+          productIds,
+          categoryIds,
+        });
     setLoading(false);
 
     if (!result) {
@@ -167,11 +199,13 @@ export function DiscountCodeInput({
       return;
     }
 
-    onApply(result);
+    onApply(handle ? { ...result, giftCart } : result);
     setCode('');
     toast({
-      title: 'Discount Applied',
-      description: `${result.discount_type === 'percentage' ? `${result.discount_value}% off` : `${formatCurrencyCompact(result.discount_value)} off`} applied to your order`,
+      title: handle ? 'Gift applied' : 'Discount Applied',
+      description: handle
+        ? result.description
+        : `${result.discount_type === 'percentage' ? `${result.discount_value}% off` : `${formatCurrencyCompact(result.discount_value)} off`} applied to your order`,
     });
   };
 
@@ -207,7 +241,9 @@ export function DiscountCodeInput({
                   {appliedDiscount.code}
                 </span>
                 <Badge variant="secondary" className="text-xs">
-                  {formatDiscount(appliedDiscount)}
+                  {shareEarn && giftHandle(appliedDiscount.code)
+                    ? 'Free gift'
+                    : formatDiscount(appliedDiscount)}
                 </Badge>
               </div>
               {appliedDiscount.description && (
@@ -254,7 +290,9 @@ export function DiscountCodeInput({
           <Input
             id={discountInputId}
             name="discountCode"
-            placeholder="Enter discount code"
+            placeholder={
+              shareEarn ? 'Discount code or @username' : 'Enter discount code'
+            }
             value={code}
             onChange={(e) => {
               setCode(e.target.value.toUpperCase());
@@ -279,6 +317,16 @@ export function DiscountCodeInput({
           {loading ? <Loader2 className="size-4 animate-spin" /> : 'Apply'}
         </Button>
       </div>
+      {shareEarn && (
+        <a
+          className="text-xs underline"
+          href="/terms#share-earn"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Gift and commission terms
+        </a>
+      )}
       {error && <p className="text-sm text-red-500">{error}</p>}
     </div>
   );

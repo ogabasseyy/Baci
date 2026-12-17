@@ -90,6 +90,7 @@ import { getClientIdentifier } from '@/lib/rate-limit';
 import { resolveImmediateOrderEmail } from '@/lib/resolve-immediate-order-email';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { sanitizeLikePattern, sanitizeSearchQuery } from '@/lib/sanitize-core';
+import { giftHandle } from '@/lib/share-earn';
 import {
   getMerchantShippingRates,
   MerchantShippingRatesLoadError,
@@ -1754,7 +1755,32 @@ export async function POST(request: NextRequest) {
     let discountCodeId: string | null = null;
     let loyaltyRedemptionId: string | null = null;
     let discountCodeAmount = 0;
-    if (requestedDiscountCode) {
+    if (notes?.startsWith('Share & Earn @')) {
+      return NextResponse.json(
+        { error: 'Use the gift code field.' },
+        { status: 400 }
+      );
+    }
+    const handle =
+      merchant.slug === 'ogabassey' ? giftHandle(requestedDiscountCode) : null;
+    if (
+      handle &&
+      (hasVoucherItem ||
+        requestedSavingsRedemption ||
+        bankCardOfferRequested ||
+        notes ||
+        source !== 'online_store' ||
+        (negotiationDiscount?.totalDiscount ?? 0) > 0)
+    ) {
+      return NextResponse.json(
+        {
+          code: 'discount_code_not_eligible',
+          error: 'Gift code cannot be combined with this order.',
+        },
+        { status: 400 }
+      );
+    }
+    if (requestedDiscountCode && !handle) {
       const preparedCheckout = await prepareLoyaltyCheckout({
         supabase,
         merchantId: merchant_id,
@@ -2196,7 +2222,7 @@ export async function POST(request: NextRequest) {
       p_shipping_status: shipping_status,
       p_shipping_address: shippingAddressForOrder || null,
       p_source: source,
-      p_notes: notes || null,
+      p_notes: handle ? `Share & Earn @${handle}` : notes || null,
       p_ad_tracking: resolveStorefrontOrderDeliveryAdTracking(
         orderAdTrackingPayload,
         canonicalDeliveryMethod,

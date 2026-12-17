@@ -10,6 +10,17 @@ export type ManualCatalogRead = Readonly<{
   body: unknown;
 }>;
 
+function unambiguousProviderBody(body: unknown): boolean {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    !Array.isArray(body) &&
+    !Object.hasOwn(body, 'errors') &&
+    !Object.hasOwn(body, 'code') &&
+    !Object.hasOwn(body, 'data')
+  );
+}
+
 export function isFreshManualRead(read: ManualCatalogRead) {
   const age = Date.now() - read.observedAt;
   return Number.isFinite(age) && age >= 0 && age < 15_000;
@@ -18,6 +29,7 @@ export function isFreshManualRead(read: ManualCatalogRead) {
 export function exactManualPrice(listing: Listing, read: ManualCatalogRead) {
   if (
     !isFreshManualRead(read) ||
+    !unambiguousProviderBody(read.body) ||
     !matchesCanonicalManualUpdateReadback(listing, read)
   ) {
     return null;
@@ -34,7 +46,7 @@ export function exactManualPrice(listing: Listing, read: ManualCatalogRead) {
   if (
     !client ||
     !global?.currency ||
-    global.currency !== global.currency.trim() ||
+    !/^[A-Z]{3}$/.test(global.currency) ||
     typeof global.value !== 'number' ||
     global.salePrice != null ||
     client.price.salePrice != null ||
@@ -53,6 +65,7 @@ export function isSuccessfulManualPriceReceipt(
   listing: Listing,
   body: unknown
 ) {
+  if (!unambiguousProviderBody(body)) return false;
   const result = JumiaFeedDetailsResponseSchema.safeParse(body);
   if (!result.success) return false;
   const feed = result.data;

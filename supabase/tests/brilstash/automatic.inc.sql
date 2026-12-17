@@ -18,12 +18,30 @@ DO $$ BEGIN
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'first start'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
 END $$;
+CREATE FUNCTION fixture.expire_on_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF current_setting('fixture.expire',true)='yes' THEN
+   UPDATE private.brilstash_credentials SET expires_at=clock_timestamp()
+   WHERE id=(SELECT credential_id FROM private.brilstash_full_releases WHERE id=NEW.release_id);
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER expire_on_receipt AFTER INSERT OR UPDATE ON private.brilstash_full_refreshes
+FOR EACH ROW EXECUTE FUNCTION fixture.expire_on_receipt();
 DO $$
 DECLARE same_stage text;
 BEGIN
  SELECT jsonb_build_object('installationId',installation_id,'merchantId','20000000-0000-4000-8000-000000000001',
  'pilotDigest',pilot_digest,'sourceTime',statement_timestamp(),'identities',identities,'products',products)::text
  INTO STRICT same_stage FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+ BEGIN
+   PERFORM set_config('fixture.expire','yes',true);
+   PERFORM private.rotate_brilstash(same_stage,repeat('e',64),'unused',repeat('d',64));
+   RAISE EXCEPTION 'expired renewal succeeded';
+ EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM <> 'BrilStash release was not refreshed' THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT FROM private.brilstash_full_refreshes) THEN RAISE EXCEPTION 'expired renewal recorded'; END IF;
  IF private.rotate_brilstash(same_stage,repeat('e',64),'unused',repeat('d',64)) IS DISTINCT FROM 'unchanged'
  THEN RAISE EXCEPTION 'missing unchanged receipt'; END IF;
 END $$;

@@ -25,13 +25,21 @@ echo '\ir automatic.inc.sql' >>"$tmp/tests/brilstash/full-feed.inc.sql"
 sed -i.bak '/^DO /,$d' "$tmp/tests/brilstash/automatic.inc.sql"
 echo 'COMMIT;' >>"$tmp/tests/brilstash/automatic.inc.sql"
 "${sql[@]}" -f "$tmp/tests/setup.sql" >"$tmp/setup.log"
-"${sql[@]}" -c "UPDATE private.brilstash_credentials SET expires_at=clock_timestamp()+interval '2 seconds' WHERE id IN (SELECT credential_id FROM private.brilstash_full_releases)"
 "${sql[@]}" >"$tmp/locker" <<SQL &
 BEGIN;
+SET LOCAL statement_timeout='30s';
 SELECT 1 FROM private.brilstash_rotation FOR UPDATE;
 SELECT 1 FROM private.brilstash_full_releases FOR UPDATE;
 \! touch "$tmp/ready"
-SELECT pg_sleep(4);
+DO \$\$
+BEGIN
+ WHILE NOT EXISTS (SELECT FROM pg_locks WHERE NOT granted
+   AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) LOOP
+   PERFORM pg_sleep(0.05);
+ END LOOP;
+END \$\$;
+UPDATE private.brilstash_credentials SET expires_at=clock_timestamp()
+ WHERE id IN (SELECT credential_id FROM private.brilstash_full_releases);
 COMMIT;
 SQL
 writer=$!
@@ -40,10 +48,10 @@ for i in {1..100}; do
   sleep 0.02
 done
 [[ -f "$tmp/ready" ]]
-"${sql[@]}" -c "SELECT fixture.full_page(2)->>'status'" >"$tmp/result" &
-reader=$!
 "${sql[@]}" -c "SET statement_timeout='1s'; SET fixture.publish_window='open';
 SELECT private.rotate_brilstash(jsonb_build_object('installationId',installation_id,'pilotDigest',pilot_digest,'sourceTime',statement_timestamp(),'products',jsonb_set(products,'{0,title}',to_jsonb('changed'::text)),'identities',identities)::text,digest,'unused','unused') FROM private.brilstash_full_releases" >"$tmp/outcome"
+PGAPPNAME=rotation_reader "${sql[@]}" -c "SELECT fixture.full_page(2)->>'status'" >"$tmp/result" &
+reader=$!
 wait "$reader"
 wait "$writer"
 grep -qx deferred "$tmp/outcome"

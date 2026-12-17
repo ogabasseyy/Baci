@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`962a0fe67ef2f24426d6cf24f5ee8950a35321e7`. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. No agent permissions changed.
+
+Previously reviewed 17 December 2026 against source revision
 `2dac85b83ddfa5b083077147ee3396e6f309073a`. Re-reviewed Jumia connection
 management, order sync, and legacy catalog import and unbatched export
 retirement. Web Channels and Products can review and stage source-only Gaming

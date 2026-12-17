@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T19:52:26Z",
-  "source_revision": "2dac85b83ddfa5b083077147ee3396e6f309073a",
-  "evidence_digest": "efe003beb0eb4a8a150998600ab5ce7a95a9933bc1539fe7c23bddb85bac17cc",
-  "claims_digest": "975a223423da3d163480513a46603828ce12969c6e0dc56f5afa715d49e61736",
-  "review_scope": "Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T20:37:14Z",
+  "source_revision": "962a0fe67ef2f24426d6cf24f5ee8950a35321e7",
+  "evidence_digest": "5d2f47a9e18e5337d239cbda044f258545cd15f8d851bdc25515665be752bde2",
+  "claims_digest": "484965503c9d838867fc0259644f1864dca47d4e7af0889aef0643b39f468d00",
+  "review_scope": "Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -243,7 +243,7 @@
       "title": "Growth and tracking integrations",
       "status": "code_evidenced",
       "claim": "Baci implements analytics/advertising setup and product-feed integration surfaces across web and mobile-admin.",
-      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
+      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD and for Ogabassey in Nigeria pricing in NGN. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
       "source_refs": [
         "apps/mobile-admin/app/(admin)/analytics-config.tsx",
         "apps/mobile-admin/hooks/useAnalyticsConfigForm.ts",

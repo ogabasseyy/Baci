@@ -56,7 +56,10 @@ export function makeJumiaCreateObserver(
       leaseDeadline: number;
     }>
   ) => {
-    if (!canonicalCreateProviderId.safeParse(attemptId).success)
+    if (
+      !canonicalCreateProviderId.safeParse(attemptId).success ||
+      (expected && !Number.isSafeInteger(expected.leaseDeadline))
+    )
       return 'held' as const;
     const now = createJumiaDeadlineClock();
     const leaseDeadline = expected?.leaseDeadline ?? Number.POSITIVE_INFINITY;

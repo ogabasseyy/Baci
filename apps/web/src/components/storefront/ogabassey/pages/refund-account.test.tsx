@@ -33,3 +33,30 @@ it('requires consent and removes bank details after submitting', async () => {
   expect(screen.queryByLabelText('BVN')).toBeNull();
   vi.unstubAllGlobals();
 });
+it('requests review of a deposit without accepting an amount or destination', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ state: 'verified', tail: '890' }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          {
+            id: 'deposit',
+            amount: 150000,
+            state: 'available',
+            date: '2026-12-17',
+          },
+        ],
+      })
+    )
+    .mockResolvedValueOnce(Response.json({ state: 'review' }));
+  vi.stubGlobal('fetch', fetch);
+  render(<RefundAccount />);
+  fireEvent.click(await screen.findByText('Request refund'));
+  expect(await screen.findByText(/Under review/)).toBeTruthy();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    action: 'request',
+    id: 'deposit',
+  });
+  vi.unstubAllGlobals();
+});

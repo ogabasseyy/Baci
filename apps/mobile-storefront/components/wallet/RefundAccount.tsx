@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
+import { BankRefunds } from './BankRefunds';
 import { styles } from './wallet.styles';
 import type { WalletContentProps } from './wallet-content-props.types';
 
@@ -190,6 +191,9 @@ export function RefundAccount({
             </>
           )}
         </>
+      )}
+      {status.state === 'verified' && (
+        <BankRefunds key={userId} userId={userId} colors={colors} />
       )}
     </View>
   );

@@ -37,3 +37,39 @@ it('binds consent and the request to the signed-in wallet user', async () => {
   );
   expect(screen.queryByLabelText('BVN')).toBeNull();
 });
+it('confirms only an approved deposit using the customer session', async () => {
+  mockFetch
+    .mockResolvedValueOnce({ state: 'verified', tail: '890' })
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: 'deposit',
+          amount: 150000,
+          state: 'approved',
+          date: '2026-12-17',
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ state: 'processing' });
+  render(<RefundAccount userId="customer" colors={Colors.light} />);
+  fireEvent.changeText(
+    await screen.findByLabelText('Verified account number'),
+    '1234567890'
+  );
+  fireEvent.changeText(screen.getByLabelText('Wallet PIN'), '1234');
+  fireEvent.press(screen.getByText('Confirm refund'));
+  expect(await screen.findByText(/Processing/)).toBeTruthy();
+  expect(mockFetch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      includeCsrf: true,
+      expectedUserId: 'customer',
+      body: {
+        action: 'confirm',
+        id: 'deposit',
+        account: '1234567890',
+        pin: '1234',
+      },
+    })
+  );
+  expect(screen.queryByLabelText('Wallet PIN')).toBeNull();
+});

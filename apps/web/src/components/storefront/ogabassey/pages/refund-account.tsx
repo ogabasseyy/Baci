@@ -1,4 +1,5 @@
 'use client';
+import { BankRefunds } from './bank-refunds';
 import { useEffect, useState } from 'react';
 import { buildCsrfHeaders } from '@/lib/csrf';
 
@@ -36,6 +37,7 @@ export function RefundAccount() {
           : status.state === 'pending'
             ? 'Verification pending. Refresh to check your refund account.'
             : 'We could not confirm your refund account. Contact support before trying again.'}
+        {status.state === 'verified' && <BankRefunds />}
       </div>
     );
   return (

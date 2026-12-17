@@ -4,6 +4,22 @@ import { z } from 'zod';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { primaryWalletOnboardingFingerprints } from './primary-wallet-onboarding-fingerprint';
 
+export function refundAccountDigest(
+  secret: string,
+  scope: PrimaryWalletIntentScope,
+  bank: string,
+  account: string
+) {
+  return digest(
+    secret,
+    'refund-account',
+    scope.integrationId,
+    scope.customerId,
+    bank,
+    account
+  );
+}
+
 export function refundConfig(
   environment: 'staging' | 'production',
   env: Record<string, string | undefined> = process.env
@@ -124,14 +140,7 @@ export async function startVerification(
     ...fingerprints,
     bank,
     tail: account.slice(-3),
-    account: digest(
-      secret,
-      'refund-account',
-      scope.integrationId,
-      scope.customerId,
-      bank,
-      account
-    ),
+    account: refundAccountDigest(secret, scope, bank, account),
     match: digest(secret, 'refund-event', bank, mask(account), mask(bvn)),
   });
   if (claim.state !== 'claimed') return claim;

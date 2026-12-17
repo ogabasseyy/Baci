@@ -1,4 +1,6 @@
 export const PRIMARY_WALLET_STATEMENTS = {
+  bankRefund:
+    'SELECT piggyvest_primary.bank_refund($1::jsonb,$2::jsonb) AS result',
   refundAccount:
     'SELECT piggyvest_primary.refund_account($1::jsonb,$2::jsonb) AS result',
   refundEvent: 'SELECT piggyvest_primary.refund_event($1::jsonb) AS result',

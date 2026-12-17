@@ -417,6 +417,7 @@ BEGIN
  THEN RAISE EXCEPTION 'BrilStash validation failed'; END IF;
  IF EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.id=prior.credential_id AND c.installation_id=prior.installation_id
      AND c.expires_at<=clock_timestamp()) THEN RAISE check_violation USING MESSAGE='Expired BrilStash credential'; END IF;
+ IF (stage->>'sourceTime')::timestamptz <= clock_timestamp()-interval '30 minutes' THEN RAISE EXCEPTION 'Expired automatic snapshot'; END IF;
  IF NOT private.brilstash_window_open() THEN RAISE EXCEPTION 'BrilStash window closed'; END IF;
  UPDATE private.brilstash_rotation SET current_digest=successor,leased=false,downloaded=false WHERE installation_id=prior.installation_id;
  RETURN 'published';

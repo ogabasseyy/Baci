@@ -25,6 +25,9 @@ const commonEnv = {
   PETROCK_ENABLED: 'true',
   PETROCK_ENABLED_TIERS: 'blacklist',
   PETROCK_REMEDIATION_ENABLED: 'true',
+  QUIZ_EDGE_WORKER_URL:
+    'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev',
+  QUIZ_EDGE_PUBLICATION_SECRET: 'a'.repeat(64),
   QUIZ_PHASE: '1a',
   QUIZ_PRODUCTION_APPROVED: 'false',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',
@@ -43,7 +46,7 @@ function token(role, alg = 'ES256', exp = 4_102_444_800) {
 }
 
 describe('direct worker environment preflight', () => {
-  it('requires the canonical quiz Web origin and cron credential before worker activation', () => {
+  it('requires the canonical Web origin and cron credential before worker activation', () => {
     assert.deepEqual(
       getDirectWorkerPreflightProblems({
         ...commonEnv,
@@ -52,7 +55,7 @@ describe('direct worker environment preflight', () => {
       }),
       [
         'CRON_SECRET is required',
-        'NEXT_PUBLIC_APP_URL must be https://usebaci.com for quiz publication',
+        'NEXT_PUBLIC_APP_URL must be https://usebaci.com for web workers',
       ]
     );
     assert.deepEqual(

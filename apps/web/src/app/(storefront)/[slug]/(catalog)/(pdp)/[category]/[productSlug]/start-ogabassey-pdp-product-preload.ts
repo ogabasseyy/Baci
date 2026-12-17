@@ -1,11 +1,11 @@
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import {
   type CachedProductLcpHint,
-  getCachedProductLcpHint,
   sanitizeLookupLogValue,
 } from '@/lib/cached-data';
 import { getKnownOgaBasseyMerchantId } from '@/lib/ogabassey-route-identity';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { requestProductLcpHint } from './request-product-lcp-hint';
 
 export interface StartedKnownOgaBasseyPdpProductPreload {
   isKnownOgaBasseyCustomDomain: boolean;
@@ -30,9 +30,7 @@ export function startKnownOgaBasseyPdpProductPreload(
     knownOgaBasseyMerchantId &&
     isKnownOgaBasseyCustomDomain &&
     evaluateStorefrontSlugSafety(productSlug).safe
-      ? getCachedProductLcpHint(knownOgaBasseyMerchantId, productSlug, {
-          includeVariants: isKnownOgaBasseyCustomDomain,
-        })
+      ? requestProductLcpHint(knownOgaBasseyMerchantId, productSlug).preload()
       : null;
 
   if (knownOgaBasseyImageLcpHintPromise) {

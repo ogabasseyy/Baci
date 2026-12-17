@@ -9,7 +9,7 @@ const mockToast = Object.assign(vi.fn(), {
 
 vi.mock('./use-jumia-integrations', () => ({
   syncOrders: vi.fn().mockResolvedValue({ ok: true, message: 'Synced' }),
-  checkProductApprovals: vi
+  checkProductFeedStatus: vi
     .fn()
     .mockResolvedValue({ ok: true, message: 'Checked' }),
 }));

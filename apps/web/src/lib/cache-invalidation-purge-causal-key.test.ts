@@ -70,6 +70,21 @@ describe('cacheInvalidationPurgeCausalKey', () => {
     );
   });
 
+  it('keeps different targets separate when truncated coverage omits them', () => {
+    const legacy = {
+      merchant_id: merchant,
+      generation: 6,
+      target_kind: 'storefront_slug' as const,
+      related_identifiers: ['shop.example.com'],
+      product_slugs: ['phone'],
+    };
+    expect(
+      cacheInvalidationPurgeCausalKey({ ...legacy, target_id: 'shop-one' })
+    ).not.toBe(
+      cacheInvalidationPurgeCausalKey({ ...legacy, target_id: 'shop-two' })
+    );
+  });
+
   it('keeps same-generation product claims on distinct target ids separate', () => {
     expect(
       cacheInvalidationPurgeCausalKey({
@@ -99,7 +114,12 @@ it('canonicalizes duplicate coverage entries so identical sets share a key', () 
       generation: 6,
       merchant_id: merchant,
       product_slugs: ['phone', 'phone'],
-      related_identifiers: ['shop-one', 'shop-one', 'shop.example.com'],
+      related_identifiers: [
+        'shop-one',
+        'shop-one',
+        'shop-two',
+        'shop.example.com',
+      ],
       target_id: 'shop-one',
       target_kind: 'storefront_slug',
     })
@@ -108,7 +128,7 @@ it('canonicalizes duplicate coverage entries so identical sets share a key', () 
       generation: 6,
       merchant_id: merchant,
       product_slugs: ['phone'],
-      related_identifiers: ['shop.example.com', 'shop-one'],
+      related_identifiers: ['shop.example.com', 'shop-one', 'shop-two'],
       target_id: 'shop-two',
       target_kind: 'storefront_slug',
     })

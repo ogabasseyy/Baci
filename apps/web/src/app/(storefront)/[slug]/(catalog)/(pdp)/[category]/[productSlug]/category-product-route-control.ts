@@ -4,7 +4,6 @@ import type {
   CachedMerchant,
 } from '@/lib/cached-data';
 import {
-  getCachedProductLcpHint,
   getRequestScopedMerchant,
   sanitizeLookupLogValue,
 } from '@/lib/cached-data';
@@ -20,6 +19,7 @@ import {
   type LcpRouteProduct,
   mapCachedProductLcpHintToRouteProduct,
 } from './category-product-lcp-projection';
+import { requestProductLcpHint } from './request-product-lcp-hint';
 
 type CategoryProductRouteControlResult =
   | {
@@ -89,13 +89,10 @@ export const getProductRouteControl = cache(
       };
       return { result, loadProductResult: async () => result };
     }
-    const cachedProduct = await getCachedProductLcpHint(
+    const cachedProduct = await requestProductLcpHint(
       merchant.id,
-      productSlug,
-      {
-        includeVariants: true,
-      }
-    );
+      productSlug
+    ).read();
     if (!cachedProduct) {
       const result = await resolveCategoryProductForMerchant(
         merchant,

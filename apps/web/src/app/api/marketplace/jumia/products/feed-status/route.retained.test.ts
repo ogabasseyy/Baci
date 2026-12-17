@@ -36,9 +36,6 @@ vi.mock('@/lib/jumia/client', () => ({
       this.status = status;
     }
   },
-  jumiaErrorResponse: vi.fn(() =>
-    Response.json({ error: 'Jumia error' }, { status: 502 })
-  ),
 }));
 vi.mock('@/lib/jumia/feeds', () => ({ getFeedStatus: mocks.feed }));
 vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
@@ -62,20 +59,15 @@ function mappingUpdate(update: (...args: unknown[]) => void) {
   return (...args: unknown[]) => {
     update(...args);
     const resolved = Promise.resolve({
-      data: { id: 'mapping-1' },
+      count: 1,
       error: null,
     });
     const builder = Object.assign(resolved, {
       eq: vi.fn(),
       in: vi.fn(),
-      is: vi.fn(),
-      select: vi.fn(),
-      maybeSingle: vi.fn(() => resolved),
     });
     builder.eq.mockReturnValue(builder);
     builder.in.mockReturnValue(builder);
-    builder.is.mockReturnValue(builder);
-    builder.select.mockReturnValue(builder);
     return builder;
   };
 }
@@ -147,7 +139,7 @@ describe('retained Jumia feed status route', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('keeps a real retained provider 404 pending for manual resolution', async () => {
+  it('keeps the existing receipt when the retained provider lookup returns 404', async () => {
     mocks.pendingMappings.mockResolvedValue({
       mappings: [
         { id: 'mapping-1', last_feed_id: 'feed-1', jumia_seller_sku: 'SKU-1' },
@@ -166,17 +158,12 @@ describe('retained Jumia feed status route', () => {
     const response = await POST(request());
 
     expect(await response.json()).toMatchObject({
-      failed: 0,
-      feeds: [{ feedId: 'feed-1', status: 'NOT_FOUND' }],
-      manualResolutionRequired: [
-        { mappingId: 'mapping-1', sellerSku: 'SKU-1' },
-      ],
+      feeds: [{ feedId: 'feed-1', status: 'NOT_FOUND', held: 1 }],
+      manualResolutionRequired: [],
     });
     expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sync_status: 'pending',
-        last_feed_id: null,
-      })
+      { last_synced_at: expect.any(String) },
+      { count: 'exact' }
     );
   });
 });

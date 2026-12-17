@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   phase: vi.fn(() => '1a'),
   resolveQuizSweepWatermarks: vi.fn(),
   rpc: vi.fn(),
-  publishToWeb: vi.fn(),
+  publishToEdge: vi.fn(),
   warn: vi.fn(),
 }));
 vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
@@ -36,9 +36,9 @@ vi.mock('./deliver-quiz-go-live-push', () => ({
   QUIZ_PUSH_BATCH_SIZE: 50,
 }));
 
-vi.mock('./run-quiz-edge-web-publisher', () => ({
-  resetQuizEdgeWebPublisher: vi.fn(),
-  runQuizEdgeWebPublisher: mocks.publishToWeb,
+vi.mock('./run-quiz-edge-publisher', () => ({
+  resetQuizEdgePublisher: vi.fn(),
+  runQuizEdgePublisher: mocks.publishToEdge,
 }));
 
 import {
@@ -67,7 +67,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     });
     mocks.invalidateQuizProductCaches.mockResolvedValue(true);
     mocks.rpc.mockResolvedValue({ data: {}, error: null });
-    mocks.publishToWeb.mockResolvedValue(undefined);
+    mocks.publishToEdge.mockResolvedValue(undefined);
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -155,7 +155,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
 
   it('awaits authenticated publication after VPS failover handles database deadlines', async () => {
     let finishPublication = () => {};
-    mocks.publishToWeb.mockImplementationOnce(
+    mocks.publishToEdge.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finishPublication = resolve;
@@ -167,7 +167,9 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     );
 
     try {
-      await vi.waitFor(() => expect(mocks.publishToWeb).toHaveBeenCalledOnce());
+      await vi.waitFor(() =>
+        expect(mocks.publishToEdge).toHaveBeenCalledOnce()
+      );
       expect(mocks.isQuizDeadlineClockHealthy).not.toHaveBeenCalled();
       expect(mocks.rpc).toHaveBeenCalledWith(
         'process_due_quiz_deadlines_v2',
@@ -181,7 +183,7 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(completed).toHaveBeenCalledWith(
       expect.objectContaining({ status: 200 })
     );
-    expect(mocks.publishToWeb).toHaveBeenCalledWith(
+    expect(mocks.publishToEdge).toHaveBeenCalledWith(
       expect.anything(),
       expect.any(Boolean),
       expect.anything(),
@@ -248,18 +250,18 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
       ...recoveryRpcs,
       ...recoveryRpcs,
     ]);
-    expect(mocks.publishToWeb).toHaveBeenCalledTimes(2);
+    expect(mocks.publishToEdge).toHaveBeenCalledTimes(2);
   });
   it('keeps the deadline tick successful when the detached Edge task rejects', async () => {
-    mocks.publishToWeb.mockRejectedValueOnce(new Error('unexpected failure'));
+    mocks.publishToEdge.mockRejectedValueOnce(new Error('unexpected failure'));
     const result = await finalizeDueQuizEvents({
       deadlineMode: 'database-clock',
     });
 
     expect(result.status).toBe(200);
-    expect(mocks.publishToWeb).toHaveBeenCalledOnce();
+    expect(mocks.publishToEdge).toHaveBeenCalledOnce();
     expect(mocks.warn).toHaveBeenCalledWith({
-      message: 'Quiz Edge web publisher task failed',
+      message: 'Quiz Edge publisher task failed',
     });
   });
 });

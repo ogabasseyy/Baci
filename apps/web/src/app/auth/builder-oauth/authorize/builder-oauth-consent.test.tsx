@@ -151,7 +151,7 @@ it('offers a safe restart when a signed-in account cannot continue the builder c
   expect(
     screen.getByRole('heading', { name: 'Restart your Baci connection' })
   ).toBeVisible();
-  expect(screen.getByText(/return to ChatGPT/i)).toBeVisible();
+  expect(screen.getByText(/return to your app/i)).toBeVisible();
   expect(screen.queryByRole('button')).toBeNull();
   expect(document.body.textContent).not.toContain(otherId);
   expect(document.body.textContent).not.toContain(authorizationId);

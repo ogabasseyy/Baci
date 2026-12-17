@@ -11,6 +11,7 @@ import {
   builderPilotScopes,
   localCodexCallback,
   localCodexId,
+  museBuilderClient,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
@@ -52,6 +53,7 @@ export function createBuilderProvider(
   const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
     Boolean(pilot) &&
     (clientId === settings.clientId ||
+      clientId === museBuilderClient.id ||
       (localEnabled && clientId === localCodexId)) &&
     scopes !== undefined &&
     scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
@@ -62,6 +64,14 @@ export function createBuilderProvider(
     cookies: { keys: settings.cookieKeys },
     clients: [
       { client_id: settings.clientId, redirect_uris: [settings.callback] },
+      ...(pilot
+        ? [
+            {
+              client_id: museBuilderClient.id,
+              redirect_uris: [...museBuilderClient.callbacks],
+            },
+          ]
+        : []),
       ...(localEnabled
         ? [{ client_id: localCodexId, redirect_uris: [localCodexCallback] }]
         : []),
@@ -170,14 +180,19 @@ export function createBuilderProvider(
       await next();
       // oidc-provider's form_post page auto-submits the authorization response.
       // Pin its static script across upgrades. Never hash arbitrary HTML here.
-      if (
-        ctx.type === 'text/html' &&
-        typeof ctx.body === 'string' &&
-        ctx.body.includes(`<form method="post" action="${callback}">`)
-      ) {
+      const body = ctx.body;
+      if (ctx.type !== 'text/html' || typeof body !== 'string') return;
+      const target = [callback, ...museBuilderClient.callbacks].find((uri) =>
+        body.includes(`<form method="post" action="${uri}">`)
+      );
+      if (target) {
+        const reviewHop =
+          target === callback
+            ? ' https://platform.openai.com/apps-manage/oauth'
+            : '';
         ctx.set(
           'content-security-policy',
-          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${callback} https://platform.openai.com/apps-manage/oauth; frame-ancestors 'none'; base-uri 'none'`
+          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${target}${reviewHop}; frame-ancestors 'none'; base-uri 'none'`
         );
       }
     });

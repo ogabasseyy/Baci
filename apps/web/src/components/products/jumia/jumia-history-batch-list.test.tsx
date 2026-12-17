@@ -205,6 +205,27 @@ describe('JumiaHistoryBatchList', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it('does not offer retry for a server-rejected collection cursor', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respond(newest))
+      .mockResolvedValueOnce(
+        respond({ error: 'Invalid query parameters' }, 400)
+      );
+    mount();
+    await screen.findByRole('button', { name: `Select batch ${batch.id}` });
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /invalid saved batch response/i
+    );
+    expect(
+      screen.queryByRole('button', { name: /retry/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Back to newest' })
+    ).toHaveAttribute('aria-disabled', 'false');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('removes visible rows before the new merchant layout effects run', async () => {
     fetchMock.mockResolvedValueOnce(
       respond({ batches: [batch], nextCursor: null })
@@ -251,7 +272,11 @@ describe('JumiaHistoryBatchList', () => {
       name: `Select batch ${batch.id}`,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(old).toBeInTheDocument();
+      fireEvent.click(old);
+    });
     rerender(<Scene id={otherMerchant} />);
     expect(observed).toHaveBeenLastCalledWith(otherMerchant, false);
     expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);

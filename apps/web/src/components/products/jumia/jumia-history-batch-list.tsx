@@ -10,7 +10,9 @@ import {
 
 type Props = {
   merchantId: string | null;
+  selectedBatchId?: string | null;
   onSelect: (batchId: string) => void;
+  onDenied?: () => void;
 };
 
 type State =
@@ -52,6 +54,7 @@ async function readPage(
   ) {
     return { kind: 'denied' };
   }
+  if (response.status === 400) return { kind: 'invalid', after };
   if (!response.ok) return { kind: 'error', after };
 
   try {
@@ -66,7 +69,12 @@ async function readPage(
 }
 
 // Use inside the client wizard: onSelect is a local callback, not an RSC prop.
-export function JumiaHistoryBatchList({ merchantId, onSelect }: Props) {
+export function JumiaHistoryBatchList({
+  merchantId,
+  selectedBatchId,
+  onSelect,
+  onDenied,
+}: Props) {
   const merchant = merchantIdParamSchema.safeParse(merchantId);
   const scope = merchant.success ? merchant.data.toLowerCase() : null;
 
@@ -84,7 +92,13 @@ export function JumiaHistoryBatchList({ merchantId, onSelect }: Props) {
       </div>
       {scope ? (
         // Remount the view on merchant change so no old data reaches layout effects.
-        <ScopedBatchList key={scope} merchantId={scope} onSelect={onSelect} />
+        <ScopedBatchList
+          key={scope}
+          merchantId={scope}
+          selectedBatchId={selectedBatchId}
+          onSelect={onSelect}
+          onDenied={onDenied}
+        />
       ) : (
         <p role="status" className="text-sm">
           Select a merchant to see saved export batches.
@@ -96,10 +110,14 @@ export function JumiaHistoryBatchList({ merchantId, onSelect }: Props) {
 
 function ScopedBatchList({
   merchantId,
+  selectedBatchId,
   onSelect,
+  onDenied,
 }: {
   merchantId: string;
+  selectedBatchId?: Props['selectedBatchId'];
   onSelect: Props['onSelect'];
+  onDenied?: Props['onDenied'];
 }) {
   const [state, setState] = useState<State>({ kind: 'loading', after: null });
   const request = state.kind === 'loading' ? state : null;
@@ -125,6 +143,11 @@ function ScopedBatchList({
       activePage.current = null;
     };
   }, [page]);
+
+  const denied = state.kind === 'denied';
+  useLayoutEffect(() => {
+    if (denied) onDenied?.();
+  }, [denied, onDenied]);
 
   function navigate(after: JumiaHistoryBatchCursor | null) {
     if (page) {
@@ -175,55 +198,64 @@ function ScopedBatchList({
       )}
       {page && page.batches.length > 0 && (
         <ul className="grid gap-2 text-sm">
-          {page.batches.map((batch) => (
-            <li
-              key={batch.id}
-              className="grid justify-items-start gap-2 rounded-md border p-3"
-            >
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto min-h-11 whitespace-normal break-all text-left"
-                onClick={() => {
-                  if (activePage.current === page) onSelect(batch.id);
-                }}
+          {page.batches.map((batch) => {
+            const selected = batch.id.toLowerCase() === selectedBatchId;
+            return (
+              <li
+                key={batch.id}
+                className="grid justify-items-start gap-2 rounded-md border p-3"
               >
-                Select batch {batch.id}
-              </Button>
-              <dl className="flex flex-wrap gap-x-4 gap-y-2">
-                <div>
-                  <dt>Cached status</dt>
-                  <dd>{batch.status.replaceAll('_', ' ')}</dd>
-                </div>
-                <div>
-                  <dt>Cached destination</dt>
-                  <dd className="break-all">
-                    {batch.countryCode} · {batch.businessClientCode}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Original items</dt>
-                  <dd>{batch.totalItems}</dd>
-                </div>
-                <div>
-                  <dt>Cancelled items</dt>
-                  <dd>{batch.cancelledItems}</dd>
-                </div>
-                <div>
-                  <dt>Cached created</dt>
-                  <dd>
-                    <time dateTime={batch.createdAt}>{batch.createdAt}</time>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Cached updated</dt>
-                  <dd>
-                    <time dateTime={batch.updatedAt}>{batch.updatedAt}</time>
-                  </dd>
-                </div>
-              </dl>
-            </li>
-          ))}
+                <Button
+                  type="button"
+                  variant={selected ? 'secondary' : 'outline'}
+                  aria-current={selected || undefined}
+                  className="h-auto min-h-11 flex-wrap whitespace-normal break-all text-left"
+                  onClick={() => {
+                    if (activePage.current === page) onSelect(batch.id);
+                  }}
+                >
+                  Select batch {batch.id}
+                  {selected && (
+                    <span aria-hidden="true" className="text-xs font-semibold">
+                      Selected
+                    </span>
+                  )}
+                </Button>
+                <dl className="flex flex-wrap gap-x-4 gap-y-2">
+                  <div>
+                    <dt>Cached status</dt>
+                    <dd>{batch.status.replaceAll('_', ' ')}</dd>
+                  </div>
+                  <div>
+                    <dt>Cached destination</dt>
+                    <dd className="break-all">
+                      {batch.countryCode} · {batch.businessClientCode}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Original items</dt>
+                    <dd>{batch.totalItems}</dd>
+                  </div>
+                  <div>
+                    <dt>Cancelled items</dt>
+                    <dd>{batch.cancelledItems}</dd>
+                  </div>
+                  <div>
+                    <dt>Cached created</dt>
+                    <dd>
+                      <time dateTime={batch.createdAt}>{batch.createdAt}</time>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Cached updated</dt>
+                    <dd>
+                      <time dateTime={batch.updatedAt}>{batch.updatedAt}</time>
+                    </dd>
+                  </div>
+                </dl>
+              </li>
+            );
+          })}
         </ul>
       )}
       <nav aria-label="Saved batch pages" className="flex flex-wrap gap-2">

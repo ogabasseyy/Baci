@@ -6,7 +6,7 @@ import { requestDeadline } from './request-deadline';
 export type JumiaCancellationMode = 'whole' | 'unsent';
 export type JumiaCancellationScope = { merchantId: string; batchId: string };
 export type JumiaCancellationOutcome =
-  | { kind: 'rejected' | 'uncertain' | 'conflict' }
+  | { kind: 'denied' | 'rejected' | 'uncertain' | 'conflict' }
   | {
       kind: 'success';
       result: ReturnType<
@@ -23,9 +23,8 @@ async function readOutcome(
   batchId: string,
   mode: JumiaCancellationMode
 ): Promise<JumiaCancellationOutcome> {
-  if ([400, 401, 403, 404].includes(response.status)) {
-    return { kind: 'rejected' };
-  }
+  if ([401, 403, 404].includes(response.status)) return { kind: 'denied' };
+  if (response.status === 400) return { kind: 'rejected' };
   if (response.status === 409 && mode === 'whole') {
     const body: unknown = await response.json();
     return typeof body === 'object' &&

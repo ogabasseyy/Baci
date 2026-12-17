@@ -25,7 +25,17 @@ import {
 type Props = {
   merchantId: string | null;
   batchId: string | null;
-  onInvalidate: (scope: JumiaCancellationScope) => void | Promise<void>;
+  onInvalidate?: (scope: JumiaCancellationScope) => void | Promise<void>;
+  // A parent can hold admission across selection changes and view remounts.
+  admission?: {
+    whole: boolean;
+    unsent: boolean;
+    begin: (mode: JumiaCancellationMode) => boolean;
+    settle: (
+      mode: JumiaCancellationMode,
+      outcome: JumiaCancellationOutcome
+    ) => void;
+  };
 };
 
 type Outcome =
@@ -49,11 +59,12 @@ const actions = {
   { label: string; description: string }
 >;
 
-/** Prepared controls; no history view mounts these in this slice. */
+/** Explicit cancellation controls; never fetch without a user confirmation. */
 export function JumiaHistoryCancellation({
   merchantId,
   batchId,
   onInvalidate,
+  admission,
 }: Props) {
   const merchant = merchantIdParamSchema.safeParse(merchantId);
   const batch =
@@ -82,16 +93,18 @@ export function JumiaHistoryCancellation({
     const prior = attempts.current.get(key);
     if (
       signal.aborted ||
-      (prior && !(prior.kind === 'conflict' && mode === 'unsent'))
+      (prior && !(prior.kind === 'conflict' && mode === 'unsent')) ||
+      (admission && (!admission[mode] || !admission.begin(mode)))
     ) {
       return;
     }
     record({ kind: 'pending' });
     const outcome = await requestJumiaHistoryCancellation(scope, mode, signal);
     record(outcome);
-    if (outcome.kind !== 'success') return;
+    admission?.settle(mode, outcome);
+    if (outcome.kind !== 'success' || signal.aborted) return;
     try {
-      await onInvalidate(scope);
+      await onInvalidate?.(scope);
     } catch {
       // A cache callback failure is not a reason to send another cancellation.
       record({
@@ -102,15 +115,25 @@ export function JumiaHistoryCancellation({
   }
 
   return (
-    <ScopedControls key={key} outcome={outcomes.get(key)} onConfirm={submit} />
+    <ScopedControls
+      key={key}
+      batchId={scope.batchId}
+      outcome={outcomes.get(key)}
+      onConfirm={submit}
+      admission={admission}
+    />
   );
 }
 
 function ScopedControls({
+  batchId,
   outcome,
   onConfirm,
+  admission,
 }: {
+  batchId: string;
   outcome?: Outcome;
+  admission?: Props['admission'];
   onConfirm: (
     mode: JumiaCancellationMode,
     signal: AbortSignal
@@ -123,7 +146,8 @@ function ScopedControls({
   useLayoutEffect(() => () => controller.current?.abort(), []);
 
   function confirm() {
-    if (!choice || controller.current) return;
+    if (!choice || controller.current || (admission && !admission[choice]))
+      return;
     const request = new AbortController();
     controller.current = request;
     setChoice(null);
@@ -140,9 +164,11 @@ function ScopedControls({
             key={mode}
             type="button"
             variant="outline"
-            disabled={Boolean(
-              outcome && !(outcome.kind === 'conflict' && mode === 'unsent')
-            )}
+            disabled={
+              Boolean(
+                outcome && !(outcome.kind === 'conflict' && mode === 'unsent')
+              ) || admission?.[mode] === false
+            }
             onClick={(event) => {
               opener.current = event.currentTarget;
               setChoice(mode);
@@ -152,9 +178,9 @@ function ScopedControls({
           </Button>
         ))}
       </div>
-      <OutcomeMessage outcome={outcome} />
+      <OutcomeMessage outcome={outcome} managed={Boolean(admission)} />
       <AlertDialog
-        open={choice !== null}
+        open={choice !== null && admission?.[choice] !== false}
         onOpenChange={(open) => !open && setChoice(null)}
       >
         <AlertDialogContent
@@ -169,6 +195,9 @@ function ScopedControls({
               <AlertDialogHeader>
                 <AlertDialogTitle>{actions[choice].label}?</AlertDialogTitle>
                 <AlertDialogDescription>
+                  <span className="block font-medium break-all text-foreground">
+                    Batch ID: {batchId}
+                  </span>{' '}
                   {actions[choice].description}
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -188,7 +217,13 @@ function ScopedControls({
   );
 }
 
-function OutcomeMessage({ outcome }: { outcome?: Outcome }) {
+function OutcomeMessage({
+  outcome,
+  managed,
+}: {
+  outcome?: Outcome;
+  managed: boolean;
+}) {
   switch (outcome?.kind) {
     case 'pending':
       return <p role="status">Cancellation confirmation pending…</p>;
@@ -200,7 +235,7 @@ function OutcomeMessage({ outcome }: { outcome?: Outcome }) {
         </p>
       );
     case 'uncertain':
-      return (
+      return managed ? null : (
         <p role="alert">
           Could not confirm the cancellation outcome. Refresh saved history
           before taking another action.
@@ -213,8 +248,12 @@ function OutcomeMessage({ outcome }: { outcome?: Outcome }) {
           refresh saved history.
         </p>
       );
-    case 'success':
+    case 'denied':
       return (
+        <p role="alert">Cancellation is unavailable for this selection.</p>
+      );
+    case 'success':
+      return managed ? null : (
         <p role="status">
           Cancellation recorded. Saved total of cancelled items:{' '}
           {outcome.result.cancelledItems}.

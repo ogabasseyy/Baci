@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { jumiaProductExportBatchDetailRequestScopeSchema } from '@/schemas/jumia/product-export-batch-detail-wire';
 import { merchantIdParamSchema } from '@/schemas/merchant-id-param';
@@ -10,10 +10,21 @@ import { useJumiaCachedHistoryPages } from './jumia-cached-history-use-pages';
 type Props = {
   merchantId: string | null;
   batchId: string | null;
+  onAccessChange?: (access: JumiaCachedHistoryAccess) => void;
 };
 type Scope = JumiaCachedHistoryPageState['scope'];
+export type JumiaCachedHistoryAccess =
+  | 'checking'
+  | 'ready'
+  | 'closed'
+  | 'unavailable'
+  | 'denied';
 
-export function JumiaCachedHistoryPanel({ merchantId, batchId }: Props) {
+export function JumiaCachedHistoryPanel({
+  merchantId,
+  batchId,
+  onAccessChange,
+}: Props) {
   const merchant = merchantIdParamSchema.safeParse(merchantId);
   const batch =
     jumiaProductExportBatchDetailRequestScopeSchema.shape.batchId.safeParse(
@@ -40,6 +51,7 @@ export function JumiaCachedHistoryPanel({ merchantId, batchId }: Props) {
           // Clear old records at commit, not after a selection-change effect.
           key={`${scope.merchantId}:${scope.batchId}`}
           scope={scope}
+          onAccessChange={onAccessChange}
         />
       ) : (
         <p className="text-sm">
@@ -56,8 +68,8 @@ function savedTimestamp(value: string) {
   return Date.parse(value) * 1_000 + Number(fraction.slice(3));
 }
 
-function SavedSummary({ pages }: { pages: JumiaCachedHistoryPageState }) {
-  const latest = [...pages.items.pages, ...pages.feeds.pages].reduce<
+function latestSavedPage(pages: JumiaCachedHistoryPageState) {
+  return [...pages.items.pages, ...pages.feeds.pages].reduce<
     | (typeof pages.items.pages)[number]
     | (typeof pages.feeds.pages)[number]
     | null
@@ -71,6 +83,13 @@ function SavedSummary({ pages }: { pages: JumiaCachedHistoryPageState }) {
     }
     return prior;
   }, null);
+}
+
+function SavedSummary({
+  latest,
+}: {
+  latest: ReturnType<typeof latestSavedPage>;
+}) {
   if (!latest) return null;
 
   return (
@@ -95,8 +114,37 @@ function SavedSummary({ pages }: { pages: JumiaCachedHistoryPageState }) {
   );
 }
 
-function SelectedHistory({ scope }: { scope: Scope }) {
+function savedAccess(
+  pages: JumiaCachedHistoryPageState | null,
+  latest: ReturnType<typeof latestSavedPage>
+): JumiaCachedHistoryAccess {
+  if (!pages) return 'denied';
+  // Both exact first pages must be validated before cancellation is offered.
+  if (!latest || !pages.items.pages.length || !pages.feeds.pages.length) {
+    return pages.items.pending || pages.feeds.pending
+      ? 'checking'
+      : 'unavailable';
+  }
+  return latest.batch.status === 'cancelled' ||
+    latest.batch.cancelledItems === latest.batch.totalItems
+    ? 'closed'
+    : 'ready';
+}
+
+function SelectedHistory({
+  scope,
+  onAccessChange,
+}: {
+  scope: Scope;
+  onAccessChange?: Props['onAccessChange'];
+}) {
   const { pages, load, retry } = useJumiaCachedHistoryPages(scope);
+  const latest = pages && latestSavedPage(pages);
+  const access = savedAccess(pages, latest);
+  useLayoutEffect(() => {
+    onAccessChange?.(access);
+  }, [access, onAccessChange]);
+
   if (!pages) {
     return (
       <div className="grid gap-2 justify-items-start">
@@ -112,7 +160,8 @@ function SelectedHistory({ scope }: { scope: Scope }) {
   const feeds = pages.feeds.pages.flatMap((page) => page.feeds);
   return (
     <>
-      <SavedSummary pages={pages} />
+      <p className="text-sm break-all">Selected batch: {scope.batchId}</p>
+      <SavedSummary latest={latest} />
       <HistorySection
         section="items"
         stream={pages.items}

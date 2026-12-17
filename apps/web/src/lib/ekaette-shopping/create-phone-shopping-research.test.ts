@@ -244,7 +244,10 @@ it('recovers verified same-topic facts when a narrower follow-up search fails', 
     3300
   );
   const facts = { summary: 'Verified camera facts' };
-  mocks.research.mockResolvedValueOnce(null).mockResolvedValueOnce(facts);
+  mocks.research
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(facts);
   expect(await lookup(product, topic)).toEqual(facts);
   expect(mocks.research).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -276,7 +279,8 @@ it.each([
     })
   );
   await createPhoneShoppingResearch(...args, true)(product, topic);
-  if (focus) mocks.research.mockResolvedValueOnce(null);
+  if (focus)
+    mocks.research.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
   const answer = createPhoneShoppingResearch(
     args[0],
     signal,
@@ -287,5 +291,5 @@ it.each([
   )(product, topic);
   finish({ summary: 'From the manufacturer' });
   expect(await answer).toEqual({ summary: 'From the manufacturer' });
-  expect(mocks.research).toHaveBeenCalledTimes(focus ? 3 : 2);
+  expect(mocks.research).toHaveBeenCalledTimes(focus ? 4 : 2);
 });

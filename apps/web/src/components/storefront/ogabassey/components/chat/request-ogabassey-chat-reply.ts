@@ -72,14 +72,15 @@ export async function requestOgabasseyChatReply(
 ): Promise<OgabasseyChatReply> {
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
   const expectedSlug = storefrontSlug?.trim();
-  const useShoppingState = expectedSlug === 'ogabassey';
+  const useShoppingState = Boolean(expectedSlug && (!isSanta || expectedSlug === 'ogabassey'));
   const previous = useShoppingState ? history.findLast((message, index) => {
     if (message.role !== 'model' || message.requestFailed) return false;
     const preceding = history[index - 1];
     return Boolean(message.shoppingState || message.uiEvents?.length ||
       preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
   }) : undefined;
-  const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const candidate = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const stateToSend = expectedSlug==='ogabassey' || checkpointSchema.safeParse(candidate).success ? candidate : undefined;
   const validHistory = history.filter((message) => !message.requestFailed && !message.localGreeting);
   // The route validates the request before choosing a backend. Reserve one slot for this question.
   const turns = !isSanta && useShoppingState
@@ -125,7 +126,7 @@ export async function requestOgabasseyChatReply(
   const shoppingState =
     stateHeader &&
     (checkpointSchema.safeParse(stateHeader).success ||
-      readShoppingStateHeader(stateHeader))
+      (expectedSlug==='ogabassey' && readShoppingStateHeader(stateHeader)))
       ? stateHeader
       : undefined;
   const action = !isSanta && storefrontSlug === 'ogabassey' && merchantSlug === storefrontSlug && response.headers.get('x-baci-chat-action') === 'orders' ? 'orders' as const : undefined;

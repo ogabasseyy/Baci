@@ -104,7 +104,11 @@ export async function tryOgabasseyPhoneResponse(
       new Response(
         rich
           ? text
-          : formatFastCatalogText({ ...reply, text }, tenant.currencyCode),
+          : formatFastCatalogText(
+              { ...reply, text },
+              tenant.currencyCode,
+              tenant.merchantSlug
+            ),
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',

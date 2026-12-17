@@ -162,10 +162,11 @@ describe('runChatAutoReply rich payload forwarding', () => {
   });
 
   it.each([
-    [false, false],
-    [true, false],
-    [true, true],
-  ])('forwards only usable rich payloads (partial cards: %s, saved comparison: %s)', async (partial, savedComparison) => {
+    [false, false, false],
+    [true, false, false],
+    [true, true, false],
+    [true, false, true],
+  ])('forwards only usable rich payloads (partial cards: %s, saved comparison: %s, discovery: %s)', async (partial, savedComparison, discovery) => {
     const specHighlights = [
       {
         productName: 'iPhone 13',
@@ -189,6 +190,14 @@ describe('runChatAutoReply rich payload forwarding', () => {
     };
     const shoppingState = {
       version: 1,
+      ...(discovery
+        ? {
+            displayed: [
+              { model: 'iphone 13', productId: 'a' },
+              { model: 'galaxy s24', productId: 'b' },
+            ],
+          }
+        : {}),
       targets: savedComparison
         ? ['iphone 13', 'galaxy s24'].map((model) => ({
             model,
@@ -225,7 +234,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
         cards.slice(0, 1)
       );
     const outcome = await runChatAutoReply(binding, event);
-    if (savedComparison) {
+    if (savedComparison || discovery) {
       expect(outcome).toBe('handed_over');
       expect(mocks.status).toHaveBeenCalledWith(binding, {
         conversationId: 7,

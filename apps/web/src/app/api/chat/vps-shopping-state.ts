@@ -1,22 +1,7 @@
 import { comparisonPriceOrder } from '@/lib/ekaette-shopping/comparison-price-order';
 import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { catalogPhoneTitle } from './catalog-phone-title';
 import { parsePhoneOptions } from './ogabassey-phone-options';
-import { omitPhoneOptions } from './omit-phone-options';
-
-// Only a manufacturer corresponding to the canonical catalogue family
-// may precede the model. Never strip arbitrary words from a title.
-const manufacturer = new Map([
-  ['iphone', 'apple'],
-  ['galaxy', 'samsung'],
-  ['pixel', 'google'],
-  ['redmi', 'xiaomi'],
-  ['poco', 'xiaomi'],
-  ['tecno', 'tecno'],
-  ['infinix', 'infinix'],
-  ['realme', 'realme'],
-  ['itel', 'itel'],
-]);
 
 type VerifiedChoice = {
   id: string;
@@ -32,11 +17,9 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
   if (!cards.length || cards.length > 2) return;
   const targets = [];
   for (const { name, selection, option } of cards) {
-    const models = matchOgabasseyPhoneModels(name);
-    if (models.length !== 1) return;
-    const prefix = name.slice(0, models[0].start).trim().toLowerCase();
-    if (prefix && prefix !== manufacturer.get(models[0].model.split(' ')[0]))
-      return;
+    const descriptor = catalogPhoneTitle(name);
+    if (!descriptor) return;
+    const { model, suffix } = descriptor;
     if (!!selection !== !!option) return;
     const attrs = option?.attributes;
     const capacity = attrs?.storage ?? attrs?.capacity;
@@ -47,9 +30,8 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
       .toLowerCase()
       .replace(/\bgrey\b/g, 'gray');
     // A title may repeat the SKU attributes. It cannot supply new ones.
-    const suffix = name.slice(models[0].end).trim();
     if (suffix) {
-      if (!selection || /[\p{L}\p{N}]/u.test(omitPhoneOptions(suffix))) return;
+      if (!selection) return;
       const title = parsePhoneOptions(suffix);
       if (
         !(
@@ -64,7 +46,7 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
         return;
     }
     targets.push({
-      model: models[0].model,
+      model,
       storage,
       colors: finish ? [finish] : [],
       conditions: option?.condition ? [option.condition] : [],

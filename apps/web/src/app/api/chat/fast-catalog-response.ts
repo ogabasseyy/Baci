@@ -34,7 +34,11 @@ export async function tryFastCatalogResponse(
       new Response(
         acceptsAgentUi(request)
           ? reply.text
-          : formatFastCatalogText(reply, tenant.currencyCode),
+          : formatFastCatalogText(
+              reply,
+              tenant.currencyCode,
+              tenant.merchantSlug
+            ),
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',

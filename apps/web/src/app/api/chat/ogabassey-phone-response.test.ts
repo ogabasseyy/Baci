@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 
 const mock = vi.hoisted(() => ({
@@ -8,6 +7,14 @@ const mock = vi.hoisted(() => ({
   project: vi.fn(),
   search: vi.fn(),
 }));
+
+import {
+  decision,
+  messages,
+  phoneRead,
+  tenant,
+} from './ogabassey-phone-response.test-support';
+
 vi.mock('@/ai/chat-catalog-handlers', () => ({
   handleSearchProducts: mock.search,
 }));
@@ -25,14 +32,6 @@ vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
 
 import { tryOgabasseyPhoneResponse } from './ogabassey-phone-response';
 
-const tenant = {
-  merchantId: 'merchant-1',
-  merchantSlug: 'ogabassey',
-  currencyCode: 'NGN',
-} as AgenticChatTenant;
-const messages = [
-  { role: 'user' as const, content: 'How much is the iPhone 11?' },
-];
 const url = 'https://ogabassey.com/api/chat';
 const text = 'The iPhone 11 is in stock.';
 
@@ -149,6 +148,9 @@ describe('Ogabassey phone response', () => {
     vi.useFakeTimers();
     try {
       mock.shopping.mockImplementation(() => new Promise(() => {}));
+      decision.mockResolvedValueOnce(
+        phoneRead(keepState ? undefined : 'galaxy s24')
+      );
       const response = tryOgabasseyPhoneResponse(
         new Request(url, { headers: { 'x-baci-shopping-state': state } }),
         [{ role: 'user', content }],
@@ -202,9 +204,13 @@ describe('Ogabassey phone response', () => {
       }
     );
 
-    await expect(
-      tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 1000)
-    ).resolves.toBeNull();
+    const result = await tryOgabasseyPhoneResponse(
+      new Request(url),
+      messages,
+      tenant,
+      1000
+    );
+    expect(result?.headers.get('x-baci-chat-catalog')).toBe('unavailable');
     expect(mock.snapshot).toHaveBeenCalledWith(undefined, {
       merchantId: tenant.merchantId,
       productSlug: 'iphone-11',
@@ -266,7 +272,7 @@ describe('Ogabassey phone response', () => {
       await tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 0)
     ).toBeNull();
     expect(mock.shopping).not.toHaveBeenCalled();
-    mock.shopping.mockResolvedValue(null);
+    decision.mockResolvedValueOnce({ admitted: false, plan: null });
     expect(
       await tryOgabasseyPhoneResponse(new Request(url), messages, tenant, 1000)
     ).toBeNull();
@@ -277,6 +283,7 @@ it('returns a valid checkpoint when a current selection times out', async () => 
   try {
     mock.shopping.mockImplementation(() => new Promise(() => {}));
     const token = 'ek1.02020202-2222-4444-8888-123456789012';
+    decision.mockImplementationOnce(() => new Promise(() => {}));
     const pending = tryOgabasseyPhoneResponse(
       new Request(url, { headers: { 'x-baci-shopping-state': token } }),
       [{ role: 'user', content: 'How much is it?' }],

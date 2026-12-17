@@ -20,7 +20,9 @@ it('asks the model to update a bounded shopping state and excludes an earlier pe
   };
   const result = {
     intent: 'lookup',
-    targets: [{ ...state.targets[0], colors: [] }],
+    targets: [
+      { ...state.targets[0], colors: [], anchor: 'saved', clear: ['colors'] },
+    ],
     budget: null,
     priority: null,
   };
@@ -114,12 +116,13 @@ it('provides the actual decision schema to the JSON-only provider', async () => 
   const schema = JSON.parse(system.split('\n').at(-1));
   expect(schema.properties.intent.enum).toContain('checkout_help');
   expect(schema.properties.targets.items.properties.storage.type).toBe('array');
-  expect(schema.properties.selectionIndex.type).toBe('integer');
+  expect(schema.properties.intent.enum).toContain('lookup');
+  expect(schema.properties.unitHealth.enum).toContain('question');
+  expect(schema.properties.intent.enum).not.toContain('recheck');
+  expect(schema.properties.readAnchor).toBeUndefined();
 });
-it.each([
-  'clarify',
-  'recheck',
-])('repairs a conflicting %s when the shopper narrows a selection within the same deadline', async (intent) => {
+it('reconsiders a clarification when the shopper narrows a selection within the same deadline', async () => {
+  const intent = 'clarify';
   mock.generate.mockClear();
   mock.providers.mockReturnValue([{ name: 'openai:test' }]);
   const target = {
@@ -237,5 +240,56 @@ it.each([
   expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
     overallTimeoutMs: 4800,
     perProviderTimeoutMs: limit,
+  });
+});
+
+it('sends the latest question separately with one addressable recommendation and no private IDs', async () => {
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
+  const next = 'Have you got your pick in blue?';
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'Pick a camera phone' },
+      { role: 'assistant', content: 'The first one.' },
+      { role: 'user', content: next },
+    ],
+    prior: {
+      version: 1,
+      targets: ['iphone 12', 'iphone 13'].map((model) => ({
+        model,
+        storage: [],
+        conditions: [],
+        colors: [],
+      })),
+      suggestion: { index: 1, gb: 256, condition: 'used' },
+      budget: null,
+      productIds: ['hidden', 'hidden'],
+    },
+    timeoutMs: 3600,
+  });
+  const request = JSON.parse(mock.generate.mock.lastCall?.[0].prompt);
+  expect(request.question).toBe(next);
+  expect(request.recommendation).toMatchObject({
+    model: 'iphone 13',
+    storage: [256],
+    conditions: ['used'],
+    reference: 1,
+  });
+  expect(JSON.stringify(request)).not.toContain('hidden');
+  expect(JSON.stringify(request.turns)).not.toContain(next);
+});
+
+it('does not spend the failover allowance on a lone provider', async () => {
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Show the first one' }],
+    timeoutMs: 6000,
+  });
+  expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
+    overallTimeoutMs: 4800,
+    perProviderTimeoutMs: 4800,
   });
 });

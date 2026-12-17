@@ -35,6 +35,7 @@ import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-sta
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
+import { catalogOnlyReply } from '@/lib/ekaette-shopping/catalog-only-reply';
 import { prepareChatwootQuestion } from '@/lib/ekaette-shopping/prepare-chatwoot-question';
 import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
@@ -81,12 +82,9 @@ export async function generateChatAutoReply(input: {
 
   const budget = createChatAutoReplyBudget(input.deadlineMs);
   try {
-    // The catalog search is bound to one configured store. For any other
-    // store (or none) the assistant has no catalog to ground on, and "no
-    // matching products" would be a false claim: hand over instead.
     const tenant = await budget.lookup(resolveAgenticChatTenant());
     if (!tenant?.merchantSlug || tenant.merchantId !== input.merchantId) {
-      return { ok: false, reason: 'unavailable' };
+      return await catalogOnlyReply(input, budget);
     }
     const isStaging = isOxygenStorefrontStagingEnabled();
     const checkoutEnabled =

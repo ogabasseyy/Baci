@@ -1,7 +1,9 @@
 import {
+  allowsPublicHtmlHeaders,
   BOT_CACHE_BUCKET_VALUE,
   BOT_HTML_EDGE_TTL_SECONDS,
   isEligibleBotHtmlCacheRequest,
+  isMetadataBlockingBotUserAgent,
   STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
 } from './bot-cache-policy.mjs';
 import { handleVariant, VARIANT_CACHE_PREFIX } from './variant-cache.mjs';
@@ -61,6 +63,27 @@ function stripExternalBucketSpoofRequest(request) {
   return new Request(incomingUrl.toString(), request);
 }
 
+// A warm ISR hit can replace the browser directive with Next's internal
+// shared-cache lifetime. Only restore the known public utility response;
+// keep the CDN policy, streamed body and all private responses intact.
+function utilityDocumentResponse(response) {
+  const { headers } = response;
+  if (
+    response.status !== 200 ||
+    headers.has('set-cookie') ||
+    headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
+      'text/html' ||
+    headers.get('cdn-cache-control') !==
+      'max-age=270, stale-while-revalidate=30' ||
+    headers.get('cache-control') !== 's-maxage=300, stale-while-revalidate=3300'
+  )
+    return response;
+
+  const result = new Response(response.body, response);
+  result.headers.set('cache-control', 'public, max-age=0, must-revalidate');
+  return result;
+}
+
 export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
   return async function handleRequest(request, ctx) {
     const url = new URL(request.url);
@@ -79,6 +102,17 @@ export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
     if (url.search) {
       const variant = await handleVariant(request, url, ctx, fetchImpl);
       if (variant) return variant;
+    }
+    if (
+      (url.pathname === '/swap' || url.pathname === '/repairs') &&
+      url.hostname === 'ogabassey.com' &&
+      !url.search &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      request.headers.get('sec-fetch-dest') === 'document' &&
+      allowsPublicHtmlHeaders(request.headers) &&
+      !isMetadataBlockingBotUserAgent(request.headers.get('user-agent') || '')
+    ) {
+      return utilityDocumentResponse(await fetchImpl(request));
     }
     if (!isEligibleBotHtmlCacheRequest(request)) {
       return fetchImpl(request);

@@ -6,12 +6,11 @@ CREATE TABLE private.brilstash_rotation (
  current_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
  quiet_until timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 hour',
  leased boolean NOT NULL DEFAULT true,
- covered integer[] NOT NULL DEFAULT ARRAY[]::integer[],
- unfinished boolean NOT NULL DEFAULT false
+ downloaded boolean NOT NULL DEFAULT false
 );
 ALTER TABLE private.brilstash_rotation ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.brilstash_rotation FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT,UPDATE(quiet_until,leased,unfinished,covered) ON private.brilstash_rotation TO baci_brilstash_reader;
+GRANT SELECT,UPDATE(quiet_until,leased,downloaded) ON private.brilstash_rotation TO baci_brilstash_reader;
 CREATE POLICY rotation_reader ON private.brilstash_rotation TO baci_brilstash_reader USING(true) WITH CHECK(true);
 
 -- Distinct from a manual drain receipt. Only the operator may record
@@ -48,7 +47,7 @@ DECLARE pilot jsonb := public.read_brilstash_page(p_bearer,1,100,250000);
 DECLARE snapshot private.brilstash_full_releases%ROWTYPE;
 DECLARE rotation private.brilstash_rotation%ROWTYPE;
 DECLARE requested text := split_part(p_digest,':',2);
-DECLARE pages integer[];
+
 DECLARE total integer;
 DECLARE start_at bigint;
 BEGIN
@@ -69,6 +68,7 @@ BEGIN
   END IF;
   SELECT a.* INTO rotation FROM private.brilstash_rotation a
     JOIN private.brilstash_full_releases initial ON initial.digest=a.root AND initial.installation_id=a.installation_id
+    JOIN private.brilstash_full_releases active ON active.installation_id=a.installation_id AND active.digest=a.current_digest AND active.revoked_at IS NULL
     JOIN private.brilstash_credentials auth ON auth.installation_id=a.installation_id AND auth.id=(pilot->>'credentialId')::uuid
     WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid;
   IF requested<>'' AND requested IS DISTINCT FROM coalesce(rotation.current_digest,p_digest)
@@ -98,9 +98,9 @@ BEGIN
     WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE;
     IF NOT FOUND OR (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
     THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
-    pages:=CASE WHEN p_page=1 THEN ARRAY[1] WHEN p_page=ANY(rotation.covered)
-      THEN rotation.covered ELSE array_append(rotation.covered,p_page) END;
-    UPDATE private.brilstash_rotation SET leased=true,covered=pages,unfinished=cardinality(pages) < (total+99)/100,quiet_until=clock_timestamp()+interval '1 hour'
+    -- Bearer-only pulls can overlap. No last page proves another pull has
+    -- finished. Retain the full protection period for every successful read.
+    UPDATE private.brilstash_rotation SET leased=true,downloaded=true,quiet_until=clock_timestamp()+interval '1 hour'
     WHERE installation_id=rotation.installation_id;
   END IF;
   RETURN (SELECT CASE WHEN rotation.root IS NOT NULL AND rotation.root<>snapshot.digest
@@ -188,7 +188,7 @@ WITH scope AS MATERIALIZED (
   FROM private.brilstash_full_releases r
   JOIN private.brilstash_installations i ON i.id=r.installation_id
   JOIN private.brilstash_generations g ON g.installation_id=i.id AND g.id=r.pilot_generation_id
-  WHERE r.id=release_id AND r.revoked_at IS NULL
+  WHERE r.id=release_id
 ), parents AS MATERIALIZED (
   SELECT p.id,p.merchant_id,p.price,p.slug,p.condition,p.manage_stock,p.stock_quantity,p.has_condition_offers,
     p.has_variants OR p.variant_model='sku_matrix' AS matrix,
@@ -260,14 +260,15 @@ BEGIN
  IF NOT EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
    AND (protected_until IS NULL OR protected_until<clock_timestamp())
    AND control.quiet_until-interval '1 hour'+make_interval(secs=>partner_drain_seconds+10+promotion_allowance_seconds)<=clock_timestamp() FOR UPDATE) THEN RETURN 'deferred'; END IF;
- IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
- IF private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS NOT TRUE
- OR NOT EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=prior.installation_id
+ IF (control.downloaded AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
+ IF NOT EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=prior.installation_id
    AND c.id=prior.credential_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) FOR UPDATE)
  THEN RAISE check_violation USING MESSAGE='Stale BrilStash withdrawal or credential'; END IF;
  UPDATE private.brilstash_full_releases SET revoked_at=clock_timestamp() WHERE id=prior.id;
  INSERT INTO private.brilstash_rollovers(previous_digest,next_digest) VALUES (expected,successor);
  installed:=private.release_brilstash_full(raw_stage,successor,checksum,prior.readiness_ref);
+ IF private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS NOT TRUE THEN
+   RAISE check_violation USING MESSAGE='Stale BrilStash withdrawal'; END IF;
  IF private.brilstash_full_inventory_ok(installed) IS NOT TRUE OR NOT EXISTS (
    SELECT FROM private.brilstash_full_releases r WHERE r.id=installed
    AND r.credential_id=prior.credential_id AND r.credential_revision=prior.credential_revision
@@ -277,7 +278,7 @@ BEGIN
  IF EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.id=prior.credential_id AND c.installation_id=prior.installation_id
      AND c.expires_at<=clock_timestamp()) THEN RAISE check_violation USING MESSAGE='Expired BrilStash credential'; END IF;
  IF NOT private.brilstash_window_open() THEN RAISE EXCEPTION 'BrilStash window closed'; END IF;
- UPDATE private.brilstash_rotation SET current_digest=successor,leased=false,unfinished=false,covered=ARRAY[]::integer[] WHERE installation_id=prior.installation_id;
+ UPDATE private.brilstash_rotation SET current_digest=successor,leased=false,downloaded=false WHERE installation_id=prior.installation_id;
  RETURN 'published';
 END $$;
 REVOKE ALL ON FUNCTION private.rotate_brilstash(text,text,text) FROM PUBLIC,anon,authenticated,service_role;

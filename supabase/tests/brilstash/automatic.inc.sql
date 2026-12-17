@@ -9,8 +9,9 @@ INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet
 SELECT installation_id,digest,digest,clock_timestamp()+interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
 DO $$ BEGIN
  IF fixture.full_page(1,repeat('e',64)||':'||repeat('f',64))->>'status' IS DISTINCT FROM 'invalid_query'
-    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE cardinality(covered)>0) THEN RAISE EXCEPTION 'stale lease'; END IF;
+    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE downloaded) THEN RAISE EXCEPTION 'stale lease'; END IF;
  IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'opt-in interrupted pull'; END IF;
+ IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'first start'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
 END $$;
 DO $$
@@ -40,6 +41,8 @@ BEGIN
  UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '2 hours';
  IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'blackout'; END IF;
  PERFORM set_config('fixture.publish_window','open',true);
+ IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'overlap'; END IF;
+ UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '5 hours';
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
      RAISE EXCEPTION 'removed a live offer';

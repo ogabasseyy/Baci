@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T16:05:18Z",
-  "source_revision": "863976a30181a19823bd59e7dec7a381a5d41a52",
-  "evidence_digest": "52dc1ca960a02a4a385f84800c6f9f34614e75000d687c61c9fcf260c640de77",
-  "claims_digest": "b85c37637cb43296fda920a200bade242157240eccdba32169c2bee6e2b69004",
-  "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
+  "reviewed_at": "2026-12-17T17:55:22Z",
+  "source_revision": "1d2f6b1b452e97376a0c4d12bbd839ffd786a596",
+  "evidence_digest": "61d93304a24a23804190cce6b6e21d9826e1c3b3229a2f96dcecece5a04fb1e1",
+  "claims_digest": "83b3b67a0f7df6fde89b1f2492ca5700c7a374d5ef75e5ec0e8b90d0bfc6c8a4",
+  "review_scope": "Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
   "capabilities": [
     {
       "id": "payments",
@@ -224,7 +224,7 @@
       "title": "Growth and tracking integrations",
       "status": "code_evidenced",
       "claim": "Baci implements analytics/advertising setup and product-feed integration surfaces across web and mobile-admin.",
-      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
+      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD and for Ogabassey in Nigeria pricing in NGN. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
       "source_refs": [
         "apps/mobile-admin/app/(admin)/analytics-config.tsx",
         "apps/mobile-admin/hooks/useAnalyticsConfigForm.ts",

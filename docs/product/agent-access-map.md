@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`1d2f6b1b452e97376a0c4d12bbd839ffd786a596`. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. No agent permissions changed.
+
+Previously reviewed 17 December 2026 against source revision
 `863976a30181a19823bd59e7dec7a381a5d41a52`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
 
 Previously reviewed 17 December 2026 against source revision

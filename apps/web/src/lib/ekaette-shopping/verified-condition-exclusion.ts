@@ -32,6 +32,13 @@ export function verifiedConditionExclusion(
       .at(-1) ?? '';
   // A token inside a longer condition alias can mean something different
   // in context. Require one unambiguous condition in the enclosing clause.
+  const operator = prefix.slice(0, -match[0].length).trim();
+  if (
+    !/^(?:(?:i|we)\s+)?(?:(?:do\s+not|don['’]t|never)\s+(?:want|need|take)|avoid|exclude|no|not|anything but)$/iu.test(
+      operator
+    )
+  )
+    return;
   const phrase = parsePhoneOptions(prefix).conditions;
   if (phrase.length !== 1 || phrase[0] !== condition) return;
   const cited = phoneOptionWords(evidence);

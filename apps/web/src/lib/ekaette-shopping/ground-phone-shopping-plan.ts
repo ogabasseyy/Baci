@@ -209,6 +209,11 @@ export function groundPhoneShoppingPlan({
         referencedConfiguration(text) &&
         !options.cleared?.includes('storage') &&
         (!target.storage.length ||
+          (previousTarget?.storage.length === target.storage.length &&
+            target.storage.every((size) =>
+              previousTarget.storage.includes(size)
+            ) &&
+            previousTarget.storage.includes(pick.storage[0])) ||
           (target.storage.length === 1 &&
             target.storage[0] === pick.storage[0]))
           ? pick

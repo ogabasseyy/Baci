@@ -98,13 +98,19 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     return;
   // Reattach the options attached to the shared family, then let
   // the ordinary per-model option checks inspect both complete operands.
-  const { conditions, storage, colors } = parseRequestedPhoneOptions(
+  const before = parseRequestedPhoneOptions(
     text.slice(0, anchor.index) + models[0]
   );
+  const after = parseRequestedPhoneOptions(
+    afterFamily.replace(/[,?:]\s*(?:the\s+)?$/iu, ' ') + models[0]
+  );
+  const conditions = new Set([...before.conditions, ...after.conditions]);
+  const colors = new Set([...before.colors, ...after.colors]);
+  const storage = new Set([...before.storage, ...after.storage]);
   const shared = [
-    ...conditions.map((c) => c.replace('_', ' ')),
+    ...[...conditions].map((c) => c.replace('_', ' ')),
     ...colors,
-    ...storage.map((gb) => `${gb} GB`),
+    ...[...storage].map((gb) => `${gb} GB`),
     '',
   ].join(' ');
   return [

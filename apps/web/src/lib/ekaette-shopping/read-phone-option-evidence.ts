@@ -15,7 +15,10 @@ function explicitFinishes(options: string, proposed: string[]) {
   // Validate a complete group of merchant-defined alternatives together.
   // Mask longer spans first so "mystic bronze" does not also select "bronze".
   let remaining = phoneOptionWords(options)
-    .replace(/\b(?:instead|if available|if possible)\s*$/i, ' ')
+    .replace(
+      /\b(?:instead|only|if available|if possible|if you have (?:it|them))\s*$/i,
+      ' '
+    )
     .replace(/\bas (?:the )?(?:finish|colou?r)\b/g, ' ')
     .replace(/\bof (storage|capacity)\b/g, ' $1 ');
   const matched = new Set<string>();
@@ -137,6 +140,12 @@ export function readPhoneOptionEvidence(
           parsePhoneOptions(part).conditions.length
       )
     : undefined;
+  const modifier =
+    source &&
+    !hasNegatedPhoneSelection(source) &&
+    isPhoneOptionOnlyText(omitPhoneOptions(source))
+      ? parsePhoneOptions(source)
+      : undefined;
   const conditionQuote = standaloneCondition ?? quote(citedConditions);
   const storage = storageQuote ? parsePhoneOptions(storageQuote).storage : [];
   const conditions = conditionQuote
@@ -144,7 +153,10 @@ export function readPhoneOptionEvidence(
     : [];
   return {
     storage: target.storage.filter(
-      (size) => attached?.storage.includes(size) || storage.includes(size)
+      (size) =>
+        modifier?.storage.includes(size) ||
+        attached?.storage.includes(size) ||
+        storage.includes(size)
     ),
     colors: target.colors.filter(
       (finish) =>
@@ -154,6 +166,7 @@ export function readPhoneOptionEvidence(
     ),
     conditions: target.conditions.filter(
       (condition) =>
+        modifier?.conditions.includes(condition) ||
         attached?.conditions.includes(condition) ||
         conditions.includes(condition)
     ),

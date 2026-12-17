@@ -73,3 +73,11 @@ it.each([
     )
   ).toBeUndefined();
 });
+it('shares capacity after the family name', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone would you recommend with 256 GB, the 12 or the 13?'
+    )
+  ).toContain('256 GB iphone 12 or the 256 GB iphone 13');
+});

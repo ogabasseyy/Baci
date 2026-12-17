@@ -468,6 +468,9 @@ export function ProductCatalog({
           onOpenChange={(open) => !open && setExportProduct(null)}
           merchantId={merchant.id}
           integrationId={jumiaIntegrationId}
+          connection={jumiaIntegrations.find(
+            ({ id }) => id === jumiaIntegrationId
+          )}
         />
       )}
     </Card>

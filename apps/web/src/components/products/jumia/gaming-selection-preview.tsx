@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { useAuthSafe } from '@/contexts/auth-context';
+import type { BatchStagingDestination } from '@/schemas/jumia/verified-batch-handoff';
 import { jumiaPreviewMessages } from './constants';
 import { GamingSelectionDraft } from './gaming-selection-draft';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
@@ -12,10 +13,12 @@ export function GamingSelectionPreview({
   merchantId,
   integrationId = '',
   mapping = null,
+  destination,
 }: {
   merchantId: string;
   integrationId?: string;
   mapping?: JumiaMappingDraft | null;
+  destination?: BatchStagingDestination;
 }) {
   const actorId = useAuthSafe()?.user?.id;
   const {
@@ -36,7 +39,9 @@ export function GamingSelectionPreview({
     mapping?.categoryConfirmed &&
     mapping.merchantId === merchantId &&
     mapping.integrationId === integrationId &&
-    mapping.countryCode === 'NG'
+    mapping.countryCode === 'NG' &&
+    destination?.id === integrationId &&
+    destination.marketplace_key === mapping.businessClientCode
       ? {
           merchantId,
           integrationId,
@@ -120,12 +125,13 @@ export function GamingSelectionPreview({
             integrationId={integrationId}
             mapping={mapping}
           />
-          {review && mapping && actorId && (
+          {review && destination && actorId && (
             <VerifiedBatchReview
-              key={JSON.stringify([actorId, review, mapping])}
+              key={JSON.stringify([actorId, review, destination, mapping])}
               actorId={actorId}
               reference={review}
-              businessClientCode={mapping.businessClientCode}
+              businessClientCode={destination.marketplace_key}
+              shopId={destination.shop_id}
             />
           )}
         </>

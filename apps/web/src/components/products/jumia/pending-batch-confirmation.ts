@@ -2,6 +2,7 @@
 
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
+  type BatchReview,
   type BatchReviewRequest,
   batchHandoffResponseSchema,
   type PendingBatchConfirmation,
@@ -30,16 +31,21 @@ function load(scope: Scope): PendingBatchConfirmation | null {
 function save(
   scope: Scope,
   reference: BatchReviewRequest,
-  digest: string,
-  totalItems: number
+  preview: BatchReview
 ) {
   if (reference.merchantId !== scope.merchantId || load(scope)) return null;
   const parsed = pendingBatchConfirmationSchema.safeParse({
     // The server digest includes the merchant and exact frozen selection.
     // Identical review evidence keeps the same key after a successful retry,
     // remount, or refresh without retaining an unbounded completed list.
-    request: { ...reference, digest, idempotencyKey: `r7-confirmed:${digest}` },
-    totalItems,
+    request: {
+      ...reference,
+      digest: preview.digest,
+      idempotencyKey: `r7-confirmed:${preview.digest}`,
+    },
+    totalItems: preview.selectionItemCount,
+    shopId: preview.shopId,
+    businessClientCode: preview.intent.businessClientCode,
   });
   if (!parsed.success) return null;
   // Persist a single bounded, non-secret confirmation before making the

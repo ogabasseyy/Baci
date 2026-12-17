@@ -116,6 +116,7 @@ it('reopening an unchanged confirmed wizard reaches the real API with the origin
         actorId={actor}
         reference={reference}
         businessClientCode="synthetic-client"
+        shopId="synthetic-shop"
       />
     );
   const confirm = async () => {
@@ -165,6 +166,7 @@ it.each([
       actorId={actor}
       reference={reference}
       businessClientCode="synthetic-client"
+      shopId="synthetic-shop"
     />
   );
   fireEvent.click(

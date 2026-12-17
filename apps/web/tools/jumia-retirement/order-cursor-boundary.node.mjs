@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createFixture } from './offline-fixture.test.mjs';
-import { runEdge, runVps, writesFor } from './order-catalog-boundary.test.mjs';
+import { createFixture } from './offline-fixture.mjs';
+import { runEdge, runVps, writesFor } from './order-catalog-boundary.node.mjs';
 
 const firstRun = '2026-12-17T01:02:03Z';
 const nextRun = '2026-12-17T01:22:03Z';

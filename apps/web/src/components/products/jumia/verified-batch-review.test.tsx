@@ -70,6 +70,7 @@ it('requires explicit exact-shop review and retries the same intent after an unk
       actorId={actor}
       reference={references}
       businessClientCode="synthetic-client"
+      shopId="synthetic-shop"
     />
   );
   expect(
@@ -120,6 +121,7 @@ it('does not offer confirmation for a returned client other than the chosen clie
       actorId={actor}
       reference={references}
       businessClientCode="another-client"
+      shopId="synthetic-shop"
     />
   );
   fireEvent.click(
@@ -145,6 +147,7 @@ it('does not send a confirmation that the browser cannot save for retry', async 
         actorId={actor}
         reference={references}
         businessClientCode="synthetic-client"
+        shopId="synthetic-shop"
       />
     );
     fireEvent.click(
@@ -173,6 +176,7 @@ it('preserves an in-flight confirmation when the preview is replaced', async () 
       actorId={actor}
       reference={references}
       businessClientCode="synthetic-client"
+      shopId="synthetic-shop"
     />
   );
   fireEvent.click(
@@ -186,6 +190,37 @@ it('preserves an in-flight confirmation when the preview is replaced', async () 
   view.unmount();
   expect(sentSignal?.aborted).toBe(true);
 
+  const changed = render(
+    <PendingBatchRecovery
+      actorId={actor}
+      merchantId={id}
+      selectedDestination={{
+        id,
+        shop_id: 'another-shop',
+        marketplace_key: 'synthetic-client',
+        country_code: 'NG',
+        is_active: true,
+      }}
+    />
+  );
+  expect(await screen.findByText(/Open Channels/)).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Retry saved batch confirmation' })
+  ).toBeNull();
+  expect(fetchBatch).toHaveBeenCalledTimes(2);
+  changed.rerender(
+    <PendingBatchRecovery
+      actorId={actor}
+      merchantId={id}
+      selectedDestination={null}
+    />
+  );
+  expect(await screen.findByText(/Open Channels/)).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Retry saved batch confirmation' })
+  ).toBeNull();
+  changed.unmount();
+
   fetchBatch.mockResolvedValueOnce(
     response({
       batchId: id,
@@ -195,6 +230,12 @@ it('preserves an in-flight confirmation when the preview is replaced', async () 
     })
   );
   render(<PendingBatchRecovery actorId={actor} merchantId={id} />);
+  expect(
+    await screen.findByText(
+      /Saved confirmation for shop synthetic-shop · NG · synthetic-client \(1 item\)/
+    )
+  ).toBeVisible();
+  expect(screen.getByText(/or stages it for this original shop/)).toBeVisible();
   fireEvent.click(
     await screen.findByRole('button', {
       name: 'Retry saved batch confirmation',

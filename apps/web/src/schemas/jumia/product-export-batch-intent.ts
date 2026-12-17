@@ -42,6 +42,9 @@ const destinationIdentity = (max: number) =>
 const maxShopIdBytes = 256;
 const maxProducts = 500;
 const maxItems = 2000;
+const sku = boundedText(512).refine(
+  (value) => new TextEncoder().encode(value).length <= 512
+);
 
 const sourceIntent = references.extend({
   businessClientCode: destinationIdentity(128),
@@ -60,8 +63,8 @@ const sourceIntent = references.extend({
       z.strictObject({
         productId: z.uuid(),
         variantId: z.uuid().nullable(),
-        parentSku: boundedText(512),
-        sellerSku: boundedText(512),
+        parentSku: sku,
+        sellerSku: sku,
         jumiaCategoryCode: boundedText(128),
         // The source-only preflight claim requires an empty mapping intent.
         mappingIntent: z.strictObject({}),
@@ -71,56 +74,63 @@ const sourceIntent = references.extend({
     .max(maxItems),
 });
 
-export const jumiaBatchIntentProofSchema = z
-  .strictObject({
-    scope: z.literal('exact-selection'),
-    // The resolver must supply the exact destination outside the legacy RPC input.
-    shopId: destinationIdentity(maxShopIdBytes).refine(
-      (value) => new TextEncoder().encode(value).length <= maxShopIdBytes
-    ),
-    countryCode: z.literal('NG'),
-    digest,
-    expiresAt: z.iso.datetime({ offset: true }),
-    selectionProductCount: z.number().int().min(1).max(maxProducts),
-    selectionItemCount: z.number().int().min(1).max(maxItems),
-    intent: sourceIntent,
-  })
-  .refine(({ selectionProductCount, selectionItemCount, intent }) => {
-    const productIds = new Set(intent.productIds);
-    const versionIds = new Set(
-      intent.sourceVersions.map(({ productId }) => productId)
-    );
+export const jumiaExactBatchEvidenceSchema = z.strictObject({
+  scope: z.literal('exact-selection'),
+  // The resolver must supply the exact destination outside the legacy RPC input.
+  shopId: destinationIdentity(maxShopIdBytes).refine(
+    (value) => new TextEncoder().encode(value).length <= maxShopIdBytes
+  ),
+  countryCode: z.literal('NG'),
+  expiresAt: z.iso.datetime({ offset: true }),
+  selectionProductCount: z.number().int().min(1).max(maxProducts),
+  selectionItemCount: z.number().int().min(1).max(maxItems),
+  intent: sourceIntent,
+});
+
+export function hasCompleteJumiaBatchEvidence({
+  selectionProductCount,
+  selectionItemCount,
+  intent,
+}: z.infer<typeof jumiaExactBatchEvidenceSchema>) {
+  const productIds = new Set(intent.productIds);
+  const versionIds = new Set(
+    intent.sourceVersions.map(({ productId }) => productId)
+  );
+  if (
+    productIds.size !== selectionProductCount ||
+    productIds.size !== intent.productIds.length ||
+    versionIds.size !== productIds.size ||
+    versionIds.size !== intent.sourceVersions.length ||
+    !intent.productIds.every((id) => versionIds.has(id)) ||
+    intent.items.length !== selectionItemCount
+  ) {
+    return false;
+  }
+
+  const productsWithItems = new Map<string, boolean>();
+  const variantIds = new Set<string>();
+  const sellerSkus = new Set<string>();
+  for (const { productId, variantId, sellerSku } of intent.items) {
+    const hasVariant = variantId !== null;
     if (
-      productIds.size !== selectionProductCount ||
-      productIds.size !== intent.productIds.length ||
-      versionIds.size !== productIds.size ||
-      versionIds.size !== intent.sourceVersions.length ||
-      !intent.productIds.every((id) => versionIds.has(id)) ||
-      intent.items.length !== selectionItemCount
+      !productIds.has(productId) ||
+      sellerSkus.has(sellerSku) ||
+      (productsWithItems.has(productId) &&
+        (!hasVariant || !productsWithItems.get(productId))) ||
+      (hasVariant && variantIds.has(variantId))
     ) {
       return false;
     }
+    productsWithItems.set(productId, hasVariant);
+    if (hasVariant) variantIds.add(variantId);
+    sellerSkus.add(sellerSku);
+  }
+  return productsWithItems.size === productIds.size;
+}
 
-    const productsWithItems = new Map<string, boolean>();
-    const variantIds = new Set<string>();
-    const sellerSkus = new Set<string>();
-    for (const { productId, variantId, sellerSku } of intent.items) {
-      const hasVariant = variantId !== null;
-      if (
-        !productIds.has(productId) ||
-        sellerSkus.has(sellerSku) ||
-        (productsWithItems.has(productId) &&
-          (!hasVariant || !productsWithItems.get(productId))) ||
-        (hasVariant && variantIds.has(variantId))
-      ) {
-        return false;
-      }
-      productsWithItems.set(productId, hasVariant);
-      if (hasVariant) variantIds.add(variantId);
-      sellerSkus.add(sellerSku);
-    }
-    return productsWithItems.size === productIds.size;
-  });
+export const jumiaBatchIntentProofSchema = jumiaExactBatchEvidenceSchema
+  .extend({ digest })
+  .refine(hasCompleteJumiaBatchEvidence);
 
 export const jumiaBatchIntentRpcRowSchema = z.strictObject({
   batch_id: z.uuid(),

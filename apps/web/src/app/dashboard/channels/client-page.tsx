@@ -253,11 +253,9 @@ export default function ChannelsClientPage() {
         <PublishProductsDialog
           merchantId={merchant.id}
           integrationId={publishIntegrationId}
-          countryCode={
-            integrations.find(
-              (integration) => integration.id === publishIntegrationId
-            )?.country_code ?? 'NG'
-          }
+          connection={integrations.find(
+            ({ id }) => id === publishIntegrationId
+          )}
           open
           onOpenChange={(open) => !open && setPublishIntegrationId(null)}
         />

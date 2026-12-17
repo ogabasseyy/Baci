@@ -4,6 +4,13 @@ import { fetchWithCsrf } from '@/lib/api-client';
 import { PublishProductsDialog } from './publish-products-dialog';
 
 const toast = vi.fn();
+const connected = {
+  id: '00000000-0000-4000-8000-000000000031',
+  shop_id: 'synthetic-shop',
+  country_code: 'NG',
+  marketplace_key: 'NG-RETAIL',
+  is_active: true,
+};
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: vi.fn().mockResolvedValue({
@@ -111,6 +118,11 @@ describe('Gaming draft and batch wizard separation', () => {
           return Response.json({
             businessClients: [
               { code: 'NG-RETAIL', name: 'Nigeria Retail', countryCode: 'NG' },
+              {
+                code: 'NG-OTHER',
+                name: 'Other Nigeria Shop',
+                countryCode: 'NG',
+              },
             ],
           });
         if (url.includes('attribute-sets'))
@@ -151,6 +163,7 @@ describe('Gaming draft and batch wizard separation', () => {
     vi.mocked(fetchWithCsrf).mockResolvedValueOnce(Response.json(response));
     render(
       <PublishProductsDialog
+        connection={connected}
         integrationId="00000000-0000-4000-8000-000000000031"
         merchantId="00000000-0000-4000-8000-000000000032"
         open
@@ -162,6 +175,7 @@ describe('Gaming draft and batch wizard separation', () => {
       screen.getByRole('checkbox', { name: 'Select Draft Gamepad for draft' })
     );
     await screen.findByRole('option', { name: 'Nigeria Retail (NG-RETAIL)' });
+    expect(screen.queryByRole('option', { name: /NG-OTHER/ })).toBeNull();
     fireEvent.change(
       screen.getByLabelText('Draft destination business client'),
       {
@@ -340,6 +354,7 @@ describe('Gaming draft and batch wizard separation', () => {
     );
     render(
       <PublishProductsDialog
+        connection={connected}
         integrationId="00000000-0000-4000-8000-000000000031"
         merchantId="00000000-0000-4000-8000-000000000032"
         open
@@ -444,7 +459,8 @@ describe('Gaming draft and batch wizard separation', () => {
     );
     render(
       <PublishProductsDialog
-        integrationId="int-1"
+        connection={connected}
+        integrationId={connected.id}
         merchantId="merchant-1"
         open
         onOpenChange={vi.fn()}

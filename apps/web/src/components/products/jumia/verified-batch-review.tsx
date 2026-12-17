@@ -15,10 +15,12 @@ export function VerifiedBatchReview({
   actorId,
   reference,
   businessClientCode,
+  shopId,
 }: {
   actorId: string;
   reference: BatchReviewRequest;
   businessClientCode: string;
+  shopId: string;
 }) {
   const [preview, setPreview] = useState<BatchReview | null>(null);
   const [receipt, setReceipt] = useState<BatchHandoffReceipt | null>(null);
@@ -40,12 +42,7 @@ export function VerifiedBatchReview({
       if (preview && confirm) {
         let saved: ReturnType<typeof pendingBatchConfirmations.save>;
         try {
-          saved = pendingBatchConfirmations.save(
-            scope,
-            reference,
-            preview.digest,
-            preview.selectionItemCount
-          );
+          saved = pendingBatchConfirmations.save(scope, reference, preview);
         } catch {
           setError(
             'This browser could not save the confirmation for recovery. No request was sent.'
@@ -94,6 +91,7 @@ export function VerifiedBatchReview({
         parsed.data.intent.selectionId !== reference.selectionId ||
         parsed.data.intent.sourceCategoryId !== reference.sourceCategoryId ||
         parsed.data.intent.businessClientCode !== businessClientCode ||
+        parsed.data.shopId !== shopId ||
         parsed.data.intent.items.some(
           (item) => item.jumiaCategoryCode !== reference.jumiaCategoryCode
         ) ||

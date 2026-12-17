@@ -19,8 +19,10 @@ vi.mock('@/lib/api-auth', async () => ({
   authenticateApiRequest: mocks.auth,
 }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: mocks.csrf }));
+type MerchantResolverModule =
+  typeof import('@/lib/get-merchant-for-api-request');
 vi.mock('@/lib/get-merchant-for-api-request', async (original) => ({
-  ...(await original<typeof import('@/lib/get-merchant-for-api-request')>()),
+  ...(await original<MerchantResolverModule>()),
   getMerchantForApiRequest: mocks.merchant,
 }));
 vi.mock('@/lib/merchant-feature-gates', () => ({

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-import { createFixture } from './offline-fixture.test.mjs';
+import { createFixture } from './offline-fixture.mjs';
 
 const root = new URL('../../../../', import.meta.url);
 const web = new URL('apps/web/src/', root);

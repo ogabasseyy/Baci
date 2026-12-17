@@ -19,7 +19,7 @@ Inventory paths starting with `products/` or `destination-context/` are relative
 From the repo root, using Node 24 (verified on 24.11.1):
 
 ```sh
-node --test apps/web/tools/jumia-retirement/order-{catalog,cursor}-boundary.test.mjs
+pnpm --filter @baci/web exec vitest run tools/jumia-retirement/retirement-boundaries.test.ts
 ```
 
 The harness imports the real VPS CLI and Edge handler under a local module loader. Node's `stripTypeScriptTypes` transform emits an expected experimental warning; leave it visible. The transform executes the source without a TypeScript typecheck and is not a build, Deno deployment, hosted permission check, or live acceptance test.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAuthSafe } from '@/contexts/auth-context';
+import { batchStagingDestinationSchema } from '@/schemas/jumia/verified-batch-handoff';
 import { GamingSelectionPreview } from './gaming-selection-preview';
 import { JumiaMappingDraftPanel } from './jumia-mapping-draft-panel';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
@@ -19,7 +20,7 @@ import { PendingBatchRecovery } from './pending-batch-recovery';
 interface PublishProductsDialogProps {
   integrationId: string;
   merchantId: string;
-  countryCode?: string;
+  connection?: unknown;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -27,7 +28,7 @@ interface PublishProductsDialogProps {
 export function PublishProductsDialog({
   integrationId,
   merchantId,
-  countryCode = 'NG',
+  connection,
   open,
   onOpenChange,
 }: PublishProductsDialogProps) {
@@ -35,26 +36,20 @@ export function PublishProductsDialog({
   const [mappingDraft, setMappingDraft] = useState<JumiaMappingDraft | null>(
     null
   );
+  const parsed = batchStagingDestinationSchema.safeParse(connection);
+  const destination =
+    parsed.success && parsed.data.id === integrationId ? parsed.data : null;
   const destinationKey = JSON.stringify([
+    open,
+    actorId,
     merchantId,
-    integrationId,
-    countryCode,
+    destination,
   ]);
-  const previousDestinationKey = useRef(destinationKey);
-  useEffect(() => {
-    if (previousDestinationKey.current !== destinationKey)
-      setMappingDraft(null);
-    previousDestinationKey.current = destinationKey;
-  }, [destinationKey]);
-  useEffect(() => {
-    if (!open) setMappingDraft(null);
-  }, [open]);
-  const currentMapping =
-    open &&
-    countryCode === 'NG' &&
-    previousDestinationKey.current === destinationKey
-      ? mappingDraft
-      : null;
+  const [mappingScope, setMappingScope] = useState(destinationKey);
+  if (mappingScope !== destinationKey) {
+    setMappingScope(destinationKey);
+    setMappingDraft(null);
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[680px]">
@@ -66,20 +61,38 @@ export function PublishProductsDialog({
           </DialogDescription>
         </DialogHeader>
         {open && actorId && (
-          <PendingBatchRecovery actorId={actorId} merchantId={merchantId} />
-        )}
-        <GamingSelectionPreview
-          merchantId={merchantId}
-          integrationId={integrationId}
-          mapping={currentMapping}
-        />
-        {open && countryCode === 'NG' && (
-          <JumiaMappingDraftPanel
-            key={destinationKey}
+          <PendingBatchRecovery
+            actorId={actorId}
             merchantId={merchantId}
-            integrationId={integrationId}
-            onDraftChange={setMappingDraft}
+            selectedDestination={destination}
           />
+        )}
+        {open && !destination && (
+          <p role="status">
+            Staging needs an active Nigeria shop with an exact business-client
+            binding. This connection is not eligible; shared OAuth connections
+            are not supported for staging. Check the shop in Channels.
+          </p>
+        )}
+        {open && destination && (
+          <>
+            <p>
+              Shop {destination.shop_id} · NG · {destination.marketplace_key}
+            </p>
+            <GamingSelectionPreview
+              merchantId={merchantId}
+              integrationId={integrationId}
+              mapping={mappingScope === destinationKey ? mappingDraft : null}
+              destination={destination}
+            />
+            <JumiaMappingDraftPanel
+              key={destinationKey}
+              merchantId={merchantId}
+              integrationId={integrationId}
+              exactBusinessClientCode={destination.marketplace_key}
+              onDraftChange={setMappingDraft}
+            />
+          </>
         )}
         <DialogFooter>
           <Button

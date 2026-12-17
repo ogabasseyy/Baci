@@ -5,6 +5,7 @@ import {
   setupCheckoutTest,
   teardownCheckoutTest,
 } from '../../__tests__/app/checkout.test-utils';
+import { mockCartState } from '../../__tests__/app/checkout-cart-store.test-utils';
 import { renderCheckoutScreenView } from '../../__tests__/app/checkout-screen-view.test-utils';
 
 jest.mock('@/components/storefront/GadgetPattern', () => {
@@ -21,6 +22,18 @@ describe('CheckoutScreenView', () => {
 
   afterEach(() => {
     teardownCheckoutTest();
+  });
+
+  it('counts every unit of a single product in the footer', () => {
+    const [item] = mockCartState.items;
+    const original = item.quantity;
+    try {
+      item.quantity = 3;
+      renderCheckoutScreen();
+      expect(screen.getByText('3 items')).toBeOnTheScreen();
+    } finally {
+      item.quantity = original;
+    }
   });
 
   it('renders the checkout header through the route shell', () => {

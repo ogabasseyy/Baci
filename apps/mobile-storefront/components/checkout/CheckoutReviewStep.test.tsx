@@ -37,6 +37,18 @@ const commonProps = {
 };
 
 describe('CheckoutReviewStep', () => {
+  it('counts units in the review heading while keeping a single product row', () => {
+    render(
+      <CheckoutReviewStep
+        {...commonProps}
+        items={[{ ...commonProps.items[0], quantity: 3 }]}
+        selectedPayment="oxygen"
+      />
+    );
+    expect(screen.getByText('Order Items (3)')).toBeOnTheScreen();
+    expect(screen.getByText('x3')).toBeOnTheScreen();
+  });
+
   it('shows the no-payment message and hides payment editing in simulation', () => {
     render(
       <CheckoutReviewStep

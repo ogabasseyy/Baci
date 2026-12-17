@@ -222,7 +222,7 @@ export function CheckoutReviewStep({
 
       <View style={[styles.reviewCard, cardSurface]}>
         <Text style={[styles.reviewTitle, { color: colors.text }]}>
-          Order Items ({items.length})
+          Order Items ({items.reduce((sum, item) => sum + item.quantity, 0)})
         </Text>
         {items.map((item) => (
           <View key={item.id} style={styles.orderItem}>

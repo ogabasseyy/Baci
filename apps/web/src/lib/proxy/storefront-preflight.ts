@@ -1,4 +1,5 @@
 import type { NextRequest, NextResponse } from 'next/server';
+import { getGiftCardFamily } from '@/lib/gift-cards/get-gift-card-family';
 import {
   resolveStorefrontBlogListingHardStatus,
   resolveStorefrontBlogPostHardStatus,
@@ -37,6 +38,9 @@ function checkBrandAuthorityEntry(
   categorySlug: string,
   brandSlug: string
 ): boolean {
+  // The gift-card route verifies the merchant and publication flag itself.
+  if (categorySlug === 'gift-cards')
+    return Boolean(getGiftCardFamily(brandSlug));
   return Boolean(brandAuthorityTaxonomy.getEntry(categorySlug, brandSlug));
 }
 

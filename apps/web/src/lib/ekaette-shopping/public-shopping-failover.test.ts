@@ -48,3 +48,35 @@ it.each([
     expect(generate).toHaveBeenCalledTimes(1);
   }
 });
+it('reserves standby time for a stalled Flash without attempting another primary', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
+  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
+  vi.stubEnv('META_MODEL_API_KEY', '');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'false');
+  generate
+    .mockImplementationOnce(async (options) => {
+      options.onProviderError(
+        options.chain.at(-1).name,
+        new DOMException('deadline', 'TimeoutError'),
+        true
+      );
+      throw Error('expired');
+    })
+    .mockResolvedValueOnce({ object: decision });
+  const answer = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'How much is the iPhone 11?' }],
+    timeoutMs: 4800,
+  });
+  expect(answer).toEqual(decision);
+  expect(generate.mock.calls[0][0].shareRemainingTimeWithLastProvider).toBe(
+    false
+  );
+  expect(generate.mock.calls[0][0].perProviderTimeoutMs).toBeLessThanOrEqual(
+    3000
+  );
+  expect(
+    generate.mock.lastCall?.[0].chain.map((p: { name: string }) => p.name)
+  ).toEqual(['google:gemini-2.5-flash-lite']);
+});

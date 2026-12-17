@@ -161,6 +161,9 @@ export async function planShoppingTurn(input: {
       question: turns.at(-1)?.content,
       ...(amountsMentioned.length ? { amountsMentioned } : {}),
     });
+  const flashProvider = `google:${ACTIVE_TEXT_MODEL_NAME}`;
+  // Reserve two seconds for Flash-Lite in the 4.8s single-provider budget.
+  const flashAttemptMs = 2800;
   let overloaded: string | undefined;
   const schema = input.santaPhase
     ? seasonalShoppingPlanSchema
@@ -170,11 +173,11 @@ export async function planShoppingTurn(input: {
       chain,
       onProviderError(name, error) {
         if (
-          name === `google:${ACTIVE_TEXT_MODEL_NAME}` &&
+          name === flashProvider &&
           typeof error === 'object' &&
           error &&
-          'statusCode' in error &&
-          error.statusCode === 503
+          (('statusCode' in error && error.statusCode === 503) ||
+            ('name' in error && error.name === 'TimeoutError'))
         )
           overloaded = name;
       },
@@ -204,12 +207,16 @@ export async function planShoppingTurn(input: {
           }
         : {}),
       overallTimeoutMs: timeoutMs,
-      shareRemainingTimeWithLastProvider: publicRecovery,
+      // Flash has one last standby, so it cannot borrow that standby's time.
+      shareRemainingTimeWithLastProvider:
+        publicRecovery && chain.at(-1)?.name !== flashProvider,
       // A single provider can spend the remaining planner budget composing
       // an answer. Keep room for failover when another provider is present.
       perProviderTimeoutMs:
         chain.length === 1
-          ? timeoutMs
+          ? chain[0].name === flashProvider
+            ? Math.min(timeoutMs, flashAttemptMs)
+            : timeoutMs
           : Math.min(
               timeoutMs,
               chain.some((p) => p.name.startsWith('qwen:')) ? 3650 : 2500

@@ -15,6 +15,7 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
+import { discoveryChoices } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
@@ -199,13 +200,8 @@ export async function orchestrateShoppingTurn(input: {
       cartCardsEnabled: false,
     });
     if (!reply || reply.unavailable) return null;
-    if (!prior?.journey) return { reply };
-    const state: ShoppingState = {
-      version: 1,
-      targets: [],
-      budget: null,
-      journey: prior.journey,
-    };
+    const state = discoveryChoices(reply, prior);
+    if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }
   if (

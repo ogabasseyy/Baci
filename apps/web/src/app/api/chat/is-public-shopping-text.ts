@@ -33,7 +33,10 @@ const catalogueNames = new Set(
     ' '
   )
 );
-export function isPublicShoppingText(text: string): boolean {
+export function isPublicShoppingText(
+  text: string,
+  additional?: ReadonlySet<string>
+): boolean {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
   // Protect recognised model phrases as a unit before checking for names.
@@ -91,6 +94,7 @@ export function isPublicShoppingText(text: string): boolean {
     (token) =>
       !token ||
       publicWords.has(token) ||
+      additional?.has(token) ||
       number.test(token) ||
       (galaxy && galaxyModel.test(token))
   );

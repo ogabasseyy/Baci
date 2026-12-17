@@ -9,15 +9,20 @@ import {
   getOgabasseyPreferredProviders,
   OGABASSEY_MODEL_PROVIDER_OPTIONS,
 } from '@/app/api/chat/ogabassey-model-providers';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { pendingContact } from './pending-contact';
+import { publicShoppingScope } from './public-shopping-scope';
 
 const recoveryModel = 'alibaba/qwen3.5-flash';
 // This chain is exclusively for filtered public shopping. Checkout,
 // addresses, payment confirmation, account operations and voice use their own.
-export function shoppingModels(messages: readonly OgabasseyChatTurn[]) {
+export function shoppingModels(
+  messages: readonly OgabasseyChatTurn[],
+  prior?: ShoppingState
+) {
   const providers = getOgabasseyPreferredProviders();
   if (
-    !messages.length ||
+    !publicShoppingScope(messages, prior) ||
     pendingContact(messages) ||
     messages.some((turn) => {
       const scope = classifyOgabasseyChatTurn(turn);

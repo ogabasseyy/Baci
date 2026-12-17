@@ -52,3 +52,33 @@ it('uses the temporary Qwen route only for admitted public decisions, after Sol 
     'qwen:alibaba/qwen3.5-flash'
   );
 });
+it.each([
+  'What is my wallet balance?',
+  'My card was charged twice',
+  'My card was charged twice for an iPhone 13',
+  'Update my account',
+  'My PIN is 1234',
+  'iPhone 11 080123 45678',
+  'iPhone 13 897565',
+  'Can I change the bank on my phone?',
+])('keeps support data off public recovery even after product questions: %s', (content) => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  expect(
+    shoppingModels([
+      { role: 'user', content: 'Show me the iPhone 13' },
+      { role: 'user', content },
+    ]).some((p) => /^(qwen|google):/.test(p.name))
+  ).toBe(false);
+});
+
+it('does not discount ambiguous codes as currency when checking disclosure', async () => {
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const admit = (content: string) =>
+    publicShoppingScope([{ role: 'user', content }]);
+  expect(admit('iPhone 13 897565')).toBe(false);
+  expect(admit('iPhone 13 080123 45678')).toBe(false);
+  expect(admit('iPhone 13 under ₦500000')).toBe(true);
+  expect(admit('iPhone 13 under 500k')).toBe(true);
+});

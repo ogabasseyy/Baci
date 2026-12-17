@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
 
 const {
@@ -117,4 +117,58 @@ it('answers a combined price and unit-health question with verified listings', a
   expect(result?.reply.text).toMatch(
     /₦|not listed|isn’t listed|couldn’t verify|couldn’t confirm/i
   );
+});
+it('preserves the order and merchant identity of catalog discovery for follow-ups', async () => {
+  const tools = await import('@/app/api/chat/fast-catalog-flow');
+
+  const phones = ['iPhone 12', 'iPhone 15', 'iPhone 13'].map((name, i) => ({
+    id: `${[3, 2, 4][i]}2222222-2222-4222-8222-222222222222`,
+    name,
+    brand: null,
+    slug: null,
+    category: 'Phones',
+    price: 1,
+    stock: 1,
+    manageStock: true,
+    imageUrl: null,
+    hasVariants: false,
+    description: null,
+  }));
+  const catalog = vi.spyOn(tools, 'tryFastCatalogChat').mockResolvedValueOnce({
+    text: 'Available phones',
+    events: [
+      {
+        type: 'present_products',
+        title: 'Phones',
+        intent: 'discover',
+        products: phones,
+      },
+    ],
+    catalogChecked: true,
+  });
+  try {
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      intent: 'discover',
+      targets: [],
+    });
+    const discovery = await orchestrateShoppingTurn({
+      ...options(),
+      messages: [user('Show me some phones')],
+    });
+    expect(discovery?.checkpoint).toMatch(/^ek1/);
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      targets: [{ ...plan.targets[0], anchor: 'saved', reference: 1 }],
+    });
+    const result = await orchestrateShoppingTurn({
+      ...options(),
+      messages: [user('How much is the second one?')],
+      checkpoint: discovery?.checkpoint,
+    });
+    expect(result?.reply.text).toContain('₦450,000');
+    expect(result?.state?.productIds?.[0]).toBe(phones[1].id);
+  } finally {
+    catalog.mockRestore();
+  }
 });

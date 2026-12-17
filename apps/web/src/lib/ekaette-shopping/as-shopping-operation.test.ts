@@ -179,3 +179,22 @@ it('pins reads of a recommended listing with no preferred condition', () => {
     selectionIndex: 0,
   });
 });
+it('keeps the recommendation on the same listing across catalog spelling variants', () => {
+  const prior = {
+    ...previous,
+    targets: [{ ...item, model: 'galaxy s24' }],
+    suggestion: { index: 0, gb: 128, condition: 'used' as const },
+  };
+  const op = proposedActionSchema.parse({
+    ...lookup,
+    targets: [
+      {
+        ...selected,
+        model: 'Samsung Galaxy S24',
+        anchor: 'recommendation',
+        reuse: ['storage', 'conditions'],
+      },
+    ],
+  });
+  expect(asShoppingOperation(op, prior).intent).toBe('recheck');
+});

@@ -51,3 +51,13 @@ it.each([
   '50 MP camera',
 ])('rejects non-money and unsupported currency spans in %s', (text) =>
   expect([...readShoppingAmounts(text, 'NGN')]).toEqual([]));
+it.each([
+  ['iPhone 15 USD 750', 'USD', [750]],
+  ['GHS 500 USD', 'USD', []],
+  ['GHS 500 USD', 'GHS', []],
+  ['750 USD iPhone 15', 'USD', [750]],
+  ['USD 256 GB', 'USD', []],
+  ['600,000 NGN USD', 'NGN', []],
+] as const)('reads only a complete price from %s for %s', (text, currency, amounts) => {
+  expect([...readShoppingAmounts(text, currency)]).toEqual(amounts);
+});

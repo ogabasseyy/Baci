@@ -38,7 +38,7 @@ export async function requestShoppingDecision(input: {
           prior,
           signal,
           timeoutMs: Math.min(
-            4800,
+            6000,
             Math.max(0, deadlineMs - Date.now() - 4500)
           ),
         })

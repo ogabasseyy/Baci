@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
 import { POST } from '@/app/api/chat/route';
 
+type EnvironmentModule = typeof import('@/env');
+type ProviderModule = typeof import('@/ai/provider');
 const m = vi.hoisted(() => ({
   shop: vi.fn(),
   inbox: vi.fn(),
@@ -11,11 +13,11 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/env', async (original) => ({
-  ...(await original<typeof import('@/env')>()),
+  ...(await original<EnvironmentModule>()),
   getAiChatProvider: () => 'auto',
 }));
 vi.mock('@/ai/provider', async (original) => ({
-  ...(await original<typeof import('@/ai/provider')>()),
+  ...(await original<ProviderModule>()),
   checkRateLimit: () => ({ allowed: true }),
 }));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({

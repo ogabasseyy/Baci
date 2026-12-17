@@ -1,4 +1,5 @@
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { canonicalPhoneModel } from './canonical-phone-model';
 import { resolveAnchor } from './choice-transition';
 import { sameBudget } from './same-budget';
 import type { ShoppingAction } from './shopping-action-schema';
@@ -95,7 +96,9 @@ export function asShoppingOperation(
   const index = resolveAnchor(target, prior);
   if (
     index == null ||
-    prior.targets[index].model.toLowerCase() !== target.model.toLowerCase()
+    !canonicalPhoneModel(target.model) ||
+    canonicalPhoneModel(prior.targets[index].model) !==
+      canonicalPhoneModel(target.model)
   )
     return action;
   return {

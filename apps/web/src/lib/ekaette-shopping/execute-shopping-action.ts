@@ -1,6 +1,7 @@
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileResolvedAction } from './compile-shopping-intent';
+import { bindDiscovery } from './discovery-choices';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';
@@ -14,11 +15,21 @@ export async function executeShoppingAction(
   admitted: boolean
 ) {
   const latest = input.messages.at(-1)?.content ?? '';
-  const { prior, tenant } = input;
+  const clarify = {
+    reply: {
+      events: [],
+      text: 'Which phone and options should I check? Please confirm the model and any requirements you want me to keep.',
+    },
+    state: input.prior,
+  };
+  const { tenant } = input;
+  const bound = bindDiscovery(proposed, input.prior);
+  if (!bound) return clarify;
+  const { prior, plan } = bound;
   const action = resolveShoppingAction(
     {
-      ...proposed,
-      targets: proposed.targets.map((item) => {
+      ...plan,
+      targets: plan.targets.map((item) => {
         if ('anchor' in item) return item;
         const { optionEvidence: _evidence, ...target } = item;
         const reference =
@@ -38,13 +49,6 @@ export async function executeShoppingAction(
     tenant.currencyCode,
     prior
   );
-  const clarify = {
-    reply: {
-      events: [],
-      text: 'Which phone and options should I check? Please confirm the model and any requirements you want me to keep.',
-    },
-    state: prior,
-  };
   if (!action) return clarify;
   const intent = compileResolvedAction(action, prior, latest);
   if (!intent) return clarify;
@@ -70,8 +74,18 @@ export async function executeShoppingAction(
         catalogChecked: false,
         text: 'I couldn’t verify the current listings. Please try again.',
       },
-      state: prior,
+      state: input.prior,
     };
+  if (
+    input.prior?.displayed &&
+    prior?.productIds &&
+    action.plan.targets.some(
+      (t, i) =>
+        t.reference !== undefined &&
+        prior.productIds?.[t.reference] !== result.reply.targetProductIds?.[i]
+    )
+  )
+    return clarify;
   if (!result.state || result.reply.unavailableConfiguration) return result;
   return {
     ...result,

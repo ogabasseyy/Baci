@@ -14,17 +14,27 @@ export function readShoppingAmounts(text: string, currency: string) {
   if (currency !== 'NGN' && /^[A-Z]{3}$/.test(currency)) {
     for (const [index, word] of words.entries()) {
       if (word.toUpperCase().replace(/[.,?!]$/u, '') !== currency) continue;
-      for (const adjacent of [words[index - 1], words[index + 1]]) {
-        if (
-          !adjacent ||
-          !/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?[.?!,]?$/u.test(adjacent)
-        )
-          continue;
-        const number = Number(
-          adjacent.replaceAll(',', '').replace(/[.?!]$/u, '')
-        );
-        if (number > 0 && number <= 1e9) amounts.add(number);
-      }
+      // An ISO code introduces its following amount when both adjacent
+      // tokens are numeric (e.g. model number, ISO code, price).
+      const numeric = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?[.?!,]?$/u;
+      const at = numeric.test(words[index + 1] ?? '') ? index + 1 : index - 1;
+      const adjacent = words[at];
+      if (!adjacent || !numeric.test(adjacent)) continue;
+      const before = words[at - 1] ?? '';
+      const after = words[at + 1] ?? '';
+      const prefix = readFastCatalogCurrencyToken(before, true);
+      const suffix = readFastCatalogCurrencySuffix(
+        words.slice(at + 1, at + 6).join(' ')
+      );
+      const scalar = adjacent.replaceAll(',', '').replace(/[.?!]$/u, '');
+      if (
+        (prefix && prefix.code !== currency) ||
+        suffix.tokens.some((t) => t.code !== currency || t.ambiguous) ||
+        NUMERIC_FEATURE_TOKEN.test(scalar + after)
+      )
+        continue;
+      const number = Number(scalar);
+      if (number > 0 && number <= 1e9) amounts.add(number);
     }
   }
   if (currency !== 'NGN') return amounts;

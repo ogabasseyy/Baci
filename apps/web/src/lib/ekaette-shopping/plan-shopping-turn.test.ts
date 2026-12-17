@@ -277,3 +277,17 @@ it('sends the latest question separately with one addressable recommendation and
   expect(JSON.stringify(request)).not.toContain('hidden');
   expect(JSON.stringify(request.turns)).not.toContain(next);
 });
+
+it('does not spend the failover allowance on a lone provider', async () => {
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Show the first one' }],
+    timeoutMs: 6000,
+  });
+  expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
+    overallTimeoutMs: 4800,
+    perProviderTimeoutMs: 4800,
+  });
+});

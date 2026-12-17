@@ -60,3 +60,61 @@ it('can inspect all sizes without changing an existing storage preference or fil
   expect(intent?.selectionFor(item.model)).not.toHaveProperty('variantId');
   expect(intent?.state.selectedSkus).toEqual(selected.selectedSkus);
 });
+it('never drops a fresh shared limit when optional target limits arrive as null', () => {
+  const result = resolveShoppingAction(
+    { ...lookup, budget, targets: [{ ...fresh, budget: null }] },
+    'Galaxy S24, under 500k',
+    'NGN'
+  );
+  expect(result?.plan.budget).toEqual(budget);
+});
+it('resolves an unambiguous saved spending limit and rejects mixed limits', () => {
+  const target = { ...item, budget };
+  const saved = { ...prev, targets: [target], budget: null };
+  const op = { ...lookup, needsBudget: true, targets: [fresh] };
+  for (const amount of [budget, null]) {
+    expect(
+      resolveShoppingAction(
+        { ...op, budget: amount },
+        'Galaxy S24 within that same budget',
+        'NGN',
+        saved
+      )?.plan.budget
+    ).toEqual(budget);
+  }
+  expect(
+    resolveShoppingAction(op, 'Galaxy S24 within that same budget', 'NGN', {
+      ...saved,
+      targets: [target, { ...item, budget: { ...budget, amount: 300000 } }],
+    })
+  ).toBeNull();
+});
+it('an echoed recommendation is not a condition restriction', () => {
+  const saved = {
+    ...prev,
+    targets: [item],
+    suggestion: { index: 0, gb: 256, condition: 'used' as const },
+  };
+  const result = resolveShoppingAction(
+    {
+      ...lookup,
+      targets: [
+        {
+          ...first,
+          anchor: 'recommendation',
+          storage: [256],
+          conditions: ['used'],
+          colors: ['blue'],
+        },
+      ],
+    },
+    'Your pick in blue?',
+    'NGN',
+    saved
+  );
+  expect(result?.query[0]).toMatchObject({
+    conditions: ['used'],
+    storage: [256],
+  });
+  expect(result?.saved[0]).toMatchObject({ conditions: [], storage: [] });
+});

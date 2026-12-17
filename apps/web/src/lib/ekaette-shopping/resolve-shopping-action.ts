@@ -8,6 +8,7 @@ import {
   type ShoppingState,
   shoppingStateSchema,
 } from '@/schemas/ekaette-shopping-state';
+import { canonicalPhoneModel as canonical } from './canonical-phone-model';
 import { applyChoice, resolveAnchor } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { sameBudget } from './same-budget';
@@ -68,13 +69,6 @@ function identifiers(text: string, targets: ShoppingAction['targets']) {
     },
   };
 }
-function canonical(value: string) {
-  const matches = matchOgabasseyPhoneModels(value);
-  const [one] = matches;
-  return matches.length === 1 && one.start === 0 && one.end === value.length
-    ? one.model
-    : undefined;
-}
 function attributes(item: Pick<Target, 'colors' | 'storage' | 'conditions'>) {
   return {
     storage: item.storage,
@@ -90,6 +84,12 @@ export function resolveShoppingAction(
   prior?: ShoppingState
 ) {
   const action = actionSchema.safeParse(raw).data;
+  const candidates = prior?.targets.map((t) => t.budget ?? prior.budget) ?? [];
+  const common =
+    candidates[0] && candidates.every((t) => sameBudget(t, candidates[0]))
+      ? candidates[0]
+      : undefined;
+  const previousLimit = common ?? prior?.budget;
   if (
     !action ||
     action.readAnchor ||
@@ -97,7 +97,7 @@ export function resolveShoppingAction(
     !action.targets.length ||
     (action.intent === 'compare' && action.targets.length !== 2) ||
     (action.clearBudget && action.budget) ||
-    (action.needsBudget && !prior?.budget && !action.budget)
+    (action.needsBudget && !previousLimit && !action.budget)
   )
     return null;
   const evidence = identifiers(text, action.targets);
@@ -115,15 +115,21 @@ export function resolveShoppingAction(
         value.exclusive === previous.exclusive)
     );
   }
-  if (!validBudget(action.budget, prior?.budget)) return null;
+  if (
+    !validBudget(action.budget, previousLimit) &&
+    !validBudget(action.budget, prior?.budget)
+  )
+    return null;
   const requestedLimit = action.clearBudget
     ? null
-    : (action.budget ?? prior?.budget ?? null);
+    : (action.budget ??
+      (action.needsBudget ? previousLimit : prior?.budget) ??
+      null);
   // Convert a shared ceiling into per-item ceilings before dropping it
   // from one target or adding an independently named product.
   const splitLimit = action.targets.some(
     (item) =>
-      item.budget === null ||
+      (item.budget === null && item.anchor !== 'named' && !action.budget) ||
       (item.anchor === 'named' && !action.budget && !action.needsBudget)
   );
   const budget = splitLimit ? null : requestedLimit;
@@ -156,6 +162,14 @@ export function resolveShoppingAction(
       !evidence.size(item.storage[0]) &&
       !old?.storage.includes(item.storage[0]);
     const storage = fromPick ? [] : item.storage;
+    const echoedCondition =
+      pick &&
+      item.anchor === 'recommendation' &&
+      !item.adoptCondition &&
+      item.conditions.length === 1 &&
+      pick.conditions.includes(item.conditions[0]) &&
+      !old?.conditions.includes(item.conditions[0]);
+    const conditions = echoedCondition ? [] : item.conditions;
     if (
       !storage.every(
         (size) => evidence.size(size) || old?.storage.includes(size)
@@ -169,6 +183,7 @@ export function resolveShoppingAction(
       return null;
     const reuse = new Set(item.reuse ?? []);
     if (fromPick) reuse.add('storage');
+    if (echoedCondition) reuse.add('conditions');
     if (item.availableOptions) {
       if (action.intent !== 'lookup') return null;
       if (item.availableOptions !== 'colors')
@@ -177,7 +192,7 @@ export function resolveShoppingAction(
     const change = applyChoice({
       axes,
       previous: old ? attributes(old) : {},
-      set: { ...attributes(item), storage },
+      set: { ...attributes(item), storage, conditions },
       clear: item.clear,
       exclude: { conditions: item.excludeConditions ?? [] },
       temporary: pick

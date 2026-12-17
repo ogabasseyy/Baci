@@ -9,8 +9,13 @@ const axis = z.enum(['storage', 'colors', 'conditions']);
 const unitHealth = z.enum(['question', 'requirement']).optional();
 const actionTarget = target.extend({
   unitHealth,
+  adoptCondition: z.boolean().optional(),
   availableOptions: axis.optional(),
-  reference: target.shape.reference
+  reference: z
+    .number()
+    .int()
+    .min(0)
+    .max(5)
     .nullable()
     .transform((value) => value ?? undefined)
     .optional(),

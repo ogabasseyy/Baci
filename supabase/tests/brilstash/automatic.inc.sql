@@ -48,7 +48,8 @@ BEGIN
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
      RAISE EXCEPTION 'stale zero stock';
-   EXCEPTION WHEN check_violation THEN NULL; END;
+   EXCEPTION WHEN raise_exception THEN
+     IF SQLERRM <> 'BrilStash validation failed' THEN RAISE; END IF; END;
    UPDATE public.product_variants SET stock_quantity=0 WHERE id=md5('full-1')::uuid;
    BEGIN
      UPDATE private.brilstash_credentials SET revoked_at=clock_timestamp() WHERE installation_id='30000000-0000-4000-8000-000000000003';
@@ -64,5 +65,6 @@ BEGIN
       OR fixture.full_page(1)#>>'{snapshot,totalCount}' IS DISTINCT FROM '106'
       OR fixture.full_page(2)#>>'{snapshot,payloadDigest}' IS DISTINCT FROM repeat('c',64)
    THEN RAISE EXCEPTION 'successor'; END IF;
+   UPDATE public.product_variants SET stock_quantity=5 WHERE id=md5('full-1')::uuid;   IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'served stale zero'; END IF;
 END $$;
 ROLLBACK TO automatic;

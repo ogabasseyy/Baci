@@ -39,9 +39,12 @@ function fixture(t, productUrl = base) {
         }};
       `,
       },
-      ...['worker.mjs', 'bot-cache-policy.mjs', 'variant-cache.mjs'].map(
-        (f) => ({ type: 'ESModule', path: root + f })
-      ),
+      ...[
+        'worker.mjs',
+        'bot-cache-policy.mjs',
+        'variant-cache.mjs',
+        'variant-document.mjs',
+      ].map((f) => ({ type: 'ESModule', path: root + f })),
     ],
     async outboundService(request) {
       state.calls.push(request.url);

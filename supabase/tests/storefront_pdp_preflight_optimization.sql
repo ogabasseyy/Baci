@@ -13,6 +13,7 @@ DECLARE
   v_empty_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000a02';
   v_slugless_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000a03';
   v_unpub_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000a04';
+  v_archived_only_merchant_id constant uuid := '4d19ab10-0000-4000-8000-000000000a05';
   v_direct_cat_id constant uuid := '4d19ab10-0000-4000-8000-000000000a12';
   v_junction_low_cat_id constant uuid := '4d19ab10-0000-4000-8000-000000000a11';
   v_inactive_cat_id constant uuid := '4d19ab10-0000-4000-8000-000000000a13';
@@ -23,13 +24,15 @@ DECLARE
   v_collision_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000a25';
   v_collision_active_id constant uuid := '4d19ab10-0000-4000-8000-000000000a26';
   v_uuid_slug_archived_id constant uuid := '4d19ab10-0000-4000-8000-000000000a27';
+  v_archived_only_prod_id constant uuid := '4d19ab10-0000-4000-8000-000000000a28';
 BEGIN
   INSERT INTO public.merchants (id, email, business_name, slug, is_published)
   VALUES
     (v_merchant_id, 'pdp-opt-live@example.test', 'PDP Opt Live', 'pdp-opt-live', true),
     (v_empty_merchant_id, 'pdp-opt-empty@example.test', 'PDP Opt Empty', 'pdp-opt-empty', true),
     (v_slugless_merchant_id, 'pdp-opt-slugless@example.test', 'PDP Opt Slugless', 'pdp-opt-slugless', true),
-    (v_unpub_merchant_id, 'pdp-opt-unpub@example.test', 'PDP Opt Unpub', 'pdp-opt-unpub', false);
+    (v_unpub_merchant_id, 'pdp-opt-unpub@example.test', 'PDP Opt Unpub', 'pdp-opt-unpub', false),
+    (v_archived_only_merchant_id, 'pdp-opt-archived-only@example.test', 'PDP Opt Archived Only', 'pdp-opt-archived-only', true);
 
   INSERT INTO public.categories (id, merchant_id, name, slug, is_active)
   VALUES
@@ -45,7 +48,12 @@ BEGIN
     (v_collision_archived_id, v_merchant_id, v_direct_cat_id, v_active_direct_prod_id, 'Colliding Old', 'Colliding-Slug', 100, 'archived'),
     (v_collision_active_id, v_merchant_id, v_direct_cat_id, NULL, 'Colliding Active', 'colliding-slug', 100, 'active'),
     (v_uuid_slug_archived_id, v_merchant_id, v_direct_cat_id, v_collision_active_id, 'UUID Slug Alias', '4d19ab10-0000-4000-8000-000000000a21', 100, 'archived'),
-    (v_slugless_prod_id, v_slugless_merchant_id, NULL, NULL, 'Slugless Active', '   ', 100, 'active');
+    (v_slugless_prod_id, v_slugless_merchant_id, NULL, NULL, 'Slugless Active', '   ', 100, 'active'),
+    (v_archived_only_prod_id, v_archived_only_merchant_id, NULL, NULL, 'Previously Published Archived', 'previously-published-archived', 100, 'active');
+
+  UPDATE public.products
+  SET status = 'archived'
+  WHERE id = v_archived_only_prod_id;
 
   INSERT INTO public.product_categories (product_id, category_id)
   VALUES
@@ -144,6 +152,18 @@ BEGIN
     OR v_row.present IS DISTINCT FROM false
   THEN
     RAISE EXCEPTION 'empty catalog miss mismatch: %', v_row;
+  END IF;
+
+  -- Previously published standalone archived product keeps catalog_nonempty=true on miss.
+  SELECT * INTO v_row
+  FROM public.get_storefront_pdp_preflight('pdp-opt-archived-only', 'does-not-exist');
+  IF v_row.storefront_status IS DISTINCT FROM 'published'
+    OR v_row.catalog_nonempty IS DISTINCT FROM true
+    OR v_row.present IS DISTINCT FROM false
+    OR v_row.match_kind IS DISTINCT FROM 'none'
+    OR v_row.product_id IS NOT NULL
+  THEN
+    RAISE EXCEPTION 'archived-only catalog miss mismatch: %', v_row;
   END IF;
 
   -- 7. Slugless active product matched by UUID keeps catalog_nonempty=false when no slugged products exist.

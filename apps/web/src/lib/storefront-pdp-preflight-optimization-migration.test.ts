@@ -19,10 +19,21 @@ describe('storefront PDP preflight optimization migration', () => {
       'CREATE OR REPLACE FUNCTION public.get_storefront_pdp_preflight'
     );
     expect(sql).toContain('matched AS MATERIALIZED');
-    expect(sql).toContain('UNION ALL');
-    expect(sql).toContain('pg_catalog.lower(p.slug) = input.slug');
-    expect(sql).toContain(
+    const matchedSection = sql.slice(
+      sql.indexOf('matched AS MATERIALIZED'),
+      sql.indexOf('membership AS (')
+    );
+    const matchedBranches = matchedSection.split('UNION ALL');
+    expect(matchedBranches).toHaveLength(2);
+    expect(matchedBranches[0]).toContain(
+      'pg_catalog.lower(p.slug) = input.slug'
+    );
+    expect(matchedBranches[0]).not.toContain('p.id = input.product_uuid');
+    expect(matchedBranches[1]).toContain(
       'input.product_uuid IS NOT NULL\n        AND p.id = input.product_uuid'
+    );
+    expect(matchedBranches[1]).not.toContain(
+      'pg_catalog.lower(p.slug) = input.slug'
     );
     expect(sql).toContain('SELECT EXISTS (SELECT 1 FROM matched) AS present');
     expect(sql).toContain(

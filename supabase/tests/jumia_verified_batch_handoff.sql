@@ -8,9 +8,9 @@ INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
   email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data
 ) VALUES
-  ('11111111-1111-4111-8111-111111111701', '00000000-0000-0000-0000-000000000000', 'authenticated',
+  ('11111111-1111-4111-8111-111111111701', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
    'handoff-owner@example.test', 'test', now(), now(), now(), '{}', '{}'),
-  ('11111111-1111-4111-8111-111111111702', '00000000-0000-0000-0000-000000000000', 'authenticated',
+  ('11111111-1111-4111-8111-111111111702', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
    'handoff-other@example.test', 'test', now(), now(), now(), '{}', '{}');
 SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111701';
 INSERT INTO public.merchants (id,user_id,email,business_name,slug,plan_tier,premium_features)
@@ -87,6 +87,9 @@ SELECT set_config('test.jumia_handoff_batch',
   handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb)::text,true);
 SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'replayed','false','verified handoff creates once');
 SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'status','preflight','new intent stays inert');
+-- Inspect durable rows as the disposable fixture owner. The requester is
+-- deliberately not granted direct access to the underlying item table.
+RESET ROLE;
 SELECT is((SELECT seller_sku FROM public.jumia_product_export_batch_items WHERE
   batch_id=(current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id')::uuid
   AND source_product_id='44444444-4444-4444-8444-444444444711'),
@@ -102,6 +105,7 @@ SELECT is((SELECT source_variant_id FROM public.jumia_product_export_batch_items
 SELECT is((SELECT count(*)::integer FROM public.jumia_product_export_batch_feeds
   WHERE batch_id=(current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id')::uuid),0,'no provider feed was created');
 
+SET LOCAL ROLE authenticated;
 SELECT throws_ok($q$SELECT create_jumia_product_export_batch_intent(
   (current_setting('test.jumia_handoff_proof')::jsonb->'intent') ||
   jsonb_build_object('idempotencyKey','verified-handoff'))$q$,
@@ -172,7 +176,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.jumia_handoff_refs', (current_setting('test.jumia_handoff_refs')::jsonb
   || jsonb_build_object('selectionId',selection_id))::text,true)
 FROM create_jumia_product_export_selection('22222222-2222-4222-8222-222222222711',
-  '33333333-4333-8333-333333333711');
+  '33333333-3333-4333-8333-333333333711');
 SELECT set_config('test.jumia_handoff_fresh_shop_a_digest',
   handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)->>'digest',true);
 RESET ROLE;

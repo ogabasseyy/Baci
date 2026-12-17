@@ -21,8 +21,28 @@ export function ExperiencePreviewNavigation({
   return (
     <nav
       aria-label="Preview routes"
-      className="flex gap-1 overflow-x-auto bg-violet-50 px-3 py-1 text-violet-950"
+      style={{
+        display: 'flex',
+        gap: 6,
+        overflowX: 'auto',
+        background: '#f4f6fa',
+        padding: '6px 12px',
+        alignItems: 'center',
+        font: '600 13px system-ui,sans-serif',
+      }}
     >
+      <p
+        className="sr-only"
+        style={{
+          position: 'absolute',
+          width: 1,
+          height: 1,
+          overflow: 'hidden',
+          clipPath: 'inset(50%)',
+        }}
+      >
+        Private preview · synthetic commerce
+      </p>
       {routes.map((route) => {
         const dest = buildPreviewDestination(
           routes,
@@ -32,7 +52,19 @@ export function ExperiencePreviewNavigation({
         );
         return (
           <button
-            className="min-h-11 rounded-lg px-3 text-sm font-semibold capitalize hover:bg-violet-100 disabled:opacity-50"
+            style={{
+              whiteSpace: 'nowrap',
+              textTransform: 'capitalize',
+              border: 0,
+              borderRadius: 12,
+              minHeight: 44,
+              padding: '0 14px',
+              font: 'inherit',
+              background: 'white',
+              color: '#24334a',
+              opacity: dest === null ? 0.5 : 1,
+              cursor: dest === null ? 'default' : 'pointer',
+            }}
             type="button"
             key={route.path}
             disabled={dest === null}
@@ -40,7 +72,10 @@ export function ExperiencePreviewNavigation({
               if (dest !== null) onNavigate(base + dest);
             }}
           >
-            {route.view}
+            {route.view === 'editorial' &&
+            /^\/pages\/[a-z0-9-]+$/.test(route.path)
+              ? route.path.slice(7).replaceAll('-', ' ')
+              : route.view}
           </button>
         );
       })}

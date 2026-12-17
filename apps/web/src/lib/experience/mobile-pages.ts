@@ -2,6 +2,7 @@ import type { ExperienceManifest } from '@baci/shared/experience';
 import { type MobileDesign, mobilePages } from '@/schemas/mobile-draft';
 import { banner, imageComponent } from './mobile-design';
 import { mobileJsxText } from './mobile-jsx-text';
+import { mobileStory } from './mobile-story';
 import { validateExperienceRoutes } from './route-ownership';
 
 const wrapper = 'baci-mobile-pages.tsx';
@@ -107,6 +108,23 @@ function generate(state: Pages, links: boolean, legacy = false) {
       margin: 'auto',
       textAlign: d?.layout === 'editorial' ? 'center' : 'left',
     };
+    if (
+      page.story &&
+      !page.existing &&
+      path.startsWith('/pages/') &&
+      !page.hideHeading
+    ) {
+      lines.push(
+        'if(' +
+          condition +
+          ')return <div style={' +
+          JSON.stringify(style) +
+          '}>' +
+          mobileStory(page.title, d, art) +
+          '</div>;'
+      );
+      continue;
+    }
     const top = d?.placement !== 'bottom';
     const heading = page.hideHeading ? '' : `<h1>${title}</h1>`;
     lines.push(
@@ -171,12 +189,17 @@ export function editPage(
   const routes = validateExperienceRoutes(
     route ? m.routes : [...m.routes, { path, view }]
   );
+  const story = prev?.story || (!route && !prev && path.startsWith('/pages/'));
+  const label = path.slice(7).replaceAll('-', ' ').trim();
   state.pages[path] = {
+    ...(story ? { story: true as const } : {}),
     title:
       title ??
       prev?.title ??
       (path.startsWith('/pages/')
-        ? path.slice(7).replaceAll('-', ' ').trim() || 'Page'
+        ? (story
+            ? label.replace(/^./, (letter) => letter.toUpperCase())
+            : label) || 'Page'
         : path.split('/')[1]),
     ...(!title && (prev ? prev.hideHeading : route)
       ? { hideHeading: true as const }

@@ -29,6 +29,9 @@ describe('PreviewProductGrid', () => {
     const fixture = screen.getByTestId('builder-preview-products');
     expect(fixture).toHaveAttribute('data-fixture-version', 'v2');
     expect(screen.getAllByRole('article')).toHaveLength(2);
+    const surface = screen.getAllByRole('article')[0]?.querySelector('div');
+    expect(surface).toHaveClass('bg-muted');
+    expect(surface).not.toHaveAttribute('style');
     expect(screen.getByText('Sample price 1')).toBeInTheDocument();
     expect(screen.queryByText(/₦/)).not.toBeInTheDocument();
     expect(

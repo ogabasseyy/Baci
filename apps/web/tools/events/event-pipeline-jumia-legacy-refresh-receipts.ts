@@ -61,7 +61,6 @@ const meteredLegacyClientPrefixes = [
     'actions/route.ts',
     'orders/[id]/items/route.ts',
     'orders/route.ts',
-    'products/export/route.ts',
     'products/feed-status/route.ts',
     'products/preflight/route.ts',
   ].map((route) => [`${api}/${route}`]),

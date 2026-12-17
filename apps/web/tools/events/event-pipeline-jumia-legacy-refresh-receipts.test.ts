@@ -153,7 +153,6 @@ const meteredDirectRefreshRoots = [
   'consignment/route.ts',
   'orders/[id]/items/route.ts',
   'orders/route.ts',
-  'products/export/route.ts',
   'products/feed-status/route.ts',
   'products/preflight/route.ts',
 ];
@@ -198,8 +197,8 @@ const newMeteredLegacyPaths = [
   [...oldConnectClaim.slice(1), lease, ...tail],
 ];
 
-it('recognizes the 41 retained metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
-  expect(newMeteredLegacyPaths).toHaveLength(41);
+it('recognizes the 38 retained metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
+  expect(newMeteredLegacyPaths).toHaveLength(38);
   const sources = readFiles([...new Set(newMeteredLegacyPaths.flat())]);
   const graph = eventPipelineStaticModuleGraph.create(sources);
   const missing = newMeteredLegacyPaths.filter(

@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { PublishProductsDialog } from './publish-products-dialog';
@@ -101,7 +95,7 @@ vi.mock('./brand-selector', () => ({
   ),
 }));
 
-describe('Gaming draft and legacy publisher separation', () => {
+describe('Gaming draft and batch wizard separation', () => {
   beforeEach(() => {
     vi.mocked(fetchWithCsrf).mockClear();
   });
@@ -426,7 +420,7 @@ describe('Gaming draft and legacy publisher separation', () => {
     expect(screen.getByText('canSubmit: false')).toBeInTheDocument();
   });
 
-  it('never submits draft IDs through the legacy action and preserves legacy submission', async () => {
+  it('does not expose a legacy submission or submit on draft selection', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => ({
@@ -456,22 +450,14 @@ describe('Gaming draft and legacy publisher separation', () => {
         onOpenChange={vi.fn()}
       />
     );
-    await screen.findByText('Legacy Phone');
+    expect(screen.queryByText('Legacy Phone')).toBeNull();
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Select Draft Gamepad for draft' })
     );
     expect(screen.getByText('1 selected in draft')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose category' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Choose brand' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit products' }));
+    expect(
+      screen.queryByRole('button', { name: 'Submit products' })
+    ).toBeNull();
     expect(fetchWithCsrf).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Legacy Phone'));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit products' }));
-    await waitFor(() => expect(fetchWithCsrf).toHaveBeenCalledOnce());
-    const options = vi.mocked(fetchWithCsrf).mock.calls[0][1];
-    expect(JSON.parse(String(options?.body)).productId).toBe('legacy-phone');
-    expect(String(options?.body)).not.toContain(
-      '00000000-0000-4000-8000-000000000001'
-    );
   });
 });

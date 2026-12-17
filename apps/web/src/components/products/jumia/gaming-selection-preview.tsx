@@ -5,6 +5,7 @@ import { jumiaPreviewMessages } from './constants';
 import { GamingSelectionDraft } from './gaming-selection-draft';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
 import { useGamingSelectionPreview } from './use-gaming-selection-preview';
+import { VerifiedBatchReview } from './verified-batch-review';
 
 export function GamingSelectionPreview({
   merchantId,
@@ -23,6 +24,25 @@ export function GamingSelectionPreview({
     createPreview,
     goToPage,
   } = useGamingSelectionPreview(merchantId);
+  const review =
+    snapshot &&
+    !loading &&
+    !error &&
+    snapshot.total > 0 &&
+    snapshot.total <= 500 &&
+    typeof snapshot.sourceCategoryId === 'string' &&
+    mapping?.categoryConfirmed &&
+    mapping.merchantId === merchantId &&
+    mapping.integrationId === integrationId &&
+    mapping.countryCode === 'NG'
+      ? {
+          merchantId,
+          integrationId,
+          selectionId: snapshot.selectionId,
+          sourceCategoryId: snapshot.sourceCategoryId,
+          jumiaCategoryCode: String(mapping.category.code),
+        }
+      : null;
 
   return (
     <section
@@ -98,6 +118,13 @@ export function GamingSelectionPreview({
             integrationId={integrationId}
             mapping={mapping}
           />
+          {review && mapping && (
+            <VerifiedBatchReview
+              key={JSON.stringify([review, mapping])}
+              reference={review}
+              businessClientCode={mapping.businessClientCode}
+            />
+          )}
         </>
       ) : null}
     </section>

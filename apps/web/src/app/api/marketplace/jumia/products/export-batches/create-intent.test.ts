@@ -121,8 +121,9 @@ describe('staged Jumia export batch intent', () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it('is not mounted as a production POST', () => {
-    expect(route).not.toHaveProperty('POST');
+  it('does not mount the legacy staged factory at the verified POST', () => {
+    expect(route.POST).not.toBe(createBatchIntentHandler);
+    expect(route.POST.name).toBe('handoffJumiaBatch');
   });
 
   it('even an accidentally constructed handler fails closed without a resolver', async () => {

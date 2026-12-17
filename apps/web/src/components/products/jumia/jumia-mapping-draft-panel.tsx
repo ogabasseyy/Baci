@@ -56,8 +56,8 @@ function DestinationPanel({ merchantId, integrationId, onDraftChange }: Props) {
       <div>
         <h3 className="font-medium">Destination mapping draft</h3>
         <p className="text-sm text-muted-foreground">
-          Separate from the frozen product selection and legacy publisher. This
-          draft does not submit products.
+          Use this draft to check destination mappings. Staging a batch saves
+          the confirmed Jumia category, not the other draft values.
         </p>
       </div>
       {context.status === 'loading' && <p>Loading authorized destinations…</p>}

@@ -58,7 +58,6 @@ const jumiaApiRoutesUsingClient = [
   'apps/web/src/app/api/marketplace/jumia/consignment/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/[id]/items/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/export/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/preflight/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/route.ts',
@@ -162,17 +161,6 @@ export const eventPipelineJumiaCredentialPaths = [
       [client, jumiaHelpers, envPath],
     ])
   ),
-  [
-    'apps/web/src/app/api/marketplace/jumia/products/export/route.ts',
-    'apps/web/src/app/api/marketplace/jumia/products/export/submit-jumia-export-feed.ts',
-    jumiaHelpers,
-    envPath,
-  ],
-  [
-    'apps/web/src/app/api/marketplace/jumia/products/export/submit-jumia-export-feed.ts',
-    jumiaHelpers,
-    envPath,
-  ],
   [
     'apps/web/src/app/api/marketplace/jumia/products/route.ts',
     jumiaHelpers,

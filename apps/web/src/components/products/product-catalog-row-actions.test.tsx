@@ -97,7 +97,7 @@ describe('ProductCatalogRowActions', () => {
 
     expect(screen.queryByText('Edit Product')).toBeNull();
     const exportMenuItem = await screen.findByRole('menuitem', {
-      name: 'Export to Jumia',
+      name: 'Open Jumia batch wizard',
     });
 
     expect(exportMenuItem).toHaveAttribute('data-disabled', '');

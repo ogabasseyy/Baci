@@ -1,0 +1,120 @@
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+\ir pgtap_public_execute.sql
+SET LOCAL search_path = public, extensions;
+SELECT plan(17);
+
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email, encrypted_password,
+  email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+) VALUES
+  ('11111111-1111-4111-8111-111111111701', '00000000-0000-0000-0000-000000000000', 'authenticated',
+   'handoff-owner@example.test', 'test', now(), now(), now(), '{}', '{}'),
+  ('11111111-1111-4111-8111-111111111702', '00000000-0000-0000-0000-000000000000', 'authenticated',
+   'handoff-other@example.test', 'test', now(), now(), now(), '{}', '{}');
+SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111701';
+INSERT INTO public.merchants (id,user_id,email,business_name,slug,plan_tier,premium_features)
+VALUES ('22222222-2222-4222-8222-222222222711','11111111-1111-4111-8111-111111111701',
+  'handoff-owner@example.test','Handoff Merchant','synthetic-jumia-handoff','pro','[]');
+INSERT INTO public.categories (id,merchant_id,name,slug,is_active)
+VALUES ('33333333-3333-4333-8333-333333333711','22222222-2222-4222-8222-222222222711',
+  'Gaming','synthetic-gaming',true);
+INSERT INTO public.products (id,merchant_id,name,description,price,status,sku,stock,
+  stock_quantity,manage_stock,has_variants,category,category_id,images)
+VALUES
+  ('44444444-4444-4444-8444-444444444711','22222222-2222-4222-8222-222222222711',
+    'First','Synthetic',100,'active','SYN-1',5,5,true,false,'Gaming','33333333-3333-4333-8333-333333333711','[]'),
+  ('44444444-4444-4444-8444-444444444712','22222222-2222-4222-8222-222222222711',
+    'Second','Synthetic',200,'active','SYN-2',5,5,true,true,'Gaming','33333333-3333-4333-8333-333333333711','[]');
+INSERT INTO public.product_variants (id,product_id,merchant_id,attributes,sku,stock_quantity)
+VALUES
+  ('99999999-9999-4999-8999-999999999711','44444444-4444-4444-8444-444444444712',
+    '22222222-2222-4222-8222-222222222711','{"size":"Small"}','SYN-2-S',5),
+  ('99999999-9999-4999-8999-999999999712','44444444-4444-4444-8444-444444444712',
+    '22222222-2222-4222-8222-222222222711','{"size":"Large"}','SYN-2-L',5);
+INSERT INTO public.marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,is_active)
+VALUES ('55555555-5555-4555-8555-555555555711','22222222-2222-4222-8222-222222222711',
+  'jumia','synthetic-shop-a','synthetic-client','NG',true);
+SET LOCAL app.audit_actor_user_id TO DEFAULT;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111701',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+SELECT set_config('test.jumia_handoff_refs', jsonb_build_object(
+  'merchantId','22222222-2222-4222-8222-222222222711','sourceCategoryId','33333333-3333-4333-8333-333333333711',
+  'selectionId', selection_id,'integrationId','55555555-5555-4555-8555-555555555711','jumiaCategoryCode','42')::text,true)
+FROM create_jumia_product_export_selection('22222222-2222-4222-8222-222222222711',
+  '33333333-3333-4333-8333-333333333711');
+
+SELECT ok(has_function_privilege('authenticated','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('anon','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('service_role','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('authenticated','private.create_jumia_product_export_batch_intent(jsonb)','EXECUTE'),
+ 'only the narrow public requester entry point is callable');
+SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_handoffs_v1','SELECT,INSERT,UPDATE,DELETE'),
+ 'the requester cannot read or mutate proof bindings directly');
+
+SELECT set_config('test.jumia_handoff_proof',
+  handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)::text,true);
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionProductCount','2',
+  'complete proof includes both frozen products');
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionItemCount','3',
+  'complete proof includes both variants and the standalone product');
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb #>> '{intent,items,2,parentSku}','SYN-2-S',
+  'variant parent SKU is canonical and deterministic');
+SELECT is((SELECT count(*)::integer FROM public.jumia_product_export_batches WHERE merchant_id =
+  '22222222-2222-4222-8222-222222222711'),0,'review alone creates no intent');
+
+SELECT set_config('test.jumia_handoff_submit', (current_setting('test.jumia_handoff_refs')::jsonb
+  || jsonb_build_object('digest', current_setting('test.jumia_handoff_proof')::jsonb->>'digest',
+    'idempotencyKey','verified-handoff'))::text, true);
+SELECT set_config('test.jumia_handoff_batch',
+  handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb)::text,true);
+SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'replayed','false','verified handoff creates once');
+SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'status','preflight','new intent stays inert');
+SELECT is((SELECT count(*)::integer FROM public.jumia_product_export_batch_feeds
+  WHERE batch_id=(current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id')::uuid),0,'no provider feed was created');
+
+SELECT throws_ok($q$SELECT create_jumia_product_export_batch_intent(
+  (current_setting('test.jumia_handoff_proof')::jsonb->'intent') ||
+  jsonb_build_object('idempotencyKey','verified-handoff'))$q$,
+  '23505','Jumia idempotency key conflicts with an existing request','legacy replay cannot impersonate a verified key');
+SELECT lives_ok($q$SELECT create_jumia_product_export_batch_intent(
+  (current_setting('test.jumia_handoff_proof')::jsonb->'intent') ||
+  jsonb_build_object('idempotencyKey','legacy-handoff','r7ExactConfirmation',
+    current_setting('test.jumia_handoff_submit')::jsonb))$q$,'legacy intent is backward compatible and cannot forge binding');
+SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb
+  || '{"idempotencyKey":"legacy-handoff"}')$q$,
+  '23505','Jumia idempotency key conflicts with an existing request','legacy first call cannot be promoted with a verified replay');
+
+RESET ROLE;
+UPDATE public.marketplace_integrations SET shop_id='synthetic-shop-b' WHERE id='55555555-5555-4555-8555-555555555711';
+SET LOCAL ROLE authenticated;
+SELECT isnt(handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)->>'digest',
+  current_setting('test.jumia_handoff_proof')::jsonb->>'digest','same-client shop retarget changes exact proof');
+SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb
+  || '{"idempotencyKey":"stale-new-key"}')$q$,'22023',NULL,'new key cannot stage a stale shop digest');
+RESET ROLE;
+UPDATE public.marketplace_integrations SET is_active=false WHERE id='55555555-5555-4555-8555-555555555711';
+UPDATE public.jumia_product_export_selections SET captured_at=now()-interval '2 hours',
+  expires_at=now()-interval '1 hour' WHERE id=(current_setting('test.jumia_handoff_refs')::jsonb->>'selectionId')::uuid;
+SET LOCAL app.audit_actor_user_id = '11111111-1111-4111-8111-111111111701';
+UPDATE public.merchants SET plan_tier='free' WHERE id='22222222-2222-4222-8222-222222222711';
+SET LOCAL app.audit_actor_user_id TO DEFAULT;
+SET LOCAL ROLE authenticated;
+SELECT is(handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb)->>'batch_id',
+  current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id','original confirmation still replays after expiry, downgrade and disconnect');
+SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb
+  || '{"jumiaCategoryCode":"43"}')$q$,'23505','Jumia idempotency key conflicts with an existing request',
+  'same key cannot change the mapped category on replay');
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111702',true);
+SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb)$q$,
+  '42501',NULL,'another tenant cannot use the key or confirmation');
+
+DO $$
+DECLARE diagnostic text;
+BEGIN
+  FOR diagnostic IN SELECT * FROM finish() LOOP
+    RAISE EXCEPTION 'Jumia verified handoff contract failed: %', diagnostic;
+  END LOOP;
+END $$;
+ROLLBACK;

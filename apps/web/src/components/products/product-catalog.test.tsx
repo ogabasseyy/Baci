@@ -44,8 +44,8 @@ vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
-vi.mock('./jumia/export-dialog', () => ({
-  ExportToJumiaDialog: () => null,
+vi.mock('./jumia/publish-products-dialog', () => ({
+  PublishProductsDialog: () => null,
 }));
 
 vi.mock('./product-catalog-table', () => ({

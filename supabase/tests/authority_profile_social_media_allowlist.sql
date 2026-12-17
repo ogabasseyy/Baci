@@ -84,7 +84,7 @@ BEGIN
     FROM public.audit_logs
    WHERE merchant_id = v_mid
      AND action = 'merchant_social_media_updated'
-   ORDER BY created_at DESC
+   ORDER BY "timestamp" DESC
    LIMIT 1;
 
   IF v_audit_changes #> '{trace,changed_platforms}' IS DISTINCT FROM

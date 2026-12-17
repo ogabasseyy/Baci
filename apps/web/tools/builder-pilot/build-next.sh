@@ -16,6 +16,6 @@ export COPILOTKIT_TELEMETRY_DISABLED=true
 pnpm exec next typegen
 node tools/prepare-typed-navigation.mjs --output .typed-navigation/link.d.ts
 
-# Only the owner preview, sign-in and session routes are exposed by the pilot.
-routes='src/app/(auth)/login/page.tsx,src/app/auth/callback/route.ts,src/app/builder/experience/preview/page.tsx,src/app/api/csrf/route.ts,src/app/api/builder-experience/preview/route.ts'
+# Only private mobile draft, owner preview, sign-in and session routes are exposed by the pilot.
+routes='src/app/(auth)/login/page.tsx,src/app/auth/callback/route.ts,src/app/builder/experience/preview/page.tsx,src/app/api/csrf/route.ts,src/app/api/builder-experience/preview/route.ts,src/app/api/builder/mobile-draft/route.ts'
 exec pnpm exec next build --debug-build-paths "$routes"

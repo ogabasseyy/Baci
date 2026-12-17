@@ -11,7 +11,7 @@ const batch = jumiaProductExportBatchResponseSchema.in.shape;
 const item = jumiaProductExportBatchItemResponseSchema.in.shape;
 const feed = jumiaProductExportBatchFeedResponseSchema.in.shape;
 
-const batchSchema = z
+export const jumiaProductExportBatchWireSchema = z
   .strictObject({
     id: batch.id,
     status: batch.status,
@@ -49,7 +49,7 @@ const feedSchema = z.strictObject({
 // cursor decoder into this client-facing path.
 const MAX_DETAIL_ROWS = 50;
 const page = {
-  batch: batchSchema,
+  batch: jumiaProductExportBatchWireSchema,
   nextCursor: z
     .string()
     .min(1)

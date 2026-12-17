@@ -138,6 +138,7 @@ export async function getProductSitemapEntries({
           toProductIndexingFacts({
             isStorePublished: merchant.is_published,
             status: 'archived',
+            productId: archived.id,
             parentProductId: null,
             hasPublicationHistory: true,
             slug: archived.slug,

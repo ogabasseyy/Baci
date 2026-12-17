@@ -11,6 +11,11 @@ const phone = {
 const prior: ShoppingState = { version: 1, targets: [phone], budget: null };
 it.each([
   [
+    'Can I get that exact storage in brand new instead of used?',
+    { conditions: ['new'] },
+  ],
+  ['I prefer blue, please check the price.', { colors: ['blue'] }],
+  [
     'Can I get that capacity in brand new?',
     { conditions: ['new'], storage: [256] },
   ],

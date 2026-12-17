@@ -151,3 +151,41 @@ it('shares a purchase condition', () => {
     )
   ).toContain('new iphone 13');
 });
+it('preserves the original question for downstream reasoning', async () => {
+  const { compileShoppingIntent } = await import('./compile-shopping-intent');
+  const latest = 'Which iPhone fits my budget, 12 or 13?';
+  expect(
+    compileShoppingIntent(
+      {
+        intent: 'recommend',
+        priority: 'price',
+        budget: null,
+        targets: ['iphone 12', 'iphone 13'].map((model) => ({
+          model,
+          colors: [],
+          conditions: [],
+          storage: [],
+        })),
+      },
+      'NGN',
+      undefined,
+      latest
+    )?.latest
+  ).toBe(latest);
+});
+it('rejects shared unsupported SIM constraints', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone should I buy with dual SIM, 12 or 13?'
+    )
+  ).toBeUndefined();
+});
+it('retains attached storage predicates', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone has 256 GB of storage, the 12 or the 13?'
+    )
+  ).toContain('256 GB iphone 13');
+});

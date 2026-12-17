@@ -51,14 +51,14 @@ export function compileShoppingIntent(
   const models = plan.targets.map(
     ({ model }, index) => matchesByTarget[index][0]?.model ?? model
   );
-  const latest =
+  const expanded =
     plan.intent === 'recommend' || plan.intent === 'compare'
       ? (verifiesFamilySuffix(models, message, plan.targets[1]?.colors) ??
         message)
       : message;
-  const clauses = resolvePhoneRequirementClauses(latest, models);
-  const named = matchOgabasseyPhoneModels(latest);
-  const retainsComparison = referencesPreviousComparison(latest);
+  const clauses = resolvePhoneRequirementClauses(expanded, models);
+  const named = matchOgabasseyPhoneModels(expanded);
+  const retainsComparison = referencesPreviousComparison(message);
   const selected = plan.targets.map((item, index) => {
     const matches = matchesByTarget[index];
     const matched = matches[0];
@@ -110,7 +110,7 @@ export function compileShoppingIntent(
       ) ||
       (retainsRequirement && previous?.unverifiedRequirements) ||
       hasInheritedPhoneSelectionConstraint(
-        latest,
+        expanded,
         inheritedRequests,
         matched.model,
         index
@@ -147,7 +147,7 @@ export function compileShoppingIntent(
   const topic =
     plan.priority &&
     plan.priority in phoneShoppingSpecTopics &&
-    !(plan.priority === 'battery' && readBatteryHealthIntent(latest))
+    !(plan.priority === 'battery' && readBatteryHealthIntent(message))
       ? phoneShoppingSpecTopics[
           plan.priority as keyof typeof phoneShoppingSpecTopics
         ]
@@ -207,7 +207,7 @@ export function compileShoppingIntent(
       previous && productId && prior
         ? { prior, productId, gb: previous.gb, condition: previous.condition }
         : undefined,
-    latest,
+    latest: message,
     inheritedRequests: [],
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,

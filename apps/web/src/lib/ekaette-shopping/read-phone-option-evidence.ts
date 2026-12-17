@@ -85,10 +85,11 @@ export function readPhoneOptionEvidence(
   const broadOptions = getPhoneLookupSubject(clause)?.value.match(
     /^(?:(?:all|any|available|the)\s+)*(?:storage\s+)?(?:sizes|capacities|options|versions|variants|configurations)\s+((?:in|with)\s+.+)$/iu
   )?.[1];
-  const source =
+  const subjectOptions =
     referenced || suggested
       ? (referencedConfiguration(clause) ?? broadOptions)
       : undefined;
+  const source = subjectOptions?.split(/\b(?:instead of|rather than)\b/iu)[0];
   const evidence = phoneOptionWords(target.optionEvidence?.colors ?? '');
   const finishes =
     source && evidence.trim() && text.includes(evidence)
@@ -127,7 +128,7 @@ export function readPhoneOptionEvidence(
     const options = preference
       .replace(PREFERENCE, '$1')
       .split(
-        /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)(?=(?:how|what|where|when|can|could|is|are|do|does|would)\b)/i
+        /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)(?=(?:please|how|what|where|when|can|could|is|are|do|does|would)\b)/i
       )[0];
     return options
       .split(/\bas (?:the )?(?:finish|colou?r)\b/i)

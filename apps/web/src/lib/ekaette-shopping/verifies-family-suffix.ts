@@ -1,3 +1,4 @@
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
@@ -79,7 +80,10 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     .trimStart();
   const prefix = text.slice(0, first.index);
   if (
-    hasUnsupportedPhoneSelection(prefix) ||
+    hasUnsupportedPhoneSelection(
+      prefix,
+      getOgabasseyPhoneSpecTopic(prefix) ?? undefined
+    ) ||
     /\b(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe)\b/iu.test(
       afterFamily
     )
@@ -106,6 +110,8 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
     .flatMap((part) => {
       const modifier = part
+        .trim()
+        .replace(/^(?:has|offers)\s+/iu, '')
         .split(/\b(?:has|takes|offers)\b/iu)[0]
         .trim()
         .replace(/^(?:buy|get|choose|recommend|pick|order)\s+/iu, '');

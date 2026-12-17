@@ -58,7 +58,7 @@ it('serves the pinned final page on the original endpoint with the exact categor
     'read_brilstash_full_page',
     expect.objectContaining({
       p_page: 2,
-      p_digest: digest,
+      p_digest: `${digest}:${digest}`,
       p_limit: 100,
       p_min_price: 250000,
     })
@@ -90,7 +90,7 @@ it('supports documented bearer-only continuation and rejects mismatched optional
     req.headers.set('x-catalogue-digest', header);
     expect((await GET(req)).status).toBe(400);
   }
-  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(rpc).toHaveBeenCalledTimes(3);
 });
 it('fails closed on malformed configuration, stale releases and wrong prices', async () => {
   expect((await GET(request('?page=1&limit=100&min_price=0'))).status).toBe(
@@ -134,4 +134,27 @@ it('round trips every listing through the production route with only documented 
       return GET(next);
     })
   ).toEqual({ products: 203, pages: 3 });
+});
+
+it('serves a successor only under its authorized root and returns the actual digest', async () => {
+  const next = 'b'.repeat(64);
+  const reply = (root: string) =>
+    rpc.mockReturnValueOnce({
+      setHeader: () => ({
+        abortSignal: async () => ({
+          data: { root, snapshot: { ...page, payloadDigest: next } },
+          error: null,
+        }),
+      }),
+    });
+  reply(digest);
+  const res = await GET(request('?page=2&limit=100&min_price=250000'));
+  expect(res.status).toBe(200);
+  expect(res.headers.get('X-Catalogue-Digest')).toBe(next);
+  reply(digest);
+  expect((await GET(second())).status).toBe(400);
+  reply(next);
+  expect(
+    (await GET(request('?page=2&limit=100&min_price=250000'))).status
+  ).toBe(503);
 });

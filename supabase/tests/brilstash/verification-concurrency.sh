@@ -73,3 +73,4 @@ check_race credential "INSERT INTO private.brilstash_credentials(installation_id
 check_race activation "UPDATE private.brilstash_installations SET admission='open',activated_at=statement_timestamp(),
   active_generation_id='71000000-0000-4000-8000-000000000003' WHERE id='$target'"
 check_race source_drift "UPDATE public.products SET slug='changed' WHERE slug='paged-1'"
+bash "$root/brilstash/rotation-concurrency.sh"

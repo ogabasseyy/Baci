@@ -73,3 +73,17 @@ Only after the drain is confirmed, record its evidence reference. The database r
 INSERT INTO private.brilstash_full_drains(previous_digest,next_digest,evidence_ref)
 VALUES (:'old_digest', :'reviewed_digest', :'drain_reference');
 ```
+
+### Scheduled replacement for Ogabassey
+
+The manual drain procedure above applies to manually pinned releases. Scheduled mode requires a separate operator opt-in after migration and web deployment. Confirm the existing installation, production root digest, partner schedule and credential revision. Insert only the active release into the control table, leaving the default four-hour overlap protection intact.
+
+```sql
+INSERT INTO private.brilstash_rotation(installation_id,root,current_digest)
+SELECT installation_id,digest,digest FROM private.brilstash_full_releases
+WHERE installation_id=:'installation' AND digest=:'production_root' AND revoked_at IS NULL;
+```
+
+Check one inserted row. Keep BRILSTASH_FULL_DIGEST at the original root. Run the BrilStash catalogue refresh workflow on main after the longer of four hours or the configured partner drain plus response and promotion allowances. It uses the existing operator connection to rebuild and rehearse every page. Compare the active digest, product count and last page with the rehearsal. The hourly validator continues to check unchanged releases. Changed sources may interrupt reads until the next successful build. Investigate workflow failures, changed pilot rows, identity changes and removals above ten percent before retrying. The original seven remain bound to their approved generation.
+
+BrilStash documents a daily 23:59 Lagos fetch. Publication pauses from 22:40 to 00:30 UTC. Each successful page extends a one-hour lease. Because downloads can overlap, every successful page delays replacement for at least four hours. For a manual switch, disable the workflow, drain and remove the rotation row in the manual replacement transaction. Restart from page one after an idle hour. Use X-Catalogue-Digest for strict continuity across retries. Without a client token, overlapping pulls after a lease expires cannot be distinguished. Server leases cover feed reads only. They cannot confirm partner queue or listing approval. A deferred run retries on the next schedule. Disable the workflow to freeze publication. Suspend the installation for an emergency stop. Keep the current root mapping in place while serving successors.

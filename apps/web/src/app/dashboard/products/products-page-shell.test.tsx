@@ -44,7 +44,6 @@ describe('ProductsPageShell', () => {
         onSyncGoogleSheet={vi.fn().mockResolvedValue(undefined)}
         onDisconnectSheet={vi.fn().mockResolvedValue(undefined)}
         onGoogleSheetImport={vi.fn()}
-        onJumiaImport={vi.fn().mockResolvedValue(undefined)}
         onFixImages={vi.fn()}
         onAddProduct={vi.fn()}
       >
@@ -59,5 +58,6 @@ describe('ProductsPageShell', () => {
     expect(mockActions).toHaveBeenCalledWith(
       expect.objectContaining({ isLoading: false, isSyncing: true })
     );
+    expect(mockActions.mock.lastCall?.[0]).not.toHaveProperty('onJumiaImport');
   });
 });

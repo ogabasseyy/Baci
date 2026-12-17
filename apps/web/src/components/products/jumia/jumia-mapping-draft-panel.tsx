@@ -19,6 +19,7 @@ import { useJumiaMetadata } from './use-jumia-metadata';
 type Props = {
   merchantId: string;
   integrationId: string;
+  exactBusinessClientCode?: string;
   onDraftChange?: (draft: JumiaMappingDraft | null) => void;
 };
 
@@ -31,7 +32,12 @@ export function JumiaMappingDraftPanel(props: Props) {
   );
 }
 
-function DestinationPanel({ merchantId, integrationId, onDraftChange }: Props) {
+function DestinationPanel({
+  merchantId,
+  integrationId,
+  exactBusinessClientCode,
+  onDraftChange,
+}: Props) {
   const id = useId();
   const [businessClientCode, setBusinessClientCode] = useState('');
   const query = new URLSearchParams({ merchantId, integrationId });
@@ -43,7 +49,11 @@ function DestinationPanel({ merchantId, integrationId, onDraftChange }: Props) {
   useEffect(() => {
     onDraftChange?.(null);
   }, [onDraftChange]);
-  const clients = context.data?.businessClients ?? [];
+  const clients = (context.data?.businessClients ?? []).filter(
+    (client) =>
+      exactBusinessClientCode === undefined ||
+      (client.code === exactBusinessClientCode && client.countryCode === 'NG')
+  );
   // Only a fresh provider-authorized option can mount the mapping controls.
   const selectedClient = clients.find(
     (client) => client.code === businessClientCode
@@ -56,8 +66,8 @@ function DestinationPanel({ merchantId, integrationId, onDraftChange }: Props) {
       <div>
         <h3 className="font-medium">Destination mapping draft</h3>
         <p className="text-sm text-muted-foreground">
-          Separate from the frozen product selection and legacy publisher. This
-          draft does not submit products.
+          Use this draft to check destination mappings. Staging a batch saves
+          the confirmed Jumia category, not the other draft values.
         </p>
       </div>
       {context.status === 'loading' && <p>Loading authorized destinations…</p>}

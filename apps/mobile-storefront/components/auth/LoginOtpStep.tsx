@@ -121,6 +121,15 @@ export function LoginOtpStep({
     };
   }, [isResendCoolingDown]);
 
+  const [verifying, setVerifying] = useState(false);
+  const busy = isLoading || verifying;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!verifying) return;
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, [verifying]);
+
   const submitOtp = async (token: string) => {
     if (isVerifyingRef.current) return;
     const otpResult = OtpSchema.safeParse(token.trim());
@@ -130,6 +139,8 @@ export function LoginOtpStep({
       return;
     }
     setOtpError(null);
+    setSlow(false);
+    setVerifying(true);
     await runOtpVerification({
       dismissAndNavigate,
       email,
@@ -138,10 +149,11 @@ export function LoginOtpStep({
       token,
       verifyOtp,
     });
+    if (isMountedRef.current) setVerifying(false);
   };
 
   const resendOtp = async () => {
-    if (isResendCoolingDown || isLoading) return;
+    if (isResendCoolingDown || busy) return;
 
     const didSend = await onResendOtp();
     if (didSend === false) return;
@@ -196,7 +208,7 @@ export function LoginOtpStep({
             }}
             keyboardType="number-pad"
             maxLength={6}
-            editable={!isLoading}
+            editable={!busy}
             textContentType={TextContentTypes.oneTimeCode}
             autoComplete="one-time-code"
             returnKeyType="done"
@@ -209,19 +221,29 @@ export function LoginOtpStep({
         )}
       </View>
 
+      {verifying && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[loginStepStyles.label, { color: colors.textSecondary }]}
+        >
+          {slow
+            ? 'Still signing you in. No need to enter the code again.'
+            : 'Signing you in…'}
+        </Text>
+      )}
       <Pressable
         style={[
           loginStepStyles.primaryButton,
           { backgroundColor: colors.primary },
-          isLoading && loginStepStyles.buttonDisabled,
+          busy && loginStepStyles.buttonDisabled,
         ]}
         onPress={() => void submitOtp(otp)}
-        disabled={isLoading}
-        accessibilityLabel={isLoading ? 'Verifying code' : 'Verify'}
+        disabled={busy}
+        accessibilityLabel={busy ? 'Verifying code' : 'Verify'}
         accessibilityRole="button"
-        accessibilityState={{ disabled: isLoading, busy: isLoading }}
+        accessibilityState={{ disabled: busy, busy: busy }}
       >
-        {isLoading ? (
+        {busy ? (
           <ActivityIndicator color={colors.primaryForeground} />
         ) : (
           <Text
@@ -243,7 +265,7 @@ export function LoginOtpStep({
         </Text>
         <Pressable
           onPress={() => void resendOtp()}
-          disabled={isLoading || isResendCoolingDown}
+          disabled={busy || isResendCoolingDown}
           accessibilityLabel={
             isResendCoolingDown
               ? `Resend code in ${resendCooldownSeconds} seconds`
@@ -251,7 +273,7 @@ export function LoginOtpStep({
           }
           accessibilityRole="button"
           accessibilityState={{
-            disabled: isLoading || isResendCoolingDown,
+            disabled: busy || isResendCoolingDown,
           }}
         >
           <Text style={[loginStepStyles.resendLink, { color: colors.primary }]}>

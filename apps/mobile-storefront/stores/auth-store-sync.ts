@@ -5,6 +5,50 @@ import type { AuthStoreSet } from './auth-store.types';
 
 const log = createLogger('AuthStore');
 
+// Supabase notifies SIGNED_IN with the same session it returns to the caller.
+// Share only overlapping reads. Never cache a profile or key by a credential.
+const pending = new WeakMap<
+  Session,
+  {
+    merchantId: string;
+    userId: string;
+    set: AuthStoreSet;
+    request: ReturnType<typeof hydrateCustomer>;
+  }
+>();
+
+function loadCustomer(
+  session: Session | null,
+  set: AuthStoreSet,
+  options: Parameters<typeof hydrateCustomer>[0]
+) {
+  if (
+    !session ||
+    options.initGen !== undefined ||
+    options.getInitGen ||
+    session.user?.id !== options.user.id
+  )
+    return hydrateCustomer(options);
+  const current = pending.get(session);
+  if (
+    current &&
+    current.set === set &&
+    current.merchantId === options.merchantId &&
+    current.userId === options.user.id
+  )
+    return current.request;
+  const request = hydrateCustomer(options).finally(() => {
+    if (pending.get(session)?.request === request) pending.delete(session);
+  });
+  pending.set(session, {
+    merchantId: options.merchantId,
+    userId: options.user.id,
+    set,
+    request,
+  });
+  return request;
+}
+
 export async function syncAuthenticatedState({
   getInitGen,
   initGen,
@@ -38,7 +82,7 @@ export async function syncAuthenticatedState({
   }
 
   try {
-    const customer = await hydrateCustomer({
+    const customer = await loadCustomer(session, set, {
       getInitGen,
       initGen,
       merchantId,

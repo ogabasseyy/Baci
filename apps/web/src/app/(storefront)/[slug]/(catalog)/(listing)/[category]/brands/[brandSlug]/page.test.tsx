@@ -85,9 +85,9 @@ describe('brand authority page metadata', () => {
     ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
-  it('hoists BrandAuthorityLeadImagePreload outside Suspense', async () => {
+  it('commits custom-domain hubs directly while keeping path routes in Suspense', async () => {
     const { default: BrandAuthorityPage } = await import('./page');
-    const ui = BrandAuthorityPage({
+    const customDomainUi = BrandAuthorityPage({
       params: Promise.resolve({
         slug: 'ogabassey.com',
         category: 'smartphones',
@@ -95,11 +95,34 @@ describe('brand authority page metadata', () => {
       }),
     }) as {
       type: unknown;
-      props: { children: [{ props: { params: unknown } }, { type: unknown }] };
+      props: {
+        children: [
+          { props: { params: unknown } },
+          {
+            type: (props: unknown) => Promise<React.ReactElement>;
+            props: unknown;
+          },
+        ];
+      };
     };
 
-    expect(ui.type).toBe(Fragment);
-    expect(ui.props.children[0].props).toHaveProperty('params');
-    expect(ui.props.children[1].type).toBe(Suspense);
+    expect(customDomainUi.type).toBe(Fragment);
+    expect(customDomainUi.props.children[0].props).toHaveProperty('params');
+    const customDomainBody = await customDomainUi.props.children[1].type(
+      customDomainUi.props.children[1].props
+    );
+    expect(customDomainBody.type).not.toBe(Suspense);
+
+    const pathUi = BrandAuthorityPage({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+      }),
+    }) as typeof customDomainUi;
+    const pathBody = await pathUi.props.children[1].type(
+      pathUi.props.children[1].props
+    );
+    expect(pathBody.type).toBe(Suspense);
   });
 });

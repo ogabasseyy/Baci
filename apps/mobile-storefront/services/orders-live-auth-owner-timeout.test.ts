@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { Session } from '@supabase/supabase-js';
+import { sessionFixture } from './orders-auth-fallback.test-utils';
 import { resolveCheckoutOrderAuth } from './orders-live-auth-owner';
 
 jest.mock('@/lib/logger', () => ({
@@ -25,11 +26,9 @@ function makeSession(
   userId = accountA
 ): Session {
   return {
-    access_token: accessToken,
+    ...sessionFixture(accessToken, refreshToken, userId),
     expires_at: expiresAtSeconds,
-    refresh_token: refreshToken,
-    user: { id: userId },
-  } as Session;
+  };
 }
 
 describe('resolveCheckoutOrderAuth refresh_timeout fallback', () => {

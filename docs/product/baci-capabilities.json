@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T20:34:48Z",
-  "source_revision": "2d10262153fcbd78532fb6d52d63be9789aa6824",
-  "evidence_digest": "ab57e9e89c1a188962984c17dd83ba7275740634b08033bfc2a88ae9bc43805d",
-  "claims_digest": "ee86bcede9f485771c593906fe2c547bc5c55b23d0ebce5e586ef7494db08d96",
-  "review_scope": "Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T20:37:14Z",
+  "source_revision": "962a0fe67ef2f24426d6cf24f5ee8950a35321e7",
+  "evidence_digest": "5d2f47a9e18e5337d239cbda044f258545cd15f8d851bdc25515665be752bde2",
+  "claims_digest": "484965503c9d838867fc0259644f1864dca47d4e7af0889aef0643b39f468d00",
+  "review_scope": "Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",

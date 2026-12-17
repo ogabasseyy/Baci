@@ -110,6 +110,10 @@ export function JumiaConnectionCard({
           <div className="space-y-1 text-sm text-muted-foreground">
             <p className="font-medium">Connected Shops</p>
             <p>
+              Manual price updates from Baci are unavailable until we can verify
+              that only the selected listing price changes.
+            </p>
+            <p>
               Stock sync is unavailable in Baci. Select the correct shop in
               Jumia Vendor Center to manage stock.
             </p>

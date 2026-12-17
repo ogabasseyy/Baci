@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
   forIntegration: vi.fn(),
   bindTransport: vi.fn(),
   updateStock: vi.fn(),
-  reconcile: vi.fn(),
-  trackStock: vi.fn(),
   fetch: vi.fn(() => {
     throw new Error('Network is not allowed in stock retirement tests');
   }),
@@ -42,12 +40,6 @@ vi.mock('@/lib/jumia/load-jumia-stock-mappings', () => ({
   getPushReadyJumiaStockMappings: vi.fn(),
 }));
 vi.mock('@/lib/jumia/feeds', () => ({ updateStock: mocks.updateStock }));
-vi.mock('@/lib/jumia/reconcile-jumia-stock-feeds', () => ({
-  reconcileJumiaStockFeeds: mocks.reconcile,
-}));
-vi.mock('@/lib/jumia/update-jumia-stock-tracking', () => ({
-  updateJumiaStockTracking: mocks.trackStock,
-}));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 
 const CSRF = 'synthetic-stock-csrf-token';
@@ -116,9 +108,7 @@ describe('POST /api/marketplace/jumia/products/stock', () => {
     expect(mocks.forIntegration).not.toHaveBeenCalled();
     expect(mocks.loadMappings).not.toHaveBeenCalled();
     expect(mocks.bindTransport).not.toHaveBeenCalled();
-    expect(mocks.reconcile).not.toHaveBeenCalled();
     expect(mocks.updateStock).not.toHaveBeenCalled();
-    expect(mocks.trackStock).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 

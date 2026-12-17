@@ -91,6 +91,7 @@ describe('owned replay fixture session identity', () => {
   it.each([
     'jumia_create_claim.sql',
     'jumia_create_settlement.sql',
+    'jumia_product_update_requests.sql',
   ])('isolates the %s role-switch fixture from same-name suites', async (name) => {
     const fixture = setup();
     const sqlChecks = [

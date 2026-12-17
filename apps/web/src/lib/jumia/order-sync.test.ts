@@ -4,7 +4,7 @@ import { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
 
 const mocks = vi.hoisted(() => ({
   forIntegration: vi.fn(),
-  syncJumiaStockForIntegration: vi.fn(),
+  updateStock: vi.fn(),
 }));
 
 vi.mock('@/lib/jumia/client', () => ({
@@ -13,8 +13,8 @@ vi.mock('@/lib/jumia/client', () => ({
   },
 }));
 
-vi.mock('@/lib/jumia/sync-jumia-stock-integration', () => ({
-  syncJumiaStockForIntegration: mocks.syncJumiaStockForIntegration,
+vi.mock('@/lib/jumia/feeds', () => ({
+  updateStock: mocks.updateStock,
 }));
 
 vi.mock('@/lib/jumia/orders', () => ({
@@ -149,13 +149,6 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
       failed: 0,
       errors: [],
     });
-    mocks.syncJumiaStockForIntegration.mockResolvedValue({
-      updated: 1,
-      skipped: 0,
-      trackingFailures: 0,
-      reconciliationFailures: 0,
-      feedId: 'synthetic-stock-feed',
-    });
 
     const result = await syncJumiaOrdersForActiveIntegrations(supabase);
 
@@ -183,7 +176,7 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
       sync_error: null,
       sync_config: { orders: true, stock, other_setting: 'preserved' },
     });
-    expect(mocks.syncJumiaStockForIntegration).not.toHaveBeenCalled();
+    expect(mocks.updateStock).not.toHaveBeenCalled();
     expect(stockScopeQuery.select).not.toHaveBeenCalled();
     expect(result.stockUpdated).toBe(0);
   });

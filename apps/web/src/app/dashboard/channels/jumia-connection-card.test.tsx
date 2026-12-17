@@ -110,6 +110,15 @@ describe('JumiaConnectionCard', () => {
     expect(
       screen.getByRole('link', { name: /manage listings/i })
     ).toHaveAttribute('href', 'https://vendorcenter.jumia.com');
+    expect(
+      screen.getByText(/manual price updates from baci are unavailable/i)
+    ).toBeVisible();
+    expect(
+      screen.getByText(/stock sync is unavailable in baci/i)
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: /update price/i })
+    ).not.toBeInTheDocument();
   });
 
   it('hides mutation controls for view-only staff', () => {

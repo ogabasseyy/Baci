@@ -88,6 +88,27 @@ describe('JumiaHistoryPanel', () => {
     expect(postCalls()).toHaveLength(1);
   });
 
+  it('revalidates the collection and detail after the exact duplicate-check retry receipt', async () => {
+    const merchant = scope(89);
+    await ready(merchant);
+    const respondRetry = queue();
+    const reloadItems = queueRead(merchant, 'items');
+    const reloadFeeds = queueRead(merchant, 'feeds');
+    const reloadList = queueRead(merchant);
+
+    await act(async () => click('Retry failed duplicate checks'));
+    expect(postCalls()[0]?.[0]).toBe(`${path}/${merchant.batchId}/refresh`);
+    await respondRetry({ batchId: merchant.batchId, requeued: 1 });
+    expect(getCalls()).toHaveLength(6);
+    await reloadItems(detail(merchant, 'items'));
+    await reloadFeeds(detail(merchant, 'feeds'));
+    await reloadList(list(merchant));
+    expect(
+      screen.getByRole('button', { name: 'Duplicate-check retry recorded' })
+    ).toBeDisabled();
+    expect(postCalls()).toHaveLength(1);
+  });
+
   it('held ambiguity survives full remount and an unchanged saved response', async () => {
     const merchant = scope(63);
     const view = await ready(merchant);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jumiaSavedHistoryObservationSchema } from './history-refresh-action';
 import {
   jumiaProductExportBatchFeedResponseSchema,
   jumiaProductExportBatchItemResponseSchema,
@@ -81,12 +82,24 @@ const page = {
 export const jumiaProductExportBatchDetailWireSchema = z.discriminatedUnion(
   'section',
   [
-    z.strictObject({
-      ...page,
-      section: z.literal('items'),
-      items: z.array(itemSchema).max(MAX_DETAIL_ROWS),
-      feeds: z.tuple([]),
-    }),
+    z
+      .strictObject({
+        ...page,
+        section: z.literal('items'),
+        items: z.array(itemSchema).max(MAX_DETAIL_ROWS),
+        feeds: z.tuple([]),
+        savedObservations: z
+          .array(jumiaSavedHistoryObservationSchema)
+          .max(MAX_DETAIL_ROWS)
+          .optional(),
+      })
+      .refine(({ items, savedObservations }) => {
+        const pending = new Set(items.map(({ id }) => id));
+        return (
+          !savedObservations ||
+          savedObservations.every(({ itemId }) => pending.delete(itemId))
+        );
+      }),
     z.strictObject({
       ...page,
       section: z.literal('feeds'),

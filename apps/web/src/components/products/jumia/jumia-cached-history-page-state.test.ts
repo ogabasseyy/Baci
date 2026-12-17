@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   beginJumiaCachedHistoryPage,
   type JumiaCachedHistoryPageState,
+  protectedEvidence,
   resetJumiaCachedHistoryPages,
   settleJumiaCachedHistoryPage,
 } from './jumia-cached-history-page-state';
@@ -261,28 +262,66 @@ describe('cached Jumia history page state', () => {
     expect(recovered.items.pages[0]).toBe(before.items.pages[0]);
   });
 
-  it('holds the actual continuation after ten pages rather than marking history terminal', () => {
+  it('reaches row 501 in a new bounded rendered window without forgetting earlier disputes or identity checks', () => {
     let state = resetJumiaCachedHistoryPages(scope);
+    const large = { ...itemPage, batch: { ...batch, totalItems: 2_000 } };
+    const at = (index: number) => ({
+      ...item,
+      id: `50000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    });
     for (let i = 1; i <= 10; i += 1) {
       const next = begin(state, 'items', i === 1 ? null : `cursor_${i - 1}`);
-      const id = `50000000-0000-4000-8000-${String(11 - i).padStart(12, '0')}`;
       state = settleJumiaCachedHistoryPage(
         next.state,
         next.request,
         response({
-          ...itemPage,
-          items: [{ ...item, id }],
+          ...large,
+          items: Array.from({ length: 50 }, (_, j) => at((i - 1) * 50 + j + 1)),
+          ...(i === 1 && {
+            protectedHistory: {
+              batchId: scope.batchId,
+              observedAt: createdAt,
+              attempted: 1,
+              receipted: 0,
+              unresolved: 1,
+              disputed: 1,
+              disputes: [feed.id],
+            },
+          }),
           nextCursor: `cursor_${i}`,
         })
       );
     }
     expect(state.items).toMatchObject({
-      status: 'held',
-      issue: 'page-limit',
+      status: 'cached',
       nextCursor: 'cursor_10',
     });
     expect(state.items.pages).toHaveLength(10);
-    expect(beginJumiaCachedHistoryPage(state, 'items', 'cursor_10')).toBeNull();
+    const next = begin(state, 'items', 'cursor_10');
+    const latestItem = at(501);
+    const later = settleJumiaCachedHistoryPage(
+      next.state,
+      next.request,
+      response({ ...large, items: [latestItem], nextCursor: 'cursor_11' })
+    );
+    expect(later.items).toMatchObject({
+      pages: [{ rows: [latestItem] }],
+      discardedRows: 500,
+      nextCursor: 'cursor_11',
+    });
+    const replay = begin(later, 'items', 'cursor_11');
+    expect(
+      settleJumiaCachedHistoryPage(
+        replay.state,
+        replay.request,
+        response({
+          ...large,
+          items: [at(1)],
+          nextCursor: null,
+        })
+      ).items.issue
+    ).toBe('invalid-page');
+    expect(protectedEvidence(later).disputedFeedIds.has(feed.id)).toBe(true);
     expect(beginJumiaCachedHistoryPage(state, 'feeds', null)).not.toBeNull();
   });
 

@@ -110,6 +110,7 @@ it('pins distinct membership once, rejects another actor and advances only on an
     signal
   );
   expect(outcome?.fresh?.itemId).toBe(fixture.members[0].itemId);
+  expect(outcome?.fresh?.checkedAt).toEqual(expect.any(String));
   const continued = { ...scope, cursor: outcome?.nextCursor ?? null };
 
   expect(
@@ -139,6 +140,90 @@ it('pins distinct membership once, rejects another actor and advances only on an
     [...fixture.rows.values()][0].outcomes.map((result) => result.kind)
   ).toEqual(['observed', 'observed']);
   expect([...fixture.rows.values()][0].outcomes[0]).not.toHaveProperty('live');
+  const readScope = {
+    actorId,
+    merchantId: scope.merchantId,
+    batchId,
+    refreshId,
+  };
+  const restarted = createJumiaHistoryPassStore(fixture);
+  expect(
+    await restarted.readSaved(
+      readScope,
+      fixture.members.map(({ itemId }) => itemId),
+      signal
+    )
+  ).toEqual([
+    {
+      itemId: outcome?.fresh?.itemId,
+      checkedAt: outcome?.fresh?.checkedAt,
+      listing: outcome?.fresh?.listing,
+    },
+    {
+      itemId: final?.fresh?.itemId,
+      checkedAt: final?.fresh?.checkedAt,
+      listing: final?.fresh?.listing,
+    },
+  ]);
+  expect(
+    await restarted.readSaved(
+      { ...readScope, actorId: 'other-actor' },
+      [fixture.members[0].itemId],
+      signal
+    )
+  ).toEqual([]);
+  expect(fixture.send).toHaveBeenCalledTimes(2);
+});
+
+it('withholds fresh evidence and the cursor when checkpoint acknowledgement outlives the lease', async () => {
+  const fixture = observationInfrastructure();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+  const replace = fixture.store.replace;
+  const store = {
+    ...fixture.store,
+    async replace(...args: Parameters<typeof replace>) {
+      const prior = fixture.rows.get(args[0]);
+      const saved = await replace(...args);
+      if (!args[2].lease && prior?.lease)
+        clock.mockReturnValue(prior.lease.expiresAt);
+      return saved;
+    },
+  };
+  const scope = {
+    merchantId: fixture.members[0].authority.merchantId,
+    batchId,
+    refreshId,
+    cursor: null,
+  };
+  const signal = new AbortController().signal;
+  const actorId = 'synthetic-owner';
+  const first = await runJumiaHistoryRefreshStep(
+    scope,
+    createJumiaHistoryPassStore(fixture)({ ...scope, actorId }),
+    signal
+  );
+  expect(first?.nextCursor).toBeTruthy();
+  const [[key, initial]] = [...fixture.rows.entries()];
+  fixture.rows.set(key, { ...initial, expiresAt: Date.now() + 100 });
+  const continued = { ...scope, cursor: first?.nextCursor ?? null };
+  const fixtureStore = createJumiaHistoryPassStore({ ...fixture, store });
+  const second = await runJumiaHistoryRefreshStep(
+    continued,
+    fixtureStore({ ...continued, actorId }),
+    signal
+  );
+  expect(second).toBeNull();
+  expect(fixture.send).toHaveBeenCalledTimes(2);
+  const saved = await fixtureStore.readSaved(
+    { actorId, merchantId: scope.merchantId, batchId, refreshId },
+    [fixture.members[1].itemId],
+    signal
+  );
+  expect(saved[0]).toMatchObject({
+    itemId: fixture.members[1].itemId,
+    checkedAt: expect.any(String),
+  });
+  expect(saved[0]).not.toHaveProperty('live');
 });
 
 it('never reads from a fabricated resume or duplicate membership', async () => {

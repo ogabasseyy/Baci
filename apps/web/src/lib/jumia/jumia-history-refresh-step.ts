@@ -1,6 +1,7 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import type { JumiaHistoryCatalogBinding } from './jumia-history-catalog-reader';
 import type { JumiaHistoryLifecycleListing } from './jumia-history-lifecycle';
 import {
@@ -32,7 +33,11 @@ type Ticket = Readonly<{
 
 type Checkpoint =
   | { kind: 'incomplete'; progress: JumiaHistoryObservationProgress }
-  | { kind: 'observed'; savedUnverified: JumiaHistoryLifecycleListing }
+  | {
+      kind: 'observed';
+      checkedAt: string;
+      savedUnverified: JumiaHistoryLifecycleListing;
+    }
   | { kind: 'inconclusive' };
 
 export type JumiaHistoryRefreshPorts = Readonly<{
@@ -66,6 +71,7 @@ export async function runJumiaHistoryRefreshStep(
   parentSignal: AbortSignal
 ) {
   const deadline = Date.now() + MAX_STEP_MS;
+  const now = createJumiaDeadlineClock();
   const signal = AbortSignal.any([
     parentSignal,
     AbortSignal.timeout(MAX_STEP_MS),
@@ -117,11 +123,12 @@ export async function runJumiaHistoryRefreshStep(
     )
       return null;
     const fresh = observed.evidence === 'Fresh exact listing' ? observed : null;
+    const checkedAt = new Date(Date.now()).toISOString();
     const checkpoint: Checkpoint =
       observed.kind === 'incomplete'
         ? { kind: 'incomplete', progress: observed.progress }
         : fresh
-          ? { kind: 'observed', savedUnverified: fresh.listing }
+          ? { kind: 'observed', checkedAt, savedUnverified: fresh.listing }
           : { kind: 'inconclusive' };
     const checked = ticket.checked + (checkpoint.kind === 'observed' ? 1 : 0);
     const failed = ticket.failed + (checkpoint.kind === 'inconclusive' ? 1 : 0);
@@ -133,7 +140,7 @@ export async function runJumiaHistoryRefreshStep(
     if (
       saved === null ||
       signal.aborted ||
-      Date.now() >= deadline ||
+      now() >= Math.min(deadline, ticket.leaseExpiresAt) ||
       (complete
         ? saved !== false
         : !uuid.safeParse(saved).success || saved === scope.cursor)
@@ -150,6 +157,7 @@ export async function runJumiaHistoryRefreshStep(
       ...(fresh && {
         fresh: {
           itemId: ticket.itemId,
+          checkedAt,
           listing: fresh.listing,
           live: fresh.live,
         },

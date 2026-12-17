@@ -88,7 +88,7 @@ it('explicitly requests protected reconciliation separately from display refresh
 
 it('reloads saved history only after a batch-bound retry receipt', async () => {
   mocked.fetch.mockResolvedValueOnce(Response.json({ batchId, requeued: 2 }));
-  render(
+  const first = render(
     <JumiaHistoryRecovery {...{ batchId, merchantId, onDenied, onRetried }} />
   );
 
@@ -98,10 +98,23 @@ it('reloads saved history only after a batch-bound retry receipt', async () => {
 
   expect(
     await screen.findByText(
-      'Requeued 2 duplicate checks. No feed was sent by this request.'
+      'Retry recorded for 2 duplicate checks. No feed was sent by this request.'
     )
   ).toBeVisible();
   expect(onRetried).toHaveBeenCalledOnce();
+  expect(
+    screen.getByRole('button', { name: 'Duplicate-check retry recorded' })
+  ).toBeDisabled();
+  first.unmount();
+  render(
+    <JumiaHistoryRecovery {...{ batchId, merchantId, onDenied, onRetried }} />
+  );
+  const recorded = screen.getByRole('button', {
+    name: 'Duplicate-check retry recorded',
+  });
+  expect(recorded).toBeDisabled();
+  fireEvent.click(recorded);
+  expect(mocked.fetch).toHaveBeenCalledOnce();
 });
 
 it('resumes a partial pass only on a later explicit click with the acknowledged scope', async () => {

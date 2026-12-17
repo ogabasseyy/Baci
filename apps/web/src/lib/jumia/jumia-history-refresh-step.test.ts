@@ -142,6 +142,7 @@ describe('explicit Jumia history refresh step', () => {
       total: 15,
       complete: false,
       fresh: {
+        checkedAt: expect.any(String),
         itemId,
         live: true,
         listing: {

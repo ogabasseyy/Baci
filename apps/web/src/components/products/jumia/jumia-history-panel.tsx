@@ -225,7 +225,12 @@ function SelectedBatch({
         batchId={batchId}
         enabled={readReady}
         onDenied={onDenied}
-        onRetried={() => setReadRevision((value) => value + 1)}
+        onObserved={() => setReadRevision((value) => value + 1)}
+        onRetried={() => {
+          setReadRevision((value) => value + 1);
+          collectionRevisions.set(merchantId, ++reconciliationRevision);
+          for (const notify of subscribers) notify();
+        }}
       />
       <JumiaHistoryCancellation
         merchantId={merchantId}

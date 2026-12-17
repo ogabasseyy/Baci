@@ -135,8 +135,10 @@ function SelectedHistory({
       >
         {latest && (
           <p className="text-sm text-muted-foreground">
-            Loaded {items.length} of {latest.counts.original} original items.
-            {(items.length !== latest.counts.original ||
+            {pages.items.discardedRows
+              ? `Showing ${items.length} ${items.length === 1 ? 'saved item' : 'saved items'} after ${pages.items.discardedRows} earlier items.`
+              : `Loaded ${items.length} of ${latest.counts.original} original items.`}
+            {(pages.items.seenIds.size !== latest.counts.original ||
               pages.items.nextCursor !== null) &&
               ' Item history is incomplete for this selection.'}
           </p>
@@ -170,10 +172,26 @@ function SelectedHistory({
                     ? disputedMessage
                     : item.submission.label}
                 </p>
-                <p className="text-muted-foreground">
-                  {item.feed.label} · {item.qc.label} · {item.product.label} ·{' '}
-                  {item.visibility.label}
-                </p>
+                {item.savedLifecycle ? (
+                  <p className="text-muted-foreground">
+                    {item.feed.label} · Saved, unverified · Product found · QC{' '}
+                    {item.savedLifecycle.listing.qc.replaceAll('-', ' ')} ·{' '}
+                    {item.savedLifecycle.listing.clientListing} ·{' '}
+                    {item.savedLifecycle.listing.visibility.replaceAll(
+                      '-',
+                      ' '
+                    )}{' '}
+                    · Last checked{' '}
+                    <time dateTime={item.savedLifecycle.checkedAt}>
+                      {item.savedLifecycle.checkedAt}
+                    </time>
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground">
+                    {item.feed.label} · {item.qc.label} · {item.product.label} ·{' '}
+                    {item.visibility.label}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -224,10 +242,8 @@ function HistorySection({
   children: ReactNode;
 }) {
   const title = section === 'items' ? 'Items' : 'Feeds';
-  const singular = section === 'items' ? 'item' : 'feed';
   const failed = stream.status === 'stale' || stream.status === 'unavailable';
-  const hasMore =
-    typeof stream.nextCursor === 'string' && stream.status !== 'held';
+  const hasMore = typeof stream.nextCursor === 'string';
   return (
     <section aria-label={`Saved ${section}`} className="grid gap-2">
       <h4 className="font-medium">{title}</h4>
@@ -243,11 +259,6 @@ function HistorySection({
         <p role="status">No saved {section} returned for this batch.</p>
       )}
       {children}
-      {stream.status === 'held' && (
-        <p role="status">
-          Saved {singular} page limit reached; more history may exist.
-        </p>
-      )}
       {(failed || hasMore) && (
         <Button
           type="button"

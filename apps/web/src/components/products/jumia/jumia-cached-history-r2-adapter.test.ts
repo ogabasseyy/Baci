@@ -33,6 +33,72 @@ const itemsRequest = { batchId: batch.id, section: 'items' } as const;
 const feedsRequest = { batchId: batch.id, section: 'feeds' } as const;
 
 describe('adaptJumiaR2CachedHistory', () => {
+  it('only accepts timestamped unverified observations for items on this page', () => {
+    const saved = {
+      itemId: item.id,
+      checkedAt: '2026-12-02T12:00:00.456Z',
+      listing: {
+        product: 'found',
+        clientListing: 'active',
+        visibility: 'visible',
+        qc: 'approved',
+      },
+    };
+    const response = {
+      batch,
+      section: 'items',
+      items: [item],
+      feeds: [],
+      nextCursor: null,
+    };
+    expect(
+      adaptJumiaR2CachedHistory(
+        { ...response, savedObservations: [saved] },
+        itemsRequest
+      )?.rows?.[0]?.savedLifecycle
+    ).toEqual(saved);
+    expect(
+      adaptJumiaR2CachedHistory(
+        { ...response, savedObservations: [{ ...saved, live: true }] },
+        itemsRequest
+      )
+    ).toBeNull();
+    expect(
+      adaptJumiaR2CachedHistory(
+        {
+          ...response,
+          savedObservations: [{ ...saved, itemId: item.sourceProductId }],
+        },
+        itemsRequest
+      )
+    ).toBeNull();
+  });
+  it('shows settled siblings in a mixed batch without implying QC or visibility', () => {
+    const view = adaptJumiaR2CachedHistory(
+      {
+        batch: { ...batch, status: 'partial' },
+        section: 'items',
+        items: [
+          { ...item, submissionStatus: 'completed' },
+          { ...item, id: item.sourceProductId, submissionStatus: 'failed' },
+        ],
+        feeds: [],
+        nextCursor: null,
+      },
+      itemsRequest
+    );
+
+    expect(
+      view?.rows?.map(({ submission, qc, visibility }) => [
+        submission.label,
+        qc.label,
+        visibility.label,
+      ])
+    ).toEqual([
+      ['Saved creation confirmed', 'QC status unknown', 'Visibility unknown'],
+      ['Saved creation rejected', 'QC status unknown', 'Visibility unknown'],
+    ]);
+  });
   it('subordinates a saved receipt to a later dispute and uses whole-batch counts', () => {
     const view = adaptJumiaR2CachedHistory(
       {

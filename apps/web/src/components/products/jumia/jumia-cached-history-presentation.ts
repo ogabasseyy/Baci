@@ -6,6 +6,8 @@ type SavedObservation<State extends string> = {
 type SubmissionDisplayInput =
   | { kind: 'not-started' }
   | { kind: 'recorded'; feedId: string }
+  | { kind: 'created' }
+  | { kind: 'rejected' }
   | { kind: 'unknown' }
   | { kind: 'cancelled-before-send' };
 
@@ -35,6 +37,10 @@ function presentSubmission(submission: SubmissionDisplayInput) {
       return { label: 'Submission not started' };
     case 'recorded':
       return { label: 'Feed receipt recorded', feedId: submission.feedId };
+    case 'created':
+      return { label: 'Saved creation confirmed' };
+    case 'rejected':
+      return { label: 'Saved creation rejected' };
     case 'unknown':
       return { label: 'Submission unknown' };
     case 'cancelled-before-send':

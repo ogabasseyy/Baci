@@ -60,7 +60,7 @@ describe('Jumia cached history detail', () => {
     await act(async () => request('items').respond(items));
     expect(panel()).toHaveTextContent(/original items\s*60/i);
     expect(panel()).toHaveTextContent(/cancelled items\s*4/i);
-    expect(panel()).toHaveTextContent(/submission unknown/i);
+    expect(panel()).toHaveTextContent(/saved creation confirmed/i);
     expect(panel()).toHaveTextContent(/QC status unknown/i);
     expect(panel()).toHaveTextContent(/product unknown/i);
     expect(panel()).toHaveTextContent(/visibility unknown/i);
@@ -163,7 +163,7 @@ describe('Jumia cached history detail', () => {
       /earlier saved items/i
     );
     expect(panel()).not.toHaveTextContent('do not expose');
-    expect(panel()).toHaveTextContent(/submission unknown/i);
+    expect(panel()).toHaveTextContent(/saved creation confirmed/i);
     expect(panel()).toHaveTextContent('saved-receipt');
     expect(
       within(panel()).queryByRole('button', { name: 'Load more feeds' })
@@ -173,7 +173,7 @@ describe('Jumia cached history detail', () => {
     expect(request('items', 2).cursor).toBe(itemCursor);
     await act(async () => request('items', 2).respond({ ...items, items: [] }));
     expect(within(panel()).queryByRole('alert')).not.toBeInTheDocument();
-    expect(panel()).toHaveTextContent(/submission unknown/i);
+    expect(panel()).toHaveTextContent(/saved creation confirmed/i);
     expect(requests).toHaveLength(5);
   });
 
@@ -261,7 +261,7 @@ describe('Jumia cached history detail', () => {
     expect(panel()).toHaveTextContent('new-ng');
   });
 
-  it('stops adding item pages at the local cap without holding the feed stream', async () => {
+  it('loads the next item window without retaining the earliest pages or holding the feed stream', async () => {
     render(<JumiaCachedHistoryPanel {...selection} />);
     await act(async () =>
       request('feeds').respond({ ...feeds, nextCursor: feedCursor })
@@ -280,16 +280,28 @@ describe('Jumia cached history detail', () => {
         request('items', index).respond({ ...items, items: [row], nextCursor })
       );
     }
-    expect(panel()).toHaveTextContent(/item page limit/i);
     expect(panel()).toHaveTextContent(/loaded 10 of 60 original items/i);
     expect(panel()).toHaveTextContent(/item history is incomplete/i);
+    click('Load more items');
+    await act(async () =>
+      request('items', 10).respond({
+        ...items,
+        items: [
+          { ...items.items[0], id: '50000000-0000-4000-8000-000000000099' },
+        ],
+        nextCursor: null,
+      })
+    );
+    expect(panel()).toHaveTextContent(
+      /showing 1 saved item after 10 earlier items/i
+    );
     expect(
-      within(panel()).queryByRole('button', { name: 'Load more items' })
-    ).not.toBeInTheDocument();
+      within(panel()).getAllByText(/saved creation confirmed/i)
+    ).toHaveLength(1);
     click('Load more feeds');
     expect(request('feeds', 1).cursor).toBe(feedCursor);
     expect(requests.filter((entry) => entry.section === 'items')).toHaveLength(
-      10
+      11
     );
   });
 });

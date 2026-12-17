@@ -90,13 +90,13 @@ function fixedMembers(
  * values are independent of provider pagination; the same member stays fixed
  * until its contiguous catalog checkpoint resolves. */
 export function createJumiaHistoryPassStore(infra: Infrastructure) {
-  return function bind(
+  function bind(
     authorized: AuthorizedJumiaHistoryScope
   ): JumiaHistoryRefreshPorts {
     const { actorId, merchantId, batchId, refreshId, cursor } = authorized;
     const identity = Object.freeze({ actorId, merchantId, batchId, refreshId });
     const scope = Object.freeze({ merchantId, batchId, refreshId, cursor });
-    const key = `jumia/history-observation/${merchantId}/${batchId}/${refreshId}`;
+    const key = passKey(identity);
     const current = (
       row: JumiaHistoryPassRecord | null
     ): row is JumiaHistoryPassRecord =>
@@ -210,5 +210,41 @@ export function createJumiaHistoryPassStore(infra: Infrastructure) {
           : null;
       },
     };
-  };
+  }
+
+  return Object.assign(bind, {
+    /** Read only after fresh actor/tenant/batch authorization. A pass handle
+     * identifies a checkpoint; it confers no authority or freshness. */
+    async readSaved(
+      identity: Omit<AuthorizedJumiaHistoryScope, 'cursor'>,
+      itemIds: readonly string[],
+      signal: AbortSignal
+    ) {
+      if (signal.aborted || itemIds.length > 50) return [];
+      const row = await infra.store.load(passKey(identity), signal);
+      if (signal.aborted || !row || !isDeepStrictEqual(row.identity, identity))
+        return [];
+      const included = new Set(itemIds);
+      return row.outcomes.flatMap((outcome, index) => {
+        const itemId = row.members[index]?.itemId;
+        return itemId && included.has(itemId) && outcome.kind === 'observed'
+          ? [
+              {
+                itemId,
+                checkedAt: outcome.checkedAt,
+                listing: outcome.savedUnverified,
+              },
+            ]
+          : [];
+      });
+    },
+  });
+}
+
+function passKey({
+  merchantId,
+  batchId,
+  refreshId,
+}: Omit<AuthorizedJumiaHistoryScope, 'cursor'>) {
+  return `jumia/history-observation/${merchantId}/${batchId}/${refreshId}`;
 }

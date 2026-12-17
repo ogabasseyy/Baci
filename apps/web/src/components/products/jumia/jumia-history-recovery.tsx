@@ -21,26 +21,34 @@ type RefreshReply = ReturnType<typeof jumiaHistoryRefreshResultSchema.parse>;
 // document. Never persist a fresh response or treat a handle as authority.
 const continuations = new Map<string, { refreshId: string; cursor: string }>();
 const MAX_OPEN_CONTINUATIONS = 128;
+type Retry =
+  | { kind: 'pending' | 'uncertain'; id: string }
+  | { kind: 'recorded' };
+const retries = new Map<string, Retry>();
 
 export function JumiaHistoryRecovery({
   batchId,
   merchantId,
   onDenied,
   onRetried,
+  onObserved,
   enabled = true,
 }: {
   batchId: string;
   merchantId: string;
   onDenied: () => void;
   onRetried: () => void;
+  onObserved?: () => void;
   enabled?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [fresh, setFresh] = useState<RefreshReply['fresh']>();
   const inFlight = useRef<AbortController | null>(null);
-  const retryId = useRef<string | null>(null);
   const scopeKey = `${merchantId}:${batchId}`;
+  const [retryRecorded, setRetryRecorded] = useState(
+    () => retries.get(scopeKey)?.kind === 'recorded'
+  );
   const [hasContinuation, setHasContinuation] = useState(() =>
     continuations.has(scopeKey)
   );
@@ -53,19 +61,32 @@ export function JumiaHistoryRecovery({
 
   async function run(mode: Mode) {
     if (!enabled || inFlight.current) return;
+    const retry = mode === 'retry-preflight' ? retries.get(scopeKey) : null;
+    if (retry?.kind === 'recorded' || retry?.kind === 'pending') return;
+    if (
+      mode === 'retry-preflight' &&
+      !retry &&
+      retries.size >= MAX_OPEN_CONTINUATIONS
+    ) {
+      setNotice(
+        'This document cannot retain another retry. Reopen the page to continue.'
+      );
+      return;
+    }
     const controller = new AbortController();
     inFlight.current = controller;
     setPending(true);
     setNotice('');
     setFresh(undefined);
+    let pendingRetry: Retry | undefined;
     try {
       const prior =
         mode === 'observe' ? continuations.get(scopeKey) : undefined;
-      const refreshId =
-        prior?.refreshId ??
-        (mode === 'retry-preflight' ? retryId.current : null) ??
-        crypto.randomUUID();
-      if (mode === 'retry-preflight') retryId.current = refreshId;
+      const refreshId = prior?.refreshId ?? retry?.id ?? crypto.randomUUID();
+      if (mode === 'retry-preflight') {
+        pendingRetry = { kind: 'pending', id: refreshId };
+        retries.set(scopeKey, pendingRetry);
+      }
       const response = await requestDeadline.run(
         async (signal) => {
           let sent = false;
@@ -106,6 +127,8 @@ export function JumiaHistoryRecovery({
         }
       );
       if (controller.signal.aborted) return;
+      if (pendingRetry && [400, 401, 403, 404, 409].includes(response.status))
+        retries.delete(scopeKey);
       if ([401, 403, 404].includes(response.status)) {
         continuations.delete(scopeKey);
         setHasContinuation(false);
@@ -164,6 +187,7 @@ export function JumiaHistoryRecovery({
             `Checked ${checked} of ${total}; ${failed} inconclusive.${tail}`
           );
           setFresh(responseFresh);
+          if (responseFresh) onObserved?.();
           return;
         }
       }
@@ -186,8 +210,10 @@ export function JumiaHistoryRecovery({
         const receipt = jumiaHistoryRetryReceiptSchema.safeParse(response.body);
         if (receipt.success && receipt.data.batchId === batchId) {
           const { requeued } = receipt.data;
+          retries.set(scopeKey, { kind: 'recorded' });
+          setRetryRecorded(true);
           setNotice(
-            `Requeued ${requeued} duplicate ${requeued === 1 ? 'check' : 'checks'}. No feed was sent by this request.`
+            `Retry recorded for ${requeued} duplicate ${requeued === 1 ? 'check' : 'checks'}. No feed was sent by this request.`
           );
           onRetried();
           return;
@@ -202,6 +228,11 @@ export function JumiaHistoryRecovery({
           'The history action could not be confirmed. Saved observations are not fresh evidence.'
         );
     } finally {
+      if (
+        pendingRetry?.kind === 'pending' &&
+        retries.get(scopeKey) === pendingRetry
+      )
+        retries.set(scopeKey, { kind: 'uncertain', id: pendingRetry.id });
       inFlight.current = null;
       if (!controller.signal.aborted) setPending(false);
     }
@@ -215,14 +246,20 @@ export function JumiaHistoryRecovery({
             key={mode}
             type="button"
             variant="outline"
-            disabled={!enabled || pending}
+            disabled={
+              !enabled ||
+              pending ||
+              (mode === 'retry-preflight' && retryRecorded)
+            }
             onClick={() => {
               void run(mode);
             }}
           >
             {mode === 'observe' && hasContinuation
               ? 'Continue Jumia refresh'
-              : actions[mode]}
+              : mode === 'retry-preflight' && retryRecorded
+                ? 'Duplicate-check retry recorded'
+                : actions[mode]}
           </Button>
         ))}
       </div>
@@ -240,6 +277,8 @@ export function JumiaHistoryRecovery({
           <p className="break-all">
             Fresh response for item {fresh.itemId} only
             {fresh.live ? ' · Live' : ''}
+            {' · Checked '}
+            <time dateTime={fresh.checkedAt}>{fresh.checkedAt}</time>
           </p>
           <p>
             Product found · QC {fresh.listing.qc.replaceAll('-', ' ')} ·{' '}

@@ -9,6 +9,7 @@ type PageFailure = 'request-failed' | 'invalid-page';
 
 // One bounded view, not proof that the provider or cached history is complete.
 const MAX_PAGES_PER_SECTION = 10;
+const MAX_BATCH_ROWS = 2_000;
 
 /**
  * Use the exact request object returned by begin to settle its I/O. The object
@@ -20,17 +21,23 @@ export type JumiaCachedHistoryPageRequest = Readonly<
 
 type Stream<T extends Page> = Readonly<{
   pages: readonly T[];
+  discardedRows: number;
+  seenIds: ReadonlySet<string>;
+  seenCursors: ReadonlySet<string>;
   // Undefined is not loaded; null is a terminal response for this section.
   nextCursor: string | null | undefined;
   pending: JumiaCachedHistoryPageRequest | null;
-  status: 'unloaded' | 'cached' | 'unavailable' | 'stale' | 'held';
-  issue: PageFailure | 'page-limit' | null;
+  status: 'unloaded' | 'cached' | 'unavailable' | 'stale';
+  issue: PageFailure | null;
 }>;
 
 export type JumiaCachedHistoryPageState = Readonly<{
   scope: Scope;
   items: Stream<ItemPage>;
   feeds: Stream<FeedPage>;
+  latest: Page | null;
+  protectedPage: Page | null;
+  disputedFeedIds: ReadonlySet<string>;
 }>;
 
 // Preserve R2's PostgreSQL microseconds when choosing a saved snapshot.
@@ -40,42 +47,38 @@ function savedTimestamp(value: string) {
 }
 
 export function latestSavedPage(pages: JumiaCachedHistoryPageState) {
-  return [...pages.items.pages, ...pages.feeds.pages].reduce<Page | null>(
-    (prior, page) =>
-      !prior ||
-      savedTimestamp(page.batch.updatedAt) >
-        savedTimestamp(prior.batch.updatedAt)
-        ? page
-        : prior,
-    null
-  );
+  return pages.latest;
 }
 
 export function protectedEvidence(pages: JumiaCachedHistoryPageState) {
-  const all = [...pages.items.pages, ...pages.feeds.pages];
-  const disputedFeedIds = new Set(all.flatMap((page) => page.disputedFeedIds));
-  // The append-only dispute journal can supersede a saved projection without
-  // touching the R2 timestamp. Do not let an older page erase a known dispute.
-  const current = all.reduce<{
-    counts: NonNullable<Page['protectedCounts']>;
-    observed: number;
-  } | null>((prior, page) => {
-    const next = page.protectedCounts;
-    const stamp = page.protectedObservedAt;
-    if (!next || !stamp) return prior;
-    const observed = savedTimestamp(stamp);
-    return !prior ||
-      next.disputed > prior.counts.disputed ||
-      (next.disputed === prior.counts.disputed && observed > prior.observed)
-      ? { counts: next, observed }
-      : prior;
-  }, null);
-  return { counts: current?.counts ?? null, disputedFeedIds };
+  return {
+    counts: pages.protectedPage?.protectedCounts ?? null,
+    disputedFeedIds: pages.disputedFeedIds,
+  };
+}
+
+function newerProtectedPage(prior: Page | null, page: Page) {
+  const next = page.protectedCounts;
+  const stamp = page.protectedObservedAt;
+  if (!next || !stamp) return prior;
+  const saved = prior?.protectedCounts;
+  const savedStamp = prior?.protectedObservedAt;
+  // Keep the dispute high-water across every rendered window.
+  return !saved ||
+    !savedStamp ||
+    next.disputed > saved.disputed ||
+    (next.disputed === saved.disputed &&
+      savedTimestamp(stamp) > savedTimestamp(savedStamp))
+    ? page
+    : prior;
 }
 
 function emptyStream<T extends Page>(): Stream<T> {
   return {
     pages: [],
+    discardedRows: 0,
+    seenIds: new Set(),
+    seenCursors: new Set(),
     nextCursor: undefined,
     pending: null,
     status: 'unloaded',
@@ -95,6 +98,9 @@ export function resetJumiaCachedHistoryPages({
     },
     items: emptyStream(),
     feeds: emptyStream(),
+    latest: null,
+    protectedPage: null,
+    disputedFeedIds: new Set(),
   };
 }
 
@@ -108,11 +114,7 @@ export function beginJumiaCachedHistoryPage(
   request: JumiaCachedHistoryPageRequest;
 } | null {
   const stream = state[section];
-  if (
-    stream.status === 'held' ||
-    stream.nextCursor === null ||
-    cursor !== (stream.nextCursor ?? null)
-  ) {
+  if (stream.nextCursor === null || cursor !== (stream.nextCursor ?? null)) {
     return null;
   }
 
@@ -130,7 +132,7 @@ function rowIds(page: Page) {
 }
 
 function canAppendPage(state: JumiaCachedHistoryPageState, page: Page) {
-  const firstPage = state.items.pages[0] ?? state.feeds.pages[0];
+  const firstPage = state.latest;
   if (
     firstPage &&
     (page.batch.integrationId !== firstPage.batch.integrationId ||
@@ -146,13 +148,14 @@ function canAppendPage(state: JumiaCachedHistoryPageState, page: Page) {
   if (
     nextCursor !== null &&
     (!ids.length ||
-      state.items.pages.some((prior) => prior.nextCursor === nextCursor) ||
-      state.feeds.pages.some((prior) => prior.nextCursor === nextCursor))
+      state.items.seenCursors.has(nextCursor) ||
+      state.feeds.seenCursors.has(nextCursor))
   ) {
     return false;
   }
 
-  const seen = new Set(state[page.section].pages.flatMap(rowIds));
+  const seen = new Set(state[page.section].seenIds);
+  if (seen.size + ids.length > MAX_BATCH_ROWS) return false;
   for (const id of ids) {
     if (seen.has(id)) return false;
     seen.add(id);
@@ -161,15 +164,19 @@ function canAppendPage(state: JumiaCachedHistoryPageState, page: Page) {
 }
 
 function appendPage<T extends Page>(stream: Stream<T>, page: T): Stream<T> {
-  const pages = [...stream.pages, page];
-  const held =
-    pages.length >= MAX_PAGES_PER_SECTION && page.nextCursor !== null;
+  const replace = stream.pages.length >= MAX_PAGES_PER_SECTION;
   return {
-    pages,
+    pages: replace ? [page] : [...stream.pages, page],
+    discardedRows: replace ? stream.seenIds.size : stream.discardedRows,
+    seenIds: new Set([...stream.seenIds, ...rowIds(page)]),
+    seenCursors:
+      page.nextCursor === null
+        ? stream.seenCursors
+        : new Set([...stream.seenCursors, page.nextCursor]),
     nextCursor: page.nextCursor,
     pending: null,
-    status: held ? 'held' : 'cached',
-    issue: held ? 'page-limit' : null,
+    status: 'cached',
+    issue: null,
   };
 }
 
@@ -214,7 +221,21 @@ export function settleJumiaCachedHistoryPage(
     return markFailure(state, request.section, 'invalid-page');
   }
 
+  const merged = {
+    ...state,
+    latest:
+      !state.latest ||
+      savedTimestamp(page.batch.updatedAt) >
+        savedTimestamp(state.latest.batch.updatedAt)
+        ? page
+        : state.latest,
+    protectedPage: newerProtectedPage(state.protectedPage, page),
+    disputedFeedIds: new Set([
+      ...state.disputedFeedIds,
+      ...page.disputedFeedIds,
+    ]),
+  };
   return page.section === 'items'
-    ? { ...state, items: appendPage(state.items, page) }
-    : { ...state, feeds: appendPage(state.feeds, page) };
+    ? { ...merged, items: appendPage(state.items, page) }
+    : { ...merged, feeds: appendPage(state.feeds, page) };
 }

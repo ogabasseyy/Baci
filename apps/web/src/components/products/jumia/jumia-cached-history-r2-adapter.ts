@@ -35,8 +35,17 @@ const duplicateCheckPresentation: Record<
 function cachedSubmissionKind(
   batchStatus: Batch['status'],
   item: Item
-): 'cancelled-before-send' | 'not-started' | 'unknown' {
+):
+  | 'cancelled-before-send'
+  | 'not-started'
+  | 'unknown'
+  | 'created'
+  | 'rejected' {
   if (item.submissionStatus === 'cancelled') return 'cancelled-before-send';
+  if (item.batchFeedId) {
+    if (item.submissionStatus === 'completed') return 'created';
+    if (item.submissionStatus === 'failed') return 'rejected';
+  }
   if (
     (batchStatus === 'preflight' || batchStatus === 'preflight_blocked') &&
     item.submissionStatus === 'queued' &&
@@ -85,6 +94,11 @@ export function adaptJumiaR2CachedHistory(
       }
     : null;
   const disputed = new Set(protectedHistory?.disputes);
+  const saved = new Map(
+    (section === 'items' ? (page.savedObservations ?? []) : []).map(
+      (observation) => [observation.itemId, observation] as const
+    )
+  );
   const submissionKinds = items.map((item) =>
     cachedSubmissionKind(batch.status, item)
   );
@@ -142,6 +156,7 @@ export function adaptJumiaR2CachedHistory(
             : rows[index].submission,
       duplicateCheck: duplicateCheckPresentation[item.duplicateCheckStatus],
       receipt: { kind: 'unknown' } as const,
+      savedLifecycle: saved.get(item.id) ?? null,
     })),
   };
 }

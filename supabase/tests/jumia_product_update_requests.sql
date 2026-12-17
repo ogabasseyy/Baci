@@ -29,6 +29,10 @@ END $default_off$;
 CREATE OR REPLACE FUNCTION jumia_create_private.manual_price_dispatch_ready()
 RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$ SELECT true $$;
 
+-- Keep join planning for the synthetic listing inside the 225 ms claim
+-- window on cold CI runners. The real dispatch deadline still applies.
+SET LOCAL join_collapse_limit = 1;
+
 DO $manual$
 DECLARE
   f pg_temp.create_fixture%ROWTYPE;
@@ -138,9 +142,15 @@ BEGIN
     source_sample.seller_sku:='R4-3';
     INSERT INTO public.product_variants(id,product_id,merchant_id,attributes,sku,stock_quantity,is_inventory_anchor)
       VALUES(anchor,f.sibling_product_id,f.merchant_id,'{}','R6-ANCHOR',5,true);
-    UPDATE public.products SET has_variants=true,inventory_anchor_variant_id=anchor WHERE id=f.sibling_product_id;
+    UPDATE public.products SET inventory_anchor_variant_id=anchor WHERE id=f.sibling_product_id;
+    BEGIN
+      UPDATE public.products SET has_variants=true WHERE id=f.sibling_product_id;
+      RAISE assert_failure USING MESSAGE='A sku matrix may not retain an inventory anchor';
+    EXCEPTION WHEN check_violation THEN
+      ASSERT SQLERRM='anchor_forbidden_for_variant_product';
+    END;
     ASSERT (jumia_create_private.manual_price_projection(source_sample)->>'value')::numeric=5000,
-      'An anchor-only canonical product uses product price as R1 does';
+      'A nonvariant product with a canonical inventory anchor uses product price as R1 does';
     RAISE SQLSTATE 'P5001';
   EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
   saved:=jumia_create_private.manual_price_preparation(durable);

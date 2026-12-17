@@ -160,4 +160,32 @@ describe('CategoryCommittedHeaderHero', () => {
       })
     ).toBeNull();
   });
+
+  it('propagates merchant and category read errors instead of returning null', async () => {
+    mockGetCachedMerchantByDomain.mockRejectedValueOnce(
+      new Error('merchant read failed')
+    );
+
+    await expect(
+      CategoryCommittedHeaderHero({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+        }),
+      })
+    ).rejects.toThrow('merchant read failed');
+
+    mockGetCachedCategoryPageData.mockRejectedValueOnce(
+      new Error('category read failed')
+    );
+
+    await expect(
+      CategoryCommittedHeaderHero({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+        }),
+      })
+    ).rejects.toThrow('category read failed');
+  });
 });

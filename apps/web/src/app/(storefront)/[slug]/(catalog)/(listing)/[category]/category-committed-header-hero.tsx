@@ -1,4 +1,3 @@
-import { unstable_rethrow } from 'next/navigation';
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { CategoryRecentCarousel } from '@/components/storefront/ogabassey/components/CategoryRecentCarousel';
@@ -52,91 +51,86 @@ export async function CategoryCommittedHeaderHero({
     return null;
   }
 
-  try {
-    const merchant = isDomainIdentifier(slug)
-      ? await getCachedMerchantByDomain(slug)
-      : await getCachedMerchant(slug);
+  const merchant = isDomainIdentifier(slug)
+    ? await getCachedMerchantByDomain(slug)
+    : await getCachedMerchant(slug);
 
-    if (
-      !merchant ||
-      isStorefrontUnpublished(merchant) ||
-      merchant.slug !== 'ogabassey'
-    ) {
-      return null;
-    }
-
-    const data = await getCachedCategoryPageData(
-      merchant.id,
-      category,
-      slug,
-      0,
-      STOREFRONT_PRODUCTS_PER_PAGE
-    );
-
-    if (isCategoryUnavailable(data) || data.isCollection) {
-      return null;
-    }
-
-    const productSlots = getCategoryPageProductSlots(data);
-    const { categoryPageProducts, productsArePrePaginated } =
-      resolveCategoryPageProductGroups({
-        category,
-        country: merchant.country,
-        data,
-        hubProducts: [],
-        pageStartIndex: 0,
-        perPage: STOREFRONT_PRODUCTS_PER_PAGE,
-        productSlots,
-      });
-    const clientProducts = toClientCategoryPageProducts(categoryPageProducts);
-    const displayTitle = buildCategoryDisplayTitle(category);
-    const categoryImage = !data.isCollection
-      ? data.category?.image_url
-      : undefined;
-    const { showFeaturedCarousel } = resolveCategoryLeadMediaState({
-      categorySlug: category,
-      products: clientProducts,
-      categoryImage,
-      productsArePrePaginated: Boolean(productsArePrePaginated),
-      currentPage: 1,
-      currentPageNumber: 1,
-      prioritizeFirstRowImages: true,
-      viewMode: 'grid',
-    });
-    const basePath = isDomainIdentifier(slug) ? '' : `/${merchant.slug}`;
-
-    return (
-      <StorefrontRouteAppearance identifier={slug}>
-        <div
-          className={`${styles.page} flow-root pt-4`}
-          data-category-committed-hero=""
-        >
-          <style href="storefront-category-committed-hero" precedence="high">
-            {CATEGORY_COMMITTED_HERO_HIDE_CSS}
-          </style>
-          <CategoryPageHeaderHero
-            basePath={basePath}
-            displayTitle={displayTitle}
-            featured={
-              showFeaturedCarousel ? (
-                <CategoryRecentCarousel
-                  basePath={basePath}
-                  categoryImage={categoryImage}
-                  categoryName={displayTitle}
-                  disableAdWhenSelectorPresent="[data-category-listing-filtered]"
-                  key={category}
-                  preloadLeadImage={false}
-                  prioritizeLeadImage
-                  products={clientProducts}
-                />
-              ) : null
-            }
-          />
-        </div>
-      </StorefrontRouteAppearance>
-    );
-  } catch (error) {
-    unstable_rethrow(error);
+  if (
+    !merchant ||
+    isStorefrontUnpublished(merchant) ||
+    merchant.slug !== 'ogabassey'
+  ) {
     return null;
   }
+
+  const data = await getCachedCategoryPageData(
+    merchant.id,
+    category,
+    slug,
+    0,
+    STOREFRONT_PRODUCTS_PER_PAGE
+  );
+
+  if (isCategoryUnavailable(data) || data.isCollection) {
+    return null;
+  }
+
+  const productSlots = getCategoryPageProductSlots(data);
+  const { categoryPageProducts, productsArePrePaginated } =
+    resolveCategoryPageProductGroups({
+      category,
+      country: merchant.country,
+      data,
+      hubProducts: [],
+      pageStartIndex: 0,
+      perPage: STOREFRONT_PRODUCTS_PER_PAGE,
+      productSlots,
+    });
+  const clientProducts = toClientCategoryPageProducts(categoryPageProducts);
+  const displayTitle = buildCategoryDisplayTitle(category);
+  const categoryImage = !data.isCollection
+    ? data.category?.image_url
+    : undefined;
+  const { showFeaturedCarousel } = resolveCategoryLeadMediaState({
+    categorySlug: category,
+    products: clientProducts,
+    categoryImage,
+    productsArePrePaginated: Boolean(productsArePrePaginated),
+    currentPage: 1,
+    currentPageNumber: 1,
+    prioritizeFirstRowImages: true,
+    viewMode: 'grid',
+  });
+  const basePath = isDomainIdentifier(slug) ? '' : `/${merchant.slug}`;
+
+  return (
+    <StorefrontRouteAppearance identifier={slug}>
+      <div
+        className={`${styles.page} flow-root pt-4`}
+        data-category-committed-hero=""
+      >
+        <style href="storefront-category-committed-hero" precedence="high">
+          {CATEGORY_COMMITTED_HERO_HIDE_CSS}
+        </style>
+        <CategoryPageHeaderHero
+          basePath={basePath}
+          displayTitle={displayTitle}
+          featured={
+            showFeaturedCarousel ? (
+              <CategoryRecentCarousel
+                basePath={basePath}
+                categoryImage={categoryImage}
+                categoryName={displayTitle}
+                disableAdWhenSelectorPresent="[data-category-listing-filtered]"
+                key={category}
+                preloadLeadImage={false}
+                prioritizeLeadImage
+                products={clientProducts}
+              />
+            ) : null
+          }
+        />
+      </div>
+    </StorefrontRouteAppearance>
+  );
 }

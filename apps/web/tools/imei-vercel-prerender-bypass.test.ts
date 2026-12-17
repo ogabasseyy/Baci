@@ -170,17 +170,11 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     );
   });
 
-  it('checks anonymous and all three session probes across all nine URLs', async () => {
+  it('checks anonymous and session probes across nine URLs including mixed-case IMEI headers', async () => {
     const checked: [string, string][] = [];
     await mockDoc((url, opts) => {
-      const h = new Headers(opts?.headers);
-      if (hasSessionHeader(opts?.headers)) {
-        const key = h.has('cookie')
-          ? 'cookie'
-          : h.has('authorization')
-            ? 'authorization'
-            : 'x-supabase-auth-token';
-        checked.push([url, key]);
+      for (const key of Object.keys(opts?.headers ?? {})) {
+        if (hasSessionHeader({ [key]: 'probe' })) checked.push([url, key]);
       }
       return undefined;
     });
@@ -189,6 +183,12 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         [`https://ogabassey.com/${doc}`, 'cookie'],
         [`https://ogabassey.com/${doc}`, 'authorization'],
         [`https://ogabassey.com/${doc}`, 'x-supabase-auth-token'],
+        ...(doc.startsWith('imei-check')
+          ? [
+              [`https://ogabassey.com/${doc}`, 'Authorization'],
+              [`https://ogabassey.com/${doc}`, 'X-Supabase-Auth-Token'],
+            ]
+          : []),
       ])
     );
   });

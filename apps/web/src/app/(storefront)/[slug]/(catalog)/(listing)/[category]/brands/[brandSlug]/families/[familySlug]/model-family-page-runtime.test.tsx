@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mockConnection = vi.fn(() => Promise.resolve());
 const mockLoad = vi.fn();
 const mockGetPathPrefix = vi.fn();
 const mockContent = vi.fn();
@@ -23,7 +24,7 @@ vi.mock('../../brand-authority-page-content', () => ({
     return <div>family page</div>;
   },
 }));
-vi.mock('next/server', () => ({ connection: vi.fn() }));
+vi.mock('next/server', () => ({ connection: () => mockConnection() }));
 vi.mock('next/navigation', () => ({
   notFound: () => mockNotFound(),
 }));
@@ -58,6 +59,31 @@ describe('model family page runtime', () => {
       brandSlug: 'samsung',
       familySlug: 'galaxy-s',
     });
+    expect(mockContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: expect.objectContaining({ pathPrefix: '' }),
+      })
+    );
+  });
+
+  it('skips connection() and header prefix lookup for custom-domain requests', async () => {
+    const { modelFamilyPageRuntime } = await import(
+      './model-family-page-runtime'
+    );
+
+    render(
+      await modelFamilyPageRuntime.render({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+          brandSlug: 'samsung',
+          familySlug: 'galaxy-s',
+        }),
+      })
+    );
+
+    expect(mockConnection).not.toHaveBeenCalled();
+    expect(mockGetPathPrefix).not.toHaveBeenCalled();
     expect(mockContent).toHaveBeenCalledWith(
       expect.objectContaining({
         page: expect.objectContaining({ pathPrefix: '' }),

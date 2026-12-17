@@ -101,3 +101,8 @@ it.each([
   };
   expect(focusLookup(proposal, prior, latest)).toBe(proposal);
 });
+it('retains a peer with a separate question', () => {
+  expect(focusLookup(echoed, prior, `${text} How much is the other one?`)).toBe(
+    echoed
+  );
+});

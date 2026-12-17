@@ -58,7 +58,7 @@ export function groundPhoneShoppingPlan({
         plan.priority === 'price' ||
         !plan.priority))
       ? undefined
-      : getOgabasseyPhoneSpecTopic(text);
+      : getOgabasseyPhoneSpecTopic(latest);
   if (topic === null) return null;
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
@@ -254,7 +254,14 @@ export function groundPhoneShoppingPlan({
         ? []
         : (options.conditions.length
             ? options.conditions
-            : (suggested?.conditions ?? previousTarget?.conditions ?? [])
+            : ((suggested &&
+              !/\bconditions?\b/iu.test(latest) &&
+              (!target.conditions.length ||
+                suggested.conditions.every((c) =>
+                  target.conditions.some((t) => t === c)
+                ))
+                ? suggested.conditions
+                : previousTarget?.conditions) ?? [])
           ).filter(isCondition);
       return {
         ...target,

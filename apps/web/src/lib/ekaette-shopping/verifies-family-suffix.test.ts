@@ -197,3 +197,40 @@ it('grounds shared independent requirements', () => {
     )
   ).toContain('256 GB iphone 13');
 });
+it('checks edition prefixes', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which of the Pro iPhone models should I get, the 12 or the 13?'
+    )
+  ).toBeUndefined();
+});
+it('keeps configuration ahead of purpose', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone would you recommend with 256 GB for recording videos, the 12 or the 13?'
+    )
+  ).toContain('256 GB iphone 13');
+});
+it('keeps the original topic', async () => {
+  const { groundPhoneShoppingPlan } = await import(
+    './ground-phone-shopping-plan'
+  );
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Which iPhone has a better camera, 12 or 13?',
+      plan: {
+        intent: 'compare',
+        priority: null,
+        budget: null,
+        targets: ['iphone 12', 'iphone 13'].map((model) => ({
+          model,
+          storage: [],
+          colors: [],
+          conditions: [],
+        })),
+      },
+    })?.priority
+  ).toBe('camera');
+});

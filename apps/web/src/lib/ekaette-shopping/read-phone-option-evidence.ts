@@ -131,7 +131,7 @@ export function readPhoneOptionEvidence(
     const options = preference
       .replace(PREFERENCE, '$1')
       .split(
-        /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)(?=(?:please|how|what|where|when|can|could|is|are|do|does|would)\b)/i
+        /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)(?=(?:(?:my |our |the )?budget|please|how|what|where|when|can|could|is|are|do|does|would)\b)/i
       )[0];
     return options
       .split(/\bas (?:the )?(?:finish|colou?r)\b/i)
@@ -178,6 +178,7 @@ export function readPhoneOptionEvidence(
     groups(citedConditions)
       .map((part) =>
         part
+          .replace(/^(?:is|are) (.+?) (?:available|in stock)$/iu, '$1')
           .replace(/^how much (?:is|for) (?:a |an |the )?/iu, '')
           .replace(/\s+(?:one|phone|version)$/iu, '')
       )
@@ -211,7 +212,9 @@ export function readPhoneOptionEvidence(
       )
     );
   const conditions = conditionQuote
-    ? parsePhoneOptions(conditionQuote).conditions
+    ? parsePhoneOptions(
+        conditionQuote.split(/\b(?:instead of|rather than)\b/iu)[0]
+      ).conditions
     : [];
   return {
     storage: target.storage.filter(

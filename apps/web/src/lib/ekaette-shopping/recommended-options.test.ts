@@ -10,6 +10,7 @@ const phone = {
 };
 const prior: ShoppingState = { version: 1, targets: [phone], budget: null };
 it.each([
+  ['I prefer blue and my budget is ₦500k.', { colors: ['blue'] }],
   [
     'Can I get that exact storage in brand new instead of used?',
     { conditions: ['new'] },
@@ -143,4 +144,36 @@ it('uses suggestion filters only for the current lookup', async () => {
     conditions: [],
     colors: ['blue'],
   });
+});
+it.each([
+  ['Do you have it in blue? Is brand new available?', ['new']],
+  ['Do you have it in blue? What conditions are available?', []],
+  ['I prefer brand new instead of used.', ['new']],
+] as const)('does not replace a condition change with a suggested condition in %s', (latest, conditions) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: { ...prior, suggestion: { index: 0, gb: 128, condition: 'used' } },
+    plan: {
+      intent: 'lookup',
+      budget: null,
+      priority: 'stock',
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          conditions: latest.includes('instead')
+            ? ['used', 'new']
+            : latest.includes('brand')
+              ? ['new']
+              : [],
+          optionEvidence: {
+            conditions: latest.includes('instead')
+              ? 'I prefer brand new'
+              : latest,
+          },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0].conditions).toEqual(conditions);
 });

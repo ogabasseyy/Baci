@@ -48,7 +48,7 @@ export function focusLookup(
     plan.selectionIndex !== undefined ||
     plan.modelPreference != null ||
     plan.technicalDiscussion ||
-    /\b(?:both|them|they|each|either|all|these|those|phones|models)\b/i.test(
+    /\b(?:other|both|them|they|each|either|all|these|those|phones|models)\b/i.test(
       latest
     ) ||
     referencesPreviousComparison(latest)

@@ -84,9 +84,7 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
       prefix,
       getOgabasseyPhoneSpecTopic(prefix) ?? undefined
     ) ||
-    /\b(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe)\b/iu.test(
-      afterFamily
-    )
+    /\b(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe)\b/iu.test(prefix)
   )
     return;
   if (!/[,?:]\s*(?:the\s+)?$/iu.test(prefix)) return;
@@ -115,7 +113,7 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
       )
         .trim()
         .replace(/^(?:has|offers)\s+/iu, '')
-        .split(/\b(?:has|takes|offers)\b/iu)[0]
+        .split(/\b(?:has|takes|offers|for)\b/iu)[0]
         .trim()
         .replace(/^(?:buy|get|choose|recommend|pick|order)\s+/iu, '');
       return modifier

@@ -62,6 +62,7 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
       })
     ).toBeInTheDocument();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
   });
@@ -223,6 +224,7 @@ describe('[category]/[productSlug] PPR shell and query synchronization', () => {
     );
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantImage,
     });
     expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();

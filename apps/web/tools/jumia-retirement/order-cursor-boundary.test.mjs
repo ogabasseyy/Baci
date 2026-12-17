@@ -124,6 +124,11 @@ function assertCompletedPages(fixture, ids, upper) {
 function assertHeld(fixture, outcome, ids, initialLower, errorPattern) {
   fixture.assertNoCatalog();
   assert.deepEqual(
+    fixture.reads.filter(([, , path]) => path === '/orders/items'),
+    [],
+    'A refused listing must not fetch items from partial pages'
+  );
+  assert.deepEqual(
     fixture.orderWindows,
     pageWindows(ids, initialLower, firstRun)
   );

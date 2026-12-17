@@ -77,6 +77,7 @@ describe('CookieConsent', () => {
     const customize = screen.getByRole('button', { name: 'Customize' });
     customize.focus();
     fireEvent.click(customize);
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-consent-editing');
 
     const close = screen.getByRole('button', { name: 'Close details' });
     expect(close).toHaveFocus();

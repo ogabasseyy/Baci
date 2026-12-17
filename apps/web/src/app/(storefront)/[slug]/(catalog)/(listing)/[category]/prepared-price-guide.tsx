@@ -1,5 +1,6 @@
 import { formatCanonicalProductConditionLabel } from '@baci/shared/lib';
 import { getProductUrl } from '@/lib/product-url';
+import { PriceGuideControls } from './price-guide-controls';
 import { money } from './price-guide-money';
 import { priceGuideRange } from './price-guide-range';
 import type { Listing, PriceGuideProps as Props } from './price-guide-rows';
@@ -128,6 +129,7 @@ export function PreparedPriceGuide({
           `Conditions shown here include ${conditions.join(', ')}.`}{' '}
         Select a product to check the exact price for your configuration.
       </p>
+      <PriceGuideControls />
       {groups.length > 1 && (
         <nav aria-label="Jump to prices" className="mt-4 flex flex-wrap gap-2">
           {groups.map((group) => (

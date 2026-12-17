@@ -58,10 +58,6 @@ export function PreviewProductGrid({
             <div
               aria-hidden="true"
               className="mb-3 grid aspect-square place-items-center rounded-xl bg-muted"
-              style={{
-                background:
-                  'color-mix(in srgb,var(--store-primary, #475569) 7%,white)',
-              }}
             >
               <svg
                 aria-hidden="true"

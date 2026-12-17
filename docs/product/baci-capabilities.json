@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T18:16:35Z",
-  "source_revision": "9917e509e0ff5fdffe7372efd2357cec296590ea",
-  "evidence_digest": "55af4d33722a094d383fb06219a848fbb83d4e07f472867c88daba1d2fdd2d0e",
-  "claims_digest": "7ac671098376019dc58324137d649075b39284476b15339c5e0c30fc77bfbf3b",
+  "reviewed_at": "2026-12-17T18:48:14Z",
+  "source_revision": "7756d4f71c4607d0f196eea3da752bb034d788f9",
+  "evidence_digest": "b6b92b2a3a13a29c26bcb0e8fcb658fb2dfef58a223b795d12e3a768abb58d01",
+  "claims_digest": "c2f2d99485d8f6be4d1cf07baa9a1d62e9331f067dc54d83becceba36cf5733b",
   "review_scope": "Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {

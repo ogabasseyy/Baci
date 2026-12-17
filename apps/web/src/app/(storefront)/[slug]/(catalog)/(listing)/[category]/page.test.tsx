@@ -1,6 +1,6 @@
 import './page.test-support';
 import { render, screen } from '@testing-library/react';
-import { Fragment, Suspense } from 'react';
+import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORY_HUB_DEFAULTS } from '@/config/category-hub-defaults';
 import {
@@ -187,7 +187,8 @@ describe('category page route', () => {
       };
     };
 
-    expect(ui.type).toBe(Fragment);
+    expect(ui.type).toBe('div');
+    expect(ui.props).toHaveProperty('data-category-page-shell', '');
     const [
       preloadElement,
       committedHeroElement,

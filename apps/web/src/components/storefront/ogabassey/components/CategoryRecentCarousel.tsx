@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import {
@@ -20,6 +20,7 @@ import {
   type LaunchProductSlide,
   type LaunchSlide,
 } from './LaunchCarousel';
+import { useScopedSelectorPresence } from './use-scoped-selector-presence';
 
 // The configured in-feed banner placement for the carousel ad slide.
 const AD_PLACEMENT = 'CATEGORY_CAROUSEL_BANNER' as const;
@@ -63,42 +64,11 @@ export function CategoryRecentCarousel({
   const merchant = useMerchantSafe();
   const basePath = basePathOverride ?? merchant?.basePath ?? '';
   const sectionRef = useRef<HTMLElement>(null);
-  const [isAdSuppressed, setIsAdSuppressed] = useState(false);
-
-  useEffect(() => {
-    if (!disableAdWhenSelectorPresent) {
-      setIsAdSuppressed(false);
-      return;
-    }
-
-    const scopeRoot = disableAdScopeSelector
-      ? (sectionRef.current?.closest(disableAdScopeSelector) ?? null)
-      : document.body;
-
-    if (!scopeRoot) {
-      setIsAdSuppressed(false);
-      return;
-    }
-
-    const syncSuppression = () => {
-      setIsAdSuppressed(
-        Boolean(scopeRoot.querySelector(disableAdWhenSelectorPresent))
-      );
-    };
-
-    syncSuppression();
-
-    if (typeof MutationObserver === 'undefined') {
-      return;
-    }
-
-    const observer = new MutationObserver(syncSuppression);
-    observer.observe(scopeRoot, {
-      childList: true,
-      subtree: true,
-    });
-    return () => observer.disconnect();
-  }, [disableAdScopeSelector, disableAdWhenSelectorPresent]);
+  const isAdSuppressed = useScopedSelectorPresence(
+    sectionRef,
+    disableAdWhenSelectorPresent,
+    disableAdScopeSelector
+  );
 
   const productSlides: LaunchProductSlide[] =
     selectCategoryRecentCarouselProducts(products).map(

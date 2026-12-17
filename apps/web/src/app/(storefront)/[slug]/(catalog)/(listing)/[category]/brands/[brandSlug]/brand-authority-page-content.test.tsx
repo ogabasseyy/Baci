@@ -99,7 +99,9 @@ describe('BrandAuthorityPageContent', () => {
         name: 'Samsung Phones and Prices in Nigeria',
       })
     ).toBeInTheDocument();
-    expect(screen.getByText('Samsung Galaxy A56')).toBeInTheDocument();
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toBeInTheDocument();
     expect(
       screen.getByText('Compare six active Samsung phones.')
     ).toHaveAttribute('data-cwv-lcp-copy', 'authority-hub');
@@ -200,30 +202,27 @@ describe('BrandAuthorityPageContent', () => {
     const { rerender } = render(
       <BrandAuthorityPageContent page={{ ...page, products: threeProducts }} />
     );
-    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
-      'data-priority',
-      'true'
-    );
-    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
-      'data-loading',
-      'eager'
-    );
-    expect(screen.getByText('Samsung Galaxy A36')).toHaveAttribute(
-      'data-priority',
-      'false'
-    );
-    expect(screen.getByText('Samsung Galaxy A36')).toHaveAttribute(
-      'data-loading',
-      'eager'
-    );
-    expect(screen.getByText('Samsung Galaxy A26')).toHaveAttribute(
-      'data-priority',
-      'false'
-    );
-    expect(screen.getByText('Samsung Galaxy A26')).toHaveAttribute(
-      'data-loading',
-      'default'
-    );
+    expect(
+      screen.getByRole('heading', { name: 'Compare Samsung prices' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'true');
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      screen.getByText('Samsung Galaxy A36', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A36', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      screen.getByText('Samsung Galaxy A26', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A26', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'default');
 
     rerender(
       <BrandAuthorityPageContent
@@ -234,13 +233,52 @@ describe('BrandAuthorityPageContent', () => {
         }}
       />
     );
-    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
-      'data-priority',
-      'false'
-    );
-    expect(screen.getByText('Samsung Galaxy A56')).toHaveAttribute(
-      'data-loading',
-      'default'
-    );
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'default');
   });
+});
+
+it('keeps the Pixel search heading, introduction and first product intact', async () => {
+  const { BrandAuthorityPageContent } = await import(
+    './brand-authority-page-content'
+  );
+  const heading = 'Google Pixel Phones and Prices in Nigeria';
+  const intro = 'Explore Google Pixel phones from Ogabassey.';
+  const products = ['Google Pixel 9', 'Google Pixel 8'].map((name, index) => ({
+    ...page.products[0],
+    id: String(index),
+    name,
+    slug: `google-pixel-${9 - index}`,
+    price: 510000 - index * 100000,
+  }));
+  const { container } = render(
+    <BrandAuthorityPageContent
+      page={{
+        ...page,
+        heading,
+        intro,
+        products,
+        canonicalUrl: 'https://ogabassey.com/smartphones/brands/google',
+        brand: { displayName: 'Google Pixel' },
+      }}
+    />
+  );
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(heading);
+  expect(screen.getByText(intro)).toHaveAttribute(
+    'data-cwv-lcp-copy',
+    'authority-hub'
+  );
+  expect(container.querySelector('[data-priority="true"]')).toHaveTextContent(
+    'Google Pixel 9'
+  );
+  expect(
+    screen.getByRole('link', { name: /Compare 2 listings/ })
+  ).toHaveAttribute('href', '#compare-listed-prices');
+  expect(
+    screen.getByText('What should I check before buying a phone?')
+  ).toBeInTheDocument();
 });

@@ -8,6 +8,7 @@ import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/categ
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { buildStoreUrl } from '@/lib/store-url';
+import { getStorefrontAgentAvailability } from '@/lib/storefront-agent-availability';
 import {
   buildHubPaginationBasePath,
   resolveCarriedHubSlug,
@@ -39,6 +40,7 @@ import {
 } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
 import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
+import { ListingPriceGuide } from './listing-price-guide';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
@@ -274,6 +276,35 @@ export async function CategoryPageContent({
           />
         </V2ComparisonScope>
         <div className={`${categoryPageStyles.page} flow-root pb-20`}>
+          {merchant.slug === 'ogabassey' &&
+            currencyCode === 'NGN' &&
+            currentPage === 1 &&
+            !graphics &&
+            !graphicsHub &&
+            !hubSlug &&
+            !trustedGraphics &&
+            !data.productsQueryFailed && (
+              <ListingPriceGuide
+                label={categoryName}
+                products={categoryPageProducts
+                  .slice(0, STOREFRONT_PRODUCTS_PER_PAGE)
+                  .map((product) => ({
+                    ...product,
+                    id: String(product.id),
+                    slug: product.slug ?? '',
+                    condition: product.condition ?? '',
+                    price: product.rawPrice,
+                    availability:
+                      getStorefrontAgentAvailability({
+                        manage_stock: product.manage_stock,
+                        stock: product.stock,
+                      }).availability === 'in_stock'
+                        ? ('InStock' as const)
+                        : ('OutOfStock' as const),
+                  }))}
+                prefix={baseUrl}
+              />
+            )}
           <CategoryHubSections hub={hubContent} />
         </div>
       </CategoryPageMerchantShell>

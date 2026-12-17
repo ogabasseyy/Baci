@@ -1,6 +1,11 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`eea5dd3948a58e885973a695ddc7789b2838bc0b`. Muse pilot access tokens last
+one hour. The broker keeps Muse sign-in separate from the previous owner's
+browser session. Live portal validation remains pending.
+
+Previously reviewed 17 December 2026 against source revision
 `2dac85b83ddfa5b083077147ee3396e6f309073a`. Re-reviewed Jumia connection
 management, order sync, and legacy catalog import and unbatched export
 retirement. Web Channels and Products can review and stage source-only Gaming

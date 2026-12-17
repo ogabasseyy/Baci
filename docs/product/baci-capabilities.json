@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T19:52:26Z",
-  "source_revision": "2dac85b83ddfa5b083077147ee3396e6f309073a",
-  "evidence_digest": "efe003beb0eb4a8a150998600ab5ce7a95a9933bc1539fe7c23bddb85bac17cc",
-  "claims_digest": "975a223423da3d163480513a46603828ce12969c6e0dc56f5afa715d49e61736",
-  "review_scope": "Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T19:58:20Z",
+  "source_revision": "eea5dd3948a58e885973a695ddc7789b2838bc0b",
+  "evidence_digest": "6a3e4b18ec72159c9e19fddbe97958e26f24a9f90a4f262e8937833062556fc3",
+  "claims_digest": "d709cef91185b9f990cd1bff001a629bc1068e35e08e3acf1c43ef83954824c0",
+  "review_scope": "Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending.",
   "capabilities": [
     {
       "id": "payments",
@@ -338,14 +338,15 @@
       "id": "muse-storefront-oauth",
       "title": "Muse storefront builder authorization",
       "status": "code_evidenced",
-      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts.",
+      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts. Muse pilot access tokens last one hour. Muse browser authorization isolates the existing owner session.",
       "limitations": "The client does not grant publishing rights. Live authorization, hosted MCP tool discovery and directory approval require separate verification.",
       "source_refs": [
         "apps/web/tools/builder-auth/pilot-policy.ts",
         "apps/web/tools/builder-auth/provider.ts",
         "apps/web/tools/builder-auth/write-consent-page.ts",
         "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
-        "apps/web/src/app/auth/builder-oauth/start/page.tsx"
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx",
+        "apps/web/tools/builder-auth/muse-session.ts"
       ]
     },
     {

@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerFeedStatusToastTests } from './client-page.feed-status.test-support';
 import type { JumiaIntegration } from './use-jumia-integrations';
 
 /* ------------------------------------------------------------------ */
@@ -472,48 +473,14 @@ describe('ChannelsClientPage', () => {
       sync_error: null,
     };
 
-    it('shows an observation toast after an explicit feed check', async () => {
-      mockCheckProductFeedStatus.mockResolvedValueOnce({
-        ok: true,
-        message: '2 Jumia feeds checked. Listing approval is unverified.',
-      });
-      setupHook({ integrations: [integration] });
-      const user = userEvent.setup();
-      render(<ChannelsClientPage />);
-
-      await user.click(
-        screen.getByRole('button', { name: /check feed status/i })
-      );
-
-      await waitFor(() => {
-        expect(mockCheckProductFeedStatus).toHaveBeenCalledWith('int-1');
-      });
-      expect(mockToast).toHaveBeenCalledWith({
-        title: '2 Jumia feeds checked. Listing approval is unverified.',
-      });
-      expect(mockRefetch).toHaveBeenCalled();
-    });
-
-    it('shows an error toast when feed checks fail', async () => {
-      mockCheckProductFeedStatus.mockResolvedValueOnce({
-        ok: false,
-        error: 'Feed lookup failed',
-      });
-      setupHook({ integrations: [integration] });
-      const user = userEvent.setup();
-      render(<ChannelsClientPage />);
-
-      await user.click(
-        screen.getByRole('button', { name: /check feed status/i })
-      );
-
-      await waitFor(() => {
-        expect(mockToast).toHaveBeenCalledWith({
-          title: 'Feed status check failed',
-          description: 'Feed lookup failed',
-          variant: 'destructive',
-        });
-      });
+    registerFeedStatusToastTests({
+      mockCheckProductFeedStatus,
+      mockRefetch,
+      mockToast,
+      renderConnected: () => {
+        setupHook({ integrations: [integration] });
+        render(<ChannelsClientPage />);
+      },
     });
 
     it('opens the publish dialog for the selected integration', async () => {

@@ -107,9 +107,25 @@ BEGIN
       -- waiting without serializing the common uncontended path.
       SELECT a.* INTO rotation FROM private.brilstash_rotation a
       WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE;
-      IF NOT FOUND OR NOT EXISTS (SELECT FROM private.brilstash_full_releases r
-          WHERE r.id=snapshot.id AND r.revoked_at IS NULL AND private.brilstash_full_inventory_ok(r.id)
-          AND public.read_brilstash_page(p_bearer,1,100,250000)=pilot)
+      IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM private.brilstash_full_releases r
+  JOIN private.brilstash_installations i ON i.id=r.installation_id
+    AND i.active_generation_id=r.pilot_generation_id AND i.intended_credential_id=r.credential_id
+    AND i.serving_revision=r.serving_revision AND i.credential_revision=r.credential_revision
+    AND i.catalogue_revision=r.catalogue_revision AND i.admission='open' AND i.retired_at IS NULL
+  WHERE r.digest=coalesce(rotation.current_digest,p_digest) AND (rotation.root IS NULL OR rotation.installation_id=i.id) AND r.revoked_at IS NULL AND r.pilot_digest=pilot->>'payloadDigest'
+    AND r.pilot_generation_id=(pilot->>'generationId')::uuid AND r.credential_id=(pilot->>'credentialId')::uuid
+    -- Revalidate all eligibility predicates in this one statement snapshot.
+    AND public.read_brilstash_page(p_bearer,1,100,250000)=pilot
+    AND EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=i.id
+       AND c.id=r.credential_id AND c.bearer_digest=sha256(convert_to(p_bearer,'UTF8'))
+       AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>statement_timestamp()))
+    AND private.brilstash_full_inventory_ok(r.id) IS TRUE
+    AND r.source_time <= statement_timestamp()
+    AND (r.source_time > statement_timestamp() - interval '26 hours' OR EXISTS (
+      SELECT FROM private.brilstash_full_refreshes f WHERE f.release_id=r.id
+        AND f.checked_at >= r.source_time AND f.checked_at <= statement_timestamp()
+        AND f.checked_at > statement_timestamp() - interval '26 hours'
+    )) AND r.id=snapshot.id)
       THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
     END IF;
     IF (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
@@ -404,11 +420,13 @@ BEGIN
    THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';
  END IF;
+ IF control.quiet_until>clock_timestamp() OR (control.downloaded AND control.quiet_until+interval '3 hours'>clock_timestamp())
+   OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
+ PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
  -- Only a changed publication needs the lease lock. Re-read after
  -- locking the prior release so concurrent page extensions are observed.
  SELECT * INTO STRICT control FROM private.brilstash_rotation
  WHERE installation_id=prior.installation_id AND current_digest=expected FOR UPDATE;
- PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
  IF NOT EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
    AND (protected_until IS NULL OR protected_until<clock_timestamp())
    AND control.quiet_until-interval '1 hour'+make_interval(secs=>partner_drain_seconds+10+promotion_allowance_seconds)<=clock_timestamp() FOR UPDATE) THEN RETURN 'deferred'; END IF;

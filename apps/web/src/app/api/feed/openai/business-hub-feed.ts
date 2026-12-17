@@ -3,6 +3,7 @@ import {
   resolveCatalogProductAvailability,
   resolveCatalogVariantAvailability,
 } from '@baci/shared/lib/product-inventory';
+import { businessHubMarket } from '@/lib/business-hub-market';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { stripHtmlTags } from '@/lib/sanitize-core';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
@@ -142,6 +143,8 @@ export function generateBusinessHubFeed(
   baseUrl: string,
   manifest: ImageManifestMap = {}
 ) {
+  const market = businessHubMarket(merchant);
+  if (!market) return [];
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const digits = getCurrencyFractionDigits(currency);
   function money(value: number) {
@@ -190,6 +193,9 @@ export function generateBusinessHubFeed(
       return [
         {
           item_id: id,
+          store_country: market.country,
+          target_countries: [market.country],
+          is_eligible_search: market.enabled,
           title: selection
             ? [title, ...Object.values(selection)].join(' - ')
             : title,

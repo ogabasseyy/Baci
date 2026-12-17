@@ -14,7 +14,7 @@ const { merchant, product, parseLine } = createLegacyFeedTestFixtures();
 const request = () =>
   GET(
     new NextRequest(
-      'https://ogabassey.com/feeds/openai-products.jsonl?merchant_slug=other',
+      'https://ogabassey.com/feeds/openai-products.jsonl?preview=1&merchant_slug=other',
       { headers: { host: 'ogabassey.com' } }
     )
   );
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.resolve.mockResolvedValue({
     success: true,
-    merchant: { ...merchant, is_published: true },
+    merchant: { ...merchant, country: 'Nigeria', is_published: true },
   });
 });
 it('serves complete discovery records for the host, excluding invalid products', async () => {
@@ -53,7 +53,11 @@ it('serves complete discovery records for the host, excluding invalid products',
     availability: 'in_stock',
   });
   expect(row).not.toHaveProperty('enable_checkout');
-  expect(row).not.toHaveProperty('target_countries');
+  expect(row).toMatchObject({
+    store_country: 'NG',
+    target_countries: ['NG'],
+    is_eligible_search: false,
+  });
 });
 it('groups variants by stable identity, with unique selections and public attributes only', async () => {
   mocks.load.mockResolvedValue({
@@ -175,5 +179,39 @@ it('preserves feature options and row boundaries across chunks', async () => {
   expect(rows.at(-1)?.variant_dict).toEqual({
     features: 'HDR',
     size: '32-inch',
+  });
+});
+
+it('withholds unconfirmed uploads before loading the catalogue', async () => {
+  const res = await GET(
+    new NextRequest(
+      'https://ogabassey.com/feeds/openai-products.jsonl?country=US',
+      { headers: { host: 'ogabassey.com' } }
+    )
+  );
+  expect(res.status).toBe(422);
+  expect(mocks.load).not.toHaveBeenCalled();
+});
+it('allows a US storefront with USD pricing to serve the default upload', async () => {
+  mocks.resolve.mockResolvedValue({
+    success: true,
+    merchant: {
+      ...merchant,
+      country: 'US',
+      payout_currency: 'USD',
+      is_published: true,
+    },
+  });
+  mocks.load.mockResolvedValue({ products: [product({ brand: 'Acme' })] });
+  const res = await GET(
+    new NextRequest('https://shop.example.com/feeds/openai-products.jsonl', {
+      headers: { host: 'shop.example.com' },
+    })
+  );
+  expect(parseLine(await res.text())).toMatchObject({
+    target_countries: ['US'],
+    store_country: 'US',
+    is_eligible_search: true,
+    price: '50000.00 USD',
   });
 });

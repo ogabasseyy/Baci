@@ -5,6 +5,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { STOREFRONT_FEED_ROUTES } from '@/config/storefront-feed-routes';
+import { businessHubMarket } from '@/lib/business-hub-market';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
@@ -21,6 +22,7 @@ export default async function OpenAIProductsPage() {
       slug: merchant.slug,
       custom_domain: merchant.custom_domain,
     }) + STOREFRONT_FEED_ROUTES.openaiBusinessHub;
+  const market = businessHubMarket(merchant);
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   return (
     <div className="max-w-3xl space-y-6">
@@ -40,7 +42,14 @@ export default async function OpenAIProductsPage() {
             Your feed uses {currency}. Standard OpenAI uploads target the US.
             Confirm your market and currency with OpenAI before submitting.
           </p>
-          {isStorefrontAgentDiscoveryAllowed(merchant) ? (
+          {!isStorefrontAgentDiscoveryAllowed(merchant) ? (
+            <p>
+              Publish your storefront and enable agent discovery to make your
+              feed available.
+            </p>
+          ) : !market ? (
+            <p>Set your store country to preview your catalogue.</p>
+          ) : market.enabled ? (
             <>
               <Label htmlFor="openai-url">Hosted URL</Label>
               <div className="flex gap-2">
@@ -67,10 +76,16 @@ export default async function OpenAIProductsPage() {
               </ol>
             </>
           ) : (
-            <p>
-              Publish your storefront and enable agent discovery to make your
-              feed available.
-            </p>
+            <div className="space-y-3">
+              <p>
+                Uploads are unavailable for this market and currency. This
+                preview has product discovery disabled. Do not submit it to
+                Business Hub.
+              </p>
+              <a className="underline" href={`${url}?preview=1`}>
+                Preview catalogue (JSONL)
+              </a>
+            </div>
           )}
           <a
             className="underline"

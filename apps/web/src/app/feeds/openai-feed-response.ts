@@ -10,6 +10,7 @@ import {
   buildAgentDiscoveryDisabledResponse,
   buildAgentDiscoveryUnavailableResponse,
 } from '@/lib/agentic/storefront-agent-discovery-response';
+import { businessHubMarket } from '@/lib/business-hub-market';
 import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
@@ -88,6 +89,21 @@ export async function createPublicOpenAIFeedResponse(
 
   try {
     const merchant = toOpenAIFeedMerchant(resolution.merchant);
+    if (format === 'businessHub') {
+      const market = businessHubMarket(merchant);
+      if (
+        !market ||
+        (!market.enabled && request.nextUrl.searchParams.get('preview') !== '1')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Business Hub uploads are unavailable for this storefront market or currency.',
+          },
+          { status: 422, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
+        );
+      }
+    }
     const { imageManifest, products } = await getCachedOpenAIFeedData(
       merchant.id
     );

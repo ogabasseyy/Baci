@@ -17,14 +17,15 @@ it.each([
       slug: 'other',
       custom_domain,
       is_published: true,
-      payout_currency: 'NGN',
+      country: 'US',
+      payout_currency: 'USD',
     },
   });
   render(await Page());
   expect(screen.getByLabelText('Hosted URL')).toHaveValue(
     `https://${host}/feeds/openai-products.jsonl`
   );
-  expect(screen.getByText(/NGN/)).toBeInTheDocument();
+  expect(screen.getByText(/USD/)).toBeInTheDocument();
 });
 it('withholds disabled feed links', async () => {
   getMerchantForUser.mockResolvedValue({
@@ -32,4 +33,24 @@ it('withholds disabled feed links', async () => {
   });
   render(await Page());
   expect(screen.queryByLabelText('Hosted URL')).toBeNull();
+});
+
+it('only offers a preview for an unconfirmed market', async () => {
+  getMerchantForUser.mockResolvedValue({
+    merchant: {
+      slug: 'other',
+      country: 'NG',
+      payout_currency: 'NGN',
+      is_published: true,
+    },
+  });
+  render(await Page());
+  expect(screen.queryByLabelText('Hosted URL')).toBeNull();
+  expect(
+    screen.getByRole('link', { name: /preview catalogue/i })
+  ).toHaveAttribute(
+    'href',
+    'https://other.usebaci.com/feeds/openai-products.jsonl?preview=1'
+  );
+  expect(screen.queryByText(/paste the URL/i)).toBeNull();
 });

@@ -4,6 +4,7 @@ import {
   type EkaetteProductSpecResult,
   researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
+import { isProviderCoolingDown } from '@/ai/provider-cooldown';
 import { OGABASSEY_CHAT_MODEL_ID } from '@/app/api/chat/ogabassey-model-providers';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
@@ -31,6 +32,15 @@ export function createPhoneShoppingResearch(
     if (signal.aborted || available <= 0) return null;
     const remaining = Math.min(6000, available - synthesisReserveMs);
     const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    if (isProviderCoolingDown(`openai:${request.model}`)) {
+      return alreadyAdmitted
+        ? researchEkaetteProductSpecs({
+            ...request,
+            cacheOnly: true,
+            abortSignal: signal,
+          })
+        : null;
+    }
     const keyFor = (scope: typeof focus) =>
       JSON.stringify([
         merchantId,
@@ -84,6 +94,15 @@ export function createPhoneShoppingResearch(
           })
         : null;
     }
+    if (focus && alreadyAdmitted && synthesisReserveMs) {
+      const exact = await researchEkaetteProductSpecs({
+        ...request,
+        cacheOnly: true,
+        abortSignal: signal,
+      });
+      if (signal.aborted) return null;
+      if (exact) return exact;
+    }
     const abortSignal = AbortSignal.any([
       signal,
       AbortSignal.timeout(remaining),
@@ -113,38 +132,50 @@ export function createPhoneShoppingResearch(
     const inlineMs = broad ? 2100 : 1500;
     if (!alreadyAdmitted || !synthesisReserveMs || remaining <= inlineMs)
       return pending;
+    const keepAlive = () => {
+      if (signal.aborted) return;
+      try {
+        after(async () => {
+          await pending;
+        });
+      } catch {
+        // Standalone callers still respect the original deadline.
+      }
+    };
+    // A completed same-topic lookup used to be consulted only after the
+    // entire inline timeout. Prefer an exact hit, otherwise let the already
+    // verified public facts unblock synthesis while the focus refresh runs.
+    const broader =
+      broad ??
+      (focus
+        ? researchEkaetteProductSpecs({
+            ...request,
+            focus: undefined,
+            cacheOnly: true,
+            abortSignal: signal,
+          }).catch(() => null)
+        : undefined);
+    const first = broader
+      ? Promise.race([
+          pending.then((spec) => (spec ? { spec, refresh: false } : null)),
+          broader.then((spec) => (spec ? { spec, refresh: true } : null)),
+        ]).then(async (winner) => {
+          if (winner) return winner;
+          const spec = (await pending) ?? (await broader);
+          return { spec, refresh: false };
+        })
+      : pending.then((spec) => ({ spec, refresh: false }));
     try {
-      const exact = await withTimeout(
-        broad
-          ? Promise.race([
-              pending.then((value) => value ?? broad),
-              broad.then((value) => value ?? pending),
-            ])
-          : pending,
+      const { spec, refresh } = await withTimeout(
+        first,
         inlineMs,
         'Continue research after reply'
       );
-      if (exact) return exact;
+      if (refresh) keepAlive();
+      return signal.aborted ? null : spec;
     } catch {
-      if (!signal.aborted) {
-        try {
-          after(async () => {
-            await pending;
-          });
-        } catch {
-          // No request lifecycle in standalone callers. The original deadline still applies.
-        }
-      }
+      keepAlive();
+      return null;
     }
-    // Broader verified facts for this same product and topic can still
-    // inform the answer. Never substitute another focus or a different model.
-    return focus && !signal.aborted
-      ? researchEkaetteProductSpecs({
-          ...request,
-          focus: undefined,
-          cacheOnly: true,
-          abortSignal: signal,
-        })
-      : null;
   };
 }

@@ -11,6 +11,7 @@ import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { readPhoneOrdinals } from '@/app/api/chat/read-phone-ordinals';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { executePhoneShopping } from './execute-phone-shopping';
@@ -35,7 +36,10 @@ export async function runPhoneShoppingTurn(input: {
   signal: AbortSignal;
   prior?: ShoppingState;
   legacyFallback?: boolean;
-  decision?: Awaited<ReturnType<typeof requestShoppingDecision>>;
+  decision?: Omit<
+    Awaited<ReturnType<typeof requestShoppingDecision>>,
+    'plan'
+  > & { plan: ShoppingPlan | null };
 }) {
   const { tenant, signal } = input;
   const messages = getOgabasseyShoppingHistory(input.messages);

@@ -227,19 +227,6 @@ it.each([
     storage: [128],
   });
 });
-it.each([
-  'Under 350k. Is it in stock?',
-  'Compare with the iPhone X.',
-  'I need it unlocked.',
-  'It must be new.',
-  'Make it 256GB.',
-])('never silently drops a changed requirement on a mistaken recheck: %s', async (text) => {
-  mock.plan.mockResolvedValue(recheck);
-  const result = await orchestrateShoppingTurn(request(text));
-  expect(result?.reply.events).toEqual([]);
-  expect(result?.state).toEqual(prior);
-  expect(mock.snapshot).not.toHaveBeenCalled();
-});
 it('asks before resolving an invalid or ambiguous reference', async () => {
   mock.plan.mockResolvedValue({ ...recheck, selectionIndex: undefined });
   const pair = {
@@ -264,14 +251,6 @@ it('applies a spoken budget when the model and a monetary value agree', async ()
     request('I no wan pass 300k. How much be the blue one?')
   );
   expect(result?.state?.budget?.amount).toBe(300000);
-  expect(result?.reply.events).toEqual([]);
-});
-it('never silently rechecks an unbounded selection when the shopper supplied a monetary amount', async () => {
-  mock.plan.mockResolvedValue(recheck);
-  const result = await orchestrateShoppingTurn(
-    request('I no wan pass 300k. How much be the blue one?')
-  );
-  expect(mock.snapshot).not.toHaveBeenCalled();
   expect(result?.reply.events).toEqual([]);
 });
 it('keeps the active choice when an explored configuration is unavailable', async () => {

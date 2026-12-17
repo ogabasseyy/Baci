@@ -1,7 +1,8 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { merchantShopping } from '@/lib/ekaette-shopping/merchant-shopping';
+import { pendingContact } from '@/lib/ekaette-shopping/pending-contact';
 import { withChatTenantHeader } from './chat-tenant';
-import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { tryFastCatalogResponse } from './fast-catalog-response';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
@@ -39,7 +40,7 @@ export async function tryOgabasseyPreferredResponse(
   let commerceContext: ReturnType<
     typeof resolveOgabasseyCommerceContext
   > | null = null;
-  if (tenant.merchantSlug === 'ogabassey' && provider === 'auto') {
+  if (merchantShopping(tenant) && provider === 'auto') {
     if (request.signal.aborted) {
       return withChatTenantHeader(
         createClientClosedRequestResponse(),
@@ -47,11 +48,7 @@ export async function tryOgabasseyPreferredResponse(
       );
     }
     commerceContext = resolveOgabasseyCommerceContext(messages);
-    const previous = messages.at(-2);
-    if (
-      commerceContext.explicitPersonal ||
-      (previous && classifyOgabasseyChatTurn(previous).collectsContact)
-    ) {
+    if (commerceContext.explicitPersonal || pendingContact(messages)) {
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           request,
@@ -60,13 +57,6 @@ export async function tryOgabasseyPreferredResponse(
         tenant.merchantSlug
       );
     }
-    const remote = await tryOgabasseyVpsChat(
-      request,
-      messages,
-      tenant,
-      remainingRouteMs()
-    );
-    if (remote) return remote;
     const response = await tryOgabasseyPhoneResponse(
       request,
       messages,
@@ -78,7 +68,26 @@ export async function tryOgabasseyPreferredResponse(
       }
     );
     if (response) return response;
-    const action = !decided && buildOgabasseyOrderAction(messages);
+    // A one-message pilot cannot resume a conversation, resolve a saved
+    // selection or second-guess a completed planner decision.
+    if (
+      tenant.merchantSlug === 'ogabassey' &&
+      !decided &&
+      !request.headers.has('x-baci-shopping-state') &&
+      messages.filter((t) => t.role === 'user').length === 1
+    ) {
+      const remote = await tryOgabasseyVpsChat(
+        request,
+        messages,
+        tenant,
+        remainingRouteMs()
+      );
+      if (remote) return remote;
+    }
+    const action =
+      tenant.merchantSlug === 'ogabassey' &&
+      !decided &&
+      buildOgabasseyOrderAction(messages);
     if (action) {
       const supportsOrderActions =
         request.headers.get('x-baci-chat-order-actions') === '1';

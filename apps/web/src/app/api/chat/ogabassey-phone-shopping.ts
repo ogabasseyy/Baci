@@ -1,13 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
-import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
-import type { ChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
-import type { compileShoppingIntent } from '@/lib/ekaette-shopping/compile-shopping-intent';
-import type {
-  DecisionContext,
-  DecisionEvidence,
-} from '@/lib/ekaette-shopping/rank-phone-specs';
 import { resolvePhoneRequirementClauses } from '@/lib/ekaette-shopping/resolve-phone-requirement-clauses';
-import type { PhoneAssessment } from '@/schemas/ekaette-phone-ranking';
 import { answerFeatureQuestion } from './answer-feature-question';
 import { describePhoneComparison } from './describe-phone-comparison';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
@@ -22,6 +14,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 import { summarizePhoneFacts } from './ogabassey-phone-facts';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
+import type { PhoneShoppingInput } from './phone-shopping-input';
 import type { PhoneShoppingResult } from './phone-shopping-result';
 import { presentPhoneShoppingReply } from './present-phone-shopping-reply';
 import { rankPhoneListings } from './rank-phone-listings';
@@ -31,28 +24,9 @@ import { verifyPinnedPhone } from './verify-pinned-phone';
 const LISTING_QUESTION =
   /\b(?:how much|price|costs?|in stock|availability|available|(?:do|can) you (?:have|sell|carry|get)|you (?:get|dey sell)|buy)\b/i;
 
-type InspectedPhoneCard = ChatwootProductCard & {
-  inventory?: { managed: boolean; quantity: number | null };
-};
-
-export async function answerPhoneShopping(input: {
-  messages: Parameters<typeof resolvePhoneIntent>[0];
-  currency: string;
-  plannedIntent?: NonNullable<ReturnType<typeof compileShoppingIntent>>;
-  search: (model: string, maxPrice?: number) => Promise<ChatProductResult[]>;
-  findProduct?: (id: string) => Promise<ChatProductResult | null>;
-  inspect: (
-    slug: string
-  ) => Promise<InspectedPhoneCard | 'unsupported_condition_offers' | null>;
-  recommend?: (
-    evidence: readonly DecisionEvidence[],
-    context: DecisionContext
-  ) => Promise<0 | 1 | null | PhoneAssessment>;
-  research?: (
-    product: ChatProductResult,
-    topic: EkaetteProductSpecResult['topic']
-  ) => Promise<EkaetteProductSpecResult | null>;
-}): Promise<FastCatalogReply | null> {
+export async function answerPhoneShopping(
+  input: PhoneShoppingInput
+): Promise<FastCatalogReply | null> {
   const intent = input.plannedIntent ?? resolvePhoneIntent(input.messages);
   if (!intent) return null;
   if (intent.compareWithMissingReference || !intent.targets.length) {
@@ -61,7 +35,9 @@ export async function answerPhoneShopping(input: {
       text: 'Which phone do you mean? Tell me which model, or say first or second if we just compared two.',
     };
   }
-  const parsedBudget = analyzeFastCatalogBudget(intent.latest, input.currency);
+  const parsedBudget = input.plannedIntent?.semantic
+    ? undefined
+    : analyzeFastCatalogBudget(intent.latest, input.currency);
   const budget = input.plannedIntent ? undefined : parsedBudget;
   if (
     budget?.invalid ||
@@ -74,7 +50,7 @@ export async function answerPhoneShopping(input: {
     : (budget?.price ??
       resolveConversationBudgetLimit(input.messages, input.currency, 'phone'));
   if (
-    parsedBudget.referencesPriorBudget &&
+    parsedBudget?.referencesPriorBudget &&
     !budgetLimit &&
     !intent.targets.every(
       (model, index) => input.plannedIntent?.selectionFor(model, index).budget
@@ -92,7 +68,9 @@ export async function answerPhoneShopping(input: {
       ));
   if (!input.plannedIntent && qualitativeComparison && !budgetLimit)
     return null;
-  const named = matchOgabasseyPhoneModels(intent.latest);
+  const named = input.plannedIntent
+    ? []
+    : matchOgabasseyPhoneModels(intent.latest);
   const clauses =
     named.length === 2 && intent.targets.length === 2
       ? intent.targets.map((_, index) =>
@@ -225,7 +203,11 @@ export async function answerPhoneShopping(input: {
         const canResearchModel = Boolean(topic && input.research && exactModel);
         return {
           line:
-            !canResearchModel || limit || LISTING_QUESTION.test(intent.latest)
+            !canResearchModel ||
+            limit ||
+            (input.plannedIntent?.semantic
+              ? input.plannedIntent.outcome === 'facts'
+              : LISTING_QUESTION.test(intent.latest))
               ? `I found several listings for ${model}. Which edition, storage, condition, or color are you looking for?`
               : '',
           ...(canResearchModel
@@ -289,7 +271,9 @@ export async function answerPhoneShopping(input: {
     comparingStorage,
     money,
     comparePrice:
-      !topic || /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest),
+      !topic ||
+      (!input.plannedIntent?.semantic &&
+        /\b(?:price|cost|cheaper|how much)\b/i.test(intent.latest)),
     compareSameModel: intent.targets[0] === intent.targets[1],
     qualitativeComparison: Boolean(qualitativeComparison),
     hasBudget: Boolean(budgetLimit),

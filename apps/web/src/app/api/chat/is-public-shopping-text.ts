@@ -33,7 +33,10 @@ const catalogueNames = new Set(
     ' '
   )
 );
-export function isPublicShoppingText(text: string): boolean {
+export function isPublicShoppingText(
+  text: string,
+  additional?: ReadonlySet<string>
+): boolean {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
   // Protect recognised model phrases as a unit before checking for names.
@@ -61,8 +64,11 @@ export function isPublicShoppingText(text: string): boolean {
     /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
     // Keep possible recipients local, including names made up of common
     // words. Only forward explicit catalogue use cases after "for".
-    /\bfor[\s.,?!'-]+(?!(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)\b)[a-z]/u.test(
-      value
+    Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
+      ([, subject]) =>
+        !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
+          subject
+        ) && !additional?.has(subject)
     ) ||
     /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
       value
@@ -91,6 +97,7 @@ export function isPublicShoppingText(text: string): boolean {
     (token) =>
       !token ||
       publicWords.has(token) ||
+      additional?.has(token) ||
       number.test(token) ||
       (galaxy && galaxyModel.test(token))
   );

@@ -27,7 +27,7 @@ export async function requestShoppingDecision(input: {
     !prior &&
     latest?.role === 'user' &&
     messages.length === 1
-      ? preparePhoneSearch(tenant.merchantId, signal, latest.content)
+      ? preparePhoneSearch(tenant, signal, latest.content)
       : undefined;
   const plan =
     admitted && !signal.aborted
@@ -38,7 +38,7 @@ export async function requestShoppingDecision(input: {
           prior,
           signal,
           timeoutMs: Math.min(
-            4800,
+            6000,
             Math.max(0, deadlineMs - Date.now() - 4500)
           ),
         })

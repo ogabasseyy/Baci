@@ -25,6 +25,7 @@ const prior = { version: 1 as const, targets: [target], budget: null };
 const request = (q: string) => ({ ...options(), messages: [user(q)], prior });
 const recheck = {
   intent: 'recheck',
+  readAnchor: 'saved',
   targets: [],
   budget: null,
   priority: 'stock',

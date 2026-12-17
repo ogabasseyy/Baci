@@ -51,9 +51,25 @@ it.each([
     'ogabassey'
   );
   expect(answer.text).toBe('iPhone 11');
-  expect(mocks.pilot).toHaveBeenCalledOnce();
+  expect(mocks.pilot).not.toHaveBeenCalled();
   const messages = mocks.local.mock.calls[0]?.[1];
   expect(messages).toHaveLength(50);
   expect(messages[0]).toEqual({ role: 'assistant', content: history[11].text });
   expect(messages.at(-1)).toEqual({ role: 'user', content: question });
+});
+it('does not forward a bare correction to a checkout contact prompt to either shopping backend', async () => {
+  const response = await tryOgabasseyPreferredResponse(
+    new Request('https://ogabassey.com/api/chat'),
+    [
+      { role: 'assistant', content: 'Please enter your full name.' },
+      { role: 'user', content: 'Ada' },
+      { role: 'user', content: 'Ada Okafor' },
+    ],
+    { merchantSlug: 'ogabassey' } as AgenticChatTenant,
+    'auto',
+    () => 15000
+  );
+  expect(mocks.local).not.toHaveBeenCalled();
+  expect(mocks.pilot).not.toHaveBeenCalled();
+  expect(await response?.text()).not.toContain('Ada');
 });

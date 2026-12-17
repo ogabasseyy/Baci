@@ -48,6 +48,20 @@ const SESSION_PROBES = [
   },
 ] as const;
 
+const IMEI_SESSION_PROBES = [
+  ...SESSION_PROBES,
+  // Header names are case-insensitive. Exercise the HTTP/1.1 spellings
+  // separately to catch edge rules comparing raw names to lowercase literals.
+  {
+    label: 'mixed-case Authorization header',
+    headers: { Authorization: 'Bearer synthetic-cache-probe' },
+  },
+  {
+    label: 'mixed-case X-Supabase-Auth-Token header',
+    headers: { 'X-Supabase-Auth-Token': 'synthetic-cache-probe' },
+  },
+] as const;
+
 function withSessionBypass(config: Record<string, unknown>, path: string) {
   const { initialHeaders, experimentalBypassFor, fallback } = config;
   // Vercel CLI 57's writeBuildResultV2 materializes every builder File variant
@@ -214,7 +228,8 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       }
     }
 
-    for (const probe of SESSION_PROBES) {
+    const probes = requireCloudflareHit ? IMEI_SESSION_PROBES : SESSION_PROBES;
+    for (const probe of probes) {
       const sessionHeaders: Record<string, string> = {
         ...documentHeaders,
         ...probe.headers,

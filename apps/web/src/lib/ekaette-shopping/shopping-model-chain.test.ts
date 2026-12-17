@@ -82,10 +82,16 @@ it('does not discount ambiguous codes as currency when checking disclosure', asy
   expect(admit('iPhone 13 under ₦500000')).toBe(true);
   expect(admit('iPhone 13 under 500k')).toBe(true);
 });
-it('sends a low-variance decision request through the Qwen gateway', async () => {
+it('uses each Vercel function request identity for the Qwen gateway, without a build token', async () => {
   const { generateText } = await import('ai');
   vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
-  vi.stubEnv('VERCEL_OIDC_TOKEN', 'test-token');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', undefined);
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
+  let runtimeToken: string | undefined = 'first-request';
+  const get = vi.fn(() => ({
+    headers: { 'x-vercel-oidc-token': runtimeToken },
+  }));
+  vi.stubGlobal(Symbol.for('@vercel/request-context'), { get });
   const request = vi.fn(async (_url: unknown, _init?: RequestInit) =>
     Response.json({
       id: 'reply',
@@ -102,11 +108,20 @@ it('sends a low-variance decision request through the Qwen gateway', async () =>
   );
   vi.stubGlobal('fetch', request);
   try {
-    const entry = shoppingModels([
-      { role: 'user', content: 'Compare iPhone 12 and iPhone 13' },
-    ]).find((p) => p.name.startsWith('qwen:'));
-    if (!entry) throw new Error('Missing Qwen');
-    await generateText({ model: entry.model, prompt: 'test', maxRetries: 0 });
+    const providers = () =>
+      shoppingModels([
+        { role: 'user', content: 'Compare iPhone 12 and iPhone 13' },
+      ]);
+    for (const expected of ['first-request', 'next-request']) {
+      runtimeToken = expected;
+      const entry = providers().find((p) => p.name.startsWith('qwen:'));
+      if (!entry) throw new Error('Missing Qwen in Vercel function');
+      await generateText({ model: entry.model, prompt: 'test', maxRetries: 0 });
+      expect(
+        new Headers(request.mock.lastCall?.[1]?.headers).get('authorization')
+      ).toBe(`Bearer ${expected}`);
+      vi.stubEnv('VERCEL_OIDC_TOKEN', 'old-build-identity');
+    }
     const [url, init] = request.mock.calls[0];
     expect(String(url)).toBe(
       'https://ai-gateway.vercel.sh/v1/chat/completions'
@@ -115,6 +130,16 @@ it('sends a low-variance decision request through the Qwen gateway', async () =>
       model: 'alibaba/qwen3.5-flash',
       temperature: 0,
     });
+    runtimeToken = undefined;
+    vi.stubEnv('VERCEL_OIDC_TOKEN', undefined);
+    const names = providers().map((p) => p.name);
+    expect(names).not.toContain('qwen:alibaba/qwen3.5-flash');
+    expect(names).toContain('google:gemini-2.5-flash');
+    get.mockClear();
+    shoppingModels([{ role: 'user', content: 'What is my wallet balance?' }]);
+    vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'false');
+    providers();
+    expect(get).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
   }

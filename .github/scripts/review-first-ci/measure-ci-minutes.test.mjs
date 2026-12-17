@@ -19,6 +19,7 @@ describe('billedMinutes', () => {
   });
 
   it('does not bill skipped, unfinished, zero-length or self-hosted jobs', () => {
+    assert.equal(billedMinutes(job('a', 600, { conclusion: 'cancelled', runner_id: 0 })), 0);
     assert.equal(billedMinutes(job('a', 600, { conclusion: 'skipped' })), 0);
     assert.equal(billedMinutes(job('a', 600, { completed_at: null })), 0);
     assert.equal(billedMinutes(job('a', 0)), 0);
@@ -28,7 +29,7 @@ describe('billedMinutes', () => {
 
 describe('classifyJob', () => {
   it('puts the long suites in the heavy stage and the cheap checks in the quick stage', () => {
-    for (const name of ['Quality Gate - Test (web shard 3)', 'Quality Gate - Test', 'Quality Gate - Typecheck', 'Quality Gate - Production Typecheck', 'Quality Gate - Migration Applier', 'Quality Gate - Misc', 'Quality Gate - Repository Scans', 'Build', 'Quality Gate - DB Replay', 'Quality Gate - Disposable SQL Suites', 'CWV Runner Contracts', 'Checkout - Chromium and WebKit', 'Quality Gate']) {
+    for (const name of ['Quality Gate - Test (web shard 3)', 'Quality Gate - Test', 'Quality Gate - Typecheck', 'Quality Gate - Production Typecheck', 'Quality Gate - Migration Applier', 'Quality Gate - Misc', 'Quality Gate - Repository Scans', 'Build', 'Quality Gate - DB Replay', 'Quality Gate - Disposable SQL Suites', 'CWV Runner Contracts', 'Checkout - Chromium and WebKit', 'Checkout regression / Checkout - Chromium and WebKit', 'Quality Gate']) {
       assert.equal(classifyJob(name), 'heavy', name);
     }
     for (const name of ['changes', 'Quality Gate - Lint', 'Mobile Admin Guardrails', 'Silent Revert Guard', 'Review-first CI stage']) {

@@ -1,0 +1,22 @@
+name: Review ready signal
+
+# No checkout, token privileges or PR data passed to the trusted workflow.
+# The base-owned capability contract keeps CI's own PR trigger unfiltered.
+on:
+  pull_request:
+    branches: [main]
+    types: [ready_for_review, labeled]
+
+permissions: {}
+
+jobs:
+  signal:
+    if: >-
+      (vars.BACI_REVIEW_FIRST_CI == 'on' || vars.BACI_REVIEW_FIRST_CI == 'pilot') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false &&
+      (github.event.action == 'ready_for_review' || github.event.label.name == 'ci-now' || github.event.label.name == 'review-first-ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "Review status changed"

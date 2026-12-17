@@ -21,13 +21,13 @@ const HEAVY = [
   /^Quality Gate - DB Replay/,
   /^Quality Gate - Disposable SQL/,
   /^CWV Runner Contracts/,
-  /^Checkout - Chromium/,
+  /^(?:Checkout regression \/ )?Checkout - Chromium/,
   /^Quality Gate$/,
 ];
 const WORKFLOWS = ['ci.yml', 'checkout-browser.yml'];
 
 export function billedMinutes(job) {
-  if (job.conclusion === 'skipped' || !job.started_at || !job.completed_at) return 0;
+  if (job.runner_id === 0 || job.conclusion === 'skipped' || !job.started_at || !job.completed_at) return 0;
   if ((job.labels ?? []).includes('self-hosted')) return 0;
   const seconds = (Date.parse(job.completed_at) - Date.parse(job.started_at)) / 1000;
   return seconds > 0 ? Math.max(1, Math.ceil(seconds / 60)) : 0;

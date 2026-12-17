@@ -10,7 +10,11 @@ const ci = YAML.parse(readFileSync(new URL('../workflows/ci.yml', import.meta.ur
 const filters = YAML.parse(readFileSync(new URL('../filters/ci.yml', import.meta.url), 'utf8'));
 
 test('ci.yml coalesces pull_request and push-to-main runs while keeping merge_group and workflow_dispatch non-cancelling', () => {
-  assert.equal(ci.concurrency.group, 'ci-${{ github.ref }}');
+  const group = (event) => evaluateExpression(ci.concurrency.group.slice('ci-'.length), {
+    'github.event_name': event, 'github.ref': 'refs/heads/main',
+  });
+  assert.equal(group('schedule'), 'nightly');
+  assert.equal(group('push'), 'refs/heads/main');
   const cancels = (eventName, ref = 'refs/heads/main') =>
     Boolean(evaluateExpression(ci.concurrency['cancel-in-progress'], { 'github.event_name': eventName, 'github.ref': ref }));
 
@@ -27,7 +31,7 @@ test('ci.yml coalesces pull_request and push-to-main runs while keeping merge_gr
   assert.equal(Boolean(evaluateExpression(filterStep.if, { 'github.event_name': 'pull_request', 'github.ref': 'refs/pull/42/merge' })), true);
 });
 
-test('quality-migration-applier runs on quiz_db/deploy_scripts PRs and push/merge_group in full stage, skipping ordinary PRs', () => {
+test('quality-migration-applier runs on quiz_db/deploy_scripts changes in full stage, skipping unrelated pushes and PRs', () => {
   const expr = ci.jobs['quality-migration-applier'].if;
   const base = {
     'needs.changes.outputs.web': 'true',
@@ -44,7 +48,8 @@ test('quality-migration-applier runs on quiz_db/deploy_scripts PRs and push/merg
   assert.equal(evalJob(), false);
   assert.equal(evalJob({ 'needs.changes.outputs.quiz_db': 'true' }), true);
   assert.equal(evalJob({ 'needs.changes.outputs.deploy_scripts': 'true' }), true);
-  assert.equal(evalJob({ 'github.event_name': 'push' }), true);
+  assert.equal(evalJob({ 'github.event_name': 'push' }), false);
+  assert.equal(evalJob({ 'github.event_name': 'push', 'needs.changes.outputs.quiz_db': 'true' }), true);
   assert.equal(evalJob({ 'github.event_name': 'merge_group' }), true);
   assert.equal(evalJob({ 'needs.changes.outputs.quiz_db': 'true', 'needs.changes.outputs.stage': 'quick' }), false);
   assert.equal(evalJob({ 'needs.changes.outputs.quiz_db': 'true', 'needs.changes.outputs.test_plan_mode': 'config-smoke' }), false);

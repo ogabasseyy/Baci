@@ -110,3 +110,56 @@ it('does not pin the requested dimension when inspecting the options of a recomm
   expect(result?.query[0]).toMatchObject({ storage: [], conditions: ['used'] });
   expect(result?.saved[0].storage).toEqual([]);
 });
+it('an echoed budget is not an edit on an explanation or read', () => {
+  const budget = { amount: 600000, currency: 'NGN', exclusive: true };
+  const prior = {
+    ...previous,
+    budget,
+    productIds: ['id-first'],
+    suggestion: { index: 0, gb: 128 },
+  };
+  const explain = proposedActionSchema.parse({
+    ...lookup,
+    intent: 'recommend',
+    budget,
+    targets: [],
+    buyingGoal: { use: 'photo_library', explain: true, preferredGB: 128 },
+  });
+  expect(asShoppingOperation(explain, prior).targets[0]?.reference).toBe(0);
+  expect(
+    asShoppingOperation(
+      { ...explain, budget: { ...budget, exclusive: false } },
+      prior
+    ).intent
+  ).toBe('clarify');
+  expect(
+    asShoppingOperation(
+      proposedActionSchema.parse({ ...lookup, budget }),
+      prior
+    ).intent
+  ).toBe('recheck');
+});
+it('keeps item limits intact when a second provider echoes their common limit at the top level', () => {
+  const budget = { amount: 600000, currency: 'NGN', exclusive: true };
+  const prior = {
+    ...previous,
+    targets: [
+      { ...item, budget },
+      { ...item, model: 'iphone 13', budget },
+    ],
+  };
+  const next = proposedActionSchema.parse({
+    ...lookup,
+    budget,
+    targets: [{ ...selected, availableOptions: 'storage' }],
+  });
+  expect(asShoppingOperation(next, prior).budget).toBeNull();
+  const distinct = { ...prior, targets: [{ ...item, budget }, item] };
+  expect(asShoppingOperation(next, distinct).budget).toEqual(budget);
+  const fresh = proposedActionSchema.parse({
+    ...lookup,
+    budget,
+    targets: [{ ...item, anchor: 'named' }],
+  });
+  expect(asShoppingOperation(fresh, prior).budget).toEqual(budget);
+});

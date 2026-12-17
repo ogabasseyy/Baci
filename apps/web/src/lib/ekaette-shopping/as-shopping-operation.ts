@@ -1,13 +1,28 @@
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { resolveAnchor } from './choice-transition';
+import { sameBudget } from './same-budget';
 import type { ShoppingAction } from './shopping-action-schema';
 
 // Read shortcuts are a server optimization. The planner always has to
 // identify a target and express edits using the same lookup contract.
 export function asShoppingOperation(
-  action: ShoppingAction,
+  proposed: ShoppingAction,
   prior?: ShoppingState
 ): ShoppingAction {
+  // Providers can echo the shared limit on any operation. A bound is
+  // identical only if the amount, currency and inclusive flag all match.
+  const commonItemLimit =
+    prior &&
+    !prior.budget &&
+    prior.targets.length > 0 &&
+    proposed.targets.every((t) => t.anchor !== 'named') &&
+    prior.targets.every((t) => sameBudget(proposed.budget, t.budget));
+  const action =
+    proposed.budget &&
+    (sameBudget(proposed.budget, prior?.budget) || commonItemLimit) &&
+    !proposed.clearBudget
+      ? { ...proposed, budget: null }
+      : proposed;
   if (
     action.intent === 'recommend' &&
     action.buyingGoal?.explain &&

@@ -2,11 +2,7 @@
 
 import { useState } from 'react';
 import type { useToast } from '@/hooks/use-toast';
-import {
-  checkProductApprovals,
-  syncOrders,
-  syncStock,
-} from './use-jumia-integrations';
+import { checkProductFeedStatus, syncOrders } from './use-jumia-integrations';
 
 type UseJumiaChannelActionsArgs = {
   refetch: () => Promise<unknown>;
@@ -18,10 +14,7 @@ export function useJumiaChannelActions({
   toast,
 }: UseJumiaChannelActionsArgs) {
   const [syncingIds, setSyncingIds] = useState<Set<string>>(new Set());
-  const [stockSyncingIds, setStockSyncingIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [approvalCheckingIds, setApprovalCheckingIds] = useState<Set<string>>(
+  const [feedCheckingIds, setFeedCheckingIds] = useState<Set<string>>(
     new Set()
   );
   const [publishIntegrationId, setPublishIntegrationId] = useState<
@@ -50,42 +43,20 @@ export function useJumiaChannelActions({
     });
   };
 
-  const handleStockSync = async (integrationId: string) => {
-    setStockSyncingIds((prev) => new Set(prev).add(integrationId));
-    const result = await syncStock(integrationId);
-
+  const handleCheckFeedStatus = async (integrationId: string) => {
+    setFeedCheckingIds((prev) => new Set(prev).add(integrationId));
+    const result = await checkProductFeedStatus(integrationId);
     if (result.ok) {
       toast({ title: result.message });
       void refetch();
     } else {
       toast({
-        title: 'Stock sync failed',
+        title: 'Feed status check failed',
         description: result.error,
         variant: 'destructive',
       });
     }
-
-    setStockSyncingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(integrationId);
-      return next;
-    });
-  };
-
-  const handleCheckApprovals = async (integrationId: string) => {
-    setApprovalCheckingIds((prev) => new Set(prev).add(integrationId));
-    const result = await checkProductApprovals(integrationId);
-    if (result.ok) {
-      toast({ title: result.message });
-      void refetch();
-    } else {
-      toast({
-        title: 'Approval check failed',
-        description: result.error,
-        variant: 'destructive',
-      });
-    }
-    setApprovalCheckingIds((prev) => {
+    setFeedCheckingIds((prev) => {
       const next = new Set(prev);
       next.delete(integrationId);
       return next;
@@ -94,12 +65,10 @@ export function useJumiaChannelActions({
 
   return {
     syncingIds,
-    stockSyncingIds,
-    approvalCheckingIds,
+    feedCheckingIds,
     publishIntegrationId,
     setPublishIntegrationId,
     handleSync,
-    handleStockSync,
-    handleCheckApprovals,
+    handleCheckFeedStatus,
   };
 }

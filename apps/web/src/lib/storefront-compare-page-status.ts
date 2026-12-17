@@ -1,5 +1,6 @@
 import { INTERNAL_AUTH_HEADER } from '@/lib/internal-auth-header';
 import { parseCompareSlug } from '@/lib/storefront-compare/compare-slugs';
+import { isSelfComparePair } from '@/lib/storefront-compare/is-self-compare-pair';
 import { storefrontComparePageStatusFastPath } from '@/lib/storefront-compare-page-status-fast-path';
 import {
   isLoopbackOrigin,
@@ -230,7 +231,7 @@ async function resolveStorefrontComparePageStatus(
         origin: opts.origin,
         identifier: opts.identifier,
         categorySlug: opts.categorySlug,
-        comparisonIsValid: parsed !== null,
+        comparisonIsValid: parsed !== null && !isSelfComparePair(parsed),
         rpcImpl: opts.rpcImpl,
         timeoutMs: opts.timeoutMs,
       });

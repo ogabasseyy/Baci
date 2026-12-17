@@ -26,6 +26,7 @@ import {
   resolveCategoryPageName,
   toClientCategoryPageProducts,
 } from './category-page-content-helpers';
+import type { PageProps } from './category-page-content-props';
 import { buildCategoryPageContentSchemas } from './category-page-content-schema';
 import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
@@ -38,22 +39,11 @@ import {
   shouldRenderStaticPprMissingCategory,
 } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
+import { CategoryPriceGuide } from './category-price-guide';
 import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
-
-interface PageProps {
-  params: Promise<{ slug: string; category: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-  titleHeading?: 'h1' | 'h2';
-  canonicalBaseUrl?: string;
-  seoPageName?: string;
-  trustedGraphics?: boolean;
-  hubSlug?: string;
-  /** Only true on the dynamic `[category]/page.tsx` route; false on curated hubs. */
-  emitStaticQuerySeoTags?: boolean;
-}
 
 export async function CategoryPageContent({
   canonicalBaseUrl,
@@ -274,6 +264,18 @@ export async function CategoryPageContent({
           />
         </V2ComparisonScope>
         <div className={`${categoryPageStyles.page} flow-root pb-20`}>
+          <CategoryPriceGuide
+            merchantSlug={merchant.slug}
+            currencyCode={currencyCode}
+            currentPage={currentPage}
+            filtered={Boolean(
+              graphics || graphicsHub || hubSlug || trustedGraphics
+            )}
+            failed={data.productsQueryFailed}
+            categoryName={categoryName}
+            categoryPageProducts={categoryPageProducts}
+            baseUrl={baseUrl}
+          />
           <CategoryHubSections hub={hubContent} />
         </div>
       </CategoryPageMerchantShell>

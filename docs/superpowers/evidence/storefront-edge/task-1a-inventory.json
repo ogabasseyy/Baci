@@ -14,11 +14,11 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "9df26e2fe40a019a5bc52d5dabea4e987a5c4c76",
+  "originMainSha": "a37a1c1bc7781fe216354486f706208ad9f3c424",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": ["baci-edge-pilot.usebaci.com"],
-  "routeTreeSha256": "40398546489c687e7ba6a8f63506527507575b6c5b74c9408190ca127d5fc9d1",
-  "routingProxyInputSha256": "1f98c52a3bff97d95763bc2da4f87c904813e173359864d708dedcd718ed4cba",
+  "routeTreeSha256": "1f480e8e57df9792f01836c2516c6b8c5ef20184b61d8a7ae740c8ce7c9257f9",
+  "routingProxyInputSha256": "f09c7ef66b16e94824e5f67ffd8e439071636319ff5502db7bfec964586ac1ef",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -4484,6 +4484,24 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "machine:feed-openaiBusinessHub",
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/feeds/openai-products.jsonl",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/feeds/openai-products.jsonl/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "machine:feed-openaiBusinessHubGzip",
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/feeds/openai-products.jsonl.gz",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "machine:feed-openaiProductFeed",
       "methods": ["GET", "HEAD", "OPTIONS"],
       "reason": "explicit_storefront_machine_family",
@@ -7743,5 +7761,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "f32b8e3d5b65c403263af0c3f301c2a63f7ac4eea017036e10acf6c92739dd04"
+  "inventorySha256": "e024379ae685cd540c758c8b4b7f4234c946e928303f7bf08e38e84439a7482e"
 }

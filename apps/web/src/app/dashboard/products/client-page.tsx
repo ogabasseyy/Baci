@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { JumiaHistoryDisclosure } from '@/components/products/jumia/jumia-history-disclosure';
 import { ProductProvider, useProductContext } from '@/contexts/product-context';
 import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useMerchant } from '@/hooks/use-merchant-client';
@@ -48,7 +49,12 @@ function ProductsPageContent() {
     closeAddProductDialog,
     editingProduct,
   } = useProductContext();
-  const { merchant, updateMerchant } = useMerchant();
+  const {
+    merchant,
+    updateMerchant,
+    hasPermission,
+    loading: merchantLoading,
+  } = useMerchant();
   const { formatCurrency } = useCurrencyWithCountry(
     merchant?.country,
     merchant?.payout_currency
@@ -160,6 +166,14 @@ function ProductsPageContent() {
         onFixImages={() => setWorkflowStep('studio')}
         onAddProduct={() => openAddProductDialog()}
       >
+        {workflowStep === 'view' && !merchantLoading && (
+          <JumiaHistoryDisclosure
+            merchantId={merchant?.id}
+            canManageIntegrations={
+              hasPermission?.('integrations', 'manage') ?? false
+            }
+          />
+        )}
         <ProductsPageWorkflowContent
           workflowStep={workflowStep}
           statusFilter={statusFilter}

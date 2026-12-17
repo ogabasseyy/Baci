@@ -115,6 +115,7 @@ describe('unbounded brand authority inventory HTTP transport', () => {
     expect(pkCallUrl.searchParams.get('id')).toBe('in.(p-google-1)');
     expect(pkCallUrl.searchParams.get('select')).toContain('description');
     expect(pkCallUrl.searchParams.get('select')).toContain('images');
+    expect(pkCallUrl.searchParams.get('select')).toContain('has_variants');
     expect(pkCallUrl.searchParams.get('brand')).toBeNull();
   });
 

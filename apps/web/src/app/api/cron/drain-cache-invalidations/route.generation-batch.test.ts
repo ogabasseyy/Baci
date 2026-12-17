@@ -22,6 +22,7 @@ const shared = {
     'shop-one',
     'shop-two',
     'shop-three',
+    'shop-four',
     'shop.example.com',
   ],
 };
@@ -70,6 +71,27 @@ describe('bugfix: shared-generation drain repeats provider work across batches',
     hasCacheInvalidationDeadLetters.mockResolvedValue(false);
   });
 
+  it('shares a failed concurrent purge but retries a later batch', async () => {
+    mocks.drain.mockResolvedValueOnce({
+      ok: false,
+      errorCode: 'vercel_timeout',
+    });
+    const response = await GET(
+      new Request('https://usebaci.com/api/cron/drain-cache-invalidations', {
+        headers: { Authorization: 'Bearer cron-secret' },
+      })
+    );
+    expect(await response.json()).toMatchObject({
+      claimed: 4,
+      completed: 2,
+      failed: 2,
+    });
+    expect(mocks.drain).toHaveBeenCalledTimes(2);
+    expect(
+      finishCacheInvalidation.mock.calls.map(([row]) => row.succeeded)
+    ).toEqual([false, false, true, true]);
+  });
+
   it('drains one shared generation once then finishes later sibling claims without re-purging', async () => {
     const response = await GET(
       new Request(
@@ -85,8 +107,8 @@ describe('bugfix: shared-generation drain repeats provider work across batches',
       failed: 0,
       deadLettersPresent: false,
     });
-    // First batch drains concurrently; later same-generation batch skips purge.
-    expect(mocks.drain).toHaveBeenCalledTimes(2);
+    // Concurrent and later siblings share one purge, but each keeps its own token.
+    expect(mocks.drain).toHaveBeenCalledTimes(1);
     expect(finishCacheInvalidation).toHaveBeenCalledTimes(4);
     expect(
       finishCacheInvalidation.mock.calls.every(

@@ -1,6 +1,11 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '@/lib/products';
+import {
+  canonicalSelection,
+  productWithUnreadableSibling,
+  sampleProduct,
+} from './category-product-query-fixture';
 import { CategoryProductQuerySynchronizer } from './category-product-query-synchronizer';
 
 const mockPermanentRedirect = vi.fn((url: string) => {
@@ -31,63 +36,50 @@ vi.mock(
   })
 );
 
-const sampleProduct: Product = {
-  id: 'prod-1',
-  name: 'Pixel 9 Pro',
-  slug: 'pixel-9-pro',
-  description: 'Flagship phone',
-  status: 'active',
-  price: 900000,
-  manage_stock: true,
-  stock: 10,
-  image: 'https://cdn.example.com/base.jpg',
-  imageLarge: 'https://cdn.example.com/base.jpg',
-  imageHint: '',
-  brand: 'Google',
-  gtin: '',
-  mpn: '',
-  category: 'Smartphones',
-  category_slug: 'smartphones',
-  variants: [
-    {
-      id: 'var-base',
-      merchant_id: 'merchant-1',
-      product_id: 'prod-1',
-      condition: 'new',
-      price_override: 900000,
-      stock_quantity: 5,
-      primary_image: 'https://cdn.example.com/base.jpg',
-      attributes: { storage: '128GB', color: 'Obsidian' },
-    },
-    {
-      id: 'var-512',
-      merchant_id: 'merchant-1',
-      product_id: 'prod-1',
-      condition: 'new',
-      price_override: 1100000,
-      stock_quantity: 3,
-      primary_image: 'https://cdn.example.com/pixel-512.jpg',
-      attributes: { storage: '512GB', color: 'Hazel' },
-    },
-  ],
-  offers: [
-    {
-      id: 'offer-used-1',
-      condition: 'used',
-      price: 750000,
-      stock_quantity: 2,
-    },
-  ],
-};
-
-const canonicalSelection = {
-  attributes: { storage: '128GB', color: 'Obsidian' },
-  variantId: 'var-base',
-};
-
 describe('CategoryProductQuerySynchronizer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('resolves a single variantId without normalizing unrelated SKUs', async () => {
+    const { commerceProduct, selected } = productWithUnreadableSibling();
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct,
+        searchParams: Promise.resolve({
+          variantId: 'var-512',
+          __baci_metadata_cache_bucket: 'metadata-blocking',
+        }),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialVariantSelection: expect.objectContaining({
+          variantId: 'var-512',
+          attributes: selected.attributes,
+        }),
+      })
+    );
+  });
+
+  it.each([
+    { variantId: 'gone' },
+    { variantId: 'var-512', condition: 'new' },
+    { variantId: ['var-512', 'var-base'] },
+  ])('withholds cache approval for invalid or mixed requests %o', async (query) => {
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct: sampleProduct,
+        searchParams: Promise.resolve(query),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(document.querySelector('[data-baci-variant]')).toBeNull();
   });
 
   it('does not rescan the catalog for a query-free product URL', async () => {
@@ -211,6 +203,7 @@ describe('CategoryProductQuerySynchronizer', () => {
     });
 
     render(element);
+    expect(document.querySelector('[data-baci-variant]')).toBeNull();
 
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
       'content',
@@ -228,6 +221,10 @@ describe('CategoryProductQuerySynchronizer', () => {
     });
 
     const { unmount } = render(validVariantElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'data-baci-variant',
+      'var-512'
+    );
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
       'content',
       'noindex, follow'

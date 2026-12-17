@@ -7,6 +7,8 @@ import {
 const baseEnv = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key',
   NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+  QUIZ_EDGE_WORKER_URL: 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev',
+  QUIZ_EDGE_PUBLICATION_SECRET: 'a'.repeat(64),
   QUIZ_PHASE: '1a',
   QUIZ_PRODUCTION_APPROVED: 'false',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',
@@ -58,4 +60,21 @@ describe('process-quiz-finalization', () => {
     });
     expect(delay).toHaveBeenNthCalledWith(1, 1_000);
   });
+});
+
+it('fails both VPS modes before any work when direct publication is not configured', async () => {
+  for (const override of [
+    { QUIZ_EDGE_WORKER_URL: 'https://usebaci.com' },
+    { QUIZ_EDGE_PUBLICATION_SECRET: '' },
+  ]) {
+    const runJob = vi.fn().mockRejectedValue(new Error('should not start'));
+    const options = {
+      env: { ...baseEnv, ...override },
+      logger: { error: vi.fn(), info: vi.fn() },
+      runJob,
+    };
+    await expect(runQuizFinalizationCli(options)).resolves.toBe(1);
+    await expect(runQuizFinalizationLoop(options)).resolves.toBe(1);
+    expect(runJob).not.toHaveBeenCalled();
+  }
 });

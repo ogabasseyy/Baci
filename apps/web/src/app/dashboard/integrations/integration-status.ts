@@ -109,6 +109,13 @@ export function getIntegrationStatus(
       ? { actionLabel: 'Manage', label: 'Pixel configured', state: 'partial' }
       : STATUS_COPY.not_configured;
   }
+  if (integrationId === 'openai-products') {
+    return {
+      actionLabel: 'Setup guide',
+      label: 'Hosted feed',
+      state: 'partial',
+    };
+  }
   if (integrationId === 'google-merchant') {
     return STATUS_COPY.feed_ready;
   }

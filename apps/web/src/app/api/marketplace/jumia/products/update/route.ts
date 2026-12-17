@@ -1,31 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
-import { flattenError } from 'zod';
 import { checkCsrfProtection } from '@/lib/csrf';
-import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
-import { JumiaClient } from '@/lib/jumia/client';
-import { JumiaApiError } from '@/lib/jumia/helpers';
-import { loadJumiaMarketplaceCurrency } from '@/lib/jumia/jumia-marketplace-currency';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
-import { loadIntegrationScopedMappings } from '@/lib/jumia/product-mapping-scope';
 import { logger } from '@/lib/logger';
-import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { createClient } from '@/lib/supabase/server';
-import { jumiaProductUpdateSchema } from '@/schemas/jumia-product-update';
-import {
-  getJumiaPriceOverrideError,
-  getJumiaProductUpdateReadiness,
-  hasJumiaPriceOverrides,
-  pushPriceUpdates,
-  pushStatusUpdates,
-} from './jumia-product-update-feeds';
-import { persistJumiaLocalProductUpdate } from './persist-jumia-local-product-update';
-import { persistSubmittedJumiaPriceUpdate } from './persist-submitted-jumia-price-update';
-import {
-  createRetainedJumiaUpdateOAuthScope,
-  verifyJumiaUpdateOAuthScope,
-} from './verify-jumia-update-oauth-scope';
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,252 +19,28 @@ export async function POST(request: NextRequest) {
     const supabase = createClient(cookieStore);
     const {
       data: { user },
+      error,
     } = await supabase.auth.getUser();
 
-    if (!user) {
+    if (error || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-    }
-
-    const parsed = jumiaProductUpdateSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid input', details: flattenError(parsed.error) },
-        { status: 400 }
-      );
-    }
-
-    const { productId, integrationId, overrides } = parsed.data;
-
-    const { data: merchant, error: merchantError } = await supabase
-      .from('merchants')
-      .select('id')
-      .eq('user_id', user.id)
-      .single();
-
-    if (merchantError) {
-      if (merchantError.code === 'PGRST116') {
-        return NextResponse.json(
-          { error: 'Merchant not found' },
-          { status: 404 }
-        );
-      }
-      logger.error({
-        message: 'Failed to query merchant',
-        error: merchantError,
-      });
-      return NextResponse.json(
-        { error: 'Failed to look up merchant' },
-        { status: 500 }
-      );
-    }
-
-    const merchantId = merchant.id;
-    const featureGateResponse = await requireMerchantFeatureAccess(
-      supabase,
-      merchantId,
-      'marketplace_sync'
-    );
-    if (featureGateResponse) {
-      return featureGateResponse;
-    }
-
-    let client: JumiaClient;
-    try {
-      client = await JumiaClient.forIntegration(
-        supabase,
-        merchantId,
-        integrationId
-      );
-    } catch (err: unknown) {
-      if (err instanceof JumiaApiError && err.status === 404) {
-        return NextResponse.json(
-          { error: `Jumia integration not found: ${integrationId}` },
-          { status: 404 }
-        );
-      }
-      throw err;
-    }
-
-    const mappingScope = {
-      supabase,
-      merchantId,
-      productId,
-      shopId: client.shopId,
-      marketplaceKey: client.marketplaceKey,
-    };
-    const { mappings, error: mappingError } =
-      await loadIntegrationScopedMappings(mappingScope);
-    if (mappingError) {
-      logger.error({
-        message: 'Failed to load Jumia mappings',
-        error: mappingError,
-      });
-      return NextResponse.json(
-        { error: 'Failed to load Jumia mappings' },
-        { status: 500 }
-      );
-    }
-    if (mappings.length === 0) {
-      return NextResponse.json(
-        { error: 'Jumia mapping not found' },
-        { status: 404 }
-      );
-    }
-    const readyMappings = mappings.filter(
-      (mapping) => mapping.jumia_product_id
-    );
-    const needsStatusUpdate = Object.hasOwn(overrides, 'is_active');
-    const needsPriceUpdate = hasJumiaPriceOverrides(overrides);
-    const readiness = getJumiaProductUpdateReadiness(
-      mappings,
-      needsStatusUpdate,
-      needsPriceUpdate
-    );
-    if (readiness) {
-      return NextResponse.json(
-        { success: false, feedIds: [], ...readiness },
-        { status: 409 }
-      );
-    }
-    const priceOverrideError = getJumiaPriceOverrideError(
-      readyMappings,
-      overrides
-    );
-    if (priceOverrideError) {
-      return NextResponse.json({ error: priceOverrideError }, { status: 400 });
-    }
-    let marketplaceCurrency: string | undefined;
-    if (needsPriceUpdate) {
-      const currencyResult = await loadJumiaMarketplaceCurrency(
-        supabase,
-        merchantId,
-        integrationId
-      );
-      if (!currencyResult.ok) {
-        return NextResponse.json(
-          { error: currencyResult.error },
-          { status: currencyResult.status }
-        );
-      }
-      marketplaceCurrency = currencyResult.currency;
-    }
-    const { signal } = request;
-    const proof = bindRetainedJumiaWebClient(client, 'product-update', signal)
-      ? createRetainedJumiaUpdateOAuthScope(client, signal)
-      : undefined;
-    if (needsStatusUpdate || (needsPriceUpdate && marketplaceCurrency)) {
-      const updateScope = await verifyJumiaUpdateOAuthScope(client, proof);
-      if (!updateScope.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            feedIds: [],
-            errors: [
-              updateScope.reason === 'provider_unavailable'
-                ? 'Unable to verify the Jumia shop marketplace scope. Try again.'
-                : 'Jumia product update cannot target a selected marketplace when the OAuth shop exposes multiple business clients.',
-            ],
-          },
-          { status: 409 }
-        );
-      }
-    }
-    const updatedAt = new Date().toISOString();
-    const writeLocalMapping = (acceptedStatusFeedId?: string) =>
-      persistJumiaLocalProductUpdate({
-        ...mappingScope,
-        mappings: readyMappings,
-        updatedAt,
-        isActive: overrides.is_active,
-        acceptedStatusFeedId,
-      });
-    let local = proof ? null : await writeLocalMapping();
-    if (local && !local.ok) return local.response;
-
-    const feedIds: string[] = [];
-    const feedErrors: string[] = [];
-
-    if (needsStatusUpdate) {
-      await pushStatusUpdates(
-        client,
-        mappings,
-        overrides.is_active ?? true,
-        feedIds,
-        feedErrors,
-        proof
-      );
-      if (proof && feedIds[0]) {
-        local = await writeLocalMapping(feedIds[0]);
-        if (!local.ok) return local.response;
-      }
-    }
-
-    let submittedSkus: string[] = [];
-    if (needsPriceUpdate && marketplaceCurrency) {
-      ({ submittedSkus } = await pushPriceUpdates(
-        client,
-        mappings,
-        overrides,
-        marketplaceCurrency,
-        feedIds,
-        feedErrors,
-        proof
-      ));
-    }
-
-    const statusToken = local?.statusToken;
-    const persistResult = await persistSubmittedJumiaPriceUpdate({
-      supabase,
-      merchantId,
-      mappings: statusToken
-        ? readyMappings.map((m) => ({ ...m, update_token: statusToken }))
-        : readyMappings,
-      overrides,
-      submittedSkus,
-      updatedAt,
-      updateToken: randomUUID(),
-    });
-    if (!persistResult.ok) {
-      return NextResponse.json(
-        {
-          success: false,
-          feedIds,
-          errors: [...feedErrors, persistResult.error],
-        },
-        { status: 200 }
-      );
-    }
-
-    return NextResponse.json({
-      success: feedErrors.length === 0,
-      feedIds,
-      ...(feedErrors.length > 0 && { errors: feedErrors }),
-    });
-  } catch (error) {
-    if (
-      error instanceof JumiaRetainedTransportError &&
-      error.phase === 'not-sent'
-    ) {
-      return NextResponse.json(
-        { error: 'Jumia product updates are unavailable. Try again later.' },
-        { status: error.status }
-      );
-    }
-    logger.error({ message: 'Update Jumia Product Error', error });
+    // The old write contract is retired; do not consume or act on its body.
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to update Jumia product',
+        code: 'jumia_product_update_retired',
+        error: 'Legacy Jumia product updates are no longer supported.',
       },
+      {
+        status: 410,
+        headers: { 'Cache-Control': 'no-store' },
+      }
+    );
+  } catch {
+    logger.error({ message: 'Failed to verify retired Jumia update request' });
+    return NextResponse.json(
+      { error: 'Unable to verify request' },
       { status: 500 }
     );
   }

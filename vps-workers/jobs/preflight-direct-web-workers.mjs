@@ -6,6 +6,7 @@ import {
   findMultilineDotenvAssignments,
   findTrailingNewlineValues,
 } from './preflight-dotenv-assignments.mjs';
+import { quizPublicationProblems } from './preflight-quiz-publication.mjs';
 
 const REQUIRED_ENV = [
   'BACI_REPO_DIR',
@@ -216,10 +217,11 @@ export function getDirectWorkerPreflightProblems(env) {
     )
   ) {
     problems.push(
-      'NEXT_PUBLIC_APP_URL must be https://usebaci.com for quiz publication'
+      'NEXT_PUBLIC_APP_URL must be https://usebaci.com for web workers'
     );
   }
 
+  problems.push(...quizPublicationProblems(env));
   const quizPhase = env.QUIZ_PHASE?.trim();
   if (
     isConfigured(env, 'QUIZ_PHASE') &&

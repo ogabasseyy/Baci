@@ -14,6 +14,8 @@ bin/sync-jumia-orders.sh
 
 `bin/sync-jumia-orders.sh` is a worker checkout wrapper. It delegates to the TypeScript Baci checkout under `/opt/baci/app` by default, or to `BACI_REPO_DIR` when that environment variable is set.
 
+Both the VPS Jumia order worker and the legacy OAuth Edge order worker are order-only. A stored `sync_config.stock` value does not trigger stock lookups, feed submissions, or reconciliation from either worker. Existing stock receipts are left untouched. The VPS result keeps `stockUpdated: 0` for compatibility.
+
 For the import queue, run the repo-backed script from the worker checkout:
 
 ```bash
@@ -122,8 +124,14 @@ shares the continuous worker's lock and runs only while that service is down.
 The `CRON_SECRET`-authenticated `/api/cron/petrock-reconcile` and
 `/api/quiz/finalize` routes remain manual fallbacks.
 
+The VPS runs both quiz publication and privacy checks directly against
+Cloudflare. Configure the dedicated publication key and pinned Worker URL
+before VPS activation using the [quiz release steps](../runbooks/quiz-edge-archive-retention.md#direct-vps-publication-and-privacy).
+The generic Web cron launcher rejects the quiz endpoint. Separate storefront
+cache invalidations can still run when prize availability changes.
+
 The direct workers load the full Baci checkout environment and use server-side
-Supabase/admin access. They do not call Vercel or send `CRON_SECRET`. Petrock
+Supabase/admin access. Petrock
 requires a credential-free HTTPS `BACI_WEB_BASE_URL` only to construct
 remediation URLs; quiz uses the existing `QUIZ_PHASE` and
 `QUIZ_PRODUCTION_APPROVED` gate variables. Preserve the existing locks, cadence,

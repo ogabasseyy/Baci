@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T06:40:58Z",
-  "source_revision": "e690152739b8dd68d73dd339676096a396c83a2d",
-  "evidence_digest": "ca01eb3978b32781eb64ba80b7fa8ef26d8de804916360ce5e53d955a14a49e7",
-  "claims_digest": "4ffdaddecf448ce926bf4ae3ac58803e0ad87a2ca538385c0fc02944b7a2aaae",
-  "review_scope": "Source review of custom-storefront-mcp after adding a disabled-by-default mobile relay for a single enabled merchant. The dedicated pilot requires bearer auth, owner scope and normal RLS. Publication remains unavailable. No live activation claimed.",
+  "reviewed_at": "2026-12-17T14:23:42Z",
+  "source_revision": "2173db3e63c7707f343f67be8f9592877bc81a2c",
+  "evidence_digest": "8131a197ddcfeb2bee6e5b442fadeed4b3ec2a16fa02b9ca6660f8b0e2846ac4",
+  "claims_digest": "64dfe21d3f63313198f2c12fc2d11c447888a6d8fba6157eebc875fa65326ba6",
+  "review_scope": "Reviewed Jumia saved submission history and recovery, plus Business Hub gzip downloads, subscription ownership and market restrictions. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -60,14 +60,29 @@
       "id": "jumia",
       "title": "Jumia sales channel",
       "status": "code_evidenced",
-      "claim": "Baci implements Jumia account connection and marketplace product/order synchronization workflows in the web dashboard and mobile sales-channel screen.",
-      "limitations": "Marketplace entitlement, Vendor Center authorization and sync health must be verified. Konga and Amazon are not equivalent shipped channels. Do not claim continuous successful synchronization from connection UI alone.",
+      "claim": "Baci implements Jumia connection management in the web dashboard and mobile admin. The web dashboard includes order sync, product export, and permission-scoped saved submission history with explicit cancellation of unsent work and retry of eligible duplicate checks.",
+      "limitations": "Verify marketplace entitlement, Vendor Center authorization and sync health. Saved history distinguishes recorded creation outcomes from current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters; retrying a duplicate check respects provider backoff and does not send a feed. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. Konga and Amazon are not equivalent shipped channels.",
       "source_refs": [
         "apps/web/src/app/dashboard/channels/client-page.tsx",
+        "apps/web/src/app/dashboard/products/client-page.tsx",
         "apps/mobile-admin/app/(admin)/sales-channels.tsx",
         "apps/mobile-admin/components/marketplace/JumiaChannelCard.tsx",
         "apps/web/src/app/api/marketplace/jumia/orders/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/export/route.ts"
+        "apps/web/src/app/api/marketplace/jumia/products/export/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/refresh-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts",
+        "apps/web/src/components/products/jumia/jumia-history-disclosure.tsx",
+        "supabase/migrations/20261217042001_jumia_export_retry_preflight.sql",
+        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql",
+        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
+        "supabase/migrations/20261217140000_jumia_product_update_requests.sql"
       ]
     },
     {
@@ -209,7 +224,7 @@
       "title": "Growth and tracking integrations",
       "status": "code_evidenced",
       "claim": "Baci implements analytics/advertising setup and product-feed integration surfaces across web and mobile-admin.",
-      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions.",
+      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
       "source_refs": [
         "apps/mobile-admin/app/(admin)/analytics-config.tsx",
         "apps/mobile-admin/hooks/useAnalyticsConfigForm.ts",
@@ -220,7 +235,13 @@
         "apps/web/src/app/api/integrations/ads/google/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/meta/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/tiktok/connect/route.ts",
-        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts"
+        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts",
+        "apps/web/src/app/feeds/openai-products.jsonl/route.ts",
+        "apps/web/src/app/feeds/openai-feed-response.ts",
+        "apps/web/src/app/api/feed/openai/business-hub-feed.ts",
+        "apps/web/src/app/dashboard/integrations/openai-products/page.tsx",
+        "apps/web/src/lib/business-hub-market.ts",
+        "apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts"
       ]
     },
     {

@@ -17,6 +17,7 @@ const SNAPSHOT_TIMEOUT_MS = 10_000;
 export async function pushQuizEventsSnapshotToEdge(
   input: QuizEdgeEventsSnapshotInput,
   options: {
+    publicationSecret?: string;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
     confirmSourceRevision?: true;
@@ -27,7 +28,8 @@ export async function pushQuizEventsSnapshotToEdge(
   confirmedSourceRevision?: true;
 }> {
   const workerUrl = getQuizEdgeWorkerUrl();
-  const coordinatorSecret = getQuizInternalCoordinatorSecret();
+  const coordinatorSecret =
+    options.publicationSecret ?? getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret) {
     return { pushed: false, reason: 'edge_worker_not_configured' };
   }

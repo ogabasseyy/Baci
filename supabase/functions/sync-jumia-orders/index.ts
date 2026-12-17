@@ -41,7 +41,6 @@ const tokenConfig = {
   refreshBufferMs: TOKEN_REFRESH_BUFFER_MS,
 };
 const ordersConfig = { apiBase: JUMIA_API_BASE, maxPages: MAX_PAGES };
-const stockConfig = { apiBase: JUMIA_API_BASE };
 
 function jsonResponse(
   body: Record<string, unknown>,
@@ -80,7 +79,6 @@ Deno.serve(async (request) => {
         integration,
         tokenConfig,
         ordersConfig,
-        stockConfig,
       });
       totalSynced += result.synced;
       totalNewOrders += result.newOrders;

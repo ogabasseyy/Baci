@@ -31,6 +31,7 @@ export interface BrandAuthorityPageProduct {
   manage_stock: boolean;
   availability: 'InStock' | 'OutOfStock';
   has_condition_offers: boolean;
+  has_variants?: boolean;
   product_key_specs?: ProductKeySpecsRecord | null;
   image: string;
   description: string;
@@ -117,6 +118,7 @@ async function loadBrandAuthorityPage(
       stock: product.stock,
       manage_stock: product.manage_stock ?? false,
       availability: product.availability,
+      has_variants: product.has_variants,
       has_condition_offers: product.has_condition_offers ?? false,
       product_key_specs: product.product_key_specs,
       image: product.image,

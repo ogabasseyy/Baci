@@ -16581,6 +16581,20 @@ export type Database = {
       };
     };
     Functions: {
+      create_jumia_product_update_request: {
+        Args: {
+          p_merchant_id: string;
+          p_integration_id: string;
+          p_mapping_id: string;
+          p_idempotency_key: string;
+          p_operation: string;
+        };
+        Returns: {
+          request_id: string;
+          status: string;
+          replayed: boolean;
+        }[];
+      };
       check_pay_on_delivery_catalog_eligibility_v1: {
         Args: {
           p_currency?: string | null;

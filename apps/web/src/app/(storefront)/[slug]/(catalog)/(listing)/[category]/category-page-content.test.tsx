@@ -32,12 +32,29 @@ describe('CategoryPageContent', () => {
       country: 'NG',
       payout_currency: 'NGN',
     });
+    mockNormalizeCategoryPageProducts.mockReturnValue(
+      [1, 2].map((id) => ({
+        id: String(id),
+        name: `Phone ${id}`,
+        slug: `phone-${id}`,
+        price: '₦50k',
+        rawPrice: id * 50000,
+        manage_stock: false,
+        stock: 0,
+        availability: 'InStock',
+        category_slug: 'phones',
+        condition: 'new',
+      }))
+    );
     render(
       await CategoryPageContent({
         params: Promise.resolve({ slug: 'custom.example', category: 'phones' }),
         searchParams: Promise.resolve({}),
       })
     );
+    expect(Boolean(screen.queryByRole('table'))).toBe(slug === 'ogabassey');
+    if (slug === 'ogabassey')
+      expect(screen.getByRole('table')).toHaveTextContent('₦100,000');
     expect(
       screen.getByRole('region', { name: 'Category page' })
     ).toHaveAttribute(

@@ -1,6 +1,27 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
+Products and Channels. Authorized staff can read saved history, cancel
+definitely unsent work and retry eligible duplicate checks without shortening
+provider backoff. Saved creation outcomes are separate from current lifecycle
+observations. Provider history refresh, the saved lifecycle observation backend
+and protected reconciliation remain unbound in production. This review does
+not grant agent access or verify deployment.
+
+Previously reviewed 17 December 2026 against source revision
+`aa942e150c3571d8f4d0aec688b68f2e02203b1c`. The [gzip download](../../apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts) uses the existing Business Hub merchant and market checks. The dashboard links to a compressed JSONL file. Unconfirmed markets retain discovery-disabled previews. OpenAI determines import eligibility.
+
+Previously reviewed 17 December 2026 against source revision
+`f412fadbdc59996cb6e634cd8fb12a01187c4a48`. The [public feed handler](../../apps/web/src/app/feeds/openai-feed-response.ts) requires the merchant ID in the subscription to match the published storefront on the requested host. Non-US or non-USD stores only have a discovery-disabled preview. No checkout or write access is granted.
+
+Previously reviewed 17 December 2026 against source revision
+`2d1ec8a0774ba8e0914cb1319db75f3b6dad8065`. Jumia connection management remains available
+in web and mobile admin. The web dashboard retains order sync and product export,
+but no longer offers integration-wide stock updates. Manual price dispatch is
+disabled. This review does not grant agent access or verify a deployment.
+
+Previously reviewed 17 December 2026 against source revision
 `e690152739b8dd68d73dd339676096a396c83a2d`. The private mobile route can forward inspect, preview and save for one explicitly enabled merchant. This does not enable publication or establish production activation.
 
 Previously reviewed 17 December 2026 against source revision
@@ -193,7 +214,7 @@ and business operations. Mission is not a measured outcome or protocol approval.
 | Merchant workflow | Web starting point | Mobile-admin starting point |
 | --- | --- | --- |
 | Buy/connect domains | `apps/web/src/app/dashboard/domains/` | `apps/mobile-admin/app/(admin)/domains/` |
-| Jumia integration | `apps/web/src/app/dashboard/channels/` | `apps/mobile-admin/app/(admin)/sales-channels.tsx` |
+| Jumia integration | [Channels page](../../apps/web/src/app/dashboard/channels/page.tsx) | `apps/mobile-admin/app/(admin)/sales-channels.tsx` |
 | Payments | `apps/web/src/app/dashboard/settings/payments/` | Payment configuration screens; verify gateway/country rules |
 | Shipping | `apps/web/src/app/dashboard/settings/shipping/` | Order shipment actions; verify provider coverage |
 | Orders, invoices, receipts | `apps/web/src/app/dashboard/orders/`, `apps/web/src/lib/invoice-generator.ts` | Order detail and manual-entry flows |
@@ -204,6 +225,30 @@ and business operations. Mission is not a measured outcome or protocol approval.
 Always trace UI → validation → identity/permission → business service → RLS
 before turning a dashboard action into an agent tool. A button or API filename
 does not prove a complete supported workflow.
+
+### Jumia dashboard evidence
+
+The former stock-sync action and its hook are retired. Keep this list in
+sync with the Channels page when adding or removing actions.
+
+- Dashboard: [client page](../../apps/web/src/app/dashboard/channels/client-page.tsx) ([tests](../../apps/web/src/app/dashboard/channels/client-page.test.tsx)),
+  [connection card](../../apps/web/src/app/dashboard/channels/jumia-connection-card.tsx) ([tests](../../apps/web/src/app/dashboard/channels/jumia-connection-card.test.tsx)) and
+  [marketplace identity](../../apps/web/src/app/dashboard/channels/jumia-marketplace-identity.tsx) ([tests](../../apps/web/src/app/dashboard/channels/jumia-marketplace-identity.test.tsx)).
+- Connection: [dialog](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog.tsx) ([tests](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog.test.tsx)),
+  [manual form](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.tsx) ([tests](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.test.tsx)) and
+  [discovery storage](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.test.ts))
+  with [resume coverage](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog-resume.test.tsx).
+- Order sync and legacy feed observations: [channel actions](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.test.ts)),
+  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([order sync and integration tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts), [feed-status tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.feed-status.test.ts)) and
+  [feed-status feedback](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.test.ts)).
+- Saved submission history and explicit recovery: [history disclosure](../../apps/web/src/components/products/jumia/jumia-history-disclosure.tsx),
+  [cached history panel](../../apps/web/src/components/products/jumia/jumia-cached-history-panel.tsx),
+  [saved batch list](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts),
+  [saved batch detail](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts)
+  ([tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.test.ts)),
+  [cancellation boundary](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts) and
+  [retry and refresh handler](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/refresh-handler.ts)
+  ([route tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/route.test.ts)).
 
 ## Actual agent surfaces: keep the actors separate
 

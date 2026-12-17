@@ -2,6 +2,7 @@ import './run-phone-shopping-turn.test-support';
 import { expect, it } from 'vitest';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { phoneTurnFixture } from './run-phone-shopping-turn.test-support';
@@ -229,4 +230,30 @@ it('keeps the recommended config when a lookup echoes an empty comparison peer',
   expect(turn?.state?.targets).toMatchObject([
     { ...phone, storage: [256], colors: ['blue'] },
   ]);
+});
+
+it('grounds a reason for the active recommendation after a budget change', () => {
+  const productId = '61e67433-b3b8-42ec-8875-c83e0e7f377a';
+  const saved: ShoppingState = {
+    ...prior,
+    targets: [phone, { ...phone, model: 'iphone 13' }],
+    focusedIndex: 0,
+    productIds: [productId, '89c63cbe-8524-418c-9097-a0b61f9e8ea7'],
+  };
+  const explanation = groundPhoneShoppingPlan({
+    latest: 'Why that one?',
+    semanticPlan: true,
+    prior: saved,
+    plan: {
+      ...plan,
+      budget: prior.budget,
+      buyingGoal: { use: 'everyday', preferredGB: 256, explain: true },
+    },
+  });
+  expect(explanation?.targets).toMatchObject([phone]);
+  expect(
+    explanation &&
+      compileShoppingIntent(explanation, 'NGN', saved, 'Why that one?')
+        ?.previousPick
+  ).toMatchObject({ productId, gb: 256, condition: 'used' });
 });

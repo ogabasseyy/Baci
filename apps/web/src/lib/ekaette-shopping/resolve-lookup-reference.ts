@@ -10,7 +10,9 @@ export function resolveLookupReference(
   plan?: ShoppingPlan | null,
   prior?: ShoppingState
 ) {
-  if (!prior || plan?.intent !== 'lookup' || plan.targets.length !== 1) return;
+  if (!prior || !plan || plan.targets.length !== 1) return;
+  const explanation = plan.intent === 'recommend' && plan.buyingGoal?.explain;
+  if (plan.intent !== 'lookup' && !explanation) return;
   const [target] = plan.targets;
   const index = target.reference;
   if (
@@ -24,7 +26,10 @@ export function resolveLookupReference(
   )
     return;
   const suggested = suggestedPhoneTarget(prior, index);
-  return { index, suggested };
+  // An explanation can only refer to the actual suggestion. The offer
+  // resolver rechecks its product and capacity without pinning a new SKU.
+  if (explanation && !suggested) return;
+  return { index, suggested: explanation ? undefined : suggested };
 }
 
 // A lookup may echo the previous comparison as context. Collapse only a

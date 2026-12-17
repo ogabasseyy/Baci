@@ -1,6 +1,6 @@
 import './page.test-support';
 import { render, screen } from '@testing-library/react';
-import { Fragment, Suspense } from 'react';
+import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORY_HUB_DEFAULTS } from '@/config/category-hub-defaults';
 import {
@@ -14,6 +14,7 @@ import {
 import type { CategoryHubModel } from '@/lib/storefront-category/category-hub-types';
 import { headphoneProducts, smartphoneHubProducts } from './page.test-fixtures';
 import {
+  categoryHubSectionsSpy,
   categoryPageData,
   categoryPageSpy,
   defaultCategoryPageImplementation,
@@ -39,6 +40,12 @@ const actualCategoryPageContentModule = await vi.importActual<
 >('./category-page-content');
 
 function getLastHubContent() {
+  const lastHubCall = categoryHubSectionsSpy.mock.calls.at(-1)?.[0] as
+    | { hub?: CategoryHubModel }
+    | undefined;
+  if (lastHubCall?.hub) {
+    return lastHubCall.hub;
+  }
   const lastCall = categoryPageSpy.mock.calls.at(-1)?.[0] as
     | { hubContent?: CategoryHubModel }
     | undefined;
@@ -64,6 +71,7 @@ describe('category page route', () => {
     vi.mocked(getCachedCategoryPageGraphicsOptionsStrict).mockReset();
     categoryPageSpy.mockClear();
     categoryPageSpy.mockImplementation(defaultCategoryPageImplementation);
+    categoryHubSectionsSpy.mockClear();
     notFound.mockClear();
     mockGenerateBreadcrumbSchema.mockClear();
     mockGenerateCollectionPageSchema.mockClear();
@@ -164,6 +172,8 @@ describe('category page route', () => {
       props: {
         children: [
           { type: unknown; props: { params: unknown } },
+          { type: unknown; props: { params: unknown } },
+          { type: unknown },
           {
             type: unknown;
             props: {
@@ -177,9 +187,17 @@ describe('category page route', () => {
       };
     };
 
-    expect(ui.type).toBe(Fragment);
-    const [preloadElement, suspenseElement] = ui.props.children;
+    expect(ui.type).toBe('div');
+    expect(ui.props).toHaveProperty('data-category-page-shell', '');
+    const [
+      preloadElement,
+      committedHeroElement,
+      markerSuspenseElement,
+      suspenseElement,
+    ] = ui.props.children;
     expect(preloadElement.props).toHaveProperty('params');
+    expect(committedHeroElement.props).toHaveProperty('params');
+    expect(markerSuspenseElement.type).toBe(Suspense);
     expect(suspenseElement.type).toBe(Suspense);
 
     const runtimeElement = suspenseElement.props.children;

@@ -1,12 +1,25 @@
-# How CI chooses which web tests run on a pull request
+# How CI chooses web tests
 
 The full web suite is 10 parallel jobs and about 105 job-minutes. Most pull
 requests do not need all of it before merge, so a small planner decides.
 
+## Pushes to main
+
+Only a single app's supported source modules can qualify for affected checks on
+`main`. The impact step verifies that the push's exact previous commit is an
+ancestor with successful push CI, including `Build` and `Quality Gate`. It uses
+that SHA for path filters, lint, types and tests. If a preceding push was
+cancelled, still running or red, or GitHub cannot confirm it, all gates run.
+Shared, unknown, deleted, cross-app and infrastructure paths also run all gates.
+
+The merge queue and a nightly run at 02:37 UTC use all change flags and the
+full suite. Nightly CI runs independently of push cancellation. Production
+release verification still requires a successful push for the exact target SHA.
+
 ## Who decides
 
-`.github/scripts/resolve-ci-test-plan.mjs` runs in the `changes` job and again in
-`quality-test`. It reads the list of changed files and returns one mode:
+`.github/scripts/resolve-ci-test-plan.mjs` runs once in `changes`. The test job and web
+matrix consume the same plan. PRs use the exact base commit for the diff.
 
 | Mode | What `ci.yml` runs |
 |---|---|
@@ -41,7 +54,7 @@ other classes live in `.github/scripts/resolve-ci-test-plan-paths.mjs`.
   `.github/filters`, the planner and the Vitest provider), shared packages, any
   `package.json` (at any depth), any Vite or Vitest config, lockfile,
   `tsconfig`, test setup files, mobile admin, any unknown path, deleted source
-  files, and every non-PR event. A `package.json` anywhere makes Vitest rerun
+  files, and runs without an eligible comparison base. A `package.json` anywhere makes Vitest rerun
   every test, which a targeted plan would run in one unsharded job, so it goes
   to the shards. The path filters list themselves in every job group, so a
   change to them is meant to run every gated job.
@@ -126,8 +139,10 @@ its own tests), so for docs the name match is the only safety net.
 
 Playwright specs are never run by Vitest. Those under `tests/checkout-browser`,
 `tests/oxygen-policy-browser` and `tests/oxygen-cookie-harness` run in
-`checkout-browser.yml` on every pull request (a contract test pins that), so
-they are targeted. A Playwright spec anywhere else is unknown and keeps the full
+`checkout-browser.yml` through the full CI stage whenever those files change.
+The required Quality Gate waits for the browser result. Only changes limited to
+mobile apps, Markdown under `docs/`, web dashboard pages and web SEO helpers
+are exempt. Deletions and uncertain diffs keep browser coverage. A Playwright spec anywhere else is unknown and keeps the full
 suite. `tests/experience-browser` has no pull request workflow; its code files
 were already targeted-only before this change (its fixtures now keep the full
 suite).

@@ -9,7 +9,7 @@ import {
   mockVerifyOtp,
   POST,
   setupVerification,
-} from './verification-test-support';
+} from './verification.test-support';
 
 describe('POST /api/storefront/auth/verify-code', () => {
   setupVerification();

@@ -9,6 +9,7 @@ INSERT INTO public.products(id,merchant_id,status,slug,condition,price,has_varia
 VALUES ('49000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','active','expanded-offer','new',200000,false,true,true,'off');
 INSERT INTO public.product_offers(id,merchant_id,product_id,condition,status,price,stock_quantity)
 VALUES (md5('full-2')::uuid,'20000000-0000-4000-8000-000000000001','49000000-0000-4000-8000-000000000002','used','active',300000,100);
+UPDATE public.products SET name='Expanded fixture' WHERE slug IN ('expanded','expanded-offer');
 CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
   SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","' || CASE WHEN n=2 THEN 'offer:' ELSE 'variant:' END ||
     md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
@@ -33,7 +34,7 @@ BEGIN
     'identities',jsonb_object_agg(fixture.full_id(n),encode(sha256(convert_to(
       CASE WHEN n=2 THEN '["offer","49000000-0000-4000-8000-000000000002","used",[]]' ELSE '["variant","49000000-0000-4000-8000-000000000001","new",' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']' END,'UTF8')),'hex')),
     'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
-      'external_id',fixture.full_id(n),'price_naira',300000,'product_url',
+      'external_id',fixture.full_id(n),'title','Expanded fixture — phone','price_naira',300000,'product_url',
       CASE WHEN n=2 THEN 'https://ogabassey.com/products/expanded-offer?offer_id='||md5('full-2')::uuid||'&condition=used'
       ELSE 'https://ogabassey.com/products/expanded?variantId='||md5('full-'||n)::uuid||'&condition=new' END) ORDER BY n))::text
     INTO stage FROM generate_series(1,100) n;
@@ -123,6 +124,7 @@ UPDATE private.brilstash_installations SET admission='suspended'
 WHERE id='30000000-0000-4000-8000-000000000003';
 DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'suspended'; END IF; END $$;
 ROLLBACK TO suspended_full;
+\ir hourly-refresh.inc.sql
 SAVEPOINT age_full;
 ALTER TABLE private.brilstash_full_releases DISABLE TRIGGER protect_full_release;
 UPDATE private.brilstash_full_releases SET source_time = now() - interval '27 hours';

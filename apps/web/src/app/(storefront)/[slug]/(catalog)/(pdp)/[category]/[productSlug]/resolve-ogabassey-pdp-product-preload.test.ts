@@ -56,6 +56,7 @@ describe('resolveKnownOgaBasseyPdpProductPreload', () => {
       )
     );
     expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: 'https://cdn.ogabassey.com/core-assets/products/iphone.avif',
       omitCdnPreconnect: true,
     });
@@ -72,6 +73,7 @@ describe('resolveKnownOgaBasseyPdpProductPreload', () => {
     );
 
     expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: 'https://cdn.ogabassey.com/core-assets/products/iphone.avif',
     });
   });

@@ -11,11 +11,13 @@ import { getDirectProductPreloadKey } from './direct-product-preload-key';
 export function preloadOgabasseyPdpPageImage({
   preloadedProductResourceKey,
   productImage,
+  productId,
   productSlug,
   slug,
 }: {
   preloadedProductResourceKey: string | null;
   productImage: string | null;
+  productId?: string;
   productSlug: string;
   slug: string;
 }): void {
@@ -37,6 +39,7 @@ export function preloadOgabasseyPdpPageImage({
   try {
     preloadOgabasseyPdpProductResources({
       src: productImage,
+      ...(productId ? { productId } : {}),
       ...(hasEdgeCdnPreconnect ? { omitCdnPreconnect: true } : {}),
     });
   } catch (error) {

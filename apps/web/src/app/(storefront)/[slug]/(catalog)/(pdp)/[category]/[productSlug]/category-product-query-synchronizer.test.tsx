@@ -142,6 +142,7 @@ describe('CategoryProductQuerySynchronizer', () => {
     render(element);
 
     expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: 'https://cdn.example.com/pixel-512.jpg',
       omitCdnPreconnect: true,
     });
@@ -283,6 +284,7 @@ describe('CategoryProductQuerySynchronizer', () => {
     render(element);
 
     expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: 'https://cdn.example.com/pixel-512.jpg',
     });
   });

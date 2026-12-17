@@ -5,7 +5,7 @@ CREATE TABLE private.brilstash_rotation (
  root text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
  current_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
  quiet_until timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 hour',
- leased boolean NOT NULL DEFAULT false,
+ leased boolean NOT NULL DEFAULT true,
  covered integer[] NOT NULL DEFAULT ARRAY[]::integer[],
  unfinished boolean NOT NULL DEFAULT false
 );
@@ -145,6 +145,35 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION private.release_brilstash_full(text,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
 
+CREATE TABLE private.brilstash_identity_history (
+ installation_id uuid NOT NULL, external_id text NOT NULL, identity_hash text NOT NULL,
+ PRIMARY KEY(installation_id,external_id)
+);
+ALTER TABLE private.brilstash_identity_history ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.brilstash_identity_history FROM PUBLIC,anon,authenticated,service_role;
+INSERT INTO private.brilstash_identity_history
+ SELECT DISTINCT installation_id,x.key,x.value FROM private.brilstash_full_releases r
+ CROSS JOIN LATERAL jsonb_each_text(r.identities) x;
+CREATE FUNCTION private.brilstash_index_release() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ INSERT INTO private.brilstash_identity_history
+ SELECT NEW.installation_id,x.key,x.value FROM jsonb_each_text(NEW.identities) x
+ ON CONFLICT DO NOTHING;
+ IF EXISTS (SELECT FROM jsonb_each_text(NEW.identities) x JOIN private.brilstash_identity_history h
+ ON h.installation_id=NEW.installation_id AND h.external_id=x.key WHERE h.identity_hash IS DISTINCT FROM x.value)
+ THEN RAISE EXCEPTION 'BrilStash identity changed'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION private.brilstash_index_release() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER brilstash_index_release AFTER INSERT ON private.brilstash_full_releases
+FOR EACH ROW EXECUTE FUNCTION private.brilstash_index_release();
+
+CREATE FUNCTION private.brilstash_window_open() RETURNS boolean LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT t>=time '00:30' AND t<time '22:40' FROM (SELECT (clock_timestamp() AT TIME ZONE 'UTC')::time AS t) current_clock
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_window_open() FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION private.rotate_brilstash(raw_stage text, expected text, checksum text)
 RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE stage jsonb := raw_stage::jsonb;
@@ -160,8 +189,6 @@ BEGIN
  IF (stage->>'sourceTime')::timestamptz <= prior.source_time
  OR (stage->>'sourceTime')::timestamptz < clock_timestamp()-interval '30 minutes'
  OR stage->>'pilotDigest' IS DISTINCT FROM prior.pilot_digest
- OR EXISTS (SELECT FROM private.brilstash_full_releases hist CROSS JOIN LATERAL jsonb_each_text(hist.identities) x
-   WHERE hist.installation_id=prior.installation_id AND (stage->'identities') ? x.key AND stage->'identities'->>x.key<>x.value)
  OR (SELECT count(*) FROM jsonb_object_keys(prior.identities) k WHERE NOT ((stage->'identities') ? k))
     > greatest(1,jsonb_array_length(prior.products)/10)
  THEN RAISE EXCEPTION 'unsafe BrilStash change'; END IF;
@@ -171,8 +198,8 @@ BEGIN
    THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';
  END IF;
- IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR (clock_timestamp() AT TIME ZONE 'UTC')::time >= time '22:40'
- OR (clock_timestamp() AT TIME ZONE 'UTC')::time < time '00:30' THEN RETURN 'deferred'; END IF;
+ PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
+ IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
  UPDATE private.brilstash_full_releases SET revoked_at=clock_timestamp() WHERE id=prior.id;
  INSERT INTO private.brilstash_rollovers(previous_digest,next_digest) VALUES (expected,successor);
  installed:=private.release_brilstash_full(raw_stage,successor,checksum,prior.readiness_ref);
@@ -182,7 +209,8 @@ BEGIN
    AND r.serving_revision=prior.serving_revision AND r.catalogue_revision=prior.catalogue_revision
    AND r.pilot_generation_id=prior.pilot_generation_id)
  THEN RAISE EXCEPTION 'BrilStash validation failed'; END IF;
- UPDATE private.brilstash_rotation SET current_digest=successor,leased=false WHERE installation_id=prior.installation_id;
+ IF NOT private.brilstash_window_open() THEN RAISE EXCEPTION 'BrilStash window closed'; END IF;
+ UPDATE private.brilstash_rotation SET current_digest=successor,leased=false,unfinished=false,covered=ARRAY[]::integer[] WHERE installation_id=prior.installation_id;
  RETURN 'published';
 END $$;
 REVOKE ALL ON FUNCTION private.rotate_brilstash(text,text,text) FROM PUBLIC,anon,authenticated,service_role;

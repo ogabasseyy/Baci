@@ -1,10 +1,14 @@
 SAVEPOINT automatic;
+CREATE OR REPLACE FUNCTION private.brilstash_window_open() RETURNS boolean LANGUAGE sql VOLATILE SET search_path='' AS $$
+ SELECT current_setting('fixture.publish_window')='open'
+$$;
+SET LOCAL fixture.publish_window='closed';
 INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet_until)
-SELECT installation_id,digest,digest,clock_timestamp()-interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+SELECT installation_id,digest,digest,clock_timestamp()+interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
 DO $$ BEGIN
  IF fixture.full_page(1,repeat('e',64)||':'||repeat('f',64))->>'status' IS DISTINCT FROM 'invalid_query'
-    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE leased) THEN RAISE EXCEPTION 'stale lease'; END IF;
- IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'orphan continuation'; END IF;
+    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE cardinality(covered)>0) THEN RAISE EXCEPTION 'stale lease'; END IF;
+ IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'opt-in interrupted pull'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
 END $$;
 DO $$
@@ -28,7 +32,8 @@ BEGIN
  h:=encode(sha256(convert_to(raw,'UTF8')),'hex');
  IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'rotated mid pull'; END IF;
  UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '2 hours';
- IF (clock_timestamp() AT TIME ZONE 'UTC')::time BETWEEN time '00:30' AND time '22:39' THEN
+ IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'blackout'; END IF;
+ PERFORM set_config('fixture.publish_window','open',true);
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),repeat('0',64));
      RAISE EXCEPTION 'accepted bad checksum';
@@ -38,6 +43,5 @@ BEGIN
       OR fixture.full_page(1)#>>'{snapshot,totalCount}' IS DISTINCT FROM '106'
       OR fixture.full_page(2)#>>'{snapshot,payloadDigest}' IS DISTINCT FROM repeat('c',64)
    THEN RAISE EXCEPTION 'successor'; END IF;
- END IF;
 END $$;
 ROLLBACK TO automatic;

@@ -128,3 +128,10 @@ it('reassembles multi-chunk uploads and cleans up partial failures', async () =>
   expect(chunks).toHaveLength(2);
   expect(calls.at(-1)).toContain('delete from private.brilstash_uploads');
 });
+it('fails on HTTP 200 database error envelopes', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ error: 'failed' }))
+  );
+  await expect(refreshBrilStash(['--publish'])).rejects.toThrow();
+});

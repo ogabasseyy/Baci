@@ -21,7 +21,16 @@ async function query(sql: string, parameters: string[] = []) {
     }
   );
   if (!response.ok) throw Error('Database operation failed');
-  return (await response.json()) as Record<string, unknown>[];
+  const rows: unknown = await response.json();
+  if (
+    !Array.isArray(rows) ||
+    !rows.every(
+      (row): row is Record<string, unknown> =>
+        row !== null && typeof row === 'object' && !Array.isArray(row)
+    )
+  )
+    throw Error('Database operation failed');
+  return rows;
 }
 export async function refreshBrilStash(args: string[]) {
   const [mode, ...extra] = args;
@@ -60,6 +69,7 @@ export async function refreshBrilStash(args: string[]) {
   const file = JSON.stringify(stage);
   const receipt = await prepareRelease(file, stage.digest, ref, 'automatic');
   console.log({
+    candidateDigest: stage.digest,
     products: receipt.products,
     pages: receipt.pages,
     belowFloor: stage.belowFloor,
@@ -86,6 +96,9 @@ export async function refreshBrilStash(args: string[]) {
     )
       throw Error('Unexpected result');
     console.log(status);
+    console.log({
+      activeDigest: status === 'published' ? stage.digest : digest,
+    });
   } finally {
     await query(
       'delete from private.brilstash_uploads where upload_id=$1::uuid',

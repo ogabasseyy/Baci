@@ -8,6 +8,7 @@ CREATE TABLE private.jumia_verified_batch_handoffs_v1 (
   shop_id text NOT NULL,
   confirmation jsonb NOT NULL
 );
+ALTER TABLE private.jumia_verified_batch_handoffs_v1 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE private.jumia_verified_batch_handoffs_v1 FROM PUBLIC, anon, authenticated, service_role;
 
 ALTER FUNCTION public.create_jumia_product_export_batch_intent(jsonb) SET SCHEMA private;

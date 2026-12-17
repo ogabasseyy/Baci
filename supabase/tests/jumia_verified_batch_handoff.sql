@@ -50,7 +50,8 @@ SELECT ok(has_function_privilege('authenticated','public.handoff_jumia_export_ba
  AND NOT has_function_privilege('service_role','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
  AND NOT has_function_privilege('authenticated','private.create_jumia_product_export_batch_intent(jsonb)','EXECUTE'),
  'only the narrow public requester entry point is callable');
-SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_handoffs_v1','SELECT,INSERT,UPDATE,DELETE'),
+SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_handoffs_v1','SELECT,INSERT,UPDATE,DELETE')
+  AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'private.jumia_verified_batch_handoffs_v1'::regclass),
  'the requester cannot read or mutate proof bindings directly');
 
 SELECT set_config('test.jumia_handoff_proof',

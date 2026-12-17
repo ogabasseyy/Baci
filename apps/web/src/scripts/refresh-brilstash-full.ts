@@ -75,6 +75,19 @@ export async function refreshBrilStash(args: string[]) {
   const file = JSON.stringify(stage);
   const receipt = await prepareRelease(file, stage.digest, ref, 'automatic');
   if (mode === '--check') {
+    // Keep the management API requests bounded. The final projection
+    // fingerprint covers drift across batches.
+    for (let i = 0; i < stage.products.length; i += 250) {
+      const batch = stage.products.slice(i, i + 250);
+      const ids = Object.fromEntries(
+        batch.map(({ external_id: id }) => [id, stage.identities[id]])
+      );
+      const [check] = await query(
+        'select private.brilstash_candidate_inventory_ok(id,$3::jsonb,$4::jsonb) as valid from private.brilstash_full_releases where installation_id=$1::uuid and digest=$2 and revoked_at is null',
+        [installation, digest, JSON.stringify(batch), JSON.stringify(ids)]
+      );
+      if (check?.valid !== true) throw Error('Invalid candidate inventory');
+    }
     const [result] = await query(
       `select private.brilstash_withdrawals_ok(r.id,$3::jsonb)
       and exists(select from (${source('$1')}) live where fingerprint=$6)
@@ -117,6 +130,25 @@ export async function refreshBrilStash(args: string[]) {
         "insert into private.brilstash_uploads(upload_id,offset_bytes,chunk) values ($1::uuid,$2::int,decode($3,'base64'))",
         [upload, String(i), bytes.subarray(i, i + 450000).toString('base64')]
       );
+    }
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const response = await fetch(
+        'https://api.github.com/repos/ogabasseyy/Baci/commits/main',
+        {
+          headers: {
+            Authorization: `Bearer ${process.env.GH_TOKEN}`,
+            Accept: 'application/vnd.github+json',
+          },
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+      if (
+        !response.ok ||
+        !process.env.GITHUB_SHA ||
+        (await response.json()).sha !== process.env.GITHUB_SHA
+      )
+        throw Error('Superseded workflow');
     }
     const [{ status }] = await query(
       `select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text,$5::text) as status from (${source('$4')}) live where fingerprint=$5`,

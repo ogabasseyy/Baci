@@ -19,11 +19,14 @@ beforeEach(() => {
   uploadId = undefined;
   failure = '';
   outcome = 'published';
+  vi.stubEnv('GITHUB_ACTIONS', '');
   vi.stubEnv('SUPABASE_ACCESS_TOKEN', 'fixture');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: RequestInit) => {
+      if (_url.startsWith('https://api.github.com/'))
+        return Response.json({ sha: 'changed' });
       const { query, parameters } = JSON.parse(String(init.body));
       calls.push(query);
       if (failure && query.includes(failure))
@@ -32,6 +35,8 @@ beforeEach(() => {
         if (query.includes('brilstash_rotation') && outcome === 'disabled')
           return Response.json([]);
         else return Response.json([{ digest, readiness_ref: 'fixture' }]);
+      if (query.includes('brilstash_candidate_inventory_ok'))
+        return Response.json([{ valid: outcome !== 'bad-inventory' }]);
       if (query.includes('brilstash_withdrawals_ok'))
         return Response.json([{ safe: outcome !== 'unsafe' }]);
       if (query.includes('WITH scope') && !query.includes('rotate_brilstash')) {
@@ -91,7 +96,7 @@ it('rejects extra arguments before access', async () => {
 });
 it('checks without writing', async () => {
   await refreshBrilStash(['--check']);
-  expect(calls).toHaveLength(3);
+  expect(calls).toHaveLength(4);
 });
 it.each([
   'published',
@@ -147,11 +152,28 @@ it('rejects unsafe dry runs without writing', async () => {
   await expect(refreshBrilStash(['--check'])).rejects.toThrow(
     'Unsafe transition'
   );
-  expect(calls).toHaveLength(3);
+  expect(calls).toHaveLength(4);
 });
 
 it('refuses a changed source snapshot at publication', async () => {
   outcome = 'drift';
   await expect(refreshBrilStash(['--publish'])).rejects.toThrow();
   expect(calls.at(-1)).toContain('delete from private.brilstash_uploads');
+});
+
+it('rejects a stale workflow after uploading and before publication', async () => {
+  vi.stubEnv('GITHUB_ACTIONS', 'true');
+  vi.stubEnv('GITHUB_SHA', 'fixture');
+  vi.stubEnv('GH_TOKEN', 'fixture');
+  await expect(refreshBrilStash(['--publish'])).rejects.toThrow(
+    'Superseded workflow'
+  );
+  expect(calls.join('')).not.toContain('rotate_brilstash');
+  expect(calls.at(-1)).toContain('delete from private.brilstash_uploads');
+});
+it('rejects stale candidate inventory during check', async () => {
+  outcome = 'bad-inventory';
+  await expect(refreshBrilStash(['--check'])).rejects.toThrow(
+    'Invalid candidate inventory'
+  );
 });

@@ -437,10 +437,10 @@ DO $$ BEGIN
 END $$;
 
 -- The same stock checks apply to publication, hourly renewal and every read.
-CREATE OR REPLACE FUNCTION private.brilstash_full_inventory_ok(release_id uuid)
+CREATE FUNCTION private.brilstash_candidate_inventory_ok(release_id uuid,candidate_products jsonb,candidate_ids jsonb)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
 WITH scope AS MATERIALIZED (
-  SELECT r.installation_id, i.merchant_id, r.identities, r.products, g.payload AS pilot
+  SELECT r.installation_id, i.merchant_id, coalesce(candidate_ids,r.identities) AS identities, coalesce(candidate_products,r.products) AS products, g.payload AS pilot
   FROM private.brilstash_full_releases r
   JOIN private.brilstash_installations i ON i.id=r.installation_id
   JOIN private.brilstash_generations g ON g.installation_id=i.id AND g.id=r.pilot_generation_id
@@ -553,6 +553,11 @@ SELECT EXISTS (SELECT FROM scope) AND NOT EXISTS (
       AND a.expected_title=item->>'title'
       AND a.identity_hash = (i.identities->>a.external_id)) IS NOT TRUE
 )
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_candidate_inventory_ok(uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+CREATE OR REPLACE FUNCTION private.brilstash_full_inventory_ok(release_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT private.brilstash_candidate_inventory_ok(release_id,NULL,NULL)
 $$;
 REVOKE ALL ON FUNCTION private.brilstash_full_inventory_ok(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION private.brilstash_full_inventory_ok(uuid) TO baci_brilstash_reader;

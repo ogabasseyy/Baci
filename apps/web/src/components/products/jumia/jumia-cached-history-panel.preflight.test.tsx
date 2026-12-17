@@ -16,7 +16,7 @@ describe('saved Jumia duplicate preflight', () => {
   const savedItems = () => screen.getByRole('region', { name: 'Saved items' });
 
   it.each([
-    ['queued', /waiting to check the seller SKU/i, null],
+    ['queued', /seller SKU was waiting to be checked/i, null],
     ['checking', /seller SKU check was in progress/i, null],
     ['not_found', /no matching seller SKU found/i, null],
     ['found', /existing seller SKU found/i, /blocked.*did not link/i],
@@ -60,6 +60,43 @@ describe('saved Jumia duplicate preflight', () => {
     expect(within(row).queryByRole('button')).not.toBeInTheDocument();
     expect(within(row).queryByRole('link')).not.toBeInTheDocument();
     expect(requests).toHaveLength(2);
+  });
+
+  it('keeps an older item page’s saved status separate from the newer batch summary', async () => {
+    const latestBatchTime = '2026-12-02T13:00:00.123457+01:00';
+    render(<JumiaCachedHistoryPanel {...selection} />);
+
+    await act(async () =>
+      request('feeds').respond({
+        ...feeds,
+        batch: { ...batch, updatedAt: latestBatchTime },
+      })
+    );
+    await act(async () =>
+      request('items').respond({
+        ...items,
+        batch: { ...batch, status: 'preflight' },
+        items: [
+          {
+            ...items.items[0],
+            batchFeedId: null,
+            submissionStatus: 'queued',
+            duplicateCheckStatus: 'queued',
+          },
+        ],
+      })
+    );
+
+    expect(screen.getByText(latestBatchTime)).toBeVisible();
+    expect(screen.queryByText(batch.updatedAt)).not.toBeInTheDocument();
+    expect(savedItems()).toHaveTextContent(
+      /saved batch state from its item page/i
+    );
+    const row = within(savedItems()).getByRole('listitem');
+    expect(row).toHaveTextContent(
+      /submission not started at this saved state/i
+    );
+    expect(row).toHaveTextContent(/seller SKU was waiting to be checked/i);
   });
 
   it('keeps loaded coverage tied to the selection even on a terminal partial page', async () => {

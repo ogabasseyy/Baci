@@ -58,7 +58,7 @@ describe('cached R2 detail wire boundary', () => {
       rows: [
         {
           createdAt,
-          submission: { label: 'Submission not started' },
+          submission: { label: 'Submission not started at this saved state' },
           receipt: { kind: 'unknown' },
           qc: { label: 'QC status unknown' },
           product: { label: 'Product unknown' },

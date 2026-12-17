@@ -17,7 +17,7 @@ const duplicateCheckPresentation: Record<
   Item['duplicateCheckStatus'],
   { label: string; guidance?: string }
 > = {
-  queued: { label: 'Waiting to check the seller SKU' },
+  queued: { label: 'Seller SKU was waiting to be checked' },
   checking: { label: 'Seller SKU check was in progress' },
   not_found: { label: 'No matching seller SKU found' },
   found: {
@@ -32,7 +32,10 @@ const duplicateCheckPresentation: Record<
   failed: { label: 'Could not check the seller SKU', guidance: verifyInJumia },
 };
 
-function cachedSubmissionKind(batchStatus: Batch['status'], item: Item) {
+function cachedSubmissionKind(
+  batchStatus: Batch['status'],
+  item: Item
+): 'cancelled-before-send' | 'not-started' | 'unknown' {
   if (item.submissionStatus === 'cancelled') return 'cancelled-before-send';
   if (
     (batchStatus === 'preflight' || batchStatus === 'preflight_blocked') &&
@@ -67,6 +70,9 @@ export function adaptJumiaR2CachedHistory(
   const page = parsed.data;
   const { batch, section, nextCursor } = page;
   const items = section === 'items' ? page.items : [];
+  const submissionKinds = items.map((item) =>
+    cachedSubmissionKind(batch.status, item)
+  );
   const { rows, ...presentation } = presentJumiaCachedHistory({
     destinationLabel: `${batch.countryCode} · ${batch.businessClientCode}`,
     connected: null,
@@ -77,9 +83,9 @@ export function adaptJumiaR2CachedHistory(
       unresolved: null,
     },
     preflight: null,
-    rows: items.map((item) => ({
+    rows: submissionKinds.map((kind) => ({
       sellerSku: null,
-      submission: { kind: cachedSubmissionKind(batch.status, item) },
+      submission: { kind },
     })),
   });
   const common = { ...presentation, batch, nextCursor };
@@ -105,6 +111,10 @@ export function adaptJumiaR2CachedHistory(
     rows: page.items.map((item, index) => ({
       ...rows[index],
       ...item,
+      submission:
+        submissionKinds[index] === 'not-started'
+          ? { label: 'Submission not started at this saved state' }
+          : rows[index].submission,
       duplicateCheck: duplicateCheckPresentation[item.duplicateCheckStatus],
       receipt: { kind: 'unknown' } as const,
     })),

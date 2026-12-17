@@ -18,6 +18,7 @@ import { WalletHeroSection } from './WalletHeroSection';
 import { WalletInlineNotices } from './WalletInlineNotices';
 import { WalletPrimaryContext } from './WalletPrimaryContext';
 import { WalletRedeemPanel } from './WalletRedeemPanel';
+import { WalletRefundRequest } from './WalletRefundRequest';
 import { WalletSavingsPlanCardWithSetup } from './WalletSavingsPlanCardWithSetup';
 import { WalletSavingsProgressModal } from './WalletSavingsProgressModal';
 import type { WalletContentProps } from './wallet-content-props.types';
@@ -174,6 +175,14 @@ export function WalletContent(props: WalletContentProps) {
             onConfirmRedeem={onConfirmRedeem}
             onResetRedeem={onResetRedeem}
             redeemPoints={redeemPoints}
+          />
+        ) : null}
+        {customerId &&
+        props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' ? (
+          <WalletRefundRequest
+            key={customerId}
+            merchantId={props.merchantId}
+            colors={colors}
           />
         ) : null}
         <WalletActivitySection {...props} />

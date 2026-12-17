@@ -116,7 +116,7 @@ describe('StartSavingsForm', () => {
     expect(screen.getByText('How you’ll save')).toBeOnTheScreen();
     expect(
       screen.getByText(
-        'I understand this money is kept for the phone I picked and can’t be withdrawn to a bank account.'
+        'I understand my savings are for this phone only. Bank transfers are unavailable. Refund requests are subject to review.'
       )
     ).toBeOnTheScreen();
 
@@ -132,7 +132,7 @@ describe('StartSavingsForm', () => {
     );
     fireEvent.press(
       screen.getByRole('checkbox', {
-        name: 'Accept non-withdrawable savings terms',
+        name: 'Accept device savings and refund terms',
       })
     );
     fireEvent.press(

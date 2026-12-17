@@ -86,8 +86,9 @@ export function PiggyvestDeviceChangeReview(props: {
         Terms version: {quote.termsVersion}
       </Text>
       <Text style={{ color: colors.text }}>
-        The wallet and balances remain unchanged; collection pauses. This is not
-        a purchase, withdrawal or provider instruction.
+        Changing your device pauses collection and leaves your balances
+        unchanged. It does not place an order, request a refund or send
+        instructions to the provider.
       </Text>
       <Pressable
         accessibilityRole="checkbox"

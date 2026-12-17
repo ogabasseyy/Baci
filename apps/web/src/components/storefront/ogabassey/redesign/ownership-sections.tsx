@@ -145,7 +145,7 @@ export function OwnershipSections({ basePath = '' }: { basePath?: string }) {
             Payment plans are subject to eligibility and provider approval.
             Deposit, duration, fees and total repayment depend on your offer.
             Interest applies to eligible savings plans, not all wallet balances;
-            check availability, rates and withdrawal terms before saving.
+            check availability, rates and refund terms before saving.
           </p>
           <div data-ownership-compare>
             <OwnershipCompare basePath={basePath} />

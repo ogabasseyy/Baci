@@ -30,7 +30,7 @@ export function setContributionAmount(amount = '20000') {
 export function acceptSavingsTerms() {
   fireEvent.press(
     screen.getByRole('checkbox', {
-      name: 'Accept non-withdrawable savings terms',
+      name: 'Accept device savings and refund terms',
     })
   );
 }

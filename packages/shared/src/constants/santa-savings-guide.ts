@@ -23,7 +23,7 @@ export const SANTA_SAVINGS_GUIDE = [
   {
     title: 'What happens to my savings?',
     description:
-      'Your letter doesn’t spend your money. You can still manage your plan in Wallet after the challenge ends. Device savings can’t be withdrawn to a bank account.',
+      'Your letter doesn’t spend your money. You can still manage your plan in Wallet after the challenge ends. Device savings can’t be sent to a bank account. For a paid order, select Request refund in Wallet.',
   },
   {
     title: 'Will I earn interest?',

@@ -176,3 +176,23 @@ it('does not resume an active attempt owned by another session', async () => {
   await act(async () => result.current.onResume('e'));
   expect(recoverActiveQuizAttempt).not.toHaveBeenCalled();
 });
+
+it('rechecks ownership when a resume callback outlives its session', async () => {
+  useQuizStore.setState({
+    status: 'ready',
+    v2Attempt: active,
+    v2LifecycleStatus: 'in_progress',
+    recoveryUserId: 'u',
+  });
+  const { result } = renderHook(() =>
+    useQuizLobbyNavigation({ dismissRecovery: jest.fn(), userId: 'u' })
+  );
+  expect(result.current.resumeEventId).toBe('e');
+  const resume = result.current.onResume;
+  act(() => {
+    useQuizStore.setState({ recoveryUserId: 'other' });
+  });
+  await act(async () => resume('e'));
+  expect(recoverActiveQuizAttempt).not.toHaveBeenCalled();
+  expect(useQuizStore.getState().status).toBe('ready');
+});

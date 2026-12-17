@@ -56,6 +56,41 @@ describe('getCachedClusterGuideCandidates', () => {
     vi.restoreAllMocks();
   });
 
+  it('only coalesces overlapping reads of the exact merchant, category and query', async () => {
+    const read = (
+      merchant = 'store',
+      category = 'smartphones',
+      query = 'iphone'
+    ) => getCachedClusterGuideCandidates(merchant, category, query);
+    const rows = await Promise.all([
+      read(),
+      read(),
+      read('other'),
+      read('store', 'gaming'),
+      read('store', 'smartphones', 'pixel'),
+    ]);
+    expect(rows).toEqual(Array(5).fill([post]));
+    expect(mocks.rpc).toHaveBeenCalledTimes(4);
+    await read();
+    expect(mocks.rpc).toHaveBeenCalledTimes(5);
+  });
+
+  it('shares transient failures without retaining them', async () => {
+    const error = new Error('timeout');
+    mocks.rpc.mockReturnValueOnce(
+      createQuery(async () => ({ data: null, error }))
+    );
+    const read = () =>
+      getCachedClusterGuideCandidates('store', 'smartphones', 'iphone');
+    const outcomes = await Promise.allSettled([read(), read()]);
+    expect(outcomes.map((result) => result.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    await expect(read()).resolves.toEqual([post]);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+
   it('returns the rows for exactly the merchant, category and search query it was keyed on', async () => {
     await expect(
       getCachedClusterGuideCandidates('merchant-1', 'smartphones', '"iphone"')

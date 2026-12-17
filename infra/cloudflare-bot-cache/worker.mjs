@@ -4,6 +4,7 @@ import {
   isEligibleBotHtmlCacheRequest,
   STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
 } from './bot-cache-policy.mjs';
+import { handleVariant, VARIANT_CACHE_PREFIX } from './variant-cache.mjs';
 
 const DOWNSTREAM_BOT_CACHE_CONTROL =
   'private, no-store, max-age=0, must-revalidate';
@@ -61,7 +62,11 @@ function stripExternalBucketSpoofRequest(request) {
 }
 
 export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
-  return async function handleRequest(request) {
+  return async function handleRequest(request, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith(VARIANT_CACHE_PREFIX)) {
+      return new Response(null, { status: 404 });
+    }
     // Defense-in-depth: never let an external caller spoof the internal Worker
     // cache-partition query param to read/write the bot cache bucket directly.
     const sanitizedSpoofRequest = stripExternalBucketSpoofRequest(request);
@@ -71,6 +76,10 @@ export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
       });
     }
 
+    if (url.search) {
+      const variant = await handleVariant(request, url, ctx, fetchImpl);
+      if (variant) return variant;
+    }
     if (!isEligibleBotHtmlCacheRequest(request)) {
       return fetchImpl(request);
     }
@@ -130,7 +139,7 @@ export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
 const defaultHandler = createBotCacheHandler();
 
 export default {
-  fetch(request) {
-    return defaultHandler(request);
+  fetch(request, _env, ctx) {
+    return defaultHandler(request, ctx);
   },
 };

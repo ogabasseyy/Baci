@@ -53,6 +53,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   client: SupabaseClient<Database> | QuizSupabaseClient,
   merchantId: string,
   options: {
+    publicationSecret?: string;
     fetchImpl?: typeof fetch;
     nowMs?: number;
     timeoutMs?: number;
@@ -60,7 +61,10 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   } = {}
 ): Promise<{ pushed: boolean; reason?: string }> {
   const workerUrl = getQuizEdgeWorkerUrl();
-  if (!workerUrl || !getQuizInternalCoordinatorSecret()) {
+  if (
+    !workerUrl ||
+    !(options.publicationSecret ?? getQuizInternalCoordinatorSecret())
+  ) {
     return { pushed: false, reason: 'edge_worker_not_configured' };
   }
 
@@ -125,7 +129,11 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
   };
   const timeoutMs = budget - (performance.now() - startedAt);
   if (timeoutMs <= 0) return { pushed: false, reason: 'snapshot_timeout' };
-  const pushOptions = { fetchImpl: options.fetchImpl, timeoutMs };
+  const pushOptions = {
+    publicationSecret: options.publicationSecret,
+    fetchImpl: options.fetchImpl,
+    timeoutMs,
+  };
   return options.snapshotCache
     ? pushScheduledQuizSnapshot(
         workerUrl,
@@ -139,6 +147,7 @@ export async function syncMerchantQuizEventsSnapshotToEdge(
 export async function syncActiveEdgeQuizEventSnapshots(
   client: SupabaseClient<Database>,
   options: {
+    publicationSecret?: string;
     fetchImpl?: typeof fetch;
     nowMs?: number;
     deadlineMs?: number;
@@ -146,7 +155,8 @@ export async function syncActiveEdgeQuizEventSnapshots(
   } = {}
 ): Promise<{ merchantsSynced: number; pending?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
-  const coordinatorSecret = getQuizInternalCoordinatorSecret();
+  const coordinatorSecret =
+    options.publicationSecret ?? getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret) {
     return { merchantsSynced: 0, pending: true };
   }
@@ -219,6 +229,7 @@ export async function syncActiveEdgeQuizEventSnapshots(
           client,
           merchantId,
           {
+            publicationSecret: options.publicationSecret,
             fetchImpl: options.fetchImpl,
             nowMs,
             timeoutMs: Math.min(

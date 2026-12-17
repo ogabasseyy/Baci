@@ -19,9 +19,9 @@ vi.mock('./deliver-quiz-go-live-push', () => ({
   deliverQuizGoLivePush: drain,
   QUIZ_PUSH_BATCH_SIZE: 50,
 }));
-vi.mock('./run-quiz-edge-web-publisher', () => ({
-  resetQuizEdgeWebPublisher: resetPublisher,
-  runQuizEdgeWebPublisher: publish,
+vi.mock('./run-quiz-edge-publisher', () => ({
+  resetQuizEdgePublisher: resetPublisher,
+  runQuizEdgePublisher: publish,
 }));
 vi.mock('@/lib/logger', () => ({ logger: { warn } }));
 
@@ -115,13 +115,13 @@ describe('VPS quiz publication', () => {
       failedCompletions: number;
       outcomes: { accepted: number; rejected: number; unknown: number };
     }>();
-    const pendingWeb = Promise.withResolvers<void>();
+    const pendingEdge = Promise.withResolvers<void>();
     drain.mockReturnValue(pendingPush.promise);
-    publish.mockReturnValue(pendingWeb.promise);
+    publish.mockReturnValue(pendingEdge.promise);
     const settled = vi.fn();
     const completion = run().then(settled);
-    pendingWeb.resolve();
-    await pendingWeb.promise;
+    pendingEdge.resolve();
+    await pendingEdge.promise;
     expect(settled).not.toHaveBeenCalled();
 
     pendingPush.resolve({
@@ -135,9 +135,9 @@ describe('VPS quiz publication', () => {
 
   it('returns while background tasks are active and handles both failures', async () => {
     const pendingPush = Promise.withResolvers<never>();
-    const pendingWeb = Promise.withResolvers<never>();
+    const pendingEdge = Promise.withResolvers<never>();
     drain.mockReturnValue(pendingPush.promise);
-    publish.mockReturnValue(pendingWeb.promise);
+    publish.mockReturnValue(pendingEdge.promise);
     await run(watermark(), { wait: false });
 
     expect(publish).toHaveBeenCalledWith(
@@ -147,11 +147,11 @@ describe('VPS quiz publication', () => {
       false
     );
     expect(drain).toHaveBeenCalledExactlyOnceWith(client);
-    pendingWeb.reject(new Error('publication failed'));
+    pendingEdge.reject(new Error('publication failed'));
     pendingPush.reject(new Error('claim failed'));
-    await Promise.allSettled([pendingWeb.promise, pendingPush.promise]);
+    await Promise.allSettled([pendingEdge.promise, pendingPush.promise]);
     expect(warn.mock.calls).toEqual([
-      [{ message: 'Quiz Edge web publisher task failed' }],
+      [{ message: 'Quiz Edge publisher task failed' }],
       [{ message: 'Quiz push claim processing failed' }],
     ]);
   });

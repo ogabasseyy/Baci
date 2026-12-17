@@ -19,14 +19,16 @@ Variable purposes:
 - `PETROCK_ENABLED`, `PETROCK_ENABLED_TIERS`, `PETROCK_REMEDIATION_ENABLED`: Explicit Petrock rollout values copied from the reviewed web production configuration. The direct-worker preflight requires all three to prevent an accidental configuration mismatch.
 - `GIGL_BASE_URL`, `GIGL_EMAIL`, `GIGL_PASSWORD`: GIGL provider configuration used by the direct shipment-tracking worker. The base URL must be credential-free HTTPS.
 - `GIGL_TRACKING_WORKER_TOKEN`: Signed, time-bounded PostgREST token whose `role` is exactly `gigl_tracking_worker`. Mint it outside the VPS with a trusted Supabase signing key, store only the scoped token on the VPS, and rotate it before its expiry. Never copy a JWT signing key or service-role credential to the worker host. Release and readiness gates perform a non-mutating live call to one of the five lease-bound wrappers before accepting the credential.
+- Set `QUIZ_EDGE_WORKER_URL` to `https://baci-quiz-room-prototype.ogabassey-ai.workers.dev`.
+- Set `QUIZ_EDGE_PUBLICATION_SECRET` to an independent 32-byte random secret in lowercase hex shared only with the Quiz Worker. Follow the [cutover runbook](../docs/runbooks/quiz-edge-archive-retention.md#direct-vps-publication-and-privacy) before activation.
 - `QUIZ_PHASE`, `QUIZ_PRODUCTION_APPROVED`: Explicit quiz launch gate values copied from web production. They must be present even for the fail-closed `1a`/`false` state.
 - `QUIZ_RPC_SERVER_SECRET`, `QUIZ_DEVICE_HASH_PEPPER`: Required by the shared environment schema when `QUIZ_PHASE=production`; the device pepper must be at least 32 characters.
 - `EXPO_ACCESS_TOKEN`: Optional Expo token used for authenticated push delivery. Receipt polling and unrelated direct workers remain deployable when it is absent.
 - `JUMIA_CLIENT_ID`: Jumia application/client identifier used when refreshing integration credentials.
 - `JUMIA_AUTHORIZATION_ENCRYPTION_KEY`: Base64-encoded 32-byte server-only key used to decrypt and rotate self-authorized Jumia grants.
 - `BACI_WEB_BASE_URL`: HTTPS base URL for retained web cron endpoint calls and direct Petrock remediation URLs, for example `https://ogabassey.com`. Direct Petrock execution rejects credentials and non-HTTPS values.
-- `CRON_SECRET`: Shared secret that must match the Web deployment. It authenticates cron endpoints and the VPS quiz publication POST.
-- `NEXT_PUBLIC_APP_URL`: Must be `https://usebaci.com` for the direct-worker deployment preflight. Quiz publication only sends its cron bearer to this origin.
+- `CRON_SECRET`: Shared secret that must match the Web deployment. It authenticates Web cron endpoints. Direct quiz publication uses its own credential.
+- `NEXT_PUBLIC_APP_URL`: Must be `https://usebaci.com` for the direct-worker deployment preflight.
 - `OLLAMA_STOREFRONT_BASE_URL`: Local/private Ollama base URL for async storefront generation. Use `http://localhost:11434` when Ollama runs on the same VPS.
 - `OLLAMA_STOREFRONT_MODEL`: Gemma model used for storefront layout generation.
 - `OLLAMA_STOREFRONT_TIMEOUT_MS`: Per-request Ollama timeout for the storefront worker.

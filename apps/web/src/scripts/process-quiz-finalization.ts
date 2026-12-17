@@ -2,6 +2,7 @@ import 'dotenv/config';
 
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { getQuizVpsPublicationSecret } from '@/lib/quiz/quiz-vps-publication-config';
 import { finalizeDueQuizEvents } from '@/lib/quiz/finalize-due-quiz-events';
 
 interface CliLogger {
@@ -33,6 +34,7 @@ const ENV_BOOLEAN_VALUES = new Set([
 
 function hasQuizDirectWorkerEnv(env: Partial<NodeJS.ProcessEnv>) {
   if (
+    !getQuizVpsPublicationSecret(env) ||
     !QUIZ_DIRECT_WORKER_REQUIRED_ENV.every((name) =>
       Boolean(env[name]?.trim())
     )

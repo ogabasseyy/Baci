@@ -16,6 +16,14 @@ import { GET } from './route';
 
 const MERCHANT_ID = '22222222-2222-4222-8222-222222222222';
 
+function runDrain() {
+  return GET(
+    new Request('https://app.usebaci.com/api/cron/drain-cache-invalidations', {
+      headers: { Authorization: 'Bearer cron-secret' },
+    })
+  );
+}
+
 function makeBroadClaim(
   targetKind: 'storefront_slug' | 'storefront_hostname',
   targetId: string,
@@ -55,7 +63,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
   const hasCacheInvalidationDeadLetters = vi.fn();
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.stubEnv('CRON_SECRET', 'cron-secret');
     mocks.createCacheInvalidationWriter.mockReturnValue({
       claimCacheInvalidations,
@@ -72,22 +80,38 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
 
   it('claims batches of 20 up to 60 total, bounds product concurrency, and persists finishes per chunk', async () => {
     let nextProduct = 1;
-    const makeMixedBatch = (generation: number) => [
-      { ...makeBroadClaim('storefront_slug', 'ogabassey', 1), generation },
-      {
-        ...makeBroadClaim('storefront_hostname', 'ogabassey.com', 2),
-        generation,
-      },
-      {
-        ...makeBroadClaim('storefront_hostname', 'www.ogabassey.com', 3),
-        generation,
-      },
-      ...Array.from({ length: 17 }, () => makeProductClaim(nextProduct++)),
-    ];
-    claimCacheInvalidations
-      .mockResolvedValueOnce(makeMixedBatch(42))
-      .mockResolvedValueOnce(makeMixedBatch(43))
-      .mockResolvedValueOnce(makeMixedBatch(44));
+    // Model finish_cache_invalidation: exact finishes increment the broad
+    // generation, but cannot release a still-claimed broad row.
+    let broadClaimed = false;
+    let generation = 42;
+    const finishedBroadGenerations: number[] = [];
+    claimCacheInvalidations.mockImplementation(async (size: number) => {
+      const rows = broadClaimed
+        ? []
+        : [
+            makeBroadClaim('storefront_slug', 'ogabassey', 1),
+            makeBroadClaim('storefront_hostname', 'ogabassey.com', 2),
+            makeBroadClaim('storefront_hostname', 'www.ogabassey.com', 3),
+          ].map((row) => ({ ...row, generation }));
+      broadClaimed = true;
+      return [
+        ...rows,
+        ...Array.from({ length: size - rows.length }, () =>
+          makeProductClaim(nextProduct++)
+        ),
+      ];
+    });
+    finishCacheInvalidations.mockImplementation(
+      async (inputs: { targetKind: string; generation: number }[]) =>
+        inputs.map((input) => {
+          if (input.targetKind === 'storefront_product') generation++;
+          else {
+            finishedBroadGenerations.push(input.generation);
+            broadClaimed = false;
+          }
+          return true;
+        })
+    );
 
     let activeProducts = 0;
     let peakProductConcurrency = 0;
@@ -114,12 +138,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       }
     );
 
-    const response = await GET(
-      new Request(
-        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
-        { headers: { Authorization: 'Bearer cron-secret' } }
-      )
-    );
+    const response = await runDrain();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -134,14 +153,41 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       20,
       expect.stringMatching(/^next-cron-/)
     );
-    expect(peakBroadConcurrency).toBe(3);
+    expect(peakBroadConcurrency).toBe(1);
+    // One broad purge and 57 distinct products. Only the original generation
+    // is acknowledged, leaving the newer follow-up due for the next tick.
+    expect(mocks.drain).toHaveBeenCalledTimes(58);
+    expect(mocks.drain.mock.calls[0]?.[0].target_kind).toBe('storefront_slug');
+    expect(finishedBroadGenerations).toEqual([42, 42, 42]);
+    expect(generation).toBe(99);
     expect(peakProductConcurrency).toBeGreaterThan(1);
     expect(peakProductConcurrency).toBeLessThanOrEqual(10);
-    // Each 20-row batch persists as 3 broad + 10 products + 7 products.
+    // Product progress is durable per chunk before the broad lease releases.
     expect(finishCacheInvalidations.mock.calls.map(([c]) => c.length)).toEqual([
-      3, 10, 7, 3, 10, 7, 3, 10, 7,
+      10, 7, 10, 10, 10, 10, 3,
     ]);
     expect(finishCacheInvalidation).not.toHaveBeenCalled();
+  });
+
+  it('releases the original broad token even when a product chunk fails to persist', async () => {
+    const broad = makeBroadClaim('storefront_slug', 'ogabassey', 42);
+    claimCacheInvalidations.mockResolvedValueOnce([
+      broad,
+      ...Array.from({ length: 19 }, (_, i) => makeProductClaim(i + 1)),
+    ]);
+    mocks.drain.mockResolvedValue({ ok: true });
+    finishCacheInvalidations.mockRejectedValueOnce(new Error('writer lost'));
+
+    const response = await runDrain();
+    expect(response.status).toBe(500);
+    expect(finishCacheInvalidations).toHaveBeenCalledTimes(2);
+    expect(finishCacheInvalidations).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        generation: 42,
+        claimToken: broad.claim_token,
+        succeeded: true,
+      }),
+    ]);
   });
 
   it('stops claiming additional broad-only batches once the execution time cutoff is reached', async () => {
@@ -169,12 +215,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
     );
     mocks.drain.mockResolvedValue({ ok: true });
 
-    const response = await GET(
-      new Request(
-        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
-        { headers: { Authorization: 'Bearer cron-secret' } }
-      )
-    );
+    const response = await runDrain();
     now.mockRestore();
 
     expect(response.status).toBe(200);
@@ -197,12 +238,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       )
     );
 
-    const response = await GET(
-      new Request(
-        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
-        { headers: { Authorization: 'Bearer cron-secret' } }
-      )
-    );
+    const response = await runDrain();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Invalid claim payload' });
@@ -219,12 +255,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       .mockResolvedValueOnce(Array.from({ length: 10 }, () => true))
       .mockRejectedValueOnce(new Error('writer lost on chunk 2'));
 
-    const response = await GET(
-      new Request(
-        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
-        { headers: { Authorization: 'Bearer cron-secret' } }
-      )
-    );
+    const response = await runDrain();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
@@ -243,12 +274,7 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
     mocks.drain.mockResolvedValue({ ok: true });
     finishCacheInvalidations.mockResolvedValueOnce([true, false]);
 
-    const falseRes = await GET(
-      new Request(
-        'https://app.usebaci.com/api/cron/drain-cache-invalidations',
-        { headers: { Authorization: 'Bearer cron-secret' } }
-      )
-    );
+    const falseRes = await runDrain();
     expect(falseRes.status).toBe(500);
     expect(await falseRes.json()).toEqual({
       error: 'Failed to persist invalidation outcome',

@@ -24,11 +24,28 @@ const boundedText = (max: number) =>
     .string()
     .min(1)
     .max(max)
-    .refine((value) => value === value.trim());
+    .refine(
+      (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value)
+    );
+
+const placeholderDestinations = new Set([
+  'oauth',
+  'default',
+  'unknown',
+  'null',
+  'undefined',
+]);
+const destinationIdentity = (max: number) =>
+  boundedText(max).refine(
+    (value) => !placeholderDestinations.has(value.toLowerCase())
+  );
+const maxShopIdBytes = 256;
+const maxProducts = 500;
+const maxItems = 2000;
 
 const sourceIntent = references.extend({
-  businessClientCode: boundedText(128),
-  productIds: z.array(z.uuid()).min(1).max(500),
+  businessClientCode: destinationIdentity(128),
+  productIds: z.array(z.uuid()).min(1).max(maxProducts),
   sourceVersions: z
     .array(
       z.strictObject({
@@ -37,7 +54,7 @@ const sourceIntent = references.extend({
       })
     )
     .min(1)
-    .max(500),
+    .max(maxProducts),
   items: z
     .array(
       z.strictObject({
@@ -51,43 +68,58 @@ const sourceIntent = references.extend({
       })
     )
     .min(1)
-    .max(2000),
+    .max(maxItems),
 });
 
 export const jumiaBatchIntentProofSchema = z
   .strictObject({
     scope: z.literal('exact-selection'),
+    // The resolver must supply the exact destination outside the legacy RPC input.
+    shopId: destinationIdentity(maxShopIdBytes).refine(
+      (value) => new TextEncoder().encode(value).length <= maxShopIdBytes
+    ),
+    countryCode: z.literal('NG'),
     digest,
     expiresAt: z.iso.datetime({ offset: true }),
-    selectionProductCount: z.number().int().min(1).max(500),
+    selectionProductCount: z.number().int().min(1).max(maxProducts),
+    selectionItemCount: z.number().int().min(1).max(maxItems),
     intent: sourceIntent,
   })
-  .refine(({ selectionProductCount, intent }) => {
+  .refine(({ selectionProductCount, selectionItemCount, intent }) => {
     const productIds = new Set(intent.productIds);
     const versionIds = new Set(
       intent.sourceVersions.map(({ productId }) => productId)
     );
-    const itemProducts = new Set(
-      intent.items.map(({ productId }) => productId)
-    );
-    const itemKeys = new Set(
-      intent.items.map(
-        ({ productId, variantId }) => `${productId}:${variantId}`
-      )
-    );
-    const sellerSkus = new Set(intent.items.map(({ sellerSku }) => sellerSku));
-    return (
-      productIds.size === selectionProductCount &&
-      productIds.size === intent.productIds.length &&
-      productIds.size === versionIds.size &&
-      versionIds.size === intent.sourceVersions.length &&
-      productIds.size === itemProducts.size &&
-      itemKeys.size === intent.items.length &&
-      sellerSkus.size === intent.items.length &&
-      intent.productIds.every(
-        (id) => versionIds.has(id) && itemProducts.has(id)
-      )
-    );
+    if (
+      productIds.size !== selectionProductCount ||
+      productIds.size !== intent.productIds.length ||
+      versionIds.size !== productIds.size ||
+      versionIds.size !== intent.sourceVersions.length ||
+      !intent.productIds.every((id) => versionIds.has(id)) ||
+      intent.items.length !== selectionItemCount
+    ) {
+      return false;
+    }
+
+    const productsWithItems = new Map<string, boolean>();
+    const variantIds = new Set<string>();
+    const sellerSkus = new Set<string>();
+    for (const { productId, variantId, sellerSku } of intent.items) {
+      const hasVariant = variantId !== null;
+      if (
+        !productIds.has(productId) ||
+        sellerSkus.has(sellerSku) ||
+        (productsWithItems.has(productId) &&
+          (!hasVariant || !productsWithItems.get(productId))) ||
+        (hasVariant && variantIds.has(variantId))
+      ) {
+        return false;
+      }
+      productsWithItems.set(productId, hasVariant);
+      if (hasVariant) variantIds.add(variantId);
+      sellerSkus.add(sellerSku);
+    }
+    return productsWithItems.size === productIds.size;
   });
 
 export const jumiaBatchIntentRpcRowSchema = z.strictObject({
@@ -104,7 +136,7 @@ export const jumiaBatchIntentRpcRowSchema = z.strictObject({
     'submission_unknown',
     'cancelled',
   ]),
-  total_items: z.number().int().min(1).max(2000),
+  total_items: z.number().int().min(1).max(maxItems),
   replayed: z.boolean(),
 });
 

@@ -9,6 +9,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { createJumiaBatchIntentDigest } from '@/lib/jumia/jumia-batch-intent-digest';
 import { getMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import {
   type JumiaBatchIntentProof,
@@ -37,8 +38,9 @@ function staleIntent() {
 /**
  * A future resolver must independently prove the current complete selection,
  * exact destination (including its shop and business client), canonical source
- * versions/SKUs and all sellable variants, then bind that evidence to its own
- * digest. Do not adapt page-preflight output into this authority.
+ * versions/SKUs and all sellable variants, with counts from the full source
+ * rather than the supplied lists. Do not adapt page-preflight output into
+ * this authority.
  */
 type TrustedIntentResolver = (
   supabase: SupabaseClient,
@@ -102,7 +104,6 @@ export function createBatchIntentHandler(
       }
       const { intent } = proof.data;
       if (
-        proof.data.digest !== digest ||
         intent.merchantId !== merchant.merchantId ||
         intent.selectionId !== references.selectionId ||
         intent.sourceCategoryId !== references.sourceCategoryId ||
@@ -110,9 +111,13 @@ export function createBatchIntentHandler(
       ) {
         return staleIntent();
       }
+      const confirmedDigest = createJumiaBatchIntentDigest(proof.data);
+      if (proof.data.digest !== confirmedDigest || digest !== confirmedDigest) {
+        return staleIntent();
+      }
 
-      // The existing RPC owns atomic source revalidation and exact-key
-      // replay/conflict. No browser digest or provider evidence is persisted.
+      // Keep this unmounted: R2 does not atomically bind the exact shop and
+      // full selection at acceptance/replay. Pass only the legacy RPC fields.
       const result = await supabase.rpc(
         'create_jumia_product_export_batch_intent',
         { p_intent: { ...intent, idempotencyKey } }
@@ -124,8 +129,12 @@ export function createBatchIntentHandler(
             : unavailable();
         case '22023':
         case '55000':
-        case '55P03':
           return staleIntent();
+        case '55P03':
+          return errorResponse(
+            'Jumia selection source is busy; reload and retry',
+            409
+          );
         case '42501':
           return errorResponse('Forbidden', 403);
       }

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T15:37:44Z",
-  "source_revision": "50570ee567c03b129b25c629776fd2793ea1bb2c",
-  "evidence_digest": "98ed764dfec9fb49e2affff55a7e3a9d7a7990651c89285901afcd4094751bc0",
-  "claims_digest": "5f47ce28758dee26547a17dac044534ba3baf4748ee204e4af2c43a657c70e0d",
+  "reviewed_at": "2026-12-17T16:05:18Z",
+  "source_revision": "863976a30181a19823bd59e7dec7a381a5d41a52",
+  "evidence_digest": "52dc1ca960a02a4a385f84800c6f9f34614e75000d687c61c9fcf260c640de77",
+  "claims_digest": "b85c37637cb43296fda920a200bade242157240eccdba32169c2bee6e2b69004",
   "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
   "capabilities": [
     {
@@ -291,7 +291,7 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email by default. With self-service enabled, each newly verified owner can create a separate first private store. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping. Only adopted source appears as the current draft. Clients must refresh tool discovery to edit. Sign-in reuse requires an eligible owner’s Baci session in the same browser and a live grant for the selected build.",
-      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Self-service requires apex, broker and verifier opt-in, a stable namespace and a new verified owner. No store adoption. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT and Muse access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
+      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Self-service requires apex, broker and verifier opt-in, a stable namespace and a new verified owner. No store adoption. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",
@@ -313,6 +313,20 @@
         "apps/builder-execution-proxy/worker.mjs",
         "packages/shared/src/experience/private-preview-fetch-context.mts",
         "supabase/migrations/20261204153000_builder_pilot_yield_busy_build.sql"
+      ]
+    },
+    {
+      "id": "muse-storefront-oauth",
+      "title": "Muse storefront builder authorization",
+      "status": "code_evidenced",
+      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts.",
+      "limitations": "The client does not grant publishing rights. Live authorization, hosted MCP tool discovery and directory approval require separate verification.",
+      "source_refs": [
+        "apps/web/tools/builder-auth/pilot-policy.ts",
+        "apps/web/tools/builder-auth/provider.ts",
+        "apps/web/tools/builder-auth/write-consent-page.ts",
+        "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx"
       ]
     },
     {

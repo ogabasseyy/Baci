@@ -79,21 +79,12 @@ function PriceTable({
       </thead>
       <tbody>
         {rows.map((product) => (
-          <tr key={product.id} className="border-t border-store-border">
-            <th scope="row" className="py-3 pr-3 font-normal">
-              <a
-                className="font-semibold text-store-primary underline underline-offset-4"
-                href={prefix + getProductUrl(product)}
-              >
-                {product.name}
-              </a>
-              <span className="block text-xs leading-5">
-                {configuration(product)}
-              </span>
+          <tr key={product.id}>
+            <th scope="row">
+              <a href={prefix + getProductUrl(product)}>{product.name}</a>
+              <span>{configuration(product)}</span>
             </th>
-            <td className="text-right align-top py-3 font-semibold tabular-nums">
-              {money(product.price)}
-            </td>
+            <td>{money(product.price)}</td>
           </tr>
         ))}
       </tbody>
@@ -140,8 +131,14 @@ export function ListingPriceGuide({
   redmi = false,
 }: Props) {
   const rows = priceGuideRows(products);
-  if (rows.length < 2) return null;
-  return renderPriceGuide(rows, label, prefix, redmi);
+  return (
+    <PreparedPriceGuide
+      products={rows}
+      label={label}
+      prefix={prefix}
+      redmi={redmi}
+    />
+  );
 }
 export function priceGuideRows(products: Listing[]) {
   const seen = new Set<string>();
@@ -162,12 +159,14 @@ export function priceGuideRows(products: Listing[]) {
     .sort((a, b) => a.price - b.price);
   return rows;
 }
-function renderPriceGuide(
-  rows: Listing[],
-  label: string,
-  prefix: string,
-  redmi: boolean
-) {
+// Brand headers share these filtered, sorted rows with the table.
+export function PreparedPriceGuide({
+  products: rows,
+  label,
+  prefix,
+  redmi = false,
+}: Props) {
+  if (rows.length < 2) return null;
   const groups = groupsFor(rows, redmi);
   const cheapest = rows[0];
   const conditions = [
@@ -182,7 +181,7 @@ function renderPriceGuide(
     <section
       id="compare-listed-prices"
       aria-labelledby="listing-price-guide"
-      className="mx-auto mt-10 scroll-mt-32 max-w-5xl rounded-2xl border border-store-border bg-store-background p-4 text-store-background-text sm:p-6"
+      className="mx-auto mt-10 scroll-mt-32 max-w-5xl rounded-2xl border border-store-border bg-store-background p-4 text-store-background-text sm:p-6 [&_tbody_tr]:border-t [&_tbody_tr]:border-store-border [&_tbody_th]:py-3 [&_tbody_th]:pr-3 [&_tbody_th]:font-normal [&_tbody_a]:font-semibold [&_tbody_a]:text-store-primary [&_tbody_a]:underline [&_tbody_a]:underline-offset-4 [&_tbody_span]:block [&_tbody_span]:text-xs [&_tbody_span]:leading-5 [&_tbody_td]:text-right [&_tbody_td]:align-top [&_tbody_td]:py-3 [&_tbody_td]:font-semibold [&_tbody_td]:tabular-nums"
     >
       <h2 id="listing-price-guide" className="text-xl font-semibold">
         Compare {label} prices

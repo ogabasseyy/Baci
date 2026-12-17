@@ -107,3 +107,9 @@ it('keeps ties together and links every budget to a table', () => {
       document.getElementById(link.getAttribute('href')?.slice(1) ?? '')
     ).toContainElement(screen.getAllByRole('table')[links.indexOf(link)]);
 });
+
+it('keeps repeated row styling out of the server response', () => {
+  const { container } = render(<ListingPriceGuide {...props} />);
+  expect(container.querySelectorAll('tbody [class]').length).toBe(0);
+  expect(screen.getAllByRole('rowheader')).toHaveLength(2);
+});

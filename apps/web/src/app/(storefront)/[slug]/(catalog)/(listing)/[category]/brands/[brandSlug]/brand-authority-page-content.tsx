@@ -1,6 +1,6 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
 import {
-  ListingPriceGuide,
+  PreparedPriceGuide,
   priceGuideRange,
   priceGuideRows,
 } from '../../listing-price-guide';
@@ -198,10 +198,10 @@ export function BrandAuthorityPageContent({
           </section>
 
           {priceRows.length >= 2 && (
-            <ListingPriceGuide
+            <PreparedPriceGuide
               label={page.brand.displayName}
               prefix={page.pathPrefix}
-              products={page.products}
+              products={priceRows}
               redmi={new URL(page.canonicalUrl).pathname
                 .replace(/\/$/, '')
                 .endsWith('/smartphones/brands/xiaomi')}

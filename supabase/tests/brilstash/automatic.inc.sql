@@ -8,10 +8,11 @@ SET LOCAL fixture.publish_window='closed';
 INSERT INTO private.brilstash_drain_policies VALUES('30000000-0000-4000-8000-000000000003',5100,180,NULL,'fixture')
 ON CONFLICT(installation_id) DO UPDATE SET partner_drain_seconds=5100;
 INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet_until)
-SELECT installation_id,digest,digest,clock_timestamp()+interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+SELECT installation_id,digest,digest,now()+interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
 DO $$ BEGIN
+ IF NOT (SELECT downloaded FROM private.brilstash_rotation) THEN RAISE EXCEPTION 'unprotected opt in'; END IF;
  IF fixture.full_page(1,repeat('e',64)||':'||repeat('f',64))->>'status' IS DISTINCT FROM 'invalid_query'
-    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE downloaded) THEN RAISE EXCEPTION 'stale lease'; END IF;
+    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE quiet_until<>now()+interval '1 hour') THEN RAISE EXCEPTION 'stale lease'; END IF;
  IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'opt-in interrupted pull'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'first start'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
@@ -36,13 +37,14 @@ BEGIN
  WHERE item->>'external_id'<>fixture.full_id(2)))::text INTO STRICT raw FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
  h:=encode(sha256(convert_to(raw,'UTF8')),'hex');
  IF private.rotate_brilstash(raw,repeat('e',64),h,repeat('d',64))<>'deferred' THEN RAISE EXCEPTION 'rotated mid pull'; END IF;
- UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '5 minutes';
+ UPDATE private.brilstash_rotation SET downloaded=false,quiet_until=clock_timestamp()-interval '5 minutes';
  PERFORM set_config('fixture.publish_window','open',true);
  IF private.rotate_brilstash(raw,repeat('e',64),h,repeat('d',64))<>'deferred' THEN RAISE EXCEPTION 'ignored drain'; END IF;
  PERFORM set_config('fixture.publish_window','closed',true);
  UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '2 hours';
  IF private.rotate_brilstash(raw,repeat('e',64),h,repeat('d',64))<>'deferred' THEN RAISE EXCEPTION 'blackout'; END IF;
  PERFORM set_config('fixture.publish_window','open',true);
+ UPDATE private.brilstash_rotation SET downloaded=true;
  IF private.rotate_brilstash(raw,repeat('e',64),h,repeat('d',64))<>'deferred' THEN RAISE EXCEPTION 'overlap'; END IF;
  UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '5 hours';
    BEGIN

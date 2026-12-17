@@ -6,7 +6,7 @@ CREATE TABLE private.brilstash_rotation (
  current_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
  quiet_until timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 hour',
  leased boolean NOT NULL DEFAULT true,
- downloaded boolean NOT NULL DEFAULT false
+ downloaded boolean NOT NULL DEFAULT true
 );
 ALTER TABLE private.brilstash_rotation ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.brilstash_rotation FROM PUBLIC,anon,authenticated,service_role;
@@ -101,7 +101,7 @@ BEGIN
   IF start_at >= total THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
   IF rotation.root IS NOT NULL THEN
     SELECT a.* INTO rotation FROM private.brilstash_rotation a
-    WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE;
+    WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE SKIP LOCKED;
     IF NOT FOUND OR (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
     THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
     -- Bearer-only pulls can overlap. No last page proves another pull has
@@ -307,7 +307,7 @@ WITH scope AS MATERIALIZED (
     CASE WHEN s.policy='off' THEN
       CASE WHEN s.kind='offer' THEN s.stock_quantity
         WHEN p.manage_stock IS FALSE THEN NULL
-        WHEN p.manage_stock AND NOT (s.kind='product' AND s.stock_quantity=0 AND coalesce(p.stock,0)>0)
+        WHEN p.manage_stock
           THEN s.stock_quantity END
     END AS inventory,
     (s.policy IN ('off','serialized_then_unlimited') AND s.kind<>'offer' AND p.manage_stock IS FALSE) AS "onDemand",
@@ -367,7 +367,7 @@ BEGIN
  SELECT * INTO STRICT control FROM private.brilstash_rotation
  WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected FOR UPDATE;
  SELECT * INTO STRICT prior FROM private.brilstash_full_releases
- WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR UPDATE;
+ WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR NO KEY UPDATE;
  IF jsonb_typeof(stage->'identities') IS DISTINCT FROM 'object'
  OR jsonb_typeof(stage->'products') IS DISTINCT FROM 'array'
  OR EXISTS (
@@ -525,7 +525,6 @@ WITH scope AS MATERIALIZED (
       coalesce(to_json(s.condition)::text,'null') || ',[' || coalesce(specs.identity_parts,'') || ']]','UTF8')),'hex') AS identity_hash,
     CASE WHEN s.manage_stock IS FALSE AND s.policy IN ('off','serialized_then_unlimited') THEN 100
          WHEN s.manage_stock AND s.policy='off'
-           AND NOT (s.kind='product' AND s.stock_quantity=0 AND coalesce(parent_product.stock,0)>0)
          THEN s.stock_quantity END AS units, (s.attributes IS NULL OR jsonb_typeof(s.attributes)='object') AS valid_attributes
   FROM sources s JOIN public.products parent_product ON parent_product.id=s.parent
   JOIN scope i ON i.merchant_id=parent_product.merchant_id

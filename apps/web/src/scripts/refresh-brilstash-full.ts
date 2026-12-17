@@ -1,25 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { refreshSettings } from '../config/brilstash-refresh';
 import { prepareRelease } from '../lib/brilstash/full/release';
 import { resolveImages } from '../lib/brilstash/full/resolve-images';
 import { stageFullCatalogue } from '../lib/brilstash/full/stage';
 
-const installation = '9bdbc36a-4c31-4cc8-8b95-560755f3b08b';
+const { installation } = refreshSettings;
 async function query(sql: string, parameters: string[] = []) {
-  const response = await fetch(
-    'https://api.supabase.com/v1/projects/aivqthbxdshhltbwipbr/database/query',
-    {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(60000),
-      headers: {
-        Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ query: sql, parameters }),
-    }
-  );
+  const response = await fetch(refreshSettings.databaseUrl, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(refreshSettings.databaseTimeout),
+    headers: {
+      Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query: sql, parameters }),
+  });
   if (!response.ok) throw Error('Database operation failed');
   const rows: unknown = await response.json();
   if (
@@ -77,8 +75,8 @@ export async function refreshBrilStash(args: string[]) {
   if (mode === '--check') {
     // Keep the management API requests bounded. The final projection
     // fingerprint covers drift across batches.
-    for (let i = 0; i < stage.products.length; i += 250) {
-      const batch = stage.products.slice(i, i + 250);
+    for (let i = 0; i < stage.products.length; i += refreshSettings.batchSize) {
+      const batch = stage.products.slice(i, i + refreshSettings.batchSize);
       const ids = Object.fromEntries(
         batch.map(({ external_id: id }) => [id, stage.identities[id]])
       );
@@ -92,6 +90,7 @@ export async function refreshBrilStash(args: string[]) {
       `select private.brilstash_withdrawals_ok(r.id,$3::jsonb)
       and exists(select from (${source('$1')}) live where fingerprint=$6)
       and r.pilot_digest=$4 and r.source_time<$5::timestamptz
+      and $5::timestamptz>clock_timestamp()-interval '30 minutes'
       and (select count(*) from jsonb_object_keys(r.identities) k where not ($3::jsonb ? k))*10<=jsonb_array_length(r.products)
       and not exists(select from jsonb_each_text($3::jsonb) x join private.brilstash_identity_history h
         on h.installation_id=r.installation_id and h.external_id=x.key where h.identity_hash<>x.value)
@@ -125,24 +124,25 @@ export async function refreshBrilStash(args: string[]) {
   const upload = randomUUID();
   try {
     const bytes = Buffer.from(file);
-    for (let i = 0; i < bytes.length; i += 450000) {
+    for (let i = 0; i < bytes.length; i += refreshSettings.uploadSize) {
       await query(
         "insert into private.brilstash_uploads(upload_id,offset_bytes,chunk) values ($1::uuid,$2::int,decode($3,'base64'))",
-        [upload, String(i), bytes.subarray(i, i + 450000).toString('base64')]
+        [
+          upload,
+          String(i),
+          bytes.subarray(i, i + refreshSettings.uploadSize).toString('base64'),
+        ]
       );
     }
     if (process.env.GITHUB_ACTIONS === 'true') {
-      const response = await fetch(
-        'https://api.github.com/repos/ogabasseyy/Baci/commits/main',
-        {
-          headers: {
-            Authorization: `Bearer ${process.env.GH_TOKEN}`,
-            Accept: 'application/vnd.github+json',
-          },
-          redirect: 'error',
-          signal: AbortSignal.timeout(10000),
-        }
-      );
+      const response = await fetch(refreshSettings.mainUrl, {
+        headers: {
+          Authorization: `Bearer ${process.env.GH_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+        },
+        redirect: 'error',
+        signal: AbortSignal.timeout(refreshSettings.revisionTimeout),
+      });
       if (
         !response.ok ||
         !process.env.GITHUB_SHA ||

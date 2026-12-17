@@ -167,3 +167,30 @@ it('verifies the cited condition when the quote spans the whole request', () => 
   expect(item?.conditions).toEqual(['new', 'open_box']);
   expect(item?.colors).toEqual(['ultramarine']);
 });
+
+it.each([
+  ["I don't want like new.", ['used', 'open_box']],
+  ["I don't want like-new.", ['used', 'open_box']],
+  ['I prefer used but not new.', ['used', 'open_box']],
+  ["I don't want used. No 256 GB.", ['new', 'open_box']],
+] as [
+  string,
+  Conditions,
+][])('leaves disputed or partial condition spans unverified for %s', (latest, conditions) => {
+  expect(check(latest, latest, conditions)?.unverifiedRequirements).toBe(true);
+});
+
+it.each([
+  'like new',
+  'like-new',
+  'second-hand',
+  'pre-owned',
+])('only accepts the used complement for %s', (alias) => {
+  const latest = `I don’t want ${alias}.`;
+  const accepted = check(latest, latest, ['open_box', 'new']);
+  expect(accepted?.unverifiedRequirements).toBeFalsy();
+  expect(accepted?.conditions).toEqual(['new', 'open_box']);
+  expect(
+    check(latest, latest, ['open_box', 'used'])?.unverifiedRequirements
+  ).toBe(true);
+});

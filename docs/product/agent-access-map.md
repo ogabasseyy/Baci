@@ -1,7 +1,13 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
-`9d6113ab153a18a89fa040c1c9e50674423d73b6`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
+`2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
+Products and Channels. Authorized staff can read saved history, cancel
+definitely unsent work and retry eligible duplicate checks without shortening
+provider backoff. Saved creation outcomes are separate from current lifecycle
+observations. Provider history refresh, the saved lifecycle observation backend
+and protected reconciliation remain unbound in production. This review does
+not grant agent access or verify deployment.
 
 Previously reviewed 17 December 2026 against source revision
 `aa942e150c3571d8f4d0aec688b68f2e02203b1c`. The [gzip download](../../apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts) uses the existing Business Hub merchant and market checks. The dashboard links to a compressed JSONL file. Unconfirmed markets retain discovery-disabled previews. OpenAI determines import eligibility.
@@ -232,9 +238,17 @@ sync with the Channels page when adding or removing actions.
   [manual form](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.tsx) ([tests](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.test.tsx)) and
   [discovery storage](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.test.ts))
   with [resume coverage](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog-resume.test.tsx).
-- Order sync and approval checks: [channel actions](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.test.ts)),
-  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts)) and
-  [approval feedback](../../apps/web/src/app/dashboard/channels/jumia-approval-toast.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-approval-toast.test.ts)).
+- Order sync and legacy feed observations: [channel actions](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.test.ts)),
+  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([order sync and integration tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts), [feed-status tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.feed-status.test.ts)) and
+  [feed-status feedback](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.test.ts)).
+- Saved submission history and explicit recovery: [history disclosure](../../apps/web/src/components/products/jumia/jumia-history-disclosure.tsx),
+  [cached history panel](../../apps/web/src/components/products/jumia/jumia-cached-history-panel.tsx),
+  [saved batch list](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts),
+  [saved batch detail](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts)
+  ([tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.test.ts)),
+  [cancellation boundary](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts) and
+  [retry and refresh handler](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/refresh-handler.ts)
+  ([route tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/route.test.ts)).
 
 ## Actual agent surfaces: keep the actors separate
 

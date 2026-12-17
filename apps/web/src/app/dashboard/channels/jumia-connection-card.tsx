@@ -33,8 +33,8 @@ type JumiaConnectionCardProps = {
   canManageIntegrations: boolean;
   onConnect: () => void;
   onAddProducts: (integrationId: string) => void;
-  onCheckApprovals: (integrationId: string) => void;
-  approvalCheckingIds: ReadonlySet<string>;
+  onCheckFeedStatus: (integrationId: string) => void;
+  feedCheckingIds: ReadonlySet<string>;
   onSyncOrders: (integrationId: string) => void;
   syncingIds: ReadonlySet<string>;
   onDisconnect: (integrationId: string) => void;
@@ -54,8 +54,8 @@ export function JumiaConnectionCard({
   canManageIntegrations,
   onConnect,
   onAddProducts,
-  onCheckApprovals,
-  approvalCheckingIds,
+  onCheckFeedStatus,
+  feedCheckingIds,
   onSyncOrders,
   syncingIds,
   onDisconnect,
@@ -164,18 +164,18 @@ export function JumiaConnectionCard({
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => onCheckApprovals(integration.id)}
-                      disabled={approvalCheckingIds.has(integration.id)}
+                      onClick={() => onCheckFeedStatus(integration.id)}
+                      disabled={feedCheckingIds.has(integration.id)}
                     >
-                      {approvalCheckingIds.has(integration.id) ? (
+                      {feedCheckingIds.has(integration.id) ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : (
                         <RefreshCw className="size-4" />
                       )}
                       <span className="ml-1.5">
-                        {approvalCheckingIds.has(integration.id)
-                          ? 'Checking approvals'
-                          : 'Check approvals'}
+                        {feedCheckingIds.has(integration.id)
+                          ? 'Checking feed status'
+                          : 'Check feed status'}
                       </span>
                     </Button>
                     <Button

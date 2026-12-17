@@ -121,7 +121,11 @@ export function stageFullCatalogue(
   const selections = new Map<string, number>();
   const sources: SellableSource[] = [];
   let belowFloor = 0;
-  for (const row of rows) {
+  for (const selection of rows) {
+    const row =
+      selection.kind === 'variant' && selection.condition === null
+        ? { ...selection, condition: selection.parentCondition }
+        : selection;
     const ref = `${row.kind}:${row.id}`;
     if (ids.has(ref)) throw Error('Duplicate source');
     const externalId = `baci-${fingerprint([installationId, ref])}`;

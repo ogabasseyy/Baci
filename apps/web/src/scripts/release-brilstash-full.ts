@@ -1,10 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  prepareRelease,
-  verifyReleasedFeed,
-} from '../lib/brilstash/full/release';
+import { prepareRelease } from '../lib/brilstash/full/release';
+import { verifyReleasedFeed } from '../lib/brilstash/full/verify-released-feed';
 
 async function main() {
   const [mode, digest, reference, ...extra] = process.argv.slice(2);

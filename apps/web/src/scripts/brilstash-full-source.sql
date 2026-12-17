@@ -25,7 +25,7 @@ WITH scope AS MATERIALIZED (
   LEFT JOIN public.product_variants a ON a.id=p.inventory_anchor_variant_id
     AND a.merchant_id=p.merchant_id AND a.product_id=p.id AND a.is_inventory_anchor
 ), variants AS MATERIALIZED (
-  SELECT p.id AS parent, v.id, v.condition, coalesce(v.price_override,p.price) AS price,
+  SELECT p.id AS parent, v.id, coalesce(v.condition,p.condition) AS condition, coalesce(v.price_override,p.price) AS price,
     v.stock_quantity, coalesce(nullif(v.inventory_tracking_policy,'inherit'),p.policy) AS policy,
     v.attributes, to_jsonb(v.images) AS images, v.primary_image, count(*) OVER (PARTITION BY p.id) AS siblings
   FROM parents p JOIN public.product_variants v ON v.product_id=p.id

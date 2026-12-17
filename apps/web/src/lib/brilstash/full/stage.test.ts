@@ -29,3 +29,13 @@ it('rejects an unapproved pilot and a removed selection on refresh', () => {
     stageFullCatalogue({ ...input, rows: [], count: 0 }, stage)
   ).toThrow(/removal/);
 });
+it('inherits a missing variant condition without hiding explicit invalid values', () => {
+  const input = fullFixture(1);
+  const variant = input.rows[0];
+  if (!variant) throw Error();
+  const expected = stageFullCatalogue(input);
+  variant.condition = null;
+  expect(stageFullCatalogue(input)).toEqual(expected);
+  variant.condition = 'invalid';
+  expect(stageFullCatalogue(input).rejected[0]?.code).toBe('unknown_condition');
+});

@@ -92,6 +92,7 @@ $$;
 \ir ../migrations/20261216233000_brilstash_full_feed.sql
 \ir ../migrations/20261216234500_brilstash_full_partner_credentials.sql
 \ir ../migrations/20261216235000_brilstash_full_pull_drain.sql
+\ir ../migrations/20261216235500_brilstash_release_freshness.sql
 \ir brilstash_catalogue_privileges.sql
 \ir brilstash_catalogue_digest.sql
 CREATE SCHEMA fixture;

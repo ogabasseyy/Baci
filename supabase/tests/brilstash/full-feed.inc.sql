@@ -10,6 +10,7 @@ END $$;
 DO $$
 DECLARE pilot jsonb := fixture.read_brilstash_page(repeat('p',43),1,100,250000);
 DECLARE stage text;
+DECLARE expiring text;
 BEGIN
   IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'default exposure'; END IF;
   SELECT jsonb_build_object('installationId','30000000-0000-4000-8000-000000000003',
@@ -22,6 +23,13 @@ BEGIN
     PERFORM private.release_brilstash_full(stage,repeat('e',64),repeat('0',64),'fixture');
     RAISE EXCEPTION 'accepted wrong file';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    expiring := jsonb_set(stage::jsonb,'{sourceTime}',
+      to_jsonb(statement_timestamp() - interval '26 hours' + interval '1 microsecond'))::text;
+    PERFORM private.release_brilstash_full(expiring,repeat('e',64),
+      encode(sha256(convert_to(expiring,'UTF8')),'hex'),'fixture');
+    RAISE EXCEPTION 'release allowed expiry during publication';
+  EXCEPTION WHEN check_violation THEN NULL; END;
   PERFORM private.release_brilstash_full(stage,repeat('e',64),encode(sha256(convert_to(stage,'UTF8')),'hex'),'fixture');
 END $$;
 SET LOCAL ROLE anon;

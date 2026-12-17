@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`2f301cea1f0ee64281cab0ad218e0a6d4e53efaf`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
 `aa942e150c3571d8f4d0aec688b68f2e02203b1c`. The [gzip download](../../apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts) uses the existing Business Hub merchant and market checks. The dashboard links to a compressed JSONL file. Unconfirmed markets retain discovery-disabled previews. OpenAI determines import eligibility.
 
 Previously reviewed 17 December 2026 against source revision

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T13:30:28Z",
-  "source_revision": "aa942e150c3571d8f4d0aec688b68f2e02203b1c",
-  "evidence_digest": "9e04ddf66d5f50185d7c1eecdfb13819c76fc884bc5403b8731c441e620062d8",
-  "claims_digest": "6fb37f3dc7c12d3eddb2f22dd688860b8c1371f81ab46a53648f76669525ac3b",
-  "review_scope": "Reviewed gzip streaming, subscription ownership, market restrictions and dashboard download links for Business Hub. Provider acceptance is unverified.",
+  "reviewed_at": "2026-12-17T14:21:44Z",
+  "source_revision": "2f301cea1f0ee64281cab0ad218e0a6d4e53efaf",
+  "evidence_digest": "e578cf2e57f74715bbb75cb4b1163687f1052118f56e35a649d9e4c8f5fad994",
+  "claims_digest": "dd0fddc64be45b26b2872b143db3a7b91affddffaca5ca4f225ddda5dcda41d0",
+  "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
   "capabilities": [
     {
       "id": "payments",
@@ -280,7 +280,7 @@
       "title": "Full-code storefront MCP foundations",
       "status": "code_evidenced",
       "claim": "Baci source implements a private full-code storefront MCP pilot for a configured synthetic owner and existing merchant. An optional onboarding path uses one branded approval and email verification to create the account and first private store for one enrolled synthetic email by default. With self-service enabled, each newly verified owner can create a separate first private store. Authorized owners can resume the saved draft, read, edit and upload private React, TypeScript and CSS source, run isolated builds and prerenders, inspect results, and open signed-in private previews with simulated shopping. Only adopted source appears as the current draft. Clients must refresh tool discovery to edit. Sign-in reuse requires an eligible owner’s Baci session in the same browser and a live grant for the selected build.",
-      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Self-service requires apex, broker and verifier opt-in, a stable namespace and a new verified owner. No store adoption. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
+      "limitations": "Activation requires OAuth, scoped access, isolated runner and verifier services and an HTTPS relay enforcing browser context, tickets and opaque-origin CORS. Self-service requires apex, broker and verifier opt-in, a stable namespace and a new verified owner. No store adoption. Reconnect requires authenticated apex enrollment lookup and a signed intent. A broker-stamped grant must outlive the bounded attempt. A confirmed claim can survive an HTTP disconnect. Poll the owner-scoped job for status, build ID or available diagnostics. Runner contention can return a job to the queue. Restarts lose diagnostics and do not automatically resume work. Verify grant revocation separately. Tools exclude store creation, draft application, publication, rollback, orders, payments and Baci AI. Hosted ChatGPT and Muse access, general availability and field Core Web Vitals require separate evidence. Standalone Codex access requires explicit pilot configuration and a registered loopback callback.",
       "source_refs": [
         "apps/web/builder-mcp-server/pilot-builder-tools.ts",
         "apps/web/builder-mcp-server/pilot-experience-tools.ts",

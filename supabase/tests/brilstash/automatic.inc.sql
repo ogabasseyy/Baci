@@ -48,6 +48,11 @@ BEGIN
      RAISE EXCEPTION 'removed a live offer';
    EXCEPTION WHEN raise_exception THEN
      IF SQLERRM <> 'BrilStash validation failed' THEN RAISE; END IF; END;
+   BEGIN
+     PERFORM private.rotate_brilstash((raw::jsonb || jsonb_build_object('identities',
+       (SELECT identities FROM private.brilstash_full_releases WHERE revoked_at IS NULL)))::text,repeat('e',64),h);
+     RAISE EXCEPTION 'accepted orphan identity';
+   EXCEPTION WHEN check_violation THEN NULL; END;
    UPDATE public.product_offers SET price=200000 WHERE id=md5('full-2')::uuid;
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);

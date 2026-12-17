@@ -75,7 +75,14 @@ export async function refreshBrilStash(args: string[]) {
       and (select count(*) from jsonb_object_keys(r.identities) k where not ($3::jsonb ? k))*10<=jsonb_array_length(r.products)
       and not exists(select from jsonb_each_text($3::jsonb) x join private.brilstash_identity_history h
         on h.installation_id=r.installation_id and h.external_id=x.key where h.identity_hash<>x.value)
-      as safe from private.brilstash_full_releases r where r.installation_id=$1::uuid and r.digest=$2 and r.revoked_at is null`,
+      as safe from private.brilstash_full_releases r
+      join private.brilstash_installations i on i.id=r.installation_id
+        and i.admission='open' and i.retired_at is null and i.active_generation_id=r.pilot_generation_id
+        and i.intended_credential_id=r.credential_id and i.credential_revision=r.credential_revision
+        and i.serving_revision=r.serving_revision and i.catalogue_revision=r.catalogue_revision
+      join private.brilstash_credentials c on c.installation_id=i.id and c.id=r.credential_id
+        and c.revoked_at is null and (c.expires_at is null or c.expires_at>statement_timestamp())
+      where r.installation_id=$1::uuid and r.digest=$2 and r.revoked_at is null`,
       [
         installation,
         digest,

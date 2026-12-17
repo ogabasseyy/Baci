@@ -253,6 +253,19 @@ BEGIN
  WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected FOR UPDATE;
  SELECT * INTO STRICT prior FROM private.brilstash_full_releases
  WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR UPDATE;
+ IF jsonb_typeof(stage->'identities') IS DISTINCT FROM 'object'
+ OR jsonb_typeof(stage->'products') IS DISTINCT FROM 'array'
+ OR EXISTS (
+   WITH expanded AS (
+    SELECT item->>'external_id' AS id FROM jsonb_array_elements(stage->'products') item
+    WHERE NOT EXISTS (SELECT FROM private.brilstash_generations g
+      CROSS JOIN LATERAL jsonb_array_elements(g.payload) pilot
+      WHERE g.installation_id=prior.installation_id AND g.id=prior.pilot_generation_id
+      AND pilot->>'external_id'=item->>'external_id')
+   )
+   SELECT FROM expanded FULL JOIN jsonb_each_text(stage->'identities') h ON h.key=expanded.id
+   WHERE expanded.id IS NULL OR h.key IS NULL OR h.value IS NULL OR h.value !~ '^[0-9a-f]{64}$'
+ ) THEN RAISE check_violation USING MESSAGE='BrilStash identity set mismatch'; END IF;
  IF (stage->>'sourceTime')::timestamptz <= prior.source_time
  OR (stage->>'sourceTime')::timestamptz < clock_timestamp()-interval '30 minutes'
  OR stage->>'pilotDigest' IS DISTINCT FROM prior.pilot_digest

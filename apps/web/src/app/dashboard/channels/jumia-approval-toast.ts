@@ -14,9 +14,7 @@ export function buildJumiaApprovalToastMessage(data: {
   const parts: string[] = [];
 
   if (updated > 0) {
-    parts.push(
-      `${pluralizeProducts(updated)} approved and ready for stock sync`
-    );
+    parts.push(`${pluralizeProducts(updated)} approved by Jumia`);
   }
   if (pending > 0) {
     parts.push(`${pluralizeProducts(pending)} still pending Jumia approval`);

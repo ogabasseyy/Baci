@@ -34,8 +34,6 @@ const oauthShopDiscovery =
 const exchangeRoute =
   'apps/web/src/app/api/marketplace/jumia/connect/exchange/route.ts';
 const orderSync = 'apps/web/src/lib/jumia/order-sync.ts';
-const stockSyncIntegration =
-  'apps/web/src/lib/jumia/sync-jumia-stock-integration.ts';
 const orderSyncScript = 'apps/web/src/scripts/sync-jumia-orders.ts';
 
 export const jumiaMetadataApiRoutes = [
@@ -77,8 +75,6 @@ const loaderClientRoutes = [
   'apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/import/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/preflight/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/stock/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/update/route.ts',
 ];
 
 export const eventPipelineJumiaLoaderCredentialPaths: readonly (readonly string[])[] =
@@ -100,7 +96,6 @@ export const eventPipelineJumiaLoaderCredentialPaths: readonly (readonly string[
     ...withPrefix([consignmentStockRoute], [loaderViaClient]),
     ...withPrefix([orderSync], [loaderViaClient]),
     ...withPrefix([orderSyncScript, orderSync], [loaderViaClient]),
-    ...withPrefix([stockSyncIntegration], [loaderViaClient]),
     ...withPrefix([oauthShopDiscovery], [loaderViaClient]),
     ...withPrefix([exchangeRoute, oauthShopDiscovery], [loaderViaClient]),
     ...withPrefix(

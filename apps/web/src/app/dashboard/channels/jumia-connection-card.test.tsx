@@ -47,8 +47,6 @@ function renderCard(
     approvalCheckingIds: new Set(),
     onSyncOrders: vi.fn(),
     syncingIds: new Set(),
-    onSyncStock: vi.fn(),
-    stockSyncingIds: new Set(),
     onDisconnect: vi.fn(),
     ...overrides,
   };
@@ -74,20 +72,17 @@ describe('JumiaConnectionCard', () => {
     const onAddProducts = vi.fn();
     const onCheckApprovals = vi.fn();
     const onSyncOrders = vi.fn();
-    const onSyncStock = vi.fn();
     const onDisconnect = vi.fn();
     renderCard({
       onAddProducts,
       onCheckApprovals,
       onSyncOrders,
-      onSyncStock,
       onDisconnect,
     });
 
     await user.click(screen.getByRole('button', { name: /add products/i }));
     await user.click(screen.getByRole('button', { name: /check approvals/i }));
     await user.click(screen.getByRole('button', { name: /sync orders/i }));
-    await user.click(screen.getByRole('button', { name: /sync stock/i }));
     await user.click(
       screen.getByRole('button', { name: /disconnect jumia.*test shop/i })
     );
@@ -95,7 +90,6 @@ describe('JumiaConnectionCard', () => {
     expect(onAddProducts).toHaveBeenCalledWith('integration-1');
     expect(onCheckApprovals).toHaveBeenCalledWith('integration-1');
     expect(onSyncOrders).toHaveBeenCalledWith('integration-1');
-    expect(onSyncStock).toHaveBeenCalledWith('integration-1');
     expect(onDisconnect).toHaveBeenCalledWith('integration-1');
   });
 
@@ -105,6 +99,26 @@ describe('JumiaConnectionCard', () => {
     expect(
       screen.getByRole('button', { name: /add products/i })
     ).toBeDisabled();
+  });
+
+  it('opens listing management in Vendor Center without a stock mutation control', () => {
+    renderCard();
+
+    expect(
+      screen.queryByRole('button', { name: /sync stock/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /manage listings/i })
+    ).toHaveAttribute('href', 'https://vendorcenter.jumia.com');
+    expect(
+      screen.getByText(/manual price updates from baci are unavailable/i)
+    ).toBeVisible();
+    expect(
+      screen.getByText(/stock sync is unavailable in baci/i)
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: /update price/i })
+    ).not.toBeInTheDocument();
   });
 
   it('hides mutation controls for view-only staff', () => {
@@ -125,6 +139,10 @@ describe('JumiaConnectionCard', () => {
     expect(
       screen.queryByRole('button', { name: /disconnect jumia/i })
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /manage listings/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /vendor center/i })).toBeVisible();
     expect(screen.getByRole('link', { name: /view orders/i })).toHaveAttribute(
       'href',
       '/dashboard/orders?source=jumia&integrationId=integration-1'

@@ -104,6 +104,14 @@ describe('dashboard social platforms page', () => {
     expect(within(twitterCard).getByText('Active')).toBeInTheDocument();
   });
 
+  it('links the OpenAI feed separately from ads', async () => {
+    render(await SocialPlatformsPage());
+    expect(
+      within(screen.getByLabelText('ChatGPT Products integration')).getByRole(
+        'link'
+      )
+    ).toHaveAttribute('href', '/dashboard/integrations/openai-products');
+  });
   it('labels Google Merchant Center as feed ready instead of connected', async () => {
     render(await SocialPlatformsPage());
 

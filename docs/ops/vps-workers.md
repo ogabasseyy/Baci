@@ -14,6 +14,8 @@ bin/sync-jumia-orders.sh
 
 `bin/sync-jumia-orders.sh` is a worker checkout wrapper. It delegates to the TypeScript Baci checkout under `/opt/baci/app` by default, or to `BACI_REPO_DIR` when that environment variable is set.
 
+Both the VPS Jumia order worker and the legacy OAuth Edge order worker are order-only. A stored `sync_config.stock` value does not trigger stock lookups, feed submissions, or reconciliation from either worker. Existing stock receipts are left untouched. The VPS result keeps `stockUpdated: 0` for compatibility.
+
 For the import queue, run the repo-backed script from the worker checkout:
 
 ```bash

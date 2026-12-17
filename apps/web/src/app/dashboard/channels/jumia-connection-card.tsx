@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  ArrowUpDown,
   ExternalLink,
   Loader2,
   Package,
@@ -26,6 +25,8 @@ import {
 import { JumiaMarketplaceIdentity } from './jumia-marketplace-identity';
 import type { JumiaIntegration } from './use-jumia-integrations';
 
+const VENDOR_CENTER_URL = 'https://vendorcenter.jumia.com';
+
 type JumiaConnectionCardProps = {
   integrations: JumiaIntegration[];
   merchantId?: string;
@@ -36,8 +37,6 @@ type JumiaConnectionCardProps = {
   approvalCheckingIds: ReadonlySet<string>;
   onSyncOrders: (integrationId: string) => void;
   syncingIds: ReadonlySet<string>;
-  onSyncStock: (integrationId: string) => void;
-  stockSyncingIds: ReadonlySet<string>;
   onDisconnect: (integrationId: string) => void;
 };
 
@@ -59,8 +58,6 @@ export function JumiaConnectionCard({
   approvalCheckingIds,
   onSyncOrders,
   syncingIds,
-  onSyncStock,
-  stockSyncingIds,
   onDisconnect,
 }: JumiaConnectionCardProps) {
   return (
@@ -110,9 +107,17 @@ export function JumiaConnectionCard({
 
       {integrations.length > 0 ? (
         <CardContent className="space-y-4">
-          <p className="text-sm font-medium text-muted-foreground">
-            Connected Shops
-          </p>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p className="font-medium">Connected Shops</p>
+            <p>
+              Manual price updates from Baci are unavailable until we can verify
+              that only the selected listing price changes.
+            </p>
+            <p>
+              Stock sync is unavailable in Baci. Select the correct shop in
+              Jumia Vendor Center to manage stock.
+            </p>
+          </div>
 
           {integrations.map((integration) => (
             <div
@@ -190,22 +195,15 @@ export function JumiaConnectionCard({
                           : 'Sync Orders'}
                       </span>
                     </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onSyncStock(integration.id)}
-                      disabled={stockSyncingIds.has(integration.id)}
-                    >
-                      {stockSyncingIds.has(integration.id) ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <ArrowUpDown className="size-4" />
-                      )}
-                      <span className="ml-1.5">
-                        {stockSyncingIds.has(integration.id)
-                          ? 'Syncing Stock'
-                          : 'Sync Stock'}
-                      </span>
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={VENDOR_CENTER_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="size-4" />
+                        <span className="ml-1.5">Manage listings</span>
+                      </a>
                     </Button>
                     <Button
                       variant="outline"
@@ -239,7 +237,7 @@ export function JumiaConnectionCard({
             )}
             <Button variant="outline" className="flex-1" asChild>
               <a
-                href="https://vendorcenter.jumia.com"
+                href={VENDOR_CENTER_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >

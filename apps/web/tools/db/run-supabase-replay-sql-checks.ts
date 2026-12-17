@@ -31,6 +31,7 @@ const SESSION_IDENTITY_SUITES = new Set([
   'supabase/tests/jumia_preflight_observation_issuance.sql',
   'supabase/tests/jumia_preflight_proof_source_scope.sql',
   'supabase/tests/jumia_preflight_scheduler_credential.sql',
+  'supabase/tests/jumia_product_update_requests.sql',
   'supabase/tests/jumia_sa_expo_terminal_overlap.sql',
 ]);
 

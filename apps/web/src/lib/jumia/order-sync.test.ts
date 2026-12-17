@@ -4,7 +4,7 @@ import { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
 
 const mocks = vi.hoisted(() => ({
   forIntegration: vi.fn(),
-  syncJumiaStockForIntegration: vi.fn(),
+  updateStock: vi.fn(),
 }));
 
 vi.mock('@/lib/jumia/client', () => ({
@@ -13,8 +13,8 @@ vi.mock('@/lib/jumia/client', () => ({
   },
 }));
 
-vi.mock('@/lib/jumia/sync-jumia-stock-integration', () => ({
-  syncJumiaStockForIntegration: mocks.syncJumiaStockForIntegration,
+vi.mock('@/lib/jumia/feeds', () => ({
+  updateStock: mocks.updateStock,
 }));
 
 vi.mock('@/lib/jumia/orders', () => ({
@@ -72,7 +72,10 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
     expect(mocks.forIntegration).not.toHaveBeenCalled();
   });
 
-  it('notifies when an existing Jumia cache row was never linked to a Baci order', async () => {
+  it.each([
+    true,
+    false,
+  ])('imports and notifies for Self Authorization without dispatching stock (stored stock=%s)', async (stock) => {
     const marketplaceQuery = createQuery(
       {
         data: [
@@ -83,7 +86,7 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
             connection_method: 'self_authorization',
             jumia_authorization_id: 'authorization-1',
             last_sync_at: '2026-04-25T07:00:00.000Z',
-            sync_config: { orders: true },
+            sync_config: { orders: true, stock, other_setting: 'preserved' },
           },
         ],
         error: null,
@@ -115,9 +118,17 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
       error: null,
     });
     const syncCursorQuery = createQuery({ error: null }, { terminalEqCall: 1 });
+    const stockScopeQuery = createQuery(
+      { data: [{ marketplace_key: 'NG-main' }], error: null },
+      { terminalEqCall: 4 }
+    );
     const supabase = createSupabaseMock(
       {
-        marketplace_integrations: [marketplaceQuery, syncCursorQuery],
+        marketplace_integrations: [
+          marketplaceQuery,
+          syncCursorQuery,
+          stockScopeQuery,
+        ],
         jumia_orders: [existingJumiaQuery, cacheQuery, notifyUpdateQuery],
         orders: [existingCanonicalQuery, insertOrderQuery],
       },
@@ -141,6 +152,8 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
 
     const result = await syncJumiaOrdersForActiveIntegrations(supabase);
 
+    expect(result.synced).toBe(1);
+    expect(result.errors).toEqual([]);
     expect(result.notified).toBe(1);
     expect(result.canonicalCreated).toBe(1);
     expect(notifyMerchant).toHaveBeenCalledWith(
@@ -158,6 +171,14 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
     expect(notifyUpdateQuery.update).toHaveBeenCalledWith({
       notification_sent: true,
     });
+    expect(syncCursorQuery.update).toHaveBeenCalledWith({
+      last_sync_at: expect.any(String),
+      sync_error: null,
+      sync_config: { orders: true, stock, other_setting: 'preserved' },
+    });
+    expect(mocks.updateStock).not.toHaveBeenCalled();
+    expect(stockScopeQuery.select).not.toHaveBeenCalled();
+    expect(result.stockUpdated).toBe(0);
   });
 
   it('skips resending a push that a previous run already delivered', async () => {
@@ -632,80 +653,5 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
       })
     );
     expect(updatePayload).not.toHaveProperty('last_sync_at');
-  });
-
-  it('records stock-scope lookup failures instead of silently skipping', async () => {
-    const marketplaceQuery = createQuery(
-      {
-        data: [
-          {
-            id: 'integration-1',
-            merchant_id: 'merchant-1',
-            shop_id: 'shop-1',
-            connection_method: 'self_authorization',
-            jumia_authorization_id: 'authorization-1',
-            last_sync_at: null,
-            sync_config: { orders: false, stock: true },
-          },
-        ],
-        error: null,
-      },
-      { terminalEqCall: 2 }
-    );
-    const scopeQuery = createQuery(
-      { data: null, error: { message: 'db down' } },
-      { terminalEqCall: 4 }
-    );
-    const supabase = createSupabaseMock({
-      marketplace_integrations: [marketplaceQuery, scopeQuery],
-    });
-
-    const result = await syncJumiaOrdersForActiveIntegrations(supabase);
-
-    expect(result.stockUpdated).toBe(0);
-    expect(result.errors).toEqual([
-      'Failed to resolve Jumia stock scope for merchant-1: db down',
-    ]);
-    expect(mocks.forIntegration).not.toHaveBeenCalled();
-  });
-
-  it('records stock reconciliation failures as sync errors', async () => {
-    const marketplaceQuery = createQuery(
-      {
-        data: [
-          {
-            id: 'integration-1',
-            merchant_id: 'merchant-1',
-            shop_id: 'shop-1',
-            connection_method: 'self_authorization',
-            jumia_authorization_id: 'authorization-1',
-            last_sync_at: null,
-            sync_config: { orders: false, stock: true },
-          },
-        ],
-        error: null,
-      },
-      { terminalEqCall: 2 }
-    );
-    const scopeQuery = createQuery(
-      { data: [{ marketplace_key: 'NG-main' }], error: null },
-      { terminalEqCall: 4 }
-    );
-    const supabase = createSupabaseMock({
-      marketplace_integrations: [marketplaceQuery, scopeQuery],
-    });
-    mocks.syncJumiaStockForIntegration.mockResolvedValue({
-      updated: 0,
-      skipped: 1,
-      trackingFailures: 0,
-      reconciliationFailures: 2,
-      feedId: null,
-    });
-
-    const result = await syncJumiaOrdersForActiveIntegrations(supabase);
-
-    expect(result.errors).toEqual([
-      'merchant-1/stock: 2 mapping(s) failed to reconcile stock feeds',
-    ]);
   });
 });

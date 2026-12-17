@@ -61,14 +61,6 @@ const routes = [
     'products/preflight/route.ts',
     '09732937f7dbe3aa654bfaf6bc69b94d4b24dcf9b22ba46de80d618a5111f36d',
   ],
-  [
-    'products/stock/route.ts',
-    'be243cfebf67a3081404c9076278cfd6c9e04616b32e6197837a17b8d8946b99',
-  ],
-  [
-    'products/update/route.ts',
-    'ac8d0e4d4aedbc5e3687fa4c1efeea27858d7da74e60199100adbb37b6d56156',
-  ],
 ] as const;
 
 const signerPrefixes = [

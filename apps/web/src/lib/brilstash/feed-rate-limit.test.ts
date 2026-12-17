@@ -55,3 +55,12 @@ it('reports a shared Redis outage for a trusted client', async () => {
     vi.unstubAllEnvs();
   }
 });
+
+it('budgets two full pulls for the expanded reader without relaxing the pilot', async () => {
+  const request = new NextRequest(
+    `https://feed.example.invalid${BRILSTASH_FEED_PATH}`
+  );
+  expect((await checkBrilStashFeedRateLimit(request, 'expanded')).limit).toBe(
+    120
+  );
+});

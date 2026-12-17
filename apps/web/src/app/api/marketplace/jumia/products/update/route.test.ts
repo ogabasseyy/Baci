@@ -1,273 +1,141 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateRouteTestHarness as harness } from './route.test-support';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST } from './route';
 
-const { INTEGRATION_ID, MERCHANT_ID, PRODUCT_ID } = harness.ids;
+const { createClient, from, getUser, rpc, forIntegration } = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  from: vi.fn(() => {
+    throw new Error('Retired route must not access tables');
+  }),
+  getUser: vi.fn(),
+  rpc: vi.fn(() => {
+    throw new Error('Retired route must not call database RPCs');
+  }),
+  forIntegration: vi.fn(() => {
+    throw new Error('Retired route must not acquire Jumia credentials');
+  }),
+}));
+
+vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+vi.mock('@/lib/supabase/server', () => ({ createClient }));
+vi.mock('@/lib/jumia/client', () => ({ JumiaClient: { forIntegration } }));
+vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
+
+const fetchMock = vi.fn(() => {
+  throw new Error('Retired route must not call the provider');
+});
+const CSRF_TOKEN = 'synthetic-csrf-token';
+
+function makeRequest(body: string, csrfHeader = CSRF_TOKEN) {
+  return new NextRequest(
+    'http://localhost/api/marketplace/jumia/products/update',
+    {
+      method: 'POST',
+      body,
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `csrf-token=${CSRF_TOKEN}`,
+        'x-csrf-token': csrfHeader,
+      },
+    }
+  );
+}
+
+function legacyBody(overrides: Record<string, unknown>) {
+  return JSON.stringify({
+    integrationId: '00000000-0000-4000-8000-000000000099',
+    productId: '00000000-0000-4000-8000-000000000002',
+    overrides,
+  });
+}
 
 describe('POST /api/marketplace/jumia/products/update', () => {
   beforeEach(() => {
-    harness.reset();
-  });
-
-  it('returns 401 when user is not authenticated', async () => {
-    harness.mocks.getUser.mockResolvedValue({ data: { user: null } });
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false },
-        productId: PRODUCT_ID,
-      })
-    );
-
-    expect(response.status).toBe(401);
-  });
-
-  it('returns 402 before reading mappings or creating a Jumia client when marketplace sync is locked', async () => {
-    harness.mocks.requireMerchantFeatureAccess.mockResolvedValueOnce(
-      Response.json(
-        {
-          code: 'requires_upgrade',
-          error: 'Marketplace sync requires Baci Pro',
-        },
-        { status: 402 }
-      )
-    );
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(402);
-    expect(body.code).toBe('requires_upgrade');
-    expect(harness.mocks.requireMerchantFeatureAccess).toHaveBeenCalledWith(
-      harness.supabase,
-      MERCHANT_ID,
-      'marketplace_sync'
-    );
-    expect(harness.supabase.from).not.toHaveBeenCalledWith(
-      'jumia_product_mappings'
-    );
-    expect(harness.mocks.forIntegration).not.toHaveBeenCalled();
-    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
-    expect(harness.mocks.pushStatusUpdates).not.toHaveBeenCalled();
-    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
-  });
-
-  it('returns before updating mappings when marketplace currency loading fails for price updates', async () => {
-    vi.mocked(harness.loadCurrency).mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      error: 'Failed to load Jumia integration currency',
-    });
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { jumia_price: 1500 },
-        productId: PRODUCT_ID,
-      })
-    );
-
-    expect(response.status).toBe(500);
-    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
-    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
-  });
-
-  it('does not persist overrides when a mapped variant is not ready on Jumia', async () => {
-    harness.mocks.mappingsOrder.mockResolvedValueOnce({
-      data: [
-        {
-          id: 'map-pending',
-          product_id: PRODUCT_ID,
-          variant_id: 'variant-1',
-          jumia_product_id: null,
-          jumia_sku: 'SKU-1',
-          jumia_price: 1000,
-          jumia_sale_price: null,
-          jumia_sale_start: null,
-          jumia_sale_end: null,
-        },
-      ],
+    vi.clearAllMocks();
+    createClient.mockReturnValue({ auth: { getUser }, from, rpc });
+    getUser.mockResolvedValue({
+      data: { user: { id: 'user-1' } },
       error: null,
     });
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false, jumia_price: 900 },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(body).toEqual({
-      success: false,
-      feedIds: [],
-      errors: [
-        'Status update skipped: product has not been assigned a Jumia product ID yet (feed may still be processing)',
-        'Price update skipped: product has not been assigned a Jumia product ID yet (feed may still be processing)',
-      ],
-    });
-    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
-    expect(harness.mocks.pushStatusUpdates).not.toHaveBeenCalled();
-    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('verifies OAuth scope before mutating mappings', async () => {
-    harness.mocks.forIntegration.mockResolvedValue({
-      shopId: 'shop-1',
-      marketplaceKey: 'oauth',
-    });
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(body).toEqual({
-      success: false,
-      feedIds: [],
-      errors: ['Unable to verify the Jumia shop marketplace scope. Try again.'],
-    });
-    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
-    expect(harness.mocks.pushStatusUpdates).not.toHaveBeenCalled();
-    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('stops before either legacy feed if another save supersedes its status', async () => {
-    vi.mocked(harness.loadCurrency).mockResolvedValue({
-      ok: true,
-      currency: 'NGN',
-    });
-    harness.mocks.statusRpc.mockResolvedValueOnce({
-      error: { code: '40001' },
-      data: null,
-    });
-    harness.mocks.pushPriceUpdates.mockResolvedValue({ submittedSkus: [] });
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false, jumia_price: 900 },
-        productId: PRODUCT_ID,
-      })
-    );
-    expect(response.status).toBe(409);
-    expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
-    expect(harness.mocks.pushStatusUpdates).not.toHaveBeenCalled();
-    expect(harness.mocks.pushPriceUpdates).not.toHaveBeenCalled();
-  });
-
-  it('persists variant prices after the price feed is accepted', async () => {
-    vi.mocked(harness.loadCurrency).mockResolvedValue({
-      ok: true,
-      currency: 'NGN',
-    });
-    harness.mocks.pushPriceUpdates.mockResolvedValue({
-      submittedSkus: ['SKU-1'],
-    });
-
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { jumia_prices: { 'SKU-1': 900 } },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(body.success).toBe(true);
-    expect(harness.mocks.pushPriceUpdates).toHaveBeenCalled();
-    expect(harness.mocks.rpc).toHaveBeenCalledWith(
-      'apply_jumia_submitted_price_updates',
+  it.each([
+    ['base price', { jumia_price: 1500 }],
+    [
+      'sale price',
       {
-        p_merchant_id: MERCHANT_ID,
-        p_scalar: { values: {}, targets: [] },
-        p_updates: [{ id: 'map-1', price: 900, expected_token: 'token-0' }],
-        p_update_token: expect.any(String),
-      }
-    );
+        jumia_sale_price: 900,
+        jumia_sale_start: '2027-01-01',
+        jumia_sale_end: '2027-01-07',
+      },
+    ],
+    ['per-SKU price record', { jumia_prices: { 'SKU-1': 1500 } }],
+    ['listing status', { is_active: false }],
+    ['sync controls', { sync_inventory: true, sync_price: true }],
+  ])('returns a non-cacheable 410 for legacy %s without making changes', async (_, overrides) => {
+    const request = makeRequest(legacyBody(overrides));
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(410);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      code: 'jumia_product_update_retired',
+      error: 'Legacy Jumia product updates are no longer supported.',
+    });
+    expect(request.bodyUsed).toBe(false);
+    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(forIntegration).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('keeps accepted feed ids when post-push persistence fails', async () => {
-    vi.mocked(harness.loadCurrency).mockResolvedValue({
-      ok: true,
-      currency: 'NGN',
-    });
-    harness.mocks.pushPriceUpdates.mockImplementationOnce(
-      async (...args: unknown[]) => {
-        (args[4] as string[]).push('feed-1');
-        return { submittedSkus: ['SKU-1'] };
-      }
-    );
-    harness.mocks.rpc.mockResolvedValueOnce({
-      error: { message: 'db down' },
-    });
+  it('does not parse malformed JSON before refusing an authenticated request', async () => {
+    const request = makeRequest('{invalid');
 
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { jumia_price: 900 },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
+    const response = await POST(request);
 
-    expect(response.status).toBe(200);
-    expect(body.success).toBe(false);
-    expect(body.feedIds).toEqual(['feed-1']);
-    expect(body.errors).toEqual([
-      expect.stringMatching(/accepted the price feed/),
-    ]);
+    expect(response.status).toBe(410);
+    expect(request.bodyUsed).toBe(false);
   });
 
-  it('preserves earlier provider errors when post-push persistence fails', async () => {
-    vi.mocked(harness.loadCurrency).mockResolvedValue({
-      ok: true,
-      currency: 'NGN',
-    });
-    harness.mocks.pushStatusUpdates.mockImplementationOnce(
-      async (...args: unknown[]) => {
-        (args[4] as string[]).push('Status update failed: provider rejected');
-      }
-    );
-    harness.mocks.pushPriceUpdates.mockImplementationOnce(
-      async (...args: unknown[]) => {
-        (args[4] as string[]).push('feed-1');
-        return { submittedSkus: ['SKU-1'] };
-      }
-    );
-    harness.mocks.rpc.mockResolvedValueOnce({
-      data: null,
-      error: { message: 'db down' },
-    });
+  it('preserves real CSRF validation before attempting authentication', async () => {
+    const request = makeRequest(legacyBody({ is_active: false }), 'mismatch');
 
-    const response = await harness.post(
-      harness.makeRequest({
-        integrationId: INTEGRATION_ID,
-        overrides: { is_active: false, jumia_price: 900 },
-        productId: PRODUCT_ID,
-      })
-    );
-    const body = await response.json();
+    const response = await POST(request);
 
-    expect(response.status).toBe(200);
-    expect(body.success).toBe(false);
-    expect(body.feedIds).toEqual(['feed-1']);
-    expect(body.errors).toEqual([
-      'Status update failed: provider rejected',
-      expect.stringMatching(/accepted the price feed/),
-    ]);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: 'Invalid CSRF token',
+    });
+    expect(createClient).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it('returns 401 for a valid CSRF token without an authenticated session', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: null });
+    const request = makeRequest(legacyBody({ is_active: false }));
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Unauthorized' });
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it('does not expose an unexpected auth error', async () => {
+    getUser.mockRejectedValue(new Error('private diagnostic'));
+
+    const response = await POST(makeRequest(legacyBody({ is_active: false })));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'Unable to verify request',
+    });
   });
 });

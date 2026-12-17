@@ -15,7 +15,8 @@ const conditions =
 // verified token from the unsupported-requirements check.
 export function verifiedConditionExclusion(
   text: string,
-  target: ShoppingPlan['targets'][number]
+  target: ShoppingPlan['targets'][number],
+  prior?: readonly string[]
 ) {
   const evidence = target.optionEvidence?.conditions;
   if (!evidence || !target.conditions.length) return;
@@ -65,7 +66,9 @@ export function verifiedConditionExclusion(
   )
     return;
   return {
-    conditions: remainingConditions,
+    conditions: prior?.length
+      ? remainingConditions.filter((c) => prior.includes(c))
+      : remainingConditions,
     remaining: rest,
   };
 }

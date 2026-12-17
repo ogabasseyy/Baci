@@ -100,3 +100,14 @@ it('does not expand a shared unsupported bound', () => {
     )
   ).toBeUndefined();
 });
+it.each([
+  ['with 256 GB would you recommend', true],
+  ['would you buy for my photos that take up 256 GB', false],
+] as const)('respects attachment %s', (phrase, expected) => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      `Which iPhone ${phrase}, the 12 or the 13?`
+    )?.includes('256 GB iphone 13')
+  ).toBe(expected);
+});

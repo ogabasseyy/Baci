@@ -101,9 +101,12 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const before = parseRequestedPhoneOptions(
     text.slice(0, anchor.index) + models[0]
   );
-  const after = parseRequestedPhoneOptions(
-    afterFamily.replace(/[,?:]\s*(?:the\s+)?$/iu, ' ') + models[0]
-  );
+  const modifier =
+    afterFamily
+      .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
+      .match(/\b(?:with|in)\b.+/iu)?.[0]
+      .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)[0] ?? '';
+  const after = parseRequestedPhoneOptions([models[0], modifier].join(' '));
   const conditions = new Set([...before.conditions, ...after.conditions]);
   const colors = new Set([...before.colors, ...after.colors]);
   const storage = new Set([...before.storage, ...after.storage]);

@@ -230,6 +230,10 @@ it.each([
     { conditions: ['new'], storage: [256] },
   ],
   [
+    'Can I get that capacity in brand new only?',
+    { conditions: ['new'], storage: [256] },
+  ],
+  [
     'Do you have that exact storage in blue?',
     { storage: [256], colors: ['blue'] },
   ],

@@ -68,5 +68,6 @@ export function reconcileShoppingBudget(
   )
     return local;
   const price = detachedLimit(text, currency, plan);
+  if (price && local.priorBudgetComparison === 'strict') price.exclusive = true;
   return price ? { ...local, price, invalid: false } : local;
 }

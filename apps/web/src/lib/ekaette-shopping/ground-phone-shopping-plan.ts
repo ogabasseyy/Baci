@@ -207,7 +207,7 @@ export function groundPhoneShoppingPlan({
       const suggested =
         pick &&
         referencedConfiguration(text) &&
-        !/\b(?:sizes|capacities|(?:more|less|larger|smaller|other|different|any|all)\s+(?:storage|capacity|size|options))\b/iu.test(
+        !/\b(?:sizes|capacities|storage options|storage variants|(?:more|less|larger|smaller|other|different|any|all)\s+(?:storage|capacity|size|options))\b/iu.test(
           text
         ) &&
         !options.cleared?.includes('storage') &&

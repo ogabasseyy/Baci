@@ -13,7 +13,7 @@ import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
-import { verifiedConditionExclusion } from './verified-condition-exclusion';
+import { verifiedConditionExclusion as checkExclusion } from './verified-condition-exclusion';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 export function compileShoppingIntent(
@@ -85,8 +85,6 @@ export function compileShoppingIntent(
     const comparison = budget
       ? analyzeFastCatalogBudget(clause, currency).priorBudgetComparison
       : undefined;
-    // A comparison can have two ceilings, even equal amounts with different
-    // comparators. Only legacy states need a matching transcript fallback.
     const originalBudgetExclusive =
       item.budget !== undefined
         ? item.budget?.exclusive
@@ -101,11 +99,13 @@ export function compileShoppingIntent(
         : undefined;
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
+    const exclusion = checkExclusion(clause, item, previous?.conditions);
     const unverifiedRequirements =
+      exclusion?.conditions.length === 0 ||
       plan.unverifiedRequirements === true ||
       item.unverifiedRequirements === true ||
       hasUnsupportedPhoneSelection(
-        verifiedConditionExclusion(clause, item)?.remaining ?? clause,
+        exclusion?.remaining ?? clause,
         getOgabasseyPhoneSpecTopic(clause) ?? undefined
       ) ||
       (retainsRequirement && previous?.unverifiedRequirements) ||
@@ -121,7 +121,7 @@ export function compileShoppingIntent(
       colors: Array.from(
         new Set(item.colors.map((color) => color.replace('grey', 'gray')))
       ),
-      conditions: Array.from(new Set(item.conditions)),
+      conditions: Array.from(new Set(exclusion?.conditions ?? item.conditions)),
       ...(unverifiedRequirements
         ? { unverifiedRequirements: true as const }
         : {}),

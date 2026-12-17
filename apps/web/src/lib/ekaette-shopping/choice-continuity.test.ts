@@ -245,3 +245,31 @@ it('does not narrow a pair to one capacity just because a colour is requested', 
     })?.targets[0].storage
   ).toEqual([]);
 });
+it('preserves strictness on a recovered ceiling', async () => {
+  const { reconcileShoppingBudget } = await import(
+    './reconcile-shopping-budget'
+  );
+  expect(
+    reconcileShoppingBudget(
+      'My budget has dropped to ₦500k. Can I get it under that budget?',
+      'NGN',
+      plan
+    ).price?.exclusive
+  ).toBe(true);
+});
+it('recognizes a finish attached to a reference', () => {
+  expect(
+    refine('I prefer blue for this one.', 'I prefer blue', 'blue', [])
+      ?.targets[0].colors
+  ).toEqual(['blue']);
+});
+it('does not restrict available storage options', () => {
+  expect(
+    refine(
+      'Do you have it in blue? What storage options are available?',
+      'it in blue',
+      'blue',
+      []
+    )?.targets[0].storage
+  ).toEqual([]);
+});

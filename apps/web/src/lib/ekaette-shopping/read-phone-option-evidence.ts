@@ -11,16 +11,23 @@ import { requestedPhoneOptions } from './requested-phone-options';
 const PREFERENCE =
   /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|(.+)\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
 
+function optionGroup(value: string) {
+  return value
+    .replace(
+      /\bfor (?:this|that|the same) (?:one|phone|model)\s*[.!?]*$/iu,
+      ' '
+    )
+    .replace(
+      /\b(?:only|instead|please|if available|if possible|if you have (?:it|them))\s*[.!?]*$/iu,
+      ' '
+    );
+}
 function explicitFinishes(options: string, proposed: string[]) {
   // Validate a complete group of merchant-defined alternatives together.
   // Mask longer spans first so "mystic bronze" does not also select "bronze".
   let remaining = phoneOptionWords(
-    options.split(/\b(?:instead of|rather than)\b/i)[0]
+    optionGroup(options.split(/\b(?:instead of|rather than)\b/i)[0])
   )
-    .replace(
-      /\b(?:instead|only|if available|if possible|if you have (?:it|them))\s*$/i,
-      ' '
-    )
     .replace(/\bas (?:the )?(?:finish|colou?r)\b/g, ' ')
     .replace(/\bof (storage|capacity)\b/g, ' $1 ');
   const matched = new Set<string>();
@@ -145,7 +152,7 @@ export function readPhoneOptionEvidence(
   const modifier =
     source &&
     !hasNegatedPhoneSelection(source) &&
-    isPhoneOptionOnlyText(omitPhoneOptions(source))
+    isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(source)))
       ? parsePhoneOptions(source)
       : undefined;
   const conditionQuote = standaloneCondition ?? quote(citedConditions);

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 
 const phone = {
@@ -112,4 +113,31 @@ it('resolves a recommendation in a pair through the verified target index', () =
       saved
     )?.targets[0]
   ).toMatchObject({ model: 'iphone 15', storage: [256], colors: ['blue'] });
+});
+it('intersects exclusions with prior requirements', () => {
+  const latest = "I don't want used.";
+  const saved: ShoppingState = {
+    ...prior,
+    targets: [{ ...phone, conditions: ['new'] }],
+  };
+  expect(
+    compileShoppingIntent(
+      {
+        intent: 'lookup',
+        priority: 'stock',
+        budget: null,
+        targets: [
+          {
+            ...phone,
+            reference: 0,
+            conditions: ['new', 'open_box'],
+            optionEvidence: { conditions: latest },
+          },
+        ],
+      },
+      'NGN',
+      saved,
+      latest
+    )?.state.targets[0].conditions
+  ).toEqual(['new']);
 });

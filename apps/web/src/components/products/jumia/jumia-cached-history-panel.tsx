@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { jumiaProductExportBatchDetailRequestScopeSchema } from '@/schemas/jumia/product-export-batch-detail-wire';
 import { merchantIdParamSchema } from '@/schemas/merchant-id-param';
 import type { JumiaCachedHistoryPageState } from './jumia-cached-history-page-state';
+import { JumiaCachedHistorySummary } from './jumia-cached-history-summary';
 import { useJumiaCachedHistoryPages } from './jumia-cached-history-use-pages';
 
 type Props = {
@@ -85,34 +86,21 @@ function latestSavedPage(pages: JumiaCachedHistoryPageState) {
   }, null);
 }
 
-function SavedSummary({
-  latest,
-}: {
-  latest: ReturnType<typeof latestSavedPage>;
-}) {
-  if (!latest) return null;
-
-  return (
-    <div className="grid gap-1 text-sm">
-      <p className="font-medium break-all">{latest.destinationLabel}</p>
-      <p className="text-muted-foreground">{latest.connectionNotice}</p>
-      <dl className="flex flex-wrap gap-4">
-        <div>
-          <dt>Original items</dt>
-          <dd>{latest.counts.original}</dd>
-        </div>
-        <div>
-          <dt>Cancelled items</dt>
-          <dd>{latest.counts.cancelled}</dd>
-        </div>
-      </dl>
-      <p className="text-muted-foreground">
-        Saved batch counts as of{' '}
-        <time dateTime={latest.batch.updatedAt}>{latest.batch.updatedAt}</time>.
-      </p>
-    </div>
-  );
+function protectedEvidence(pages: JumiaCachedHistoryPageState) {
+  const all = [...pages.items.pages, ...pages.feeds.pages];
+  const disputedFeedIds = new Set(all.flatMap((page) => page.disputedFeedIds));
+  // The append-only dispute journal can supersede a saved projection without
+  // touching the R2 timestamp. Do not let an older page erase a known dispute.
+  const counts = all.reduce<NonNullable<
+    (typeof all)[number]['protectedCounts']
+  > | null>((prior, page) => {
+    const next = page.protectedCounts;
+    return next && (!prior || next.disputed >= prior.disputed) ? next : prior;
+  }, null);
+  return { counts, disputedFeedIds };
 }
+
+const disputedMessage = 'Receipt disputed; creation remains unresolved';
 
 function savedAccess(
   pages: JumiaCachedHistoryPageState | null,
@@ -158,10 +146,20 @@ function SelectedHistory({
 
   const items = pages.items.pages.flatMap((page) => page.rows);
   const feeds = pages.feeds.pages.flatMap((page) => page.feeds);
+  const { counts, disputedFeedIds } = protectedEvidence(pages);
   return (
     <>
       <p className="text-sm break-all">Selected batch: {scope.batchId}</p>
-      <SavedSummary latest={latest} />
+      {latest && (
+        <JumiaCachedHistorySummary
+          updatedAt={latest.batch.updatedAt}
+          destinationLabel={latest.destinationLabel}
+          connectionNotice={latest.connectionNotice}
+          original={latest.counts.original}
+          cancelled={latest.counts.cancelled}
+          counts={counts}
+        />
+      )}
       <HistorySection
         section="items"
         stream={pages.items}
@@ -200,7 +198,11 @@ function SelectedHistory({
                     {item.duplicateCheck.guidance}
                   </p>
                 )}
-                <p>{item.submission.label}</p>
+                <p>
+                  {item.batchFeedId && disputedFeedIds.has(item.batchFeedId)
+                    ? disputedMessage
+                    : item.submission.label}
+                </p>
                 <p className="text-muted-foreground">
                   {item.feed.label} · {item.qc.label} · {item.product.label} ·{' '}
                   {item.visibility.label}
@@ -221,13 +223,17 @@ function SelectedHistory({
             {feeds.map((feed) => (
               <li key={feed.id} className="grid gap-1 rounded-md border p-2">
                 <p className="break-all">
-                  {feed.receipt.kind === 'recorded'
-                    ? `Saved feed receipt: ${feed.receipt.feedId}`
-                    : 'No feed receipt recorded'}
+                  {disputedFeedIds.has(feed.id)
+                    ? disputedMessage
+                    : feed.receipt.kind === 'recorded'
+                      ? `Saved feed receipt: ${feed.receipt.feedId}`
+                      : 'No feed receipt recorded'}
                 </p>
-                <p className="text-muted-foreground">
-                  Saved feed status: {feed.status.replaceAll('_', ' ')}
-                </p>
+                {!disputedFeedIds.has(feed.id) && (
+                  <p className="text-muted-foreground">
+                    Saved feed status: {feed.status.replaceAll('_', ' ')}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

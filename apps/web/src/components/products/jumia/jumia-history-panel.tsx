@@ -12,6 +12,7 @@ import type {
   JumiaCancellationMode,
   JumiaCancellationOutcome,
 } from './jumia-history-cancellation-request';
+import { JumiaHistoryRecovery } from './jumia-history-recovery';
 
 type Entry =
   | { kind: 'pending'; mode: JumiaCancellationMode }
@@ -163,12 +164,14 @@ function SelectedBatch({
     () => readAttempt(key),
     () => null
   );
-  const revision =
+  const cancellationRevision =
     attempt?.kind === 'success' || attempt?.kind === 'uncertain'
       ? attempt.revision
       : 0;
+  const [readRevision, setReadRevision] = useState(0);
+  const revision = `${cancellationRevision}:${readRevision}`;
   const [observed, setObserved] = useState<{
-    revision: number;
+    revision: string;
     access: JumiaCachedHistoryAccess;
   } | null>(null);
   const committedAccess = useRef<typeof observed>(null);
@@ -217,6 +220,13 @@ function SelectedBatch({
           Cancellation is held for this batch. Saved history is still available.
         </p>
       )}
+      <JumiaHistoryRecovery
+        merchantId={merchantId}
+        batchId={batchId}
+        enabled={readReady}
+        onDenied={onDenied}
+        onRetried={() => setReadRevision((value) => value + 1)}
+      />
       <JumiaHistoryCancellation
         merchantId={merchantId}
         batchId={batchId}

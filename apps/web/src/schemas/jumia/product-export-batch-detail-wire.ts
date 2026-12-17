@@ -48,8 +48,27 @@ const feedSchema = z.strictObject({
 // Match the R2 route cap and cursor syntax without bringing the server-only
 // cursor decoder into this client-facing path.
 const MAX_DETAIL_ROWS = 50;
+const count = z.int().min(0).max(2000);
+export const jumiaProtectedHistorySchema = z
+  .strictObject({
+    batchId: batch.id,
+    attempted: count,
+    receipted: count,
+    unresolved: count,
+    disputed: count,
+    disputes: z.array(feed.id).max(MAX_DETAIL_ROWS),
+  })
+  .refine(
+    (row) =>
+      row.receipted + row.disputed <= row.attempted &&
+      row.disputed <= row.unresolved &&
+      row.unresolved <= row.attempted &&
+      new Set(row.disputes).size === row.disputes.length
+  );
+
 const page = {
   batch: jumiaProductExportBatchWireSchema,
+  protectedHistory: jumiaProtectedHistorySchema.optional(),
   nextCursor: z
     .string()
     .min(1)

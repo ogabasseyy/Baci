@@ -5,7 +5,12 @@ export async function readJumiaCachedHistoryPage(
   { merchantId, batchId, section, cursor }: JumiaCachedHistoryPageRequest,
   signal: AbortSignal
 ) {
-  const query = new URLSearchParams({ merchantId, section, limit: '50' });
+  const query = new URLSearchParams({
+    merchantId,
+    section,
+    limit: '50',
+    history: 'protected',
+  });
   if (cursor !== null) query.set('cursor', cursor);
 
   try {

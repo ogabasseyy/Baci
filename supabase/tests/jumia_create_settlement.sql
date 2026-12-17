@@ -266,3 +266,5 @@ END $needs_commit$;
 ROLLBACK;
 SET plpgsql.check_asserts=on;
 \ir jumia_create_catalog_witnesses.inc.sql
+\ir jumia_export_protected_history.inc.sql
+\ir jumia_export_retry_preflight.inc.sql

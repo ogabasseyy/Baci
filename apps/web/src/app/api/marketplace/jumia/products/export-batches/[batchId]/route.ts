@@ -14,6 +14,7 @@ import {
   jumiaProductExportBatchItemResponseSchema,
   jumiaProductExportBatchResponseSchema,
 } from '@/schemas/jumia/product-export-batch-control-response';
+import { jumiaProtectedHistorySchema } from '@/schemas/jumia/product-export-batch-detail-wire';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const batchColumns =
@@ -65,6 +66,7 @@ export async function GET(
       limit,
       section,
       cursor,
+      history,
     } = input.data;
     const merchant = await getMerchantForApiRequest(
       auth.supabase,
@@ -125,6 +127,36 @@ export async function GET(
         )
       : null;
     const page = rows.slice(0, limit);
+    let protectedHistory:
+      | ReturnType<typeof jumiaProtectedHistorySchema.parse>
+      | undefined;
+    if (history === 'protected') {
+      const feedIds = new Set<string>();
+      for (const row of page) {
+        if ('batchFeedId' in row) {
+          if (row.batchFeedId !== null) feedIds.add(row.batchFeedId);
+        } else feedIds.add(row.id);
+      }
+      const { data: snapshot, error: snapshotError } = await auth.supabase.rpc(
+        'read_jumia_export_protected_history',
+        {
+          p_merchant_id: merchantId,
+          p_batch_id: batchId,
+          p_feed_ids: [...feedIds],
+        }
+      );
+      const result = jumiaProtectedHistorySchema.safeParse(snapshot);
+      if (
+        snapshotError ||
+        !result.success ||
+        result.data.batchId !== batchId ||
+        result.data.attempted > batch.data.totalItems ||
+        result.data.disputes.some((id) => !feedIds.has(id))
+      ) {
+        return detailUnavailable();
+      }
+      protectedHistory = result.data;
+    }
     return NextResponse.json(
       {
         batch: batch.data,
@@ -132,6 +164,7 @@ export async function GET(
         items: section === 'items' ? page : [],
         feeds: section === 'feeds' ? page : [],
         nextCursor,
+        ...(protectedHistory && { protectedHistory }),
       },
       { headers }
     );

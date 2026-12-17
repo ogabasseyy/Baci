@@ -69,6 +69,42 @@ describe('Jumia cached history detail', () => {
     expect(requests).toHaveLength(2);
   });
 
+  it('keeps a late dispute visible across an earlier item page with the same batch timestamp', async () => {
+    render(<JumiaCachedHistoryPanel {...selection} />);
+    await act(async () =>
+      request('items').respond({
+        ...items,
+        protectedHistory: {
+          batchId: batch.id,
+          attempted: 1,
+          receipted: 1,
+          unresolved: 0,
+          disputed: 0,
+          disputes: [],
+        },
+      })
+    );
+    await act(async () =>
+      request('feeds').respond({
+        ...feeds,
+        protectedHistory: {
+          batchId: batch.id,
+          attempted: 1,
+          receipted: 0,
+          unresolved: 1,
+          disputed: 1,
+          disputes: [feeds.feeds[0].id],
+        },
+      })
+    );
+
+    expect(panel()).toHaveTextContent(/items with disputed evidence\s*1/i);
+    expect(
+      within(panel()).getByRole('region', { name: 'Saved items' })
+    ).toHaveTextContent(/receipt disputed/i);
+    expect(panel()).not.toHaveTextContent('saved-receipt');
+  });
+
   it('pages each stream only with its own advertised cursor and retries an unavailable continuation', async () => {
     render(<JumiaCachedHistoryPanel {...selection} />);
     await act(async () => {

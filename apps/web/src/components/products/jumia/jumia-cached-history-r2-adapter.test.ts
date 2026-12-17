@@ -33,6 +33,36 @@ const itemsRequest = { batchId: batch.id, section: 'items' } as const;
 const feedsRequest = { batchId: batch.id, section: 'feeds' } as const;
 
 describe('adaptJumiaR2CachedHistory', () => {
+  it('subordinates a saved receipt to a later dispute and uses whole-batch counts', () => {
+    const view = adaptJumiaR2CachedHistory(
+      {
+        batch,
+        section: 'feeds',
+        items: [],
+        feeds: [
+          { ...feed, feedId: 'saved-provider-receipt', status: 'completed' },
+        ],
+        protectedHistory: {
+          batchId: batch.id,
+          attempted: 4,
+          receipted: 1,
+          unresolved: 3,
+          disputed: 2,
+          disputes: [feed.id],
+        },
+        nextCursor: null,
+      },
+      feedsRequest
+    );
+
+    expect(view?.protectedCounts).toEqual({
+      attempted: 4,
+      receipted: 1,
+      unresolved: 3,
+      disputed: 2,
+    });
+    expect(view?.feeds?.[0].receipt).toEqual({ kind: 'disputed' });
+  });
   it('keeps the item state and frozen destination independent of missing feed and product evidence', () => {
     const view = adaptJumiaR2CachedHistory(
       {

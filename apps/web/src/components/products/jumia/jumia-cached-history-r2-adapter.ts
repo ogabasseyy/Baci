@@ -68,8 +68,23 @@ export function adaptJumiaR2CachedHistory(
     return null;
   }
   const page = parsed.data;
-  const { batch, section, nextCursor } = page;
+  const { batch, section, nextCursor, protectedHistory } = page;
   const items = section === 'items' ? page.items : [];
+  if (
+    protectedHistory &&
+    (protectedHistory.batchId !== batch.id ||
+      protectedHistory.attempted > batch.totalItems)
+  )
+    return null;
+  const protectedCounts = protectedHistory
+    ? {
+        attempted: protectedHistory.attempted,
+        receipted: protectedHistory.receipted,
+        unresolved: protectedHistory.unresolved,
+        disputed: protectedHistory.disputed,
+      }
+    : null;
+  const disputed = new Set(protectedHistory?.disputes);
   const submissionKinds = items.map((item) =>
     cachedSubmissionKind(batch.status, item)
   );
@@ -88,7 +103,13 @@ export function adaptJumiaR2CachedHistory(
       submission: { kind },
     })),
   });
-  const common = { ...presentation, batch, nextCursor };
+  const common = {
+    ...presentation,
+    batch,
+    nextCursor,
+    protectedCounts,
+    disputedFeedIds: protectedHistory?.disputes ?? [],
+  };
   if (section === 'feeds') {
     return {
       ...common,
@@ -96,8 +117,9 @@ export function adaptJumiaR2CachedHistory(
       rows: null,
       feeds: page.feeds.map((feed) => ({
         ...feed,
-        receipt:
-          feed.feedId === null
+        receipt: disputed.has(feed.id)
+          ? ({ kind: 'disputed' } as const)
+          : feed.feedId === null
             ? ({ kind: 'not-recorded' } as const)
             : ({ kind: 'recorded', feedId: feed.feedId } as const),
       })),
@@ -112,9 +134,11 @@ export function adaptJumiaR2CachedHistory(
       ...rows[index],
       ...item,
       submission:
-        submissionKinds[index] === 'not-started'
-          ? { label: 'Submission not started at this saved state' }
-          : rows[index].submission,
+        item.batchFeedId && disputed.has(item.batchFeedId)
+          ? { label: 'Receipt disputed; creation remains unresolved' }
+          : submissionKinds[index] === 'not-started'
+            ? { label: 'Submission not started at this saved state' }
+            : rows[index].submission,
       duplicateCheck: duplicateCheckPresentation[item.duplicateCheckStatus],
       receipt: { kind: 'unknown' } as const,
     })),

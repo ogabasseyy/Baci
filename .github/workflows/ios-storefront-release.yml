@@ -27,6 +27,11 @@ on:
         required: false
         default: false
         type: boolean
+      enable_checkout_replay:
+        description: 'Enable the 1% checkout replay pilot in a TestFlight-only build'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   # The marked Santa squash must not cancel an earlier production build.
@@ -48,7 +53,7 @@ permissions:
 
 env:
   EXPO_PUBLIC_BUILD_SHA: ${{ github.sha }}
-  EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED: ${{ vars.STOREFRONT_CHECKOUT_REPLAY_ENABLED }}
+  EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED: ${{ (github.event_name == 'workflow_dispatch' && inputs.testflight_only && inputs.enable_checkout_replay) && 'true' || vars.STOREFRONT_CHECKOUT_REPLAY_ENABLED }}
   BACI_MOBILE_BUILD_PLATFORM: ios
   # Compile Expo consumers against the same resolved JSI headers and library.
   EXPO_USE_PRECOMPILED_MODULES: '0'

@@ -34,6 +34,11 @@ on:
         options:
           - internal
           - production
+      enable_checkout_replay:
+        description: "Enable the 1% checkout replay pilot in an internal-track build"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   # Per-ref serialization only; VPS resource ownership is job-scoped below.
@@ -56,7 +61,7 @@ permissions:
 
 env:
   EXPO_PUBLIC_BUILD_SHA: ${{ github.sha }}
-  EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED: ${{ vars.STOREFRONT_CHECKOUT_REPLAY_ENABLED }}
+  EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_to_play && inputs.track == 'internal' && inputs.enable_checkout_replay) && 'true' || vars.STOREFRONT_CHECKOUT_REPLAY_ENABLED }}
   BACI_MOBILE_BUILD_PLATFORM: android
   JAVA_VERSION: "21"
   NODE_VERSION: "24"

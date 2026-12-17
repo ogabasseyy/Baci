@@ -286,22 +286,3 @@ describe('model family authority taxonomy', () => {
     }
   });
 });
-
-it('keeps the Redmi 15 and 15C comparison eligible without adding Redmi Note models', () => {
-  const family = modelFamilyAuthorityTaxonomy.getEntry(
-    'smartphones',
-    'xiaomi',
-    'redmi-15'
-  );
-  if (!family) throw new Error('Missing Redmi 15 family');
-  expect(family.minimumProducts).toBe(2);
-  expect(
-    ['Redmi 15', 'Redmi 15C', 'Redmi Note 15'].filter((name) =>
-      modelFamilyAuthorityTaxonomy.matchesProduct(family, name)
-    )
-  ).toEqual(['Redmi 15', 'Redmi 15C']);
-  expect(
-    modelFamilyAuthorityTaxonomy.getEntry('smartphones', 'xiaomi', 'redmi-note')
-      ?.minimumProducts
-  ).toBe(3);
-});

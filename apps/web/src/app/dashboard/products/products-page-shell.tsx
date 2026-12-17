@@ -33,7 +33,6 @@ interface ProductsPageShellProps {
   onSyncGoogleSheet: () => Promise<void>;
   onDisconnectSheet: () => Promise<void>;
   onGoogleSheetImport: () => void;
-  onJumiaImport: () => Promise<void>;
   onFixImages: () => void;
   onAddProduct: () => void;
   children: ReactNode;
@@ -62,7 +61,6 @@ export function ProductsPageShell({
   onSyncGoogleSheet,
   onDisconnectSheet,
   onGoogleSheetImport,
-  onJumiaImport,
   onFixImages,
   onAddProduct,
   children,
@@ -84,7 +82,6 @@ export function ProductsPageShell({
             onSyncGoogleSheet={onSyncGoogleSheet}
             onDisconnectSheet={onDisconnectSheet}
             onGoogleSheetImport={onGoogleSheetImport}
-            onJumiaImport={onJumiaImport}
             onFixImages={onFixImages}
             onAddProduct={onAddProduct}
           />

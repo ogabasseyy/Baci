@@ -22,6 +22,18 @@ describe('eventPipelineJumiaCredentialPaths', () => {
     }
   });
 
+  it('removes the retired inbound import route from every Jumia authority manifest', () => {
+    const retired =
+      'apps/web/src/app/api/marketplace/jumia/products/import/route.ts';
+
+    expect(jumiaApiRoutesUsingClient).not.toContain(retired);
+    expect(eventPipelineJumiaCredentialPaths.flat()).not.toContain(retired);
+    expect(eventPipelineJumiaLoaderCredentialPaths.flat()).not.toContain(
+      retired
+    );
+    expect(eventPipelineJumiaServicePaths.flat()).not.toContain(retired);
+  });
+
   it.each([
     'apps/web/src/app/api/marketplace/jumia/attribute-sets/[attributeSetId]/route.ts',
     'apps/web/src/app/api/marketplace/jumia/destination-context/route.ts',

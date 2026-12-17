@@ -16,9 +16,7 @@ const clientRoutes = [
   'apps/web/src/app/api/marketplace/jumia/consignment/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/[id]/items/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/export/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/import/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/route.ts',
 ] as const;
 

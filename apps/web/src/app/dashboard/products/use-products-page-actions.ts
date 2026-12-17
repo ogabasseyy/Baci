@@ -51,7 +51,6 @@ async function fetchConnectedSheet(sheetUrl: string): Promise<string> {
 
 interface UseProductsPageActionsArgs {
   connectedSheetUrl?: string;
-  merchantId?: string;
   products: Product[];
   toast: ToastApi;
   updateMerchant: (
@@ -65,7 +64,6 @@ interface UseProductsPageActionsArgs {
 
 export function useProductsPageActions({
   connectedSheetUrl,
-  merchantId,
   products,
   toast,
   updateMerchant,
@@ -174,36 +172,6 @@ export function useProductsPageActions({
     }
   };
 
-  const handleJumiaImport = async () => {
-    if (!merchantId) return;
-
-    toast({
-      title: 'Importing from Jumia...',
-      description: 'Fetching products...',
-    });
-
-    try {
-      const data = await apiPost<{
-        summary: {
-          created: number;
-          linked: number;
-        };
-      }>('/api/marketplace/jumia/products/import', { merchantId });
-
-      toast({
-        title: 'Import Successful',
-        description: `Created: ${data.summary.created}, Linked: ${data.summary.linked}`,
-      });
-      window.location.reload();
-    } catch (error) {
-      toast({
-        title: 'Import Failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
-        variant: 'destructive',
-      });
-    }
-  };
-
   const handleGoogleSheetImport = (
     data: string,
     url: string,
@@ -238,7 +206,6 @@ export function useProductsPageActions({
     handleBulkPublish,
     handleSyncGoogleSheet,
     disconnectSheet,
-    handleJumiaImport,
     handleGoogleSheetImport,
     handleReviewComplete,
     submitCommand,

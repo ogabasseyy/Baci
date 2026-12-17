@@ -11,6 +11,10 @@ type ToastApi = (args: {
 interface JumiaIntegration {
   id: string;
   shop_name: string;
+  shop_id?: string;
+  country_code?: string | null;
+  marketplace_key?: string | null;
+  is_active?: boolean;
 }
 
 export function useJumiaIntegrations(

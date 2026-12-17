@@ -105,7 +105,7 @@ export function readPhoneOptionEvidence(
     if (!cited.trim() || !text.includes(cited)) return [];
     return clause
       .split(
-        /[.!?;](?!\d)|(?:,\s*|\s+(?:and|but)\s+)(?=(?:i|we)\s+(?:prefer|want|need|would)\b)/iu
+        /[.!?;](?!\d)|(?:,\s*|\s+(?:and|but)\s+)(?=(?:(?:i|we)\s+)?(?:prefer|want|need|would)\b)/iu
       )
       .map((part) => part.trim())
       .filter((part) => {
@@ -165,7 +165,21 @@ export function readPhoneOptionEvidence(
     )
       ? parsePhoneOptions(source)
       : undefined;
-  const conditionQuote = standaloneCondition ?? quote(citedConditions);
+  const conditionQuote =
+    standaloneCondition ??
+    quote(citedConditions) ??
+    groups(citedConditions)
+      .map((part) =>
+        part
+          .replace(/^how much (?:is|for) (?:a |an |the )?/iu, '')
+          .replace(/\s+(?:one|phone|version)$/iu, '')
+      )
+      .find(
+        (part) =>
+          !hasNegatedPhoneSelection(part) &&
+          isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(part))) &&
+          parsePhoneOptions(part).conditions.length
+      );
   const storage = groups(target.optionEvidence?.storage)
     .filter(
       (part) =>
@@ -174,7 +188,16 @@ export function readPhoneOptionEvidence(
           !hasNegatedPhoneSelection(part) &&
           isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(part))))
     )
-    .flatMap((part) => parsePhoneOptions(part).storage);
+    .flatMap(
+      (part) =>
+        parsePhoneOptions(part.split(/\b(?:instead of|rather than)\b/iu)[0])
+          .storage
+    )
+    .filter((size) =>
+      parsePhoneOptions(target.optionEvidence?.storage ?? '').storage.includes(
+        size
+      )
+    );
   const conditions = conditionQuote
     ? parsePhoneOptions(conditionQuote).conditions
     : [];

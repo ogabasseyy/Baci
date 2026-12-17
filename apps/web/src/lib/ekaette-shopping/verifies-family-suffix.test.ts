@@ -135,3 +135,19 @@ it('isolates configuration before a comparison', () => {
     )
   ).toContain('256 GB iphone 13');
 });
+it('does not promote photography style to a finish', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone is better for taking pictures in black and white, the 12 or the 13?'
+    )
+  ).not.toContain('black white iphone');
+});
+it('shares a purchase condition', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone should I buy brand new, the 12 or the 13?'
+    )
+  ).toContain('new iphone 13');
+});

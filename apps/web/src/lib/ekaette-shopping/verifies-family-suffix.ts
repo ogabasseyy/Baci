@@ -107,7 +107,9 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
       /\b(?:(?:would|should|do|can|could)\s+(?:you|i|we)|has|takes|offers)\b/iu
     )
     .flatMap((part) => {
-      const modifier = part.match(/\b(?:with|in)\b.+/iu)?.[0];
+      const modifier = part
+        .trim()
+        .replace(/^(?:buy|get|choose|recommend|pick|order)\s+/iu, '');
       return modifier
         ? [parseRequestedPhoneOptions([models[0], modifier].join(' '))]
         : [];

@@ -224,3 +224,40 @@ it.each([
     ...(custom ? { conditions: ['new'] } : {}),
   });
 });
+it.each([
+  [
+    'Do you have it in blue? How much for a brand new one?',
+    { conditions: ['new'] },
+  ],
+  ['Do you have it in blue, and what storage is available?', { storage: [] }],
+  ['I prefer blue and need 256 GB.', { colors: ['blue'] }],
+  ['I prefer 256 GB instead of 128 GB.', { storage: [256] }],
+] as const)('keeps affirmative options in %s', (latest, expected) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: {
+      ...prior,
+      targets: [{ ...phone, conditions: [], colors: ['black'] }],
+    },
+    plan: {
+      ...plan,
+      intent: 'lookup',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          conditions: latest.includes('new') ? ['new'] : [],
+          storage: latest.includes('128') ? [128, 256] : [],
+          colors: ['blue'],
+          optionEvidence: {
+            conditions: 'How much for a brand new one?',
+            colors: latest.startsWith('I') ? 'I prefer blue' : latest,
+            storage: 'I prefer 256 GB',
+          },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject(expected);
+});

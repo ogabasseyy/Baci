@@ -57,9 +57,15 @@ export async function refreshBrilStash(args: string[]) {
     new URL('./brilstash-full-source.sql', import.meta.url),
     'utf8'
   );
-  const rows = await query(sql.replaceAll(":'installation'", '$1'), [
-    installation,
-  ]);
+  // Compare the complete source projection, including the ordered media
+  // candidates. Only the export timestamp is expected to differ.
+  const source = (parameter: string) => `select jsonb_build_object,
+    encode(sha256(convert_to((jsonb_build_object-'sourceTime')::text,'UTF8')),'hex') as fingerprint
+    from (${sql.trim().replace(/;$/, '').replaceAll(":'installation'", parameter)}) exported`;
+  const rows = await query(source('$1'), [installation]);
+  const fingerprint = rows[0]?.fingerprint;
+  if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint))
+    throw Error('Missing source fingerprint');
   if (rows.length !== 1) throw Error('Missing source');
   const stage = stageFullCatalogue(
     await resolveImages(rows[0].jsonb_build_object)
@@ -71,6 +77,7 @@ export async function refreshBrilStash(args: string[]) {
   if (mode === '--check') {
     const [result] = await query(
       `select private.brilstash_withdrawals_ok(r.id,$3::jsonb)
+      and exists(select from (${source('$1')}) live where fingerprint=$6)
       and r.pilot_digest=$4 and r.source_time<$5::timestamptz
       and (select count(*) from jsonb_object_keys(r.identities) k where not ($3::jsonb ? k))*10<=jsonb_array_length(r.products)
       and not exists(select from jsonb_each_text($3::jsonb) x join private.brilstash_identity_history h
@@ -89,6 +96,7 @@ export async function refreshBrilStash(args: string[]) {
         JSON.stringify(stage.identities),
         stage.pilotDigest,
         stage.sourceTime,
+        fingerprint,
       ]
     );
     if (result?.safe !== true) throw Error('Unsafe transition');
@@ -111,8 +119,8 @@ export async function refreshBrilStash(args: string[]) {
       );
     }
     const [{ status }] = await query(
-      "select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text) as status",
-      [upload, digest, receipt.hash]
+      `select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text) as status from (${source('$4')}) live where fingerprint=$5`,
+      [upload, digest, receipt.hash, installation, fingerprint]
     );
     if (
       status !== 'published' &&

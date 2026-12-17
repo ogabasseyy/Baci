@@ -34,10 +34,11 @@ beforeEach(() => {
         else return Response.json([{ digest, readiness_ref: 'fixture' }]);
       if (query.includes('brilstash_withdrawals_ok'))
         return Response.json([{ safe: outcome !== 'unsafe' }]);
-      if (query.includes('WITH scope')) {
+      if (query.includes('WITH scope') && !query.includes('rotate_brilstash')) {
         expect(parameters).toEqual([installation]);
         return Response.json([
           {
+            fingerprint: digest,
             jsonb_build_object: {
               ...fullFixture(count),
               installationId: installation,
@@ -67,8 +68,11 @@ beforeEach(() => {
           expect.any(String),
           digest,
           expect.stringMatching(/^[a-f0-9]{64}$/),
+          installation,
+          digest,
         ]);
-        return Response.json([{ status: outcome }]);
+        expect(query).toContain('fingerprint=$5');
+        return Response.json(outcome === 'drift' ? [] : [{ status: outcome }]);
       }
       expect(query).toContain('delete from private.brilstash_uploads');
       expect(parameters).toEqual([expect.any(String)]);
@@ -144,4 +148,10 @@ it('rejects unsafe dry runs without writing', async () => {
     'Unsafe transition'
   );
   expect(calls).toHaveLength(3);
+});
+
+it('refuses a changed source snapshot at publication', async () => {
+  outcome = 'drift';
+  await expect(refreshBrilStash(['--publish'])).rejects.toThrow();
+  expect(calls.at(-1)).toContain('delete from private.brilstash_uploads');
 });

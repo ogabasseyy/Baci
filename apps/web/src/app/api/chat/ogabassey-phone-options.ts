@@ -5,10 +5,7 @@ import { getPhoneOptionAttachment } from './get-phone-option-attachment';
 import { isExternalPhoneCapacityAt } from './is-external-phone-capacity-at';
 import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import {
-  NEW_PHONE_CONDITION,
-  USED_CONDITION,
-} from './new-phone-condition-pattern';
+import { NEW_PHONE_CONDITION } from './new-phone-condition-pattern';
 import { normalizePhoneStorageUnits } from './normalize-phone-storage-units';
 import { omitPhoneOptions } from './omit-phone-options';
 import { readPhoneStorageBounds } from './read-phone-storage-bounds';
@@ -30,6 +27,8 @@ const MONOCHROME_PHOTOGRAPHY =
 const NEW_BEFORE_MODEL = /\b(?:brand[ -]+)?new\s+(?:apple\s+)?$/i;
 const MODEL_FEATURE =
   /^\s*(?:['’]s\s+)?\s+(?:features?|specs?|specifications?|upgrades?|improvements?|changes?|updates?|processors?|chipsets?|cameras?|batter(?:y|ies)|displays?|screens?|colors?|colours?)\b/i;
+const USED_CONDITION =
+  /\b(?:used(?!\s+(?:as(?![ -]is\b|\s+well\s+as\s+(?:brand[ -]+new|new|open[ -]?box)\b)|in|by|for|on|to|with)\b)|pre[ -]?owned|second[ -]?hand|like[ -]+new)\b/gi;
 const USED_WITH_CONDITION =
   /\bused\s+in\s+(?:very\s+)?(?:good|fair|excellent|poor|mint|working|like[ -]+new)\s+condition(?=\s*(?:$|[.,!?:])|\s+(?:please|under|below|within|and|with)\b)/gi;
 const OPEN_BOX_CONDITION = /\bopen[ -]?box\b/gi;

@@ -14,6 +14,7 @@ it.each([
     messages: [user('How much?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'saved',
       targets: [],
       selectionIndex,
       budget: null,
@@ -47,6 +48,7 @@ it('retains both offers in their original order while rechecking a single config
     messages: [user('How about the second?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'saved',
       selectionIndex: 1,
       targets: [],
       budget: null,
@@ -71,6 +73,7 @@ it('rechecks the suggested capacity instead of quoting the base phone', async ()
     messages: [user('How much for the one you picked?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'recommendation',
       selectionIndex: 0,
       targets: [],
       budget: null,
@@ -89,6 +92,7 @@ async function recheckSuggestion(productId: string) {
     messages: [user('How much for the one you picked?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'recommendation',
       selectionIndex: 1,
       targets: [],
       budget: null,

@@ -11,12 +11,11 @@ import { carryTechnicalSuggestion } from './carry-technical-suggestion';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
+import type { ResolvedAction } from './resolve-shopping-action';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
-import { savedLookupTargets } from './suggested-phone-target';
-import { verifiedConditionExclusion as checkExclusion } from './verified-condition-exclusion';
+import { selectionPins, shoppingGoal } from './selection-projection';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
-
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
@@ -31,35 +30,20 @@ export function compileShoppingIntent(
     plan.targets.some(({ budget }) => budget && budget.currency !== currency)
   )
     return null;
-  const featurePair =
-    plan.intent === 'recommend' &&
-    plan.targets.length === 2 &&
-    plan.priority !== 'price' &&
-    plan.priority !== 'storage';
-  // A feature preference should not lose to a guessed library size. Explicit
-  // storage is enforced separately on each target before ranking.
-  const goal =
-    featurePair &&
-    plan.modelPreference != null &&
-    plan.buyingGoal &&
-    (plan.buyingGoal.use === 'everyday' ||
-      plan.buyingGoal.use === 'photo_library')
-      ? { ...plan.buyingGoal, preferredGB: null }
-      : plan.buyingGoal;
   const matchesByTarget = plan.targets.map(({ model }) =>
     matchOgabasseyPhoneModels(model)
   );
   const models = plan.targets.map(
     ({ model }, index) => matchesByTarget[index][0]?.model ?? model
   );
-  const expanded =
+  const latest =
     plan.intent === 'recommend' || plan.intent === 'compare'
       ? (verifiesFamilySuffix(models, message, plan.targets[1]?.colors) ??
         message)
       : message;
-  const clauses = resolvePhoneRequirementClauses(expanded, models);
-  const named = matchOgabasseyPhoneModels(expanded);
-  const retainsComparison = referencesPreviousComparison(message);
+  const clauses = resolvePhoneRequirementClauses(latest, models);
+  const named = matchOgabasseyPhoneModels(latest);
+  const retainsComparison = referencesPreviousComparison(latest);
   const selected = plan.targets.map((item, index) => {
     const matches = matchesByTarget[index];
     const matched = matches[0];
@@ -86,6 +70,8 @@ export function compileShoppingIntent(
     const comparison = budget
       ? analyzeFastCatalogBudget(clause, currency).priorBudgetComparison
       : undefined;
+    // A comparison can have two ceilings, even equal amounts with different
+    // comparators. Only legacy states need a matching transcript fallback.
     const originalBudgetExclusive =
       item.budget !== undefined
         ? item.budget?.exclusive
@@ -100,18 +86,16 @@ export function compileShoppingIntent(
         : undefined;
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
-    const exclusion = checkExclusion(clause, item, previous?.conditions);
     const unverifiedRequirements =
-      exclusion?.conditions.length === 0 ||
       plan.unverifiedRequirements === true ||
       item.unverifiedRequirements === true ||
       hasUnsupportedPhoneSelection(
-        exclusion?.remaining ?? clause,
+        clause,
         getOgabasseyPhoneSpecTopic(clause) ?? undefined
       ) ||
       (retainsRequirement && previous?.unverifiedRequirements) ||
       hasInheritedPhoneSelectionConstraint(
-        expanded,
+        latest,
         inheritedRequests,
         matched.model,
         index
@@ -122,7 +106,7 @@ export function compileShoppingIntent(
       colors: Array.from(
         new Set(item.colors.map((color) => color.replace('grey', 'gray')))
       ),
-      conditions: Array.from(new Set(exclusion?.conditions ?? item.conditions)),
+      conditions: Array.from(new Set(item.conditions)),
       ...(unverifiedRequirements
         ? { unverifiedRequirements: true as const }
         : {}),
@@ -141,6 +125,34 @@ export function compileShoppingIntent(
   });
   const targets = selected.filter((item) => item !== null);
   if (targets.length !== selected.length) return null;
+  return buildIntent(plan, prior, latest, targets, targets, false);
+}
+
+// Validated edits already have explicit constraints and a scoped query.
+// Only legacy calls above may attempt transcript reconstruction.
+export function compileResolvedAction(
+  action: ResolvedAction,
+  prior: ShoppingState | undefined,
+  message: string
+) {
+  return buildIntent(
+    action.plan,
+    prior,
+    message,
+    action.query,
+    action.saved,
+    true
+  );
+}
+function buildIntent(
+  plan: ShoppingPlan,
+  prior: ShoppingState | undefined,
+  latest: string,
+  targets: ShoppingState['targets'],
+  saved: ShoppingState['targets'],
+  semantic: boolean
+) {
+  const { goal, featurePair } = shoppingGoal(plan);
   const clarify =
     plan.intent === 'clarify' ||
     (plan.intent === 'compare' && targets.length < 2);
@@ -148,35 +160,14 @@ export function compileShoppingIntent(
   const topic =
     plan.priority &&
     plan.priority in phoneShoppingSpecTopics &&
-    !(plan.priority === 'battery' && readBatteryHealthIntent(message))
+    (semantic ||
+      !(plan.priority === 'battery' && readBatteryHealthIntent(latest)))
       ? phoneShoppingSpecTopics[
           plan.priority as keyof typeof phoneShoppingSpecTopics
         ]
       : undefined;
-  // Only the current listing supplies facts for a saved SKU.
-  const priorIndices = targets.map((target, index) => {
-    const reference = plan.targets[index].reference;
-    const previousIndex =
-      reference ??
-      (prior?.targets.filter((t) => t.model === target.model).length === 1
-        ? prior.targets.findIndex((t) => t.model === target.model)
-        : undefined);
-    return previousIndex;
-  });
-  const pins = targets.map((target, index) => {
-    const previousIndex = priorIndices[index];
-    if (previousIndex === undefined) return null;
-    const previous = prior?.targets[previousIndex];
-    const pin = prior?.selectedSkus?.[previousIndex];
-    return previous &&
-      pin &&
-      previous.model === target.model &&
-      sameOptions(previous.storage, target.storage) &&
-      sameOptions(previous.colors, target.colors) &&
-      sameOptions(previous.conditions, target.conditions)
-      ? pin
-      : null;
-  });
+
+  const { priorIndices, pins } = selectionPins(plan, prior, targets, semantic);
   const carriedSuggestion = carryTechnicalSuggestion(
     plan,
     targets,
@@ -189,7 +180,7 @@ export function compileShoppingIntent(
       ? prior
       : {
           version: 1,
-          targets: savedLookupTargets(targets, plan, prior, message),
+          targets: saved,
           budget: plan.budget,
           ...(pins.some(Boolean) ? { selectedSkus: pins } : {}),
           ...(pinnedProducts.length && pinnedProducts.length === targets.length
@@ -207,7 +198,8 @@ export function compileShoppingIntent(
       previous && productId && prior
         ? { prior, productId, gb: previous.gb, condition: previous.condition }
         : undefined,
-    latest: message,
+    latest,
+    semantic,
     inheritedRequests: [],
     targets: clarify ? [] : targets.map(({ model }) => model),
     topic,
@@ -294,6 +286,7 @@ export function compileShoppingIntent(
     researchFocus: ShoppingPlan['researchFocus'];
     compareStorage: boolean;
     buyingGoal?: ShoppingPlan['buyingGoal'];
+    semantic: boolean;
     qualitative: boolean;
   };
 }

@@ -1,9 +1,8 @@
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { compileShoppingIntent } from './compile-shopping-intent';
-import { conflictsWithSelection } from './conflicts-with-selection';
+import { resolveAnchor } from './choice-transition';
+import { compileResolvedAction } from './compile-shopping-intent';
 import { executePhoneShopping } from './execute-phone-shopping';
-import { readShoppingAmounts } from './read-shopping-amounts';
+import { actionSchema, type ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // The planner selects an index. It cannot write preferences, supply an ID
@@ -11,17 +10,12 @@ import { suggestedPhoneTarget } from './suggested-phone-target';
 export async function recheckShoppingSelection(
   input: Parameters<typeof executePhoneShopping>[0] & {
     prior?: ShoppingState;
-    plan: ShoppingPlan;
+    plan: ShoppingAction;
   }
 ) {
   if (input.signal.aborted || Date.now() >= input.deadlineMs) return null;
-  const { plan, prior, tenant } = input;
-  const index =
-    plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
-  const saved = index === undefined ? undefined : prior?.targets[index];
-  const pick = prior?.suggestion;
-  const suggested = pick && suggestedPhoneTarget(prior, index);
-  const target = suggested ?? saved;
+  const { prior, tenant } = input;
+  const plan = actionSchema.safeParse(input.plan).data;
   const clarify = {
     reply: {
       events: [],
@@ -30,34 +24,49 @@ export async function recheckShoppingSelection(
     state: prior,
   };
   if (
-    !target ||
     !prior ||
+    !plan ||
+    plan.intent !== 'recheck' ||
+    !plan.readAnchor ||
     plan.targets.length ||
     plan.budget ||
-    plan.unverifiedRequirements
+    plan.clearBudget ||
+    plan.needsBudget ||
+    plan.unverifiedRequirements ||
+    (prior.budget && prior.budget.currency !== tenant.currencyCode)
   )
     return clarify;
-  const latest = input.messages.at(-1)?.content ?? '';
-  if (readShoppingAmounts(latest, tenant.currencyCode).size) {
-    return {
-      reply: {
-        events: [],
-        text: 'Is that amount your maximum budget, or a price you’d like me to check?',
-      },
-      state: prior,
-    };
-  }
-  if (conflictsWithSelection(latest, tenant.currencyCode, target))
-    return clarify;
-  const intent = compileShoppingIntent(
-    {
-      intent: 'lookup',
-      targets: [{ ...target, reference: index }],
-      priority: plan.priority === 'stock' ? 'stock' : 'price',
-      budget: prior.budget,
-    },
-    tenant.currencyCode,
+  const index = resolveAnchor(
+    { anchor: plan.readAnchor, reference: plan.selectionIndex },
     prior
+  );
+  if (index == null) return clarify;
+  const saved = prior.targets[index];
+  const pick = prior.suggestion;
+  const suggested =
+    plan.readAnchor === 'recommendation'
+      ? suggestedPhoneTarget(prior, index)
+      : undefined;
+  const target = plan.readAnchor === 'recommendation' ? suggested : saved;
+  if (
+    !target ||
+    target.unverifiedRequirements ||
+    (target.budget && target.budget.currency !== tenant.currencyCode)
+  )
+    return clarify;
+  const intent = compileResolvedAction(
+    {
+      plan: {
+        intent: 'lookup',
+        targets: [{ ...target, reference: index }],
+        priority: plan.priority === 'stock' ? 'stock' : 'price',
+        budget: prior.budget,
+      },
+      query: [target],
+      saved: [saved],
+    },
+    prior,
+    input.messages.at(-1)?.content ?? ''
   );
   if (!intent) return clarify;
   // A recommendation narrows the existing target. Compilation normally drops

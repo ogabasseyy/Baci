@@ -4,6 +4,7 @@ import {
   type EkaetteProductSpecResult,
   researchEkaetteProductSpecs,
 } from '@/ai/ekaette-product-research';
+import { isProviderCoolingDown } from '@/ai/provider-cooldown';
 import { OGABASSEY_CHAT_MODEL_ID } from '@/app/api/chat/ogabassey-model-providers';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
@@ -31,6 +32,15 @@ export function createPhoneShoppingResearch(
     if (signal.aborted || available <= 0) return null;
     const remaining = Math.min(6000, available - synthesisReserveMs);
     const request = { model: OGABASSEY_CHAT_MODEL_ID, product, topic, focus };
+    if (isProviderCoolingDown(`openai:${request.model}`)) {
+      return alreadyAdmitted
+        ? researchEkaetteProductSpecs({
+            ...request,
+            cacheOnly: true,
+            abortSignal: signal,
+          })
+        : null;
+    }
     const keyFor = (scope: typeof focus) =>
       JSON.stringify([
         merchantId,

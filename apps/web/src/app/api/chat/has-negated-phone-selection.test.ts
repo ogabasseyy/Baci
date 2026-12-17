@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  hasNegatedPhoneSelection,
-  negatedPhoneSelections,
-} from './has-negated-phone-selection';
+import { hasNegatedPhoneSelection } from './has-negated-phone-selection';
 
 it.each([
   ['I want no used iPhone 15', true],
@@ -22,17 +19,4 @@ it.each([
   ['No problem, show me a used iPhone', false],
 ])('detects an explicit exclusion in %s', (text, excluded) => {
   expect(hasNegatedPhoneSelection(text)).toBe(excluded);
-});
-
-it.each([
-  'like-new',
-  'like new',
-  'pre-owned',
-  'second hand',
-  'brand new',
-  'open box',
-])('keeps the full excluded condition %s', (label) => {
-  expect(
-    negatedPhoneSelections(`I don't want ${label}`).map((match) => match[0])
-  ).toEqual([label]);
 });

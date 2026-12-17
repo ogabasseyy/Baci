@@ -17,3 +17,15 @@ it('keeps separate money values distinct and scoped to the storefront currency',
   ]);
   expect(readShoppingAmounts('₦450,000', 'USD').size).toBe(0);
 });
+it.each([
+  ['USD 750', 'USD', 750],
+  ['EUR 1,250', 'EUR', 1250],
+  ['790 GHS.', 'GHS', 790],
+  ['USD 790', 'GHS', undefined],
+  ['256GB', 'USD', undefined],
+  ['£600', 'USD', undefined],
+])('validates an explicit amount %s for %s', (text, currency, expected) => {
+  expect([...readShoppingAmounts(String(text), String(currency))]).toEqual(
+    expected ? [expected] : []
+  );
+});

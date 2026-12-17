@@ -12,17 +12,6 @@ vi.mock('./admit-paid-phone-shopping', () => ({
 it('uses verified same-topic evidence immediately while a focused search is still running', async () => {
   vi.useFakeTimers();
   try {
-    const product = {
-      id: 'p1',
-      name: 'Pixel 8',
-      price: 1,
-      brand: 'Google',
-      category: 'Phones',
-      description: null,
-      image_url: null,
-      status: 'active',
-      stock: 1,
-    };
     const result = { summary: 'Manufacturer data' };
     let resolveSearch: () => void = () => {};
     const slow = new Promise<void>((resolve) => {
@@ -79,4 +68,43 @@ it('prefers an already verified focused answer over a broad cache hit', async ()
     'camera specifications'
   );
   expect(answer).toEqual(focused);
+});
+
+const product = {
+  id: 'p1',
+  name: 'Pixel 8',
+  price: 1,
+  brand: 'Google',
+  category: 'Phones',
+  description: null,
+  image_url: null,
+  status: 'active',
+  stock: 1,
+};
+const topic = 'camera specifications';
+it('uses only cached manufacturer evidence while both Sol credentials are cooling down', async () => {
+  const { recordProviderFailure, resetProviderCooldowns } = await import(
+    '@/ai/provider-cooldown'
+  );
+  const { OGABASSEY_CHAT_MODEL_ID } = await import(
+    '@/app/api/chat/ogabassey-model-providers'
+  );
+  try {
+    recordProviderFailure(`openai:${OGABASSEY_CHAT_MODEL_ID}`, {
+      statusCode: 429,
+    });
+    mocks.research.mockReset().mockResolvedValue(null);
+    const lookup = createPhoneShoppingResearch(
+      'store',
+      new AbortController().signal,
+      true
+    );
+    await lookup(product, topic);
+    expect(mocks.research).toHaveBeenCalledTimes(1);
+    expect(mocks.research).toHaveBeenCalledWith(
+      expect.objectContaining({ cacheOnly: true })
+    );
+  } finally {
+    resetProviderCooldowns();
+  }
 });

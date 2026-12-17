@@ -233,8 +233,8 @@ it.each([
   'I need it unlocked.',
   'It must be new.',
   'Make it 256GB.',
-])('never silently drops a changed requirement on a mistaken recheck: %s', async (text) => {
-  mock.plan.mockResolvedValue(recheck);
+])('rejects a read without an explicit anchor when a requirement may have changed: %s', async (text) => {
+  mock.plan.mockResolvedValue({ ...recheck, readAnchor: undefined });
   const result = await orchestrateShoppingTurn(request(text));
   expect(result?.reply.events).toEqual([]);
   expect(result?.state).toEqual(prior);
@@ -267,7 +267,10 @@ it('applies a spoken budget when the model and a monetary value agree', async ()
   expect(result?.reply.events).toEqual([]);
 });
 it('never silently rechecks an unbounded selection when the shopper supplied a monetary amount', async () => {
-  mock.plan.mockResolvedValue(recheck);
+  mock.plan.mockResolvedValue({
+    ...recheck,
+    budget: { currency: 'NGN', amount: 300000, exclusive: false },
+  });
   const result = await orchestrateShoppingTurn(
     request('I no wan pass 300k. How much be the blue one?')
   );

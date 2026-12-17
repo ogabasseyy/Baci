@@ -1,0 +1,65 @@
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileResolvedAction } from './compile-shopping-intent';
+import { executePhoneShopping } from './execute-phone-shopping';
+import { rememberCheckedChoice } from './remember-checked-choice';
+import { resolveShoppingAction } from './resolve-shopping-action';
+
+// Only planner-proposed preferences enter this boundary. Never turn a failed
+// resolution into a second interpretation or a wider catalogue search.
+export async function executeShoppingAction(
+  input: Parameters<typeof executePhoneShopping>[0] & { prior?: ShoppingState },
+  proposed: ShoppingPlan,
+  admitted: boolean
+) {
+  const latest = input.messages.at(-1)?.content ?? '';
+  const { prior, tenant } = input;
+  const action = resolveShoppingAction(
+    {
+      ...proposed,
+      targets: proposed.targets.map((item) => {
+        if ('anchor' in item) return item;
+        const { optionEvidence: _evidence, ...target } = item;
+        const reference =
+          prior?.targets.length === 1 &&
+          prior.targets[0]?.model === target.model.toLowerCase() &&
+          target.reference !== undefined
+            ? 0
+            : target.reference;
+        return {
+          ...target,
+          reference,
+          anchor: reference === undefined ? 'named' : 'saved',
+        };
+      }),
+    },
+    latest,
+    tenant.currencyCode,
+    prior
+  );
+  const clarify = {
+    reply: {
+      events: [],
+      text: 'Which phone and options should I check? Please confirm the model and any requirements you want me to keep.',
+    },
+    state: prior,
+  };
+  if (!action) return clarify;
+  const intent = compileResolvedAction(action, prior, latest);
+  if (!intent) return clarify;
+  const result = await executePhoneShopping(input, intent, admitted);
+  if (!result || result.reply.catalogChecked === false)
+    return {
+      reply: result?.reply ?? {
+        events: [],
+        catalogChecked: false,
+        text: 'I couldn’t verify the current listings. Please try again.',
+      },
+      state: prior,
+    };
+  if (!result.state || result.reply.unavailableConfiguration) return result;
+  return {
+    ...result,
+    state: rememberCheckedChoice(prior, action, result.state),
+  };
+}

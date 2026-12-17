@@ -2,7 +2,6 @@ import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
-import { resolveLookupReference } from './resolve-lookup-reference';
 export function phoneDecisionScope(
   latest: string,
   hasModel: boolean,
@@ -10,13 +9,15 @@ export function phoneDecisionScope(
   prior: ShoppingState | undefined
 ) {
   const target = decision?.targets[0];
-  const resolvedReference = Boolean(
-    resolveLookupReference(decision, prior) &&
-      target &&
-      (target.storage.length ||
-        target.conditions.length ||
-        target.colors.length)
-  );
+  const resolvedReference =
+    decision?.intent === 'lookup' &&
+    decision.targets.length === 1 &&
+    prior?.targets.length === 1 &&
+    target?.reference === 0 &&
+    target.model.toLowerCase() === prior.targets[0].model &&
+    Boolean(
+      target.storage.length || target.conditions.length || target.colors.length
+    );
   // The planner can resolve a technical question whose wording alone is
   // ambiguous. Keep the hard scope checks and require grounded targets below.
   const technicalDiscussion = Boolean(

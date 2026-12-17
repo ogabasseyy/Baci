@@ -1,5 +1,6 @@
 import 'server-only';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -10,6 +11,7 @@ import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { readPhoneOrdinals } from '@/app/api/chat/read-phone-ordinals';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { executePhoneShopping } from './execute-phone-shopping';
@@ -24,9 +26,7 @@ import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
-import { reconcileShoppingBudget } from './reconcile-shopping-budget';
 import { requestShoppingDecision } from './request-shopping-decision';
-import { focusLookup } from './resolve-lookup-reference';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -36,7 +36,10 @@ export async function runPhoneShoppingTurn(input: {
   signal: AbortSignal;
   prior?: ShoppingState;
   legacyFallback?: boolean;
-  decision?: Awaited<ReturnType<typeof requestShoppingDecision>>;
+  decision?: Omit<
+    Awaited<ReturnType<typeof requestShoppingDecision>>,
+    'plan'
+  > & { plan: ShoppingPlan | null };
 }) {
   const { tenant, signal } = input;
   const messages = getOgabasseyShoppingHistory(input.messages);
@@ -65,17 +68,16 @@ export async function runPhoneShoppingTurn(input: {
     const choice = proposed?.targets[0];
     // Rebase stale references only for a single unambiguous model.
     const ordinals = readPhoneOrdinals(latest.content);
-    if (!proposed || latestModels.length || ordinals.first || ordinals.second)
-      return proposed;
-    if (proposed.intent === 'lookup' && proposed.targets.length === 2)
-      return focusLookup(proposed, prior, latest.content);
     // The transcript may still contain a discarded comparison. Keep the
     // sole explicit state reference when the planner also emitted a stale peer.
     if (
-      proposed.intent === 'recommend' &&
+      proposed?.intent === 'recommend' &&
       proposed.buyingGoal &&
       proposed.targets.length === 2 &&
-      prior?.targets.length === 1
+      prior?.targets.length === 1 &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
     ) {
       const active = proposed.targets.filter(
         (t) =>
@@ -94,10 +96,13 @@ export async function runPhoneShoppingTurn(input: {
       )
         return { ...proposed, targets: active };
     }
-    return proposed.targets.length === 1 &&
+    return proposed?.targets.length === 1 &&
       prior?.targets.length === 1 &&
       choice?.reference === 1 &&
-      choice.model.toLowerCase() === prior.targets[0].model
+      choice.model.toLowerCase() === prior.targets[0].model &&
+      !latestModels.length &&
+      !ordinals.first &&
+      !ordinals.second
       ? { ...proposed, targets: [{ ...choice, reference: 0 }] }
       : proposed;
   };
@@ -111,10 +116,9 @@ export async function runPhoneShoppingTurn(input: {
   );
   if (defer) return null;
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
-  const localBudget = reconcileShoppingBudget(
+  const localBudget = analyzeFastCatalogBudget(
     withoutBudgetRemoval,
-    tenant.currencyCode,
-    decision
+    tenant.currencyCode
   );
   if (
     localBudget.invalid ||

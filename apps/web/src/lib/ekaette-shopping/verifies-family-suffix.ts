@@ -1,7 +1,4 @@
-import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
-import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
-import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 
 // The planner supplies both identifiers. Validate a shared family only for
 // simple models with a distinct, independently supplied second model number.
@@ -28,7 +25,7 @@ function findSuffix(models: (string | undefined)[], remainder: string) {
       return segment === secondId &&
         matchOgabasseyPhoneModels([family, remainder.slice(index)].join(' '))[0]
           ?.model === models[1] &&
-        /(?:\b(?:and|or|vs|versus|against)|,)\s+(?:the\s+)?$/iu.test(
+        /(?:\b(?:and|or|vs|versus|against)|,)\s+$/iu.test(
           remainder.slice(0, index)
         )
         ? { start: index, end: index + segment.length }
@@ -65,76 +62,23 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const words = Array.from(
     new Intl.Segmenter('en', { granularity: 'word' }).segment(text)
   ).filter((t) => t.isWordLike);
-  // Anchor the two numeric identifiers to their source spans, independently
-  // of the number of words between them. Keep the entire gap for validation.
-  const ids = words.filter((t) => Number.isInteger(Number(t.segment)));
-  const first = ids.at(-2);
-  if (first?.segment !== firstId) return;
-  const anchors = words.filter(
-    (t) => t.index < first.index && t.segment.toLowerCase() === family
-  );
-  if (anchors.length !== 1) return;
-  const [anchor] = anchors;
-  const afterFamily = text
-    .slice(anchor.index + anchor.segment.length, first.index)
-    .trimStart();
-  const prefix = text.slice(0, first.index);
+  const first = words.at(-3);
   if (
-    hasUnsupportedPhoneSelection(
-      prefix,
-      getOgabasseyPhoneSpecTopic(prefix) ?? undefined
-    ) ||
-    /\b(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe)\b/iu.test(prefix)
+    first?.segment !== firstId ||
+    !words
+      .slice(0, -3)
+      .some((t) => t.segment.toLowerCase() === family.toLowerCase())
   )
     return;
-  if (!/[,?:]\s*(?:the\s+)?$/iu.test(prefix)) return;
+  const prefix = text.slice(0, first.index);
+  if (!/[,?:]\s*$/u.test(prefix)) return;
   const tail = text.slice(first.index + firstId.length);
   const second = findSuffix(models, tail);
-  if (
-    !second ||
-    !/^\s*(?:and|or|vs|versus|against|,)\s+(?:the\s+)?$/iu.test(
-      tail.slice(0, second.start)
-    ) ||
-    !/^[?.!\s]*$/u.test(tail.slice(second.end))
-  )
-    return;
-  // Reattach the options attached to the shared family, then let
-  // the ordinary per-model option checks inspect both complete operands.
-  const before = parseRequestedPhoneOptions(
-    text.slice(0, anchor.index) + models[0]
-  );
-  const modifiers = afterFamily
-    .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
-    .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
-    .flatMap((part) => {
-      const modifier = (
-        part.split(/\b(?:if\s+)?(?:i|we)\s+(?:need|want|prefer)\s+/iu).at(-1) ??
-        ''
-      )
-        .trim()
-        .replace(/^(?:has|offers)\s+/iu, '')
-        .split(/\b(?:has|takes|offers|for)\b/iu)[0]
-        .trim()
-        .replace(/^(?:buy|get|choose|recommend|pick|order)\s+/iu, '');
-      return modifier
-        ? [parseRequestedPhoneOptions([models[0], modifier].join(' '))]
-        : [];
-    });
-  const groups = [before, ...modifiers];
-  const conditions = new Set(groups.flatMap((g) => g.conditions));
-  const colors = new Set(groups.flatMap((g) => g.colors));
-  const storage = new Set(groups.flatMap((g) => g.storage));
-  const shared = [
-    ...[...conditions].map((c) => c.replace('_', ' ')),
-    ...colors,
-    ...[...storage].map((gb) => `${gb} GB`),
-    '',
-  ].join(' ');
+  if (!second || !/^[?.!\s]*$/u.test(tail.slice(second.end))) return;
   return [
-    shared,
+    prefix,
     models[0],
     tail.slice(0, second.start),
-    shared,
     models[1],
     tail.slice(second.end),
   ].join('');

@@ -1,0 +1,65 @@
+import 'server-only';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { ACTIVE_TEXT_MODEL_NAME, activeTextModel } from '@/ai/provider';
+import {
+  classifyOgabasseyChatTurn,
+  type OgabasseyChatTurn,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
+import {
+  getOgabasseyPreferredProviders,
+  OGABASSEY_MODEL_PROVIDER_OPTIONS,
+} from '@/app/api/chat/ogabassey-model-providers';
+import { pendingContact } from './pending-contact';
+
+const recoveryModel = 'alibaba/qwen3.5-flash';
+// This chain is exclusively for filtered public shopping. Checkout,
+// addresses, payment confirmation, account operations and voice use their own.
+export function shoppingModels(messages: readonly OgabasseyChatTurn[]) {
+  const providers = getOgabasseyPreferredProviders();
+  if (
+    !messages.length ||
+    pendingContact(messages) ||
+    messages.some((turn) => {
+      const scope = classifyOgabasseyChatTurn(turn);
+      return (
+        scope.collectsContact ||
+        scope.currentPersonal ||
+        scope.currentCommerce ||
+        scope.isolatesShoppingHistory
+      );
+    })
+  )
+    return providers;
+  const chain = providers.filter((p) => p.name.startsWith('openai:'));
+  const token = process.env.VERCEL_OIDC_TOKEN?.trim();
+  if (token && process.env.EKAETTE_PUBLIC_QWEN_RECOVERY === 'true') {
+    const gateway = createOpenAICompatible({
+      name: 'qwen',
+      baseURL: 'https://ai-gateway.vercel.sh/v1',
+      apiKey: token,
+    });
+    chain.push({
+      name: `qwen:${recoveryModel}`,
+      model: gateway.chatModel(recoveryModel),
+    });
+  }
+  if (
+    process.env.GOOGLE_GENAI_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()
+  ) {
+    chain.push({
+      name: `google:${ACTIVE_TEXT_MODEL_NAME}`,
+      model: activeTextModel,
+    });
+  }
+  return [...chain, ...providers.filter((p) => !p.name.startsWith('openai:'))];
+}
+export const shoppingModelOptions = () => ({
+  ...OGABASSEY_MODEL_PROVIDER_OPTIONS,
+  qwen: {
+    reasoning: { effort: 'none' },
+    providerOptions: { gateway: { zeroDataRetention: true } },
+  },
+  google: { thinkingConfig: { thinkingBudget: 0 } },
+});

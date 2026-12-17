@@ -1,0 +1,54 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
+import { shoppingModels } from './shopping-model-chain';
+
+afterEach(() => vi.unstubAllEnvs());
+it('orders both OpenAI credentials before public Gemini without changing checkout', () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake-primary');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'fake-backup');
+  vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
+  vi.stubEnv('META_MODEL_API_KEY', '');
+  expect(
+    shoppingModels([
+      { role: 'user', content: 'Compare an iPhone 12 with a 13' },
+    ]).map((p) => p.name)
+  ).toEqual(['openai:gpt-6-sol', 'google:gemini-2.5-flash']);
+  expect(getOgabasseyPreferredProviders().map((p) => p.name)).toEqual([
+    'openai:gpt-6-sol',
+  ]);
+});
+it.each([
+  'My email is customer@example.org',
+  'Where is my order?',
+  'My phone number is 08011234567',
+])('does not extend the provider scope for sensitive turns %s', (content) => {
+  vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
+  expect(
+    shoppingModels([{ role: 'user', content }]).find((p) =>
+      p.name.startsWith('google:')
+    )
+  ).toBeUndefined();
+});
+it('uses the temporary Qwen route only for admitted public decisions, after Sol and before Gemini', () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake-primary');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', 'fake-backup');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'test-token');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('META_MODEL_API_KEY', '');
+  const models = (content: string) =>
+    shoppingModels([{ role: 'user', content }]).map((p) => p.name);
+  expect(models('How much is the iPhone 11?')).toEqual([
+    'openai:gpt-6-sol',
+    'qwen:alibaba/qwen3.5-flash',
+    'google:gemini-2.5-flash',
+  ]);
+  expect(models('My email is someone@example.org')).toEqual([
+    'openai:gpt-6-sol',
+  ]);
+  expect(models('Where is my order?')).toEqual(['openai:gpt-6-sol']);
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'false');
+  expect(models('Compare these phones')).not.toContain(
+    'qwen:alibaba/qwen3.5-flash'
+  );
+});

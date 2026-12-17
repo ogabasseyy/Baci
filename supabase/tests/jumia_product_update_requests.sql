@@ -36,6 +36,7 @@ DECLARE
   item uuid; remote_product uuid:=gen_random_uuid(); remote_variant uuid:=gen_random_uuid();
   mapping uuid; durable uuid; result record; saved jsonb; admitted jsonb; baseline integer;
   update_feed uuid:=gen_random_uuid(); update_attempt uuid; feed_evidence jsonb; catalog_evidence jsonb;
+  anchor uuid:=gen_random_uuid(); source_sample public.jumia_product_update_requests;
   first_key constant text:='r6-manual-first';
   second_key constant text:='r6-manual-second';
   t timestamptz;
@@ -109,29 +110,74 @@ BEGIN
     RESET ROLE;
     RAISE SQLSTATE 'P5001';
   EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  BEGIN
+    DELETE FROM public.product_variants WHERE id=f.variant_id;
+    ASSERT EXISTS (SELECT FROM public.jumia_product_update_requests WHERE id=durable AND mapping_id IS NULL
+      AND status='cancelled' AND safe_error='source_missing' AND attempt_token IS NULL),
+      'Canonical variant deletion cascades only the live mapping link and cancels unsent work';
+    RAISE SQLSTATE 'P5001';
+  EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  BEGIN
+    UPDATE public.jumia_product_update_requests SET queue_expires_at=clock_timestamp()-interval '1 second'
+      WHERE id=durable;
+    SET LOCAL ROLE authenticated;
+    SELECT * INTO STRICT result FROM public.create_jumia_product_update_request(
+      f.merchant_id,f.integration_id,mapping,second_key,'price');
+    ASSERT result.status='queued' AND NOT result.replayed AND result.request_id<>durable;
+    SELECT * INTO STRICT result FROM public.create_jumia_product_update_request(
+      f.merchant_id,f.integration_id,mapping,first_key,'price');
+    ASSERT result.status='cancelled' AND result.replayed,
+      'A new key can replace definitely-unsent expired work without reopening its original key';
+    RESET ROLE;
+    RAISE SQLSTATE 'P5001';
+  EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  BEGIN
+    SELECT * INTO STRICT source_sample FROM public.jumia_product_update_requests WHERE id=durable;
+    source_sample.source_product_id:=f.sibling_product_id;
+    source_sample.source_variant_id:=NULL;
+    source_sample.seller_sku:='R4-3';
+    INSERT INTO public.product_variants(id,product_id,merchant_id,attributes,sku,stock_quantity,is_inventory_anchor)
+      VALUES(anchor,f.sibling_product_id,f.merchant_id,'{}','R6-ANCHOR',5,true);
+    UPDATE public.products SET has_variants=true,inventory_anchor_variant_id=anchor WHERE id=f.sibling_product_id;
+    ASSERT (jumia_create_private.manual_price_projection(source_sample)->>'value')::numeric=5000,
+      'An anchor-only canonical product uses product price as R1 does';
+    RAISE SQLSTATE 'P5001';
+  EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
   saved:=jumia_create_private.manual_price_preparation(durable);
   ASSERT saved->>'value'='12000.00' OR (saved->>'value')::numeric=12000,
     'Unsettled siblings do not block the exact successful item; legacy override is ignored';
   UPDATE public.product_variants SET price_override=13000 WHERE id=f.variant_id;
   t:=clock_timestamp();
-  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '5 seconds') IS NULL,
+  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '225 milliseconds')->>'kind'='stale',
     'Stale canonical price never claims an attempt';
   saved:=jumia_create_private.manual_price_preparation(durable);
   ASSERT (saved->>'value')::numeric=13000,'Current variant override is canonical';
+  UPDATE public.jumia_authorizations SET rotation_version=rotation_version+1 WHERE id=f.grant_id;
+  ASSERT (SELECT invalidated FROM jumia_pf.connection_epoch WHERE epoch_id=f.epoch_id),
+    'Routine rotation invalidates the original R3 anchor';
+  t:=clock_timestamp();
+  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '225 milliseconds')->>'kind'='stale',
+    'The pre-rotation proof cannot claim but its immutable R4 listing survives';
+  saved:=jumia_create_private.manual_price_preparation(durable);
+  ASSERT saved->>'grantRevision'='9007199254740994' AND saved->>'authorizationId'=f.grant_id::text
+    AND saved->>'productId'=remote_product::text,'Reload pins fresh authorization separately from original listing';
   -- Let the short quota window expire after R3 preparation and the R4
   -- fixture receipt. The test still asserts that only one real slot is used.
   PERFORM pg_sleep(1.3);
   SELECT count(*) INTO baseline FROM jumia_quota_private.slots;
   t:=clock_timestamp();
-  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t-interval '16 seconds',t) IS NULL,
+  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t-interval '16 seconds',t+interval '225 milliseconds')->>'kind'='held',
     'Expired preparation cannot spend quota';
+  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '5 seconds')->>'kind'='held',
+    'A POST may not bank a quota slot beyond the 250ms shared handoff';
   ASSERT (SELECT count(*) FROM jumia_quota_private.slots)=baseline;
   t:=clock_timestamp();
-  admitted:=jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '5 seconds');
-  ASSERT admitted->>'attemptId' IS NOT NULL,'Real private claim accepted one exact canonical attempt';
+  admitted:=jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '225 milliseconds');
+  ASSERT admitted->>'kind'='provisional' AND admitted->>'attemptId' IS NOT NULL AND admitted->'frame'=saved,
+    'Real private claim accepted one exact canonical attempt';
   update_attempt:=(admitted->>'attemptId')::uuid;
   ASSERT (SELECT count(*) FROM jumia_quota_private.slots)=baseline+1,'One shared quota slot';
-  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '5 seconds') IS NULL,
+  ASSERT jumia_create_private.commit_manual_price_attempt(saved,t,t+interval '225 milliseconds')->>'kind'='held',
     'Second claim cannot reuse the original receipt';
   ASSERT NOT jumia_create_private.record_manual_price_receipt(durable,update_attempt,update_feed),
     'A provisional claim is not eligible to record a provider response';
@@ -139,7 +185,8 @@ BEGIN
   DELETE FROM public.jumia_product_mappings WHERE id=mapping;
   ASSERT EXISTS (SELECT FROM public.jumia_product_update_requests WHERE id=durable AND mapping_id IS NULL
     AND original_mapping_id=mapping AND attempt_token=(admitted->>'attemptId')::uuid AND status='submission_unknown'
-    AND canonical_value=13000),'Disconnect and mapping deletion cannot release uncertain submission';
+    AND canonical_value=13000 AND claimed_grant_revision=9007199254740994
+    AND claimed_authorization_id=f.grant_id),'Disconnect and mapping deletion cannot release uncertain submission';
   SET LOCAL ROLE authenticated;
   SELECT * INTO STRICT result FROM public.create_jumia_product_update_request(
     f.merchant_id,f.integration_id,mapping,first_key,'price');

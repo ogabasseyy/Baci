@@ -2,6 +2,7 @@ import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
 import { canonicalCreateProviderId } from '@/schemas/jumia/create-settlement-work';
 import type { matchesCanonicalManualUpdateReadback } from './canonical-manual-update-readback';
+import { withinJumiaCreateDeadline } from './jumia-create-product-transport-deadline';
 import {
   exactManualPrice,
   isFreshManualRead,
@@ -16,6 +17,8 @@ export type ManualPriceFrame = Readonly<
     environment: 'production' | 'staging';
     value: number;
     sourceDigest: string;
+    authorizationId: string;
+    grantRevision: string;
   }
 >;
 type Attempt = Readonly<{ frame: ManualPriceFrame; attemptId: string }>;
@@ -48,6 +51,9 @@ type Ports = Readonly<{
     wire: Wire,
     signal: AbortSignal
   ) => Promise<{ proof: 'target-only-price'; validUntil: number } | null>;
+  // SQL returns held/stale before an attempt, or a provisional grant. The
+  // adapter may promote provisional only after unambiguous COMMIT. A lost
+  // response/commit must be returned as null, never as a retryable result.
   claim: (
     f: ManualPriceFrame,
     observedAt: number,
@@ -81,6 +87,8 @@ function validFrame(frame: ManualPriceFrame, requestId: string) {
   return (
     frame.requestId === requestId &&
     frame.operation === 'price' &&
+    canonicalCreateProviderId.safeParse(frame.authorizationId).success &&
+    /^[1-9][0-9]{0,18}$/.test(frame.grantRevision) &&
     /^[0-9a-f]{64}$/.test(frame.sourceDigest) &&
     (frame.environment === 'production' || frame.environment === 'staging') &&
     frame.value > 0 &&
@@ -88,6 +96,10 @@ function validFrame(frame: ManualPriceFrame, requestId: string) {
     Math.round(frame.value * 100) / 100 === frame.value
   );
 }
+
+// Match R4's shared per-second quota handoff: the 15s runtime/evidence
+// window is not permission to bank a POST slot and dispatch later.
+const COMMIT_ACK_MS = 250;
 
 /** Source-only worker. Synthetic ports exercise this composition; no provider,
  * SQL session, credential, scope-proof issuer or scheduled caller uses it. */
@@ -132,15 +144,16 @@ export function makeDormantJumiaManualPriceWorker(ports: Ports) {
           const allowedUntil = Math.min(
             deadline,
             read.observedAt + 15_000,
-            scope.validUntil
+            scope.validUntil,
+            Date.now() + COMMIT_ACK_MS
           );
           if (Date.now() >= allowedUntil) return 'held';
           attemptMayExist = true;
-          const grant = await ports.claim(
-            f,
-            read.observedAt,
+          const grant = await withinJumiaCreateDeadline(
+            signal,
             allowedUntil,
-            signal
+            Date.now,
+            (bounded) => ports.claim(f, read.observedAt, allowedUntil, bounded)
           );
           if (grant?.kind === 'held' || grant?.kind === 'stale') {
             attemptMayExist = false;

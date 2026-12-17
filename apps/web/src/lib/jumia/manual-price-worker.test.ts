@@ -13,6 +13,8 @@ const frame: ManualPriceFrame = {
   requestId: id(1),
   operation: 'price',
   sourceDigest: 'a'.repeat(64),
+  authorizationId: id(19),
+  grantRevision: '9007199254740993',
   value: 9500,
   environment: 'staging',
   shopId: retrievedProduct.shop.id,
@@ -65,12 +67,20 @@ function setup() {
       proof: 'target-only-price',
       validUntil: Date.now() + 8000,
     }),
-    claim: vi.fn().mockImplementation(async (prepared: ManualPriceFrame) => ({
-      kind: 'committed',
-      frame: prepared,
-      attemptId,
-      dispatchBefore: Date.now() + 1000,
-    })),
+    claim: vi
+      .fn()
+      .mockImplementation(
+        async (
+          prepared: ManualPriceFrame,
+          _observedAt: number,
+          deadline: number
+        ) => ({
+          kind: 'committed',
+          frame: prepared,
+          attemptId,
+          dispatchBefore: deadline,
+        })
+      ),
     postOnce: vi.fn().mockResolvedValue({ feedId }),
     recordReceipt: vi.fn().mockResolvedValue(true),
     readFeed: vi.fn().mockResolvedValue({
@@ -142,9 +152,13 @@ describe('dormant manual price worker (synthetic ports only)', () => {
       ...frame,
       value: 10500,
       sourceDigest: 'b'.repeat(64),
+      grantRevision: '9007199254740994',
     });
     expect(await worker.dispatch(frame.requestId, signal)).toBe('submitted');
     expect(ports.readCatalog).toHaveBeenCalledTimes(2);
+    expect(ports.proveScope.mock.calls[1]?.[0]?.grantRevision).toBe(
+      '9007199254740994'
+    );
     expect(
       ports.postOnce.mock.calls[0]?.[0]?.businessClients[0]?.price?.value
     ).toBe(10500);
@@ -172,16 +186,22 @@ describe('dormant manual price worker (synthetic ports only)', () => {
   it('holds the losing worker and only the durable-claim winner can call the provider', async () => {
     const { worker, ports, signal } = setup();
     let winner = false;
-    ports.claim.mockImplementation(async (prepared: ManualPriceFrame) => {
-      if (winner) return { kind: 'held' };
-      winner = true;
-      return {
-        kind: 'committed',
-        frame: prepared,
-        attemptId,
-        dispatchBefore: Date.now() + 1000,
-      };
-    });
+    ports.claim.mockImplementation(
+      async (
+        prepared: ManualPriceFrame,
+        _observedAt: number,
+        deadline: number
+      ) => {
+        if (winner) return { kind: 'held' };
+        winner = true;
+        return {
+          kind: 'committed',
+          frame: prepared,
+          attemptId,
+          dispatchBefore: deadline,
+        };
+      }
+    );
     expect(
       await Promise.all([
         worker.dispatch(frame.requestId, signal),
@@ -189,6 +209,33 @@ describe('dormant manual price worker (synthetic ports only)', () => {
       ])
     ).toEqual(['submitted', 'held']);
     expect(ports.postOnce).toHaveBeenCalledOnce();
+  });
+
+  it('does not permit a committed grant with an extended shared-slot handoff', async () => {
+    const { worker, ports, signal } = setup();
+    ports.claim.mockImplementation(async (prepared: ManualPriceFrame) => ({
+      kind: 'committed',
+      frame: prepared,
+      attemptId,
+      dispatchBefore: Date.now() + 1000,
+    }));
+    expect(await worker.dispatch(frame.requestId, signal)).toBe(
+      'outcome-unknown'
+    );
+    expect(ports.postOnce).not.toHaveBeenCalled();
+  });
+
+  it('never rebuilds on lost SQL acknowledgement, and definitive deferral is held', async () => {
+    const { worker, ports, signal } = setup();
+    ports.claim
+      .mockResolvedValueOnce({ kind: 'held' })
+      .mockResolvedValueOnce(null);
+    expect(await worker.dispatch(frame.requestId, signal)).toBe('held');
+    expect(await worker.dispatch(frame.requestId, signal)).toBe(
+      'outcome-unknown'
+    );
+    expect(ports.claim).toHaveBeenCalledTimes(2);
+    expect(ports.postOnce).not.toHaveBeenCalled();
   });
 
   it('requires an exact terminal receipt AND matching fresh readback; never sends during reconciliation', async () => {

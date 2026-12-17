@@ -32,9 +32,12 @@ CREATE TABLE public.jumia_product_update_requests (
   dispatch_before timestamptz,
   source_digest text COLLATE "C" CHECK (source_digest ~ '^[a-f0-9]{64}$'),
   canonical_value numeric,
+  claimed_authorization_id uuid,
+  claimed_grant_revision bigint CHECK (claimed_grant_revision>0),
   feed_id uuid,
-  safe_error text COLLATE "C" CHECK (safe_error IN ('connection_changed','source_missing')),
+  safe_error text COLLATE "C" CHECK (safe_error IN ('connection_changed','source_missing','expired')),
   created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  queue_expires_at timestamptz NOT NULL DEFAULT statement_timestamp()+interval '30 minutes',
   updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
   UNIQUE (merchant_id,idempotency_key),
   UNIQUE (environment,feed_id),
@@ -43,9 +46,11 @@ CREATE TABLE public.jumia_product_update_requests (
   CHECK (mapping_id IS NULL OR mapping_id=original_mapping_id),
   CHECK ((attempt_token IS NULL)=(first_attempted_at IS NULL)
     AND (attempt_token IS NULL)=(attempt_xid IS NULL) AND (attempt_token IS NULL)=(dispatch_before IS NULL)
-    AND (attempt_token IS NULL)=(source_digest IS NULL) AND (attempt_token IS NULL)=(canonical_value IS NULL)),
+    AND (attempt_token IS NULL)=(source_digest IS NULL) AND (attempt_token IS NULL)=(canonical_value IS NULL)
+    AND (attempt_token IS NULL)=(claimed_authorization_id IS NULL)
+    AND (attempt_token IS NULL)=(claimed_grant_revision IS NULL)),
   CHECK (attempt_token IS NULL OR (isfinite(first_attempted_at) AND isfinite(dispatch_before)
-    AND dispatch_before>first_attempted_at AND dispatch_before<=first_attempted_at+interval '15 seconds')),
+    AND dispatch_before>first_attempted_at AND dispatch_before<=first_attempted_at+interval '250 milliseconds')),
   CHECK (status NOT IN ('queued','cancelled') OR attempt_token IS NULL),
   CHECK (status NOT IN ('submitting','processing','confirmed','submission_unknown') OR attempt_token IS NOT NULL),
   CHECK (status NOT IN ('processing','confirmed') OR feed_id IS NOT NULL),
@@ -75,14 +80,18 @@ CREATE POLICY jumia_manual_update_read ON public.jumia_product_update_requests F
 
 -- A mapping can only select a candidate. Only the immutable R4 group,
 -- committed one-shot attempt, undisputed receipt and exact creation row can
--- identify the remote listing. R5 observation/QC cache is never consulted.
+-- identify the remote listing. An invalidated original epoch is still valid
+-- *historical identity*: routine rotation cannot erase creation. Live grant
+-- identity/revision is a separate input for fresh manual scope proof.
 CREATE FUNCTION jumia_create_private.manual_update_listing(p_merchant uuid,p_integration uuid,p_mapping uuid)
 RETURNS TABLE(batch_id uuid,item_id uuid,product_id uuid,variant_id uuid,environment text,shop text,
   seller_sku text,parent_sku text,variation text,business_client text,country text,
-  provider_product_id uuid,provider_variation_id uuid,creation_feed_id uuid,creation_attempt_id uuid)
+  provider_product_id uuid,provider_variation_id uuid,creation_feed_id uuid,creation_attempt_id uuid,
+  live_authorization_id uuid,live_grant_revision bigint)
 LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path='' AS $$
   SELECT b.id,i.id,i.source_product_id,i.source_variant_id,r.environment,r.shop,r.sku,f.parent_sku,f.variation,
-    b.business_client_code,b.country_code,(e.row->>'productId')::uuid,(e.row->>'variationId')::uuid,c.feed_id,a.attempt_id
+    b.business_client_code,b.country_code,(e.row->>'productId')::uuid,(e.row->>'variationId')::uuid,c.feed_id,a.attempt_id,
+    g.id,g.rotation_version
   FROM public.jumia_product_mappings m
   JOIN public.marketplace_integrations x ON x.id=p_integration AND x.merchant_id=p_merchant
     AND x.platform='jumia' AND x.is_active AND x.connection_method='self_authorization' AND x.country_code='NG'
@@ -90,8 +99,7 @@ LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path='' AS $$
   JOIN public.jumia_product_export_batches b ON b.integration_id=x.id AND b.merchant_id=p_merchant
     AND b.jumia_shop_id COLLATE "C"=x.shop_id COLLATE "C"
     AND b.business_client_code COLLATE "C"=x.marketplace_key COLLATE "C" AND b.country_code=x.country_code
-  JOIN jumia_pf.destination d ON d.batch_id=b.id AND d.acquired AND NOT d.invalidated
-    AND d.authorization_id=x.jumia_authorization_id
+  JOIN jumia_pf.destination d ON d.batch_id=b.id AND d.acquired
   JOIN jumia_pf.reservation r ON r.environment=d.environment AND r.shop=m.jumia_shop_id COLLATE "C"
     AND r.sku=m.jumia_seller_sku COLLATE "C" AND r.batch_id=b.id AND r.merchant_id=p_merchant
   JOIN public.jumia_product_export_batch_items i ON i.id=r.item_id AND i.batch_id=b.id AND i.merchant_id=p_merchant
@@ -103,15 +111,13 @@ LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path='' AS $$
     AND a.frame->>'batchId'=b.id::text AND a.frame#>>'{scope,merchantId}'=p_merchant::text
     AND a.frame#>>'{scope,integrationId}'=x.id::text AND a.frame#>>'{scope,environment}'=r.environment
     AND a.frame#>>'{scope,shopId}'=r.shop AND a.frame#>>'{scope,businessClientCode}'=b.business_client_code
-    AND a.frame#>>'{scope,countryCode}'=b.country_code
+    AND a.frame#>>'{scope,countryCode}'=b.country_code AND a.frame#>>'{scope,authorizationId}'=d.authorization_id::text
   JOIN public.jumia_authorizations g ON g.id=x.jumia_authorization_id AND g.merchant_id=p_merchant
-    AND a.frame#>>'{scope,authorizationId}'=g.id::text
-    AND a.frame#>>'{scope,grantRevision}'=g.rotation_version::text
-    AND isfinite(g.token_expires_at) AND g.token_expires_at>statement_timestamp()
+    AND g.rotation_version>0 AND isfinite(g.token_expires_at) AND g.token_expires_at>statement_timestamp()
   JOIN jumia_pf.batch_connection_epoch z ON z.batch_id=b.id
-  JOIN jumia_pf.connection_epoch k ON k.epoch_id=z.epoch_id AND NOT k.invalidated
+  JOIN jumia_pf.connection_epoch k ON k.epoch_id=z.epoch_id
     AND a.frame->>'epochId'=k.epoch_id::text AND k.merchant_id=p_merchant AND k.integration_id=x.id
-    AND k.authorization_id=g.id AND k.environment=r.environment AND k.shop_id=r.shop
+    AND k.authorization_id=d.authorization_id AND k.environment=r.environment AND k.shop_id=r.shop
     AND k.business_client_code=b.business_client_code AND k.country_code=b.country_code
   JOIN jumia_create_private.create_receipt c ON c.attempt_id=a.attempt_id AND c.environment=r.environment
   JOIN jumia_create_private.create_settlement s ON s.attempt_id=a.attempt_id
@@ -166,6 +172,11 @@ BEGIN
     IF ROW(v_row.integration_id,v_row.original_mapping_id,v_row.operation)
       IS DISTINCT FROM ROW(p_integration_id,p_mapping_id,p_operation COLLATE "C")
     THEN RAISE unique_violation; END IF;
+    IF v_row.status='queued' AND v_row.queue_expires_at<=clock_timestamp() THEN
+      UPDATE public.jumia_product_update_requests q SET status='cancelled',safe_error='expired',updated_at=clock_timestamp()
+        WHERE q.id=v_row.id AND q.status='queued' AND q.attempt_token IS NULL AND q.queue_expires_at<=clock_timestamp();
+      SELECT * INTO STRICT v_row FROM public.jumia_product_update_requests q WHERE q.id=v_row.id;
+    END IF;
     RETURN QUERY SELECT v_row.id,v_row.status,true;
     RETURN;
   END IF;
@@ -184,6 +195,11 @@ BEGIN
   THEN RAISE insufficient_privilege; END IF;
   SELECT * INTO v_listing FROM jumia_create_private.manual_update_listing(p_merchant_id,p_integration_id,p_mapping_id);
   IF NOT FOUND THEN RAISE no_data_found; END IF;
+  -- Expire only definitely-unsent work for this exact remote identity. No
+  -- timeout, unrelated merchant or listing can release an attempted write.
+  UPDATE public.jumia_product_update_requests q SET status='cancelled',safe_error='expired',updated_at=clock_timestamp()
+  WHERE q.environment=v_listing.environment AND q.shop_id=v_listing.shop AND q.seller_sku=v_listing.seller_sku
+    AND q.status='queued' AND q.attempt_token IS NULL AND q.queue_expires_at<=clock_timestamp();
   INSERT INTO public.jumia_product_update_requests AS q (merchant_id,integration_id,original_mapping_id,mapping_id,
     batch_id,batch_item_id,source_product_id,source_variant_id,idempotency_key,operation,environment,shop_id,
     seller_sku,parent_sku,variation,business_client_code,country_code,provider_product_id,provider_variation_id)
@@ -194,6 +210,23 @@ BEGIN
   RETURNING q.* INTO v_row;
   RETURN QUERY SELECT v_row.id,v_row.status,false;
 END $$;
+
+-- Mapping removal (including canonical product/variant FK cascade) clears
+-- the live link, but only never-attempted work can release the scope.
+CREATE FUNCTION jumia_create_private.cancel_unlinked_manual_update()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+  IF NEW.status='queued' AND NEW.attempt_token IS NULL THEN
+    NEW.status:='cancelled';
+    NEW.safe_error:='source_missing';
+    NEW.updated_at:=clock_timestamp();
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER cancel_unlinked_jumia_manual_update BEFORE UPDATE OF mapping_id
+  ON public.jumia_product_update_requests FOR EACH ROW
+  WHEN (OLD.mapping_id IS NOT NULL AND NEW.mapping_id IS NULL)
+  EXECUTE FUNCTION jumia_create_private.cancel_unlinked_manual_update();
 
 CREATE FUNCTION jumia_create_private.cancel_unsent_manual_updates()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -213,7 +246,8 @@ CREATE TRIGGER cancel_unsent_jumia_manual_updates AFTER UPDATE OF
   EXECUTE FUNCTION jumia_create_private.cancel_unsent_manual_updates();
 
 REVOKE ALL ON FUNCTION jumia_create_private.manual_update_listing(uuid,uuid,uuid),
-  jumia_create_private.cancel_unsent_manual_updates(),jumia_create_private.manual_price_dispatch_ready()
+  jumia_create_private.cancel_unsent_manual_updates(),jumia_create_private.manual_price_dispatch_ready(),
+  jumia_create_private.cancel_unlinked_manual_update()
   FROM PUBLIC,anon,authenticated,service_role,authenticator,
     jumia_quota_reserver,jumia_credential_loader,jumia_preflight_worker,jumia_preflight_proof_writer;
 REVOKE ALL ON FUNCTION public.create_jumia_product_update_request(uuid,uuid,uuid,text,text)

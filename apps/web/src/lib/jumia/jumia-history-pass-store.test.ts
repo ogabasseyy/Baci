@@ -1,10 +1,98 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createJumiaHistoryPassStore } from './jumia-history-pass-store';
 import { observationInfrastructure } from './jumia-history-pass-store.test-fixtures';
 import { runJumiaHistoryRefreshStep } from './jumia-history-refresh-step';
 
 const batchId = '10000000-0000-4000-8000-000000000001';
 const refreshId = '20000000-0000-4000-8000-000000000002';
+
+afterEach(() => vi.restoreAllMocks());
+
+it('does not hand out a claim whose durable acknowledgement arrives after its lease expires', async () => {
+  const fixture = observationInfrastructure();
+  const clock = vi.spyOn(Date, 'now');
+  const replace = fixture.store.replace;
+  const store = {
+    ...fixture.store,
+    async replace(...args: Parameters<typeof replace>) {
+      const saved = await replace(...args);
+      if (args[2].lease) clock.mockReturnValue(args[2].lease.expiresAt);
+      return saved;
+    },
+  };
+  const scope = {
+    merchantId: fixture.members[0].authority.merchantId,
+    batchId,
+    refreshId,
+    cursor: null,
+  };
+  const ports = createJumiaHistoryPassStore({ ...fixture, store })({
+    ...scope,
+    actorId: 'synthetic-owner',
+  });
+  expect(await ports.claim(scope, new AbortController().signal)).toBeNull();
+});
+
+it.each([
+  'credential',
+  'quota',
+  'wire',
+] as const)('does not send a catalog GET when the %s handoff crosses a short remaining lease', async (delayAt) => {
+  const fixture = observationInfrastructure();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+  const scope = {
+    merchantId: fixture.members[0].authority.merchantId,
+    batchId,
+    refreshId,
+    cursor: null,
+  };
+  const actorId = 'synthetic-owner';
+  const signal = new AbortController().signal;
+  const first = await runJumiaHistoryRefreshStep(
+    scope,
+    createJumiaHistoryPassStore(fixture)({ ...scope, actorId }),
+    signal
+  );
+  expect(first?.nextCursor).toBeTruthy();
+  const [[key, initial]] = [...fixture.rows.entries()];
+  const expiresAt = Date.now() + 100;
+  fixture.rows.set(key, { ...initial, expiresAt });
+  fixture.send.mockClear();
+  const continued = { ...scope, cursor: first?.nextCursor ?? null };
+  const catalog = {
+    ...fixture.catalog,
+    readCredential: vi.fn(
+      async (...args: Parameters<typeof fixture.catalog.readCredential>) => {
+        const receipt = await fixture.catalog.readCredential(...args);
+        if (delayAt === 'credential') clock.mockReturnValue(expiresAt);
+        return receipt;
+      }
+    ),
+    reserveQuota: vi.fn(
+      async (...args: Parameters<typeof fixture.catalog.reserveQuota>) => {
+        const receipt = await fixture.catalog.reserveQuota(...args);
+        if (delayAt === 'quota') clock.mockReturnValue(expiresAt);
+        return receipt;
+      }
+    ),
+    sendOnce: vi.fn((...args: Parameters<typeof fixture.catalog.sendOnce>) => {
+      if (delayAt === 'wire') clock.mockReturnValue(expiresAt);
+      return fixture.catalog.sendOnce(...args);
+    }),
+  };
+  const ports = createJumiaHistoryPassStore({ ...fixture, catalog })({
+    ...continued,
+    actorId,
+  });
+
+  expect(await runJumiaHistoryRefreshStep(continued, ports, signal)).toBeNull();
+  expect(fixture.send).not.toHaveBeenCalled();
+  expect(fixture.rows.get(key)?.outcomes).toEqual(initial.outcomes);
+  if (delayAt === 'credential')
+    expect(catalog.reserveQuota).not.toHaveBeenCalled();
+  if (delayAt === 'quota') expect(catalog.sendOnce).not.toHaveBeenCalled();
+  if (delayAt === 'wire') expect(catalog.sendOnce).toHaveBeenCalledOnce();
+});
 
 it('pins distinct membership once, rejects another actor and advances only on an acknowledged cursor', async () => {
   const fixture = observationInfrastructure();

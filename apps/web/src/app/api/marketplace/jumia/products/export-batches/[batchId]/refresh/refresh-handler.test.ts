@@ -6,18 +6,21 @@ import { observationInfrastructure } from '@/lib/jumia/jumia-history-pass-store.
 import { createJumiaHistoryReconciliationRequest } from '@/lib/jumia/jumia-history-reconciliation-request';
 import { reconciliationInfrastructure } from '@/lib/jumia/jumia-history-reconciliation-request.test-fixtures';
 
+type ApiAuthModule = typeof import('@/lib/api-auth');
+type MerchantLookupModule = typeof import('@/lib/get-merchant-for-api-request');
+
 const { merchantId } = binding();
 const batchId = '20000000-0000-4000-8000-000000000002';
 const refreshId = '30000000-0000-4000-8000-000000000003';
 const forgedCursor = '50000000-0000-4000-8000-000000000005';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), merchant: vi.fn() }));
 vi.mock('@/lib/api-auth', async (original) => ({
-  ...(await original<typeof import('@/lib/api-auth')>()),
+  ...(await original<ApiAuthModule>()),
   authenticateApiRequest: mocks.auth,
 }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: () => ({ valid: true }) }));
 vi.mock('@/lib/get-merchant-for-api-request', async (original) => ({
-  ...(await original<typeof import('@/lib/get-merchant-for-api-request')>()),
+  ...(await original<MerchantLookupModule>()),
   getMerchantForApiRequest: mocks.merchant,
 }));
 

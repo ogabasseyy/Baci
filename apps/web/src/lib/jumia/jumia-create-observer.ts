@@ -49,16 +49,25 @@ export function makeJumiaCreateObserver(
   return async (
     attemptId: string,
     signal: AbortSignal,
-    expected?: Readonly<{ merchantId: string; batchId: string; feedId: string }>
+    expected?: Readonly<{
+      merchantId: string;
+      batchId: string;
+      feedId: string;
+      leaseDeadline: number;
+    }>
   ) => {
     if (!canonicalCreateProviderId.safeParse(attemptId).success)
       return 'held' as const;
     const now = createJumiaDeadlineClock();
+    const leaseDeadline = expected?.leaseDeadline ?? Number.POSITIVE_INFINITY;
+    const leaseOpen = () => !signal.aborted && now() < leaseDeadline;
     let read: JumiaCreateSettlementPorts['readOnce'] | undefined;
     return await reconcileJumiaCreateStep(
       {
         async load(bounded) {
+          if (!leaseOpen()) return null;
           const raw = await store.load(attemptId, bounded);
+          if (!leaseOpen()) return null;
           if (!expected) return raw;
           const parsed = createSettlementWorkSchema.safeParse(raw);
           if (!parsed.success) return null;
@@ -70,11 +79,12 @@ export function makeJumiaCreateObserver(
             : null;
         },
         async reserveRead(work, request, bounded) {
+          if (!leaseOpen()) return null;
           const current = await readCredentialUntilAbort(
             () => getCredential(work.scope, bounded),
             bounded
           );
-          if (!current || bounded.aborted) return null;
+          if (!current || !leaseOpen() || bounded.aborted) return null;
           const credential = structuredClone(current);
           if (
             !isDeepStrictEqual(credential.scope, work.scope) ||
@@ -102,7 +112,8 @@ export function makeJumiaCreateObserver(
           const until = Math.min(
             handoffUntil,
             ack.readUntil,
-            credential.expiresAt
+            credential.expiresAt,
+            leaseDeadline
           );
           const mayStart = () => !bounded.aborted && now() < until;
           // The store compares the entire reserved receipt before COMMIT. The
@@ -113,7 +124,7 @@ export function makeJumiaCreateObserver(
           };
           const once = makeJumiaCreateReadOnce(
             frame,
-            ack.readUntil,
+            Math.min(ack.readUntil, leaseDeadline),
             credential,
             mayStart
           );
@@ -134,7 +145,8 @@ export function makeJumiaCreateObserver(
           if (!once) throw new Error('Missing settlement reservation');
           return once(frame, bounded);
         },
-        save: store.save,
+        save: (...args) =>
+          leaseOpen() ? store.save(...args) : Promise.resolve(null),
       },
       signal
     );

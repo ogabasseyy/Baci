@@ -2,6 +2,7 @@ import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { JumiaHistoryLifecycleScopeSchema } from '@/schemas/jumia/history-lifecycle';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import {
   type JumiaHistoryCatalogBinding,
   type JumiaHistoryCatalogPorts,
@@ -108,6 +109,7 @@ export function createJumiaHistoryPassStore(infra: Infrastructure) {
     return {
       async claim(requested, signal) {
         if (signal.aborted || !isDeepStrictEqual(requested, scope)) return null;
+        const now = createJumiaDeadlineClock();
         const prior = await infra.store.load(key, signal);
         if (signal.aborted) return null;
         let row = prior;
@@ -143,7 +145,8 @@ export function createJumiaHistoryPassStore(infra: Infrastructure) {
             locked,
             signal
           )) ||
-          signal.aborted
+          signal.aborted ||
+          now() >= lease.expiresAt
         )
           return null;
         const member = locked.members[locked.outcomes.length];
@@ -154,6 +157,7 @@ export function createJumiaHistoryPassStore(infra: Infrastructure) {
           scope,
           ...member,
           leaseId: lease.id,
+          leaseExpiresAt: lease.expiresAt,
           total: locked.members.length,
           checked,
           failed: locked.outcomes.length - checked,
@@ -176,6 +180,7 @@ export function createJumiaHistoryPassStore(infra: Infrastructure) {
           signal.aborted ||
           !current(row) ||
           row.lease?.id !== ticket.leaseId ||
+          row.lease.expiresAt !== ticket.leaseExpiresAt ||
           row.lease.expiresAt <= Date.now()
         )
           return null;

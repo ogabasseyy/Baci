@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { catalog, feed, id } from './jumia-create-settlement.test-fixtures';
 import { response } from './jumia-history-catalog-reader.test-fixtures';
 import { createJumiaHistoryReconciliationRequest } from './jumia-history-reconciliation-request';
@@ -8,6 +8,65 @@ import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
 vi.mock('./jumia-single-https-attempt', () => ({
   sendJumiaSingleHttpsAttempt: vi.fn(),
 }));
+
+afterEach(() => vi.restoreAllMocks());
+
+it.each([
+  'CAS acknowledgement',
+  'credential lookup',
+] as const)('does not read the protected feed after lease expiry during %s', async (delayAt) => {
+  const infra = reconciliationInfrastructure();
+  const source = infra.savedWork();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+  const scope = {
+    actorId: 'viewer',
+    merchantId: source.scope.merchantId,
+    batchId: source.batchId,
+    refreshId: id(90),
+    maxProviderGets: 8,
+  } as const;
+  const signal = new AbortController().signal;
+  const send = vi.mocked(sendJumiaSingleHttpsAttempt);
+  send
+    .mockReset()
+    .mockImplementation((url) =>
+      Promise.resolve(
+        response(url, JSON.stringify(feed(['COMPLETED', 'COMPLETED']).body))
+      )
+    );
+  const replace = infra.store.replace;
+  const store = {
+    ...infra.store,
+    async replace(...args: Parameters<typeof replace>) {
+      const saved = await replace(...args);
+      if (delayAt === 'CAS acknowledgement' && args[2].leaseUntil)
+        clock.mockReturnValue(args[2].leaseUntil);
+      return saved;
+    },
+  };
+  const pass = createJumiaHistoryReconciliationRequest({ ...infra, store });
+  expect(await pass.request(scope, signal)).not.toBeNull();
+  // Keep the R4 credential/work current after the shorter R5 request expires.
+  const [[key, pending]] = [...infra.rows.entries()];
+  const expiresAt = Date.now() + 100;
+  infra.rows.set(key, { ...pending, expiresAt });
+  if (delayAt === 'credential lookup') {
+    const getCredential = infra.credential.getMockImplementation();
+    infra.credential.mockImplementationOnce(async () => {
+      const value = await getCredential?.();
+      if (!value) throw new Error('Missing synthetic credential');
+      clock.mockReturnValue(expiresAt);
+      return value;
+    });
+  }
+
+  expect(await pass.step(scope, signal)).toBe('held');
+  expect(send).not.toHaveBeenCalled();
+  expect(infra.savedWork().checkpoint).toEqual(source.checkpoint);
+  expect(infra.rows.get(key)?.remaining).toBe(7);
+  if (delayAt === 'CAS acknowledgement')
+    expect(infra.credential).not.toHaveBeenCalled();
+});
 
 it('persists an authorized request and shares eight finite GET steps across the R4 feed and catalog', async () => {
   const infra = reconciliationInfrastructure();

@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+type ApiAuthModule = typeof import('@/lib/api-auth');
+type MerchantLookupModule = typeof import('@/lib/get-merchant-for-api-request');
+
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   csrf: vi.fn(),
@@ -10,12 +13,12 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
 }));
 vi.mock('@/lib/api-auth', async (original) => ({
-  ...(await original<typeof import('@/lib/api-auth')>()),
+  ...(await original<ApiAuthModule>()),
   authenticateApiRequest: mocks.auth,
 }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: mocks.csrf }));
 vi.mock('@/lib/get-merchant-for-api-request', async (original) => ({
-  ...(await original<typeof import('@/lib/get-merchant-for-api-request')>()),
+  ...(await original<MerchantLookupModule>()),
   getMerchantForApiRequest: mocks.merchant,
 }));
 

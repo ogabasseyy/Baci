@@ -21,6 +21,7 @@ type Ticket = Readonly<{
   scope: JumiaHistoryRefreshScope;
   itemId: string;
   leaseId: string;
+  leaseExpiresAt: number;
   authority: JumiaHistoryCatalogBinding;
   knownCreatedProduct: boolean;
   total: number;
@@ -88,6 +89,8 @@ export async function runJumiaHistoryRefreshStep(
       ticket.authority.merchantId !== scope.merchantId ||
       !uuid.safeParse(ticket.itemId).success ||
       !uuid.safeParse(ticket.leaseId).success ||
+      !Number.isSafeInteger(ticket.leaseExpiresAt) ||
+      Date.now() >= ticket.leaseExpiresAt ||
       ![ticket.total, ticket.checked, ticket.failed].every(
         Number.isSafeInteger
       ) ||
@@ -105,10 +108,14 @@ export async function runJumiaHistoryRefreshStep(
       knownCreatedProduct: ticket.knownCreatedProduct,
       resume: ticket.progress ?? undefined,
       readPage: ports.makeReadPage(ticket.authority),
-      deadline: deadline - COMMIT_MARGIN_MS,
+      deadline: Math.min(deadline - COMMIT_MARGIN_MS, ticket.leaseExpiresAt),
       signal,
     });
-    if (signal.aborted || Date.now() >= deadline) return null;
+    if (
+      signal.aborted ||
+      Date.now() >= Math.min(deadline, ticket.leaseExpiresAt)
+    )
+      return null;
     const fresh = observed.evidence === 'Fresh exact listing' ? observed : null;
     const checkpoint: Checkpoint =
       observed.kind === 'incomplete'

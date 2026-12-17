@@ -32,6 +32,7 @@ function options(paged: boolean) {
     scope,
     itemId,
     leaseId,
+    leaseExpiresAt: Date.now() + 12_000,
     authority,
     knownCreatedProduct: true,
     total: 15,

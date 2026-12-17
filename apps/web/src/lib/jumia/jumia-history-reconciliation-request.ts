@@ -6,6 +6,7 @@ import {
   createJumiaCreateCommitStore,
 } from './jumia-create-commit-store';
 import { makeJumiaCreateObserver } from './jumia-create-observer';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import type { JumiaHistoryCAS } from './jumia-history-pass-store';
 
 type Request = Readonly<{
@@ -90,7 +91,9 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
       if (
         !target ||
         signal.aborted ||
-        (existing && !isDeepStrictEqual(existing.target, target))
+        (existing &&
+          (existing.expiresAt <= Date.now() ||
+            !isDeepStrictEqual(existing.target, target)))
       )
         return null;
       if (!existing) {
@@ -117,7 +120,8 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
         };
         if (
           !(await infra.store.replace(key, null, pending, signal)) ||
-          signal.aborted
+          signal.aborted ||
+          pending.expiresAt <= Date.now()
         )
           return null;
       }
@@ -133,17 +137,18 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
       signal: AbortSignal
     ): Promise<'held' | 'progressed' | 'finished'> {
       if (signal.aborted) return 'held';
+      const now = createJumiaDeadlineClock();
       const key = keyFor(intent);
       const row = await infra.store.load(key, signal);
-      const now = Date.now();
+      const loadedAt = now();
       if (
         !row ||
         !isDeepStrictEqual(row.intent, intent) ||
         row.state !== 'requested' ||
         row.remaining < 1 ||
         row.remaining > 8 ||
-        row.expiresAt <= now ||
-        (row.leaseUntil ?? 0) > now
+        row.expiresAt <= loadedAt ||
+        (row.leaseUntil ?? 0) > loadedAt
       )
         return 'held';
       const target = await infra.receipt(intent, row.target, signal);
@@ -151,30 +156,33 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
         !target ||
         !isDeepStrictEqual(target, row.target) ||
         signal.aborted ||
-        row.expiresAt <= Date.now()
+        row.expiresAt <= now()
       )
         return 'held';
       const leased = {
         ...row,
         revision: crypto.randomUUID(),
         remaining: row.remaining - 1,
-        leaseUntil: Math.min(Date.now() + LEASE_MS, row.expiresAt),
+        leaseUntil: Math.min(Math.floor(now()) + LEASE_MS, row.expiresAt),
       };
       if (
         !(await infra.store.replace(key, row.revision, leased, signal)) ||
         signal.aborted
       )
         return 'held';
+      const budget = leased.leaseUntil - now();
+      if (budget <= 0) return 'held';
       const bounded = AbortSignal.any([
         signal,
-        AbortSignal.timeout(Math.max(1, leased.leaseUntil - Date.now())),
+        AbortSignal.timeout(Math.ceil(budget)),
       ]);
       const result = await observe(target.attemptId, bounded, {
         merchantId: intent.merchantId,
         batchId: intent.batchId,
         feedId: target.feedId,
+        leaseDeadline: leased.leaseUntil,
       });
-      if (bounded.aborted) return 'held';
+      if (bounded.aborted || now() >= leased.leaseUntil) return 'held';
       const next: JumiaHistoryReconciliationRecord = {
         ...leased,
         revision: crypto.randomUUID(),
@@ -184,7 +192,9 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
             ? 'requested'
             : 'stopped',
       };
-      return (await infra.store.replace(key, leased.revision, next, bounded))
+      return (await infra.store.replace(key, leased.revision, next, bounded)) &&
+        !bounded.aborted &&
+        now() < leased.leaseUntil
         ? result
         : 'held';
     },

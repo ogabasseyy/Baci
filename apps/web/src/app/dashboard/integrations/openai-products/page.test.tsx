@@ -14,6 +14,7 @@ it.each([
 ])('shows the current shop feed for %s', async (custom_domain, host) => {
   getMerchantForUser.mockResolvedValue({
     merchant: {
+      id: 'shop-id',
       slug: 'other',
       custom_domain,
       is_published: true,
@@ -23,13 +24,13 @@ it.each([
   });
   render(await Page());
   expect(screen.getByLabelText('Hosted URL')).toHaveValue(
-    `https://${host}/feeds/openai-products.jsonl`
+    `https://${host}/feeds/openai-products.jsonl?merchant_id=shop-id`
   );
   expect(screen.getByText(/USD/)).toBeInTheDocument();
 });
 it('withholds disabled feed links', async () => {
   getMerchantForUser.mockResolvedValue({
-    merchant: { slug: 'other', is_published: false },
+    merchant: { id: 'shop-id', slug: 'other', is_published: false },
   });
   render(await Page());
   expect(screen.queryByLabelText('Hosted URL')).toBeNull();
@@ -38,6 +39,7 @@ it('withholds disabled feed links', async () => {
 it('only offers a preview for an unconfirmed market', async () => {
   getMerchantForUser.mockResolvedValue({
     merchant: {
+      id: 'shop-id',
       slug: 'other',
       country: 'NG',
       payout_currency: 'NGN',
@@ -50,7 +52,29 @@ it('only offers a preview for an unconfirmed market', async () => {
     screen.getByRole('link', { name: /preview catalogue/i })
   ).toHaveAttribute(
     'href',
-    'https://other.usebaci.com/feeds/openai-products.jsonl?preview=1'
+    'https://other.usebaci.com/feeds/openai-products.jsonl?merchant_id=shop-id&preview=1'
   );
   expect(screen.queryByText(/paste the URL/i)).toBeNull();
+});
+
+it('uses a local merchant host and explains withdrawal', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  try {
+    getMerchantForUser.mockResolvedValue({
+      merchant: {
+        id: 'shop-id',
+        slug: 'other',
+        country: 'US',
+        payout_currency: 'USD',
+        is_published: true,
+      },
+    });
+    render(await Page());
+    expect(screen.getByLabelText('Hosted URL')).toHaveValue(
+      'http://other.localhost:3000/feeds/openai-products.jsonl?merchant_id=shop-id'
+    );
+    expect(screen.getByText(/is_eligible_search/)).toBeInTheDocument();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

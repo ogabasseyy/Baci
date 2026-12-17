@@ -1,3 +1,4 @@
+import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
 import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
 import {
   resolveCatalogProductAvailability,
@@ -86,7 +87,7 @@ function selections(variant: OpenAIFeedVariant) {
   const values: Record<string, string> = {};
   for (const [key, value] of Object.entries(variant.attributes ?? {})) {
     const axis = canonicalizeVariantAxis(key);
-    const name = axis === 'colour' ? 'color' : axis;
+    const name = canonicalizeCommerceVariantAxis(axis) ?? axis;
     if (
       options.has(name) &&
       (typeof value === 'string' || typeof value === 'number') &&

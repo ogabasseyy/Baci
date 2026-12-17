@@ -92,6 +92,14 @@ export async function createPublicOpenAIFeedResponse(
   try {
     const merchant = toOpenAIFeedMerchant(resolution.merchant);
     if (format === 'businessHub') {
+      // The host selects the shop. The subscription can only narrow that result.
+      const ids = request.nextUrl.searchParams.getAll('merchant_id');
+      if (ids.length !== 1 || ids[0] !== merchant.id) {
+        return NextResponse.json(
+          { error: 'Feed subscription not found' },
+          { status: 404, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
+        );
+      }
       const market = businessHubMarket(merchant);
       if (
         !market ||

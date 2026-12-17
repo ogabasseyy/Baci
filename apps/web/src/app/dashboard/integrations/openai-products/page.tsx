@@ -17,11 +17,16 @@ export default async function OpenAIProductsPage() {
   if (!merchant) return redirect(asRoute('/login'));
   if (!merchant.slug)
     return <p>Set a storefront address to get your product feed.</p>;
-  const url =
-    buildStoreUrl({
-      slug: merchant.slug,
-      custom_domain: merchant.custom_domain,
-    }) + STOREFRONT_FEED_ROUTES.openaiBusinessHub;
+  const origin =
+    process.env.NODE_ENV === 'development'
+      ? `http://${merchant.slug}.localhost:3000`
+      : buildStoreUrl({
+          slug: merchant.slug,
+          custom_domain: merchant.custom_domain,
+        });
+  const feed = new URL(STOREFRONT_FEED_ROUTES.openaiBusinessHub, origin);
+  feed.searchParams.set('merchant_id', merchant.id);
+  const url = feed.href;
   const market = businessHubMarket(merchant);
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   return (
@@ -82,11 +87,28 @@ export default async function OpenAIProductsPage() {
                 preview has product discovery disabled. Do not submit it to
                 Business Hub.
               </p>
-              <a className="underline" href={`${url}?preview=1`}>
+              <a className="underline" href={`${url}&preview=1`}>
                 Preview catalogue (JSONL)
               </a>
             </div>
           )}
+          <details>
+            <summary className="cursor-pointer font-medium">
+              Withdraw previously imported products
+            </summary>
+            <p className="mt-2">
+              Pause scheduled imports in Business Hub. Submit an updated
+              snapshot with the same item IDs and is_eligible_search set to
+              false for the products you want to withdraw. Set is_ads_eligible
+              to false too if you use ads.
+            </p>
+            <p className="mt-2">
+              Check the import results and confirm those items are no longer
+              eligible in Business Hub. Contact OpenAI support if you cannot
+              confirm removal. Disabling the Baci feed alone only stops future
+              downloads.
+            </p>
+          </details>
           <a
             className="underline"
             href="https://developers.openai.com/commerce/specs/feed"

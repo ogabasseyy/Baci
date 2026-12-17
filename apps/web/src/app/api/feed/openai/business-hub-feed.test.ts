@@ -113,3 +113,23 @@ it.each([
     expected,
   ]);
 });
+it('keeps storage and RAM aliases equivalent to canonical axes', () => {
+  function rows(storage: string, ram: string) {
+    return generateBusinessHubFeed(
+      [
+        {
+          ...phone,
+          variants: ['128GB', '256GB'].map((size, i) => ({
+            id: String(i),
+            attributes: { [storage]: size, [ram]: '8GB', cost: 'secret' },
+          })),
+        },
+      ],
+      shop,
+      base
+    );
+  }
+  const canonical = rows('storage', 'ram');
+  expect(canonical).toHaveLength(2);
+  expect(rows('storage_capacity', 'ram_options')).toEqual(canonical);
+});

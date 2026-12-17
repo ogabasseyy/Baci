@@ -14,7 +14,7 @@ const { merchant, product, parseLine } = createLegacyFeedTestFixtures();
 const request = () =>
   GET(
     new NextRequest(
-      'https://ogabassey.com/feeds/openai-products.jsonl?preview=1&merchant_slug=other',
+      'https://ogabassey.com/feeds/openai-products.jsonl?merchant_id=merchant-1&preview=1&merchant_slug=other',
       { headers: { host: 'ogabassey.com' } }
     )
   );
@@ -185,7 +185,7 @@ it('preserves feature options and row boundaries across chunks', async () => {
 it('withholds unconfirmed uploads before loading the catalogue', async () => {
   const res = await GET(
     new NextRequest(
-      'https://ogabassey.com/feeds/openai-products.jsonl?country=US',
+      'https://ogabassey.com/feeds/openai-products.jsonl?merchant_id=merchant-1&country=US',
       { headers: { host: 'ogabassey.com' } }
     )
   );
@@ -204,9 +204,12 @@ it('allows a US storefront with USD pricing to serve the default upload', async 
   });
   mocks.load.mockResolvedValue({ products: [product({ brand: 'Acme' })] });
   const res = await GET(
-    new NextRequest('https://shop.example.com/feeds/openai-products.jsonl', {
-      headers: { host: 'shop.example.com' },
-    })
+    new NextRequest(
+      'https://shop.example.com/feeds/openai-products.jsonl?merchant_id=merchant-1',
+      {
+        headers: { host: 'shop.example.com' },
+      }
+    )
   );
   expect(parseLine(await res.text())).toMatchObject({
     target_countries: ['US'],
@@ -214,4 +217,28 @@ it('allows a US storefront with USD pricing to serve the default upload', async 
     is_eligible_search: true,
     price: '50000.00 USD',
   });
+});
+
+it.each([
+  '',
+  '?merchant_id=previous',
+  '?merchant_id=merchant-1&merchant_id=other',
+])('rejects a missing, reassigned or ambiguous subscription %s', async (query) => {
+  mocks.resolve.mockResolvedValue({
+    success: true,
+    merchant: {
+      ...merchant,
+      country: 'US',
+      payout_currency: 'USD',
+      is_published: true,
+    },
+  });
+  const res = await GET(
+    new NextRequest(
+      `https://shop.example.com/feeds/openai-products.jsonl${query}`,
+      { headers: { host: 'shop.example.com' } }
+    )
+  );
+  expect(res.status).toBe(404);
+  expect(mocks.load).not.toHaveBeenCalled();
 });

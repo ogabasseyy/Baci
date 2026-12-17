@@ -69,3 +69,9 @@ test('creation stays opt-in and read-only consent never implies editing', () => 
   );
   assert.match(publish, /request publication/);
 });
+
+test('Muse creation and consent name only the initiating app', () => {
+  const html = renderConsentPage(state, '/interaction/example', 'Muse');
+  assert.match(html, /Let Muse create/);
+  assert.doesNotMatch(html, /ChatGPT/);
+});

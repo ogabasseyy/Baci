@@ -10,7 +10,7 @@ import { resendBuilderOnboardingEmail } from './resend-builder-onboarding-email'
 import { verifyBuilderOnboardingEmail } from './verify-builder-onboarding-email';
 
 export const metadata = {
-  title: 'Create your Baci store with ChatGPT',
+  title: 'Connect your Baci store',
   robots: { index: false, follow: false },
   referrer: 'origin',
 } as const;
@@ -52,8 +52,8 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
           )}
           {error === 'rate-limit' && (
             <p role="alert">
-              Too many verification attempts. Start a new connection from
-              ChatGPT in a few minutes.
+              Too many verification attempts. Start a new connection from your
+              app in a few minutes.
             </p>
           )}
           <button type="submit" className="primary">
@@ -90,8 +90,8 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
         <h1>Setup could not continue</h1>
         <p role="alert">
           {error === 'connection'
-            ? 'Start a new connection from ChatGPT to try again.'
-            : 'Start a new connection from ChatGPT in a few minutes to try again.'}
+            ? 'Start a new connection from your app to try again.'
+            : 'Start a new connection from your app in a few minutes to try again.'}
         </p>
       </>
     );
@@ -107,8 +107,9 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
         email.
       </p>
       <p className="note">
-        ChatGPT can view and edit drafts and renew access automatically. You
-        decide when to publish in Baci.
+        {flow.intent.clientId === 'baci-muse-builder-v1' ? 'Muse' : 'ChatGPT'}{' '}
+        can view and edit drafts and renew access automatically. You decide when
+        to publish in Baci.
       </p>
       <form action={approveBuilderOnboarding}>
         <input type="hidden" name="intent" value={flow.token} />

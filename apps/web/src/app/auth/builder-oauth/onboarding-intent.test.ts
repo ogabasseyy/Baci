@@ -27,10 +27,10 @@ it('accepts only a signed intent for the dedicated client and authorization URL'
     scope: 'openid',
     state,
   }).toString();
-  const sign = () =>
+  const sign = (client = 'baci-chatgpt-builder-v1') =>
     signBuilderOnboardingIntent(
       {
-        clientId: 'baci-chatgpt-builder-v1',
+        clientId: client,
         state,
         authorizationUrl: url.href,
         enrollmentId: '7299053f-3fbf-4815-8c2b-e52d774ba2c6',
@@ -39,6 +39,10 @@ it('accepts only a signed intent for the dedicated client and authorization URL'
       key
     );
   expect(readIntent(sign())?.email).toBe('owner@example.com');
+  expect(readIntent(sign('baci-muse-builder-v1'))?.intent.clientId).toBe(
+    'baci-muse-builder-v1'
+  );
+  expect(readIntent(sign('unknown-client'))).toBeNull();
   url.searchParams.set('prompt', 'none');
   expect(readIntent(sign())).toBeNull();
   expect(readIntent('unsigned')).toBeNull();

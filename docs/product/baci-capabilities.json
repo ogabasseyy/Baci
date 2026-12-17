@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T14:23:42Z",
-  "source_revision": "2173db3e63c7707f343f67be8f9592877bc81a2c",
-  "evidence_digest": "8131a197ddcfeb2bee6e5b442fadeed4b3ec2a16fa02b9ca6660f8b0e2846ac4",
-  "claims_digest": "64dfe21d3f63313198f2c12fc2d11c447888a6d8fba6157eebc875fa65326ba6",
-  "review_scope": "Reviewed Jumia saved submission history and recovery, plus Business Hub gzip downloads, subscription ownership and market restrictions. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T16:05:18Z",
+  "source_revision": "863976a30181a19823bd59e7dec7a381a5d41a52",
+  "evidence_digest": "52dc1ca960a02a4a385f84800c6f9f34614e75000d687c61c9fcf260c640de77",
+  "claims_digest": "b85c37637cb43296fda920a200bade242157240eccdba32169c2bee6e2b69004",
+  "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
   "capabilities": [
     {
       "id": "payments",
@@ -313,6 +313,20 @@
         "apps/builder-execution-proxy/worker.mjs",
         "packages/shared/src/experience/private-preview-fetch-context.mts",
         "supabase/migrations/20261204153000_builder_pilot_yield_busy_build.sql"
+      ]
+    },
+    {
+      "id": "muse-storefront-oauth",
+      "title": "Muse storefront builder authorization",
+      "status": "code_evidenced",
+      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts.",
+      "limitations": "The client does not grant publishing rights. Live authorization, hosted MCP tool discovery and directory approval require separate verification.",
+      "source_refs": [
+        "apps/web/tools/builder-auth/pilot-policy.ts",
+        "apps/web/tools/builder-auth/provider.ts",
+        "apps/web/tools/builder-auth/write-consent-page.ts",
+        "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx"
       ]
     },
     {

@@ -1,9 +1,8 @@
+import './run-phone-shopping-history.test-support';
 import { expect, it, vi } from 'vitest';
+import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
-const { recheckShoppingSelection } = await import(
-  './recheck-shopping-selection'
-);
 const { mock, user, options } = phoneShoppingFixture;
 it.each([
   0, 1,

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { z } from 'zod';
 import { BRILSTASH_DB_READ_TIMEOUT_MS } from '../../config/brilstash-feed';
+import { brilStashExpandedPageSchema } from '../../schemas/brilstash-expanded-page';
 import type { BrilStashFeedQuery } from '../../schemas/brilstash-feed-query';
 import { brilStashPageResultSchema } from '../../schemas/brilstash-page';
 import { createAnonClient } from '../supabase/anon';
@@ -13,7 +14,8 @@ type PageReadResult =
 
 export async function readBrilStashPage(
   bearer: string,
-  query: BrilStashFeedQuery
+  query: BrilStashFeedQuery,
+  fullDigest?: string
 ): Promise<PageReadResult> {
   const key = process.env.BRILSTASH_FEED_INGRESS_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) {
@@ -36,7 +38,8 @@ export async function readBrilStashPage(
     });
     const resultOrDeadline = await Promise.race([
       createAnonClient()
-        .rpc('read_brilstash_page', {
+        .rpc(fullDigest ? 'read_brilstash_full_page' : 'read_brilstash_page', {
+          ...(fullDigest ? { p_digest: fullDigest } : {}),
           p_bearer: bearer,
           p_page: query.page,
           p_limit: query.limit,
@@ -50,10 +53,13 @@ export async function readBrilStashPage(
     if (resultOrDeadline === DEADLINE) return { status: 'deadline' };
     const { data, error } = resultOrDeadline;
     if (error) return UNAVAILABLE;
-    const result = brilStashPageResultSchema.safeParse(data);
+    const result = (
+      fullDigest ? brilStashExpandedPageSchema : brilStashPageResultSchema
+    ).safeParse(data);
     if (!result.success) return UNAVAILABLE;
     const page = result.data;
     if (page.status === 'ok') {
+      if (fullDigest && page.payloadDigest !== fullDigest) return UNAVAILABLE;
       // Sandbox pagination preserves the total headers even when the requested
       // offset has no rows. An empty assortment has its own zero totals.
       const expectedCount = Math.max(

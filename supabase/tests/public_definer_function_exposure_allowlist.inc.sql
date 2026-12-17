@@ -32,6 +32,8 @@ SELECT * FROM (VALUES
    'partner route uses the anon client to close only the pending request bound to a signed merchant, credit order, connection and reference'),
   ('public.reconcile_verified_partner_order(uuid,uuid,text,jsonb,jsonb)',
    'internal verifier route attests independently verified evidence; anonymous clients cannot mint the receipt proof'),
+  ('public.read_brilstash_full_page(text,integer,integer,numeric,text)',
+   'BrilStash server uses anon with signed ingress and a registered installation bearer to read only the pinned active release'),
   ('public.read_brilstash_page(text,integer,integer,numeric)',
    'BrilStash feed verifies an installation-scoped bearer before returning a published catalogue page'),
   ('public.read_crossrem_catalog_withdrawals(uuid,jsonb)',

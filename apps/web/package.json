@@ -7,6 +7,7 @@
   },
   "scripts": {
     "process:gift-card-petrock-order": "NODE_OPTIONS=--conditions=react-server tsx src/scripts/process-gift-card-petrock-order.ts",
+    "brilstash:stage-full": "tsx src/scripts/stage-brilstash-full.ts",
     "brilstash:build": "tsx src/scripts/build-brilstash-catalogue.ts",
     "brilstash:verify": "tsx src/scripts/verify-brilstash-feed.ts",
     "brilstash:manage": "tsx src/scripts/manage-brilstash-catalogue.ts",

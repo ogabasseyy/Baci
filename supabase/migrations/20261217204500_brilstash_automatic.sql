@@ -118,13 +118,13 @@ BEGIN
     AND public.read_brilstash_page(p_bearer,1,100,250000)=pilot
     AND EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=i.id
        AND c.id=r.credential_id AND c.bearer_digest=sha256(convert_to(p_bearer,'UTF8'))
-       AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>statement_timestamp()))
+       AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()))
     AND private.brilstash_full_inventory_ok(r.id) IS TRUE
-    AND r.source_time <= statement_timestamp()
-    AND (r.source_time > statement_timestamp() - interval '26 hours' OR EXISTS (
+    AND r.source_time <= clock_timestamp()
+    AND (r.source_time > clock_timestamp() - interval '26 hours' OR EXISTS (
       SELECT FROM private.brilstash_full_refreshes f WHERE f.release_id=r.id
-        AND f.checked_at >= r.source_time AND f.checked_at <= statement_timestamp()
-        AND f.checked_at > statement_timestamp() - interval '26 hours'
+        AND f.checked_at >= r.source_time AND f.checked_at <= clock_timestamp()
+        AND f.checked_at > clock_timestamp() - interval '26 hours'
     )) AND r.id=snapshot.id)
       THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
     END IF;
@@ -333,7 +333,7 @@ WITH scope AS MATERIALIZED (
     CASE WHEN s.policy='off' THEN
       CASE WHEN s.kind='offer' THEN s.stock_quantity
         WHEN p.manage_stock IS FALSE THEN NULL
-        WHEN p.manage_stock
+        WHEN p.manage_stock AND NOT (s.kind='product' AND s.stock_quantity=0 AND coalesce(p.stock,0)>0)
           THEN s.stock_quantity END
     END AS inventory,
     (s.policy IN ('off','serialized_then_unlimited') AND s.kind<>'offer' AND p.manage_stock IS FALSE) AS "onDemand",
@@ -393,7 +393,7 @@ BEGIN
  SELECT * INTO STRICT control FROM private.brilstash_rotation
  WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected;
  SELECT * INTO STRICT prior FROM private.brilstash_full_releases
- WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR NO KEY UPDATE;
+ WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL;
  IF jsonb_typeof(stage->'identities') IS DISTINCT FROM 'object'
  OR jsonb_typeof(stage->'products') IS DISTINCT FROM 'array'
  OR EXISTS (
@@ -413,6 +413,14 @@ BEGIN
  OR (SELECT count(*) FROM jsonb_object_keys(prior.identities) k WHERE NOT ((stage->'identities') ? k))
     * 10 > jsonb_array_length(prior.products)
  THEN RAISE EXCEPTION 'unsafe BrilStash change'; END IF;
+ IF prior.products IS DISTINCT FROM stage->'products' OR prior.identities IS DISTINCT FROM stage->'identities' THEN
+ IF NOT EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
+   AND (protected_until IS NULL OR protected_until<clock_timestamp())
+   AND control.quiet_until-interval '1 hour'+make_interval(secs=>partner_drain_seconds+10+promotion_allowance_seconds)<=clock_timestamp() ) THEN RETURN 'deferred'; END IF;
+ IF (control.downloaded AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
+ END IF;
+ PERFORM 1 FROM private.brilstash_full_releases WHERE id=prior.id AND revoked_at IS NULL FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Stale release'; END IF;
  IF prior.products=stage->'products' AND prior.identities=stage->'identities' THEN
    PERFORM private.refresh_brilstash_full((stage->>'merchantId')::uuid);
    IF private.brilstash_source_fingerprint(prior.installation_id) IS DISTINCT FROM source_hash
@@ -420,8 +428,6 @@ BEGIN
    THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';
  END IF;
- IF control.quiet_until>clock_timestamp() OR (control.downloaded AND control.quiet_until+interval '3 hours'>clock_timestamp())
-   OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
  PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
  -- Only a changed publication needs the lease lock. Re-read after
  -- locking the prior release so concurrent page extensions are observed.
@@ -556,7 +562,7 @@ WITH scope AS MATERIALIZED (
     encode(sha256(convert_to('["' || s.kind || '","' || s.parent::text || '",' ||
       coalesce(to_json(s.condition)::text,'null') || ',[' || coalesce(specs.identity_parts,'') || ']]','UTF8')),'hex') AS identity_hash,
     CASE WHEN s.manage_stock IS FALSE AND s.policy IN ('off','serialized_then_unlimited') THEN 100
-         WHEN s.manage_stock AND s.policy='off'
+         WHEN s.manage_stock AND s.policy='off' AND NOT (s.kind='product' AND s.stock_quantity=0 AND coalesce(parent_product.stock,0)>0)
          THEN s.stock_quantity END AS units, (s.attributes IS NULL OR jsonb_typeof(s.attributes)='object') AS valid_attributes
   FROM sources s JOIN public.products parent_product ON parent_product.id=s.parent
   JOIN scope i ON i.merchant_id=parent_product.merchant_id

@@ -58,7 +58,7 @@ WITH scope AS MATERIALIZED (
     CASE WHEN s.policy='off' THEN
       CASE WHEN s.kind='offer' THEN s.stock_quantity
         WHEN p.manage_stock IS FALSE THEN NULL
-        WHEN p.manage_stock
+        WHEN p.manage_stock AND NOT (s.kind='product' AND s.stock_quantity=0 AND coalesce(p.stock,0)>0)
           THEN s.stock_quantity END
     END AS inventory,
     (s.policy IN ('off','serialized_then_unlimited') AND s.kind<>'offer' AND p.manage_stock IS FALSE) AS "onDemand",

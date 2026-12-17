@@ -4,6 +4,7 @@ VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-00000000
 INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
 SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
   '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
+UPDATE public.product_variants SET attributes='{"ram":8.0}' WHERE id=md5('full-1')::uuid;
 CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
   SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
     md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
@@ -25,6 +26,8 @@ BEGIN
   SELECT jsonb_build_object('installationId','30000000-0000-4000-8000-000000000003',
     'merchantId','20000000-0000-4000-8000-000000000001','pilotDigest',pilot->>'payloadDigest',
     'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('e',64),
+    'identities',jsonb_object_agg(fixture.full_id(n),encode(sha256(convert_to(
+      '["variant","49000000-0000-4000-8000-000000000001",null,' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']','UTF8')),'hex')),
     'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
       'external_id',fixture.full_id(n),'product_url','https://example.invalid/'||n) ORDER BY n))::text
     INTO stage FROM generate_series(1,100) n;
@@ -54,6 +57,15 @@ BEGIN
   THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT changed_selection;
+UPDATE public.product_variants SET attributes='{"color":"Blue"}' WHERE id=md5('full-100')::uuid;
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'stale expanded attributes'; END IF; END $$;
+ROLLBACK TO changed_selection;
+UPDATE public.product_variants SET condition='used' WHERE id=md5('full-100')::uuid;
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'stale expanded condition'; END IF; END $$;
+ROLLBACK TO changed_selection;
 SAVEPOINT expanded_sellout;
 UPDATE public.product_variants SET stock_quantity=99 WHERE id=md5('full-100')::uuid;
 DO $$ BEGIN
@@ -118,6 +130,7 @@ VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-00000000
 INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
 SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
   '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
+UPDATE public.product_variants SET attributes='{"ram":8.0}' WHERE id=md5('full-1')::uuid;
 CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
   SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
     md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')

@@ -26,6 +26,7 @@ import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidan
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 import { reconcileShoppingBudget } from './reconcile-shopping-budget';
 import { requestShoppingDecision } from './request-shopping-decision';
+import { focusLookup } from './resolve-lookup-reference';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -64,16 +65,17 @@ export async function runPhoneShoppingTurn(input: {
     const choice = proposed?.targets[0];
     // Rebase stale references only for a single unambiguous model.
     const ordinals = readPhoneOrdinals(latest.content);
+    if (!proposed || latestModels.length || ordinals.first || ordinals.second)
+      return proposed;
+    if (proposed.intent === 'lookup' && proposed.targets.length === 2)
+      return focusLookup(proposed, prior, latest.content);
     // The transcript may still contain a discarded comparison. Keep the
     // sole explicit state reference when the planner also emitted a stale peer.
     if (
-      proposed?.intent === 'recommend' &&
+      proposed.intent === 'recommend' &&
       proposed.buyingGoal &&
       proposed.targets.length === 2 &&
-      prior?.targets.length === 1 &&
-      !latestModels.length &&
-      !ordinals.first &&
-      !ordinals.second
+      prior?.targets.length === 1
     ) {
       const active = proposed.targets.filter(
         (t) =>
@@ -92,13 +94,10 @@ export async function runPhoneShoppingTurn(input: {
       )
         return { ...proposed, targets: active };
     }
-    return proposed?.targets.length === 1 &&
+    return proposed.targets.length === 1 &&
       prior?.targets.length === 1 &&
       choice?.reference === 1 &&
-      choice.model.toLowerCase() === prior.targets[0].model &&
-      !latestModels.length &&
-      !ordinals.first &&
-      !ordinals.second
+      choice.model.toLowerCase() === prior.targets[0].model
       ? { ...proposed, targets: [{ ...choice, reference: 0 }] }
       : proposed;
   };

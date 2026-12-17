@@ -197,3 +197,36 @@ it.each([
     refine(latest, latest, 'red', [256])?.targets[0].colors ?? []
   ).not.toContain('red');
 });
+
+it('keeps the recommended config when a lookup echoes an empty comparison peer', async () => {
+  const other = { model: 'iphone 12', colors: [], storage: [], conditions: [] };
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user('Do you have the one you recommended in blue?')],
+    prior: {
+      ...prior,
+      targets: [other, phone],
+      suggestion: { index: 1, gb: 256, condition: 'used' },
+    },
+    decision: {
+      admitted: true,
+      plan: {
+        intent: 'lookup',
+        priority: 'stock',
+        budget: null,
+        targets: [
+          other,
+          {
+            ...phone,
+            reference: 1,
+            colors: ['blue'],
+            optionEvidence: { colors: 'the one you recommended in blue' },
+          },
+        ],
+      },
+    },
+  });
+  expect(turn?.state?.targets).toMatchObject([
+    { ...phone, storage: [256], colors: ['blue'] },
+  ]);
+});

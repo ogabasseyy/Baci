@@ -6,7 +6,17 @@ const mockReplace = jest.fn();
 const mockGetSession = jest.fn();
 const mockExchangeCodeForSession = jest.fn();
 const mockSyncAuthenticatedState = jest.fn();
+const mockTrackEvent = jest.fn();
+const mockRecordCrashBreadcrumb = jest.fn();
 let mockParams: Record<string, string | string[] | undefined> = {};
+
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
+}));
+jest.mock('@/lib/crash-diagnostics', () => ({
+  recordCrashBreadcrumb: (...args: unknown[]) =>
+    mockRecordCrashBreadcrumb(...args),
+}));
 
 jest.mock('expo-router', () => ({
   router: { replace: (...args: unknown[]) => mockReplace(...args) },
@@ -98,7 +108,7 @@ it('exchanges a cold-start PKCE code and syncs auth state before routing', async
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)/account');
 });
 
-it('redirects immediately to login when the callback includes a provider error', async () => {
+it('emits auth_oauth_cancelled and redirects immediately when callback receives access_denied', async () => {
   mockParams = { error: 'access_denied', returnTo: '/account' };
 
   render(<AuthCallback />);
@@ -107,5 +117,63 @@ it('redirects immediately to login when the callback includes a provider error',
   });
 
   expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+  expect(mockTrackEvent).toHaveBeenCalledWith('auth_oauth_cancelled', {
+    cancel_stage: 'provider_cancelled',
+    cold_start: true,
+    error_code: 'access_denied',
+    provider: 'google',
+  });
+  expect(mockTrackEvent).not.toHaveBeenCalledWith(
+    'auth_oauth_failed',
+    expect.anything()
+  );
+  expect(mockReplace).toHaveBeenCalledWith('/auth/login');
+});
+
+it('emits auth_oauth_failed when callback receives a genuine provider error', async () => {
+  mockParams = { error: 'server_error', returnTo: '/account' };
+
+  render(<AuthCallback />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+  expect(mockTrackEvent).toHaveBeenCalledWith('auth_oauth_failed', {
+    cold_start: true,
+    error_code: 'server_error',
+    failure_stage: 'provider_error',
+    provider: 'google',
+  });
+  expect(mockTrackEvent).not.toHaveBeenCalledWith(
+    'auth_oauth_cancelled',
+    expect.anything()
+  );
+  expect(mockReplace).toHaveBeenCalledWith('/auth/login');
+});
+
+it('emits auth_oauth_failed when callback code exchange fails', async () => {
+  mockExchangeCodeForSession.mockResolvedValueOnce({
+    data: { session: null, user: null },
+    error: { code: 'invalid_grant', message: 'Invalid grant' },
+  });
+  mockParams = { code: 'bad-code', returnTo: '/account' };
+
+  render(<AuthCallback />);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(mockTrackEvent).toHaveBeenCalledWith('auth_oauth_failed', {
+    cold_start: true,
+    error_code: 'invalid_grant',
+    failure_stage: 'code_exchange',
+    provider: 'google',
+  });
+  expect(mockTrackEvent).not.toHaveBeenCalledWith(
+    'auth_oauth_cancelled',
+    expect.anything()
+  );
   expect(mockReplace).toHaveBeenCalledWith('/auth/login');
 });

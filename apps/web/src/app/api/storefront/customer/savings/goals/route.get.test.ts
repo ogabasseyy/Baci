@@ -109,6 +109,12 @@ describe('/api/storefront/customer/savings/goals GET', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(mockResolveCustomerSavingsContext).toHaveBeenCalledWith({
+      identifiers: { merchantSlug: 'ogabassey' },
+      includePaystackSubaccount: false,
+      supabase: { authScope: 'customer' },
+      user: { email: 'jane@example.com', id: 'user-1' },
+    });
     expect(body.summary).toEqual({
       activeGoalCount: 1,
       savingsBalance: 150000,

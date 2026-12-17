@@ -7,8 +7,9 @@ import { createLogger } from '@/lib/logger';
 
 const log = createLogger('Order');
 // The auth transport permits an immediate recovery attempt after its first
-// four-second deadline. Keep checkout bounded while allowing both attempts.
-const CHECKOUT_SESSION_REFRESH_TIMEOUT_MS = 9_000;
+// four-second deadline. Keep checkout bounded while allowing both attempts
+// plus processLock contention headroom.
+const CHECKOUT_SESSION_REFRESH_TIMEOUT_MS = 12_000;
 
 export type CheckoutAuth = {
   refreshSession: (currentSession?: {

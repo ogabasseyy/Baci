@@ -45,6 +45,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const resolved = await resolveCustomerSavingsContext({
       identifiers: parsed.data,
+      includePaystackSubaccount: false,
       supabase: auth.supabase,
       user: auth.user,
     });

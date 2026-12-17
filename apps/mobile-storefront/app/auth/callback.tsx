@@ -8,6 +8,7 @@ import { exchangeOAuthCodeSingleFlight } from '@/lib/auth/oauth-code-exchange';
 import {
   extractSafeOAuthErrorCode,
   trackOAuthAttempt,
+  trackOAuthCancelled,
   trackOAuthFailed,
   trackOAuthSucceeded,
 } from '@/lib/auth/oauth-telemetry';
@@ -66,19 +67,29 @@ export default function AuthCallback() {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
     async function completeCallbackAndRedirect() {
-      const providerError =
+      const resolvedErrorCode =
         getSingleParam(errorCode) ??
         getSingleParam(error) ??
-        getSingleParam(error_code) ??
-        getSingleParam(error_description);
+        getSingleParam(error_code);
+      const providerError =
+        resolvedErrorCode ?? getSingleParam(error_description);
 
       if (providerError) {
-        trackOAuthFailed({
-          coldStart: true,
-          errorCode: providerError,
-          failureStage: 'provider_error',
-          provider: 'google',
-        });
+        if (resolvedErrorCode === 'access_denied') {
+          trackOAuthCancelled({
+            cancelStage: 'provider_cancelled',
+            coldStart: true,
+            errorCode: resolvedErrorCode,
+            provider: 'google',
+          });
+        } else {
+          trackOAuthFailed({
+            coldStart: true,
+            errorCode: providerError,
+            failureStage: 'provider_error',
+            provider: 'google',
+          });
+        }
         router.replace('/auth/login');
         return;
       }

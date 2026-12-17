@@ -90,14 +90,12 @@ export function evaluateCreateCatalogPage(
   )
     return hold('catalog-invalid');
   const { shopId, businessClientCode } = work.scope;
-  if (
-    products.some(
-      (product) => product.shop.id !== shopId || product.variations.length === 0
-    )
-  )
+  if (products.some((product) => product.shop.id !== shopId))
     return hold('catalog-conflict');
 
-  const productIds = products.map(({ id }) => id);
+  const productIds = products
+    .filter(({ variations }) => variations.length > 0)
+    .map(({ id }) => id);
   const witnesses = products.flatMap((product) =>
     product.variations.map((variation) => ({
       productId: product.id,
@@ -119,6 +117,11 @@ export function evaluateCreateCatalogPage(
           },
         }
       : hold(reason);
+
+  // An empty product prevents positive coverage, but does not erase facts
+  // observed on other products. The held census lists only witnessed IDs.
+  if (productIds.length !== products.length)
+    return holdCensus('catalog-conflict');
 
   const scanProducts = [...checkpoint.seenProductIds, ...productIds];
   const scanVariations = [...checkpoint.seenVariationIds, ...variationIds];

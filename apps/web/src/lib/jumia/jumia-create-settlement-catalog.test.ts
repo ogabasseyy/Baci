@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import { retrievedProduct } from '@/schemas/jumia/catalog-products.test-fixtures';
 import {
+  type JumiaCreateSettlementEvidence,
+  reconcileJumiaCreateStep,
+} from './jumia-create-settlement';
+import {
   catalog,
   feed,
   fixture,
@@ -21,6 +25,9 @@ it.each(
         'repeat',
         'duplicate-id',
         'malformed',
+        'empty-companion',
+        'empty-only',
+        'empty-qualified',
       ] as const
     ).map((kind) => ({ ...arrangement, kind }))
   )
@@ -35,31 +42,50 @@ it.each(
     match: true,
     second: true,
     variationId: kind === 'duplicate-id' ? id(10) : id(12),
-    wrongClient: true,
+    wrongClient: kind !== 'empty-qualified',
   });
   const body = held.body as { products: (typeof retrievedProduct)[] };
   const variations = body.products[0].variations;
   const witness = {
     ...retrievedProduct.variations[0],
     id: kind === 'different-id' ? id(13) : id(10),
-    sellerSku: kind === 'different-sku' || kind === 'malformed' ? 'X' : skuA,
+    sellerSku: ['different-sku', 'malformed', 'empty-companion'].includes(kind)
+      ? 'X'
+      : skuA,
   };
   if (witnessFirst) variations.unshift(witness);
   else variations.push(witness);
   if (kind === 'malformed')
     variations.push({ ...witness, id: 'no-canonical-variation-id' });
+  const empty = { ...body.products[0], id: id(14), variations: [] };
+  if (kind === 'empty-only') body.products = [empty];
+  if (kind === 'empty-companion' || kind === 'empty-qualified')
+    body.products.push(empty);
 
   if (heldFirst) original.items.reverse();
   const exact = catalog({ match: true });
   const scans = heldFirst ? [held, exact] : [exact, held];
   const f = fixture(original, [feed(['COMPLETED', 'COMPLETED']), ...scans]);
+  const observations: (JumiaCreateSettlementEvidence | undefined)[] = [];
+  const step = () =>
+    reconcileJumiaCreateStep(
+      {
+        ...f.ports,
+        save(work, checkpoint, signal, evidence) {
+          observations.push(evidence);
+          return f.ports.save(work, checkpoint, signal, evidence);
+        },
+      },
+      new AbortController().signal
+    );
 
-  expect(await f.step()).toBe('progressed');
-  expect(await f.step()).toBe('progressed');
-  expect(await f.step()).toBe('finished');
+  expect(await step()).toBe('progressed');
+  expect(await step()).toBe('progressed');
+  expect(await step()).toBe('finished');
   expect(f.checkpoint()).toMatchObject({
     rows: original.items.map(({ sellerSku }) =>
-      sellerSku === skuA && (kind === 'repeat' || kind === 'malformed')
+      sellerSku === skuA &&
+      ['repeat', 'malformed', 'empty-only', 'empty-qualified'].includes(kind)
         ? { kind: 'created', sellerSku, variationId: id(10) }
         : {
             kind: 'unresolved',
@@ -69,6 +95,18 @@ it.each(
           }
     ),
   });
+  const observedHeld = observations[heldFirst ? 1 : 2];
+  if (kind === 'empty-companion' || kind === 'empty-qualified') {
+    expect(observedHeld).toMatchObject({
+      kind: 'catalog-hold',
+      productIds: [id(9)],
+      witnesses: [
+        { productId: id(9), variationId: witnessFirst ? id(10) : id(12) },
+        { productId: id(9), variationId: witnessFirst ? id(12) : id(10) },
+      ],
+    });
+  }
+  if (kind === 'empty-only') expect(observedHeld).toBeUndefined();
 });
 
 it.each([

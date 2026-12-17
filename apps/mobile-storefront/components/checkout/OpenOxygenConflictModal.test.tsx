@@ -73,3 +73,35 @@ describe('OpenOxygenConflictModal', () => {
     ).toBeTruthy();
   });
 });
+
+it('explains an eligibility hold without suggesting an unavailable cancellation', () => {
+  render(
+    <OpenOxygenConflictModal
+      colors={Colors.light}
+      openOrder={{
+        ...OPEN_ORDER,
+        stage: 'eligibility_required',
+        canCancel: false,
+      }}
+      onResolve={jest.fn()}
+    />
+  );
+  expect(screen.getByText(/eligibility check/i)).toBeTruthy();
+  expect(screen.queryByText(/eligibility_required|cancel it/i)).toBeNull();
+});
+
+it('identifies the previously closed order and the remaining unpaid one separately', () => {
+  render(
+    <OpenOxygenConflictModal
+      openOrder={{
+        ...OPEN_ORDER,
+        canCancel: false,
+        previousOrderNumber: 'ORD-CLOSED',
+      }}
+      colors={Colors.light}
+      onResolve={jest.fn()}
+    />
+  );
+  expect(screen.getByText(/ORD-CLOSED/)).toBeTruthy();
+  expect(screen.queryByText(/or cancel it/i)).toBeNull();
+});

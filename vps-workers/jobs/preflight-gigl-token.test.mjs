@@ -25,6 +25,9 @@ const commonEnv = {
   PETROCK_ENABLED: 'true',
   PETROCK_ENABLED_TIERS: 'blacklist',
   PETROCK_REMEDIATION_ENABLED: 'true',
+  QUIZ_EDGE_WORKER_URL:
+    'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev',
+  QUIZ_EDGE_PUBLICATION_SECRET: 'a'.repeat(64),
   QUIZ_PHASE: '1a',
   QUIZ_PRODUCTION_APPROVED: 'false',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',

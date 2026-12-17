@@ -3085,7 +3085,6 @@ describe('[category]/[productSlug] page render', () => {
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'merchant-start',
       'product-hints',
-      `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledTimes(1);
 
@@ -3329,7 +3328,6 @@ describe('[category]/[productSlug] page render', () => {
       expect(routeEvents).toEqual([
         `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
         'merchant-start',
-        `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       ]);
     });
     expect(mockOgabasseyPdpProductResourceHints).not.toHaveBeenCalled();
@@ -3351,7 +3349,6 @@ describe('[category]/[productSlug] page render', () => {
     expect(routeEvents).toEqual([
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'merchant-start',
-      `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'product-hints',
     ]);
 
@@ -3416,6 +3413,7 @@ describe('[category]/[productSlug] page render', () => {
       'hp-laptop-14-ep0063nia',
       { includeVariants: true }
     );
+    expect(mockGetCachedProductLcpHint).toHaveBeenCalledTimes(2);
     expect(warnSpy).toHaveBeenCalledWith(
       'Unable to prewarm OgaBassey PDP LCP hint:',
       'hp-laptop-14-ep0063nia',

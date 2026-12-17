@@ -41,13 +41,15 @@ export function resetPublishedEdgeEventsForTests(): void {
 export async function syncFinalizedEdgeQuizShards(
   client: QuizFinalizationClient,
   options: {
+    publicationSecret?: string;
     fetchImpl?: typeof fetch;
     nowMs?: number;
     deadlineMs?: number;
   } = {}
 ): Promise<{ eventsPublished: number; eventsFailed: number; pending?: true }> {
   const workerUrl = getQuizEdgeWorkerUrl();
-  const coordinatorSecret = getQuizInternalCoordinatorSecret();
+  const coordinatorSecret =
+    options.publicationSecret ?? getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret)
     return { eventsPublished: 0, eventsFailed: 0, pending: true };
 

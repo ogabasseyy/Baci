@@ -162,8 +162,8 @@ secret value.
 `deploy.sh` runs `jobs/preflight-direct-web-workers.mjs` before installing the
 crontab. The preflight checks the Supabase values, credential-free HTTPS web
 and GIGL origins, the restricted GIGL tracking credential, Petrock
-token/encryption-key/rollout flags, explicit quiz gates, and the two additional
-quiz production secrets. It prints only variable names and fixed validation
+token/encryption-key/rollout flags, explicit quiz gates, the Quiz Worker origin and
+publication key, and the two additional quiz production secrets. It prints only variable names and fixed validation
 reasons, never values. Each direct TypeScript CLI repeats its essential
 preflight at runtime so later configuration drift exits nonzero instead of
 returning a successful skip.
@@ -201,9 +201,10 @@ absent from this allowlist. Their schedules
 invoke the matching `bin/process-*.sh` wrapper directly against the full Baci
 checkout. The GIGL poller uses its restricted database role rather than the
 Supabase service role. Petrock reconciliation and GIGL tracking do not send
-`CRON_SECRET` or make HTTP calls to Web. The quiz finalizer runs its database
-work locally and sends the existing `CRON_SECRET` only to
-`POST https://usebaci.com/api/quiz/finalize` for bounded Edge publication.
+`CRON_SECRET` or make HTTP calls to Web. The quiz finalizer runs publication and privacy checks
+on the VPS using a dedicated Cloudflare publication key. Follow the
+[Quiz Worker cutover](../docs/runbooks/quiz-edge-archive-retention.md#direct-vps-publication-and-privacy)
+before activating a new release. Both scheduled modes avoid the Web quiz endpoint.
 The GIGL tracking API route remains an
 authenticated manual fallback, but Vercel Cron no longer schedules it. The
 notification route remains on Vercel until its legacy admin-client graph is

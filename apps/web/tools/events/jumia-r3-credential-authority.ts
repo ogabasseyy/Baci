@@ -16,6 +16,10 @@ const selfAuthorization =
   'apps/web/src/app/api/marketplace/jumia/connect/retained-self-authorization.ts';
 const reviewedWebWires = new Map(
   Object.entries({
+    [`${root}jumia-create-product-transport.ts`]:
+      '8d8f7e10918d5175c189e8fd39dda743e541c3879016b341eb0a22ad9c2c9410',
+    [`${root}jumia-create-read-once.ts`]:
+      '2e74567e0aa611071239177b3bd528e3ca0002692734636395beb26d662af5da',
     [`${root}web-order-expo-acceptance.ts`]:
       '26a65f835042e174d8be6e8d97dfa7d735c943851c7a6d530a06692f836476f8',
     [`${root}web-order-expo-receipts.ts`]:
@@ -155,7 +159,6 @@ function targetFromSpecifier(specifier: string): string | undefined {
     )?.[1];
   return name && `${root}${name}.ts`;
 }
-
 function hasOnlyNamedImport(
   file: ts.SourceFile,
   specifier: string,
@@ -180,7 +183,6 @@ function hasOnlyNamedImport(
   }
   return !additional(file);
 }
-
 function allowsCoordinatorImport(
   path: string,
   file: ts.SourceFile,
@@ -195,7 +197,6 @@ function allowsCoordinatorImport(
     hasOnlyNamedImport(file, specifier, entry)
   );
 }
-
 function refusedImport(
   path: string,
   file: ts.SourceFile,
@@ -225,7 +226,6 @@ function refusedImport(
     !allowsCoordinatorImport(path, file, specifier, target)
   );
 }
-
 function refusedEdge(
   path: string,
   source: string,

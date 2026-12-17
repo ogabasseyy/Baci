@@ -24,7 +24,7 @@ export default async function OpenAIProductsPage() {
           slug: merchant.slug,
           custom_domain: merchant.custom_domain,
         });
-  const feed = new URL(STOREFRONT_FEED_ROUTES.openaiBusinessHub, origin);
+  const feed = new URL(STOREFRONT_FEED_ROUTES.openaiBusinessHubGzip, origin);
   feed.searchParams.set('merchant_id', merchant.id);
   const url = feed.href;
   const market = businessHubMarket(merchant);
@@ -62,9 +62,9 @@ export default async function OpenAIProductsPage() {
                 <CopyButton value={url} label="Copy feed URL" />
               </div>
               <p className="text-sm text-muted-foreground">
-                This public JSONL file reflects eligible products from your
-                storefront. Items need a brand, description, image and positive
-                price.
+                This public gzip-compressed JSONL file reflects eligible
+                products from your storefront. Items need a brand, description,
+                image and positive price.
               </p>
               <ol className="list-decimal space-y-2 pl-5">
                 <li>
@@ -88,7 +88,7 @@ export default async function OpenAIProductsPage() {
                 Business Hub.
               </p>
               <a className="underline" href={`${url}&preview=1`}>
-                Preview catalogue (JSONL)
+                Preview catalogue (.jsonl.gz)
               </a>
             </div>
           )}

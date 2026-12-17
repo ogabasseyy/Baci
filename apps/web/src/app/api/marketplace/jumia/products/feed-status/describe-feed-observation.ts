@@ -5,16 +5,35 @@ import {
 } from '@/lib/jumia/jumia-feed-status-normalization';
 import type { JumiaFeedDetailsResponse } from '@/schemas/jumia';
 
+function isExactIdentifier(value: string): boolean {
+  return value.length > 0 && value === value.trim();
+}
+
 /** Project only a feed observation, never QC, product identity or raw details. */
 export function describeFeedObservation(
   feed: JumiaFeedDetailsResponse,
   feedId: string,
   mappings: PendingFeedMapping[]
 ): 'COMPLETED' | 'PARTIAL' | 'REJECTED' | 'UNVERIFIED' {
+  // A provider item cannot account for two distinct local mappings.
+  const selectedSkus = new Set(
+    mappings.map((mapping) => mapping.jumia_seller_sku)
+  );
   if (
+    selectedSkus.size === 0 ||
+    selectedSkus.size !== mappings.length ||
+    !isExactIdentifier(feedId) ||
     feed.feedSid !== feedId ||
     feed.feedType !== 'ProductCreate' ||
-    feed.feedSource !== 'API'
+    feed.feedSource !== 'API' ||
+    mappings.some(
+      ({ jumia_seller_sku: sku }) => sku !== null && !isExactIdentifier(sku)
+    ) ||
+    feed.feedItems.some(
+      ({ sellerSKU, productSid }) =>
+        !isExactIdentifier(sellerSKU) ||
+        (productSid !== undefined && !isExactIdentifier(productSid))
+    )
   ) {
     return 'UNVERIFIED';
   }
@@ -34,9 +53,8 @@ export function describeFeedObservation(
   const skus = new Set<string>();
   const productSids = new Set<string>();
   for (const item of feed.feedItems) {
-    const productSid = item.productSid?.trim();
+    const { productSid } = item;
     if (
-      !item.sellerSKU.trim() ||
       skus.has(item.sellerSKU) ||
       !productSid ||
       productSids.has(productSid) ||
@@ -49,10 +67,7 @@ export function describeFeedObservation(
     skus.add(item.sellerSKU);
     productSids.add(productSid);
   }
-  return mappings.every(
-    ({ jumia_seller_sku }) =>
-      jumia_seller_sku !== null && skus.has(jumia_seller_sku)
-  )
+  return [...selectedSkus].every((sku) => sku !== null && skus.has(sku))
     ? 'COMPLETED'
     : 'UNVERIFIED';
 }

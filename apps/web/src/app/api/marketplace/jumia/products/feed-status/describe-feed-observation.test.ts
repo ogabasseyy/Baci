@@ -52,4 +52,70 @@ describe('describeFeedObservation', () => {
       ])
     ).toBe('UNVERIFIED');
   });
+
+  it('does not share a single provider item between two local mappings of one SKU', () => {
+    expect(
+      describeFeedObservation(feed(), 'feed-1', [
+        mapping(),
+        mapping({ id: 'mapping-2' }),
+      ])
+    ).toBe('UNVERIFIED');
+  });
+
+  it('does not report partial evidence against duplicate selected mapping SKUs', () => {
+    expect(
+      describeFeedObservation(feed({ total: 2, failed: 1 }), 'feed-1', [
+        mapping(),
+        mapping({ id: 'mapping-2' }),
+      ])
+    ).toBe('UNVERIFIED');
+  });
+
+  it('observes completion when two local mappings each have a distinct matching item', () => {
+    const second = {
+      ...item,
+      sellerSKU: 'SKU-2',
+      productSid: 'provider-product-2',
+    };
+    expect(
+      describeFeedObservation(
+        feed({ total: 2, completed: 2, feedItems: [item, second] }),
+        'feed-1',
+        [mapping(), mapping({ id: 'mapping-2', jumia_seller_sku: 'SKU-2' })]
+      )
+    ).toBe('COMPLETED');
+  });
+
+  it('does not report completion without any selected mappings', () => {
+    expect(describeFeedObservation(feed(), 'feed-1', [])).toBe('UNVERIFIED');
+  });
+
+  it('does not trust a padded feed identifier even if both sides match', () => {
+    expect(
+      describeFeedObservation(feed({ feedSid: ' feed-1 ' }), ' feed-1 ', [
+        mapping(),
+      ])
+    ).toBe('UNVERIFIED');
+  });
+
+  it('does not trust a padded SKU even if both sides match', () => {
+    const sellerSKU = ' SKU-1 ';
+    expect(
+      describeFeedObservation(
+        feed({ feedItems: [{ ...item, sellerSKU }] }),
+        'feed-1',
+        [mapping({ jumia_seller_sku: sellerSKU })]
+      )
+    ).toBe('UNVERIFIED');
+  });
+
+  it('does not trim a padded provider product identifier into trusted evidence', () => {
+    expect(
+      describeFeedObservation(
+        feed({ feedItems: [{ ...item, productSid: ' provider-product-1 ' }] }),
+        'feed-1',
+        [mapping()]
+      )
+    ).toBe('UNVERIFIED');
+  });
 });

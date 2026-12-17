@@ -235,9 +235,14 @@ const MODEL_FAMILY_ENTRIES: readonly ModelFamilyAuthorityEntry[] = [
     /\b(?:Xiaomi\s+)?Redmi\s+A\b/i,
     /\bRedmi\s+A[0-9]+\b/i,
   ]),
-  fam('xiaomi', 'redmi-15', 'Redmi 15', /^(?:Xiaomi )?Redmi 15/i, [
-    /\b(?:Xiaomi\s+)?Redmi\s+15\b/i,
-  ]),
+  fam(
+    'xiaomi',
+    'redmi-15',
+    'Redmi 15',
+    /^(?:Xiaomi )?Redmi 15/i,
+    [/\b(?:Xiaomi\s+)?Redmi\s+15\b/i],
+    2
+  ),
   fam('xiaomi', 'xiaomi-t', 'Xiaomi T Series', /^(?:Xiaomi )?[0-9]+T/i, [
     /\bXiaomi\s+[0-9]{1,2}T\b/i,
   ]),

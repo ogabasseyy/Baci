@@ -1,9 +1,7 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
-import {
-  PreparedPriceGuide,
-  priceGuideRange,
-  priceGuideRows,
-} from '../../listing-price-guide';
+import { PreparedPriceGuide } from '../../prepared-price-guide';
+import { priceGuideRange } from '../../price-guide-range';
+import { priceGuideRows } from '../../price-guide-rows';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';

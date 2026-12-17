@@ -8,7 +8,6 @@ import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/categ
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { buildStoreUrl } from '@/lib/store-url';
-import { getStorefrontAgentAvailability } from '@/lib/storefront-agent-availability';
 import {
   buildHubPaginationBasePath,
   resolveCarriedHubSlug,
@@ -27,6 +26,7 @@ import {
   resolveCategoryPageName,
   toClientCategoryPageProducts,
 } from './category-page-content-helpers';
+import type { PageProps } from './category-page-content-props';
 import { buildCategoryPageContentSchemas } from './category-page-content-schema';
 import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
@@ -39,23 +39,11 @@ import {
   shouldRenderStaticPprMissingCategory,
 } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
+import { CategoryPriceGuide } from './category-price-guide';
 import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
-import { ListingPriceGuide } from './listing-price-guide';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
-
-interface PageProps {
-  params: Promise<{ slug: string; category: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-  titleHeading?: 'h1' | 'h2';
-  canonicalBaseUrl?: string;
-  seoPageName?: string;
-  trustedGraphics?: boolean;
-  hubSlug?: string;
-  /** Only true on the dynamic `[category]/page.tsx` route; false on curated hubs. */
-  emitStaticQuerySeoTags?: boolean;
-}
 
 export async function CategoryPageContent({
   canonicalBaseUrl,
@@ -276,35 +264,18 @@ export async function CategoryPageContent({
           />
         </V2ComparisonScope>
         <div className={`${categoryPageStyles.page} flow-root pb-20`}>
-          {merchant.slug === 'ogabassey' &&
-            currencyCode === 'NGN' &&
-            currentPage === 1 &&
-            !graphics &&
-            !graphicsHub &&
-            !hubSlug &&
-            !trustedGraphics &&
-            !data.productsQueryFailed && (
-              <ListingPriceGuide
-                label={categoryName}
-                products={categoryPageProducts
-                  .slice(0, STOREFRONT_PRODUCTS_PER_PAGE)
-                  .map((product) => ({
-                    ...product,
-                    id: String(product.id),
-                    slug: product.slug ?? '',
-                    condition: product.condition ?? '',
-                    price: product.rawPrice,
-                    availability:
-                      getStorefrontAgentAvailability({
-                        manage_stock: product.manage_stock,
-                        stock: product.stock,
-                      }).availability === 'in_stock'
-                        ? ('InStock' as const)
-                        : ('OutOfStock' as const),
-                  }))}
-                prefix={baseUrl}
-              />
+          <CategoryPriceGuide
+            merchantSlug={merchant.slug}
+            currencyCode={currencyCode}
+            currentPage={currentPage}
+            filtered={Boolean(
+              graphics || graphicsHub || hubSlug || trustedGraphics
             )}
+            failed={data.productsQueryFailed}
+            categoryName={categoryName}
+            categoryPageProducts={categoryPageProducts}
+            baseUrl={baseUrl}
+          />
           <CategoryHubSections hub={hubContent} />
         </div>
       </CategoryPageMerchantShell>

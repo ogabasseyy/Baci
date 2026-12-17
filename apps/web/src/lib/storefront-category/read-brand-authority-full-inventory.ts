@@ -19,7 +19,7 @@ export const BRAND_AUTHORITY_PRODUCTS_SELECT = `
   id, name, slug, description, images, category, brand, price,
   compare_at_price, condition, stock, stock_quantity, manage_stock,
   is_parent, parent_product_id, ${PRODUCT_KEY_SPECS_RELATION_SELECT},
-  has_condition_offers, updated_at,
+  has_variants, has_condition_offers, updated_at,
   categories:category_id(id, name, slug),
   product_categories(categories(id, name, slug))
 `;

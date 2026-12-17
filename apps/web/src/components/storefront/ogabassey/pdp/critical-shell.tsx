@@ -9,6 +9,7 @@ import {
   type CurrencyConfig,
   formatCurrencyWithConfig,
 } from '@/lib/currency';
+import { getCompactOffer } from './compact-offer';
 import { OgabasseyPdpCriticalConditionBadge } from './critical-commerce-condition.client';
 import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
 import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
@@ -110,6 +111,11 @@ export function OgabasseyPdpCriticalShell({
   product,
   summaryCommerce,
 }: OgabasseyPdpCriticalShellProps) {
+  const hero = initialImage || product.image;
+  const compactOffer = getCompactOffer(product.id, hero).enabled;
+  const intro = product.descriptionExcerpt ? (
+    <p data-ogabassey-pdp-intro>{product.descriptionExcerpt}</p>
+  ) : null;
   const aggregateRatingCount = Math.max(
     product.reviewCount,
     product.ratingCount
@@ -150,15 +156,19 @@ export function OgabasseyPdpCriticalShell({
             />
           )}
         </nav>
-        <div data-ogabassey-pdp-grid>
+        <div
+          data-ogabassey-pdp-grid
+          data-ogabassey-pdp-compact={compactOffer || undefined}
+        >
           <div data-ogabassey-pdp-image-frame>
             {product.brand ? (
               <span data-ogabassey-pdp-image-eyebrow>{product.brand}</span>
             ) : null}
             <OgabasseyPdpCriticalProductImage
+              productId={product.id}
               alt={product.name}
               fallbackImage={fallbackImage || product.image}
-              initialImage={initialImage || product.image}
+              initialImage={hero}
             />
             <OgabasseyPdpCriticalConditionBadge
               conditionPreset={conditionPreset}
@@ -175,9 +185,7 @@ export function OgabasseyPdpCriticalShell({
             </p>
             <p data-ogabassey-pdp-brand>{product.brand}</p>
             <h1 data-ogabassey-pdp-title>{product.name}</h1>
-            {product.descriptionExcerpt ? (
-              <p data-ogabassey-pdp-intro>{product.descriptionExcerpt}</p>
-            ) : null}
+            {!compactOffer && intro}
             {hasRatingRow ? (
               <div data-ogabassey-pdp-rating-row>
                 {hasRatingSignal ? (
@@ -202,7 +210,10 @@ export function OgabasseyPdpCriticalShell({
               </div>
             )}
           </div>
-          <div data-ogabassey-pdp-commerce-slot>{children}</div>
+          <div data-ogabassey-pdp-commerce-slot>
+            {children}
+            {compactOffer && intro}
+          </div>
         </div>
       </div>
       </section>

@@ -51,6 +51,7 @@ export async function ResponsiveProductImageHint({
     <OgabasseyPdpProductResourceHints
       fetchPriority="low"
       src={src}
+      productId={result.product.id}
       {...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {})}
     />
   );

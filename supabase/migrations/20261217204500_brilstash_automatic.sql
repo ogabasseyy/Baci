@@ -83,13 +83,19 @@ BEGIN
     AND i.catalogue_revision=r.catalogue_revision AND i.admission='open' AND i.retired_at IS NULL
   WHERE r.digest=coalesce(rotation.current_digest,p_digest) AND (rotation.root IS NULL OR rotation.installation_id=i.id) AND r.revoked_at IS NULL AND r.pilot_digest=pilot->>'payloadDigest'
     AND r.pilot_generation_id=(pilot->>'generationId')::uuid AND r.credential_id=(pilot->>'credentialId')::uuid
+    -- Revalidate all eligibility predicates in this one statement snapshot.
+    AND public.read_brilstash_page(p_bearer,1,100,250000)=pilot
+    AND EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=i.id
+       AND c.id=r.credential_id AND c.bearer_digest=sha256(convert_to(p_bearer,'UTF8'))
+       AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>statement_timestamp()))
+    AND private.brilstash_full_inventory_ok(r.id) IS TRUE
     AND r.source_time <= statement_timestamp()
     AND (r.source_time > statement_timestamp() - interval '26 hours' OR EXISTS (
       SELECT FROM private.brilstash_full_refreshes f WHERE f.release_id=r.id
         AND f.checked_at >= r.source_time AND f.checked_at <= statement_timestamp()
         AND f.checked_at > statement_timestamp() - interval '26 hours'
     ));
-  IF NOT FOUND OR private.brilstash_full_inventory_ok(snapshot.id) IS NOT TRUE THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
+  IF NOT FOUND THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
   total := jsonb_array_length(snapshot.products);
   start_at := (p_page::bigint - 1)*100;
   IF start_at >= total THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
@@ -157,8 +163,11 @@ CREATE TABLE private.brilstash_identity_history (
 ALTER TABLE private.brilstash_identity_history ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.brilstash_identity_history FROM PUBLIC,anon,authenticated,service_role;
 INSERT INTO private.brilstash_identity_history
- SELECT DISTINCT installation_id,x.key,x.value FROM private.brilstash_full_releases r
- CROSS JOIN LATERAL jsonb_each_text(r.identities) x;
+ -- Quarantine conflicting historical identities. The sentinel cannot match
+ -- any SHA-256 so the trigger refuses their reuse without operator repair.
+ SELECT installation_id,x.key,CASE WHEN count(DISTINCT x.value)=1 THEN min(x.value) ELSE 'conflict' END
+ FROM private.brilstash_full_releases r CROSS JOIN LATERAL jsonb_each_text(r.identities) x
+ GROUP BY installation_id,x.key;
 CREATE FUNCTION private.brilstash_index_release() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 BEGIN
@@ -248,7 +257,7 @@ BEGIN
  OR (stage->>'sourceTime')::timestamptz < clock_timestamp()-interval '30 minutes'
  OR stage->>'pilotDigest' IS DISTINCT FROM prior.pilot_digest
  OR (SELECT count(*) FROM jsonb_object_keys(prior.identities) k WHERE NOT ((stage->'identities') ? k))
-    > greatest(1,jsonb_array_length(prior.products)/10)
+    * 10 > jsonb_array_length(prior.products)
  THEN RAISE EXCEPTION 'unsafe BrilStash change'; END IF;
  IF prior.products=stage->'products' AND prior.identities=stage->'identities' THEN
    PERFORM private.refresh_brilstash_full((stage->>'merchantId')::uuid);

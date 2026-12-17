@@ -24,6 +24,7 @@ beforeEach(() => {
 it.each([
   ['Nigeria', 'NGN', 'NG', false, 'merchant-1'],
   ['Nigeria', 'NGN', 'NG', true, OGABASSEY_MERCHANT_ID],
+  ['Nigeria', 'NGN', 'NG', false, OGABASSEY_MERCHANT_ID],
   ['US', 'USD', 'US', true, 'merchant-1'],
 ] as const)('streams a gzip file for %s without HTTP decoding', async (country, currency, code, enabled, id) => {
   mocks.resolve.mockResolvedValue({

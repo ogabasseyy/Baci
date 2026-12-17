@@ -91,6 +91,9 @@ export async function createPublicOpenAIFeedResponse(
 
   try {
     const merchant = toOpenAIFeedMerchant(resolution.merchant);
+    const preview =
+      format === 'businessHub' &&
+      request.nextUrl.searchParams.getAll('preview').includes('1');
     if (format === 'businessHub') {
       // The host selects the shop. The subscription can only narrow that result.
       const ids = request.nextUrl.searchParams.getAll('merchant_id');
@@ -101,10 +104,7 @@ export async function createPublicOpenAIFeedResponse(
         );
       }
       const market = businessHubMarket(merchant);
-      if (
-        !market ||
-        (!market.enabled && request.nextUrl.searchParams.get('preview') !== '1')
-      ) {
+      if (!market || (!market.enabled && !preview)) {
         return NextResponse.json(
           {
             error:
@@ -119,12 +119,11 @@ export async function createPublicOpenAIFeedResponse(
     );
     const baseUrl = buildRequestBaseUrl(request);
     const resolvedImageManifest = imageManifest ?? {};
-    const feedLines = generators[format](
-      products,
-      merchant,
-      baseUrl,
-      resolvedImageManifest
-    );
+    const args = [products, merchant, baseUrl, resolvedImageManifest] as const;
+    const feedLines =
+      format === 'businessHub'
+        ? generators.businessHub(...args, { preview })
+        : generators[format](...args);
     if (format === 'businessHub' && !feedLines.length) {
       return NextResponse.json(
         { error: 'No eligible products for Business Hub' },

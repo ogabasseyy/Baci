@@ -134,6 +134,7 @@ export function verifyStorefrontOtp(
     '/api/storefront/auth/verify-code',
     {
       audience: 'native',
+      sessionOnly: true,
       email,
       merchantSlug: CONFIG.MERCHANT_SLUG,
       token,

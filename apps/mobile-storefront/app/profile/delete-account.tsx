@@ -53,13 +53,16 @@ export default function DeleteAccountScreen() {
       const result = await deleteAccount();
 
       if (result.success) {
-        setIsConfirmed(false);
+        // Dismiss to the existing tabs before acknowledging the alert. Keep
+        // the login guard suspended until this route leaves the stack.
+        router.dismissTo('/');
 
         Alert.alert(
           'Account deleted',
           'Your account has been permanently deleted from this app.',
-          [{ text: 'OK', onPress: () => router.replace('/') }]
+          [{ text: 'OK' }]
         );
+        return;
       } else {
         toast.error(result.error || 'Unable to delete your account right now.');
       }
@@ -93,11 +96,11 @@ export default function DeleteAccountScreen() {
     );
   };
 
-  if (redirectTo) {
+  if (redirectTo && !isDeleting) {
     return <Redirect href={redirectTo} />;
   }
 
-  if (isAuthLoading) {
+  if (isAuthLoading || (isDeleting && !user)) {
     return (
       <>
         <Stack.Screen options={{ title: 'Delete Account' }} />

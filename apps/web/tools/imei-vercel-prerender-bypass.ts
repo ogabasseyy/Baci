@@ -152,6 +152,29 @@ function assertPrivateSessionHeaders(
   }
 }
 
+function assertUtilityHeaders(anonymousHeaders: Headers, path: string) {
+  const cdnCacheControl = anonymousHeaders.get('cdn-cache-control');
+  if (cdnCacheControl !== 'max-age=270, stale-while-revalidate=30') {
+    throw new Error(
+      `${path}: anonymous CDN-Cache-Control ${cdnCacheControl}, expected max-age=270, stale-while-revalidate=30`
+    );
+  }
+  const anonCacheControl = anonymousHeaders.get('cache-control') ?? '';
+  const anonTokens = anonCacheControl
+    .split(',')
+    .map((directive) => directive.trim().toLowerCase());
+  if (
+    !anonTokens.includes('public') ||
+    !anonTokens.includes('max-age=0') ||
+    !anonTokens.includes('must-revalidate') ||
+    anonTokens.includes('private')
+  ) {
+    throw new Error(
+      `${path}: anonymous Cache-Control ${anonCacheControl}, expected public, max-age=0, must-revalidate`
+    );
+  }
+}
+
 export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
   const documentHeaders = {
     accept: 'text/html',
@@ -206,26 +229,11 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       anonymousHeaders = latestHeaders;
     } else {
       anonymousHeaders = await read(documentHeaders);
-      const cdnCacheControl = anonymousHeaders.get('cdn-cache-control');
-      if (cdnCacheControl !== 'max-age=270, stale-while-revalidate=30') {
-        throw new Error(
-          `${path}: anonymous CDN-Cache-Control ${cdnCacheControl}, expected max-age=270, stale-while-revalidate=30`
-        );
-      }
-      const anonCacheControl = anonymousHeaders.get('cache-control') ?? '';
-      const anonTokens = anonCacheControl
-        .split(',')
-        .map((directive) => directive.trim().toLowerCase());
-      if (
-        !anonTokens.includes('public') ||
-        !anonTokens.includes('max-age=0') ||
-        !anonTokens.includes('must-revalidate') ||
-        anonTokens.includes('private')
-      ) {
-        throw new Error(
-          `${path}: anonymous Cache-Control ${anonCacheControl}, expected public, max-age=0, must-revalidate`
-        );
-      }
+      assertUtilityHeaders(anonymousHeaders, path);
+      // Check a second navigation as well: the warmed ISR response can
+      // override browser Cache-Control even when the first response is correct.
+      anonymousHeaders = await read(documentHeaders);
+      assertUtilityHeaders(anonymousHeaders, path);
     }
 
     const probes = requireCloudflareHit ? IMEI_SESSION_PROBES : SESSION_PROBES;

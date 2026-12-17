@@ -8,6 +8,7 @@ import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { stripHtmlTags } from '@/lib/sanitize-core';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 import { getCurrencyFractionDigits } from '@/lib/storefront-currency-price';
+import { canonicalizeVariantAxis } from '@/lib/storefront-specs/variant-attributes';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import type { OpenAIFeedVariant } from './feed-data';
 import type { Merchant, Product } from './feed-types';
@@ -84,7 +85,8 @@ const options = new Set([
 function selections(variant: OpenAIFeedVariant) {
   const values: Record<string, string> = {};
   for (const [key, value] of Object.entries(variant.attributes ?? {})) {
-    const name = key.trim().toLowerCase();
+    const axis = canonicalizeVariantAxis(key);
+    const name = axis === 'colour' ? 'color' : axis;
     if (
       options.has(name) &&
       (typeof value === 'string' || typeof value === 'number') &&
@@ -163,10 +165,6 @@ export function generateBusinessHubFeed(
     const url = buildAgentProductUrl({ baseUrl, product });
     if (!publicUrl(url) || new URL(url).origin !== new URL(baseUrl).origin)
       continue;
-    const inventory = {
-      ...product,
-      manage_stock: product.manage_stock !== false,
-    };
     const variants = product.variants?.length ? product.variants : [undefined];
     if (product.has_variants && !product.variants?.length) continue;
     const rows = variants.flatMap((variant) => {
@@ -183,10 +181,10 @@ export function generateBusinessHubFeed(
           ? money(product.compare_at_price)
           : undefined;
       const { availability } = variant
-        ? resolveCatalogVariantAvailability(inventory, variant, {
+        ? resolveCatalogVariantAvailability(product, variant, {
             missingVariantStockPolicy: 'zero',
           })
-        : resolveCatalogProductAvailability(inventory);
+        : resolveCatalogProductAvailability(product);
       const link = new URL(url);
       const selection = variant ? selections(variant) : undefined;
       if (variant) link.searchParams.set('variantId', variant.id);

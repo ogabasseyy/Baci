@@ -62,3 +62,54 @@ it('normalizes public variant options without leaking other attributes', () => {
     price: '50000.00 NGN',
   });
 });
+it('keeps equivalent storefront option aliases in the same group', () => {
+  const rows = generateBusinessHubFeed(
+    [
+      {
+        ...phone,
+        variants: [
+          {
+            id: '1',
+            attributes: { Colour: 'Red', 'SIM Type': 'Dual', color_hex: 'fff' },
+          },
+          { id: '2', attributes: { Color: 'Red', simType: 'Single' } },
+        ],
+      },
+    ],
+    shop,
+    base
+  );
+  expect(rows.map((line) => parseLine(line).variant_dict)).toEqual([
+    { color: 'Red', sim_type: 'Dual' },
+    { color: 'Red', sim_type: 'Single' },
+  ]);
+});
+it.each([
+  null,
+  undefined,
+  true,
+])('matches storefront stock tracking for %s', (manage_stock) => {
+  const item = {
+    ...phone,
+    stock: 0,
+    manage_stock,
+    inventory_tracking_policy: 'off',
+  };
+  const rows = generateBusinessHubFeed(
+    [
+      item,
+      {
+        ...item,
+        id: 'parent',
+        variants: [{ id: 'v', attributes: { size: 'M' }, stock_quantity: 0 }],
+      },
+    ],
+    shop,
+    base
+  );
+  const expected = manage_stock ? 'out_of_stock' : 'in_stock';
+  expect(rows.map((line) => parseLine(line).availability)).toEqual([
+    expected,
+    expected,
+  ]);
+});

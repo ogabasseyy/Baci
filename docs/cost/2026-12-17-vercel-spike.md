@@ -54,3 +54,44 @@ Release both Web and the VPS worker through the normal reviewed pipeline. No dat
 - Repeat anonymous GETs of a known comparison, check the one-hour CDN headers and HIT, and verify a self-pair returns 404. Check signed-in, RSC and preview variants for no-store. Compare unique unapproved paths and active CPU per invocation.
 - During a retained-only period, expect about 60 successful quiz POSTs per hour. Verify prompt wakeup at event changes and privacy propagation.
 - Separate the seat from usage. Dec 16 needs a $3.01/day reduction. At the cycle's blended $27.62/165 CPU-hours, 18 CPU minutes per 12 hours equal about $0.10/day. Even removing those CPU charges and the entire $1.28 ISR write line leaves roughly $3.13/day if all other charges hold. Measure collateral CPU, memory and transfer reductions before projecting savings. If still over budget, rank the remaining routes by origin bytes, GB-hours and CPU, and compare cold regeneration after deployments with steady traffic. Do not infer dollars from tag counts.
+
+## Follow-up on CPU, memory and transfer
+
+On Dec 17 around 11:14 UTC, the project's rolling 12-hour [Functions](https://vercel.com/basseys-projects-d7395611/baci/observability/vercel-functions) and [PPR](https://vercel.com/basseys-projects-d7395611/baci/observability/ppr) dashboards showed 59K function invocations, approximately 3 hours active CPU, 281 ms p75 active CPU and 492 MB average memory usage against 2.05 GB provisioned. There were 29K dynamic PPR invocations, alongside 21K shell misses, 2.6K stale shells and 6.2K shell hits. A shell hit can still invoke dynamic code. The iPhone 15 shell showed 100% hits with 347 dynamic invocations. Route rows split concrete product paths, so sorting by the largest single row understates the cost of product pages as a group.
+
+| Route family | CDN requests | Cached | Outgoing CDN bytes | Function detail |
+| --- | ---: | ---: | ---: | --- |
+| Product pages | 18K | 23.1% | 688.6 MB | iPhone 14 Pro alone had 517 invocations, 2m CPU |
+| Comparison | 4.3K | 53% | 111.57 MB | 4.3K invocations, 14m CPU |
+| Blog articles | 3.2K | 10.6% | 110.06 MB | No aggregate CPU row |
+| Event intake | 4.3K | 0% | 0.31 MB | 4.3K invocations, 4m CPU |
+
+These are [CDN delivery](https://vercel.com/basseys-projects-d7395611/baci/observability/fast-data-transfer) bytes. They indicate response size and demand. They do not measure Fast Origin Transfer. Do not multiply these bytes by the origin rate, convert average process usage to GB-hours, or sum the middleware and function request counts. No paid telemetry was enabled.
+
+### Cloudflare evidence
+
+A separate rolling 12-hour Cloudflare adaptive analytics sample on ogabassey.com grouped successful HTML requests by user agent. The browser or crawler can supply any user agent. Counts are estimates and rolling windows differ slightly.
+
+| User agent | HTML 200 | Dynamic | Miss | Hit |
+| --- | ---: | ---: | ---: | ---: |
+| Googlebot | 8,169 | 6,261 | 1,758 | 77 |
+| Meta WebIndexer | 7,956 | 4,566 | 2,918 | 433 |
+| Meta ExternalAgent | 2,437 | 58 | 1,564 | 759 |
+
+The three groups accounted for 18,562 of 29,793 successful HTML requests (62.3%) and 809 MB of 1,303 MB delivered. Columns omit other cache states. OgabasseyCatalogAudit contributed 945 requests including 805 misses. A separate comparison-path sample across statuses counted 6,504 requests, including 4,263 labelled Googlebot or one of the two Meta agents. Cloudflare and Vercel counts are taken at different layers.
+
+The bot Worker explicitly excludes nonempty queries. On the iPhone 14 Pro PDP, 397 of 400 Googlebot-labelled requests were dynamic. A canonical probe hit the bot partition, and two probes of an actual variant URL returned Cloudflare DYNAMIC and Vercel BYPASS. The document was 403,023 bytes uncompressed with 64 distinct variantId links and a 67,187-character ProductGroup script. A 125-second read-only Worker sample observed 114 GETs. Of 33 Googlebot-labelled requests on two-segment paths excluding blog, account, assets, API and relay traffic, 26 had variantId. This is a short sample, not a 12-hour query breakdown. No raw request headers or query values are recorded here.
+
+### Product lookup and backend work
+
+The early image preload and route control independently requested the same variant-aware data. Both race orders reproduced two application reads. The patch shares one successful lookup per merchant and exact product slug within the React render. An authoritative read retries a failed preload once. A routing-first failure propagates. Full details, canonicalization and variant selection still run normally. This removes one call site per matching render. An inner Next cache hit could already avoid a physical database call.
+
+The [External APIs](https://vercel.com/basseys-projects-d7395611/baci/observability/external-apis) dashboard showed 436K Supabase calls. Independent project-wide PostgreSQL statement deltas over 505 seconds included 238 product core reads (7.09 s SQL), 187 cluster guide reads (41.84 s SQL), and 291 storefront snapshot reads (0.70 s SQL). These include non-Vercel clients. The largest elapsed-time statement was a long-poll event consumer, excluded from the storefront diagnosis.
+
+### Decision thresholds
+
+On Dec 16, CPU, provisioned memory, origin transfer and ISR writes contributed about $3.94 combined. Other metered usage contributed about $0.57. At unchanged other usage the four drivers must fall by about 76.5% together. An 80% cut would leave about $1.36/day as a planning scenario. The replay and the application read reduction do not establish that saving.
+
+1. Compare equivalent 24-hour billing windows after the web and VPS releases. Record deployment counts, quiz state, catalog writes and crawler volume. Split PDP, compare, blog and API traffic. Measure cluster-guide wall time and PDP core calls per render before changing timeouts.
+2. At the bot Worker, first measure repeated requests by exact product and variant within a 30-minute window using aggregate counters. If repeats are material, test a distinct, anonymous, validated variant partition with purge coverage. Preserve deep-link selection, metadata, authentication and RSC isolation. Never collapse all variants onto a single HTML key. For predominantly unique variants prioritize reusing the invariant product rendering work.
+3. Keep search indexing and commerce links intact. Avoid repeated full-catalog audit crawls on unchanged rows. Verify cloud billing after any change before attributing savings.

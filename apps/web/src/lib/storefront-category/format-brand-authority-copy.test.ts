@@ -196,3 +196,17 @@ describe('formatBrandAuthorityCopy', () => {
     );
   });
 });
+
+it('avoids repeating phones in Apple iPhone hub copy', () => {
+  const copy = formatBrandAuthorityCopy({
+    merchantBusinessName: 'Ogabassey',
+    productCount: 42,
+    countrySuffix: ' in Nigeria',
+    categorySlug: 'smartphones',
+    brandKey: 'apple',
+    brandDisplayName: 'Apple iPhone',
+  });
+  expect(copy.heading).toBe('Apple iPhone Prices in Nigeria');
+  expect(copy.metaDescription).toContain('42 Apple iPhones from Ogabassey');
+  expect(copy.intro).toContain('42 Apple iPhones from Ogabassey');
+});

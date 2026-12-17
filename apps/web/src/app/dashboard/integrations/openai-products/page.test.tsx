@@ -24,7 +24,7 @@ it.each([
   });
   render(await Page());
   expect(screen.getByLabelText('Hosted URL')).toHaveValue(
-    `https://${host}/feeds/openai-products.jsonl?merchant_id=shop-id`
+    `https://${host}/feeds/openai-products.jsonl.gz?merchant_id=shop-id`
   );
   expect(screen.getByText(/USD/)).toBeInTheDocument();
 });
@@ -52,7 +52,7 @@ it('only offers a preview for an unconfirmed market', async () => {
     screen.getByRole('link', { name: /preview catalogue/i })
   ).toHaveAttribute(
     'href',
-    'https://other.usebaci.com/feeds/openai-products.jsonl?merchant_id=shop-id&preview=1'
+    'https://other.usebaci.com/feeds/openai-products.jsonl.gz?merchant_id=shop-id&preview=1'
   );
   expect(screen.queryByText(/paste the URL/i)).toBeNull();
 });
@@ -71,7 +71,7 @@ it('uses a local merchant host and explains withdrawal', async () => {
     });
     render(await Page());
     expect(screen.getByLabelText('Hosted URL')).toHaveValue(
-      'http://other.localhost:3000/feeds/openai-products.jsonl?merchant_id=shop-id'
+      'http://other.localhost:3000/feeds/openai-products.jsonl.gz?merchant_id=shop-id'
     );
     expect(screen.getByText(/is_eligible_search/)).toBeInTheDocument();
   } finally {

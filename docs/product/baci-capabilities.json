@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T15:18:29Z",
-  "source_revision": "ac4e9920e357262724a6edb43052f34f8591bc3e",
-  "evidence_digest": "175a984f5e2074a343f568c08f3105f3a8e074086451b3f2062dafbd32db00a2",
-  "claims_digest": "26513f44acf4e2e04a23a1748c0ed1bc1cab5bda9378ced1fdae5165331d4cf9",
+  "reviewed_at": "2026-12-17T15:37:44Z",
+  "source_revision": "50570ee567c03b129b25c629776fd2793ea1bb2c",
+  "evidence_digest": "98ed764dfec9fb49e2affff55a7e3a9d7a7990651c89285901afcd4094751bc0",
+  "claims_digest": "5f47ce28758dee26547a17dac044534ba3baf4748ee204e4af2c43a657c70e0d",
   "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
   "capabilities": [
     {

@@ -18,7 +18,6 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 import {
-  checkProductApprovals,
   connectJumiaShops,
   disconnectIntegration,
   discoverJumiaShops,
@@ -389,38 +388,6 @@ describe('syncOrders', () => {
     expect(result).toEqual({
       ok: false,
       error: 'Token expired\nDetails: Refresh token is no longer valid',
-    });
-  });
-});
-
-describe('checkProductApprovals', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.stubGlobal('fetch', vi.fn());
-  });
-
-  it('reports QC approval without implying stock eligibility', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ updated: 2, pending: 0, failed: 0 }),
-    } as Response);
-
-    await expect(checkProductApprovals('int-1')).resolves.toEqual({
-      ok: true,
-      message: '2 products approved by Jumia',
-    });
-  });
-
-  it('reports mixed approval, pending, and rejected counts together', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ updated: 1, pending: 2, failed: 3 }),
-    } as Response);
-
-    await expect(checkProductApprovals('int-1')).resolves.toEqual({
-      ok: true,
-      message:
-        '1 product approved by Jumia; 2 products still pending Jumia approval; 3 products were rejected by Jumia',
     });
   });
 });

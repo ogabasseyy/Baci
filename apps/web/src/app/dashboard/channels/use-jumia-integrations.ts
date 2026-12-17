@@ -7,7 +7,7 @@ import {
   jumiaDiscoveredShopSchema,
   jumiaSelfAuthorizationDiscoveryResponseSchema,
 } from '@/schemas/jumia/self-authorization';
-import { buildJumiaApprovalToastMessage } from './jumia-approval-toast';
+import { buildJumiaFeedStatusToastMessage } from './jumia-feed-status-toast';
 
 export interface JumiaIntegration {
   id: string;
@@ -244,7 +244,7 @@ export async function syncOrders(
   }
 }
 
-export async function checkProductApprovals(
+export async function checkProductFeedStatus(
   integrationId: string
 ): Promise<{ ok: boolean; message?: string; error?: string }> {
   try {
@@ -252,23 +252,19 @@ export async function checkProductApprovals(
       `/api/marketplace/jumia/products/feed-status?integrationId=${encodeURIComponent(integrationId)}`,
       { method: 'POST' }
     );
-    const data = await response.json();
-    if (!response.ok) {
+    if (response.ok) {
       return {
-        ok: false,
-        error: data.error || 'Could not check product approvals',
+        ok: true,
+        message: buildJumiaFeedStatusToastMessage(await response.json()),
       };
     }
-    return {
-      ok: true,
-      message: buildJumiaApprovalToastMessage(data),
-    };
   } catch {
-    return {
-      ok: false,
-      error: 'Could not check product approvals — please try again',
-    };
+    // Keep network and malformed responses on the same safe error path.
   }
+  return {
+    ok: false,
+    error: 'Could not check Jumia feed status — please try again',
+  };
 }
 
 // Re-export for tests that assert shop shape validation.

@@ -8,6 +8,7 @@ import {
   type Mock,
   vi,
 } from 'vitest';
+import { registerProtectedCachedStreamTests } from './protected-cached-stream.test-support';
 
 type RouteModule = typeof import('./route');
 
@@ -108,12 +109,23 @@ export function registerCachedStreamTests({
 
     afterEach(() => {
       vi.unstubAllGlobals();
-      expect(mocks.rpc).not.toHaveBeenCalled();
       expect(mocks.fetch).not.toHaveBeenCalled();
     });
 
+    registerProtectedCachedStreamTests(
+      { GET, params, request },
+      { batchId, createdAt, feedId, feedRow, merchantId },
+      { mocks, pageQuery }
+    );
+
+    const readLegacy: TestContext['GET'] = async (...args) => {
+      const response = await GET(...args);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      return response;
+    };
+
     it('reads the merchant batch and default item stream with only safe columns', async () => {
-      const response = await GET(request(), params());
+      const response = await readLegacy(request(), params());
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(mocks.from.mock.calls).toEqual([
@@ -171,7 +183,7 @@ export function registerCachedStreamTests({
 
     it('queries only feeds when requested and preserves an unknown feed with no receipt', async () => {
       pageQuery.limit.mockResolvedValueOnce({ data: [feedRow], error: null });
-      const response = await GET(
+      const response = await readLegacy(
         request(`?merchantId=${merchantId}&section=feeds`),
         params()
       );
@@ -205,7 +217,7 @@ export function registerCachedStreamTests({
 
     it('keeps aggregate totals on an empty terminal page', async () => {
       pageQuery.limit.mockResolvedValueOnce({ data: [], error: null });
-      const response = await GET(request(), params());
+      const response = await readLegacy(request(), params());
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         batch: { totalItems: 12, cancelledItems: 3 },
@@ -223,7 +235,7 @@ export function registerCachedStreamTests({
         data: [itemRow, { ...itemRow, id: extraItemId }],
         error: null,
       });
-      const response = await GET(
+      const response = await readLegacy(
         request(`?merchantId=${merchantId}&limit=1&cursor=${incomingCursor}`),
         params()
       );
@@ -245,7 +257,7 @@ export function registerCachedStreamTests({
 
     it('returns not found without reading a child stream when no scoped batch is visible', async () => {
       batchQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
-      const response = await GET(request(), params());
+      const response = await readLegacy(request(), params());
       expect(response.status).toBe(404);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(mocks.from).toHaveBeenCalledExactlyOnceWith(
@@ -259,7 +271,7 @@ export function registerCachedStreamTests({
       { data: { ...batchRow, id: productId }, error: null },
     ])('fails closed without reading a child stream for a bad batch reply', async (reply) => {
       batchQuery.maybeSingle.mockResolvedValueOnce(reply);
-      const response = await GET(request(), params());
+      const response = await readLegacy(request(), params());
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({
         error: 'Unable to load Jumia export batch',
@@ -276,7 +288,7 @@ export function registerCachedStreamTests({
       { data: Array.from({ length: 27 }, () => itemRow), error: null },
     ])('fails closed for a bad child stream reply without disclosing SQL details', async (reply) => {
       pageQuery.limit.mockResolvedValueOnce(reply);
-      const response = await GET(request(), params());
+      const response = await readLegacy(request(), params());
       expect(response.status).toBe(500);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(await response.json()).toEqual({

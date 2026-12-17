@@ -149,6 +149,7 @@ export const jumiaProductExportBatchListQuerySchema = queryFields([
 const batchDetailPageQuerySchema = batchPageQuerySchema.extend({
   section: z.enum(['items', 'feeds']).default('items'),
   cursor: cursorTokenSchema.optional(),
+  history: z.literal('protected').optional(),
 });
 
 type BatchDetailQuery = Omit<
@@ -159,7 +160,7 @@ type BatchDetailQuery = Omit<
 };
 
 export function jumiaProductExportBatchDetailQuerySchema(batchId: string) {
-  return queryFields([...commonFields, 'section', 'cursor'])
+  return queryFields([...commonFields, 'section', 'cursor', 'history'])
     .pipe(batchDetailPageQuerySchema)
     .transform(({ cursor, ...query }, ctx): BatchDetailQuery => {
       if (cursor === undefined) return query;

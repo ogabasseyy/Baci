@@ -97,7 +97,9 @@ export function createBuilderProvider(
         isPilotGrant(client.clientId, source.scopes)),
     rotateRefreshToken: true,
     ttl: {
-      AccessToken: 300,
+      // Muse checks for a one-hour minimum even with refresh enabled.
+      AccessToken: (_ctx, _token, client) =>
+        pilot && client.clientId === museBuilderClient.id ? 3600 : 300,
       AuthorizationCode: 60,
       RefreshToken: 86400,
       Session: 3600,

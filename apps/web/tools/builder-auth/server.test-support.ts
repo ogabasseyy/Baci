@@ -205,6 +205,11 @@ export async function exerciseBroker(
         typ: 'at+jwt',
       });
       const id = String(verified.payload.connectionId);
+      const lifetime = museCallback ? 3600 : 300;
+      assert.equal(
+        Number(verified.payload.exp) - Number(verified.payload.iat),
+        lifetime
+      );
       assert.equal(verified.payload.sub, actor);
       assert.equal(verified.payload.grantVersion, 1);
       const connection = await db.storage.readConnection(id);
@@ -235,6 +240,10 @@ export async function exerciseBroker(
           issuer,
           audience: resource,
         });
+        assert.equal(
+          Number(renewed.payload.exp) - Number(renewed.payload.iat),
+          lifetime
+        );
         assert.equal(renewed.payload.connectionId, id);
         assert.equal(renewed.payload.sub, actor);
       }

@@ -30,6 +30,9 @@ it('avoids advertising parent specs at the variant starting price', () => {
       ]}
     />
   );
+  expect(
+    screen.getByRole('button', { name: 'Show floating controls' })
+  ).toBeInTheDocument();
   const [first, second] = screen.getAllByRole('rowheader');
   expect(first).toHaveTextContent('Compare configurations');
   expect(first).not.toHaveTextContent('GB');

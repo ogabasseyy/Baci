@@ -52,6 +52,7 @@ export async function resolveKnownOgaBasseyPdpProductPreload(
       });
       preloadOgabasseyPdpProductResources({
         src: earlyPreloadResult.primaryImage,
+        productId: earlyPreloadResult.cachedProduct.id,
         ...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {}),
       });
       return getDirectProductPreloadKey(earlyPreloadResult.primaryImage);

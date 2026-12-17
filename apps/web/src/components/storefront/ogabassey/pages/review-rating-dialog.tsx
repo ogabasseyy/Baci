@@ -117,7 +117,8 @@ export function ReviewRatingDialog({
 
         {submissionFailed && (
           <p role="alert" className="text-center text-sm text-foreground">
-            Your review could not be submitted. Try again.
+            You can review each product once. Try again if you haven’t already
+            reviewed it.
           </p>
         )}
         <button

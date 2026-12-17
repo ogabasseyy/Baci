@@ -59,6 +59,8 @@ BEGIN
       cardinality(v_expected_variants) = 0
       AND jsonb_array_length(v_source_record->'variants') = 1
       AND v_source_record #> '{variants,0,isInventoryAnchor}' = 'true'::jsonb
+      AND (SELECT p.inventory_anchor_variant_id::text FROM public.products p WHERE p.id = v_product_id)
+        IS NOT DISTINCT FROM v_source_record #>> '{variants,0,id}'
     ) THEN
       IF cardinality(v_expected_variants) = 0 OR v_expected_variants IS DISTINCT FROM v_actual_variants
         OR v_product_item_count <> cardinality(v_expected_variants)

@@ -65,9 +65,7 @@ export function VerifiedBatchReview({
         if (result.receipt) setReceipt(result.receipt);
         else {
           setPreview(null);
-          setError(
-            'This selection or shop changed. Refresh the Gaming preview and review the full batch again.'
-          );
+          setError(result.refusal);
         }
         return;
       }

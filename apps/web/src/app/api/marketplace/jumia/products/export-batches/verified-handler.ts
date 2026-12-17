@@ -17,6 +17,8 @@ import {
 const headers = { 'Cache-Control': 'private, no-store' };
 const errorResponse = (error: string, status: number) =>
   NextResponse.json({ error }, { status, headers });
+const refused = (error: string, code: string, status: number) =>
+  NextResponse.json({ error, code }, { status, headers });
 const unavailable = () => errorResponse('Unable to stage the Jumia batch', 500);
 
 export async function handoffJumiaBatch(request: NextRequest) {
@@ -62,16 +64,18 @@ export async function handoffJumiaBatch(request: NextRequest) {
     if (error) {
       if (error.code === '42501') {
         return error.message === 'Marketplace sync entitlement required'
-          ? errorResponse('Marketplace sync requires Baci Pro', 402)
+          ? refused(
+              'Marketplace sync requires Baci Pro',
+              'JUMIA_BATCH_PLAN_REQUIRED',
+              402
+            )
           : errorResponse('Forbidden', 403);
       }
       if (error.code === '22023' || error.code === '55000') {
-        return NextResponse.json(
-          {
-            error: 'Jumia selection or destination is incomplete or changed',
-            code: 'JUMIA_BATCH_REVIEW_STALE',
-          },
-          { status: 409, headers }
+        return refused(
+          'Jumia selection or destination is incomplete or changed',
+          'JUMIA_BATCH_REVIEW_STALE',
+          409
         );
       }
       if (error.code === '55P03') {
@@ -85,7 +89,11 @@ export async function handoffJumiaBatch(request: NextRequest) {
         error.message ===
           'Jumia idempotency key conflicts with an existing request'
       ) {
-        return errorResponse('Jumia export intent key conflicts', 409);
+        return refused(
+          'Jumia export intent key conflicts',
+          'JUMIA_BATCH_KEY_CONFLICT',
+          409
+        );
       }
       return unavailable();
     }

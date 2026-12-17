@@ -45,6 +45,16 @@ ALTER TABLE public.products ENABLE TRIGGER trg_validate_product_inventory_anchor
 INSERT INTO public.marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,is_active)
 VALUES ('55555555-5555-4555-8555-555555555711','22222222-2222-4222-8222-222222222711',
   'jumia','synthetic-shop-a','synthetic-client','NG',true);
+-- Check effective requester ACLs while the private object names are still resolvable.
+SELECT ok(has_function_privilege('authenticated','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('anon','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('service_role','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
+ AND NOT has_function_privilege('authenticated','private.create_jumia_product_export_batch_intent(jsonb)','EXECUTE'),
+ 'only the narrow public requester entry point is callable');
+SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_handoffs_v1','SELECT,INSERT,UPDATE,DELETE')
+  AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'private.jumia_verified_batch_handoffs_v1'::regclass),
+ 'the requester cannot read or mutate proof bindings directly');
+
 SET LOCAL app.audit_actor_user_id TO DEFAULT;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111701',true);
@@ -54,15 +64,6 @@ SELECT set_config('test.jumia_handoff_refs', jsonb_build_object(
   'selectionId', selection_id,'integrationId','55555555-5555-4555-8555-555555555711','jumiaCategoryCode','42')::text,true)
 FROM create_jumia_product_export_selection('22222222-2222-4222-8222-222222222711',
   '33333333-3333-4333-8333-333333333711');
-
-SELECT ok(has_function_privilege('authenticated','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
- AND NOT has_function_privilege('anon','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
- AND NOT has_function_privilege('service_role','public.handoff_jumia_export_batch_v1(jsonb)','EXECUTE')
- AND NOT has_function_privilege('authenticated','private.create_jumia_product_export_batch_intent(jsonb)','EXECUTE'),
- 'only the narrow public requester entry point is callable');
-SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_handoffs_v1','SELECT,INSERT,UPDATE,DELETE')
-  AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'private.jumia_verified_batch_handoffs_v1'::regclass),
- 'the requester cannot read or mutate proof bindings directly');
 
 SELECT set_config('test.jumia_handoff_proof',
   handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)::text,true);

@@ -55,10 +55,7 @@ function ScopedRecovery({ actorId, merchantId }: Props) {
       );
       if (controller.signal.aborted) return;
       if (result.receipt) setReceipt(result.receipt);
-      else
-        setError(
-          'The old confirmation was not accepted; review a new Gaming preview before staging.'
-        );
+      else setError(result.refusal);
     } catch {
       if (!controller.signal.aborted) {
         setError('The result is still unknown. Retry this saved confirmation.');

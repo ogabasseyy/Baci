@@ -35,7 +35,10 @@ function save(
 ) {
   if (reference.merchantId !== scope.merchantId || load(scope)) return null;
   const parsed = pendingBatchConfirmationSchema.safeParse({
-    request: { ...reference, digest, idempotencyKey: crypto.randomUUID() },
+    // The server digest includes the merchant and exact frozen selection.
+    // Identical review evidence keeps the same key after a successful retry,
+    // remount, or refresh without retaining an unbounded completed list.
+    request: { ...reference, digest, idempotencyKey: `r7-confirmed:${digest}` },
     totalItems,
   });
   if (!parsed.success) return null;
@@ -83,12 +86,10 @@ async function confirm(
   }
   try {
     const result = await request(pending.request, signal);
-    if (
-      result.status === 409 &&
-      result.body?.code === 'JUMIA_BATCH_REVIEW_STALE'
-    ) {
+    const refusal = terminalRefusal(result);
+    if (refusal) {
       clear(scope, pending);
-      return { stale: true } as const;
+      return { refusal } as const;
     }
     const parsed = batchHandoffResponseSchema.safeParse(result.body);
     if (
@@ -103,6 +104,34 @@ async function confirm(
   } finally {
     window.dispatchEvent(new Event(storageEvent));
   }
+}
+
+function terminalRefusal(result: { status: number; body: unknown }) {
+  if (
+    !result.body ||
+    typeof result.body !== 'object' ||
+    !('code' in result.body)
+  )
+    return null;
+  if (
+    result.status === 402 &&
+    result.body.code === 'JUMIA_BATCH_PLAN_REQUIRED'
+  ) {
+    return 'This confirmation was not accepted. Staging a new Jumia batch requires Baci Pro.';
+  }
+  if (
+    result.status === 409 &&
+    result.body.code === 'JUMIA_BATCH_KEY_CONFLICT'
+  ) {
+    return 'This confirmation conflicts with an existing intent. Check batch history before reviewing a fresh selection.';
+  }
+  if (
+    result.status === 409 &&
+    result.body.code === 'JUMIA_BATCH_REVIEW_STALE'
+  ) {
+    return 'This confirmation was not accepted. Refresh the Gaming preview and review the full batch again.';
+  }
+  return null;
 }
 
 export const pendingBatchConfirmations = {

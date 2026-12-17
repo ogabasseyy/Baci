@@ -8,11 +8,20 @@ const VALUE_FLAGS = {
   '--update-id': 'updateId',
   '--expected-current-update-id': 'expectedCurrentUpdateId',
   '--idempotency-key': 'idempotencyKey',
+  '--embedded-bundle': 'embeddedBundlePath',
+  '--embedded-update-id': 'embeddedUpdateId',
+  '--bsdiff-bin': 'bsdiffBin',
   '--server': 'serverUrl',
   '--token': 'token',
 };
 
-const BOOLEAN_FLAGS = new Set(['--rollback', '--to-embedded', '--dry-run']);
+const BOOLEAN_FLAGS = new Set([
+  '--rollback',
+  '--to-embedded',
+  '--register-embedded',
+  '--generate-patches',
+  '--dry-run',
+]);
 const CHANNEL_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
 const RUNTIME_REGEX = /^[a-zA-Z0-9._+-]{1,128}$/;
 const IDEMPOTENCY_KEY_REGEX = /^[a-zA-Z0-9._:-]{8,128}$/;
@@ -47,6 +56,8 @@ export function parseCliArgs(argv) {
     dryRun: false,
     rollback: false,
     toEmbedded: false,
+    registerEmbedded: false,
+    generatePatches: false,
     serverUrl: process.env.OTA_SERVER_URL || 'https://ota.ogabassey.com',
     token: process.env.OTA_ADMIN_TOKEN || '',
   };
@@ -69,6 +80,10 @@ export function parseCliArgs(argv) {
       options.rollback = true;
     } else if (arg === '--to-embedded') {
       options.toEmbedded = true;
+    } else if (arg === '--register-embedded') {
+      options.registerEmbedded = true;
+    } else if (arg === '--generate-patches') {
+      options.generatePatches = true;
     } else if (arg === '--dry-run') {
       options.dryRun = true;
     } else {
@@ -133,7 +148,23 @@ export function parseCliArgs(argv) {
       '--idempotency-key is required for targetless --rollback (without --update-id or --to-embedded)'
     );
   }
-  if (!options.rollback && !options.distDir?.trim()) {
+  if (options.registerEmbedded && options.rollback) {
+    throw new Error('Specify either --register-embedded or --rollback, not both');
+  }
+  if (options.registerEmbedded) {
+    if (!options.embeddedBundlePath?.trim()) {
+      throw new Error('--embedded-bundle is required with --register-embedded');
+    }
+    if (
+      !options.embeddedUpdateId?.trim() ||
+      !UUID_REGEX.test(options.embeddedUpdateId.trim())
+    ) {
+      throw new Error(
+        '--embedded-update-id must be a valid UUID with --register-embedded'
+      );
+    }
+  }
+  if (!options.rollback && !options.registerEmbedded && !options.distDir?.trim()) {
     throw new Error('--dist is required when publishing');
   }
   if (!options.dryRun && !options.token?.trim()) {

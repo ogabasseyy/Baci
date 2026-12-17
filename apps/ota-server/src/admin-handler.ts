@@ -4,6 +4,7 @@ import {
   parsePublishPayload,
 } from './admin-auth';
 import {
+  mergeRecentReleaseIds,
   mergeRollbackHistory,
   nextMonotonicTimestamp,
   putImmutableAsset,
@@ -254,6 +255,7 @@ export async function handleAdminPublish(
             : existing.previousMode
           : undefined;
     const recentRollbacks = mergeRollbackHistory(existing);
+    const recentReleaseIds = mergeRecentReleaseIds(existing, updateId);
     return {
       kind: 'write',
       state: {
@@ -262,6 +264,7 @@ export async function handleAdminPublish(
         activeSourceUpdateId: updateId,
         ...(previousMode ? { previousMode } : {}),
         ...(previousUpdateId ? { previousUpdateId } : {}),
+        ...(recentReleaseIds ? { recentReleaseIds } : {}),
         updatedAt: effectiveCreatedAt,
         ...(existing?.lastRollback
           ? { lastRollback: existing.lastRollback }

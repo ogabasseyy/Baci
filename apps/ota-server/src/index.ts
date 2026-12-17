@@ -1,4 +1,9 @@
 import { handleAdminPublish, handleAdminUploadAsset } from './admin-handler';
+import {
+  handleAdminListBases,
+  handleAdminRegisterEmbedded,
+  handleAdminUploadPatch,
+} from './admin-patch-handler';
 import { handleAdminGetRelease } from './admin-release-handler';
 import { handleAdminRollback } from './admin-rollback-handler';
 import { handleGetAsset } from './assets-handler';
@@ -37,6 +42,18 @@ export function handleRequest(
 
   if (pathname.startsWith('/api/admin/assets/')) {
     return handleAdminUploadAsset(request, env, pathname);
+  }
+
+  if (pathname.startsWith('/api/admin/patches/')) {
+    return handleAdminUploadPatch(request, env, pathname);
+  }
+
+  if (pathname === '/api/admin/embedded') {
+    return handleAdminRegisterEmbedded(request, env);
+  }
+
+  if (pathname === '/api/admin/bases') {
+    return handleAdminListBases(request, env);
   }
 
   if (pathname === '/api/admin/publish') {

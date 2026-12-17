@@ -123,6 +123,14 @@ export function parseStoredPointer(raw: unknown): ChannelCurrentState | null {
       return null;
     }
   }
+  if (raw.recentReleaseIds !== undefined) {
+    if (
+      !Array.isArray(raw.recentReleaseIds) ||
+      !raw.recentReleaseIds.every(isValidUuidString)
+    ) {
+      return null;
+    }
+  }
   if (raw.mode === 'update' && isValidUuidString(raw.updateId)) {
     return raw as ChannelCurrentState;
   }

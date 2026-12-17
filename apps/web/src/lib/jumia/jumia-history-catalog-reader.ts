@@ -9,6 +9,7 @@ import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import { readJumiaHistoryCatalogBody } from './jumia-history-catalog-reader-response';
 import type {
+  JumiaHistoryGetPermit,
   JumiaHistoryPageReader,
   JumiaHistoryPageReadRequest,
 } from './jumia-history-observation-read';
@@ -69,8 +70,14 @@ export type JumiaHistoryCatalogPorts = Readonly<{
     read: JumiaHistoryCatalogRead,
     control: ReadControl
   ) => Promise<Readonly<{ consume: () => boolean }> | null>;
-  /** Direct single HTTPS attempt; never follow redirects, replay, or use fetch. */
-  sendOnce: (url: string, init: SingleGet) => Promise<Response>;
+  /** Direct HTTPS only, no redirect, replay or fetch. Obtain the request from
+   * admitWire at the wire site, after preparation, and dispatch synchronously. */
+  sendOnce: (
+    wire: Readonly<{
+      signal: AbortSignal;
+      admitWire: () => Readonly<{ url: string; init: SingleGet }> | null;
+    }>
+  ) => Promise<Response>;
 }>;
 
 function pinBinding(
@@ -171,7 +178,6 @@ export function makeJumiaHistoryCatalogReader(
       typeof sendOnce !== 'function'
     )
       return unavailable;
-
     const seenReceipts = new WeakSet<object>();
     return async (request) => {
       try {
@@ -224,7 +230,6 @@ export function makeJumiaHistoryCatalogReader(
           const { accessToken, expiresAt } = bearer;
           deadline = Math.min(deadline, expiresAt);
           if (!open()) return UNAVAILABLE;
-
           const url = readUrl(read);
           const quotaUntil = Math.min(deadline, now() + QUOTA_HANDOFF_MS);
           const canSend = () => open() && now() < quotaUntil;
@@ -250,12 +255,22 @@ export function makeJumiaHistoryCatalogReader(
               'cache-control': 'no-cache, no-store',
             }),
           } as const);
-          arm(deadline);
-          if (!canSend() || quota.consume() !== true || !canSend())
-            return UNAVAILABLE;
-          const permit = admitGet();
-          if (!permit || !canSend()) return UNAVAILABLE;
-          const response = await sendOnce(url, init);
+          let asked = false;
+          let permit: JumiaHistoryGetPermit | null = null;
+          const admitWire = () => {
+            if (asked) return null;
+            asked = true;
+            if (!canSend() || quota.consume() !== true || !canSend())
+              return null;
+            const admitted = admitGet();
+            if (!admitted) return null;
+            arm(deadline);
+            if (!canSend()) return null;
+            permit = admitted;
+            return Object.freeze({ url, init });
+          };
+          const response = await sendOnce(Object.freeze({ signal, admitWire }));
+          asked = true;
           const bytes = await readJumiaHistoryCatalogBody(response, url, {
             signal,
             open,
@@ -266,7 +281,6 @@ export function makeJumiaHistoryCatalogReader(
             ? { kind: 'page' as const, bytes }
             : UNAVAILABLE;
         };
-
         try {
           arm(deadline);
           const result = await Promise.race([run(), interrupted.promise]);

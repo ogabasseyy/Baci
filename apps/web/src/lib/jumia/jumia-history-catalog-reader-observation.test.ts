@@ -48,8 +48,8 @@ describe('exact Jumia history transport and observation', () => {
       JSON.stringify(page([first], NEXT)),
       JSON.stringify(page([second])),
     ];
-    p.sendOnce.mockImplementationOnce(async (url) => response(url, bodies[0]));
-    p.sendOnce.mockImplementationOnce(async (url) => response(url, bodies[1]));
+    p.send.mockImplementationOnce(async (url) => response(url, bodies[0]));
+    p.send.mockImplementationOnce(async (url) => response(url, bodies[1]));
     const adapter = makeJumiaHistoryCatalogReader(binding(), p);
     const admissions = vi.fn();
     const charged = vi.fn();
@@ -86,9 +86,7 @@ describe('exact Jumia history transport and observation', () => {
     );
     expect(p.consume).toHaveBeenCalledTimes(2);
     expect(
-      p.sendOnce.mock.calls.map(([url]) =>
-        new URL(url).searchParams.get('token')
-      )
+      p.send.mock.calls.map(([url]) => new URL(url).searchParams.get('token'))
     ).toEqual([null, NEXT]);
   });
 
@@ -101,7 +99,7 @@ describe('exact Jumia history transport and observation', () => {
         p.readCredential.mockResolvedValueOnce(
           credential(request(i === 0 ? null : `next-${i}`).input.query)
         );
-        p.sendOnce.mockImplementationOnce(async (url) =>
+        p.send.mockImplementationOnce(async (url) =>
           response(
             url,
             JSON.stringify(page(i === 0 ? [listing()] : [], `next-${i + 1}`))
@@ -115,11 +113,11 @@ describe('exact Jumia history transport and observation', () => {
         progress: { cursor: 'next-10' },
       });
       if (partial.kind !== 'incomplete') throw new Error('expected checkpoint');
-      expect(p.sendOnce).toHaveBeenCalledTimes(10);
+      expect(p.send).toHaveBeenCalledTimes(10);
       vi.setSystemTime(partial.progress.startedAt + 60_000);
       p.readCredential.mockClear();
       p.reserveQuota.mockClear();
-      p.sendOnce.mockClear();
+      p.send.mockClear();
 
       expect(
         await stepJumiaHistoryObservation({
@@ -132,7 +130,7 @@ describe('exact Jumia history transport and observation', () => {
       ).toEqual(unavailable);
       expect(p.readCredential).not.toHaveBeenCalled();
       expect(p.reserveQuota).not.toHaveBeenCalled();
-      expect(p.sendOnce).not.toHaveBeenCalled();
+      expect(p.send).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

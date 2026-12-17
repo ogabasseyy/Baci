@@ -77,8 +77,16 @@ export function ports(query?: JumiaHistoryCatalogRead['query']) {
   const reserveQuota = vi.fn<JumiaHistoryCatalogPorts['reserveQuota']>(
     async () => ({ consume })
   );
-  const sendOnce = vi.fn<JumiaHistoryCatalogPorts['sendOnce']>(async (url) =>
+  type Transport = JumiaHistoryCatalogPorts['sendOnce'];
+  type WireGet = NonNullable<ReturnType<Parameters<Transport>[0]['admitWire']>>;
+  const send = vi.fn(async (url: string, _init: WireGet['init']) =>
     response(url)
   );
-  return { readCredential, consume, reserveQuota, sendOnce };
+  const sendOnce: Transport = ({ admitWire }) => {
+    const get = admitWire();
+    return get
+      ? send(get.url, get.init)
+      : Promise.reject(new Error('wire denied'));
+  };
+  return { readCredential, consume, reserveQuota, sendOnce, send };
 }

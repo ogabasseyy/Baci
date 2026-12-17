@@ -34,7 +34,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       events.push('GET admit');
       return { consumeDecodedBytes };
     });
-    p.sendOnce.mockImplementation(async (url, init) => {
+    p.send.mockImplementation(async (url, init) => {
       events.push('send');
       const target = new URL(url);
       const domain = environment === 'staging' ? '-staging' : '';
@@ -89,7 +89,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
     expect(await read(input)).toMatchObject({ kind: 'page' });
     expect(p.readCredential.mock.calls[0]?.[0].binding).toEqual(binding());
     expect(
-      new URL(p.sendOnce.mock.calls[0]?.[0] ?? '').searchParams.has('token')
+      new URL(p.send.mock.calls[0]?.[0] ?? '').searchParams.has('token')
     ).toBe(false);
   });
 
@@ -108,7 +108,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       await makeJumiaHistoryCatalogReader(binding(), p)(request().input)
     ).toEqual(unavailable);
     expect(p.reserveQuota).not.toHaveBeenCalled();
-    expect(p.sendOnce).not.toHaveBeenCalled();
+    expect(p.send).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -150,7 +150,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       await makeJumiaHistoryCatalogReader(binding(), p)(request().input)
     ).toEqual(unavailable);
     expect(p.reserveQuota).not.toHaveBeenCalled();
-    expect(p.sendOnce).not.toHaveBeenCalled();
+    expect(p.send).not.toHaveBeenCalled();
   });
 
   it('refuses to construct an active reader for a non-NG pin or a missing quota port', async () => {
@@ -170,7 +170,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       })(request().input)
     ).toEqual(unavailable);
     expect(p.readCredential).not.toHaveBeenCalled();
-    expect(p.sendOnce).not.toHaveBeenCalled();
+    expect(p.send).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -194,7 +194,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
     expect(input.admitGet).toHaveBeenCalledTimes(
       failure === 'GET denial' ? 1 : 0
     );
-    expect(p.sendOnce).not.toHaveBeenCalled();
+    expect(p.send).not.toHaveBeenCalled();
   });
 
   it('will not reuse a replayed quota receipt on a later read', async () => {
@@ -207,7 +207,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
     expect(await read(request().input)).toEqual(unavailable);
     expect(p.reserveQuota).toHaveBeenCalledTimes(2);
     expect(p.consume).toHaveBeenCalledTimes(1);
-    expect(p.sendOnce).toHaveBeenCalledTimes(1);
+    expect(p.send).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a quota receipt replayed after a stale acknowledgement was held', async () => {
@@ -226,7 +226,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       expect(await read(request().input)).toEqual(unavailable);
       expect(p.reserveQuota).toHaveBeenCalledTimes(2);
       expect(p.consume).not.toHaveBeenCalled();
-      expect(p.sendOnce).not.toHaveBeenCalled();
+      expect(p.send).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -252,7 +252,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       await late.promise;
       expect(p.consume).not.toHaveBeenCalled();
       expect(input.admitGet).not.toHaveBeenCalled();
-      expect(p.sendOnce).not.toHaveBeenCalled();
+      expect(p.send).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -286,7 +286,7 @@ describe('makeJumiaHistoryCatalogReader', () => {
       expect(p.reserveQuota).toHaveBeenCalledTimes(1);
       expect(p.consume).not.toHaveBeenCalled();
       expect(input.admitGet).not.toHaveBeenCalled();
-      expect(p.sendOnce).not.toHaveBeenCalled();
+      expect(p.send).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

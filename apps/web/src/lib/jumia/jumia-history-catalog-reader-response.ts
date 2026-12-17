@@ -16,7 +16,7 @@ export async function readJumiaHistoryCatalogBody(
     signal: AbortSignal;
     open: () => boolean;
     maxDecodedBytes: number;
-    permit: JumiaHistoryGetPermit;
+    permit: JumiaHistoryGetPermit | null;
   }>
 ): Promise<Uint8Array | null> {
   const { body, headers, status } = response;
@@ -25,7 +25,9 @@ export async function readJumiaHistoryCatalogBody(
   const encoding = headers.get('content-encoding');
   if (
     !open() ||
+    !permit ||
     status !== 200 ||
+    response.bodyUsed ||
     response.redirected ||
     response.url !== url ||
     headers.has('content-range') ||

@@ -19,10 +19,39 @@ function stream(parts: string[]) {
 }
 
 describe('Jumia history response boundary', () => {
+  it('rejects a disturbed but unlocked stream whose remaining suffix looks complete', async () => {
+    const p = ports();
+    const { input, consumeDecodedBytes } = request();
+    const suffix = JSON.stringify({
+      products: [],
+      isLastPage: true,
+      nextToken: null,
+    });
+    const disturbed = vi.fn();
+    p.send.mockImplementation(async (url) => {
+      const reply = response(url, stream(['hidden-prefix', suffix]));
+      const partial = reply.body?.getReader();
+      const first = await partial?.read();
+      partial?.releaseLock();
+      disturbed(reply.bodyUsed, reply.body?.locked, first?.value);
+      return reply;
+    });
+
+    expect(await makeJumiaHistoryCatalogReader(binding(), p)(input)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(disturbed).toHaveBeenCalledExactlyOnceWith(
+      true,
+      false,
+      bytes('hidden-prefix')
+    );
+    expect(consumeDecodedBytes).not.toHaveBeenCalled();
+  });
+
   it('charges each decoded chunk and returns byte-for-byte data on complete EOF', async () => {
     const p = ports();
     const { input, consumeDecodedBytes } = request(null, 10);
-    p.sendOnce.mockImplementation(async (url) =>
+    p.send.mockImplementation(async (url) =>
       response(url, stream(['{"', 'é', '":1}']), {
         headers: { 'content-length': '8' },
       })
@@ -40,7 +69,7 @@ describe('Jumia history response boundary', () => {
     const { input, consumeDecodedBytes } = request(null, 4);
     const cancel = vi.fn();
     consumeDecodedBytes.mockReturnValueOnce(true).mockReturnValueOnce(false);
-    p.sendOnce.mockImplementation(async (url) =>
+    p.send.mockImplementation(async (url) =>
       response(
         url,
         new ReadableStream<Uint8Array>({
@@ -59,7 +88,7 @@ describe('Jumia history response boundary', () => {
     });
     expect(consumeDecodedBytes.mock.calls).toEqual([[2], [3]]);
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(p.sendOnce).toHaveBeenCalledTimes(1);
+    expect(p.send).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -83,7 +112,7 @@ describe('Jumia history response boundary', () => {
   ] as const)('rejects %s and never retries', async (problem, init) => {
     const p = ports();
     const { input } = request();
-    p.sendOnce.mockImplementation(async (url) =>
+    p.send.mockImplementation(async (url) =>
       response(
         problem === 'unexpected URI' ? `${url}&other=1` : url,
         problem === 'empty body' ? '' : '{}',
@@ -96,13 +125,13 @@ describe('Jumia history response boundary', () => {
     });
     expect(input.admitGet).toHaveBeenCalledTimes(1);
     expect(p.reserveQuota).toHaveBeenCalledTimes(1);
-    expect(p.sendOnce).toHaveBeenCalledTimes(1);
+    expect(p.send).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a stream error after metering already-read bytes', async () => {
     const p = ports();
     const { input, consumeDecodedBytes } = request();
-    p.sendOnce.mockImplementation(async (url) => {
+    p.send.mockImplementation(async (url) => {
       let pulled = false;
       return response(
         url,
@@ -120,7 +149,7 @@ describe('Jumia history response boundary', () => {
       kind: 'unavailable',
     });
     expect(consumeDecodedBytes).toHaveBeenCalledExactlyOnceWith(2);
-    expect(p.sendOnce).toHaveBeenCalledTimes(1);
+    expect(p.send).toHaveBeenCalledTimes(1);
   });
 
   it('settles caller cancellation without a transport acknowledgement and discards the late body', async () => {
@@ -128,7 +157,7 @@ describe('Jumia history response boundary', () => {
     const { input, controller, consumeDecodedBytes } = request();
     const sent = Promise.withResolvers<void>();
     const late = Promise.withResolvers<Response>();
-    p.sendOnce.mockImplementation(() => {
+    p.send.mockImplementation(() => {
       sent.resolve();
       return late.promise;
     });
@@ -138,7 +167,7 @@ describe('Jumia history response boundary', () => {
     expect(await reading).toEqual({ kind: 'unavailable' });
 
     const cancel = vi.fn();
-    const url = p.sendOnce.mock.calls[0]?.[0] ?? '';
+    const url = p.send.mock.calls[0]?.[0] ?? '';
     late.resolve(response(url, new ReadableStream<Uint8Array>({ cancel })));
     await late.promise;
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -151,14 +180,14 @@ describe('Jumia history response boundary', () => {
       const p = ports();
       const { input, consumeDecodedBytes } = request();
       input.deadline = Date.now() + 100;
-      p.sendOnce.mockImplementation(async (url) => {
+      p.send.mockImplementation(async (url) => {
         vi.setSystemTime(input.deadline);
         return response(url);
       });
       expect(await makeJumiaHistoryCatalogReader(binding(), p)(input)).toEqual({
         kind: 'unavailable',
       });
-      expect(p.sendOnce).toHaveBeenCalledTimes(1);
+      expect(p.send).toHaveBeenCalledTimes(1);
       expect(consumeDecodedBytes).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

@@ -36,9 +36,9 @@ vi.mock('@/lib/wallet-pin/wallet-pin-kdf', () => ({
   deriveWalletPinIdempotencyDigest: mocks.digest,
 }));
 vi.mock('@/lib/paystack', () => ({ getBanks: vi.fn() }));
+type BankRefundModule = typeof import('@/lib/piggyvest/bank-refund');
 vi.mock('@/lib/piggyvest/bank-refund', async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import('@/lib/piggyvest/bank-refund')>();
+  const real = await importOriginal<BankRefundModule>();
   return { ...real, processRefund: vi.fn(real.processRefund) };
 });
 const identity = { merchantId, customerId: 'customer', userId: 'user' };

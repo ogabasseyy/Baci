@@ -7,8 +7,9 @@ import {
   resetOrderRouteMocks,
 } from './route.transaction-discount-fixtures.test-support';
 
+type ServerModule = typeof import('next/server');
 vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+  ...(await importOriginal<ServerModule>()),
   after: vi.fn(),
 }));
 

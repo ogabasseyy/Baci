@@ -12,7 +12,7 @@ export interface JumiaOrderSyncResult {
   canonicalUpdated: number;
   /** Merchant push notifications successfully sent for synced Jumia orders. */
   notified: number;
-  /** Stock updates pushed for self-authorized integrations with stock sync. */
+  /** Legacy result field; order sync no longer sends stock updates, so this is zero. */
   stockUpdated: number;
   /**
    * Order-level processing failures that did not abort the whole integration.

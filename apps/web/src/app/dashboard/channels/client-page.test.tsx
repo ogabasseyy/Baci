@@ -266,6 +266,26 @@ describe('ChannelsClientPage', () => {
       expect(syncButtons).toHaveLength(2);
     });
 
+    it('offers listing navigation instead of an integration-wide stock action', () => {
+      setupHook({ integrations: mockIntegrations });
+      render(<ChannelsClientPage />);
+
+      expect(screen.queryAllByRole('button', { name: /sync stock/i })).toEqual(
+        []
+      );
+      expect(
+        screen.getByText(
+          'Stock sync is unavailable in Baci. Select the correct shop in Jumia Vendor Center to manage stock.'
+        )
+      ).toBeVisible();
+      const links = screen.getAllByRole('link', { name: /manage listings/i });
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link).toHaveAttribute('href', 'https://vendorcenter.jumia.com');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+    });
+
     it('renders visible disconnect buttons for each integration', () => {
       setupHook({ integrations: mockIntegrations });
       render(<ChannelsClientPage />);

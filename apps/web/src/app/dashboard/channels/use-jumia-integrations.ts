@@ -9,8 +9,6 @@ import {
 } from '@/schemas/jumia/self-authorization';
 import { buildJumiaApprovalToastMessage } from './jumia-approval-toast';
 
-export { syncStock } from './use-jumia-stock-sync';
-
 export interface JumiaIntegration {
   id: string;
   shop_id: string;

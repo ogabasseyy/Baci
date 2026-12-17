@@ -70,12 +70,10 @@ export default function ChannelsClientPage() {
   const [showConnectModal, setShowConnectModal] = useState(false);
   const {
     syncingIds,
-    stockSyncingIds,
     approvalCheckingIds,
     publishIntegrationId,
     setPublishIntegrationId,
     handleSync,
-    handleStockSync,
     handleCheckApprovals,
   } = useJumiaChannelActions({ refetch, toast });
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
@@ -202,8 +200,6 @@ export default function ChannelsClientPage() {
         approvalCheckingIds={approvalCheckingIds}
         onSyncOrders={handleSync}
         syncingIds={syncingIds}
-        onSyncStock={handleStockSync}
-        stockSyncingIds={stockSyncingIds}
         onDisconnect={setDisconnectId}
       />
 

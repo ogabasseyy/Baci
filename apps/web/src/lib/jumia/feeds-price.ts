@@ -16,7 +16,7 @@ export async function updatePrice(
         endAt: string | null;
       };
     };
-    category?: { code: number };
+    category?: number;
     businessClients?: Array<{
       businessClientCode: string;
       price: {
@@ -84,12 +84,13 @@ export async function updatePrice(
         `updatePrice: salePrice.startAt must be <= endAt for sellerSku "${sellerSku}"`
       );
     }
-    if (item.category?.code != null) {
-      if (!Number.isFinite(item.category.code) || item.category.code <= 0) {
-        throw new Error(
-          `updatePrice: category.code must be a positive number for sellerSku "${sellerSku}"`
-        );
-      }
+    if (
+      item.category !== undefined &&
+      (!Number.isFinite(item.category) || item.category <= 0)
+    ) {
+      throw new Error(
+        `updatePrice: category must be a positive finite number for sellerSku "${sellerSku}"`
+      );
     }
     return {
       ...item,

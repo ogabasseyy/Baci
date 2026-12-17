@@ -10,7 +10,7 @@ describe('buildJumiaApprovalToastMessage', () => {
         failed: 3,
       })
     ).toBe(
-      '1 product approved and ready for stock sync; 2 products still pending Jumia approval; 3 products were rejected by Jumia'
+      '1 product approved by Jumia; 2 products still pending Jumia approval; 3 products were rejected by Jumia'
     );
   });
 

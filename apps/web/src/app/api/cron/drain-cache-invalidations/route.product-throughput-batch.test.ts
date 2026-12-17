@@ -134,7 +134,9 @@ describe('bugfix: bulk storefront_product backlog must not starve behind broad t
       20,
       expect.stringMatching(/^next-cron-/)
     );
-    expect(peakBroadConcurrency).toBe(3);
+    expect(peakBroadConcurrency).toBe(1);
+    // Exactly one broad drain for each distinct generation, plus 51 products.
+    expect(mocks.drain).toHaveBeenCalledTimes(54);
     expect(peakProductConcurrency).toBeGreaterThan(1);
     expect(peakProductConcurrency).toBeLessThanOrEqual(10);
     // Each 20-row batch persists as 3 broad + 10 products + 7 products.

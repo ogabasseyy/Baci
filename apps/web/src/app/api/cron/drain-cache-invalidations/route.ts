@@ -6,6 +6,7 @@ import {
 } from '@/lib/cache-invalidation-writer';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { drainStorefrontCacheInvalidation } from '@/lib/drain-storefront-cache-invalidation';
+import { SingleFlight } from '@/lib/single-flight';
 import type { CacheInvalidationClaim } from '@/schemas/cache-invalidation-claim';
 import { cacheInvalidationDrainCronResponseSchemas } from '@/schemas/cache-invalidation-drain-cron';
 
@@ -46,6 +47,8 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const startedAt = Date.now();
   const workerId = `next-cron-${startedAt}`;
+  let broadDrains = 0;
+  let productDrains = 0;
   let claimed = 0;
   let completed = 0;
   let failed = 0;
@@ -53,6 +56,11 @@ export async function GET(request: Request): Promise<NextResponse> {
   // covers every outbox row that shares that causal identity. Later claim
   // batches must finish siblings without repeating provider work.
   const completedCausalKeys = new Set<string>();
+  // Share the entire drain, including synchronous Next tag expiration.
+  // Scope to this request so no other worker can acknowledge an older purge.
+  const inFlight = new SingleFlight<
+    Awaited<ReturnType<typeof drainStorefrontCacheInvalidation>>
+  >();
   const drainClaim = async (claim: CacheInvalidationClaim) => {
     const causalKey = cacheInvalidationPurgeCausalKey(claim);
     let result: Awaited<ReturnType<typeof drainStorefrontCacheInvalidation>>;
@@ -60,7 +68,11 @@ export async function GET(request: Request): Promise<NextResponse> {
       result = { ok: true };
     } else {
       try {
-        result = await drainStorefrontCacheInvalidation(claim);
+        result = await inFlight.run(causalKey, () => {
+          if (claim.target_kind === 'storefront_product') productDrains++;
+          else broadDrains++;
+          return drainStorefrontCacheInvalidation(claim);
+        });
       } catch {
         result = { errorCode: 'drain_unexpected_failure', ok: false };
       }
@@ -175,6 +187,17 @@ export async function GET(request: Request): Promise<NextResponse> {
       { error: 'Failed to read invalidation alert state' },
       { status: 500 }
     );
+  }
+  if (claimed > 0) {
+    // Aggregate only. Outbox generations include coalesced updates and
+    // completed product rows disappear at the next claim.
+    console.info('storefront_cache_drain', {
+      broadDrains,
+      productDrains,
+      claimed,
+      completed,
+      failed,
+    });
   }
   const hasDeadLetters = deadLetters.data;
   return NextResponse.json({

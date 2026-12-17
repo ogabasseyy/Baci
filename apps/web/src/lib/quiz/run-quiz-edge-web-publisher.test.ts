@@ -37,6 +37,23 @@ describe('VPS quiz Edge web publisher', () => {
     vi.unstubAllGlobals();
   });
 
+  it('paces acknowledged retained results at one minute and keeps pending retries fast', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    readPriority.mockResolvedValue({ kind: 'retained' });
+    await publish();
+    clock.mockReturnValue(15_000);
+    await publish();
+    clock.mockReturnValue(59_999);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(60_000);
+    fetchMock.mockResolvedValueOnce(response(true));
+    await publish();
+    clock.mockReturnValue(65_000);
+    await publish();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('makes no HTTP requests when empty and wakes immediately after a close', async () => {
     using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     readPriority

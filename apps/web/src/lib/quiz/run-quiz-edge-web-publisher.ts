@@ -7,7 +7,10 @@ import type { QuizSweepWatermarks } from './quiz-sweep-watermarks';
 const WEB_ORIGIN = 'https://usebaci.com';
 const PUBLISH_URL = `${WEB_ORIGIN}/api/quiz/finalize`;
 const QUIET_INTERVAL_MS = 60_000;
-const RETAINED_INTERVAL_MS = 15_000;
+// Acknowledged, retained-only results still need periodic privacy refreshes.
+// Watermarks and the two-minute start window can wake this loop sooner.
+const RETAINED_INTERVAL_MS = 60_000;
+const FAILURE_RETRY_MS = 15_000;
 const ACTIVE_INTERVAL_MS = 5_000;
 const AUTH_RETRY_INTERVAL_MS = 60_000;
 const MAX_SERVER_RETRY_DELAY_MS = 60_000;
@@ -160,7 +163,7 @@ export async function runQuizEdgeWebPublisher(
   } finally {
     if (attempted && !acknowledged) {
       refreshOnNextPublish ||= requestRefresh;
-      interval = Math.min(interval, RETAINED_INTERVAL_MS);
+      interval = Math.min(interval, FAILURE_RETRY_MS);
     }
     nextCheckAt = Math.min(performance.now() + interval, startWindowDeadline);
     active = false;

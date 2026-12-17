@@ -54,6 +54,7 @@ import {
   type CompareCategoryInventoryProduct,
   getCachedCompareCategoryInventory,
 } from './get-cached-compare-category-inventory';
+import { getPublishedCompareRouteIndex } from './get-cached-maintained-compare-route-manifest';
 import { prevalidateCompareRequest } from './prevalidate-compare-request';
 
 interface CompareBreadcrumbItem {
@@ -601,6 +602,32 @@ async function getCachedComparePageModel(
     return null;
   }
 
+  const storeUrl = buildStoreUrl(merchant);
+  const published = await getPublishedCompareRouteIndex({
+    merchantId,
+    categorySlug,
+    storeSlug: merchantSlug,
+    storeUrl,
+  });
+  const productApproved = published?.productRoutes.includes(
+    parsed.canonicalSlug
+  );
+  if (
+    published &&
+    !productApproved &&
+    published.brandSlug !== parsed.canonicalSlug
+  ) {
+    // A crawler can invent arbitrarily many keys. Do not retain each miss
+    // for the full lifetime of a valid comparison.
+    cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+    logCompareRouteMiss({
+      ...args,
+      canonicalSlug: parsed.canonicalSlug,
+      reason: 'unapproved_product_compare_route',
+    });
+    return null;
+  }
+
   const inventory = await getCachedCompareCategoryInventory(
     merchant.id,
     categorySlug
@@ -616,7 +643,6 @@ async function getCachedComparePageModel(
   }
 
   const normalizedProducts = inventory.products;
-  const storeUrl = buildStoreUrl(merchant);
   const categoryName = inventory.fallbackName || categorySlug;
   const canonicalUrl = `${storeUrl}/${categorySlug}/compare/${parsed.canonicalSlug}`;
   const supportedClusterCategory = getSupportedClusterCategory(categorySlug);
@@ -634,13 +660,15 @@ async function getCachedComparePageModel(
     (product) => product.slug === parsed.rightKey
   );
   if (leftProduct && rightProduct) {
-    const isMaintainedRoute = await hasMaintainedProductCompareRoute({
-      merchantId: merchant.id,
-      merchantSlug: args.merchantSlug,
-      categorySlug: args.categorySlug,
-      comparisonSlug: parsed.canonicalSlug,
-      storeUrl,
-    });
+    const isMaintainedRoute =
+      productApproved ??
+      (await hasMaintainedProductCompareRoute({
+        merchantId: merchant.id,
+        merchantSlug: args.merchantSlug,
+        categorySlug: args.categorySlug,
+        comparisonSlug: parsed.canonicalSlug,
+        storeUrl,
+      }));
 
     if (!isMaintainedRoute) {
       logCompareRouteMiss({

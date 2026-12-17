@@ -29,6 +29,11 @@ export function cacheInvalidationPurgeCausalKey(
     return JSON.stringify([
       claim.merchant_id,
       claim.generation,
+      // Target identity also drives provider purges when a legacy row or
+      // the identifier cap leaves it outside the shared coverage.
+      claim.related_identifiers.includes(claim.target_id)
+        ? null
+        : claim.target_id,
       canonicalizeCoverage(claim.related_identifiers),
       canonicalizeCoverage(claim.product_slugs),
     ]);

@@ -1,5 +1,6 @@
 import type { NextRequest, NextResponse } from 'next/server';
 import { IMEI_DOCUMENT_CACHE_POLICY } from '@/config/imei-document-cache-policy';
+import { OGABASSEY_COMPARE_CACHE_PATHS } from '@/config/ogabassey-compare-cache-paths';
 import { OGABASSEY_UTILITY_DOCUMENT_CACHE_POLICY } from '@/config/ogabassey-utility-document-cache-policy';
 import {
   buildStorefrontDocumentCacheHeaders,
@@ -25,7 +26,10 @@ import {
   BOT_USER_AGENT_REGEX,
   IMAGE_FILES_REGEX,
 } from '@/lib/proxy/routing-constants';
-import { isStorefrontNestedListingPath } from '@/lib/proxy/routing-policy';
+import {
+  getNestedProductSubrouteSegment,
+  isStorefrontNestedListingPath,
+} from '@/lib/proxy/routing-policy';
 
 /** Apply browser, Vercel CDN, and downstream Cloudflare cache headers for a storefront document. */
 export function applyStorefrontDocumentCacheHeaders(
@@ -194,7 +198,24 @@ export function applyResponseCacheHeaders({
       isCacheablePublicStorefrontDocumentRequest(request);
     const hasAuthSessionHint = hasStorefrontAuthSessionHint(request);
 
-    if (!hasCacheableDocumentRequest || hasAuthSessionHint) {
+    const isComparison =
+      getNestedProductSubrouteSegment(pathname, hostname, routeType) ===
+      'compare';
+    const privateComparison =
+      isComparison &&
+      (request?.cookies.has('__prerender_bypass') ||
+        request?.cookies.has('__next_preview_data') ||
+        response.headers.has('set-cookie') ||
+        IMEI_DOCUMENT_CACHE_POLICY.routerHeaders.some((header) =>
+          request?.headers.has(header)
+        ) ||
+        request?.headers.get('accept')?.includes('text/x-component'));
+
+    if (
+      !hasCacheableDocumentRequest ||
+      hasAuthSessionHint ||
+      privateComparison
+    ) {
       applyStorefrontDocumentCacheHeaders(response, 'non-cacheable', null);
       if (hasAuthSessionHint) {
         appendVaryHeader(response, 'Cookie');
@@ -211,9 +232,25 @@ export function applyResponseCacheHeaders({
       return response;
     }
 
+    // PPR also returns 200 for absent pairs. A URL shape is insufficient
+    // evidence for long cache lifetimes. Keep all unlisted pairs short.
+    if (
+      isComparison &&
+      hostname &&
+      normalizeHostname(hostname) === 'ogabassey.com' &&
+      OGABASSEY_COMPARE_CACHE_PATHS.has(pathname)
+    ) {
+      applyStorefrontDocumentCacheHeaders(
+        response,
+        'cacheable',
+        getStorefrontPublicationResponseCacheTag(pathname, hostname)
+      );
+      return response;
+    }
+
     response.headers.set(
       'Cache-Control',
-      isBot
+      isBot && !isComparison
         ? 's-maxage=1800, stale-while-revalidate=7200'
         : 's-maxage=300, stale-while-revalidate=86400'
     );

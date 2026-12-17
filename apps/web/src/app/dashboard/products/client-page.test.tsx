@@ -43,7 +43,9 @@ vi.mock('./products-page-shell', () => ({
     mocks.renderShell(props);
     return (
       <>
-        <output aria-label="inventory value">{props.inventoryValueLabel}</output>
+        <output aria-label="inventory value">
+          {props.inventoryValueLabel}
+        </output>
         {props.children}
       </>
     );

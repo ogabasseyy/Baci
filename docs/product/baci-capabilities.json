@@ -2,8 +2,8 @@
   "schema_version": 1,
   "reviewed_at": "2026-12-17T14:42:42Z",
   "source_revision": "85e3e2fdc542cabcddf13b77a7798358a7dbffcf",
-  "evidence_digest": "a292d18cb8d1333e307093a0c0370a1768c398bafaa6cafb450693dd614f5414",
-  "claims_digest": "37d385185a675aa7b21203beeb6696e22ee407340258505de5f33d44a7918fa7",
+  "evidence_digest": "d5dc9c4a360e2193ca1faa169d53f3643a8593b63c78bd622624f90ff89971df",
+  "claims_digest": "e230728c90990595f34074ffff16c61f900be6b0e1616e5f453acfcfd5583ddb",
   "review_scope": "Reviewed Jumia order sync, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, plus Business Hub gzip downloads, subscription ownership and market restrictions. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
@@ -60,8 +60,8 @@
       "id": "jumia",
       "title": "Jumia sales channel",
       "status": "code_evidenced",
-      "claim": "Baci implements Jumia connection management on web and mobile admin, and order sync on web. In the web dashboard, eligible merchants can review a frozen Gaming selection and stage a source-only batch for an exact Nigeria shop. Authorized staff can view saved submission history, cancel unsent work and retry eligible duplicate checks.",
-      "limitations": "Staging requires Marketplace Sync entitlement, permission to manage integrations and an active Nigeria shop with an exact business-client binding. Shared OAuth bindings cannot stage batches. Staging does not send a feed or establish provider authorization or listing success. Saved creation outcomes do not prove current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters. Duplicate checks respect provider backoff and do not send feeds. Legacy Jumia catalog import and unbatched product export are retired in source. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. A connection does not prove order-sync health. Mobile connection copy does not establish mobile product or inventory synchronization. Konga and Amazon are not equivalent shipped channels.",
+      "claim": "Baci implements Jumia connection management on web and mobile admin, and order sync on web. In the web dashboard, eligible merchants can review a frozen Gaming selection and stage a source-only batch for an exact Nigeria shop.",
+      "limitations": "Staging requires Marketplace Sync entitlement, permission to manage integrations and an active Nigeria shop with an exact business-client binding. Shared OAuth bindings cannot stage batches. Staging does not send a feed or establish provider authorization or listing success. Legacy Jumia catalog import and unbatched product export are retired in source. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. A connection does not prove order-sync health. Mobile connection copy does not establish mobile product or inventory synchronization. Konga and Amazon are not equivalent shipped channels.",
       "source_refs": [
         "apps/web/src/app/dashboard/channels/client-page.tsx",
         "apps/web/src/app/dashboard/products/client-page.tsx",
@@ -74,6 +74,24 @@
         "apps/web/src/app/api/marketplace/jumia/products/import/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
+        "supabase/migrations/20261217140000_jumia_product_update_requests.sql",
+        "supabase/migrations/20261217150000_jumia_verified_batch_handoff.sql",
+        "supabase/migrations/20261217150002_jumia_exact_batch_sku_contract.sql"
+      ]
+    },
+    {
+      "id": "jumia-submission-history",
+      "title": "Jumia saved submission history and recovery",
+      "status": "code_evidenced",
+      "claim": "In Channels and Products, authorized staff can view saved submission history, cancel definitely unsent work and retry eligible duplicate checks.",
+      "limitations": "Requires permission to manage integrations. Saved creation outcomes do not prove current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters. Duplicate checks respect provider backoff and do not send feeds.",
+      "source_refs": [
+        "apps/web/src/app/dashboard/channels/client-page.tsx",
+        "apps/web/src/app/dashboard/products/client-page.tsx",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts",
@@ -82,13 +100,7 @@
         "apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts",
         "apps/web/src/components/products/jumia/jumia-history-disclosure.tsx",
         "supabase/migrations/20261217042001_jumia_export_retry_preflight.sql",
-        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql",
-        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
-        "supabase/migrations/20261217140000_jumia_product_update_requests.sql",
-        "supabase/migrations/20261217150000_jumia_verified_batch_handoff.sql",
-        "supabase/migrations/20261217150002_jumia_exact_batch_sku_contract.sql"
+        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql"
       ]
     },
     {

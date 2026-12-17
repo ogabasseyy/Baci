@@ -51,12 +51,16 @@ function ActiveOpenOxygenConflictDialog({
             You already have an open Oxygen order
           </h2>
           <p className="text-sm text-muted-foreground">
+            {openOrder.previousOrderNumber &&
+              `Order #${openOrder.previousOrderNumber} is closed. `}
             Order{' '}
             <span className="font-medium text-foreground">
               #{openOrder.orderNumber}
             </span>{' '}
-            ({formattedTotal}) is still awaiting payment. Resume it or cancel it
-            before creating a new order.
+            ({formattedTotal}) is still awaiting payment.{' '}
+            {openOrder.canCancel === false
+              ? 'Resume this order or review your orders before starting a new one.'
+              : 'Resume it or cancel it before creating a new order.'}
           </p>
         </div>
 

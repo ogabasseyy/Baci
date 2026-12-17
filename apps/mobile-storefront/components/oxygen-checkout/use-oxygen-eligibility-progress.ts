@@ -1,4 +1,5 @@
 import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
+import { isOxygenBankLinkingPending } from '@baci/shared/oxygen';
 import { useEffect, useRef, useState } from 'react';
 import { OxygenClientError } from '@/services/oxygen/errors';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
@@ -24,6 +25,23 @@ export function useOxygenEligibilityProgress(
       controller.getState().error
     )
       return;
+    const { kyc, eligible, eligibilityStatus, eligibilityProgress } =
+      snapshot.state;
+    if (
+      isOxygenBankLinkingPending({
+        identityComplete:
+          kyc?.phone_status === 'DONE' &&
+          kyc.bvn_status === 'DONE' &&
+          kyc.selfie_status === 'DONE',
+        bankStatus: kyc?.bank_status,
+        eligible,
+        eligibilityStatus,
+        eligibilityProgress,
+      })
+    ) {
+      setDelayedWorkflow(snapshot.workflowId);
+      return;
+    }
     const count = attempts.current.get(snapshot.workflowId) ?? 0;
     // A saved pending result is already known. Let the customer choose when
     // to check it again instead of retrying each time the screen is reopened.

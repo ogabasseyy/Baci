@@ -13,6 +13,7 @@ import { oxygenLinkedCustomerPrefill } from '@/services/oxygen/customer-prefill'
 import { OxygenClientError } from '@/services/oxygen/errors';
 import { oxygenNativeSession } from '@/services/oxygen/native-session';
 import {
+  ClosedOxygenOrderError,
   readOwnedOxygenOrder,
   ZeroBalanceOxygenOrderError,
 } from '@/services/oxygen/owned-order';
@@ -81,7 +82,7 @@ function CheckoutSession({
     orderNumber?: string;
     trackingToken?: string;
   } | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | ClosedOxygenOrderError>('');
   const [attempt, setAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is an explicit user retry trigger.
   useEffect(() => {
@@ -114,7 +115,8 @@ function CheckoutSession({
           customerId,
           merchantId: session.profile.merchantId,
         },
-        order.prefill
+        order.prefill,
+        order.customer_name
       );
       const resolvedCustomerEmail =
         (typeof order.customer_email === 'string' &&
@@ -144,6 +146,10 @@ function CheckoutSession({
         });
     })().catch((failure: unknown) => {
       if (!live) return;
+      if (failure instanceof ClosedOxygenOrderError) {
+        setError(failure);
+        return;
+      }
       if (failure instanceof ZeroBalanceOxygenOrderError) {
         setZeroDueOrder({
           orderId: failure.orderId,
@@ -190,12 +196,14 @@ function CheckoutSession({
             {error ? (
               <>
                 <Text accessibilityRole="alert" style={{ color: colors.text }}>
-                  {error}
+                  {typeof error === 'string' ? error : error.message}
                 </Text>
-                <OxygenAction
-                  label="Try again"
-                  onPress={() => setAttempt((n) => n + 1)}
-                />
+                {typeof error === 'string' && (
+                  <OxygenAction
+                    label="Try again"
+                    onPress={() => setAttempt((n) => n + 1)}
+                  />
+                )}
               </>
             ) : zeroDueOrder ? (
               <>

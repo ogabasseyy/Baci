@@ -90,6 +90,60 @@ describe('CategoryProductQuerySynchronizer', () => {
     vi.clearAllMocks();
   });
 
+  it('resolves a single variantId without normalizing unrelated SKUs', async () => {
+    const [other, selected] = sampleProduct.variants ?? [];
+    if (!other || !selected) throw new Error('test variants missing');
+    const commerceProduct = {
+      ...sampleProduct,
+      variants: [
+        {
+          ...other,
+          get attributes(): never {
+            throw new Error('unrelated SKU');
+          },
+        },
+        selected,
+      ],
+    };
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct,
+        searchParams: Promise.resolve({
+          variantId: 'var-512',
+          __baci_metadata_cache_bucket: 'metadata-blocking',
+        }),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(mockCriticalQuerySync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialVariantSelection: expect.objectContaining({
+          variantId: 'var-512',
+          attributes: selected.attributes,
+        }),
+      })
+    );
+  });
+
+  it.each([
+    { variantId: 'gone' },
+    { variantId: 'var-512', condition: 'new' },
+    { variantId: ['var-512', 'var-base'] },
+  ])('withholds cache approval for invalid or mixed requests %o', async (query) => {
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct: sampleProduct,
+        searchParams: Promise.resolve(query),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(document.querySelector('[data-baci-variant]')).toBeNull();
+  });
+
   it('does not rescan the catalog for a query-free product URL', async () => {
     const commerceProduct = {
       ...sampleProduct,
@@ -211,6 +265,7 @@ describe('CategoryProductQuerySynchronizer', () => {
     });
 
     render(element);
+    expect(document.querySelector('[data-baci-variant]')).toBeNull();
 
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
       'content',
@@ -228,6 +283,10 @@ describe('CategoryProductQuerySynchronizer', () => {
     });
 
     const { unmount } = render(validVariantElement);
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'data-baci-variant',
+      'var-512'
+    );
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
       'content',
       'noindex, follow'

@@ -214,3 +214,19 @@ describe('critical variant selection helpers', () => {
     });
   });
 });
+
+it('never enumerates SKU attributes to decide an exact ID redirect, even for stale IDs', () => {
+  const product = {
+    variants: variantProduct.variants?.map((variant) => ({
+      ...variant,
+      get attributes(): never {
+        throw new Error('unexpected attribute scan');
+      },
+    })),
+  };
+  for (const variantId of ['variant-used-128', 'stale']) {
+    expect(shouldRedirectVariantSelectionParams(product, { variantId })).toBe(
+      false
+    );
+  }
+});

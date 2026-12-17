@@ -199,3 +199,17 @@ describe('getCachedPdpProductGuidePosts', () => {
     }
   });
 });
+
+it('shares overlapping product guide reads only within one merchant and product', async () => {
+  const from = vi.fn(() => createProductGuideQuery({ data: [] }));
+  mocks.getPublicSupabaseClient.mockReturnValue({ from });
+  await Promise.all([
+    getCachedPdpProductGuidePosts('shop', 'one'),
+    getCachedPdpProductGuidePosts('shop', 'one'),
+    getCachedPdpProductGuidePosts('shop', 'two'),
+    getCachedPdpProductGuidePosts('another', 'one'),
+  ]);
+  expect(from).toHaveBeenCalledTimes(3);
+  await getCachedPdpProductGuidePosts('shop', 'one');
+  expect(from).toHaveBeenCalledTimes(4);
+});

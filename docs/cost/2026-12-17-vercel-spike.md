@@ -48,7 +48,7 @@ The patch reduces acknowledged retained polling from 15 to 60 seconds, approxima
 
 ## Rollout and cost check
 
-Release both Web and the VPS worker through the normal reviewed pipeline. No database or Cloudflare rule changes are needed. Compare equivalent billing days with [the cost measurement runbook](vercel-storefront-cost-measurement.md).
+Release Web and the VPS worker through the normal reviewed pipeline before updating the Cloudflare Worker. No database or Cloudflare rule changes are needed. Compare equivalent billing days with [the cost measurement runbook](vercel-storefront-cost-measurement.md).
 
 - Check the first bulk edit for one broad drain per fully covered merchant generation, continued exact completions and a final follow-up after the last product. Watch pending age, dead letters and failures. Verify a changed price on the PDP, category and home page.
 - Repeat anonymous GETs of a known comparison, check the one-hour CDN headers and HIT, and verify a self-pair returns 404. Check signed-in, RSC and preview variants for no-store. Compare unique unapproved paths and active CPU per invocation.
@@ -80,7 +80,7 @@ A separate rolling 12-hour Cloudflare adaptive analytics sample on ogabassey.com
 
 The three groups accounted for 18,562 of 29,793 successful HTML requests (62.3%) and 809 MB of 1,303 MB delivered. Columns omit other cache states. OgabasseyCatalogAudit contributed 945 requests including 805 misses. A separate comparison-path sample across statuses counted 6,504 requests, including 4,263 labelled Googlebot or one of the two Meta agents. Cloudflare and Vercel counts are taken at different layers.
 
-The bot Worker explicitly excludes nonempty queries. On the iPhone 14 Pro PDP, 397 of 400 Googlebot-labelled requests were dynamic. A canonical probe hit the bot partition, and two probes of an actual variant URL returned Cloudflare DYNAMIC and Vercel BYPASS. The document was 403,023 bytes uncompressed with 64 distinct variantId links and a 67,187-character ProductGroup script. A 125-second read-only Worker sample observed 114 GETs. Of 33 Googlebot-labelled requests on two-segment paths excluding blog, account, assets, API and relay traffic, 26 had variantId. This is a short sample, not a 12-hour query breakdown. No raw request headers or query values are recorded here.
+The original bot Worker excluded nonempty queries. On the iPhone 14 Pro PDP, 397 of 400 Googlebot-labelled requests were dynamic. A canonical probe hit the bot partition, and two probes of an actual variant URL returned Cloudflare DYNAMIC and Vercel BYPASS. The document was 403,023 bytes uncompressed with 64 distinct variantId links and a 67,187-character ProductGroup script. A 125-second read-only Worker sample observed 114 GETs. Of 33 Googlebot-labelled requests on two-segment paths excluding blog, account, assets, API and relay traffic, 26 had variantId. This is a short sample, not a 12-hour query breakdown. No raw request headers or query values are recorded here.
 
 ### Product lookup and backend work
 
@@ -93,5 +93,20 @@ The [External APIs](https://vercel.com/basseys-projects-d7395611/baci/observabil
 On Dec 16, CPU, provisioned memory, origin transfer and ISR writes contributed about $3.94 combined. Other metered usage contributed about $0.57. At unchanged other usage the four drivers must fall by about 76.5% together. An 80% cut would leave about $1.36/day as a planning scenario. The replay and the application read reduction do not establish that saving.
 
 1. Compare equivalent 24-hour billing windows after the web and VPS releases. Record deployment counts, quiz state, catalog writes and crawler volume. Split PDP, compare, blog and API traffic. Measure cluster-guide wall time and PDP core calls per render before changing timeouts.
-2. At the bot Worker, first measure repeated requests by exact product and variant within a 30-minute window using aggregate counters. If repeats are material, test a distinct, anonymous, validated variant partition with purge coverage. Preserve deep-link selection, metadata, authentication and RSC isolation. Never collapse all variants onto a single HTML key. For predominantly unique variants prioritize reusing the invariant product rendering work.
+2. Measure the share of eligible variant requests that hit in the same Cloudflare location within five minutes. Group by metadata mode. Unique variants still require a render. Keep identifiers out of logs.
 3. Keep search indexing and commerce links intact. Avoid repeated full-catalog audit crawls on unchanged rows. Verify cloud billing after any change before attributing savings.
+
+### Variant HTML and PDP follow-up
+
+The Worker uses the [Cloudflare Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) for anonymous HTML GETs on the apex storefront with a single canonical `variantId` UUID. Each product, category, variant and metadata mode gets a separate entry per location. Requests with cookies, authorization, RSC, prefetch, mixed queries or offers bypass it. A miss streams a clean document request through to the shopper. The copy must finish, match the server-resolved SKU, canonical and noindex directive, and include ProductGroup markup and the variant link. Redirects, streamed errors, unexpected Vary, cookies and responses over 1 MiB are ineligible. Hits remain private and no-store downstream.
+
+The edge adds at most 300 seconds from the start of the origin fetch, with no stale serving. This limit does not bound the age of the underlying origin data. Each exact product purge also removes the apex generation URL at `/.baci-variant/v1/<slug>`. A fresh random generation precedes the next fill, so late writes to the old generation stay unreachable. Whole-host eviction remains in place for broad invalidations. The URL budget increases from 15 to 16 batches of 30 to keep a typical 50-product edit targeted.
+
+Exact ID requests bypass attribute scans for redirect checks and normalize only the uniquely selected row for initial selection and preload. The full product remains available for interactive changes and structured data. Mixed selections use the original resolver. Concurrent identical public reads of category guide candidates and linked product guides share one pending query per process and key. Cache tags, publication filters, classification, timeouts and retry behavior remain in place.
+
+Local verification used 192 web tests and nine Worker tests. In a local replay of an anonymous iPhone 14 Pro response, the old document stayed uncached. Adding only the resolver marker to the fixture produced a MISS followed by a byte-identical HIT with all 64 variant links. This exercises the bundle against representative HTML. Live cache eligibility, worldwide eviction and billing still require release verification.
+
+1. Release the web and worker-side purge changes first. Confirm the resolver marker on a valid URL and its absence on an unknown ID. Verify [single-file purge](https://developers.cloudflare.com/cache/how-to/purge-cache/) accepts the new URL and broad invalidations complete.
+2. Release the Cloudflare Worker separately. In one location repeat a valid anonymous document GET after the first stream finishes. Expect `x-baci-variant-cache: MISS` then `HIT`. Check two variants and both metadata modes, including selection after hydration, image, price, canonical, noindex and ProductGroup offers. Confirm private and RSC bypass.
+3. Verify a price edit retires both variants across locations, including one in flight. Check a stock change too. Roll back the Worker first on any mismatch or failure. Keep the purge targets until older entries expire.
+4. Compare equivalent 24-hour windows for active CPU, provisioned GB-hours, origin GB, ISR units and actual usage charges. Include Cloudflare Worker costs separately. A low repeat rate limits the benefit even for high crawler volume. The target remains under $1.50/day in metered Vercel usage.

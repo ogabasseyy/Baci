@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { businessHubMarket } from './business-hub-market';
 
 it.each([
@@ -16,4 +17,16 @@ it.each([
 });
 it('never infers a market from currency alone', () => {
   expect(businessHubMarket({ payout_currency: 'USD' })).toBeUndefined();
+});
+
+it.each([
+  ['Nigeria', 'NGN', true],
+  ['NG', 'USD', false],
+  ['NG', undefined, false],
+  ['CA', 'NGN', false],
+] as const)('scopes the Ogabassey pilot to Nigeria and NGN (%s, %s)', (country, payout_currency, enabled) => {
+  expect(
+    businessHubMarket({ id: OGABASSEY_MERCHANT_ID, country, payout_currency })
+      ?.enabled
+  ).toBe(enabled);
 });

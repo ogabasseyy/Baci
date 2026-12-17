@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 import { NextRequest } from 'next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createLegacyFeedTestFixtures } from '@/app/api/feed/openai/legacy-feed-generator.test-fixtures';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { GET } from './route';
 
 const mocks = vi.hoisted(() => ({ resolve: vi.fn(), load: vi.fn() }));
@@ -21,13 +22,15 @@ beforeEach(() => {
 });
 
 it.each([
-  ['Nigeria', 'NGN', 'NG', false],
-  ['US', 'USD', 'US', true],
-] as const)('streams a gzip file for %s without HTTP decoding', async (country, currency, code, enabled) => {
+  ['Nigeria', 'NGN', 'NG', false, 'merchant-1'],
+  ['Nigeria', 'NGN', 'NG', true, OGABASSEY_MERCHANT_ID],
+  ['US', 'USD', 'US', true, 'merchant-1'],
+] as const)('streams a gzip file for %s without HTTP decoding', async (country, currency, code, enabled, id) => {
   mocks.resolve.mockResolvedValue({
     success: true,
     merchant: {
       ...merchant,
+      id,
       country,
       payout_currency: currency,
       is_published: true,
@@ -40,7 +43,7 @@ it.each([
   });
   const response = await GET(
     new NextRequest(
-      'https://ogabassey.com/feeds/openai-products.jsonl.gz?merchant_id=merchant-1' +
+      `https://ogabassey.com/feeds/openai-products.jsonl.gz?merchant_id=${id}` +
         (enabled ? '' : '&preview=1'),
       { headers: { host: 'ogabassey.com' } }
     )

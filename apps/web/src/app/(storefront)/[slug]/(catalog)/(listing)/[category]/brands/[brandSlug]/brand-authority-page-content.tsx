@@ -1,4 +1,7 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import { PreparedPriceGuide } from '../../prepared-price-guide';
+import { priceGuideRange } from '../../price-guide-range';
+import { priceGuideRows } from '../../price-guide-rows';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
@@ -77,6 +80,8 @@ export function BrandAuthorityPageContent({
 }: BrandAuthorityPageContentProps) {
   const isOgabassey = page.merchant.slug === 'ogabassey';
   const currency = resolveMerchantCurrencyConfig(page.merchant).code;
+  const priceRows =
+    isOgabassey && currency === 'NGN' ? priceGuideRows(page.products) : [];
   const trustProfile = buildMerchantTrustProfile(
     page.merchant,
     new URL(page.canonicalUrl).origin
@@ -121,6 +126,17 @@ export function BrandAuthorityPageContent({
             >
               Browse all {page.categoryName.toLowerCase()}
             </a>
+            {priceRows.length >= 2 && (
+              <p>
+                <a
+                  className="oga-discovery-link text-sm font-semibold text-store-primary underline"
+                  href="#compare-listed-prices"
+                >
+                  Compare {priceRows.length} listings ·{' '}
+                  {priceGuideRange(priceRows)}
+                </a>
+              </p>
+            )}
           </header>
 
           {page.familyLinks && page.familyLinks.length > 0 ? (
@@ -178,6 +194,17 @@ export function BrandAuthorityPageContent({
               </p>
             )}
           </section>
+
+          {priceRows.length >= 2 && (
+            <PreparedPriceGuide
+              label={page.brand.displayName}
+              prefix={page.pathPrefix}
+              products={priceRows}
+              redmi={new URL(page.canonicalUrl).pathname
+                .replace(/\/$/, '')
+                .endsWith('/smartphones/brands/xiaomi')}
+            />
+          )}
 
           {page.guideLinks.length > 0 ? (
             <section aria-labelledby="brand-guides" className="mt-12 space-y-4">

@@ -82,8 +82,63 @@ describe('blockIfOpenOxygenOrderConflict', () => {
     });
   });
 
+  it('rechecks after cancellation and lets the shopper resume a different order without cancelling it', async () => {
+    const other = {
+      ...OPEN_ORDER,
+      orderNumber: 'ORD-OTHER',
+      orderId: '22222222-2222-4222-8222-222222222222',
+    };
+    mockRpc
+      .mockResolvedValueOnce({ data: OPEN_ORDER, error: null })
+      .mockResolvedValueOnce({ data: other, error: null });
+    mockFetchJson.mockResolvedValueOnce({ success: true });
+    const promptChoice = jest
+      .fn()
+      .mockResolvedValueOnce('cancel_and_continue')
+      .mockResolvedValueOnce('resume');
+    await expect(
+      blockIfOpenOxygenOrderConflict({
+        merchantId: 'merchant-1',
+        expectedUserId: 'user-1',
+        promptChoice,
+      })
+    ).resolves.toBe(true);
+    expect(promptChoice).toHaveBeenLastCalledWith({
+      ...other,
+      canCancel: false,
+      previousOrderNumber: OPEN_ORDER.orderNumber,
+    });
+    expect(mockFetchJson).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/oxygen-checkout',
+      params: { orderId: other.orderId },
+    });
+  });
+  it('blocks submission when the recheck has no result after cancellation', async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: OPEN_ORDER, error: null })
+      .mockResolvedValueOnce({ error: null });
+    mockFetchJson.mockResolvedValueOnce({ success: true });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    try {
+      await expect(
+        blockIfOpenOxygenOrderConflict({
+          merchantId: 'merchant-1',
+          expectedUserId: 'user-1',
+          promptChoice: jest.fn().mockResolvedValue('cancel_and_continue'),
+        })
+      ).resolves.toBe(true);
+      expect(alert).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringContaining(OPEN_ORDER.orderNumber)
+      );
+    } finally {
+      alert.mockRestore();
+    }
+  });
   it('cancels previous order with a 15s deadline and allows continuation', async () => {
     mockRpc.mockResolvedValueOnce({ data: OPEN_ORDER, error: null });
+    mockRpc.mockResolvedValueOnce({ data: null, error: null });
     mockFetchJson.mockResolvedValueOnce({ success: true });
     const promptChoice = jest.fn().mockResolvedValue('cancel_and_continue');
 

@@ -95,6 +95,11 @@ it('guides the customer to check email and spam/junk when pending with bank_stat
   expect(screen.getByText('Check your email from Oxygen')).toBeTruthy();
   expect(screen.getByText(/spam or junk/i)).toBeTruthy();
   expect(screen.getByText(/bank-statement linking instructions/i)).toBeTruthy();
+  expect(screen.getByText(/Continue saved Oxygen checkout/)).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Check for an update' })
+  ).toBeEnabled();
+  expect(check).not.toHaveBeenCalled();
 
   rerender(
     <OxygenEligibilityState
@@ -204,4 +209,45 @@ it('displays bounded redacted failureExplanation when present instead of rubber-
       'Bank statement must cover at least 3 months. Try again or contact support for help. Your progress is saved.'
     )
   ).toBeTruthy();
+});
+
+it('lets a shopper leave a failed check without retrying', () => {
+  const retry = jest.fn();
+  const orders = jest.fn();
+  render(
+    <OxygenEligibilityState
+      status="failed"
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={retry}
+      onViewOrders={orders}
+    />
+  );
+  fireEvent.press(screen.getByRole('button', { name: 'View my orders' }));
+  expect(orders).toHaveBeenCalledTimes(1);
+  expect(retry).not.toHaveBeenCalled();
+});
+
+it('explains an unconfirmed bank on a saved unexplained failure without dispatching', () => {
+  const retry = jest.fn();
+  render(
+    <OxygenEligibilityState
+      status="failed"
+      bankStatus="NOT_DONE"
+      identityComplete
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={retry}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(screen.getByText(/bank account.*not.*confirmed/i)).toBeTruthy();
+  expect(screen.getByText(/email/i)).toBeTruthy();
+  expect(screen.getByText(/Continue saved Oxygen checkout/)).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Check for an update' })
+  ).toBeEnabled();
+  expect(retry).not.toHaveBeenCalled();
 });

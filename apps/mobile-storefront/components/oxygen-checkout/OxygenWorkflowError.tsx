@@ -1,5 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Text, View } from 'react-native';
+import { bankLinkingGuidance } from './bank-linking-guidance';
 import { OxygenActionFooter } from './OxygenActionFooter';
 import { OxygenButton, useOxygenColors } from './OxygenFormPrimitives';
 
@@ -63,7 +64,7 @@ export function OxygenWorkflowError({
         {existingBvn
           ? 'Oxygen found an existing BVN profile that cannot finish selfie verification on this application. Choose another payment method or contact support.'
           : statementLinkSent
-            ? 'Oxygen emailed you instructions for bank-statement linking. Complete those steps, then return here to check your payment options.'
+            ? bankLinkingGuidance
             : rateLimited
               ? 'You’ve checked several times in a row. Wait a minute before checking your saved progress again.'
               : providerMessage
@@ -101,6 +102,13 @@ export function OxygenWorkflowError({
             onPress={onRefresh}
           />
         )}
+        {statementLinkSent && !existingBvn && onViewOrders ? (
+          <OxygenButton
+            title="View my orders"
+            secondary
+            onPress={onViewOrders}
+          />
+        ) : null}
       </OxygenActionFooter>
     </View>
   );

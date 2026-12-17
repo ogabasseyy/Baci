@@ -28,7 +28,7 @@ export function resolveLookupReference(
   const suggested = suggestedPhoneTarget(prior, index);
   // An explanation can only refer to the actual suggestion. The offer
   // resolver rechecks its product and capacity without pinning a new SKU.
-  if (explanation && !suggested) return;
+  if (explanation && (!suggested || !prior.productIds?.[index])) return;
   return { index, suggested: explanation ? undefined : suggested };
 }
 

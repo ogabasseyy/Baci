@@ -96,7 +96,7 @@ export function readPhoneOptionEvidence(
           evidence.includes(phoneOptionWords(color))
         )
       : [];
-  const storageQuote = quote(target.optionEvidence?.storage);
+
   // Citations identify spans, not the boundaries of the user's preference.
   // Validate the surrounding option group even if the planner quotes only
   // the finish or also includes a separate follow-up question.
@@ -125,7 +125,7 @@ export function readPhoneOptionEvidence(
     const options = preference
       .replace(PREFERENCE, '$1')
       .split(
-        /,\s*(?=(?:how|what|where|when|can|could|is|are|do|does|would)\b)/i
+        /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)(?=(?:how|what|where|when|can|could|is|are|do|does|would)\b)/i
       )[0];
     return options
       .split(/\bas (?:the )?(?:finish|colou?r)\b/i)
@@ -156,7 +156,9 @@ export function readPhoneOptionEvidence(
       ? parsePhoneOptions(source)
       : undefined;
   const conditionQuote = standaloneCondition ?? quote(citedConditions);
-  const storage = storageQuote ? parsePhoneOptions(storageQuote).storage : [];
+  const storage = groups(target.optionEvidence?.storage)
+    .filter((part) => quote(part))
+    .flatMap((part) => parsePhoneOptions(part).storage);
   const conditions = conditionQuote
     ? parsePhoneOptions(conditionQuote).conditions
     : [];

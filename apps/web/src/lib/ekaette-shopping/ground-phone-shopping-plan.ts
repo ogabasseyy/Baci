@@ -63,6 +63,12 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'other') return plan;
   if (plan.intent === 'clarify') return named.length ? null : plan;
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
+  if (
+    plan.buyingGoal?.explain &&
+    prior?.suggestion &&
+    !prior.productIds?.[prior.suggestion.index]
+  )
+    return null;
   const previous = prior?.targets ?? [];
   const lookup = !named.length
     ? resolveLookupReference(plan, prior)
@@ -207,6 +213,7 @@ export function groundPhoneShoppingPlan({
       const suggested =
         pick &&
         referencedConfiguration(text) &&
+        !/[.!?;]\s*\p{L}/u.test(text) &&
         !/\b(?:sizes|capacities|storage options|storage variants|(?:more|less|larger|smaller|other|different|any|all)\s+(?:storage|capacity|size|options))\b/iu.test(
           text
         ) &&

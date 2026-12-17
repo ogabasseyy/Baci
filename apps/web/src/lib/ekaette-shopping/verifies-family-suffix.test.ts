@@ -111,3 +111,11 @@ it.each([
     )?.includes('256 GB iphone 13')
   ).toBe(expected);
 });
+it('shares both modifiers around a question', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone with 256 GB should I get in blue, the 12 or the 13?'
+    )
+  ).toContain('blue 256 GB iphone 13');
+});

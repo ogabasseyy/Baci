@@ -101,15 +101,19 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const before = parseRequestedPhoneOptions(
     text.slice(0, anchor.index) + models[0]
   );
-  const modifier =
-    afterFamily
-      .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
-      .match(/\b(?:with|in)\b.+/iu)?.[0]
-      .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)[0] ?? '';
-  const after = parseRequestedPhoneOptions([models[0], modifier].join(' '));
-  const conditions = new Set([...before.conditions, ...after.conditions]);
-  const colors = new Set([...before.colors, ...after.colors]);
-  const storage = new Set([...before.storage, ...after.storage]);
+  const modifiers = afterFamily
+    .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
+    .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
+    .flatMap((part) => {
+      const modifier = part.match(/\b(?:with|in)\b.+/iu)?.[0];
+      return modifier
+        ? [parseRequestedPhoneOptions([models[0], modifier].join(' '))]
+        : [];
+    });
+  const groups = [before, ...modifiers];
+  const conditions = new Set(groups.flatMap((g) => g.conditions));
+  const colors = new Set(groups.flatMap((g) => g.colors));
+  const storage = new Set(groups.flatMap((g) => g.storage));
   const shared = [
     ...[...conditions].map((c) => c.replace('_', ' ')),
     ...colors,

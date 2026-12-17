@@ -141,3 +141,43 @@ it('intersects exclusions with prior requirements', () => {
     )?.state.targets[0].conditions
   ).toEqual(['new']);
 });
+it('cannot explain a missing listing', () => {
+  expect(
+    groundPhoneShoppingPlan({
+      latest: 'Why that one?',
+      prior,
+      semanticPlan: true,
+      plan: {
+        ...plan,
+        budget: prior.budget,
+        buyingGoal: { use: 'everyday', preferredGB: 256, explain: true },
+      },
+    })
+  ).toBeFalsy();
+});
+it('grounds separate affirmations inside broad evidence', () => {
+  const latest = "I don't want used. I need 256 GB.";
+  expect(
+    groundPhoneShoppingPlan({
+      latest,
+      prior: {
+        ...prior,
+        targets: [{ ...phone, conditions: [], storage: [128] }],
+      },
+      plan: {
+        ...plan,
+        intent: 'lookup',
+        budget: null,
+        targets: [
+          {
+            ...phone,
+            reference: 0,
+            storage: [256],
+            conditions: ['new', 'open_box'],
+            optionEvidence: { storage: latest, conditions: latest },
+          },
+        ],
+      },
+    })?.targets[0].storage
+  ).toEqual([256]);
+});

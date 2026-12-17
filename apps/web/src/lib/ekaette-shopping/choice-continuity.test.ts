@@ -215,6 +215,8 @@ it('grounds a reason for the active recommendation after a budget change', () =>
 it.each([
   'I prefer blue. What storage sizes are available?',
   'Show me all storage sizes in blue.',
+  'Do you have it in blue? What storage is available?',
+  'I prefer blue, and how much is it?',
 ])('leaves capacity and condition open for %s', (latest) => {
   const result = refine(latest, latest, 'blue', [], {
     ...prior,

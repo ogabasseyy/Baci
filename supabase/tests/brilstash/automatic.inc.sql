@@ -3,6 +3,8 @@ CREATE OR REPLACE FUNCTION private.brilstash_window_open() RETURNS boolean LANGU
  SELECT current_setting('fixture.publish_window')='open'
 $$;
 SET LOCAL fixture.publish_window='closed';
+INSERT INTO private.brilstash_drain_policies VALUES('30000000-0000-4000-8000-000000000003',5100,180,NULL,'fixture')
+ON CONFLICT(installation_id) DO UPDATE SET partner_drain_seconds=5100;
 INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet_until)
 SELECT installation_id,digest,digest,clock_timestamp()+interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
 DO $$ BEGIN
@@ -31,6 +33,10 @@ BEGIN
  WHERE item->>'external_id'<>fixture.full_id(2)))::text INTO STRICT raw FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
  h:=encode(sha256(convert_to(raw,'UTF8')),'hex');
  IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'rotated mid pull'; END IF;
+ UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '5 minutes';
+ PERFORM set_config('fixture.publish_window','open',true);
+ IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'ignored drain'; END IF;
+ PERFORM set_config('fixture.publish_window','closed',true);
  UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '2 hours';
  IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'blackout'; END IF;
  PERFORM set_config('fixture.publish_window','open',true);
@@ -39,6 +45,11 @@ BEGIN
      RAISE EXCEPTION 'removed a live offer';
    EXCEPTION WHEN check_violation THEN NULL; END;
    UPDATE public.product_offers SET price=200000 WHERE id=md5('full-2')::uuid;
+   BEGIN
+     PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
+     RAISE EXCEPTION 'stale zero stock';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   UPDATE public.product_variants SET stock_quantity=0 WHERE id=md5('full-1')::uuid;
    BEGIN
      UPDATE private.brilstash_credentials SET revoked_at=clock_timestamp() WHERE installation_id='30000000-0000-4000-8000-000000000003';
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);

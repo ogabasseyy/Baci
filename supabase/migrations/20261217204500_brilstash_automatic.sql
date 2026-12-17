@@ -70,7 +70,7 @@ BEGIN
   SELECT a.* INTO rotation FROM private.brilstash_rotation a
     JOIN private.brilstash_full_releases initial ON initial.digest=a.root AND initial.installation_id=a.installation_id
     JOIN private.brilstash_credentials auth ON auth.installation_id=a.installation_id AND auth.id=(pilot->>'credentialId')::uuid
-    WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid FOR UPDATE OF a;
+    WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid;
   IF requested<>'' AND requested IS DISTINCT FROM coalesce(rotation.current_digest,p_digest)
   THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
   IF rotation.root IS NOT NULL AND (rotation.root IS DISTINCT FROM p_digest OR
@@ -94,6 +94,10 @@ BEGIN
   start_at := (p_page::bigint - 1)*100;
   IF start_at >= total THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
   IF rotation.root IS NOT NULL THEN
+    SELECT a.* INTO rotation FROM private.brilstash_rotation a
+    WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE;
+    IF NOT FOUND OR (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
+    THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
     pages:=CASE WHEN p_page=1 THEN ARRAY[1] WHEN p_page=ANY(rotation.covered)
       THEN rotation.covered ELSE array_append(rotation.covered,p_page) END;
     UPDATE private.brilstash_rotation SET leased=true,covered=pages,unfinished=cardinality(pages) < (total+99)/100,quiet_until=clock_timestamp()+interval '1 hour'
@@ -177,7 +181,7 @@ REVOKE ALL ON FUNCTION private.brilstash_window_open() FROM PUBLIC,anon,authenti
 
 -- Re-evaluate previously published selections at the price floor, including
 -- offers and variant overrides. A stale export cannot withdraw a live item.
-CREATE FUNCTION private.brilstash_withdrawals_ok(release_id uuid,successor_ids jsonb)
+CREATE FUNCTION private.brilstash_withdrawals_ok(release_id uuid,successor_ids jsonb,products_next jsonb)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
 WITH scope AS MATERIALIZED (
   SELECT r.installation_id, i.merchant_id, r.identities, r.products, g.payload AS pilot
@@ -220,13 +224,17 @@ WITH scope AS MATERIALIZED (
       IS DISTINCT FROM private.brilstash_canonical_offer_condition(p.condition)
 ), available AS MATERIALIZED (
   SELECT 'baci-' || encode(sha256(convert_to('["' || i.installation_id::text || '","' ||
-    s.kind || ':' || s.id::text || '"]','UTF8')),'hex') AS external_id
+    s.kind || ':' || s.id::text || '"]','UTF8')),'hex') AS external_id,s.manage_stock,s.stock_quantity,s.policy
   FROM sources s CROSS JOIN scope i WHERE s.price>=250000 OR s.price IS NULL
 )
 SELECT NOT EXISTS (SELECT FROM available a CROSS JOIN scope i
  WHERE i.identities ? a.external_id AND NOT (successor_ids ? a.external_id))
+ AND NOT EXISTS (
+ SELECT FROM jsonb_array_elements(products_next) item
+ JOIN available a ON a.external_id=item->>'external_id'
+ WHERE (item->>'stock_quantity')::numeric=0 AND (a.manage_stock AND a.policy='off' AND a.stock_quantity=0) IS NOT TRUE)
 $$;
-REVOKE ALL ON FUNCTION private.brilstash_withdrawals_ok(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION private.brilstash_withdrawals_ok(uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION private.rotate_brilstash(raw_stage text, expected text, checksum text)
 RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
@@ -253,10 +261,11 @@ BEGIN
    RETURN 'unchanged';
  END IF;
  PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
- IF EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
-   AND protected_until>=clock_timestamp() FOR UPDATE) THEN RETURN 'deferred'; END IF;
+ IF NOT EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
+   AND (protected_until IS NULL OR protected_until<clock_timestamp())
+   AND control.quiet_until-interval '1 hour'+make_interval(secs=>partner_drain_seconds+10+promotion_allowance_seconds)<=clock_timestamp() FOR UPDATE) THEN RETURN 'deferred'; END IF;
  IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
- IF private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS NOT TRUE
+ IF private.brilstash_withdrawals_ok(prior.id,stage->'identities',stage->'products') IS NOT TRUE
  OR NOT EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=prior.installation_id
    AND c.id=prior.credential_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) FOR UPDATE)
  THEN RAISE check_violation USING MESSAGE='Stale BrilStash withdrawal or credential'; END IF;

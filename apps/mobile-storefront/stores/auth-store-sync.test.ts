@@ -4,8 +4,20 @@ import { syncAuthenticatedState } from './auth-store-sync';
 
 jest.mock('./auth-customer-hydration', () => ({ hydrateCustomer: jest.fn() }));
 const hydrate = jest.mocked(hydrateCustomer);
-const user = { id: 'shopper' } as User;
-const session = { user } as Session;
+const user: User = {
+  id: 'shopper',
+  aud: 'authenticated',
+  created_at: '2026-01-01T00:00:00Z',
+  app_metadata: {},
+  user_metadata: {},
+};
+const session: Session = {
+  user,
+  access_token: 'test-access',
+  refresh_token: 'test-refresh',
+  token_type: 'bearer',
+  expires_in: 3600,
+};
 const input = { user, session, merchantId: 'store', set: jest.fn() };
 beforeEach(() => {
   hydrate.mockReset().mockResolvedValue(null);

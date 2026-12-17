@@ -13,14 +13,27 @@ const mockToastSuccess = jest.fn();
 const mockToastError = jest.fn();
 const mockStackScreen = jest.fn();
 
-const mockUseRequireAuth = jest.fn(() => ({
-  isLoading: false,
-  redirectTo: null,
-  user: {
-    app_metadata: { provider: 'email', providers: ['email'] },
-    identities: [],
-  },
-}));
+type AuthFixture =
+  | { isLoading: false; redirectTo: '/auth/login'; user: null }
+  | {
+      isLoading: boolean;
+      redirectTo: null;
+      user: {
+        app_metadata: { provider: string; providers: string[] };
+        identities: { provider: string }[];
+      };
+    };
+
+const mockUseRequireAuth = jest.fn(
+  (): AuthFixture => ({
+    isLoading: false,
+    redirectTo: null,
+    user: {
+      app_metadata: { provider: 'email', providers: ['email'] },
+      identities: [],
+    },
+  })
+);
 
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: jest.fn(() => 'light'),
@@ -152,7 +165,7 @@ describe('DeleteAccountScreen', () => {
       isLoading: false,
       redirectTo: '/auth/login',
       user: null,
-    } as unknown as ReturnType<typeof mockUseRequireAuth>);
+    });
     screen.rerender(<DeleteAccountScreen />);
     expect(screen.queryByText(/Redirect:/)).toBeNull();
     // Acknowledgement must not send another navigation action.

@@ -276,6 +276,52 @@ describe('POST /api/storefront/auth/verify-code', () => {
     });
   });
 
+  it('skips only the unused profile read for session-only native requests', async () => {
+    mockVerifyOtp.mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'access-token',
+          expires_at: 1_900_000_000,
+          expires_in: 3600,
+          refresh_token: 'refresh-token',
+          token_type: 'bearer',
+        },
+        user: {
+          id: 'user-1',
+          email: 'customer@example.com',
+          user_metadata: { role: 'customer' },
+        },
+      },
+      error: null,
+    });
+
+    const response = await POST(
+      makeRequest({
+        audience: 'native',
+        sessionOnly: true,
+        email: 'customer@example.com',
+        token: '123456',
+        merchantSlug: 'ogabassey',
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'upsert_customer_on_auth',
+      expect.anything()
+    );
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(body).not.toHaveProperty('customer');
+    expect(body.session).toEqual({
+      access_token: 'access-token',
+      refresh_token: 'refresh-token',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: 1_900_000_000,
+    });
+  });
+
   it('returns the full session only for native verification handoff', async () => {
     mockVerifyOtp.mockResolvedValue({
       data: {
@@ -378,6 +424,7 @@ describe('POST /api/storefront/auth/verify-code', () => {
         },
         body: JSON.stringify({
           audience: 'native',
+          sessionOnly: true,
           email: 'customer@example.com',
           token: '123456',
           merchantSlug: 'ogabassey',
@@ -392,6 +439,7 @@ describe('POST /api/storefront/auth/verify-code', () => {
       access_token: 'access-token',
       expires_at: 1_900_000_000,
     });
+    expect(body.customer.saved_addresses).toEqual([]);
     expect(body.session.refresh_token).toBeUndefined();
     const setCookieHeader = response.headers.get('set-cookie');
     expect(setCookieHeader).toContain('baci_customer_session_hint=1');

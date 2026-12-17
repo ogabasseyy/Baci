@@ -49,3 +49,17 @@ Scheduled reconciliation sends the code to the buyer’s verified email address.
 ## Processing updates
 
 The signed-in order page shows when the order was placed and tells the buyer to expect an email when it is resolved. The reconciliation job can send a processing email on the first scheduled run after the one-hour mark, then at least two hours apart while the order is unsettled. Each reminder is claimed once. A failed or uncertain send is skipped until the next interval. At five hours, qualifying reminders also emit an order-reference-only warning for staff to investigate. Stop reminders at fulfillment or refund. A long wait alone never changes the supplier order or wallet.
+
+## Storefront catalog and indexing
+
+The Gift Cards hub links to brand pages, which link to each reviewed account
+market. Each face value maps to an exact Petrock product ID within that market.
+Adding a family or a market to the catalog registry requires no new route.
+Confirm the issuer's account requirement, the face currency, and the supplier
+SKU before adding an entry. Review and approve each country page for indexing
+independently. Only the approved brand and market paths are in the static
+sitemap. The amount query uses the market page's canonical URL.
+
+The SEO registry does not authorize a purchase or set a price. Amounts
+without a configured price preview display that status, and order and wallet
+authorization remain in the checkout path.

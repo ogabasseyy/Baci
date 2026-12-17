@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T17:49:27Z",
-  "source_revision": "3e43065df063de932897dcdbbdbac601f40a9b44",
-  "evidence_digest": "41688f6716c57a96e781d6c15aa3ccc8051f483a2ed053088c54fa8abccaa7fd",
-  "claims_digest": "32dc26085f4b7af86b0852c640b8497c04bcf3c5ee0ef418be91d335aea986d9",
-  "review_scope": "Reviewed Jumia order sync, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T18:16:35Z",
+  "source_revision": "9917e509e0ff5fdffe7372efd2357cec296590ea",
+  "evidence_digest": "55af4d33722a094d383fb06219a848fbb83d4e07f472867c88daba1d2fdd2d0e",
+  "claims_digest": "7ac671098376019dc58324137d649075b39284476b15339c5e0c30fc77bfbf3b",
+  "review_scope": "Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -69,6 +69,7 @@
         "apps/mobile-admin/components/marketplace/JumiaChannelCard.tsx",
         "apps/web/src/app/api/marketplace/jumia/orders/route.ts",
         "apps/web/src/components/products/product-catalog.tsx",
+        "apps/web/src/components/products/jumia/catalog-jumia-wizard.tsx",
         "apps/web/src/components/products/jumia/publish-products-dialog.tsx",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/verified-handler.ts",
         "apps/web/src/app/api/marketplace/jumia/products/import/route.ts",

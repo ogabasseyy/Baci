@@ -76,9 +76,9 @@ function InertHeaderAction({
 
 function InertNavigationLink({ label, url }: PreviewLink) {
   return (
-    <span className="inline-flex items-baseline gap-1">
+    <span className="inline-flex items-baseline gap-1 px-2">
       <span>{label}</span>
-      <span className="text-xs opacity-70">{url}</span>
+      <span className="sr-only">{url}</span>
     </span>
   );
 }
@@ -127,7 +127,7 @@ export function PreviewInertHeader({
 
   return (
     <header
-      className={`${paddingClasses[paddingY]} ${layoutClasses[layout]}${
+      className={`px-4 md:px-6 max-md:flex max-md:justify-between max-md:items-center ${paddingClasses[paddingY]} ${layoutClasses[layout]}${
         sticky ? ' fixed left-0 right-0 top-0 z-50' : ' relative z-0'
       }${
         isScrolledGlass
@@ -172,7 +172,7 @@ export function PreviewInertHeader({
             <span className="flex items-center gap-2">
               <span
                 aria-label={`${storeName} preview logo`}
-                className="flex size-8 items-center justify-center rounded-full bg-store-primary text-store-primary-text"
+                className="flex shrink-0 size-8 items-center justify-center rounded-full bg-store-primary text-store-primary-text"
                 role="img"
               >
                 {storeName.slice(0, 1).toUpperCase()}
@@ -199,7 +199,10 @@ export function PreviewInertHeader({
         </nav>
       ) : null}
       {showMenu && navigationLinks.length > 0 ? (
-        <nav aria-label="Preview mobile navigation" className="md:hidden">
+        <nav
+          aria-label="Preview mobile navigation"
+          className="sr-only md:hidden"
+        >
           {navigationLinks.map((link) => (
             <InertNavigationLink key={link.label} {...link} />
           ))}
@@ -207,7 +210,9 @@ export function PreviewInertHeader({
       ) : null}
       <div
         className={
-          isCenteredLayout ? 'col-start-3 justify-self-end' : 'flex gap-2'
+          isCenteredLayout
+            ? 'col-start-3 justify-self-end'
+            : 'flex shrink-0 items-center gap-3 text-sm font-medium'
         }
       >
         {showSearch ? (
@@ -243,7 +248,7 @@ export function PreviewInertHeader({
         {showCart ? <InertHeaderAction>Cart</InertHeaderAction> : null}
         {showMenu ? <InertHeaderAction>Menu</InertHeaderAction> : null}
         {ctaButton?.show ? (
-          <span className="inline-flex items-baseline gap-1">
+          <span className="inline-flex items-baseline gap-1 px-2">
             <span className="text-xs opacity-70 sm:hidden">
               {ctaButton.text} {ctaButton.url}
             </span>

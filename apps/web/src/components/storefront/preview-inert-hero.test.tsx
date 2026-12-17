@@ -101,3 +101,18 @@ describe('PreviewInertHero', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+it('renders the same starter artwork in preview while keeping actions inert', () => {
+  const { container } = render(
+    <PreviewInertHero
+      title="Sound"
+      backgroundGradient="linear-gradient(135deg, var(--store-primary), var(--store-background))"
+      ctaText="Explore"
+      ctaLink="#products"
+    />
+  );
+  expect(container.querySelector('[data-starter-art]')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Explore' })).toBeDisabled();
+  expect(
+    screen.getByRole('status', { name: 'Preview CTA destination' })
+  ).toHaveTextContent('#products');
+});

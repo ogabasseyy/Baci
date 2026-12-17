@@ -1,4 +1,7 @@
-import { getInitialTemplateProfile } from '@/lib/initial-template-profiles';
+import {
+  getInitialTemplateProfile,
+  normalizeBusinessType,
+} from '@/lib/initial-template-profiles';
 
 export function buildCuratedCopy(input: {
   businessName: string;
@@ -9,6 +12,47 @@ export function buildCuratedCopy(input: {
   const { shopNavLabel, subject } = getInitialTemplateProfile(
     input.businessType
   );
+  const introductions: Record<string, [string, string]> = {
+    electronics: [
+      'From the desk to the daily commute.',
+      'Start with how you use your tech. Compare the details that matter for work, travel or listening at home.',
+    ],
+    fashion: [
+      'Find the pieces that feel like you.',
+      'Build a look around a favourite colour, a familiar cut or a new silhouette.',
+    ],
+    food: [
+      'What are you in the mood for?',
+      'Take a look through the menu and choose something for the table.',
+    ],
+    home: [
+      'Make room for the little details.',
+      'Think about the colours and textures already in your space as you explore the collection.',
+    ],
+    art: [
+      'Find a piece that catches your eye.',
+      'Explore the collection by shape, colour and texture.',
+    ],
+    beauty: [
+      'Make the routine your own.',
+      'Start with the part of your daily routine you want to change.',
+    ],
+    hair: [
+      'A routine for your hair.',
+      'Explore the collection with your hair texture and styling routine in mind.',
+    ],
+    pharmacy: [
+      'Find what you need for everyday care.',
+      'Check product details and ask a qualified professional if you need advice.',
+    ],
+  };
+  const category = normalizeBusinessType(input.businessType);
+  const [subtitle, story] = Object.hasOwn(introductions, category)
+    ? introductions[category]
+    : [
+        'Take a closer look at the collection.',
+        'Choose a product to see its details, then decide what works for you.',
+      ];
   return {
     header: {
       navigationLinks: [
@@ -19,14 +63,17 @@ export function buildCuratedCopy(input: {
       ctaButton: { show: false, text: 'Get Started', url: '/signup' },
     },
     hero: {
-      title: `Explore ${subject} from ${name}`,
-      subtitle: `Browse ${subject} from ${name}.`,
+      title:
+        category === 'electronics'
+          ? 'Tech for your everyday.'
+          : `Explore ${subject} from ${name}`,
+      subtitle,
       ctaText: 'Explore products',
       ctaLink: '#products',
     },
     story: {
       title: `About ${name}`,
-      content: `Explore ${subject} from ${name}.`,
+      content: story,
     },
     features: {
       title: `Browse ${subject}`,

@@ -1,6 +1,15 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`85e3e2fdc542cabcddf13b77a7798358a7dbffcf`. Re-reviewed Jumia connection
+management, order sync, and legacy catalog import and unbatched export
+retirement. Web Channels and Products can review and stage source-only Gaming
+batch intents for eligible exact Nigeria shop bindings; shared OAuth bindings
+do not qualify. This does not send a provider feed. Stock updates and manual
+price dispatch remain disabled in Baci. No agent tool access or live activation
+is established.
+
+Previously reviewed 17 December 2026 against source revision
 `863976a30181a19823bd59e7dec7a381a5d41a52`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
 
 Previously reviewed 17 December 2026 against source revision
@@ -217,7 +226,7 @@ and business operations. Mission is not a measured outcome or protocol approval.
 | Merchant workflow | Web starting point | Mobile-admin starting point |
 | --- | --- | --- |
 | Buy/connect domains | `apps/web/src/app/dashboard/domains/` | `apps/mobile-admin/app/(admin)/domains/` |
-| Jumia integration | [Channels page](../../apps/web/src/app/dashboard/channels/page.tsx) | `apps/mobile-admin/app/(admin)/sales-channels.tsx` |
+| Jumia integration | [Channels](../../apps/web/src/app/dashboard/channels/page.tsx) for connections and orders; Channels and Products for staging eligible Gaming batches, saved history and recovery | `apps/mobile-admin/app/(admin)/sales-channels.tsx` for connection management |
 | Payments | `apps/web/src/app/dashboard/settings/payments/` | Payment configuration screens; verify gateway/country rules |
 | Shipping | `apps/web/src/app/dashboard/settings/shipping/` | Order shipment actions; verify provider coverage |
 | Orders, invoices, receipts | `apps/web/src/app/dashboard/orders/`, `apps/web/src/lib/invoice-generator.ts` | Order detail and manual-entry flows |

@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react';
-import { sanitizeForSafeHtml } from '@/components/ui/sanitized-html';
-import { SafeHtml } from '@/components/ui/safe-html';
+import { type ReactNode, Suspense } from 'react';
 import type { Product } from '@/components/storefront/ogabassey/types';
+import { SafeHtml } from '@/components/ui/safe-html';
+import { sanitizeForSafeHtml } from '@/components/ui/sanitized-html';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { stripHtmlTags } from '@/lib/sanitize-core';
 import { OgabasseyPdpDeferredDetailClient } from './deferred-detail-island.client';
-import { OgabasseyPdpDeferredRailsIsland } from './deferred-rails-island.client';
 import { buildOgabasseyPdpDeferredProductPayload } from './deferred-product-payload';
+import { OgabasseyPdpDeferredRailsIsland } from './deferred-rails-island.client';
+import { descriptionClassName, LinkedDescription } from './linked-description';
 
 interface OgabasseyPdpDeferredDetailIslandProps {
   product: Product;
@@ -52,14 +54,29 @@ export function OgabasseyPdpDeferredDetailIsland({
     forceLazyImages: true,
     headingLevelOffset: 1,
   });
-  const descriptionSlot = hasRenderableDescriptionContent(
+  const originalDescription = hasRenderableDescriptionContent(
     sanitizedDescription
   ) ? (
     <SafeHtml
       sanitizedHtml={sanitizedDescription}
-      className="ogabassey-pdp-tabs__rich-text prose max-w-none prose-headings:text-inherit prose-strong:text-inherit prose-table:text-sm"
+      className={descriptionClassName}
     />
   ) : null;
+
+  const descriptionSlot =
+    originalDescription &&
+    product.merchantId === OGABASSEY_MERCHANT_ID &&
+    product.slug ? (
+      <Suspense fallback={originalDescription}>
+        <LinkedDescription
+          html={sanitizedDescription}
+          product={product}
+          fallback={originalDescription}
+        />
+      </Suspense>
+    ) : (
+      originalDescription
+    );
 
   return (
     <section

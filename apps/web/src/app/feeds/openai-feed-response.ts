@@ -3,7 +3,9 @@ import { generateCurrentOpenAIProductFeed } from '@/app/api/feed/openai/current-
 import { getCachedOpenAIFeedData } from '@/app/api/feed/openai/feed-data';
 import type { Merchant } from '@/app/api/feed/openai/feed-types';
 import { generateOpenAIFeed } from '@/app/api/feed/openai/legacy-feed-generator';
+import { generateStableFeed } from '@/app/api/feed/openai/stable-feed-generator';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+import { OGABASSEY_MERCHANT_ID, OGABASSEY_URL } from '@/config/ogabassey';
 import { getRootDomain } from '@/env';
 import {
   buildAgentDiscoveryDisabledResponse,
@@ -20,7 +22,7 @@ const OPENAI_PRODUCT_FEED_NOT_FOUND_ERROR =
 const OPENAI_PRODUCT_FEED_LOOKUP_ERROR =
   'Failed to resolve storefront for OpenAI product feed';
 
-type PublicOpenAIFeedFormat = 'legacy' | 'current';
+type PublicOpenAIFeedFormat = 'legacy' | 'current' | 'stable';
 type OpenAIFeedMerchant = Pick<
   Merchant,
   | 'business_name'
@@ -80,6 +82,12 @@ export async function createPublicOpenAIFeedResponse(
     });
   }
 
+  if (format === 'stable' && resolution.merchant.id !== OGABASSEY_MERCHANT_ID) {
+    return NextResponse.json(
+      { error: 'Feed not available' },
+      { status: 404, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
+    );
+  }
   try {
     const merchant = toOpenAIFeedMerchant(resolution.merchant);
     const { imageManifest, products } = await getCachedOpenAIFeedData(
@@ -87,20 +95,21 @@ export async function createPublicOpenAIFeedResponse(
     );
     const baseUrl = buildRequestBaseUrl(request);
     const resolvedImageManifest = imageManifest ?? {};
-    const feedLines =
-      format === 'current'
-        ? generateCurrentOpenAIProductFeed(
-            products,
-            merchant,
-            baseUrl,
-            resolvedImageManifest
-          )
-        : generateOpenAIFeed(
-            products,
-            merchant,
-            baseUrl,
-            resolvedImageManifest
-          );
+    const generators = {
+      current: generateCurrentOpenAIProductFeed,
+      legacy: generateOpenAIFeed,
+      stable: generateStableFeed,
+    };
+    const feedLines = generators[format](
+      products,
+      merchant,
+      format === 'stable' ? OGABASSEY_URL : baseUrl,
+      resolvedImageManifest
+    );
+    if (format === 'stable' && !feedLines.length)
+      return buildAgentDiscoveryUnavailableResponse({
+        contentType: 'application/json',
+      });
 
     return new NextResponse(feedLines.join('\n'), {
       status: 200,

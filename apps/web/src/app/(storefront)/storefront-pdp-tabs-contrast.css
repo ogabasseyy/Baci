@@ -107,3 +107,18 @@
     );
   }
 }
+
+.prose.ogabassey-linked-description a[href] {
+  color: #000;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .storefront-variant-ogabassey.storefront-mode-system
+    .prose.ogabassey-linked-description
+    a[href] {
+    color: var(--store-background-text, #fff);
+  }
+}

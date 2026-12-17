@@ -17,9 +17,15 @@ vi.mock('@/app/api/feed/openai/feed-data', () => ({
     mockGetCachedOpenAIFeedData(...args),
 }));
 
-vi.mock('@/app/api/feed/openai/legacy-feed-generator', () => ({
-  generateOpenAIFeed: (...args: unknown[]) => mockGenerateOpenAIFeed(...args),
-}));
+vi.mock(
+  '@/app/api/feed/openai/legacy-feed-generator',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@/app/api/feed/openai/legacy-feed-generator')
+    >()),
+    generateOpenAIFeed: (...args: unknown[]) => mockGenerateOpenAIFeed(...args),
+  })
+);
 
 vi.mock('@/app/api/feed/openai/current-feed-generator', () => ({
   generateCurrentOpenAIProductFeed: (...args: unknown[]) =>
@@ -122,5 +128,56 @@ describe('GET /feeds/openai.jsonl', () => {
       'OpenAI product feed is only available on storefront hosts'
     );
     expect(mockGetCachedOpenAIFeedData).not.toHaveBeenCalled();
+  });
+});
+
+it('does not export another storefront as a Nigerian Ogabassey feed', async () => {
+  const { GET } = await import('./route');
+  const response = await GET(
+    new NextRequest('https://example.com/feeds/openai.jsonl?format=stable')
+  );
+  expect(response.status).toBe(404);
+  expect(mockGetCachedOpenAIFeedData).not.toHaveBeenCalled();
+});
+
+it('returns discovery rows only on explicit stable requests with canonical storefront URLs', async () => {
+  const { OGABASSEY_MERCHANT_ID } = await import('@/config/ogabassey');
+  const { GET } = await import('./route');
+  mockResolveStorefrontMerchantFromRequest.mockResolvedValueOnce({
+    success: true,
+    identifier: 'ogabassey',
+    merchant: {
+      id: OGABASSEY_MERCHANT_ID,
+      slug: 'ogabassey',
+      country: 'NG',
+      payout_currency: 'NGN',
+      business_name: 'Ogabassey',
+      is_published: true,
+    },
+  });
+  mockGetCachedOpenAIFeedData.mockResolvedValueOnce({
+    products: [
+      {
+        id: 'phone',
+        slug: 'phone',
+        name: 'Example phone',
+        brand: 'Example',
+        description: '<p>Example phone</p>',
+        stock: 10,
+        price: 50000,
+        images: ['https://cdn.example.com/phone.jpg'],
+      },
+    ],
+  });
+  const response = await GET(
+    new NextRequest(
+      'https://preview.example.com/feeds/openai.jsonl?format=stable'
+    )
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    item_id: 'phone',
+    url: expect.stringContaining('https://ogabassey.com/'),
+    target_countries: ['NG'],
   });
 });

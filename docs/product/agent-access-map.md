@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`9657f4ca1c40e04b100de1cfffb596b5903e4d49`. Ogabassey can request the OpenAI discovery upload with `/feeds/openai.jsonl?format=stable` when storefront discovery is enabled. The default feed remains unchanged. The upload targets Nigeria in NGN and disables checkout and ads. Provider acceptance has not been verified.
+
+Previously reviewed 17 December 2026 against source revision
 `e690152739b8dd68d73dd339676096a396c83a2d`. The private mobile route can forward inspect, preview and save for one explicitly enabled merchant. This does not enable publication or establish production activation.
 
 Previously reviewed 17 December 2026 against source revision

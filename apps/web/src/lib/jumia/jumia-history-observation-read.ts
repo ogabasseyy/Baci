@@ -1,6 +1,11 @@
 import 'server-only';
 import type { JumiaHistoryLifecycleScope } from '@/schemas/jumia/history-lifecycle';
 
+export type JumiaHistoryGetPermit = Readonly<{
+  /** Charge each nonempty decoded chunk before retaining it, even on failure. */
+  consumeDecodedBytes: (size: number) => boolean;
+}>;
+
 export type JumiaHistoryPageReadRequest = Readonly<{
   /** Trusted credential/environment binding; only query goes on the wire. */
   scope: Readonly<JumiaHistoryLifecycleScope>;
@@ -9,15 +14,16 @@ export type JumiaHistoryPageReadRequest = Readonly<{
   /** Absolute Unix time in milliseconds. */
   deadline: number;
   maxDecodedBytes: number;
-  /** Invoke immediately before each physical GET, including retry attempts. */
-  admitGet: () => boolean;
+  /** Obtain one permit immediately before each physical GET; null means stop. */
+  admitGet: () => JumiaHistoryGetPermit | null;
 }>;
 
 /**
  * A trusted transport port, not caller-provided code. Bind credentials to scope
  * and build only the fixed Retrieve Products GET with the given query; use the
  * cursor only as a query value. Never hide retries or follow redirects. Honor
- * the signal and cap decoded bytes while reading, including failed attempts.
+ * the signal and meter each attempt's decoded bytes as they are read. Attempt
+ * sequentially; return the byte-for-byte body of the last admitted attempt.
  */
 export type JumiaHistoryPageReader = (
   request: JumiaHistoryPageReadRequest
@@ -54,18 +60,44 @@ export async function readJumiaHistoryPage(
   request: Omit<JumiaHistoryPageReadRequest, 'admitGet'>,
   admit: () => boolean,
   open: () => boolean
-): Promise<Uint8Array | null> {
+): Promise<{ bytes: Uint8Array; consumedDecodedBytes: number } | null> {
   if (!open()) return null;
   let pending = true;
-  let used = false;
   let denied = false;
-  const admitGet = () => {
-    if (!pending || !open() || !admit()) {
+  let consumedDecodedBytes = 0;
+  let current: { bytes: number } | undefined;
+  const admitGet = (): JumiaHistoryGetPermit | null => {
+    if (
+      !pending ||
+      denied ||
+      !open() ||
+      consumedDecodedBytes >= request.maxDecodedBytes ||
+      !admit()
+    ) {
       denied = true;
-      return false;
+      return null;
     }
-    used = true;
-    return true;
+    const attempt = { bytes: 0 };
+    current = attempt;
+    return Object.freeze({
+      consumeDecodedBytes(size: number) {
+        if (
+          !pending ||
+          denied ||
+          !open() ||
+          current !== attempt ||
+          !Number.isSafeInteger(size) ||
+          size <= 0 ||
+          size > request.maxDecodedBytes - consumedDecodedBytes
+        ) {
+          denied = true;
+          return false;
+        }
+        attempt.bytes += size;
+        consumedDecodedBytes += size;
+        return true;
+      },
+    });
   };
   const interruption = Promise.withResolvers<null>();
   const interrupt = () => interruption.resolve(null);
@@ -76,13 +108,12 @@ export async function readJumiaHistoryPage(
       interruption.promise,
     ]);
     return open() &&
-      used &&
       !denied &&
       reply?.kind === 'page' &&
       reply.bytes instanceof Uint8Array &&
       reply.bytes.byteLength > 0 &&
-      reply.bytes.byteLength <= request.maxDecodedBytes
-      ? reply.bytes
+      reply.bytes.byteLength === current?.bytes
+      ? { bytes: reply.bytes, consumedDecodedBytes }
       : null;
   } catch {
     return null;

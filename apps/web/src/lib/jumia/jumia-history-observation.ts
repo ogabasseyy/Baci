@@ -28,6 +28,7 @@ import {
 
 export type { JumiaHistoryObservationProgress } from '@/schemas/jumia/history-observation';
 export type {
+  JumiaHistoryGetPermit,
   JumiaHistoryPageReader,
   JumiaHistoryPageReadRequest,
 } from './jumia-history-observation-read';
@@ -197,7 +198,7 @@ export async function stepJumiaHistoryObservation(
 
   try {
     while (gets < MAX_GETS_PER_STEP && fence.open()) {
-      const bytes = await readJumiaHistoryPage(
+      const read = await readJumiaHistoryPage(
         readPage,
         {
           scope,
@@ -213,12 +214,12 @@ export async function stepJumiaHistoryObservation(
         admit,
         fence.open
       );
-      if (!bytes || !fence.open()) return UNAVAILABLE;
-      const page = parsePage(bytes, JUMIA_HISTORY_MAX_ROWS - rows);
+      if (!read || !fence.open()) return UNAVAILABLE;
+      const page = parsePage(read.bytes, JUMIA_HISTORY_MAX_ROWS - rows);
       if (!page || !fence.open()) return UNAVAILABLE;
 
       state.products.push(...page.products);
-      state.bytes += bytes.byteLength;
+      state.bytes += read.consumedDecodedBytes;
       rows += page.rows;
       const checked = inspectJumiaHistoryLifecycle(
         state.products,

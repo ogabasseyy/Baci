@@ -1,5 +1,8 @@
 import { retrievedProduct } from '@/schemas/jumia/catalog-products.test-fixtures';
-import type { JumiaHistoryPageReader } from './jumia-history-observation';
+import type {
+  JumiaHistoryGetPermit,
+  JumiaHistoryPageReader,
+} from './jumia-history-observation';
 
 export const [variation] = retrievedProduct.variations;
 export const [client] = variation.businessClients;
@@ -44,11 +47,13 @@ export function page(
   return { products, isLastPage: nextToken === null, nextToken };
 }
 
-export function result(body: unknown) {
-  return {
+export function result(body: unknown, permit?: JumiaHistoryGetPermit | null) {
+  const reply = {
     kind: 'page',
     bytes: new TextEncoder().encode(JSON.stringify(body)),
   } as const;
+  permit?.consumeDecodedBytes(reply.bytes.byteLength);
+  return reply;
 }
 
 export function options(readPage: JumiaHistoryPageReader) {

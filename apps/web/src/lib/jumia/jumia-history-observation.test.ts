@@ -24,9 +24,9 @@ describe('stepJumiaHistoryObservation', () => {
         sellerSku: expected.sellerSku,
         cursor: null,
       });
-      for (let attempt = 0; attempt < 10; attempt++)
-        expect(request.admitGet()).toBe(true);
-      return result(page([listing()], opaque));
+      for (let attempt = 0; attempt < 9; attempt++)
+        expect(request.admitGet()).not.toBeNull();
+      return result(page([listing()], opaque), request.admitGet());
     });
     const partial = await stepJumiaHistoryObservation(first);
     expect(partial).toMatchObject({
@@ -43,8 +43,7 @@ describe('stepJumiaHistoryObservation', () => {
         sellerSku: expected.sellerSku,
         cursor: opaque,
       });
-      expect(request.admitGet()).toBe(true);
-      return result(page());
+      return result(page(), request.admitGet());
     });
     const next = {
       ...options(readPage),
@@ -86,15 +85,10 @@ describe('stepJumiaHistoryObservation', () => {
     expect(readPage).toHaveBeenCalledTimes(1);
 
     const duplicateRead = vi.fn(async ({ admitGet }: Request) => {
-      if (!admitGet()) throw new Error('missing admission');
-      return result(page([listing('INACTIVE', false)]));
+      return result(page([listing('INACTIVE', false)]), admitGet());
     });
-    const duplicateAfterResume = {
-      ...next,
-      readPage: duplicateRead,
-    };
     expect(
-      await stepJumiaHistoryObservation(duplicateAfterResume)
+      await stepJumiaHistoryObservation({ ...next, readPage: duplicateRead })
     ).toMatchObject(unavailable);
     expect(duplicateRead).toHaveBeenCalledTimes(1);
   });
@@ -127,11 +121,13 @@ describe('stepJumiaHistoryObservation', () => {
     };
     const observation = await stepJumiaHistoryObservation(
       options(async ({ query, admitGet }) => {
-        expect(admitGet()).toBe(true);
+        const permit = admitGet();
         cursors.push(query.cursor);
-        if (query.cursor === null) return result(page([first], 'token'));
+        if (query.cursor === null)
+          return result(page([first], 'token'), permit);
         return result(
-          problem === 'repeated-cursor' ? page([], 'token') : page([second])
+          problem === 'repeated-cursor' ? page([], 'token') : page([second]),
+          permit
         );
       })
     );
@@ -150,8 +146,7 @@ describe('stepJumiaHistoryObservation', () => {
     const body = page([listing(status, visible, qc)]);
     const observation = await stepJumiaHistoryObservation({
       ...options(async ({ admitGet }) => {
-        expect(admitGet()).toBe(true);
-        return result(body);
+        return result(body, admitGet());
       }),
       knownCreatedProduct,
     });
@@ -169,9 +164,9 @@ describe('stepJumiaHistoryObservation', () => {
   it('does not borrow approval or visibility from a different returned business client', async () => {
     const observation = await stepJumiaHistoryObservation(
       options(async ({ admitGet }) => {
-        expect(admitGet()).toBe(true);
         return result(
-          page([listing('ACTIVE', true, 'APPROVED', 'wrong-client')])
+          page([listing('ACTIVE', true, 'APPROVED', 'wrong-client')]),
+          admitGet()
         );
       })
     );
@@ -187,7 +182,7 @@ describe('stepJumiaHistoryObservation', () => {
     expect(
       await stepJumiaHistoryObservation(
         options(async ({ admitGet }) => {
-          for (let i = 0; i < 11; i++) attempts.push(admitGet());
+          for (let i = 0; i < 11; i++) attempts.push(Boolean(admitGet()));
           return result(page([listing()]));
         })
       )
@@ -203,8 +198,7 @@ describe('stepJumiaHistoryObservation', () => {
   it('fails closed after the cumulative page cap rather than resuming forever', async () => {
     let sent = 0;
     const args = options(async ({ admitGet }) => {
-      expect(admitGet()).toBe(true);
-      return result(page([], `token-${++sent}`));
+      return result(page([], `token-${++sent}`), admitGet());
     });
     const partial = await stepJumiaHistoryObservation(args);
     expect(sent).toBe(10);
@@ -243,15 +237,17 @@ describe('stepJumiaHistoryObservation', () => {
     };
     const observation = await stepJumiaHistoryObservation(
       options(async ({ admitGet, query }) => {
-        permits.push(admitGet());
+        const permit = admitGet();
+        permits.push(Boolean(permit));
         if (limit === 'bytes' && query.cursor === null)
-          return result(page([large], 'token'));
+          return result(page([large], 'token'), permit);
         return result(
           limit === 'bytes'
             ? page([large])
             : limit === 'rows'
               ? page([rows])
-              : { ...page([first]), nextToken: 'not-terminal' }
+              : { ...page([first]), nextToken: 'not-terminal' },
+          permit
         );
       })
     );
@@ -266,7 +262,7 @@ describe('stepJumiaHistoryObservation', () => {
     const operation = stepJumiaHistoryObservation({
       ...options((input) => {
         request = input;
-        expect(input.admitGet()).toBe(true);
+        expect(input.admitGet()).not.toBeNull();
         return late.promise;
       }),
       signal: caller.signal,
@@ -275,7 +271,7 @@ describe('stepJumiaHistoryObservation', () => {
     caller.abort();
     expect(await operation).toMatchObject(unavailable);
     expect(request?.signal.aborted).toBe(true);
-    expect(request?.admitGet()).toBe(false);
+    expect(request?.admitGet()).toBeNull();
     late.resolve(result(page([listing()])));
   });
 
@@ -283,15 +279,18 @@ describe('stepJumiaHistoryObservation', () => {
     vi.useFakeTimers();
     try {
       const late = Promise.withResolvers<ReturnType<typeof result>>();
+      const meteredBody = result(page([listing()]));
       const operation = stepJumiaHistoryObservation({
         ...options(({ admitGet }) => {
-          expect(admitGet()).toBe(true);
+          expect(
+            admitGet()?.consumeDecodedBytes(meteredBody.bytes.byteLength)
+          ).toBe(true);
           return late.promise;
         }),
         deadline: Date.now() + 5,
       });
       vi.setSystemTime(Date.now() + 5);
-      late.resolve(result(page([listing()])));
+      late.resolve(meteredBody);
       expect(await operation).toMatchObject(unavailable);
     } finally {
       vi.useRealTimers();

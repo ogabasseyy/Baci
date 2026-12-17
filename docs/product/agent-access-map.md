@@ -1,6 +1,11 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last
+one hour. The broker keeps Muse sign-in separate from the previous owner's
+browser session. Live portal validation remains pending.
+
+Previously reviewed 17 December 2026 against source revision
 `962a0fe67ef2f24426d6cf24f5ee8950a35321e7`. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. No agent permissions changed.
 
 Previously reviewed 17 December 2026 against source revision

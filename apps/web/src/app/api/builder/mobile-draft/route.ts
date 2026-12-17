@@ -26,7 +26,8 @@ import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
 import { getBuilderRequestContext } from '../builder-request-context';
 import { confirmMobileSave } from './confirm-mobile-save';
-import { mobileRelayPolicy, relayMobileDraft } from './relay';
+import { relayMobileDraft } from './relay';
+import { mobileRelayPolicy } from './relay-policy';
 import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
 const reply = (body: unknown, status = 200) =>

@@ -6,6 +6,7 @@ type ConnectionScope =
   | 'storefront.publish';
 
 import { matchesPilotConnection } from './matches-pilot-connection.ts';
+import { isolateMuseSession } from './muse-session.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
@@ -61,7 +62,7 @@ export function createBuilderProvider(
   const config: Configuration = {
     adapter: storage.providerAdapter,
     jwks: settings.jwks,
-    cookies: { keys: settings.cookieKeys },
+    cookies: { keys: settings.cookieKeys, names: { session: '_session' } },
     clients: [
       { client_id: settings.clientId, redirect_uris: [settings.callback] },
       ...(pilot
@@ -176,6 +177,7 @@ export function createBuilderProvider(
     },
   };
   const provider = new Provider(settings.issuer, config);
+  if (pilot) isolateMuseSession(provider);
   const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
   if (pilot && settings.callback === callback) {
     provider.use(async (ctx, next) => {

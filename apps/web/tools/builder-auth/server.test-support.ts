@@ -14,6 +14,7 @@ export async function exerciseBroker(
   await withBrokerFixture(
     isPilot,
     async ({
+      seedOtherOwner,
       actor,
       pilot,
       issuer,
@@ -196,7 +197,9 @@ export async function exerciseBroker(
         assert.equal(await authorize('deny'), null);
         assert.equal(await authorize('upstream-state'), null);
       }
+      const verifyOwner = museCallback ? await seedOtherOwner(jar) : undefined;
       const tokens = await authorize();
+      await verifyOwner?.();
       assert(tokens);
       const verified = await jwtVerify(tokens.access_token, publicKey, {
         issuer,

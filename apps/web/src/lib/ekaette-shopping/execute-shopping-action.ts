@@ -4,6 +4,7 @@ import { compileResolvedAction } from './compile-shopping-intent';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';
+import { unitHealthReply } from './unit-health-reply';
 
 // Only planner-proposed preferences enter this boundary. Never turn a failed
 // resolution into a second interpretation or a wider catalogue search.
@@ -47,6 +48,8 @@ export async function executeShoppingAction(
   if (!action) return clarify;
   const intent = compileResolvedAction(action, prior, latest);
   if (!intent) return clarify;
+  if (action.unitHealth)
+    return unitHealthReply(tenant.merchantSlug, action, intent.state, prior);
   const result = await executePhoneShopping(input, intent, admitted);
   if (!result || result.reply.catalogChecked === false)
     return {

@@ -51,14 +51,13 @@ export async function answerFeatureQuestion(
   if (
     goal &&
     plan?.outcome === 'recommend' &&
-    plan.modelPreference !== undefined &&
-    (plan.modelPreference !== null || plan.practicalAdvice)
+    (plan.modelPreference != null || plan.practicalAdvice)
   ) {
     const pick = recommendPhoneOption(
       results,
       goal,
       money,
-      { preferred: null, choice: plan.modelPreference },
+      { preferred: null, choice: plan.modelPreference ?? null },
       previousPick,
       plan.practicalAdvice,
       true

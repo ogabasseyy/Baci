@@ -10,8 +10,11 @@ import {
 } from '@/schemas/ekaette-shopping-state';
 import { applyChoice, resolveAnchor } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
+import { sameBudget } from './same-budget';
 import { actionSchema, type ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
+
+import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 type Target = ShoppingState['targets'][number];
 const axes = {
@@ -27,27 +30,23 @@ const words = (s: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 const fields = shoppingStateSchema.shape.targets.element;
-type ActionTarget = ShoppingAction['targets'][number];
 
 // Check identifiers and scalar provenance only. The planner owns scope,
 // intent, alternatives, negation and references. Do not reconstruct prose.
-function identifiers(text: string) {
-  const names = matchOgabasseyPhoneModels(text).map((item) => item.model);
+function identifiers(text: string, targets: ShoppingAction['targets']) {
+  const expanded = verifiesFamilySuffix(
+    targets.map((t) => canonical(t.model)),
+    text,
+    targets[1]?.colors
+  );
+  const names = matchOgabasseyPhoneModels(expanded ?? text).map(
+    (item) => item.model
+  );
   const tokens = words(normalizePhoneStorageUnits(text));
   const literal = ` ${tokens.join(' ').replaceAll(/\bgrey\b/gu, 'gray')} `;
   return {
-    model(model: string, pair: ActionTarget[]) {
-      if (names.includes(model)) return true;
-      const [family, id, ...edition] = model.split(' ');
-      return (
-        pair.length === 2 &&
-        !edition.length &&
-        !!id &&
-        tokens.includes(family) &&
-        tokens.includes(id) &&
-        pair.every((t) => t.model.toLowerCase().startsWith(`${family} `)) &&
-        !names.some((n) => n.startsWith(`${model} `))
-      );
+    model(model: string) {
+      return names.includes(model);
     },
     finish(color: string) {
       return literal.includes(
@@ -101,7 +100,7 @@ export function resolveShoppingAction(
     (action.needsBudget && !prior?.budget && !action.budget)
   )
     return null;
-  const evidence = identifiers(text);
+  const evidence = identifiers(text, action.targets);
   const amounts = readShoppingAmounts(text, currency);
   function validBudget(
     value: ShoppingPlan['budget'],
@@ -121,6 +120,10 @@ export function resolveShoppingAction(
     ? null
     : (action.budget ?? prior?.budget ?? null);
   if (budget && budget.currency !== currency) return null;
+  // Repeating the current limit is a no-op. Replacing it or explicitly
+  // clearing the budget is distinct from changing an individual ceiling.
+  const replacesBudget =
+    action.clearBudget || !sameBudget(budget, prior?.budget);
   const query: Target[] = [];
   const saved: Target[] = [];
   const targets: ShoppingPlan['targets'] = [];
@@ -134,13 +137,19 @@ export function resolveShoppingAction(
     const model = canonical(item.model);
     if (
       !model ||
-      (old
-        ? canonical(old.model) !== model
-        : !evidence.model(model, action.targets))
+      (old ? canonical(old.model) !== model : !evidence.model(model))
     )
       return null;
+    const pick = suggestedPhoneTarget(prior, index);
+    const fromPick =
+      !!pick &&
+      item.storage.length === 1 &&
+      pick.storage.includes(item.storage[0]) &&
+      !evidence.size(item.storage[0]) &&
+      !old?.storage.includes(item.storage[0]);
+    const storage = fromPick ? [] : item.storage;
     if (
-      !item.storage.every(
+      !storage.every(
         (size) => evidence.size(size) || old?.storage.includes(size)
       ) ||
       !item.colors.every(
@@ -148,27 +157,30 @@ export function resolveShoppingAction(
       )
     )
       return null;
-    const pick = suggestedPhoneTarget(prior, index);
     if (item.reuse?.length && (!pick || item.anchor !== 'recommendation'))
       return null;
+    const reuse = new Set(item.reuse ?? []);
+    if (fromPick) reuse.add('storage');
+    if (item.availableOptions) {
+      if (action.intent !== 'lookup') return null;
+      if (item.availableOptions !== 'colors')
+        reuse.delete(item.availableOptions);
+    }
     const change = applyChoice({
       axes,
       previous: old ? attributes(old) : {},
-      set: attributes(item),
+      set: { ...attributes(item), storage },
       clear: item.clear,
       exclude: { conditions: item.excludeConditions ?? [] },
       temporary: pick
-        ? Object.fromEntries((item.reuse ?? []).map((key) => [key, pick[key]]))
+        ? Object.fromEntries(Array.from(reuse, (key) => [key, pick[key]]))
         : {},
     });
     if (!change || !validBudget(item.budget ?? null, old?.budget)) return null;
     const initial = old?.budget ?? prior?.budget;
     if (
       item.comparator &&
-      (!initial ||
-        item.budget !== undefined ||
-        action.clearBudget ||
-        action.budget)
+      (!initial || item.budget !== undefined || replacesBudget)
     )
       return null;
     const originalBudgetExclusive =
@@ -184,7 +196,7 @@ export function resolveShoppingAction(
     const limit =
       editedLimit ??
       (item.budget === undefined
-        ? action.clearBudget || action.budget
+        ? replacesBudget
           ? undefined
           : old?.budget
         : item.budget);
@@ -199,9 +211,13 @@ export function resolveShoppingAction(
           old.originalBudgetExclusive !== undefined))
         ? { originalBudgetExclusive }
         : {}),
-      ...(item.unverifiedRequirements ||
+      ...(item.unitHealth === 'requirement' ||
+      action.unitHealth === 'requirement' ||
+      item.unverifiedRequirements ||
       action.unverifiedRequirements ||
-      old?.unverifiedRequirements
+      (item.unverifiedRequirements === undefined &&
+        action.unverifiedRequirements === undefined &&
+        old?.unverifiedRequirements)
         ? { unverifiedRequirements: true }
         : {}),
     };
@@ -220,9 +236,22 @@ export function resolveShoppingAction(
       !prior.productIds?.[prior.suggestion.index])
   )
     return null;
-  const { clearBudget: _clear, needsBudget: _needs, ...rest } = action;
+  const {
+    unitHealth: sharedHealth,
+    clearBudget: _clear,
+    needsBudget: _needs,
+    ...rest
+  } = action;
+  const checks = new Set(
+    action.targets.map((t) => t.unitHealth ?? sharedHealth)
+  );
+  if (checks.size > 1 || (sharedHealth && !checks.has(sharedHealth)))
+    return null;
+  const [unitHealth] = checks;
   const plan = shoppingPlanSchema.safeParse({ ...rest, budget, targets }).data;
-  return plan ? { plan, saved, query } : null;
+  return plan
+    ? { plan, saved, query, ...(unitHealth ? { unitHealth } : {}) }
+    : null;
 }
 export type ResolvedAction = NonNullable<
   ReturnType<typeof resolveShoppingAction>

@@ -262,6 +262,8 @@ export async function orchestrateShoppingTurn(input: {
   }
   if (signal.aborted) return null;
   if (!result) return null;
+  const accepted =
+    result.state !== prior && !result.reply.unavailableConfiguration;
   if (prior?.journey)
     result.state = {
       version: 1,
@@ -285,7 +287,9 @@ export async function orchestrateShoppingTurn(input: {
     );
   }
   const priority =
-    plan.targets.length === result.state.targets.length && plan.priority
+    accepted &&
+    plan.targets.length === result.state.targets.length &&
+    plan.priority
       ? plan.priority
       : sameSelection
         ? prior?.priority

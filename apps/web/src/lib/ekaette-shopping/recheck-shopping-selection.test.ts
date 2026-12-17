@@ -137,3 +137,32 @@ it('never represents a different listing of the same model as the original sugge
     '44444444-4444-4444-8444-444444444444'
   );
 });
+it.each([
+  'saved',
+  'focus',
+] as const)('keeps a compatible suggestion after a %s read for a single phone', async (readAnchor) => {
+  const prior = {
+    version: 1 as const,
+    targets: [{ model: 'iphone 15', storage: [], conditions: [], colors: [] }],
+    budget: null,
+    focusedIndex: 0,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+    suggestion: { index: 0, gb: 256 },
+  };
+  const result = await recheckShoppingSelection({
+    ...options(),
+    messages: [user('How much does it start at?')],
+    prior,
+    plan: {
+      intent: 'recheck',
+      readAnchor,
+      selectionIndex: 0,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+  });
+  expect(result?.state?.suggestion).toEqual(prior.suggestion);
+  expect(result?.state?.targets).toEqual(prior.targets);
+  expect(mock.snapshot).toHaveBeenCalledOnce();
+});

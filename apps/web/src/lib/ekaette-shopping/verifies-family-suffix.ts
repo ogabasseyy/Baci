@@ -62,7 +62,15 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const words = Array.from(
     new Intl.Segmenter('en', { granularity: 'word' }).segment(text)
   ).filter((t) => t.isWordLike);
-  const first = words.at(-3);
+  // A repeated qualifier on the two numeric identifiers is part of
+  // the identifier boundary. Never accept a trailing unit or edition.
+  const qualifier = words.at(-2);
+  const parallel =
+    words.length >= 6 &&
+    qualifier &&
+    words.at(-5)?.segment === qualifier.segment &&
+    !Number.isFinite(Number(qualifier.segment));
+  const first = words.at(parallel ? -4 : -3);
   if (
     first?.segment !== firstId ||
     !words
@@ -70,9 +78,13 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
       .some((t) => t.segment.toLowerCase() === family.toLowerCase())
   )
     return;
-  const prefix = text.slice(0, first.index);
+  const prefix = text.slice(0, parallel ? words.at(-5)?.index : first.index);
   if (!/[,?:]\s*$/u.test(prefix)) return;
-  const tail = text.slice(first.index + firstId.length);
+  const offset = first.index + firstId.length;
+  const tail = parallel
+    ? text.slice(offset, qualifier.index) +
+      text.slice(qualifier.index + qualifier.segment.length)
+    : text.slice(offset);
   const second = findSuffix(models, tail);
   if (!second || !/^[?.!\s]*$/u.test(tail.slice(second.end))) return;
   return [

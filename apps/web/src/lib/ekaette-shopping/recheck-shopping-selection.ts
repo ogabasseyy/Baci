@@ -93,8 +93,17 @@ export async function recheckShoppingSelection(
       reply: checked.reply,
       state: { ...prior, focusedIndex: pick.index },
     };
-  if (!checked || prior.targets.length !== 2 || index === undefined)
-    return checked;
+  if (!checked) return checked;
+  if (prior.targets.length === 1) {
+    const listingId = prior.productIds?.[index];
+    if (
+      !pick ||
+      !suggestedPhoneTarget(prior, index) ||
+      !listingId ||
+      checked.reply.targetProductIds?.[0] !== listingId
+    )
+      return checked;
+  }
   // A read changes focus, not the order or option constraints of the comparison.
   // The response only describes the requested item. Never cache its quoted facts.
   return { reply: checked.reply, state: { ...prior, focusedIndex: index } };

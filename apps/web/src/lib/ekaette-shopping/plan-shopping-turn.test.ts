@@ -114,12 +114,13 @@ it('provides the actual decision schema to the JSON-only provider', async () => 
   const schema = JSON.parse(system.split('\n').at(-1));
   expect(schema.properties.intent.enum).toContain('checkout_help');
   expect(schema.properties.targets.items.properties.storage.type).toBe('array');
-  expect(schema.properties.selectionIndex.type).toBe('integer');
+  expect(schema.properties.intent.enum).toContain('lookup');
+  expect(schema.properties.unitHealth.enum).toContain('question');
+  expect(schema.properties.intent.enum).not.toContain('recheck');
+  expect(schema.properties.readAnchor).toBeUndefined();
 });
-it.each([
-  'clarify',
-  'recheck',
-])('repairs a conflicting %s when the shopper narrows a selection within the same deadline', async (intent) => {
+it('reconsiders a clarification when the shopper narrows a selection within the same deadline', async () => {
+  const intent = 'clarify';
   mock.generate.mockClear();
   mock.providers.mockReturnValue([{ name: 'openai:test' }]);
   const target = {

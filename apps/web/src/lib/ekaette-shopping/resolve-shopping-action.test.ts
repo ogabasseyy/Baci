@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';
 
 const phone = { model: 'iphone 12', conditions: [], colors: [], storage: [] };
@@ -108,4 +109,109 @@ it('rejects fabricated models, unsupported storage, unmentioned finishes and cur
       prior
     )
   ).toBeNull();
+});
+
+it('does not turn an echoed suggestion into a lasting storage requirement', () => {
+  const changed = run('Can I get your pick in blue?', {
+    anchor: 'saved',
+    storage: [256],
+    colors: ['blue'],
+  });
+  expect(changed?.saved[0]).toMatchObject({ storage: [], colors: ['blue'] });
+  expect(changed?.query[0]).toMatchObject({ storage: [256], colors: ['blue'] });
+  expect(
+    run('Can I get the 256 GB in blue?', { storage: [256], colors: ['blue'] })
+      ?.saved[0].storage
+  ).toEqual([256]);
+});
+it('distinguishes an omitted requirement from its withdrawal', () => {
+  const locked = {
+    ...prior,
+    targets: [{ ...phone, unverifiedRequirements: true as const }],
+  };
+  expect(
+    run('Good, what about in blue?', { colors: ['blue'] }, locked)?.query[0]
+      .unverifiedRequirements
+  ).toBe(true);
+  expect(
+    run(
+      'Forget the unlocked requirement',
+      { unverifiedRequirements: false },
+      locked
+    )?.query[0].unverifiedRequirements
+  ).toBeUndefined();
+});
+it.each([
+  'Which iPhone is better, 12 or 13 Pro?',
+  'Which iPhone can I finance for 12 or 13 months?',
+  'iPhone 12 or 13 Pro for photos?',
+])('does not turn other identifiers into base models in %s', (text) => {
+  expect(
+    resolveShoppingAction(
+      {
+        ...lookup,
+        targets: prior.targets.map((t) => ({ ...t, anchor: 'named' })),
+      },
+      text,
+      'NGN'
+    )
+  ).toBeNull();
+});
+it('retains the recommended listing when the provider repeats a common spending limit', () => {
+  const budget = { amount: 600000, currency: 'NGN', exclusive: true };
+  const before = {
+    ...prior,
+    budget,
+    targets: prior.targets.map((t) => ({ ...t, budget })),
+    productIds: [
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+    ],
+  };
+  const action = resolveShoppingAction(
+    {
+      ...lookup,
+      budget,
+      targets: [
+        { ...ref, colors: ['blue'], storage: [256], reuse: ['storage'] },
+      ],
+    },
+    'Is your pick available in blue?',
+    'NGN',
+    before
+  );
+  if (!action) throw new Error('expected a lookup');
+  const after = rememberCheckedChoice(before, action, {
+    version: 1,
+    budget,
+    targets: action.saved,
+    productIds: [before.productIds[0]],
+  });
+  expect(after.suggestion).toEqual(before.suggestion);
+  expect(after.targets[0].storage).toEqual([]);
+  expect(after.targets[0].colors).toEqual(['blue']);
+  const explain = resolveShoppingAction(
+    {
+      ...lookup,
+      intent: 'recommend',
+      targets: [ref],
+      buyingGoal: { explain: true, use: 'everyday', preferredGB: 256 },
+    },
+    'Why that one?',
+    'NGN',
+    after
+  );
+  expect(explain?.plan.buyingGoal?.explain).toBe(true);
+});
+it('does not erase a narrower item limit when the shared budget is echoed', () => {
+  const budget = { amount: 500000, currency: 'NGN', exclusive: true };
+  const lower = { ...budget, amount: 300000 };
+  const before = { ...prior, budget, targets: [{ ...phone, budget: lower }] };
+  const next = resolveShoppingAction(
+    { ...lookup, budget, targets: [ref] },
+    'How much?',
+    'NGN',
+    before
+  );
+  expect(next?.query[0].budget).toEqual(lower);
 });

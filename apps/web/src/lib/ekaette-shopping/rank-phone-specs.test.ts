@@ -143,3 +143,32 @@ it('keeps technical reasoning independent of unrelated shopping output', async (
     JSON.parse(mocks.generate.mock.lastCall?.[0].prompt)
   ).not.toHaveProperty('offers');
 });
+it('does not reintroduce an unverified model name through a generated technical brief', async () => {
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: null } });
+  await rankPhoneSpecs(
+    [
+      {
+        productName: 'iPhone 12',
+        topic: 'camera specifications',
+        summary: null,
+      },
+      {
+        productName: 'iPhone 13',
+        topic: 'camera specifications',
+        summary: null,
+      },
+    ],
+    new AbortController().signal,
+    3000,
+    {
+      mode: 'technical',
+      question: 'iPhone 12 or iPhone 13?',
+      need: 'Compare iPhone 12 and iPhone 13 for monochrome photos',
+      offers: [[], []],
+    }
+  );
+  const prompt = mocks.generate.mock.lastCall?.[0].prompt;
+  expect(prompt).not.toMatch(/iphone 1[23]/i);
+  expect(prompt).toContain('monochrome photos');
+});

@@ -6,7 +6,14 @@ const target = shoppingPlanSchema.shape.targets.element.omit({
   optionEvidence: true,
 });
 const axis = z.enum(['storage', 'colors', 'conditions']);
+const unitHealth = z.enum(['question', 'requirement']).optional();
 const actionTarget = target.extend({
+  unitHealth,
+  availableOptions: axis.optional(),
+  reference: target.shape.reference
+    .nullable()
+    .transform((value) => value ?? undefined)
+    .optional(),
   conditions: target.shape.conditions.default([]),
   comparator: z.enum(['strict', 'restore']).optional(),
   anchor: z.enum(['named', 'saved', 'focus', 'recommendation']),
@@ -19,11 +26,31 @@ const actionTarget = target.extend({
 });
 export const actionSchema = shoppingPlanSchema.extend({
   targets: z.array(actionTarget).max(2),
+  unitHealth,
   readAnchor: z.enum(['saved', 'focus', 'recommendation']).optional(),
   clearBudget: z.boolean().optional(),
   needsBudget: z.boolean().optional(),
 });
-export const seasonalActionSchema = actionSchema.extend({
+// The model always proposes an editable target. A bare read is an internal
+// optimization. A model cannot select a path which discards option edits.
+export const proposedActionSchema = actionSchema
+  .omit({ readAnchor: true, selectionIndex: true })
+  .extend({
+    intent: shoppingPlanSchema.shape.intent.exclude(['recheck']),
+    decisionNeed: shoppingPlanSchema.shape.decisionNeed.catch(undefined),
+  })
+  .refine(
+    (action) => {
+      if (action.intent === 'compare') return action.targets.length === 2;
+      return (
+        !['lookup', 'recommend'].includes(action.intent) ||
+        action.targets.length > 0 ||
+        (action.intent === 'recommend' && action.buyingGoal?.explain === true)
+      );
+    },
+    { message: 'Shopping decisions require explicit targets' }
+  );
+export const seasonalActionSchema = proposedActionSchema.safeExtend({
   santaLetter: santaLetterPlan.optional(),
 });
 export type ShoppingAction = z.infer<typeof actionSchema>;

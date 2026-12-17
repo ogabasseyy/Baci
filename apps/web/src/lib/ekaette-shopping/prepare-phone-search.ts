@@ -1,5 +1,6 @@
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 
 const READ_MS = 1500;
 
@@ -32,7 +33,7 @@ export async function readPhoneCatalog<T>(
 // Request-local hints only. The planner still decides whether to shop,
 // and option inspection still reads the current inventory after planning.
 export function preparePhoneSearch(
-  merchantId: string,
+  tenant: Pick<AgenticChatTenant, 'merchantId'>,
   signal: AbortSignal,
   text: string
 ) {
@@ -43,7 +44,7 @@ export function preparePhoneSearch(
         (
           await handleSearchProducts(
             { query, maxPrice },
-            { merchantId },
+            tenant,
             attempt,
             'ranked-option-price'
           )

@@ -27,7 +27,7 @@ export async function requestShoppingDecision(input: {
     !prior &&
     latest?.role === 'user' &&
     messages.length === 1
-      ? preparePhoneSearch(tenant.merchantId, signal, latest.content)
+      ? preparePhoneSearch(tenant, signal, latest.content)
       : undefined;
   const plan =
     admitted && !signal.aborted

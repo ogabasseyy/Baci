@@ -37,7 +37,7 @@ export async function executePhoneShopping(
     messages,
     currency: tenant.currencyCode,
     ...(plannedIntent ? { plannedIntent } : {}),
-    search: input.search ?? preparePhoneSearch(tenant.merchantId, signal, ''),
+    search: input.search ?? preparePhoneSearch(tenant, signal, ''),
     findProduct: (productId) =>
       readPhoneCatalog(signal, (attempt) =>
         handleGetProductDetails({ productId }, tenant, attempt)

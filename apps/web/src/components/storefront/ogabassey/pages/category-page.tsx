@@ -39,6 +39,8 @@ export interface CategorySEOProps {
   productsArePrePaginated?: boolean;
   /** Demote when a parent route already committed the page H1. */
   titleHeading?: 'h1' | 'h2';
+  hideCommittedHero?: boolean;
+  hasExternalHubSections?: boolean;
   totalProductCount?: number;
   graphicsOptions?: string[];
   selectedGraphics?: string[];
@@ -56,6 +58,8 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
   itemsPerPage = STOREFRONT_PRODUCTS_PER_PAGE,
   productsArePrePaginated = false,
   titleHeading = 'h1',
+  hideCommittedHero = false,
+  hasExternalHubSections = false,
   totalProductCount,
   graphicsOptions = [],
   selectedGraphics = [],
@@ -221,9 +225,12 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     });
 
   return (
-    <div className={`${styles.page} min-h-screen pb-20 pt-4`}>
+    <div
+      className={`${styles.page} ${hasExternalHubSections ? '' : 'min-h-screen pb-20'} ${hideCommittedHero ? '' : 'pt-4'}`.trim()}
+    >
       <CategoryPageToolbar
-        featured={showFeaturedCarousel ? (
+        hideCommittedHero={hideCommittedHero}
+        featured={!hideCommittedHero && showFeaturedCarousel ? (
             <CategoryRecentCarousel
               categoryImage={categoryImage}
               categoryName={displayTitle}

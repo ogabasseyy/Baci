@@ -7,8 +7,10 @@ const mockGetCachedBrandAuthorityProducts = vi.fn();
 const mockLoadPublishedClusterPostsSafely = vi.fn();
 let mockHeaders = new Headers();
 
+const mockHeadersFn = vi.fn(() => Promise.resolve(mockHeaders));
+
 vi.mock('next/headers', () => ({
-  headers: () => Promise.resolve(mockHeaders),
+  headers: () => mockHeadersFn(),
 }));
 
 vi.mock('./get-cached-brand-authority-products', () => ({
@@ -283,5 +285,15 @@ describe('loadBrandAuthorityPage', () => {
       { includeRequestPathPrefix: false }
     );
     expect(newsPage?.guideLinks).toEqual([]);
+  });
+
+  it('skips reading headers() when resolving pathPrefix for a custom domain', async () => {
+    const prefix = await brandAuthorityPageLoader.getStorefrontPathPrefix(
+      'ogabassey.com',
+      'ogabassey'
+    );
+
+    expect(prefix).toBe('');
+    expect(mockHeadersFn).not.toHaveBeenCalled();
   });
 });

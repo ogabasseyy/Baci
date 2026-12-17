@@ -7,6 +7,7 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
+import { isDomainIdentifier } from '@/lib/validation';
 import { BrandAuthorityLeadImagePreload } from './brand-authority-lead-image-preload';
 import { brandAuthorityPageRuntime } from './brand-authority-page-runtime';
 import {
@@ -72,15 +73,26 @@ function BrandAuthorityPageRuntime(props: BrandAuthorityPageRouteProps) {
   return brandAuthorityPageRuntime.render(props);
 }
 
+async function BrandAuthorityPageBody(props: BrandAuthorityPageRouteProps) {
+  const { slug } = await props.params;
+  if (isDomainIdentifier(slug)) {
+    return <BrandAuthorityPageRuntime {...props} />;
+  }
+
+  return (
+    <Suspense fallback={<CatalogListingLoading />}>
+      <BrandAuthorityPageRuntime {...props} />
+    </Suspense>
+  );
+}
+
 export default function BrandAuthorityPage(
   props: BrandAuthorityPageRouteProps
 ) {
   return (
     <>
       <BrandAuthorityLeadImagePreload params={props.params} />
-      <Suspense fallback={<CatalogListingLoading />}>
-        <BrandAuthorityPageRuntime {...props} />
-      </Suspense>
+      <BrandAuthorityPageBody {...props} />
     </>
   );
 }

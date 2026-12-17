@@ -40,11 +40,14 @@ async function getBrandAuthorityStorefrontPathPrefix(
   routeIdentifier: string,
   merchantSlug: string
 ) {
+  if (isDomainIdentifier(routeIdentifier)) {
+    return '';
+  }
+
   const headersList = await headers();
 
   return headersList.has('x-custom-domain') ||
-    headersList.has('x-merchant-slug') ||
-    isDomainIdentifier(routeIdentifier)
+    headersList.has('x-merchant-slug')
     ? ''
     : getStorefrontPathPrefix(headersList, merchantSlug);
 }

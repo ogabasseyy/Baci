@@ -77,10 +77,16 @@ export function OpenOxygenConflictModal({
             </View>
 
             <Text style={[styles.description, { color: colors.textSecondary }]}>
-              You already have an unpaid Oxygen order (#{openOrder.orderNumber})
-              for {formatOpenOrderAmount(openOrder)}.
-              {openOrder.stage ? ` Current stage: ${openOrder.stage}.` : ''}{' '}
-              Resume it or cancel it before starting a new one.
+              {openOrder.previousOrderNumber
+                ? `Order #${openOrder.previousOrderNumber} is closed. Another unpaid Oxygen order remains`
+                : 'You already have an unpaid Oxygen order'}{' '}
+              (#{openOrder.orderNumber}) for {formatOpenOrderAmount(openOrder)}.
+              {openOrder.stage === 'eligibility_required'
+                ? ' The eligibility check is incomplete.'
+                : ''}{' '}
+              {canCancel
+                ? 'Resume this order or cancel it before starting a new one.'
+                : 'Resume this order or review your orders before starting a new one.'}
             </Text>
 
             <View style={styles.actions}>

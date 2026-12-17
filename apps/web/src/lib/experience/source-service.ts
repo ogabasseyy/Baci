@@ -41,7 +41,11 @@ export async function readSource(
 }
 export async function patchSource(
   inputCtx: OwnerRequestContext,
-  input: unknown
+  input: unknown,
+  mobile?: Pick<
+    import('@baci/shared/experience').ExperienceManifest,
+    'entry' | 'routes' | 'assets' | 'packages'
+  >
 ) {
   const v = experienceSourcePatch.parse(input);
   const ctx = await requireExperienceOwner(inputCtx);
@@ -60,7 +64,7 @@ export async function patchSource(
   }));
   for (const f of v.files)
     if (!files.some((p) => p.path === f.path)) files.push(f);
-  const manifest = parseExperienceManifest({ ...previous, files });
+  const manifest = parseExperienceManifest({ ...previous, ...mobile, files });
   const upload = await beginUpload(ctx, {
     manifest: { ...manifest, files: files.map((f) => ({ ...f, content: '' })) },
     files: {

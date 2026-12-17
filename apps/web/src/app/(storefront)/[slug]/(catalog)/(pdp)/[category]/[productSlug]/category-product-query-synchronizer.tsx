@@ -73,6 +73,7 @@ export async function CategoryProductQuerySynchronizer({
       productSlug: commerceProduct.slug,
     });
     preloadOgabasseyPdpProductResources({
+      productId: commerceProduct.id,
       src: queryVariantImage,
       ...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {}),
     });

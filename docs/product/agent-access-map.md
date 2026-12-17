@@ -1,6 +1,15 @@
 # Baci capabilities and agent access
 
 Reviewed 16 December 2026 against source revision
+`bfaf8fd748bd76784a4eb96dd6347c7e5432c78e`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`0c72fabfc4`); no change to authentication policy, permissions, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
+`2da25afb549909c1973d6af72e87c53efb8ea365`. Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.
+
+Previously reviewed 16 December 2026 against source revision
+`906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
 `b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.
 
 Previously reviewed 15 December 2026 against source revision

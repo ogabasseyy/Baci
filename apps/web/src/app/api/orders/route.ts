@@ -78,6 +78,7 @@ import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
+import { captureSyncOrderPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { recordPreGatewayRedemption } from '@/lib/payments/record-pre-gateway-redemption';
 import {
   enforcePrizeProductionGuard,
@@ -841,7 +842,7 @@ export async function POST(request: NextRequest) {
                 await supabase
                   .from('orders')
                   .select(
-                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id'
+                    'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, ad_tracking, created_at, updated_at, cancelled_at'
                   )
                   .eq('id', claimedOrderId)
                   .eq('customer_id', soleRow.customer_id)
@@ -901,7 +902,7 @@ export async function POST(request: NextRequest) {
                     await supabase
                       .from('orders')
                       .select(
-                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id'
+                        'id, order_number, tracking_token, subtotal, shipping_fee, discount_amount, tax_amount, total, customer_id, customer_email, customer_name, customer_phone, payment_status, shipping_status, payment_method, shipping_address, merchant_id, ad_tracking, created_at, updated_at, cancelled_at'
                       )
                       .eq('id', claimedOrder.id)
                       .eq('customer_id', soleRow.customer_id)
@@ -928,6 +929,12 @@ export async function POST(request: NextRequest) {
                     );
                   }
                   claimedOrder = refreshedOrder;
+                  await captureSyncOrderPaymentCompleted({
+                    authUserId: resolvedUserId,
+                    order: claimedOrder,
+                    paymentMethod: 'quiz_voucher',
+                    source,
+                  });
                 }
                 return NextResponse.json(
                   {
@@ -3524,6 +3531,22 @@ export async function POST(request: NextRequest) {
       userAgent: clientUserAgent,
       value: orderTotal,
     });
+
+    if (walletFinalized || storeCreditFinalized || quizVoucherFinalized) {
+      await captureSyncOrderPaymentCompleted({
+        adTracking: orderAdTrackingPayload,
+        authUserId: resolvedUserId,
+        currency: orderCurrency,
+        items: orderItemsPayload,
+        merchantId: merchant_id,
+        order,
+        orderNumber: orderNum,
+        paymentMethod: responseOrder.payment_method,
+        shippingStatus: shipping_status,
+        source,
+        total: orderTotal,
+      });
+    }
 
     const responseBody = {
       order: responseOrder,

@@ -99,6 +99,7 @@ describe('useBuilderConfig deferred save', () => {
           slug: 'home',
           merchantId: 'merchant-1',
           config: baseConfig,
+          expectedLastUpdated: null,
           name: 'Home',
         }),
       })
@@ -205,6 +206,7 @@ describe('useBuilderConfig deferred save', () => {
           slug: 'home',
           merchantId: 'merchant-1',
           config: baseConfig,
+          expectedLastUpdated: null,
           name: 'Home',
         }),
         method: 'POST',

@@ -71,6 +71,8 @@ describe('llms-storefront', () => {
         template_id: 'ogabassey',
         feature_settings: {
           blog_enabled: true,
+          google_place_id: 'ChIJychoUsKNOxARHWCwVgvx670',
+          google_reviews_enabled: true,
           repairs_catalog_enabled: true,
         },
       }
@@ -81,5 +83,8 @@ describe('llms-storefront', () => {
     expect(output).toContain('https://ogabassey.com/swap');
     expect(output).toContain('https://ogabassey.com/imei-check');
     expect(output).toContain('https://ogabassey.com/feeds/agent-repairs.jsonl');
+    expect(output).toContain(
+      'Public customer reviews (Google Maps): https://www.google.com/maps/search/?api=1&query=Ogabassey&query_place_id=ChIJychoUsKNOxARHWCwVgvx670'
+    );
   });
 });

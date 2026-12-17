@@ -35,12 +35,22 @@ export const brilstashProductSchema = z.strictObject({
   brand: plainText.optional(),
 });
 
+export const brilStashApprovedPayloadSchema = z.array(brilstashProductSchema);
+export const brilStashCandidateResponseSchema = z.object({
+  payload: z.array(z.unknown()),
+});
+
 export type BrilStashProduct = z.infer<typeof brilstashProductSchema>;
 
 // The approved snapshot stores URL objects. Yield reads ordered URL strings.
-// Keep the conversion reversible so the probe verifies every approved field.
+// Yield groups phones and tablets together. Preserve the approved internal
+// category and project it only at the partner boundary.
 export function toBrilStashFeedItem({ images, ...item }: BrilStashProduct) {
-  return { ...item, image_urls: images.map(({ url }) => url) };
+  return {
+    ...item,
+    category: item.category === 'Phones' ? 'Phones & Tablets' : item.category,
+    image_urls: images.map(({ url }) => url),
+  };
 }
 
 export const brilStashFeedResponseSchema = z.array(

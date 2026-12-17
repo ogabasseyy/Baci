@@ -86,6 +86,30 @@ export function readPostHogPersistenceRecord(
  * chunk-load outage, or simply not yet initialized on a lightweight page
  * like the public blog.
  */
+export function hasPostHogOptedOut(projectToken: string): boolean {
+  const key = `__ph_opt_in_out_${projectToken}`;
+  const isDenied = (value: string | undefined) =>
+    value === '0' || value === 'false' || value === 'no';
+  try {
+    if (isDenied(globalThis.localStorage?.getItem(key) ?? undefined)) {
+      return true;
+    }
+    return (
+      globalThis.document?.cookie?.split(';')?.some((cookie) => {
+        const trimmed = cookie.trim();
+        const separator = trimmed.indexOf('=');
+        if (separator < 0) return false;
+        return (
+          trimmed.slice(0, separator) === key &&
+          isDenied(trimmed.slice(separator + 1))
+        );
+      }) ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function readPostHogPersistedIdentity(
   projectToken: string
 ): PostHogPersistedIdentity {

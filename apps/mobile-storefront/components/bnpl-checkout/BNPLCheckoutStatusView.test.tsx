@@ -102,4 +102,28 @@ describe('BNPLCheckoutStatusView', () => {
       screen.getByLabelText('Redirecting after payment success')
     ).toBeTruthy();
   });
+
+  it('renders Continue in Browser on error when an external-browser handler is provided', () => {
+    const onOpenExternalBrowser = jest.fn();
+
+    render(
+      <BNPLCheckoutStatusView
+        colors={colors}
+        gatewayName="Credit Direct"
+        message="Failed to load payment page"
+        onBack={jest.fn()}
+        onOpenExternalBrowser={onOpenExternalBrowser}
+        onRetry={jest.fn()}
+        variant="error"
+      />
+    );
+
+    const continueButton = screen.getByRole('button', {
+      name: 'Continue in browser',
+    });
+    expect(continueButton).toBeTruthy();
+    fireEvent.press(continueButton);
+
+    expect(onOpenExternalBrowser).toHaveBeenCalledTimes(1);
+  });
 });

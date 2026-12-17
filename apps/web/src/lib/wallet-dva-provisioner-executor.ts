@@ -1,6 +1,8 @@
 import 'server-only';
+import { checkServerIdentity } from 'node:tls';
 import { Client } from 'pg';
 import type { WalletDvaProvisionerRuntime } from '@/schemas/wallet-dva-provisioner-runtime';
+import { walletDvaProvisionerDiagnostics } from './wallet-dva-provisioner-diagnostics';
 
 export const WALLET_DVA_PROVISIONER_STATEMENT =
   'SELECT wallet_dva_private.record_paystack_customer_wallet_dva($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::text,$9::text,$10::text,$11::text,$12::timestamptz) AS result';
@@ -98,6 +100,35 @@ function extractSafeDatabaseErrorCode(error: unknown): string | null {
   return null;
 }
 
+function findInvalidWalletDvaInputField(
+  input: WalletDvaProvisionerInput
+): string | null {
+  if (!UUID.test(input.userId)) return 'userId';
+  if (!UUID.test(input.customerId)) return 'customerId';
+  if (!UUID.test(input.merchantId)) return 'merchantId';
+  if (!/^CUS_[A-Za-z0-9]+$/.test(input.providerCustomerCode)) {
+    return 'providerCustomerCode';
+  }
+  if (!/^ACCT_[A-Za-z0-9]+$/.test(input.providerSubaccountCode)) {
+    return 'providerSubaccountCode';
+  }
+  if (
+    input.providerAccountId !== null &&
+    !/^\d{1,20}$/.test(input.providerAccountId)
+  ) {
+    return 'providerAccountId';
+  }
+  if (!/^\d{10}$/.test(input.accountNumber)) return 'accountNumber';
+  if (!isBoundedText(input.accountName, 160)) return 'accountName';
+  if (!isBoundedText(input.bankName, 120)) return 'bankName';
+  if (input.bankSlug !== null && !isBoundedText(input.bankSlug, 120)) {
+    return 'bankSlug';
+  }
+  if (input.currency !== 'NGN') return 'currency';
+  if (!Number.isFinite(Date.parse(input.consentedAt))) return 'consentedAt';
+  return null;
+}
+
 export interface WalletDvaProvisionerInput {
   accountName: string;
   accountNumber: string;
@@ -131,25 +162,13 @@ export function createWalletDvaProvisionerExecutor(
       input.currency,
       input.consentedAt,
     ];
-    if (
-      parameters.length !== 12 ||
-      !UUID.test(input.userId) ||
-      !UUID.test(input.customerId) ||
-      !UUID.test(input.merchantId) ||
-      !/^CUS_[A-Za-z0-9]+$/.test(input.providerCustomerCode) ||
-      !/^ACCT_[A-Za-z0-9]+$/.test(input.providerSubaccountCode) ||
-      (input.providerAccountId !== null &&
-        !/^\d{1,20}$/.test(input.providerAccountId)) ||
-      !/^\d{10}$/.test(input.accountNumber) ||
-      !isBoundedText(input.accountName, 160) ||
-      !isBoundedText(input.bankName, 120) ||
-      (input.bankSlug !== null && !isBoundedText(input.bankSlug, 120)) ||
-      input.currency !== 'NGN' ||
-      !Number.isFinite(Date.parse(input.consentedAt))
-    ) {
+    const invalidField = findInvalidWalletDvaInputField(input);
+    if (parameters.length !== 12 || invalidField !== null) {
+      walletDvaProvisionerDiagnostics.logInputInvalid(invalidField);
       throw new Error('Wallet DVA writer unavailable');
     }
 
+    const tlsServerName = configuration.database.tlsServerName;
     const client = new Client({
       host: configuration.database.host,
       port: configuration.database.port,
@@ -159,6 +178,12 @@ export function createWalletDvaProvisionerExecutor(
       ssl: {
         rejectUnauthorized: true,
         ca: configuration.database.certificateAuthority,
+        ...(tlsServerName
+          ? {
+              checkServerIdentity: (_host, cert) =>
+                checkServerIdentity(tlsServerName, cert),
+            }
+          : {}),
       },
       connectionTimeoutMillis: 4000,
       query_timeout: 4000,
@@ -168,8 +193,10 @@ export function createWalletDvaProvisionerExecutor(
       application_name: 'baci-wallet-dva-provisioner',
     });
 
+    let phase: 'connect' | 'verify_session' | 'execute' = 'connect';
     try {
       await client.connect();
+      phase = 'verify_session';
       const result = await client.query<{
         database_name: string;
         login_name: string;
@@ -178,17 +205,27 @@ export function createWalletDvaProvisionerExecutor(
         tls: boolean;
       }>(VERIFY_SESSION);
       const session = result.rows[0];
+      const diagnostics = {
+        rowCountOk: result.rows.length === 1,
+        databaseMatch: session?.database_name === configuration.database.name,
+        loginMatch: session?.login_name === configuration.database.login,
+        roleMatch: session?.role_name === configuration.database.login,
+        safe: session?.safe === true,
+        tls: session?.tls === true,
+      };
       if (
-        result.rows.length !== 1 ||
-        !session ||
-        session.database_name !== configuration.database.name ||
-        session.login_name !== configuration.database.login ||
-        session.role_name !== configuration.database.login ||
-        session.safe !== true ||
-        session.tls !== true
+        !diagnostics.rowCountOk ||
+        !diagnostics.databaseMatch ||
+        !diagnostics.loginMatch ||
+        !diagnostics.roleMatch ||
+        !diagnostics.safe ||
+        !diagnostics.tls
       ) {
-        throw new Error('Invalid wallet DVA writer session');
+        throw walletDvaProvisionerDiagnostics.createSessionVerificationError(
+          diagnostics
+        );
       }
+      phase = 'execute';
       const written = await client.query<{ result: unknown }>(
         WALLET_DVA_PROVISIONER_STATEMENT,
         parameters
@@ -199,6 +236,7 @@ export function createWalletDvaProvisionerExecutor(
       if (safeCode) {
         throw new Error(safeCode);
       }
+      walletDvaProvisionerDiagnostics.logFailure(phase, error);
       throw new Error('Wallet DVA writer unavailable');
     } finally {
       await client.end().catch(() => undefined);

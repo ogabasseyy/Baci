@@ -1,4 +1,8 @@
 import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
+import {
+  isProformaInvoicePaymentMethod,
+  isVerifiedSettlementPaymentStatus,
+} from '@baci/shared/contracts';
 import { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 import { useEffect } from 'react';
 import { checkReferenceSettled } from '@/components/payment-gateway/verify-order-payment-reference-settlement';
@@ -178,7 +182,12 @@ export function useSettlementCompletion({
         if (cancelled) {
           return;
         }
-        if (order && order.id === orderId && order.payment_status === 'paid') {
+        if (
+          order &&
+          order.id === orderId &&
+          isVerifiedSettlementPaymentStatus(order.payment_status) &&
+          !isProformaInvoicePaymentMethod(order.payment_method ?? paymentMethod)
+        ) {
           const status = getCustomerOrderStatusKey(
             order.shipping_status ?? order.status
           );

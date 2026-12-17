@@ -10,6 +10,8 @@
 
 CREATE TEMP TABLE definer_exposure_allowlist ON COMMIT DROP AS
 SELECT * FROM (VALUES
+  ('public.submit_storefront_product_review(uuid,text,integer,uuid,uuid,text,text,text,text)',
+   'guest storefront submissions enter moderation as pending; verified purchase requires delivery proof or authenticated ownership'),
   ('public.experience_preview_binding_active(uuid)', 'opaque expiring preview binding; returns liveness only'),
   ('public.experience_public_manifest(text)', 'published approved verified storefront projection; excludes private source'),
   ('public.experience_public_file(text,text,text)', 'published verified output only, scoped by merchant slug and build digest'),

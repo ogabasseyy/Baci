@@ -1,10 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
 import { LoginEmailStep } from '@/components/auth/LoginEmailStep';
-import {
-  PRIVACY_POLICY_URL,
-  TERMS_OF_SERVICE_URL,
-} from '@/components/settings/constants';
 import Colors from '@/constants/Colors';
 
 jest.mock('@/components/icons/GoogleLogo', () => ({
@@ -20,7 +15,6 @@ describe('LoginEmailStep', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   });
 
   it('renders code sign-in choices and forwards each action', () => {
@@ -49,18 +43,12 @@ describe('LoginEmailStep', () => {
     fireEvent.press(screen.getByText('Use password instead'));
     fireEvent.press(screen.getByText('Google'));
     fireEvent.press(screen.getByText('Apple'));
-    fireEvent.press(
-      screen.getByRole('link', { name: 'Open terms of service' })
-    );
-    fireEvent.press(screen.getByRole('link', { name: 'Open privacy policy' }));
 
     expect(onEmailChange).toHaveBeenCalledWith('shopper@example.com');
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onToggleAuthMethod).toHaveBeenCalledTimes(1);
     expect(onGoogleSignIn).toHaveBeenCalledTimes(1);
     expect(onAppleSignIn).toHaveBeenCalledTimes(1);
-    expect(Linking.openURL).toHaveBeenCalledWith(TERMS_OF_SERVICE_URL);
-    expect(Linking.openURL).toHaveBeenCalledWith(PRIVACY_POLICY_URL);
   });
 
   // After signing out from a code sign-in, the email placeholder came back

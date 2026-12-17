@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mockConnection = vi.fn(() => Promise.resolve());
 const mockGetStorefrontPathPrefix = vi.fn();
 const mockLoadBrandAuthorityPage = vi.fn();
 const mockBrandAuthorityPageContent = vi.fn();
@@ -9,7 +10,7 @@ vi.mock('next/navigation', () => ({
     throw new Error('NEXT_NOT_FOUND');
   },
 }));
-vi.mock('next/server', () => ({ connection: () => Promise.resolve() }));
+vi.mock('next/server', () => ({ connection: () => mockConnection() }));
 vi.mock('@/lib/storefront-category/load-brand-authority-page', () => ({
   brandAuthorityPageLoader: {
     getStorefrontPathPrefix: (...args: unknown[]) =>
@@ -69,6 +70,37 @@ describe('brandAuthorityPageRuntime', () => {
     );
     expect(mockBrandAuthorityPageContent).toHaveBeenCalledWith({
       page: { ...page, pathPrefix: '/ogabassey' },
+    });
+  });
+
+  it('skips connection() and header prefix lookup for custom-domain requests', async () => {
+    const page = {
+      merchant: { slug: 'ogabassey' },
+      pathPrefix: '',
+    };
+    mockLoadBrandAuthorityPage.mockResolvedValue(page);
+    const { brandAuthorityPageRuntime } = await import(
+      './brand-authority-page-runtime'
+    );
+
+    const element = await brandAuthorityPageRuntime.render({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+      }),
+    });
+    if (!element) {
+      throw new Error(
+        'Expected brandAuthorityPageRuntime to return an element'
+      );
+    }
+    element.type(element.props);
+
+    expect(mockConnection).not.toHaveBeenCalled();
+    expect(mockGetStorefrontPathPrefix).not.toHaveBeenCalled();
+    expect(mockBrandAuthorityPageContent).toHaveBeenCalledWith({
+      page: { ...page, pathPrefix: '' },
     });
   });
 

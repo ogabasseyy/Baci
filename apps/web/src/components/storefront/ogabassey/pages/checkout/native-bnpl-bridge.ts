@@ -79,6 +79,17 @@ export function notifyNativeBnplClose(
   });
 }
 
+export function notifyNativeBnplOpenExternalBrowser(
+  gateway: NativeBNPLBridgeGateway,
+  orderId: string
+): boolean {
+  return postBridgeMessage({
+    gateway,
+    orderId,
+    type: 'bnpl_open_external_browser',
+  });
+}
+
 interface OpenedAttemptError {
   providerOpenedLaunchKeyRef: { current: string | null };
   launchKey: string;

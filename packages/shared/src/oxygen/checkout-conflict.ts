@@ -12,7 +12,9 @@ export const openOxygenCheckoutOrderSchema = z.object({
 
 export type OpenOxygenCheckoutOrder = z.infer<
   typeof openOxygenCheckoutOrderSchema
->;
+> & {
+  /** Local dialog context, never accepted from the RPC. */ previousOrderNumber?: string;
+};
 
 export type OpenOxygenConflictChoice =
   | 'resume'

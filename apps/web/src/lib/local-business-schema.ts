@@ -107,14 +107,28 @@ export function generateLocalBusinessSchema(
     schema.priceRange = business.priceRange;
   }
 
-  if (business.socialMedia) {
+  const rawSocialUrls = [
+    ...Object.values(business.trustProfile?.socialLinks ?? {}),
+    ...Object.values(business.socialMedia ?? {}),
+  ].filter(Boolean);
+  if (rawSocialUrls.length > 0) {
     const sameAs = filterBrandMatchedSocialProfiles(
       business.name,
-      Object.values(business.socialMedia).filter(Boolean)
+      rawSocialUrls
     );
     if (sameAs.length > 0) {
       schema.sameAs = sameAs;
     }
+  }
+
+  const reviewAuthority = business.trustProfile?.merchantReviewAuthority;
+  const googleMapsUrl =
+    reviewAuthority?.googleMapsUrl ||
+    (reviewAuthority?.placeId
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.name)}&query_place_id=${encodeURIComponent(reviewAuthority.placeId)}`
+      : undefined);
+  if (googleMapsUrl) {
+    schema.hasMap = googleMapsUrl;
   }
 
   const aggregateRating = buildVerifiedMerchantAggregateRating(

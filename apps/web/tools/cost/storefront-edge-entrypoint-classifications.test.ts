@@ -60,3 +60,12 @@ it('keeps the device-dependent app download redirect on the origin', () => {
     reason: 'request_state_or_origin_action_required',
   });
 });
+
+it.each([
+  '(commerce)/gift-cards/brands/[familySlug]/page.tsx',
+  '(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx',
+])('keeps gift card selection at the origin for %s', (route) => {
+  expect(STOREFRONT_EDGE_ENTRYPOINT_CLASSIFICATIONS.get(route)).toMatchObject({
+    decision: 'origin_dynamic',
+  });
+});

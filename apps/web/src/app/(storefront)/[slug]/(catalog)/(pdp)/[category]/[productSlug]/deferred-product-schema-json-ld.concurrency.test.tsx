@@ -177,7 +177,7 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
           '@type': 'Offer',
           shippingDetails: {
             '@type': 'OfferShippingDetails',
-            shippingRate: { value: 6800, currency: 'NGN' },
+            shippingRate: { maxValue: 6800, currency: 'NGN' },
             shippingDestination: { addressCountry: 'NG' },
           },
         },
@@ -215,19 +215,25 @@ describe('DeferredProductSchemaJsonLd concurrent GIGL discovery joining & queuin
     await vi.advanceTimersByTimeAsync(1000);
     const nodes = await pendingNodes;
 
-    // 2 discoveries/merchant x 43 probes = 86 bounded provider calls (not 10 x 43 = 430)
+    // 2 discoveries/merchant x 43 probes = 86 bounded provider calls (not 10 x 43 = 430),
+    // while ceiling-tier sharing delivers OfferShippingDetails to all 6 products in <=750k tiers!
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(
       giglMerchantProbeBudget.MAX_DISCOVERIES_PER_MERCHANT_WINDOW * 43
     );
 
+    let withShippingCount = 0;
     for (const node of nodes) {
       const rendered = render(node);
       const parsed = JSON.parse(
         rendered.container.querySelector('script[type="application/ld+json"]')
           ?.textContent ?? '{}'
-      ) as Record<string, unknown>;
+      ) as { '@type': string; offers?: { shippingDetails?: unknown } };
       expect(parsed['@type']).toBe('Product');
+      if (parsed.offers?.shippingDetails) {
+        withShippingCount += 1;
+      }
       rendered.unmount();
     }
+    expect(withShippingCount).toBe(6);
   });
 });

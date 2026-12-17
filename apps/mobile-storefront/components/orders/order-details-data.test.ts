@@ -3,7 +3,18 @@ import {
   fetchLatestInsurancePolicy,
   fetchOrderCanCancel,
   fetchOrderRecord,
+  resolveOrderActivatableItem,
 } from './order-details-data';
+
+const mockPolicies =
+  jest.fn<
+    (id: string) => Promise<{
+      activatableItems: { orderId: string; orderItemId: string }[];
+    }>
+  >();
+jest.mock('@/components/assurance/assurance-api', () => ({
+  fetchOrderAssuranceSummary: (id: string) => mockPolicies(id),
+}));
 
 type RpcResult = { data: boolean | null; error: Error | null };
 type OrderResult = { data: unknown; error: Error | null };
@@ -134,5 +145,31 @@ describe('order-details-data', () => {
       });
       await expect(fetchLatestInsurancePolicy('order-1')).resolves.toBeNull();
     });
+  });
+});
+
+describe('resolveOrderActivatableItem', () => {
+  it('only suggests an eligible item from the requested order', async () => {
+    const item = { orderId: 'current', orderItemId: 'second' };
+    mockPolicies.mockResolvedValueOnce({
+      activatableItems: [{ orderId: 'other', orderItemId: 'first' }, item],
+    });
+    await expect(
+      resolveOrderActivatableItem({ id: 'current' })
+    ).resolves.toEqual(item);
+  });
+  it('returns null if only another order is eligible', async () => {
+    mockPolicies.mockResolvedValueOnce({
+      activatableItems: [{ orderId: 'other', orderItemId: 'first' }],
+    });
+    await expect(
+      resolveOrderActivatableItem({ id: 'current' })
+    ).resolves.toBeNull();
+  });
+  it('preserves a lookup failure for the activation error prompt', async () => {
+    mockPolicies.mockRejectedValueOnce(new Error('Offline'));
+    await expect(
+      resolveOrderActivatableItem({ id: 'current' })
+    ).rejects.toThrow('Offline');
   });
 });

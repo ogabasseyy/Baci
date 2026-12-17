@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { readOwnedOxygenOrder } from './owned-order';
+import { ClosedOxygenOrderError, readOwnedOxygenOrder } from './owned-order';
 
 jest.mock('@/lib/supabase', () => ({ supabase: { from: jest.fn() } }));
 
@@ -105,7 +105,7 @@ it('rejects a pending order with a cancellation timestamp', async () => {
   });
   await expect(
     readOwnedOxygenOrder(orderId, customerId, merchantId)
-  ).rejects.toThrow('This order is closed');
+  ).rejects.toBeInstanceOf(ClosedOxygenOrderError);
   expect(query.select).toHaveBeenCalledWith(
     expect.stringContaining('cancelled_at')
   );

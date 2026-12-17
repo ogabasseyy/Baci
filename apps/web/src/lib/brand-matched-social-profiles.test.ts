@@ -112,6 +112,31 @@ describe('filterBrandMatchedSocialProfiles', () => {
     ).toEqual(['https://www.linkedin.com/company/acme']);
   });
 
+  it('matches brand authority profiles on GitHub, Crunchbase, Wikipedia, and canonical Wikidata', () => {
+    expect(
+      filterBrandMatchedSocialProfiles('Ogabassey', [
+        'https://github.com/Ogabassey-Services-Limited',
+        'https://www.crunchbase.com/organization/ogabassey-services-limited',
+        'https://www.wikidata.org/wiki/Q123456',
+        'https://en.wikipedia.org/wiki/Ogabassey',
+        'https://github.com/unrelated-vendor',
+        'https://www.crunchbase.com/organization/unrelated-vendor',
+        'https://en.wikipedia.org/wiki/Unrelated_Company',
+      ])
+    ).toEqual([
+      'https://github.com/Ogabassey-Services-Limited',
+      'https://www.crunchbase.com/organization/ogabassey-services-limited',
+      'https://www.wikidata.org/wiki/Q123456',
+      'https://en.wikipedia.org/wiki/Ogabassey',
+    ]);
+    expect(
+      filterBrandMatchedSocialProfiles('24/7.ai', [
+        'https://en.wikipedia.org/wiki/24/7.ai',
+        'https://en.wikipedia.org/wiki/24/7_Support',
+      ])
+    ).toEqual(['https://en.wikipedia.org/wiki/24/7.ai']);
+  });
+
   it('rejects malformed URLs and deduplicates accepted profiles', () => {
     expect(
       filterBrandMatchedSocialProfiles('Test Store', [

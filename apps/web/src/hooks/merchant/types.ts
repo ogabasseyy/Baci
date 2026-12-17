@@ -66,6 +66,10 @@ export interface MerchantData {
     pinterest?: string;
     linkedin?: string;
     snapchat?: string;
+    github?: string;
+    crunchbase?: string;
+    wikidata?: string;
+    wikipedia?: string;
   };
   // Contact
   support_email?: string;

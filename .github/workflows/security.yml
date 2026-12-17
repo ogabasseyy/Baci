@@ -26,7 +26,10 @@ concurrency:
 jobs:
   changes:
     name: Detect Semgrep scope
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-ci"]') || 'ubuntu-latest' }}
     outputs:
       semgrep_relevant: ${{ steps.scope.outputs.semgrep_relevant }}
       trusted_changed: ${{ steps.scope.outputs.trusted_changed }}
@@ -136,7 +139,7 @@ jobs:
   semgrep:
     name: Semgrep SAST
     needs: [changes]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_SCAN_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-scan"]') || 'ubuntu-latest' }}
     # Skip for forked PRs where SEMGREP_APP_TOKEN is not available
     # Forked PRs don't have access to secrets, which would cause Semgrep CI to fail
     if: |
@@ -154,7 +157,7 @@ jobs:
 
     container:
       # Pin to specific version for reproducibility
-      image: semgrep/semgrep:1.181.0@sha256:81474464c1f07483ba0682a44787fd93c91397419762a04abe2bafaae396304b
+      image: mirror.gcr.io/semgrep/semgrep:1.181.0@sha256:81474464c1f07483ba0682a44787fd93c91397419762a04abe2bafaae396304b
 
     steps:
       - name: Checkout repository
@@ -454,7 +457,7 @@ jobs:
 
   secrets-scan:
     name: Secret Scanning
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_SCAN_ENABLED == 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-scan"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write

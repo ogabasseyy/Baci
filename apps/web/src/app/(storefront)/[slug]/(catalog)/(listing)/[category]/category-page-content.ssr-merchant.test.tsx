@@ -54,6 +54,10 @@ vi.mock('./category-page-deferred-compare-links', () => ({
   CategoryPageDeferredCompareLinks: () => null,
 }));
 
+vi.mock('@/components/storefront/ogabassey/seo/category-hub-sections', () => ({
+  CategoryHubSections: () => null,
+}));
+
 vi.mock('@/lib/cached-data', () => ({
   getCachedCategoryPageData: (...args: unknown[]) =>
     mockGetCachedCategoryPageData(...args),

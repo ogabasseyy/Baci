@@ -131,6 +131,10 @@ describe('updateMerchantSettingsSchema', () => {
       social_media: {
         twitter: 'https://twitter.com/test',
         facebook: null,
+        github: 'https://github.com/Ogabassey-Services-Limited',
+        crunchbase: 'ogabassey-services-limited',
+        wikidata: 'Q123456',
+        wikipedia: 'https://en.wikipedia.org/wiki/Ogabassey',
       },
     });
     expect(result.success).toBe(true);
@@ -139,6 +143,16 @@ describe('updateMerchantSettingsSchema', () => {
         'https://twitter.com/test'
       );
       expect(result.data.social_media?.facebook).toBeNull();
+      expect(result.data.social_media?.github).toBe(
+        'https://github.com/Ogabassey-Services-Limited'
+      );
+      expect(result.data.social_media?.crunchbase).toBe(
+        'ogabassey-services-limited'
+      );
+      expect(result.data.social_media?.wikidata).toBe('Q123456');
+      expect(result.data.social_media?.wikipedia).toBe(
+        'https://en.wikipedia.org/wiki/Ogabassey'
+      );
     }
   });
 

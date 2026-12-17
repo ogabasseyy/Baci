@@ -130,6 +130,14 @@ describe('BrandAuthorityPageContent', () => {
               item: expect.objectContaining({
                 '@type': 'Product',
                 name: 'Samsung Galaxy A56',
+                offers: expect.objectContaining({
+                  '@type': 'Offer',
+                  hasMerchantReturnPolicy: expect.objectContaining({
+                    '@type': 'MerchantReturnPolicy',
+                    applicableCountry: 'NG',
+                    merchantReturnDays: 14,
+                  }),
+                }),
               }),
             }),
           ],

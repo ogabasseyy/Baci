@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T00:15:01Z",
-  "source_revision": "b6ca51bb35f07ac2836be7af51b58874bac8e679",
-  "evidence_digest": "fa531bff1bb0791c9bdcc130df1108d3670fb21d9ea6b61b3eb1e5dd1c9f0bd1",
-  "claims_digest": "12607dd0c311c93d678d8caf11f0c2316420478cf3b477f203219c35a35cef8b",
-  "review_scope": "Source evidence only. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.",
+  "reviewed_at": "2026-12-16T23:02:01Z",
+  "source_revision": "bfaf8fd748bd76784a4eb96dd6347c7e5432c78e",
+  "evidence_digest": "c137f811bac5ca9fb61e8f1b3fbb0b3368e7e4085db63f4500bbb1732ff97348",
+  "claims_digest": "5a60bf16e5b25b7f01be4d0dc44b8074b231877bae34acf6d85681189f5eafe8",
+  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (0c72fabfc4); no change to authentication policy, permissions, or agent write access.",
   "capabilities": [
     {
       "id": "payments",

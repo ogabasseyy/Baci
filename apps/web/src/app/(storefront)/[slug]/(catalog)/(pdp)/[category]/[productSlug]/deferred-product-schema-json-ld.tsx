@@ -5,7 +5,7 @@ import type { Product } from '@/lib/products';
 import type { fetchCachedMerchantZoneSchemaRates } from '@/lib/storefront-product/fetch-cached-merchant-zone-schema-rates';
 import { getCachedProductSchemaReviews } from '@/lib/storefront-product/get-cached-product-schema-reviews';
 import { getCachedProductSchemaShipping } from '@/lib/storefront-product/get-cached-product-schema-shipping';
-import { resolveUniformProductSchemaWeightKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
+import { resolveProductSchemaWeightBoundsKg } from '@/lib/storefront-product/resolve-uniform-product-schema-weight-kg';
 import type { MerchantTrustProfile } from '@/lib/storefront-trust/merchant-trust-profile-types';
 import {
   buildCategoryProductJsonLd,
@@ -14,12 +14,14 @@ import {
 
 export const DEFERRED_SCHEMA_ENRICHMENT_DEADLINE_MS = 900;
 /**
- * Tight 150ms synchronous initial-HTML deadline for PDP renders: warm `'use cache'`
- * hits (<5ms) and normal merchant-zone DB lookups (<100ms) resolve in initial HTML,
- * while slow cold lookups detach at 150ms without blocking PDP TTFB and finish
- * warming `'use cache'` in the background via `after()`.
+ * Deferred `<Suspense>` deadline for PDP schema shipping enrichment: initial
+ * PDP HTML shell flushes immediately `onShellReady` without waiting on this
+ * boundary, while two sequential remote Vercel `'use cache'` reads in `dub1`
+ * (`loadCachedMerchantShippingRatesPayload` + `fetchCachedGiglNigeriaBenchmarkRates`,
+ * ~160–280ms across cold Lambda containers) resolve deterministically within
+ * 600ms and slower cold multi-second GIGL carrier discoveries detach into `after()`.
  */
-export const SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS = 150;
+export const SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS = 600;
 
 function withOverallSchemaDeadline<T>(
   factory: (signal: AbortSignal) => Promise<T>,
@@ -129,6 +131,11 @@ export async function DeferredProductSchemaJsonLd({
     if (!emittedPriceBounds.hasEligibleOffer) {
       return undefined;
     }
+    const weightBounds = resolveProductSchemaWeightBoundsKg(product);
+    const hasWeightSpan =
+      weightBounds !== null &&
+      Math.round(weightBounds.minWeightKg * 10_000) !==
+        Math.round(weightBounds.maxWeightKg * 10_000);
     try {
       return await withOverallSchemaDeadline(
         (signal) =>
@@ -149,7 +156,13 @@ export async function DeferredProductSchemaJsonLd({
             productPrice: emittedPriceBounds.min ?? product.price,
             minProductPrice: emittedPriceBounds.min,
             maxProductPrice: emittedPriceBounds.max,
-            weightKg: resolveUniformProductSchemaWeightKg(product),
+            weightKg: weightBounds?.maxWeightKg ?? null,
+            ...(hasWeightSpan && weightBounds
+              ? {
+                  minWeightKg: weightBounds.minWeightKg,
+                  maxWeightKg: weightBounds.maxWeightKg,
+                }
+              : {}),
             trustProfile,
             signal,
             ...(precheckedZoneRatesPromise

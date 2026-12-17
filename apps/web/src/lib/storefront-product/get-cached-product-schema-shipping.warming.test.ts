@@ -166,7 +166,7 @@ describe('getCachedProductSchemaShipping single-pass detached warming', () => {
       });
       expect(secondRender).toMatchObject({
         '@type': 'OfferShippingDetails',
-        shippingRate: { value: 6200, currency: 'NGN' },
+        shippingRate: { maxValue: 6200, currency: 'NGN' },
       });
       expect(mockGetProviderQuotes).not.toHaveBeenCalled();
     } finally {

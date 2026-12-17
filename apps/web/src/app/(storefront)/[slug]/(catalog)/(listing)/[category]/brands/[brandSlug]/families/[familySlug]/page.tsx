@@ -7,6 +7,7 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
+import { isDomainIdentifier } from '@/lib/validation';
 import { ModelFamilyLeadImagePreload } from './model-family-lead-image-preload';
 import {
   type ModelFamilyPageRouteProps,
@@ -66,13 +67,24 @@ function ModelFamilyPageRuntime(props: ModelFamilyPageRouteProps) {
   return modelFamilyPageRuntime.render(props);
 }
 
+async function ModelFamilyPageBody(props: ModelFamilyPageRouteProps) {
+  const { slug } = await props.params;
+  if (isDomainIdentifier(slug)) {
+    return <ModelFamilyPageRuntime {...props} />;
+  }
+
+  return (
+    <Suspense fallback={<CatalogListingLoading />}>
+      <ModelFamilyPageRuntime {...props} />
+    </Suspense>
+  );
+}
+
 export default function ModelFamilyPage(props: ModelFamilyPageRouteProps) {
   return (
     <>
       <ModelFamilyLeadImagePreload params={props.params} />
-      <Suspense fallback={<CatalogListingLoading />}>
-        <ModelFamilyPageRuntime {...props} />
-      </Suspense>
+      <ModelFamilyPageBody {...props} />
     </>
   );
 }

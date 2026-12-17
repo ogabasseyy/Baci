@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 container="baci-merchant-classification-test-$$"
 cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-docker run --detach --name "$container" --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18-alpine -c listen_addresses= >/dev/null
+docker run --detach --name "$container" --network none -e POSTGRES_HOST_AUTH_METHOD=trust mirror.gcr.io/library/postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d -c listen_addresses= >/dev/null
 ready=false
 for attempt in {1..30}; do
   logs="$(docker logs --tail 100 "$container" 2>&1 || true)"

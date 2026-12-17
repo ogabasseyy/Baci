@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bridgeOpenedAttemptError,
   notifyNativeBnplClose,
+  notifyNativeBnplOpenExternalBrowser,
   notifyNativeBnplProviderError,
   notifyNativeBnplProviderOpened,
 } from './native-bnpl-bridge';
@@ -89,5 +90,24 @@ describe('native bnpl bridge', () => {
     expect(bridged).toBe(true);
     expect(skipped).toBe(false);
     expect(postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('posts a typed external-browser fallback event without passing URLs', () => {
+    const postMessage = vi.fn();
+    window.ReactNativeWebView = { postMessage };
+
+    const delivered = notifyNativeBnplOpenExternalBrowser(
+      'credit_direct',
+      'order-1'
+    );
+
+    expect(delivered).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({
+        gateway: 'credit_direct',
+        orderId: 'order-1',
+        type: 'bnpl_open_external_browser',
+      })
+    );
   });
 });

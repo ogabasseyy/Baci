@@ -9,6 +9,7 @@ import { STOREFRONT_FEED_ROUTES } from '@/config/storefront-feed-routes';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { isOgabasseyAgentHostname } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import type { CachedMerchant } from '@/lib/cached-data';
+import { normalizeGooglePlaceId } from '@/lib/google-place-id-normalization';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { resolveStorefrontLlmsSummary } from '@/lib/storefront-brand-settings';
@@ -74,11 +75,23 @@ function buildStorefrontContactLines(
   const supportEmail = sanitizeMarkdownText(merchant.support_email?.trim());
   const supportPhone = sanitizeMarkdownText(merchant.support_phone?.trim());
   const address = sanitizeMarkdownText(merchant.business_address?.trim());
+  const rawGooglePlaceId = merchant.feature_settings?.google_place_id;
+  const googlePlaceId =
+    merchant.feature_settings?.google_reviews_enabled &&
+    typeof rawGooglePlaceId === 'string'
+      ? normalizeGooglePlaceId(rawGooglePlaceId)
+      : undefined;
+  const googleMapsReviewsUrl = googlePlaceId
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(merchant.business_name?.trim() || 'Store')}&query_place_id=${encodeURIComponent(googlePlaceId)}`
+    : '';
 
   const lines = [
     supportEmail ? `- Support email: ${supportEmail}` : '',
     supportPhone ? `- Support phone: ${supportPhone}` : '',
     address ? `- Address: ${address}` : '',
+    googleMapsReviewsUrl
+      ? `- Public customer reviews (Google Maps): ${googleMapsReviewsUrl}`
+      : '',
   ].filter(Boolean);
 
   return lines.length > 0 ? ['', '## Support & Contact', ...lines] : [];
@@ -126,7 +139,8 @@ export function buildStorefrontLlms(
   if (ogabasseyUtilitiesEnabled) {
     primaryLinks.push(
       STOREFRONT_FEATURE_LINKS.swap,
-      STOREFRONT_FEATURE_LINKS.imeiCheck
+      STOREFRONT_FEATURE_LINKS.imeiCheck,
+      STOREFRONT_FEATURE_LINKS.business
     );
   }
 

@@ -20,8 +20,8 @@ const JumiaFeedItemError = z.object({
 
 const JumiaFeedItem = z.object({
   status: z.string().min(1),
-  // Rejected feed items may not include a provider product ID. The route
-  // treats an accepted item without one as a provider-contract failure.
+  // A feed item may not carry a provider product ID; this does not prove
+  // rejection or authorize a listing identity change.
   productSid: z.string().min(1).optional(),
   sellerSKU: z.string().min(1),
   createdAt: z.iso.datetime({ offset: true }),

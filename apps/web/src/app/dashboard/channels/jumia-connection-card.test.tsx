@@ -43,8 +43,8 @@ function renderCard(
     canManageIntegrations: true,
     onConnect: vi.fn(),
     onAddProducts: vi.fn(),
-    onCheckApprovals: vi.fn(),
-    approvalCheckingIds: new Set(),
+    onCheckFeedStatus: vi.fn(),
+    feedCheckingIds: new Set(),
     onSyncOrders: vi.fn(),
     syncingIds: new Set(),
     onDisconnect: vi.fn(),
@@ -70,25 +70,28 @@ describe('JumiaConnectionCard', () => {
   it('routes every connected-shop action to its integration callback', async () => {
     const user = userEvent.setup();
     const onAddProducts = vi.fn();
-    const onCheckApprovals = vi.fn();
+    const onCheckFeedStatus = vi.fn();
     const onSyncOrders = vi.fn();
     const onDisconnect = vi.fn();
     renderCard({
       onAddProducts,
-      onCheckApprovals,
+      onCheckFeedStatus,
       onSyncOrders,
       onDisconnect,
     });
 
     await user.click(screen.getByRole('button', { name: /add products/i }));
-    await user.click(screen.getByRole('button', { name: /check approvals/i }));
+    expect(onCheckFeedStatus).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole('button', { name: /check feed status/i })
+    );
     await user.click(screen.getByRole('button', { name: /sync orders/i }));
     await user.click(
       screen.getByRole('button', { name: /disconnect jumia.*test shop/i })
     );
 
     expect(onAddProducts).toHaveBeenCalledWith('integration-1');
-    expect(onCheckApprovals).toHaveBeenCalledWith('integration-1');
+    expect(onCheckFeedStatus).toHaveBeenCalledWith('integration-1');
     expect(onSyncOrders).toHaveBeenCalledWith('integration-1');
     expect(onDisconnect).toHaveBeenCalledWith('integration-1');
   });
@@ -128,7 +131,7 @@ describe('JumiaConnectionCard', () => {
       screen.queryByRole('button', { name: /add products/i })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /check approvals/i })
+      screen.queryByRole('button', { name: /check feed status/i })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /sync orders/i })

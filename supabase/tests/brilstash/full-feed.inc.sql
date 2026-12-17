@@ -1,4 +1,13 @@
 SAVEPOINT full_feed;
+INSERT INTO public.products(id,merchant_id,status,has_variants,manage_stock,inventory_tracking_policy)
+VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','active',true,true,'off');
+INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
+SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
+  '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
+CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
+  SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
+    md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
+$$;
 CREATE FUNCTION fixture.full_page(page integer, digest text DEFAULT repeat('e',64), bearer text DEFAULT repeat('p',43))
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE issued text := floor(extract(epoch FROM statement_timestamp()))::bigint::text;
@@ -17,7 +26,7 @@ BEGIN
     'merchantId','20000000-0000-4000-8000-000000000001','pilotDigest',pilot->>'payloadDigest',
     'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('e',64),
     'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
-      'external_id','extra-'||n,'product_url','https://example.invalid/'||n) ORDER BY n))::text
+      'external_id',fixture.full_id(n),'product_url','https://example.invalid/'||n) ORDER BY n))::text
     INTO stage FROM generate_series(1,100) n;
   BEGIN
     PERFORM private.release_brilstash_full(stage,repeat('e',64),repeat('0',64),'fixture');
@@ -38,13 +47,21 @@ DECLARE result jsonb := fixture.full_page(2);
 BEGIN
   IF result->>'totalCount' IS DISTINCT FROM '107' OR result->>'totalPages' IS DISTINCT FROM '2'
     OR jsonb_array_length(result->'products') IS DISTINCT FROM 7
-    OR result->'products'->0->>'external_id' IS DISTINCT FROM 'extra-94'
+    OR result->'products'->0->>'external_id' IS DISTINCT FROM fixture.full_id(94)
     OR fixture.full_page(1,repeat('f',64))->>'status' IS DISTINCT FROM 'unavailable'
     OR fixture.full_page(1,repeat('e',64),repeat('z',43))->>'status' IS DISTINCT FROM 'unauthorized'
     OR fixture.full_page(3)->>'status' IS DISTINCT FROM 'invalid_query'
   THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT expanded_sellout;
+UPDATE public.product_variants SET stock_quantity=99 WHERE id=md5('full-100')::uuid;
+DO $$ BEGIN
+  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+    OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'stale expanded inventory'; END IF;
+END $$;
+ROLLBACK TO expanded_sellout;
 SAVEPOINT registered_verification_shape;
 UPDATE private.brilstash_credentials
 SET bearer_digest = sha256(convert_to('verify_' || repeat('d',64),'UTF8'))
@@ -96,3 +113,12 @@ BEGIN
 END $$;
 ROLLBACK TO full_feed;
 RELEASE SAVEPOINT full_feed;
+INSERT INTO public.products(id,merchant_id,status,has_variants,manage_stock,inventory_tracking_policy)
+VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','active',true,true,'off');
+INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
+SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
+  '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
+CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
+  SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
+    md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
+$$;

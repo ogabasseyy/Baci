@@ -1,11 +1,9 @@
 import { createHmac } from 'node:crypto';
 import type { z } from 'zod';
 import { BRILSTASH_DB_READ_TIMEOUT_MS } from '../../config/brilstash-feed';
+import { brilStashExpandedPageSchema } from '../../schemas/brilstash-expanded-page';
 import type { BrilStashFeedQuery } from '../../schemas/brilstash-feed-query';
-import {
-  brilStashExpandedPageSchema,
-  brilStashPageResultSchema,
-} from '../../schemas/brilstash-page';
+import { brilStashPageResultSchema } from '../../schemas/brilstash-page';
 import { createAnonClient } from '../supabase/anon';
 
 const UNAVAILABLE = { status: 'unavailable' } as const;

@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  brilStashExpandedPageSchema,
-  brilStashPageResultSchema,
-} from './brilstash-page';
+import { brilStashPageResultSchema } from './brilstash-page';
 
 const id = '30000000-0000-4000-8000-000000000001';
 const product = {
@@ -56,23 +53,5 @@ it.each([
 ])('rejects invalid page metadata %#', (override) => {
   expect(
     brilStashPageResultSchema.safeParse({ ...page, ...override }).success
-  ).toBe(false);
-});
-
-it('requires a complete expansion digest and permits larger totals only in expanded mode', () => {
-  const expanded = { ...page, totalCount: 3776, totalPages: 38 };
-  expect(brilStashExpandedPageSchema.safeParse(expanded).success).toBe(true);
-  expect(brilStashExpandedPageSchema.safeParse(page).success).toBe(false);
-  expect(
-    brilStashExpandedPageSchema.safeParse({
-      ...expanded,
-      products: Array(101).fill(product),
-    }).success
-  ).toBe(false);
-  expect(
-    brilStashExpandedPageSchema.safeParse({
-      ...expanded,
-      payloadDigest: 'wrong',
-    }).success
   ).toBe(false);
 });

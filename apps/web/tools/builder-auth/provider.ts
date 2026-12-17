@@ -180,14 +180,19 @@ export function createBuilderProvider(
       await next();
       // oidc-provider's form_post page auto-submits the authorization response.
       // Pin its static script across upgrades. Never hash arbitrary HTML here.
-      if (
-        ctx.type === 'text/html' &&
-        typeof ctx.body === 'string' &&
-        ctx.body.includes(`<form method="post" action="${callback}">`)
-      ) {
+      const body = ctx.body;
+      if (ctx.type !== 'text/html' || typeof body !== 'string') return;
+      const target = [callback, ...museBuilderClient.callbacks].find((uri) =>
+        body.includes(`<form method="post" action="${uri}">`)
+      );
+      if (target) {
+        const reviewHop =
+          target === callback
+            ? ' https://platform.openai.com/apps-manage/oauth'
+            : '';
         ctx.set(
           'content-security-policy',
-          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${callback} https://platform.openai.com/apps-manage/oauth; frame-ancestors 'none'; base-uri 'none'`
+          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${target}${reviewHop}; frame-ancestors 'none'; base-uri 'none'`
         );
       }
     });

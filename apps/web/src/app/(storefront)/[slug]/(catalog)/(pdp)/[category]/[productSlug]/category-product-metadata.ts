@@ -135,7 +135,12 @@ export function buildCategoryProductMetadata({
     pilot?.description ??
     generateMetaDescription(seoDescriptionSource, 160, {
       minLength: 110,
-      fallback: productDescriptionFallback,
+      // Cached hints reuse meta_description as description. Adding a price
+      // makes those identical sources look different to the length fallback.
+      fallback:
+        ogabasseyStartingPrice && productDescription === productMetaDescription
+          ? undefined
+          : productDescriptionFallback,
     });
   const socialMetadata = getStorefrontProductSocialMetadata(
     baseUrl,
@@ -205,6 +210,7 @@ export function buildCategoryProductMetadata({
     toProductIndexingFacts({
       isStorePublished: merchant.is_published,
       status: product.status,
+      productId: product.id,
       parentProductId: product.parent_product_id ?? null,
       hasPublicationHistory: product.has_publication_history === true,
       slug: product.slug,

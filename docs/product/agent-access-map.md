@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
-Reviewed 16 December 2026 against source revision
+Reviewed 17 December 2026 against source revision
+`f0c1e907023e70d59ff4fa867c98ca86a2c2d148`. The private mobile route can forward inspect, preview and save for one explicitly enabled merchant. This does not enable publication or establish production activation.
+
+Previously reviewed 16 December 2026 against source revision
 `bfaf8fd748bd76784a4eb96dd6347c7e5432c78e`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`0c72fabfc4`); no change to authentication policy, permissions, or agent write access.
 
 Previously reviewed 16 December 2026 against source revision

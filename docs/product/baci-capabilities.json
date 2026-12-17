@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T23:02:01Z",
-  "source_revision": "bfaf8fd748bd76784a4eb96dd6347c7e5432c78e",
-  "evidence_digest": "c137f811bac5ca9fb61e8f1b3fbb0b3368e7e4085db63f4500bbb1732ff97348",
-  "claims_digest": "5a60bf16e5b25b7f01be4d0dc44b8074b231877bae34acf6d85681189f5eafe8",
-  "review_scope": "Source evidence only. Re-reviewed after updating agent_auth discovery metadata to WorkOS auth.md v0.2 keys (skill, identity_endpoint, claim_endpoint), adding explicit required: [] arrays on public read-only /api/mcp tool schemas, supporting verified authority sameAs profile URLs (including Wikipedia slash/space normalization and update_merchant_social_media DB allowlist extension), and syncing origin/main (0c72fabfc4); no change to authentication policy, permissions, or agent write access.",
+  "reviewed_at": "2026-12-17T04:33:20Z",
+  "source_revision": "f0c1e907023e70d59ff4fa867c98ca86a2c2d148",
+  "evidence_digest": "049e2d1c22772958ad95e1ce1cdf53dc00a831881e58800431c6dbfa2c7723a4",
+  "claims_digest": "fd7456c09866e111160dfe4c57e2f1eb1d48c13f5a1aed5385f490a1e745ca1d",
+  "review_scope": "Source review of custom-storefront-mcp after adding a disabled-by-default mobile relay for a single enabled merchant. The dedicated pilot requires bearer auth, owner scope and normal RLS. Publication remains unavailable. No live activation claimed.",
   "capabilities": [
     {
       "id": "payments",

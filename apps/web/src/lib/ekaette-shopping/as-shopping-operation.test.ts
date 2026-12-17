@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { asShoppingOperation } from './as-shopping-operation';
+import { proposedActionSchema } from './proposed-action-schema';
 import { resolveShoppingAction } from './resolve-shopping-action';
-import { proposedActionSchema } from './shopping-action-schema';
 
 const item = { model: 'iphone 15', conditions: [], storage: [], colors: [] };
 const previous = { version: 1 as const, targets: [item], budget: null };

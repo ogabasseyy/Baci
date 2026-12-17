@@ -7,8 +7,9 @@ import {
   shoppingStateSchema,
 } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel as canonical } from './canonical-phone-model';
-import { applyChoice, resolveAnchor } from './choice-transition';
+import { applyChoice } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
+import { resolveAnchor } from './resolve-anchor';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
 import { identifiers } from './shopping-action-identifiers';

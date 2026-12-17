@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildFastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
-import { bindDiscovery, discoveryChoices } from './discovery-choices';
+import { discoveryChoices } from './discovery-choices';
 
 const id = '22222222-2222-4222-8222-222222222222';
 const card = {
@@ -37,36 +37,7 @@ it('retains the position and identity of configured titles, never their options'
     null,
     { productId: id, model: 'iphone 15' },
   ]);
-  const plan = {
-    intent: 'lookup' as const,
-    targets: [
-      {
-        model: 'iphone 15',
-        colors: [],
-        conditions: [],
-        storage: [],
-        reference: 1,
-      },
-    ],
-    budget: null,
-    priority: null,
-  };
-  const bound = bindDiscovery(plan, state);
-  expect(bound?.prior?.productIds).toEqual([id]);
-  expect(bound?.prior?.targets[0]?.storage).toEqual([]);
-  expect(bound?.prior?.budget?.exclusive).toBe(true);
-  expect(
-    bindDiscovery(
-      { ...plan, targets: [{ ...plan.targets[0], reference: 0 }] },
-      state
-    )
-  ).toBeUndefined();
-  expect(
-    bindDiscovery(
-      { ...plan, targets: [{ ...plan.targets[0], model: 'iphone 11' }] },
-      state
-    )
-  ).toBeUndefined();
+  expect(state?.budget?.exclusive).toBe(true);
 });
 it('keeps a journey but no stale cards for an empty result', () => {
   const journey = { situation: 'save_first' as const, creditDeclined: true };

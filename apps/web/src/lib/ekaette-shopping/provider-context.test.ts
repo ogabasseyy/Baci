@@ -147,6 +147,8 @@ it('gives public recovery an addressable assistant pick without assistant prose 
   for (const name of ['qwen:model', 'google:model']) {
     const prompt = options.promptForProvider(name);
     expect(prompt).not.toMatch(/private-|Internal note/);
+    expect(JSON.parse(prompt)).toHaveProperty('referenceRule');
+    expect(JSON.parse(prompt)).not.toHaveProperty('targetRule');
     expect(JSON.parse(prompt).recommendation).toEqual({
       model: 'iphone 13',
       role: 'assistant',
@@ -158,4 +160,28 @@ it('gives public recovery an addressable assistant pick without assistant prose 
       reuse: ['storage', 'conditions'],
     });
   }
+});
+
+it('supplies the initial candidate contract before there is a recommendation to reference', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'Which used iPhone 12 or iPhone 13 should I buy?',
+      },
+    ],
+    timeoutMs: 4000,
+  });
+  const input = JSON.parse(
+    run.mock.lastCall?.[0].promptForProvider('qwen:model')
+  );
+  expect(input).toHaveProperty('targetRule');
+  expect(input).not.toHaveProperty('referenceRule');
+  expect(input).not.toHaveProperty('recommendation');
 });

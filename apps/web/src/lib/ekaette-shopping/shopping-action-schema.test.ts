@@ -1,35 +1,17 @@
 import { expect, it } from 'vitest';
-import { proposedActionSchema } from './shopping-action-schema';
+import { actionSchema } from './shopping-action-schema';
 
-const item = {
-  model: 'iphone 13',
-  colors: [],
-  storage: [],
-  anchor: 'saved',
-  reference: 5,
-};
-const base = {
-  intent: 'lookup',
-  targets: [item],
-  budget: null,
-  priority: null,
-};
-it('restricts model choices separately from the six displayed card positions', () => {
-  for (const modelPreference of [null, 0, 1])
-    expect(
-      proposedActionSchema.parse({ ...base, modelPreference }).modelPreference
-    ).toBe(modelPreference);
-  for (const modelPreference of [0.5, -1, 2])
-    expect(
-      proposedActionSchema.safeParse({ ...base, modelPreference }).success
-    ).toBe(false);
-  expect(
-    proposedActionSchema.safeParse({
-      ...base,
-      targets: [{ ...item, reference: 6 }],
-    }).success
-  ).toBe(false);
-  expect(
-    proposedActionSchema.safeParse({ ...base, intent: 'recheck' }).success
-  ).toBe(false);
+it('allows a server-generated recheck only within the two saved slots', () => {
+  const check = {
+    intent: 'recheck',
+    readAnchor: 'saved',
+    priority: null,
+    budget: null,
+    targets: [],
+    selectionIndex: 1,
+  };
+  expect(actionSchema.parse(check)).toMatchObject(check);
+  expect(actionSchema.safeParse({ ...check, selectionIndex: 2 }).success).toBe(
+    false
+  );
 });

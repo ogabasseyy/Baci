@@ -1,6 +1,6 @@
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
-import { resolveAnchor } from './choice-transition';
+import { resolveAnchor } from './resolve-anchor';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
 import type { ShoppingAction } from './shopping-action-schema';

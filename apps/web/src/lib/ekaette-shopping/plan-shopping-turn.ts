@@ -16,13 +16,12 @@ import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat
 import { logger } from '@/lib/logger';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
+import { proposedActionSchema as shoppingPlanSchema } from './proposed-action-schema';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
-import {
-  seasonalActionSchema as seasonalShoppingPlanSchema,
-  proposedActionSchema as shoppingPlanSchema,
-} from './shopping-action-schema';
-import { shoppingModelOptions, shoppingModels } from './shopping-model-chain';
+import { seasonalActionSchema as seasonalShoppingPlanSchema } from './seasonal-action-schema';
+import { shoppingModels } from './shopping-model-chain';
+import { shoppingModelOptions } from './shopping-model-options';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 const SYSTEM = `Decide the next customer service or shopping action for this conversation. No action has been executed. Return JSON only. Always return {intent, targets, budget, priority}. A lookup or new recommendation requires one or two targets. Compare requires exactly two. Expand abbreviated model names using the family provided. If you cannot identify a target, use clarify. Use the whole utterance, including negation, idioms, code switching and informal Nigerian English. A mention is not necessarily a preference.
@@ -146,7 +145,16 @@ export async function planShoppingTurn(input: {
     JSON.stringify({
       ...(restricted
         ? {
-            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. For help choosing, return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Use previous for context only. Resolve the subject of the current question before applying edits. For a reference to your recommendation return exactly ONE target, anchor recommendation and its reference, reusing all unchanged dimensions. Never volunteer options the shopper did not request.',
+            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. For help choosing, return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
+            ...(pick
+              ? {
+                  referenceRule:
+                    'Use previous for context only. Resolve the subject before applying edits. When asked about your recommendation, return one target with anchor recommendation and its reference, reusing all unchanged dimensions.',
+                }
+              : {
+                  targetRule:
+                    'Name each product being considered in targets, even when you already know your recommendation. Include both candidates for a choice between two products.',
+                }),
           }
         : {}),
       currency: input.currency,

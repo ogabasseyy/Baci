@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { asShoppingOperation } from './as-shopping-operation';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
-import { proposedActionSchema } from './shopping-action-schema';
+import { proposedActionSchema } from './proposed-action-schema';
 
 const { mock, prior, request, recheck, plan, orchestrateShoppingTurn } =
   shoppingTurnFixture;

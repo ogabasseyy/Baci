@@ -5,10 +5,7 @@ import {
   classifyOgabasseyChatTurn,
   type OgabasseyChatTurn,
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
-import {
-  getOgabasseyPreferredProviders,
-  OGABASSEY_MODEL_PROVIDER_OPTIONS,
-} from '@/app/api/chat/ogabassey-model-providers';
+import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { pendingContact } from './pending-contact';
 import { publicShoppingScope } from './public-shopping-scope';
@@ -62,11 +59,3 @@ export function shoppingModels(
   }
   return [...chain, ...providers.filter((p) => !p.name.startsWith('openai:'))];
 }
-export const shoppingModelOptions = () => ({
-  ...OGABASSEY_MODEL_PROVIDER_OPTIONS,
-  qwen: {
-    reasoning: { effort: 'none' },
-    providerOptions: { gateway: { zeroDataRetention: true } },
-  },
-  google: { thinkingConfig: { thinkingBudget: 0 } },
-});

@@ -1,7 +1,7 @@
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { compileResolvedAction } from './compile-shopping-intent';
-import { bindDiscovery } from './discovery-choices';
+import { bindDiscovery } from './bind-discovery';
+import { compileResolvedAction } from './compile-resolved-action';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';

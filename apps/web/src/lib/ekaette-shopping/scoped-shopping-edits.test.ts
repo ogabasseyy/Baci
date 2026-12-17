@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { compileResolvedAction } from './compile-shopping-intent';
+import { compileResolvedAction } from './compile-resolved-action';
 import { resolveShoppingAction } from './resolve-shopping-action';
 
 const budget = { amount: 500000, currency: 'NGN', exclusive: true };

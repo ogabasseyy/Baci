@@ -7,7 +7,8 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { ekaettePhoneRankingSchema } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { ekaetteTechnicalSchema } from '@/schemas/ekaette-technical';
-import { shoppingModelOptions, shoppingModels } from './shopping-model-chain';
+import { shoppingModels } from './shopping-model-chain';
+import { shoppingModelOptions } from './shopping-model-options';
 
 export type DecisionEvidence = {
   productName: string;

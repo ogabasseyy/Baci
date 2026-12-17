@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyChoice, resolveAnchor } from './choice-transition';
+import { applyChoice } from './choice-transition';
 
 const room = { bed: ['king'], view: [], guests: [2] };
 const axes = {
@@ -50,30 +50,4 @@ it('rejects undefined capabilities, conflicting edits and excluded single choice
   expect(
     applyChoice({ axes, previous: room, set: { color: ['red'] } })
   ).toBeNull();
-});
-it('does not confuse the recommended room with the most recently inspected room', () => {
-  const prior = {
-    focusedIndex: 1,
-    suggestion: { index: 0 },
-    targets: [{ model: 'suite' }, { model: 'studio' }],
-  };
-  expect(
-    resolveAnchor({ anchor: 'recommendation', reference: 1 }, prior)
-  ).toBeNull();
-  expect(resolveAnchor({ anchor: 'recommendation' }, prior)).toBe(0);
-  expect(resolveAnchor({ anchor: 'focus' }, prior)).toBe(1);
-  expect(resolveAnchor({ anchor: 'saved', reference: 0 }, prior)).toBe(0);
-  expect(resolveAnchor({ anchor: 'saved' }, prior)).toBeNull();
-});
-
-it('binds an unindexed saved choice only when the saved set is a singleton', () => {
-  const one = { targets: [room] };
-  expect(resolveAnchor({ anchor: 'saved' }, one)).toBe(0);
-  expect(resolveAnchor({ anchor: 'saved', reference: 1 }, one)).toBeNull();
-  expect(resolveAnchor({ anchor: 'focus' }, one)).toBeNull();
-  expect(resolveAnchor({ anchor: 'recommendation' }, one)).toBeNull();
-  expect(
-    resolveAnchor({ anchor: 'saved' }, { targets: [room, room] })
-  ).toBeNull();
-  expect(resolveAnchor({ anchor: 'saved' }, { targets: [] })).toBeNull();
 });

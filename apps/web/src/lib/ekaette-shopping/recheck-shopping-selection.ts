@@ -1,7 +1,7 @@
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { resolveAnchor } from './choice-transition';
-import { compileResolvedAction } from './compile-shopping-intent';
+import { compileResolvedAction } from './compile-resolved-action';
 import { executePhoneShopping } from './execute-phone-shopping';
+import { resolveAnchor } from './resolve-anchor';
 import { actionSchema, type ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 

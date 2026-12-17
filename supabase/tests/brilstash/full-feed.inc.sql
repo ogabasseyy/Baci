@@ -1,6 +1,6 @@
 SAVEPOINT full_feed;
-INSERT INTO public.products(id,merchant_id,status,has_variants,manage_stock,inventory_tracking_policy)
-VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','active',true,true,'off');
+INSERT INTO public.products(id,merchant_id,status,slug,condition,price,has_variants,manage_stock,inventory_tracking_policy)
+VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','active','expanded','new',300000,true,true,'off');
 INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
 SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
   '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
@@ -27,9 +27,10 @@ BEGIN
     'merchantId','20000000-0000-4000-8000-000000000001','pilotDigest',pilot->>'payloadDigest',
     'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('e',64),
     'identities',jsonb_object_agg(fixture.full_id(n),encode(sha256(convert_to(
-      '["variant","49000000-0000-4000-8000-000000000001",null,' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']','UTF8')),'hex')),
+      '["variant","49000000-0000-4000-8000-000000000001","new",' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']','UTF8')),'hex')),
     'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
-      'external_id',fixture.full_id(n),'product_url','https://example.invalid/'||n) ORDER BY n))::text
+      'external_id',fixture.full_id(n),'price_naira',300000,'product_url',
+      'https://ogabassey.com/products/expanded?variantId='||md5('full-'||n)::uuid||'&condition=new') ORDER BY n))::text
     INTO stage FROM generate_series(1,100) n;
   BEGIN
     PERFORM private.release_brilstash_full(stage,repeat('e',64),repeat('0',64),'fixture');
@@ -57,6 +58,15 @@ BEGIN
   THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT changed_path;
+UPDATE public.products SET slug='renamed' WHERE slug='expanded';
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'stale expanded URL'; END IF; END $$;
+ROLLBACK TO changed_path;
+UPDATE public.product_variants SET price_override=310000 WHERE id=md5('full-100')::uuid;
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'stale expanded price'; END IF; END $$;
+ROLLBACK TO changed_path;
 SAVEPOINT changed_selection;
 UPDATE public.product_variants SET attributes='{"color":"Blue"}' WHERE id=md5('full-100')::uuid;
 DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
@@ -125,13 +135,3 @@ BEGIN
 END $$;
 ROLLBACK TO full_feed;
 RELEASE SAVEPOINT full_feed;
-INSERT INTO public.products(id,merchant_id,status,has_variants,manage_stock,inventory_tracking_policy)
-VALUES ('49000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','active',true,true,'off');
-INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
-SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
-  '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
-UPDATE public.product_variants SET attributes='{"ram":8.0}' WHERE id=md5('full-1')::uuid;
-CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
-  SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
-    md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
-$$;

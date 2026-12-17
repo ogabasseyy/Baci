@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T11:10:05Z",
-  "source_revision": "45243d990d7ac11be5f72555b27204fa1c50ba48",
-  "evidence_digest": "6dc2dc4a4586d8087520b6f12297d63841b0320edf29ab6116909527eccb60be",
-  "claims_digest": "cb68b917e2150d670078d324d5bd7a461ceaea94fb4a2e2d6da519beccdac3d4",
-  "review_scope": "Re-reviewed Jumia saved submission history and recovery alongside the merged Business Hub feed safeguards. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T14:23:42Z",
+  "source_revision": "2173db3e63c7707f343f67be8f9592877bc81a2c",
+  "evidence_digest": "8131a197ddcfeb2bee6e5b442fadeed4b3ec2a16fa02b9ca6660f8b0e2846ac4",
+  "claims_digest": "64dfe21d3f63313198f2c12fc2d11c447888a6d8fba6157eebc875fa65326ba6",
+  "review_scope": "Reviewed Jumia saved submission history and recovery, plus Business Hub gzip downloads, subscription ownership and market restrictions. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",

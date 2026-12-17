@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
-`45243d990d7ac11be5f72555b27204fa1c50ba48`. Re-reviewed Jumia saved submission history and recovery in
+`2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
 Products and Channels. Authorized staff can read saved history, cancel
 definitely unsent work and retry eligible duplicate checks without shortening
 provider backoff. Saved creation outcomes are separate from current lifecycle
@@ -239,7 +239,7 @@ sync with the Channels page when adding or removing actions.
   [discovery storage](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.test.ts))
   with [resume coverage](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog-resume.test.tsx).
 - Order sync and legacy feed observations: [channel actions](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.test.ts)),
-  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts)) and
+  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([order sync and integration tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts), [feed-status tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.feed-status.test.ts)) and
   [feed-status feedback](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.test.ts)).
 - Saved submission history and explicit recovery: [history disclosure](../../apps/web/src/components/products/jumia/jumia-history-disclosure.tsx),
   [cached history panel](../../apps/web/src/components/products/jumia/jumia-cached-history-panel.tsx),

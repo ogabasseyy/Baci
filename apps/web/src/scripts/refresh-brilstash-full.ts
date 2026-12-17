@@ -119,7 +119,7 @@ export async function refreshBrilStash(args: string[]) {
       );
     }
     const [{ status }] = await query(
-      `select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text) as status from (${source('$4')}) live where fingerprint=$5`,
+      `select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text,$5::text) as status from (${source('$4')}) live where fingerprint=$5`,
       [upload, digest, receipt.hash, installation, fingerprint]
     );
     if (

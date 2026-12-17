@@ -8,6 +8,7 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { EmptyState } from '../components/empty-state';
 import { UsdtWalletFundingPanel } from '../components/UsdtWalletFundingPanel';
 import { WalletPageFundingPanel } from '../components/WalletPageFundingPanel';
+import { RefundAccount } from './refund-account';
 import { RefundRequest, ShareEarn } from './share-earn';
 
 const NGN_CURRENCY_FORMATTER: Intl.NumberFormat = new Intl.NumberFormat(
@@ -193,6 +194,7 @@ export function OgabasseyV2Wallet({
               <>
                 <ShareEarn key={identity} merchant={merchant.id} />
                 <RefundRequest key={`refund-${identity}`} merchant={merchant.id} />
+                <RefundAccount key={`account-${identity}`} />
               </>
             )}
             {usdtWalletEnabled && showUsdtFunding ? (

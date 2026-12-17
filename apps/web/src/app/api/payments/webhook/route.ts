@@ -615,15 +615,10 @@ export async function POST(request: NextRequest) {
     let body: WebhookPayload;
     try {
       body = JSON.parse(rawBody) as WebhookPayload;
-    } catch (parseError) {
+    } catch {
       logger.error({
         message: 'Failed to parse webhook JSON body',
         gateway,
-        error:
-          parseError instanceof Error
-            ? parseError.message
-            : 'Unknown parse error',
-        rawBodyPreview: rawBody.substring(0, 200), // Log first 200 chars for debugging
       });
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
@@ -640,6 +635,17 @@ export async function POST(request: NextRequest) {
       // reconcile path (see the key-family helper). Legacy handlers
       // (merchant wallets, invoices, savings) never see it.
       return await dispatchPaystackCheckoutOnlyWebhook(body);
+    }
+
+    if (
+      gateway === 'paystack' &&
+      (body.event === 'customeridentification.success' ||
+        body.event === 'customeridentification.failed')
+    ) {
+      const { recordRefundIdentification } = await import(
+        '@/lib/piggyvest/refund-account-webhook'
+      );
+      return recordRefundIdentification(body);
     }
 
     if (gateway === 'paystack' && paystackSharedKey) {

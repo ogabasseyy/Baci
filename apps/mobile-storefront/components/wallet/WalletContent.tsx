@@ -7,6 +7,7 @@ import { useUserPullRefresh } from '@/hooks/use-user-pull-refresh';
 import { useWalletCreditWatch } from '@/hooks/use-wallet-credit-watch';
 import { isPrimaryWallet } from './is-primary-wallet';
 import { PiggyvestSlowdownNotice } from './PiggyvestSlowdownNotice';
+import { RefundAccount } from './RefundAccount';
 import { renderWalletSavingsSheetStep } from './render-wallet-savings-sheet-step';
 import { SavingsToast } from './savings/SavingsToast';
 import { useSavingsDeviceSwap } from './use-savings-device-swap';
@@ -179,11 +180,20 @@ export function WalletContent(props: WalletContentProps) {
         ) : null}
         {customerId &&
         props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' ? (
-          <WalletRefundRequest
-            key={customerId}
-            merchantId={props.merchantId}
-            colors={colors}
-          />
+          <>
+            {props.walletUserId && (
+              <RefundAccount
+                key={props.walletUserId}
+                userId={props.walletUserId}
+                colors={colors}
+              />
+            )}
+            <WalletRefundRequest
+              key={customerId}
+              merchantId={props.merchantId}
+              colors={colors}
+            />
+          </>
         ) : null}
         <WalletActivitySection {...props} />
       </AppKeyboardAwareScrollView>

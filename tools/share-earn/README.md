@@ -41,3 +41,14 @@ If zero rows return, reconcile manually before any retry. Late returns on alread
 ## Local verification
 
 Use a fresh disposable PostgreSQL cluster only. The fixture creates mock roles and a minimal schema. Run fixture.sql, then supabase/migrations/20261217103000_share_earn.sql, then smoke.sql with psql -X -v ON_ERROR_STOP=1. Before activation, run a staging checkout on the full schema with two accounts, inspect the zero-price packing line, retry the order, verify a refund hold and confirm a test settlement without sending funds.
+
+## Optional Paystack refund-account verification
+
+Apply 20261217121500_refund_account.sql after primary wallet onboarding. This screen is hidden by default. It only registers ownership evidence for one account per verified primary wallet. It cannot initiate a refund or a transfer, and it does not alter original-source refunds.
+
+- Confirm activation, use for refunds, fees and the callback format with Paystack before enabling production. Use the existing signed payments webhook. Keep REFUND_ACCOUNT_VERIFICATION unset unless deliberately testing or activating. The test setting requires staging and a test key. The live setting requires production and a live key. The drain setting accepts outstanding callbacks while blocking new requests.
+- A customer re-enters their BVN with consent. The server reproduces the original wallet setup fingerprint. Changes to name, phone or email can prevent a match. Three mismatches in an hour block more attempts for that window. Never ask for a BVN by email or chat.
+- The signed event must match the customer code, bank, and masked BVN and account digits. The illustrated Paystack masks show the first and last three digits. Unrecognised events cannot approve an account. Before activation, confirm that real callbacks follow this contract. Use a single identification flow per Paystack customer, since the documented event has no attempt identifier.
+- A timeout, incomplete callback or declined registration requires staff reconciliation with Paystack. Do not repeat a potentially charged submission or manually approve a masked match. No raw bank account or BVN is stored. The account digest is a server-keyed commitment to the complete destination. A future payment integration must compare the complete destination against that commitment, never just the visible suffix. Actual disbursement remains out of scope.
+
+For local tests, run refund-account.sql in a disposable database with the primary onboarding migration and refund account migration installed. The fixture assumes a local database owner and minimal customers and merchants tables. It rolls back its synthetic data.

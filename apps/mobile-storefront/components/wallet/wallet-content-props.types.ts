@@ -13,6 +13,7 @@ type WalletColors = (typeof Colors)['light'];
 
 export interface WalletContentProps {
   merchantId?: string;
+  walletUserId?: string;
   santaSavingsEntry?: ReactNode;
   hasSavedCards?: boolean;
   activeSavingsGoal: WalletActiveSavingsGoal | null;

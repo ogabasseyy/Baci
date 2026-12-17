@@ -1,4 +1,7 @@
 export const PRIMARY_WALLET_STATEMENTS = {
+  refundAccount:
+    'SELECT piggyvest_primary.refund_account($1::jsonb,$2::jsonb) AS result',
+  refundEvent: 'SELECT piggyvest_primary.refund_event($1::jsonb) AS result',
   // Read-only: whether any durable onboarding intent exists for the scope.
   presence: 'SELECT piggyvest_primary.has_onboarding($1::jsonb) AS result',
   read: 'SELECT piggyvest_primary.read_onboarding($1::jsonb) AS result',

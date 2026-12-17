@@ -1,0 +1,196 @@
+import { useEffect, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { z } from 'zod';
+import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
+import { styles } from './wallet.styles';
+import type { WalletContentProps } from './wallet-content-props.types';
+
+const path = '/api/storefront/customer/wallet/refund-account';
+const statusSchema = z.object({
+  state: z.string(),
+  tail: z.string().optional(),
+  banks: z.array(z.object({ name: z.string(), code: z.string() })).optional(),
+});
+const empty = { first: '', last: '', bank: '', account: '', bvn: '' };
+export function RefundAccount({
+  userId,
+  colors,
+}: {
+  userId: string;
+  colors: WalletContentProps['colors'];
+}) {
+  const [status, setStatus] = useState<z.infer<typeof statusSchema>>({
+    state: 'disabled',
+  });
+  const [open, setOpen] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    createStorefrontCustomerApiClient()
+      .fetchJson({ path, expectedUserId: userId })
+      .then((data) => {
+        if (active) setStatus(statusSchema.parse(data));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  if (status.state === 'disabled') return null;
+  const ready =
+    agreed &&
+    form.first.trim() &&
+    form.last.trim() &&
+    form.bank &&
+    /^\d{10}$/.test(form.account) &&
+    /^\d{11}$/.test(form.bvn) &&
+    !busy;
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
+    setForm(empty);
+    setAgreed(false);
+    setSearch('');
+    try {
+      const value = await createStorefrontCustomerApiClient().fetchJson({
+        path,
+        method: 'POST',
+        expectedUserId: userId,
+        includeCsrf: true,
+        body: { ...form, consent: true },
+      });
+      setStatus(statusSchema.parse(value));
+    } catch {
+      setStatus({ state: 'unconfirmed' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const text = { color: colors.text };
+  const input = [styles.redeemInput, { ...text, borderColor: colors.border }];
+  return (
+    <View
+      style={[
+        styles.redeemPanel,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      {status.state !== 'available' ? (
+        <Text style={text} accessibilityLiveRegion="polite">
+          {status.state === 'verified'
+            ? `Refund account ending in ${status.tail} verified.`
+            : status.state === 'pending'
+              ? 'Verification pending. Reopen Wallet to check your refund account.'
+              : 'We could not confirm your refund account. Contact support before trying again.'}
+        </Text>
+      ) : (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            disabled={busy}
+            style={{ minHeight: 44, justifyContent: 'center' }}
+            onPress={() => {
+              setForm(empty);
+              setSearch('');
+              setAgreed(false);
+              setOpen(!open);
+            }}
+          >
+            <Text style={[styles.redeemPanelTitle, text]}>
+              Verify refund account
+            </Text>
+          </Pressable>
+          {open && (
+            <>
+              <Text style={text}>
+                Optional for refunds to another account in your name. Use your
+                wallet setup BVN and the names on it.
+              </Text>
+              <TextInput
+                style={input}
+                accessibilityLabel="Bank"
+                placeholder="Search banks"
+                placeholderTextColor={colors.textSecondary}
+                value={search}
+                onChangeText={(value) => {
+                  setSearch(value);
+                  setForm({ ...form, bank: '' });
+                }}
+              />
+              {!form.bank &&
+                search.trim().length > 0 &&
+                status.banks
+                  ?.filter((bank) =>
+                    bank.name.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .slice(0, 6)
+                  .map((bank) => (
+                    <Pressable
+                      key={bank.code}
+                      accessibilityRole="button"
+                      style={{ minHeight: 44, justifyContent: 'center' }}
+                      onPress={() => {
+                        setForm({ ...form, bank: bank.code });
+                        setSearch(bank.name);
+                      }}
+                    >
+                      <Text style={text}>{bank.name}</Text>
+                    </Pressable>
+                  ))}
+              {(
+                [
+                  ['First name', 'first', 0],
+                  ['Last name', 'last', 0],
+                  ['Account number', 'account', 10],
+                  ['BVN', 'bvn', 11],
+                ] as const
+              ).map(([label, key, length]) => (
+                <TextInput
+                  style={input}
+                  key={key}
+                  accessibilityLabel={label}
+                  placeholder={label}
+                  placeholderTextColor={colors.textSecondary}
+                  value={form[key]}
+                  editable={!busy}
+                  autoComplete="off"
+                  autoCorrect={false}
+                  secureTextEntry={key === 'bvn'}
+                  keyboardType={length ? 'number-pad' : 'default'}
+                  maxLength={length || 80}
+                  onChangeText={(value) => setForm({ ...form, [key]: value })}
+                />
+              ))}
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                onPress={() => setAgreed(!agreed)}
+              >
+                <Text style={text}>
+                  {agreed ? '☑' : '☐'} I consent to sharing my name, email, BVN
+                  and bank details with Paystack to verify account ownership.
+                  This does not move money.
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!ready}
+                accessibilityState={{ disabled: !ready, busy }}
+                onPress={submit}
+                style={{ paddingVertical: 14, opacity: ready ? 1 : 0.5 }}
+              >
+                <Text style={[styles.redeemPanelTitle, text]}>
+                  Verify account
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </>
+      )}
+    </View>
+  );
+}

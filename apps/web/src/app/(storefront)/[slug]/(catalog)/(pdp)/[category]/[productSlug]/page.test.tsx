@@ -2215,6 +2215,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(productImageElement).toHaveAttribute('data-preload', 'false');
     expect(productImageElement).not.toHaveAttribute('priority');
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
       omitCdnPreconnect: true,
     });
@@ -2907,6 +2908,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpStaticResourceHints).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
     });
   });
@@ -2957,6 +2959,7 @@ describe('[category]/[productSlug] page render', () => {
       { includeVariants: true }
     );
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(routeEvents).toEqual([
@@ -3065,6 +3068,7 @@ describe('[category]/[productSlug] page render', () => {
       'product-hints',
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
       omitCdnPreconnect: true,
     });
@@ -3073,6 +3077,7 @@ describe('[category]/[productSlug] page render', () => {
     const resolvedPage = await resolveRsc(pagePromise, { skipContent: true });
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
       omitCdnPreconnect: true,
     });
@@ -3146,6 +3151,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
     });
   });
@@ -3212,6 +3218,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: openBoxImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -3264,6 +3271,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
     });
   });
@@ -3335,6 +3343,7 @@ describe('[category]/[productSlug] page render', () => {
     const resolvedPage = await resolveRsc(pagePromise, { skipContent: true });
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: delayedProductImage,
       omitCdnPreconnect: true,
     });
@@ -3463,6 +3472,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(routeEvents).toEqual([
@@ -3535,6 +3545,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(mockOgabasseyProductDetailsPage).not.toHaveBeenCalled();
@@ -3635,6 +3646,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     // Color is preserved for a stable LCP hero and resolves to the cheapest
@@ -3714,6 +3726,7 @@ describe('[category]/[productSlug] page render', () => {
     // URL query the critical PDP must open on the globally cheapest variant —
     // Jade Green (₦600k) — not the projection's condition-first default.
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -3785,6 +3798,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -3854,6 +3868,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -3918,6 +3933,7 @@ describe('[category]/[productSlug] page render', () => {
       ?.at(0) as { initialVariantSelection?: unknown };
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     // The configured color is preserved (stable LCP hero) and resolves to the
@@ -4048,6 +4064,7 @@ describe('[category]/[productSlug] page render', () => {
     render(await resolveRsc(pageUi));
     expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
     });
     expect(mockOgabasseyPdpDeferredDetailIsland).toHaveBeenCalledWith(

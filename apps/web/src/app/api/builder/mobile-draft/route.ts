@@ -26,6 +26,7 @@ import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
 import { getBuilderRequestContext } from '../builder-request-context';
 import { confirmMobileSave } from './confirm-mobile-save';
+import { relayMobileDraft } from './relay';
 import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
 const reply = (body: unknown, status = 200) =>
@@ -42,6 +43,15 @@ export async function POST(request: Request) {
   if (!parsed?.success) return reply({ error: 'Invalid draft request.' }, 400);
   const input = parsed.data;
   const { merchantId } = input;
+  const pilotRequest =
+    process.env.BUILDER_PRIVATE_PILOT === '1' ||
+    request.headers.get('x-baci-mobile-pilot') === '1';
+  const enabled = process.env.BACI_MOBILE_PREVIEW_MERCHANT_ID === merchantId;
+  if (
+    pilotRequest &&
+    (!enabled || input.action === 'upload' || input.action === 'rewrite')
+  )
+    return reply({ error: 'Unavailable.' }, 403);
   if (input.action === 'upload' && input.target === 'template') {
     try {
       const access = await getBuilderRequestContext(
@@ -72,6 +82,11 @@ export async function POST(request: Request) {
     }
   }
   const runtime = getExperienceOwnerRuntime();
+  if (
+    pilotRequest &&
+    (!runtime?.assertPreviewScope || !runtime.captureMobileDraft)
+  )
+    return reply({ error: 'Private preview is offline.' }, 503);
   let ctx: Awaited<ReturnType<typeof requireExperienceOwner>>;
   try {
     ctx = await requireExperienceOwner({ merchantId, supabase: auth.supabase });
@@ -101,6 +116,9 @@ export async function POST(request: Request) {
     const head = await currentDraft(ctx);
     if (!head)
       return input.action === 'inspect' ? reply({ draft: null }) : conflict();
+    if (enabled && !pilotRequest && !runtime && input.action !== 'rewrite') {
+      return relayMobileDraft(request, input);
+    }
     if (!runtime?.captureMobileDraft)
       return reply({ error: 'Private preview is offline.' }, 503);
     const replayBase =

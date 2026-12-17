@@ -181,7 +181,16 @@ export async function listenPilot(
         request.headers['x-forwarded-for'] = clientIp;
       return deps.mcp.handle(request, response);
     }
-    if (!allowsNext(path, request.method)) {
+    if (path === '/api/builder/mobile-draft') {
+      if (request.method !== 'POST' || request.url !== path)
+        return deny(response);
+      if (!/^Bearer [^\s,]+$/i.test(request.headers.authorization ?? ''))
+        return deny(response, 401);
+      if (request.headers['content-type']?.split(';')[0] !== 'application/json')
+        return deny(response, 415);
+      delete request.headers.cookie;
+      request.headers['x-baci-mobile-pilot'] = '1';
+    } else if (!allowsNext(path, request.method)) {
       deny(response);
       return;
     }

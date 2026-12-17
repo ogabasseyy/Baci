@@ -1,5 +1,6 @@
 import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
+import { isPhoneOptionExcluded } from '@/app/api/chat/is-phone-option-excluded';
 import { isPhoneOptionOnlyText } from '@/app/api/chat/is-phone-option-only-text';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
@@ -28,7 +29,8 @@ function referencedFinishes(subject: string, proposed: string[]) {
   // Check the whole modifier, so a nested "in" cannot switch the
   // reference from the phone to the object of a use case.
   const modifier = /\b(?:in|with|for|of|on|at|to|from|about)\b/i.exec(subject);
-  if (!modifier) return [];
+  if (!modifier || isPhoneOptionExcluded(subject.slice(0, modifier.index)))
+    return [];
   const options = subject.slice(modifier.index);
   return explicitFinishes(options, proposed);
 }
@@ -60,10 +62,7 @@ export function readPhoneOptionEvidence(
     subject ?? (suggested && !/[.?!;]\s+\S/u.test(clause) ? clause : undefined);
   const evidence = phoneOptionWords(target.optionEvidence?.colors ?? '');
   const finishes =
-    source &&
-    evidence.trim() &&
-    text.includes(evidence) &&
-    !hasNegatedPhoneSelection(clause)
+    source && evidence.trim() && text.includes(evidence)
       ? referencedFinishes(source, target.colors).filter((color) =>
           evidence.includes(phoneOptionWords(color))
         )
@@ -74,19 +73,30 @@ export function readPhoneOptionEvidence(
   // A planner citation can end partway through a noun phrase.
   const completeQuote =
     finishQuote &&
-    clause
-      .split(/[.!?;,]/u)
-      .some((part) => phoneOptionWords(part).endsWith(evidence));
-  const preferred =
-    completeQuote && !hasNegatedPhoneSelection(clause)
-      ? explicitFinishes(
-          finishQuote
-            .trim()
-            .replace(PREFERENCE, '$1')
-            .replace(/\bas (?:the )?(?:finish|colou?r)[.!?]?$/i, ''),
-          target.colors
-        )
-      : [];
+    clause.split(/[.!?;,]/u).some((part) => {
+      const words = phoneOptionWords(part);
+      if (!words.endsWith(evidence)) return false;
+      // Keep the original punctuation in the enclosing prefix so that
+      // contractions and explicit exclusions survive normalization.
+      const start = part.toLowerCase().lastIndexOf(
+        finishQuote
+          .trim()
+          .toLowerCase()
+          .replace(/[.!?;,]+$/u, '')
+      );
+      const prefix =
+        start < 0 ? words.slice(0, -evidence.length) : part.slice(0, start);
+      return !isPhoneOptionExcluded(prefix);
+    });
+  const preferred = completeQuote
+    ? explicitFinishes(
+        finishQuote
+          .trim()
+          .replace(PREFERENCE, '$1')
+          .replace(/\bas (?:the )?(?:finish|colou?r)[.!?]?$/i, ''),
+        target.colors
+      )
+    : [];
   const conditionQuote = quote(target.optionEvidence?.conditions);
   const storage = storageQuote ? parsePhoneOptions(storageQuote).storage : [];
   const conditions = conditionQuote

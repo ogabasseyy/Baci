@@ -98,3 +98,49 @@ it.each([
     ).colors
   ).not.toContain('ultramarine');
 });
+
+it.each([
+  [
+    "I don't want used. I prefer ultramarine as the finish.",
+    'I prefer ultramarine as the finish',
+    true,
+  ],
+  [
+    'I prefer ultramarine as the finish. Not 128 GB please.',
+    'I prefer ultramarine as the finish',
+    true,
+  ],
+  [
+    "Can I get that storage in ultramarine? I don't want used.",
+    'that storage in ultramarine',
+    true,
+  ],
+  [
+    "I don't want used, but I prefer ultramarine as the finish.",
+    'I prefer ultramarine as the finish',
+    true,
+  ],
+  [
+    'Same capacity but not in ultramarine please.',
+    'in ultramarine please',
+    false,
+  ],
+  ['Not ultramarine would suit me.', 'ultramarine would suit me', false],
+  ['Same capacity but not in green please.', 'in green please', false],
+] as const)('scopes a rejection to the relevant option in %s', (clause, evidence, wanted) => {
+  const color = clause.includes('green') ? 'green' : 'ultramarine';
+  const actual = groundedPhoneOptions(
+    clause,
+    {
+      model: 'iphone 16',
+      storage: [],
+      conditions: [],
+      colors: [color],
+      reference: 0,
+      optionEvidence: { colors: evidence },
+    },
+    true,
+    true
+  ).colors;
+  expect(actual.includes(color)).toBe(wanted);
+});

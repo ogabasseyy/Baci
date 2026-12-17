@@ -100,11 +100,16 @@ export function readPhoneOptionEvidence(
     const preference = group.slice(from);
     if (!PREFERENCE.test(preference)) return [];
     const options = preference.replace(PREFERENCE, '$1');
-    const label = /\bas (?:the )?(?:finish|colou?r)\b/i.exec(options);
-    const finishGroup = label ? options.slice(0, label.index) : options;
-    return explicitFinishes(finishGroup, target.colors).filter((color) =>
-      evidence.includes(phoneOptionWords(color))
-    );
+    return options
+      .split(/\bas (?:the )?(?:finish|colou?r)\b/i)
+      .flatMap((part) => {
+        const selection = part
+          .trim()
+          .replace(/^(?:or|and)\s+/i, '')
+          .replace(PREFERENCE, '$1');
+        return explicitFinishes(selection, target.colors);
+      })
+      .filter((color) => evidence.includes(phoneOptionWords(color)));
   });
   const citedConditions = target.optionEvidence?.conditions;
   const standaloneCondition = referenced

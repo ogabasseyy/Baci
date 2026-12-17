@@ -93,3 +93,43 @@ it('combines options from the direct subject with independent evidence for other
     )
   ).toEqual({ storage: [256], colors: ['blue'], conditions: [] });
 });
+
+it.each([
+  [
+    'I prefer ultramarine as the finish or mystic bronze as the colour.',
+    ['ultramarine', 'mystic bronze'],
+  ],
+  [
+    'I prefer ultramarine as the finish or mystic bronze.',
+    ['ultramarine', 'mystic bronze'],
+  ],
+  [
+    'I prefer ultramarine as the finish, 256 GB of storage, or mystic bronze as the colour.',
+    ['ultramarine', 'mystic bronze'],
+  ],
+  ['I prefer ultramarine as the finish, not mystic bronze.', ['ultramarine']],
+  [
+    'I prefer ultramarine as the finish for photographing mystic bronze sculptures.',
+    ['ultramarine'],
+  ],
+  [
+    'I prefer ultramarine as the finish or I prefer mystic bronze as the colour.',
+    ['ultramarine', 'mystic bronze'],
+  ],
+] as [
+  string,
+  string[],
+][])('verifies each labelled option group independently in %s', (text, expected) => {
+  expect(
+    readPhoneOptionEvidence(
+      text,
+      {
+        ...target,
+        colors: ['ultramarine', 'mystic bronze'],
+        optionEvidence: { colors: text },
+      },
+      true,
+      true
+    ).colors
+  ).toEqual(expected);
+});

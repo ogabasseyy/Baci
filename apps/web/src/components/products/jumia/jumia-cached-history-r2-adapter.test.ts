@@ -121,6 +121,11 @@ describe('adaptJumiaR2CachedHistory', () => {
 
   it.each([
     ['preflight', 'queued', null, 'Submission not started'],
+    ['preflight_blocked', 'queued', null, 'Submission not started'],
+    ['preflight_blocked', 'queued', feed.id, 'Submission unknown'],
+    ['preflight_blocked', 'processing', null, 'Submission unknown'],
+    ['preflight_blocked', 'submission_unknown', null, 'Submission unknown'],
+    ['preflight_blocked', 'cancelled', null, 'Cancelled before submission'],
     ['preflight', 'queued', feed.id, 'Submission unknown'],
     ['submission_unknown', 'queued', null, 'Submission unknown'],
     ['preflight', 'submission_unknown', null, 'Submission unknown'],

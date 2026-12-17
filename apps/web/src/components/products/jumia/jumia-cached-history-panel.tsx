@@ -168,6 +168,14 @@ function SelectedHistory({
         hasRows={items.length > 0}
         onLoad={() => load('items')}
       >
+        {latest && (
+          <p className="text-sm text-muted-foreground">
+            Loaded {items.length} of {latest.counts.original} original items.
+            {(items.length !== latest.counts.original ||
+              pages.items.nextCursor !== null) &&
+              ' Item history is incomplete for this selection.'}
+          </p>
+        )}
         {items.length > 0 && (
           <ul className="grid gap-2 text-sm">
             {items.map((item) => (
@@ -178,6 +186,12 @@ function SelectedHistory({
                 {item.sourceVariantId && (
                   <p className="break-all">
                     Source variant: {item.sourceVariantId}
+                  </p>
+                )}
+                <p>Saved duplicate check: {item.duplicateCheck.label}</p>
+                {item.duplicateCheck.guidance && (
+                  <p className="text-muted-foreground">
+                    {item.duplicateCheck.guidance}
                   </p>
                 )}
                 <p>{item.submission.label}</p>

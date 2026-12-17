@@ -206,6 +206,8 @@ describe('Jumia cached history detail', () => {
       );
     }
     expect(panel()).toHaveTextContent(/item page limit/i);
+    expect(panel()).toHaveTextContent(/loaded 10 of 60 original items/i);
+    expect(panel()).toHaveTextContent(/item history is incomplete/i);
     expect(
       within(panel()).queryByRole('button', { name: 'Load more items' })
     ).not.toBeInTheDocument();

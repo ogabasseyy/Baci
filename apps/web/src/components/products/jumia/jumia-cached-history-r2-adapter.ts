@@ -11,10 +11,31 @@ import { presentJumiaCachedHistory } from './jumia-cached-history-presentation';
 type Batch = ReturnType<typeof jumiaProductExportBatchResponseSchema.parse>;
 type Item = ReturnType<typeof jumiaProductExportBatchItemResponseSchema.parse>;
 
+const verifyInJumia =
+  'Verify in Jumia whether this seller SKU is already listed before confirming a new selection.';
+const duplicateCheckPresentation: Record<
+  Item['duplicateCheckStatus'],
+  { label: string; guidance?: string }
+> = {
+  queued: { label: 'Waiting to check the seller SKU' },
+  checking: { label: 'Seller SKU check was in progress' },
+  not_found: { label: 'No matching seller SKU found' },
+  found: {
+    label: 'Existing seller SKU found',
+    guidance:
+      'The duplicate check blocked this item and did not link it to the listing. Check the existing listing in Jumia. Cancel unsent work if appropriate, and resolve the conflict before confirming a new selection.',
+  },
+  ambiguous: {
+    label: 'Seller SKU check was inconclusive',
+    guidance: verifyInJumia,
+  },
+  failed: { label: 'Could not check the seller SKU', guidance: verifyInJumia },
+};
+
 function cachedSubmissionKind(batchStatus: Batch['status'], item: Item) {
   if (item.submissionStatus === 'cancelled') return 'cancelled-before-send';
   if (
-    batchStatus === 'preflight' &&
+    (batchStatus === 'preflight' || batchStatus === 'preflight_blocked') &&
     item.submissionStatus === 'queued' &&
     item.batchFeedId === null
   ) {
@@ -84,6 +105,7 @@ export function adaptJumiaR2CachedHistory(
     rows: page.items.map((item, index) => ({
       ...rows[index],
       ...item,
+      duplicateCheck: duplicateCheckPresentation[item.duplicateCheckStatus],
       receipt: { kind: 'unknown' } as const,
     })),
   };

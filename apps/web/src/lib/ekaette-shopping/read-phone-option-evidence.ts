@@ -14,7 +14,9 @@ const PREFERENCE =
 function explicitFinishes(options: string, proposed: string[]) {
   // Validate a complete group of merchant-defined alternatives together.
   // Mask longer spans first so "mystic bronze" does not also select "bronze".
-  let remaining = phoneOptionWords(options)
+  let remaining = phoneOptionWords(
+    options.split(/\b(?:instead of|rather than)\b/i)[0]
+  )
     .replace(
       /\b(?:instead|only|if available|if possible|if you have (?:it|them))\s*$/i,
       ' '

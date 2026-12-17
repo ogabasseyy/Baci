@@ -1,3 +1,4 @@
+import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 
@@ -76,15 +77,14 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const afterFamily = text
     .slice(anchor.index + anchor.segment.length, first.index)
     .trimStart();
-  // The shared identifier must end at the family boundary. An edition
-  // or unknown suffix cannot be dropped from either expanded model.
+  const prefix = text.slice(0, first.index);
   if (
-    !/^(?:[,?:]|(?:should|would|could|can|do|did|is|are|for|under|below|within|to|that|will)\b)/iu.test(
+    hasUnsupportedPhoneSelection(prefix) ||
+    /^(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe|a|e|[0-9]+)\b/iu.test(
       afterFamily
     )
   )
     return;
-  const prefix = text.slice(0, first.index);
   if (!/[,?:]\s*(?:the\s+)?$/iu.test(prefix)) return;
   const tail = text.slice(first.index + firstId.length);
   const second = findSuffix(models, tail);

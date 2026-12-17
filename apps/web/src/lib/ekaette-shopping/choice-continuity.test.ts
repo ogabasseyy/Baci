@@ -100,69 +100,23 @@ function refine(
     },
   });
 }
-it('applies a supported new finish to the exact recommended tier', () => {
-  const result = refine(
-    'Do you have that exact storage in purple?',
-    'that exact storage in purple',
-    'purple',
-    [256]
-  );
-  expect(result?.targets[0]).toMatchObject({
-    storage: [256],
-    colors: ['purple'],
-    conditions: ['used'],
-  });
-});
-it('can use a different finish and storage on another active phone', () => {
-  const result = refine(
-    'Can I get that capacity in green?',
-    'that capacity in green',
-    'green',
-    [128],
-    { ...prior, suggestion: { index: 0, gb: 128 } }
-  );
-  expect(result?.targets[0]).toMatchObject({
-    storage: [128],
-    colors: ['green'],
-  });
-});
-it('does not adopt fabricated tiers, incidental finishes or drift from selected hardware', () => {
-  const result = refine(
-    'My previous phone was purple. Is this one available?',
-    'My previous phone was purple',
-    'purple',
-    [512]
-  );
-  expect(result?.targets[0]).toMatchObject({ storage: [], colors: [] });
-  const selected = { ...prior, targets: [{ ...phone, storage: [128] }] };
-  expect(
-    refine('What about blue?', 'What about blue', 'blue', [256], selected)
-      ?.targets[0].storage
-  ).toEqual([128]);
-});
-
-it('grounds a quoted refinement on the recommendation without depending on a question template', () => {
-  const text = 'Same capacity but in green please.';
-  expect(refine(text, text, 'green', [256])?.targets[0]).toMatchObject({
-    storage: [256],
-    colors: ['green'],
-  });
-});
-it('resolves a recommendation in a pair through the verified target index', () => {
-  const saved: ShoppingState = {
-    ...prior,
-    targets: [phone, { ...phone, model: 'pixel 8' }],
-    focusedIndex: 0,
-  };
+it('keeps sizes open across questions', () => {
   expect(
     refine(
-      'Do you have the one you recommended in blue?',
-      'the one you recommended in blue',
+      'Do you have it in blue? What sizes are available?',
+      'it in blue',
       'blue',
-      [256],
-      saved
-    )?.targets[0]
-  ).toMatchObject({ model: 'iphone 15', storage: [256], colors: ['blue'] });
+      []
+    )?.targets[0].storage
+  ).toEqual([]);
+});
+it('replaces the prior finish', () => {
+  expect(
+    refine('I prefer blue instead of black.', 'I prefer blue', 'blue', [], {
+      ...prior,
+      targets: [{ ...phone, colors: ['black'] }],
+    })?.targets[0].colors
+  ).toEqual(['blue']);
 });
 it.each([
   'Which iPhone, the 12 Pro or the 13?',

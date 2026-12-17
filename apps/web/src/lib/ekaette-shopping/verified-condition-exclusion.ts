@@ -58,6 +58,7 @@ export function verifiedConditionExclusion(
   // clear the guard based on the built-in finish vocabulary alone.
   const rest = `${text.slice(0, end - prefix.length)} ${text.slice(end)}`;
   if (
+    parsePhoneOptions(rest).conditions.length ||
     Array.from(rest.matchAll(/\b\p{L}+/gu)).some((word) =>
       isPhoneOptionExcluded(rest.slice(0, word.index))
     )
@@ -65,6 +66,6 @@ export function verifiedConditionExclusion(
     return;
   return {
     conditions: remainingConditions,
-    remaining: `${text.slice(0, match.index)} ${text.slice(end)}`,
+    remaining: rest,
   };
 }

@@ -81,3 +81,22 @@ it('shares capacity after the family name', () => {
     )
   ).toContain('256 GB iphone 12 or the 256 GB iphone 13');
 });
+it.each([
+  'has a better camera',
+  'takes better pictures',
+])('allows shared comparison %s', (phrase) => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      `Which iPhone ${phrase}, 12 or 13?`
+    )
+  ).toBeTruthy();
+});
+it('does not expand a shared unsupported bound', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone would you recommend with at least 256 GB, the 12 or the 13?'
+    )
+  ).toBeUndefined();
+});

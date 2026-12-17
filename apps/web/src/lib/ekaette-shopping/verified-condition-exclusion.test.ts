@@ -261,3 +261,15 @@ it.each([
   });
   expect(result?.targets[0]).toMatchObject(expected);
 });
+it('keeps a stricter condition', () => {
+  const latest = "I don't want used. New only please.";
+  expect(
+    check(latest, latest, ['new', 'open_box'])?.unverifiedRequirements
+  ).toBe(true);
+});
+it('consumes the complete exclusion', () => {
+  expect(
+    check('Exclude used.', 'Exclude used.', ['new', 'open_box'])
+      ?.unverifiedRequirements
+  ).toBeFalsy();
+});

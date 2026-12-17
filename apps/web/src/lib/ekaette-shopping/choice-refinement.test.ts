@@ -181,3 +181,46 @@ it('grounds separate affirmations inside broad evidence', () => {
     })?.targets[0].storage
   ).toEqual([256]);
 });
+it.each([
+  "I don't want used. 256 GB only.",
+  'Actually, I prefer 256 GB.',
+  'I prefer blue and I need 256 GB.',
+  'Do you have it in ultramarine, brand new?',
+  'Can I get that exact storage in blue? How much?',
+])('reconciles options across clauses for %s', (latest) => {
+  const custom = latest.includes('ultramarine');
+  const blue = latest.includes('blue');
+  const colors = custom ? ['ultramarine'] : blue ? ['blue'] : [];
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: { ...prior, targets: [{ ...phone, conditions: [], storage: [] }] },
+    plan: {
+      ...plan,
+      intent: 'lookup',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          storage: latest.includes('256') ? [256] : [],
+          colors,
+          conditions: custom
+            ? ['new']
+            : latest.includes('used')
+              ? ['new', 'open_box']
+              : [],
+          optionEvidence: {
+            storage: latest.includes('Actually') ? 'I prefer 256 GB' : latest,
+            conditions: latest,
+            colors: blue && latest.startsWith('I') ? 'I prefer blue' : latest,
+          },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject({
+    storage: [256],
+    colors,
+    ...(custom ? { conditions: ['new'] } : {}),
+  });
+});

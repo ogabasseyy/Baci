@@ -80,7 +80,7 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const prefix = text.slice(0, first.index);
   if (
     hasUnsupportedPhoneSelection(prefix) ||
-    /^(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe|a|e|[0-9]+)\b/iu.test(
+    /\b(?:pro|max|plus|mini|se|ultra|air|lite|fold|flip|xl|fe)\b/iu.test(
       afterFamily
     )
   )
@@ -103,7 +103,9 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   );
   const modifiers = afterFamily
     .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
-    .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
+    .split(
+      /\b(?:(?:would|should|do|can|could)\s+(?:you|i|we)|has|takes|offers)\b/iu
+    )
     .flatMap((part) => {
       const modifier = part.match(/\b(?:with|in)\b.+/iu)?.[0];
       return modifier

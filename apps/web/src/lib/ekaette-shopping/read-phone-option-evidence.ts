@@ -104,7 +104,9 @@ export function readPhoneOptionEvidence(
     const cited = phoneOptionWords(citation ?? '');
     if (!cited.trim() || !text.includes(cited)) return [];
     return clause
-      .split(/[.!?;](?!\d)/u)
+      .split(
+        /[.!?;](?!\d)|(?:,\s*|\s+(?:and|but)\s+)(?=(?:i|we)\s+(?:prefer|want|need|would)\b)/iu
+      )
       .map((part) => part.trim())
       .filter((part) => {
         const words = phoneOptionWords(part);
@@ -152,12 +154,26 @@ export function readPhoneOptionEvidence(
   const modifier =
     source &&
     !hasNegatedPhoneSelection(source) &&
-    isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(source)))
+    isPhoneOptionOnlyText(
+      omitPhoneOptions(
+        finishes.reduce(
+          (remaining, finish) =>
+            remaining.replaceAll(phoneOptionWords(finish), ' '),
+          phoneOptionWords(optionGroup(source))
+        )
+      )
+    )
       ? parsePhoneOptions(source)
       : undefined;
   const conditionQuote = standaloneCondition ?? quote(citedConditions);
   const storage = groups(target.optionEvidence?.storage)
-    .filter((part) => quote(part))
+    .filter(
+      (part) =>
+        quote(part) ||
+        (referenced &&
+          !hasNegatedPhoneSelection(part) &&
+          isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(part))))
+    )
     .flatMap((part) => parsePhoneOptions(part).storage);
   const conditions = conditionQuote
     ? parsePhoneOptions(conditionQuote).conditions

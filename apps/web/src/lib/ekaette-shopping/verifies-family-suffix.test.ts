@@ -119,3 +119,19 @@ it('shares both modifiers around a question', () => {
     )
   ).toContain('blue 256 GB iphone 13');
 });
+it('rejects a later edition', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone should I buy in the Pro Max version, the 12 or the 13?'
+    )
+  ).toBeUndefined();
+});
+it('isolates configuration before a comparison', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone with 256 GB has a better camera, the 12 or the 13?'
+    )
+  ).toContain('256 GB iphone 13');
+});

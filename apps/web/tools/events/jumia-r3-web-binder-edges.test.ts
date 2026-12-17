@@ -18,6 +18,16 @@ it('does not let an unregistered route borrow the retained Web binder', () => {
   );
 });
 
+it('rejects the former retained Web binder from the retired update route', () => {
+  const retired =
+    'apps/web/src/app/api/marketplace/jumia/products/update/route.ts';
+  const source = `${exactImport}\nbindRetainedJumiaWebClient(client, 'product-update', request.signal);`;
+
+  expect(check(retired, source)).toContain(
+    `${retired}: Jumia R3 unauthorized retained Web binder import`
+  );
+});
+
 it('does not let a registered route borrow a different operation scope', () => {
   expect(
     check(route, `${exactImport}\n${call.replace("'categories'", "'actions'")}`)

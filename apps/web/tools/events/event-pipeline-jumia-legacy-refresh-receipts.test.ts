@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { eventPipelineJumiaGraphReceipts } from './event-pipeline-jumia-graph-receipts';
+import { eventPipelineJumiaLegacyRefreshReceipts } from './event-pipeline-jumia-legacy-refresh-receipts';
+import { eventPipelineJumiaWebMeterReceipts } from './event-pipeline-jumia-web-meter-receipts';
 import { eventPipelineStaticModuleGraph } from './event-pipeline-static-module-graph';
 
 const web = 'apps/web/src';
@@ -145,7 +147,6 @@ const meteredDirectRefreshRoots = [
   'products/import/route.ts',
   'products/preflight/route.ts',
   'products/stock/route.ts',
-  'products/update/route.ts',
 ];
 const consignment = `${api}consignment/route.ts`;
 const stockHelper = `${api}consignment/get-jumia-consignment-stock.ts`;
@@ -188,8 +189,8 @@ const newMeteredLegacyPaths = [
   [...oldConnectClaim.slice(1), lease, ...tail],
 ];
 
-it('recognizes the 50 metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
-  expect(newMeteredLegacyPaths).toHaveLength(50);
+it('recognizes the 47 metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
+  expect(newMeteredLegacyPaths).toHaveLength(47);
   const sources = readFiles([...new Set(newMeteredLegacyPaths.flat())]);
   const graph = eventPipelineStaticModuleGraph.create(sources);
   const missing = newMeteredLegacyPaths.filter(
@@ -217,4 +218,16 @@ it('leaves the unchanged self-authorization claim private to the exact connect h
     `${readSource(claim)}\nexport const unrelated = process.env.SUPABASE_SERVICE_ROLE_KEY;`
   );
   expect(eventPipelineJumiaGraphReceipts.permits(path, sources)).toBe(false);
+});
+
+it('does not retain meter or legacy refresh authority for the retired update route', () => {
+  const retired = `${api}products/update/route.ts`;
+  const inheritedPaths = [
+    ...eventPipelineJumiaWebMeterReceipts.signerPrefixes,
+    ...eventPipelineJumiaWebMeterReceipts.originPrefixes,
+    ...eventPipelineJumiaLegacyRefreshReceipts.paths,
+  ];
+
+  expect(inheritedPaths.filter((path) => path.includes(retired))).toEqual([]);
+  expect(eventPipelineJumiaWebMeterReceipts.pins.has(retired)).toBe(false);
 });

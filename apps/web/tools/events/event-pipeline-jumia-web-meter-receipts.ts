@@ -65,10 +65,6 @@ const routes = [
     'products/stock/route.ts',
     'be243cfebf67a3081404c9076278cfd6c9e04616b32e6197837a17b8d8946b99',
   ],
-  [
-    'products/update/route.ts',
-    'ac8d0e4d4aedbc5e3687fa4c1efeea27858d7da74e60199100adbb37b6d56156',
-  ],
 ] as const;
 
 const signerPrefixes = [

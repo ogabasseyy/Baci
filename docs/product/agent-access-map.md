@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`f412fadbdc59996cb6e634cd8fb12a01187c4a48`. The [public feed handler](../../apps/web/src/app/feeds/openai-feed-response.ts) requires the merchant ID in the subscription to match the published storefront on the requested host. Non-US or non-USD stores only have a discovery-disabled preview. No checkout or write access is granted.
+
+Previously reviewed 17 December 2026 against source revision
 `2d1ec8a0774ba8e0914cb1319db75f3b6dad8065`. Jumia connection management remains available
 in web and mobile admin. The web dashboard retains order sync and product export,
 but no longer offers integration-wide stock updates. Manual price dispatch is

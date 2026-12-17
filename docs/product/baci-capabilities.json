@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T10:25:20Z",
-  "source_revision": "2d1ec8a0774ba8e0914cb1319db75f3b6dad8065",
-  "evidence_digest": "18da41e55e54911ea3fe8d496133f76d5371e25c82bbab31ac63b19ba510f652",
-  "claims_digest": "28c35e5ec4fafbce1a3ce6dbd15afef77b2813311784e27693fc2fa8e2b35a68",
-  "review_scope": "Re-reviewed Jumia connection, order sync and product export after removal of the dashboard stock action and retirement of legacy stock and product updates. Manual price dispatch remains disabled. Source evidence only; no production activation verified.",
+  "reviewed_at": "2026-12-17T10:47:06Z",
+  "source_revision": "f412fadbdc59996cb6e634cd8fb12a01187c4a48",
+  "evidence_digest": "0d01777162fad65b59c8cb386bcf657068ec1dfd5cd86e25768905b2c8f3672b",
+  "claims_digest": "a784d64a7aaad0acfac363d53e78531a428993219e5468d6e0f13b445b28e58a",
+  "review_scope": "Reviewed host and merchant identity checks, market and inventory handling, option aliases and withdrawal guidance for hosted Business Hub feeds. No provider acceptance claimed.",
   "capabilities": [
     {
       "id": "payments",
@@ -213,7 +213,7 @@
       "title": "Growth and tracking integrations",
       "status": "code_evidenced",
       "claim": "Baci implements analytics/advertising setup and product-feed integration surfaces across web and mobile-admin.",
-      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions.",
+      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub upload URLs for US stores pricing in USD. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
       "source_refs": [
         "apps/mobile-admin/app/(admin)/analytics-config.tsx",
         "apps/mobile-admin/hooks/useAnalyticsConfigForm.ts",
@@ -224,7 +224,12 @@
         "apps/web/src/app/api/integrations/ads/google/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/meta/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/tiktok/connect/route.ts",
-        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts"
+        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts",
+        "apps/web/src/app/feeds/openai-products.jsonl/route.ts",
+        "apps/web/src/app/feeds/openai-feed-response.ts",
+        "apps/web/src/app/api/feed/openai/business-hub-feed.ts",
+        "apps/web/src/app/dashboard/integrations/openai-products/page.tsx",
+        "apps/web/src/lib/business-hub-market.ts"
       ]
     },
     {

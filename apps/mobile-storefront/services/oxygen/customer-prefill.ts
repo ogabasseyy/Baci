@@ -15,7 +15,8 @@ export function oxygenLinkedCustomerPrefill(
     date_of_birth?: string | null;
   } | null,
   owner: { userId: string; customerId: string; merchantId: string },
-  orderPrefill: OxygenFormDraft['fields']
+  orderPrefill: OxygenFormDraft['fields'],
+  orderName?: string | null
 ): OxygenFormDraft['fields'] {
   if (
     !customer ||
@@ -28,11 +29,19 @@ export function oxygenLinkedCustomerPrefill(
     oxygenFormDraftSchema.shape.fields.shape.date_of_birth.safeParse(
       customer.date_of_birth
     );
+  const parts = orderName?.trim().split(/\s+/);
+  // Pickup orders may only persist a full name. Avoid guessing compound names.
+  const suggestName =
+    parts?.length === 2 &&
+    !customer.first_name?.trim() &&
+    !customer.last_name?.trim() &&
+    !orderPrefill.first_name &&
+    !orderPrefill.last_name;
   return {
     ...oxygenOrderPrefill({
       shipping_address: {
-        firstName: customer.first_name,
-        lastName: customer.last_name,
+        firstName: suggestName ? parts[0] : customer.first_name,
+        lastName: suggestName ? parts[1] : customer.last_name,
       },
       customer_email: customer.email,
     }),

@@ -1,0 +1,112 @@
+import 'server-only';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  type AcquireCreateSession,
+  createJumiaCreateCommitStore,
+} from './jumia-create-commit-store';
+import { makeJumiaCreateReadOnce } from './jumia-create-read-once';
+import {
+  type JumiaCreateSettlementPorts,
+  type JumiaCreateSettlementWork,
+  reconcileJumiaCreateStep,
+} from './jumia-create-settlement';
+import { canonicalCreateProviderId } from './jumia-create-settlement-state';
+import { createJumiaDeadlineClock } from './jumia-deadline-clock';
+
+type Credential = Parameters<typeof makeJumiaCreateReadOnce>[2];
+
+async function readCredentialUntilAbort(
+  read: () => Promise<Credential | null>,
+  signal: AbortSignal
+) {
+  if (signal.aborted) return null;
+  const aborted = Promise.withResolvers<null>();
+  const cancel = () => aborted.resolve(null);
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    if (signal.aborted) return null;
+    return await Promise.race([read(), aborted.promise]);
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+/** Unmounted scheduler boundary. Only storage may supply an original feed,
+ * destination or cursor. No caller-supplied evidence, refresh or POST path. */
+export function makeJumiaCreateObserver(
+  acquire: AcquireCreateSession,
+  getCredential: (
+    scope: JumiaCreateSettlementWork['scope'],
+    signal: AbortSignal
+  ) => Promise<Credential | null>
+) {
+  const store = createJumiaCreateCommitStore(acquire);
+  return async (attemptId: string, signal: AbortSignal) => {
+    if (!canonicalCreateProviderId.safeParse(attemptId).success)
+      return 'held' as const;
+    const now = createJumiaDeadlineClock();
+    let read: JumiaCreateSettlementPorts['readOnce'] | undefined;
+    return await reconcileJumiaCreateStep(
+      {
+        load: (bounded) => store.load(attemptId, bounded),
+        async reserveRead(work, request, bounded) {
+          const current = await readCredentialUntilAbort(
+            () => getCredential(work.scope, bounded),
+            bounded
+          );
+          if (!current || bounded.aborted) return null;
+          const credential = structuredClone(current);
+          if (
+            !isDeepStrictEqual(credential.scope, work.scope) ||
+            !isDeepStrictEqual(credential.activeBusinessClientCodes, [
+              work.scope.businessClientCode,
+            ]) ||
+            !Number.isSafeInteger(credential.expiresAt) ||
+            now() >= credential.expiresAt
+          )
+            return null;
+          const ack = await store.reserve(work, request, bounded);
+          if (
+            !ack ||
+            typeof ack !== 'object' ||
+            !('readUntil' in ack) ||
+            typeof ack.readUntil !== 'number' ||
+            !('work' in ack) ||
+            bounded.aborted
+          )
+            return null;
+          const until = Math.min(ack.readUntil, credential.expiresAt);
+          // The store compares the entire reserved receipt before COMMIT. The
+          // engine independently compares the exact next revision before consume.
+          const frame = {
+            work: ack.work as JumiaCreateSettlementWork,
+            read: request,
+          };
+          const once = makeJumiaCreateReadOnce(
+            frame,
+            ack.readUntil,
+            credential
+          );
+          let consumed = false;
+          return {
+            frame,
+            consume: () => {
+              if (consumed || bounded.aborted || now() >= until) return false;
+              consumed = true;
+              read = once;
+              return true;
+            },
+          };
+        },
+        readOnce(frame, bounded) {
+          const once = read;
+          read = undefined;
+          if (!once) throw new Error('Missing settlement reservation');
+          return once(frame, bounded);
+        },
+        save: store.save,
+      },
+      signal
+    );
+  };
+}

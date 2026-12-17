@@ -70,10 +70,6 @@ const HASHES: Record<string, string> = {
     '8652502134b8c7912dd28c870a708c1290b51702fac6a3de171ae4c4e2a0483c',
   'apps/web/src/lib/import-commit/commit-bumpa-products.ts':
     'c3f98397d19843877418fe91a1162d8372079b56acf81ebdd68fd657fed1a541',
-  'apps/web/src/app/dashboard/products/use-products-page-actions.ts':
-    '38f752fb0e755715a1b5202148fa5f95a22a40b6380244d90db6406fff145a49',
-  'apps/web/src/app/api/marketplace/jumia/products/import/route.ts':
-    '813253bdbd7ebfe974b5fc227a03a004fb542312e0a6e11beda1ced99878f4b2',
   'apps/mobile-admin/hooks/product-save.ts':
     'b30f9431b0c7968880e3ce4d7b55db74a72afaa07e09ab2cab72c275994b4558',
   'supabase/migrations/20260615181534_serialized_variant_inventory.sql':
@@ -203,20 +199,6 @@ export const CURRENT_INVENTORY_ROWS = [
     'insert/update public.products.description',
     'NormalizedImportedProduct.description',
     'apps/web/src/lib/import-commit/commit-bumpa-products.test.ts'
-  ),
-  row(
-    'apps/web/src/app/dashboard/products/use-products-page-actions.ts',
-    'dashboard action -> Jumia import',
-    'Jumia persistence caller',
-    'Jumia imported description',
-    'apps/web/src/app/dashboard/products/use-products-page-actions.test.ts'
-  ),
-  row(
-    'apps/web/src/app/api/marketplace/jumia/products/import/route.ts',
-    'dashboard action -> Jumia import',
-    'upsert public.products.description',
-    'sanitized Jumia description',
-    'apps/web/src/app/api/marketplace/jumia/products/import/route.test.ts'
   ),
   row(
     'apps/mobile-admin/hooks/product-save.ts',

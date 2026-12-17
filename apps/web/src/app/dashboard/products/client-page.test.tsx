@@ -6,6 +6,7 @@ import ProductsPage from './client-page';
 const mocks = vi.hoisted(() => ({
   closeAddProductDialog: vi.fn(),
   openAddProductDialog: vi.fn(),
+  renderShell: vi.fn(),
   setAiResponse: vi.fn(),
   setMigrationFilter: vi.fn(),
   setSearchTerm: vi.fn(),
@@ -35,18 +36,18 @@ vi.mock('./products-page-dialogs', () => ({
 }));
 
 vi.mock('./products-page-shell', () => ({
-  ProductsPageShell: ({
-    inventoryValueLabel,
-    children,
-  }: {
+  ProductsPageShell: (props: {
     inventoryValueLabel: string;
     children: React.ReactNode;
-  }) => (
-    <>
-      <output aria-label="inventory value">{inventoryValueLabel}</output>
-      {children}
-    </>
-  ),
+  }) => {
+    mocks.renderShell(props);
+    return (
+      <>
+        <output aria-label="inventory value">{props.inventoryValueLabel}</output>
+        {props.children}
+      </>
+    );
+  },
 }));
 
 vi.mock('./products-page-workflow-content', () => ({
@@ -58,7 +59,6 @@ vi.mock('./use-products-page-actions', () => ({
     disconnectSheet: vi.fn(),
     handleBulkPublish: vi.fn(),
     handleGoogleSheetImport: vi.fn(),
-    handleJumiaImport: vi.fn(),
     handleReviewComplete: vi.fn(),
     handleSyncGoogleSheet: vi.fn(),
     isCSVBulkImportOpen: false,
@@ -162,6 +162,14 @@ describe('ProductsPage', () => {
 
     expect(screen.getByLabelText(/inventory value/i)).toHaveTextContent(
       '₦1,000.00'
+    );
+  });
+
+  it('no longer wires the retired Jumia import action into the page shell', () => {
+    render(<ProductsPage initialData={{} as ProductsResult} />);
+
+    expect(mocks.renderShell.mock.lastCall?.[0]).not.toHaveProperty(
+      'onJumiaImport'
     );
   });
 

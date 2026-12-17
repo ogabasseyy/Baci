@@ -21,6 +21,7 @@ it('does not let an unregistered route borrow the retained Web binder', () => {
 it.each([
   'update',
   'stock',
+  'import',
 ])('rejects the former retained Web binder from the retired %s route', (operation) => {
   const retired = `apps/web/src/app/api/marketplace/jumia/products/${operation}/route.ts`;
   const source = `${exactImport}\nbindRetainedJumiaWebClient(client, 'product-${operation}', request.signal);`;

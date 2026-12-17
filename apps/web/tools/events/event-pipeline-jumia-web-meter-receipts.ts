@@ -54,10 +54,6 @@ const routes = [
     '35df96c9cc91f2d2c00dcbdd76556b3b45fc9a4220b88ca38ac236352f5a4840',
   ],
   [
-    'products/import/route.ts',
-    '27aad61b28a4722451a76b5a265d741d3e2843a5f3cea5bcd2418cb7a45de310',
-  ],
-  [
     'products/preflight/route.ts',
     '09732937f7dbe3aa654bfaf6bc69b94d4b24dcf9b22ba46de80d618a5111f36d',
   ],

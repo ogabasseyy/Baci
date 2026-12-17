@@ -207,3 +207,13 @@ it('keeps a delayed transfer locked even if payout wallets are disabled', async 
   expect(lookup).not.toHaveBeenCalled();
   expect(transferToBank).not.toHaveBeenCalled();
 });
+
+it('blocks truncated encrypted destinations before any provider lookup', async () => {
+  const ctx = fixture();
+  ctx.record.sealed = Buffer.from(ctx.record.sealed, 'base64')
+    .subarray(0, 24)
+    .toString('base64');
+  expect(await processCommission(ctx, input)).toBe('blocked');
+  expect(lookup).not.toHaveBeenCalled();
+  expect(transferToBank).not.toHaveBeenCalled();
+});

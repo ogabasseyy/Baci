@@ -53,14 +53,18 @@ export function destinationKey() {
 }
 export function sealDestination(key: Buffer, digest: string, account: string) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   cipher.setAAD(Buffer.from(digest));
   const data = Buffer.concat([cipher.update(account, 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
 }
 function openDestination(key: Buffer, digest: string, sealed: string) {
   const raw = Buffer.from(sealed, 'base64');
-  const cipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+  // The stored envelope contains a 12-byte IV, 16-byte tag and 10 ASCII digits.
+  if (raw.length !== 12 + 16 + 10) return null;
+  const cipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12), {
+    authTagLength: 16,
+  });
   cipher.setAAD(Buffer.from(digest));
   cipher.setAuthTag(raw.subarray(12, 28));
   return z
@@ -158,7 +162,7 @@ export async function processCommission(
     return 'blocked';
   const r = parsed.data;
   const accountNumber = openDestination(key, r.digest, r.sealed);
-  if (!matches(r, accountNumber)) return 'blocked';
+  if (!accountNumber || !matches(r, accountNumber)) return 'blocked';
   const [wallet, expense] = await Promise.all([
     readPayoutWallet(config, source),
     readPayoutWallet(config, expenseId),

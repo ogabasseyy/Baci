@@ -29,3 +29,25 @@ it.each([
     expected ? [expected] : []
   );
 });
+it.each([
+  'under 500,000',
+  'under ₦ 500,000',
+  'under 500 thousand',
+  '₦ 500 k',
+  'Under 500000 please',
+  'NGN 500 thousand',
+])('reads the full amount in %s', (text) => {
+  expect([...readShoppingAmounts(text, 'NGN')]).toEqual([500000]);
+});
+it.each([
+  '500,000 USD',
+  '500 thousand dollars',
+  '5000 mAh',
+  '8 K video',
+  '1200 Hz',
+  '16 GB of RAM',
+  '128 GB',
+  '10,000 mAh battery',
+  '50 MP camera',
+])('rejects non-money and unsupported currency spans in %s', (text) =>
+  expect([...readShoppingAmounts(text, 'NGN')]).toEqual([]));

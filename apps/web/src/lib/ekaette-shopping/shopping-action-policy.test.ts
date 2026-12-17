@@ -98,3 +98,23 @@ it('keeps the comparison and soft recommendation on an unchanged unit condition 
   expect(result?.state).toMatchObject(saved);
   expect(result?.reply.text).toContain('85% to 95%');
 });
+it('answers a combined price and unit-health question with verified listings', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    priority: 'price',
+    unitHealth: 'question',
+    targets: [{ ...plan.targets[0], anchor: 'named', conditions: ['used'] }],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [
+      user('What is the price and battery health of the used iPhone 15?'),
+    ],
+  });
+  expect(result?.reply.text).toContain('85% to 95%');
+  expect(mock.snapshot).toHaveBeenCalledOnce();
+  expect(mock.research).not.toHaveBeenCalled();
+  expect(result?.reply.text).toMatch(
+    /₦|not listed|isn’t listed|couldn’t verify|couldn’t confirm/i
+  );
+});

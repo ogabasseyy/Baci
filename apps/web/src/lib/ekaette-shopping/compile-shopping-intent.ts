@@ -174,7 +174,14 @@ function buildIntent(
     priorIndices,
     prior
   );
-  const pinnedProducts = pins.flatMap((pin) => (pin ? [pin.productId] : []));
+  // Inspections can temporarily broaden a query. Carry the saved pin only
+  // when its actual preferences still match, without pinning the search.
+  const savedPins = semantic
+    ? selectionPins(plan, prior, saved, true).pins
+    : pins;
+  const pinnedProducts = savedPins.flatMap((pin) =>
+    pin ? [pin.productId] : []
+  );
   const state: ShoppingState =
     clarify && prior
       ? prior
@@ -182,7 +189,7 @@ function buildIntent(
           version: 1,
           targets: saved,
           budget: plan.budget,
-          ...(pins.some(Boolean) ? { selectedSkus: pins } : {}),
+          ...(savedPins.some(Boolean) ? { selectedSkus: savedPins } : {}),
           ...(pinnedProducts.length && pinnedProducts.length === targets.length
             ? { productIds: pinnedProducts }
             : {}),

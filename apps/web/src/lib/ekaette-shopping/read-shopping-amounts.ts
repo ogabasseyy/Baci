@@ -11,7 +11,7 @@ export function readShoppingAmounts(text: string, currency: string) {
   const words = text.split(/\s+/u);
   // Explicit ISO prices work independently of a merchant's language. A bare
   // number, hardware size or ambiguous currency symbol cannot authorize a cap.
-  if (/^[A-Z]{3}$/.test(currency)) {
+  if (currency !== 'NGN' && /^[A-Z]{3}$/.test(currency)) {
     for (const [index, word] of words.entries()) {
       if (word.toUpperCase().replace(/[.,?!]$/u, '') !== currency) continue;
       for (const adjacent of [words[index - 1], words[index + 1]]) {
@@ -29,22 +29,36 @@ export function readShoppingAmounts(text: string, currency: string) {
   }
   if (currency !== 'NGN') return amounts;
   for (const [index, token] of words.entries()) {
-    const match = FAST_CATALOG_AMOUNT.exec(token);
+    // A single amount may contain a currency, a separated magnitude and
+    // a currency suffix. Consume the full numeric span before validating it.
+    const span = words.slice(index, index + 6).join(' ');
+    const match = FAST_CATALOG_AMOUNT.exec(span);
+    if (!match || !/^(?:[,.!?]?(?:\s|$))/u.test(span.slice(match[0].length)))
+      continue;
+    const previous = readFastCatalogCurrencyToken(words[index - 1] ?? '', true);
     if (
-      !match ||
-      !(match[1] || match[3] || match[4]) ||
-      !/^([.,!?])?$/.test(token.slice(match[0].length))
+      previous ||
+      !token ||
+      !(
+        match[1] ||
+        match[3] ||
+        match[4] ||
+        Number(match[2].replaceAll(',', '')) >= 1000
+      )
     )
       continue;
+    const consumed = match[0].split(/\s+/u).length;
+    const compact = match[0].replaceAll(/[,\s]/gu, '');
+    const next = words[index + consumed]?.replace(/[,.!?]+$/u, '') ?? '';
     if (
-      NUMERIC_FEATURE_TOKEN.test(match[0]) ||
-      readFastCatalogCurrencyToken(words[index - 1] ?? '')
+      NUMERIC_FEATURE_TOKEN.test(compact) ||
+      NUMERIC_FEATURE_TOKEN.test(compact + next)
     )
       continue;
     const suffix = readFastCatalogCurrencySuffix(
-      words.slice(index + 1, index + 6).join(' ')
+      words.slice(index + consumed, index + consumed + 5).join(' ')
     );
-    if (suffix.tokens.some((token) => token.code !== currency)) continue;
+    if (suffix.tokens.some((t) => t.code !== currency || t.ambiguous)) continue;
     const amount = analyzeFastCatalogBudget(`budget ${match[0]}`, currency);
     if (
       amount.price &&

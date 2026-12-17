@@ -19,6 +19,7 @@ export function asShoppingOperation(
     prior.targets.every((t) => sameBudget(proposed.budget, t.budget));
   const action =
     proposed.budget &&
+    proposed.targets.every((t) => t.anchor !== 'named') &&
     (sameBudget(proposed.budget, prior?.budget) || commonItemLimit) &&
     !proposed.clearBudget
       ? { ...proposed, budget: null }
@@ -86,7 +87,7 @@ export function asShoppingOperation(
     target.anchor === 'recommendation'
       ? !(
           target.reuse?.includes('storage') &&
-          target.reuse.includes('conditions')
+          (!prior.suggestion?.condition || target.reuse.includes('conditions'))
         )
       : target.reuse?.length
   )

@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileResolvedAction } from './compile-shopping-intent';
+import { resolveShoppingAction } from './resolve-shopping-action';
+
+const budget = { amount: 500000, currency: 'NGN', exclusive: true };
+const item = { model: 'iphone 13', storage: [], colors: [], conditions: [] };
+const first = { ...item, anchor: 'saved', reference: 0 };
+const second = { ...first, model: 'iphone 12', reference: 1 };
+const fresh = { ...item, model: 'galaxy s24', anchor: 'named' };
+const prev: ShoppingState = {
+  version: 1,
+  budget,
+  targets: [item, { ...item, model: second.model }],
+};
+const lookup = { intent: 'lookup', priority: 'stock', budget: null };
+const resolve = (targets: object[], prior = prev) =>
+  resolveShoppingAction(
+    { ...lookup, targets },
+    'Show me Galaxy S24',
+    'NGN',
+    prior
+  );
+it('a replacement does not inherit the earlier phone ceiling', () => {
+  const result = resolve([fresh]);
+  expect(result?.plan.budget).toBeNull();
+  expect(result?.query[0].budget).toBeUndefined();
+});
+it('materializes a shared ceiling only on retained targets during comparison expansion', () => {
+  const result = resolve([first, fresh]);
+  expect(result?.plan.budget).toBeNull();
+  expect(result?.query.map((t) => t.budget)).toEqual([budget, undefined]);
+});
+it('applies a scoped removal without a shared fallback or loss of the peer’s bound', () => {
+  const result = resolve([{ ...first, budget: null }, second]);
+  expect(result?.plan.budget).toBeNull();
+  expect(result?.query.map((t) => t.budget)).toEqual([undefined, budget]);
+  expect(result?.saved.map((t) => t.budget)).toEqual([undefined, budget]);
+});
+it('can inspect all sizes without changing an existing storage preference or filtering by the selected variant', () => {
+  const selected = {
+    ...prev,
+    targets: [{ ...item, storage: [128], colors: ['blue'] }],
+    selectedSkus: [
+      {
+        variantId: '22222222-2222-4222-8222-222222222222',
+        productId: '33333333-3333-4333-8333-333333333333',
+      },
+    ],
+  };
+  const result = resolve([{ ...first, availableOptions: 'storage' }], selected);
+  if (!result) throw new Error('missing lookup');
+  expect(result.query[0]).toMatchObject({ storage: [], colors: ['blue'] });
+  expect(result.saved[0].storage).toEqual([128]);
+  const intent = compileResolvedAction(
+    result,
+    selected,
+    'What other capacities are available?'
+  );
+  expect(intent?.selectionFor(item.model)).not.toHaveProperty('variantId');
+  expect(intent?.state.selectedSkus).toEqual(selected.selectedSkus);
+});

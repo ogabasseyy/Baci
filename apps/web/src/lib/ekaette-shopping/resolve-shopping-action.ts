@@ -116,14 +116,22 @@ export function resolveShoppingAction(
     );
   }
   if (!validBudget(action.budget, prior?.budget)) return null;
-  const budget = action.clearBudget
+  const requestedLimit = action.clearBudget
     ? null
     : (action.budget ?? prior?.budget ?? null);
+  // Convert a shared ceiling into per-item ceilings before dropping it
+  // from one target or adding an independently named product.
+  const splitLimit = action.targets.some(
+    (item) =>
+      item.budget === null ||
+      (item.anchor === 'named' && !action.budget && !action.needsBudget)
+  );
+  const budget = splitLimit ? null : requestedLimit;
   if (budget && budget.currency !== currency) return null;
   // Repeating the current limit is a no-op. Replacing it or explicitly
   // clearing the budget is distinct from changing an individual ceiling.
   const replacesBudget =
-    action.clearBudget || !sameBudget(budget, prior?.budget);
+    action.clearBudget || !sameBudget(requestedLimit, prior?.budget);
   const query: Target[] = [];
   const saved: Target[] = [];
   const targets: ShoppingPlan['targets'] = [];
@@ -177,7 +185,11 @@ export function resolveShoppingAction(
         : {},
     });
     if (!change || !validBudget(item.budget ?? null, old?.budget)) return null;
-    const initial = old?.budget ?? prior?.budget;
+    const initial = old && (old.budget ?? prior?.budget);
+    const fallback =
+      splitLimit && (old || action.budget || action.needsBudget)
+        ? requestedLimit
+        : undefined;
     if (
       item.comparator &&
       (!initial || item.budget !== undefined || replacesBudget)
@@ -197,8 +209,8 @@ export function resolveShoppingAction(
       editedLimit ??
       (item.budget === undefined
         ? replacesBudget
-          ? undefined
-          : old?.budget
+          ? fallback
+          : (old?.budget ?? fallback)
         : item.budget);
     if (limit && limit.currency !== currency) return null;
     const common = {
@@ -222,6 +234,7 @@ export function resolveShoppingAction(
         : {}),
     };
     const next = fields.safeParse({ ...common, ...change.saved }).data;
+    if (item.availableOptions) change.query[item.availableOptions] = [];
     const filter = fields.safeParse({ ...common, ...change.query }).data;
     if (!next || !filter) return null;
     saved.push(next);

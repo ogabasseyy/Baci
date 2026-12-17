@@ -163,3 +163,19 @@ it('keeps item limits intact when a second provider echoes their common limit at
   });
   expect(asShoppingOperation(fresh, prior).budget).toEqual(budget);
 });
+it('pins reads of a recommended listing with no preferred condition', () => {
+  const prior = {
+    ...previous,
+    suggestion: { index: 0, gb: 128 },
+    productIds: ['id-first'],
+  };
+  const read = proposedActionSchema.parse({
+    ...lookup,
+    targets: [{ ...selected, anchor: 'recommendation', reuse: ['storage'] }],
+  });
+  expect(asShoppingOperation(read, prior)).toMatchObject({
+    intent: 'recheck',
+    readAnchor: 'recommendation',
+    selectionIndex: 0,
+  });
+});

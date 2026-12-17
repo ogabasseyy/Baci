@@ -48,9 +48,21 @@ export async function executeShoppingAction(
   if (!action) return clarify;
   const intent = compileResolvedAction(action, prior, latest);
   if (!intent) return clarify;
-  if (action.unitHealth)
-    return unitHealthReply(tenant.merchantSlug, action, intent.state, prior);
+  const guidance = action.unitHealth
+    ? unitHealthReply(tenant.merchantSlug, action, intent.state, prior)
+    : undefined;
+  if (
+    guidance &&
+    (action.unitHealth === 'requirement' ||
+      !['price', 'stock'].includes(action.plan.priority ?? ''))
+  )
+    return guidance;
   const result = await executePhoneShopping(input, intent, admitted);
+  if (guidance && result)
+    result.reply = {
+      ...result.reply,
+      text: `${result.reply.text}\n\n${guidance.reply.text}`,
+    };
   if (!result || result.reply.catalogChecked === false)
     return {
       reply: result?.reply ?? {

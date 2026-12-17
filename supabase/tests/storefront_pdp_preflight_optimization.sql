@@ -42,7 +42,7 @@ BEGIN
     (v_active_direct_prod_id, v_merchant_id, v_direct_cat_id, NULL, 'Active Direct', 'active-direct-phone', 100, 'active'),
     (v_inactive_direct_prod_id, v_merchant_id, v_inactive_cat_id, NULL, 'Inactive Direct', 'inactive-direct-phone', 100, 'active'),
     (v_archived_alias_id, v_merchant_id, v_direct_cat_id, v_active_direct_prod_id, 'Old Alias', 'old-alias-phone', 100, 'archived'),
-    (v_collision_archived_id, v_merchant_id, v_direct_cat_id, v_active_direct_prod_id, 'Colliding Old', 'colliding-slug', 100, 'archived'),
+    (v_collision_archived_id, v_merchant_id, v_direct_cat_id, v_active_direct_prod_id, 'Colliding Old', 'Colliding-Slug', 100, 'archived'),
     (v_collision_active_id, v_merchant_id, v_direct_cat_id, NULL, 'Colliding Active', 'colliding-slug', 100, 'active'),
     (v_uuid_slug_archived_id, v_merchant_id, v_direct_cat_id, v_collision_active_id, 'UUID Slug Alias', '4d19ab10-0000-4000-8000-000000000a21', 100, 'archived'),
     (v_slugless_prod_id, v_slugless_merchant_id, NULL, NULL, 'Slugless Active', '   ', 100, 'active');

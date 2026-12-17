@@ -9,12 +9,14 @@ import { useOxygenHomeResume } from './use-oxygen-home-resume';
 export function OxygenResumeBanner() {
   const focused = useIsFocused();
   const userId = useAuthStore((state) => state.user?.id);
+  const accessToken = useAuthStore((state) => state.session?.access_token);
   const customer = useAuthStore((state) => state.customer);
   const profile = getOxygenMobileProfile();
   if (
     !focused ||
     !profile ||
     !userId ||
+    !accessToken ||
     customer?.user_id !== userId ||
     customer.merchant_id !== profile.merchantId
   )

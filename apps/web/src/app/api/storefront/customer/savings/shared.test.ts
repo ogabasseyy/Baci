@@ -139,4 +139,33 @@ describe('resolveCustomerSavingsContext', () => {
     });
     expect(mockResolveVtuCustomer).not.toHaveBeenCalled();
   });
+
+  it('skips fetching paystack_subaccount_code when includePaystackSubaccount is false', async () => {
+    const identity = {
+      business_name: 'Ogabassey',
+      id: 'merchant-1',
+      slug: 'ogabassey',
+    };
+    const customer = { id: 'customer-1' };
+    mockResolveWalletTopUpMerchant.mockResolvedValue(identity);
+    mockResolveVtuCustomer.mockResolvedValue(customer);
+    const authClient = { authScope: 'customer' } as unknown as SupabaseClient;
+
+    const result = await resolveCustomerSavingsContext({
+      identifiers: { merchantSlug: 'ogabassey' },
+      includePaystackSubaccount: false,
+      supabase: authClient,
+      user: { id: 'user-1' } as User,
+    });
+
+    if ('response' in result) throw new Error('expected context');
+    expect(mockFetchPaystackSubaccountCode).not.toHaveBeenCalled();
+    expect(result.merchant).toEqual({
+      business_name: 'Ogabassey',
+      id: 'merchant-1',
+      paystack_subaccount_code: null,
+      slug: 'ogabassey',
+    });
+    expect(result.customer).toBe(customer);
+  });
 });

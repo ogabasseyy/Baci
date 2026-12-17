@@ -29,6 +29,10 @@ END $default_off$;
 CREATE OR REPLACE FUNCTION jumia_create_private.manual_price_dispatch_ready()
 RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$ SELECT true $$;
 
+-- Keep join planning for the synthetic listing inside the 225 ms claim
+-- window on cold CI runners. The real dispatch deadline still applies.
+SET LOCAL join_collapse_limit = 1;
+
 DO $manual$
 DECLARE
   f pg_temp.create_fixture%ROWTYPE;

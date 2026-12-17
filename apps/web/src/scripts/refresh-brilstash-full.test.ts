@@ -32,6 +32,8 @@ beforeEach(() => {
         if (query.includes('brilstash_rotation') && outcome === 'disabled')
           return Response.json([]);
         else return Response.json([{ digest, readiness_ref: 'fixture' }]);
+      if (query.includes('brilstash_withdrawals_ok'))
+        return Response.json([{ safe: outcome !== 'unsafe' }]);
       if (query.includes('WITH scope')) {
         expect(parameters).toEqual([installation]);
         return Response.json([
@@ -85,7 +87,7 @@ it('rejects extra arguments before access', async () => {
 });
 it('checks without writing', async () => {
   await refreshBrilStash(['--check']);
-  expect(calls).toHaveLength(2);
+  expect(calls).toHaveLength(3);
 });
 it.each([
   'published',
@@ -134,4 +136,12 @@ it('fails on HTTP 200 database error envelopes', async () => {
     vi.fn(async () => Response.json({ error: 'failed' }))
   );
   await expect(refreshBrilStash(['--publish'])).rejects.toThrow();
+});
+
+it('rejects unsafe dry runs without writing', async () => {
+  outcome = 'unsafe';
+  await expect(refreshBrilStash(['--check'])).rejects.toThrow(
+    'Unsafe transition'
+  );
+  expect(calls).toHaveLength(3);
 });

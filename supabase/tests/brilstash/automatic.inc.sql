@@ -46,7 +46,8 @@ BEGIN
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
      RAISE EXCEPTION 'removed a live offer';
-   EXCEPTION WHEN check_violation THEN NULL; END;
+   EXCEPTION WHEN raise_exception THEN
+     IF SQLERRM <> 'BrilStash validation failed' THEN RAISE; END IF; END;
    UPDATE public.product_offers SET price=200000 WHERE id=md5('full-2')::uuid;
    BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),h);

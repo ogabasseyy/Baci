@@ -68,6 +68,24 @@ export async function refreshBrilStash(args: string[]) {
     throw Error('Installation mismatch');
   const file = JSON.stringify(stage);
   const receipt = await prepareRelease(file, stage.digest, ref, 'automatic');
+  if (mode === '--check') {
+    const [result] = await query(
+      `select private.brilstash_withdrawals_ok(r.id,$3::jsonb)
+      and r.pilot_digest=$4 and r.source_time<$5::timestamptz
+      and (select count(*) from jsonb_object_keys(r.identities) k where not ($3::jsonb ? k))*10<=jsonb_array_length(r.products)
+      and not exists(select from jsonb_each_text($3::jsonb) x join private.brilstash_identity_history h
+        on h.installation_id=r.installation_id and h.external_id=x.key where h.identity_hash<>x.value)
+      as safe from private.brilstash_full_releases r where r.installation_id=$1::uuid and r.digest=$2 and r.revoked_at is null`,
+      [
+        installation,
+        digest,
+        JSON.stringify(stage.identities),
+        stage.pilotDigest,
+        stage.sourceTime,
+      ]
+    );
+    if (result?.safe !== true) throw Error('Unsafe transition');
+  }
   console.log({
     candidateDigest: stage.digest,
     products: receipt.products,

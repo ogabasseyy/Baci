@@ -276,10 +276,11 @@ BEGIN
  UPDATE private.brilstash_full_releases SET revoked_at=clock_timestamp() WHERE id=prior.id;
  INSERT INTO private.brilstash_rollovers(previous_digest,next_digest) VALUES (expected,successor);
  installed:=private.release_brilstash_full(raw_stage,successor,checksum,prior.readiness_ref);
- IF private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS NOT TRUE THEN
-   RAISE check_violation USING MESSAGE='Stale BrilStash withdrawal'; END IF;
- IF private.brilstash_full_inventory_ok(installed) IS NOT TRUE OR NOT EXISTS (
+ IF NOT EXISTS (
    SELECT FROM private.brilstash_full_releases r WHERE r.id=installed
+   AND private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS TRUE
+   AND private.brilstash_full_inventory_ok(installed) IS TRUE
+   AND private.brilstash_live_refresh(r.installation_id,r.pilot_generation_id) IS TRUE
    AND r.credential_id=prior.credential_id AND r.credential_revision=prior.credential_revision
    AND r.serving_revision=prior.serving_revision AND r.catalogue_revision=prior.catalogue_revision
    AND r.pilot_generation_id=prior.pilot_generation_id)

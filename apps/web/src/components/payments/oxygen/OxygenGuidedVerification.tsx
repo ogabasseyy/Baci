@@ -194,6 +194,9 @@ export function OxygenGuidedVerification({
             selfieConfirmed,
             bvnDone: state.kyc?.bvn_status === 'DONE',
             eligibilityFailed,
+            bankUnconfirmed:
+              state.kyc?.bank_status === 'NOT_DONE' &&
+              state.eligible === undefined,
             eligibilityFailureReason: state.eligibilityFailureReason,
             eligibilityFailureExplanation: state.eligibilityFailureExplanation,
             bankStatementEmailPending,

@@ -37,3 +37,19 @@ it.each([
     oxygenLinkedCustomerPrefill({ ...customer, ...mismatch }, owner, {})
   ).toEqual({});
 });
+
+it('suggests the owned checkout name before a new profile refreshes', () => {
+  const fresh = { ...customer, first_name: '', last_name: '' };
+  expect(
+    oxygenLinkedCustomerPrefill(fresh, owner, {}, 'Test Buyer')
+  ).toMatchObject({
+    first_name: 'Test',
+    last_name: 'Buyer',
+  });
+  expect(
+    oxygenLinkedCustomerPrefill(fresh, owner, {}, 'Test Middle Buyer')
+  ).not.toHaveProperty('first_name');
+  expect(
+    oxygenLinkedCustomerPrefill(customer, owner, {}, 'Test Buyer').first_name
+  ).toBe('Saved');
+});

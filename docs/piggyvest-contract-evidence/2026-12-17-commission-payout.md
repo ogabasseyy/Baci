@@ -18,3 +18,9 @@ The customer request used the real share_account function on an isolated Postgre
 ## Remaining verification
 
 The sandbox API wallet listing did not include Expense Profile (Main). Obtain a confirmed sandbox-only fee wallet ID or test credits from PiggyVest. Reconcile the rejected attempt before another test. Confirm one accepted bank transfer reaches success, the recipient matches, the customer ledger moves to paid exactly once and the fee wallet debit agrees with the provider record. Confirm the commercial fee schedule separately before enabling production.
+
+## Follow-up with the source wallet selected
+
+At 11:39 UTC the signed-in Ogabassey dashboard showed Test Mode Active. Under Set Interest and Fees, Wallet User was already selected. The dashboard confirmed a save with interest fields unchanged, and reopening the form showed Wallet User. The alternative Business Owner selector offered only Expense Profile (Main). API Profile (Main) was absent. The alternate selection was discarded. The test-mode dashboard displayed the general API host, while the integration used the dedicated staging host. The dashboard save does not establish that staging applied the selection.
+
+After reconciling the first refusal, a fresh synthetic batch made exactly one new ₦6,500 bank POST from API Profile (Main) on staging. PiggyVest returned HTTP 400 for insufficient transfer fee wallet funds. The revised handler recorded failed, with ₦6,500 requested and ₦0 paid. No retry was made. Both reference lookups returned 404, wallet history showed no matching transaction and the balance stayed ₦7,000. No outbound fee amount was returned. Do not interpret the unchanged balance as evidence of a zero tariff. Ask PiggyVest to confirm the effective staging fee payer and the outbound tariff for this amount before testing again.

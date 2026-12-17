@@ -114,6 +114,7 @@ function createExpoPlugins({
     [
       'posthog-react-native/expo',
       {
+        skipOnConflict: true,
         uploadNativeSymbols: true,
       },
     ],

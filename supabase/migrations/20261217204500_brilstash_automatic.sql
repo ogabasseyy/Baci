@@ -69,6 +69,7 @@ BEGIN
   END IF;
   SELECT a.* INTO rotation FROM private.brilstash_rotation a
     JOIN private.brilstash_full_releases initial ON initial.digest=a.root AND initial.installation_id=a.installation_id
+    JOIN private.brilstash_credentials auth ON auth.installation_id=a.installation_id AND auth.id=(pilot->>'credentialId')::uuid
     WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid FOR UPDATE OF a;
   IF requested<>'' AND requested IS DISTINCT FROM coalesce(rotation.current_digest,p_digest)
   THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
@@ -174,6 +175,59 @@ CREATE FUNCTION private.brilstash_window_open() RETURNS boolean LANGUAGE sql VOL
 $$;
 REVOKE ALL ON FUNCTION private.brilstash_window_open() FROM PUBLIC,anon,authenticated,service_role;
 
+-- Re-evaluate previously published selections at the price floor, including
+-- offers and variant overrides. A stale export cannot withdraw a live item.
+CREATE FUNCTION private.brilstash_withdrawals_ok(release_id uuid,successor_ids jsonb)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+WITH scope AS MATERIALIZED (
+  SELECT r.installation_id, i.merchant_id, r.identities, r.products, g.payload AS pilot
+  FROM private.brilstash_full_releases r
+  JOIN private.brilstash_installations i ON i.id=r.installation_id
+  JOIN private.brilstash_generations g ON g.installation_id=i.id AND g.id=r.pilot_generation_id
+  WHERE r.id=release_id AND r.revoked_at IS NULL
+), parents AS MATERIALIZED (
+  SELECT p.id,p.merchant_id,p.price,p.slug,p.condition,p.manage_stock,p.stock_quantity,p.has_condition_offers,
+    p.has_variants OR p.variant_model='sku_matrix' AS matrix,
+    coalesce(nullif(a.inventory_tracking_policy,'inherit'),
+      nullif(p.inventory_tracking_policy,'inherit'),'off') AS policy
+  FROM scope i JOIN public.products p ON p.merchant_id=i.merchant_id AND p.status='active'
+  LEFT JOIN public.product_variants a ON a.id=p.inventory_anchor_variant_id
+    AND a.merchant_id=p.merchant_id AND a.product_id=p.id AND a.is_inventory_anchor
+), variants AS MATERIALIZED (
+  SELECT count(*) OVER (PARTITION BY p.id) AS siblings,p.id AS parent,v.id,coalesce(v.price_override,p.price) AS price,p.slug,coalesce(v.condition,p.condition) AS condition,v.attributes,v.stock_quantity,p.manage_stock,
+    coalesce(nullif(v.inventory_tracking_policy,'inherit'),p.policy) AS policy
+  FROM parents p JOIN public.product_variants v ON v.product_id=p.id
+    AND v.merchant_id=p.merchant_id AND v.is_inventory_anchor IS NOT TRUE
+    AND (to_jsonb(v)->>'is_active') IS DISTINCT FROM 'false'
+    AND to_jsonb(v)->>'archived_at' IS NULL AND to_jsonb(v)->>'deleted_at' IS NULL
+    AND coalesce(to_jsonb(v)->>'status','active')='active'
+), simple AS MATERIALIZED (
+  SELECT p.* FROM parents p WHERE p.matrix IS NOT TRUE
+    AND NOT EXISTS (SELECT FROM variants v WHERE v.parent=p.id)
+), sources AS (
+  SELECT 'variant' AS kind,id,parent,price,slug,condition,attributes,stock_quantity,manage_stock,policy FROM variants WHERE siblings <= 128
+  UNION ALL
+  SELECT 'product',id,id,price,slug,condition,'{}'::jsonb,stock_quantity,manage_stock,policy FROM simple
+  UNION ALL
+  SELECT 'offer',o.id,p.id,o.price,p.slug,o.condition,'{}'::jsonb,o.stock_quantity,true,p.policy FROM simple p
+  CROSS JOIN LATERAL (
+    SELECT po.id,po.price,po.condition,po.stock_quantity FROM public.product_offers po
+    WHERE po.product_id=p.id AND po.merchant_id=p.merchant_id AND po.status='active'
+    ORDER BY po.condition,po.id LIMIT 16
+  ) o WHERE p.has_condition_offers
+    AND private.brilstash_canonical_offer_condition(o.condition) IS NOT NULL
+    AND private.brilstash_canonical_offer_condition(o.condition)
+      IS DISTINCT FROM private.brilstash_canonical_offer_condition(p.condition)
+), available AS MATERIALIZED (
+  SELECT 'baci-' || encode(sha256(convert_to('["' || i.installation_id::text || '","' ||
+    s.kind || ':' || s.id::text || '"]','UTF8')),'hex') AS external_id
+  FROM sources s CROSS JOIN scope i WHERE s.price>=250000 OR s.price IS NULL
+)
+SELECT NOT EXISTS (SELECT FROM available a CROSS JOIN scope i
+ WHERE i.identities ? a.external_id AND NOT (successor_ids ? a.external_id))
+$$;
+REVOKE ALL ON FUNCTION private.brilstash_withdrawals_ok(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION private.rotate_brilstash(raw_stage text, expected text, checksum text)
 RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE stage jsonb := raw_stage::jsonb;
@@ -199,7 +253,13 @@ BEGIN
    RETURN 'unchanged';
  END IF;
  PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
+ IF EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
+   AND protected_until>=clock_timestamp() FOR UPDATE) THEN RETURN 'deferred'; END IF;
  IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR NOT private.brilstash_window_open() THEN RETURN 'deferred'; END IF;
+ IF private.brilstash_withdrawals_ok(prior.id,stage->'identities') IS NOT TRUE
+ OR NOT EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.installation_id=prior.installation_id
+   AND c.id=prior.credential_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) FOR UPDATE)
+ THEN RAISE check_violation USING MESSAGE='Stale BrilStash withdrawal or credential'; END IF;
  UPDATE private.brilstash_full_releases SET revoked_at=clock_timestamp() WHERE id=prior.id;
  INSERT INTO private.brilstash_rollovers(previous_digest,next_digest) VALUES (expected,successor);
  installed:=private.release_brilstash_full(raw_stage,successor,checksum,prior.readiness_ref);
@@ -209,6 +269,8 @@ BEGIN
    AND r.serving_revision=prior.serving_revision AND r.catalogue_revision=prior.catalogue_revision
    AND r.pilot_generation_id=prior.pilot_generation_id)
  THEN RAISE EXCEPTION 'BrilStash validation failed'; END IF;
+ IF EXISTS (SELECT FROM private.brilstash_credentials c WHERE c.id=prior.credential_id AND c.installation_id=prior.installation_id
+     AND c.expires_at<=clock_timestamp()) THEN RAISE check_violation USING MESSAGE='Expired BrilStash credential'; END IF;
  IF NOT private.brilstash_window_open() THEN RAISE EXCEPTION 'BrilStash window closed'; END IF;
  UPDATE private.brilstash_rotation SET current_digest=successor,leased=false,unfinished=false,covered=ARRAY[]::integer[] WHERE installation_id=prior.installation_id;
  RETURN 'published';

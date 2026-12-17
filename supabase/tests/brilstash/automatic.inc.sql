@@ -35,6 +35,16 @@ BEGIN
  IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'blackout'; END IF;
  PERFORM set_config('fixture.publish_window','open',true);
    BEGIN
+     PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
+     RAISE EXCEPTION 'removed a live offer';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   UPDATE public.product_offers SET price=200000 WHERE id=md5('full-2')::uuid;
+   BEGIN
+     UPDATE private.brilstash_credentials SET revoked_at=clock_timestamp() WHERE installation_id='30000000-0000-4000-8000-000000000003';
+     PERFORM private.rotate_brilstash(raw,repeat('e',64),h);
+     RAISE EXCEPTION 'published with revoked credential';
+   EXCEPTION WHEN check_violation THEN NULL; END;
+   BEGIN
      PERFORM private.rotate_brilstash(raw,repeat('e',64),repeat('0',64));
      RAISE EXCEPTION 'accepted bad checksum';
    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;

@@ -125,6 +125,12 @@ it.each([
     'in ultramarine please',
     false,
   ],
+  [
+    'I prefer ultramarine as the finish, not used.',
+    'I prefer ultramarine as the finish',
+    true,
+  ],
+  ['I prefer ultramarine as the finish.', 'I prefer ultramarine', true],
   ['Not ultramarine would suit me.', 'ultramarine would suit me', false],
   ['Same capacity but not in green please.', 'in green please', false],
 ] as const)('scopes a rejection to the relevant option in %s', (clause, evidence, wanted) => {
@@ -143,4 +149,62 @@ it.each([
     true
   ).colors;
   expect(actual.includes(color)).toBe(wanted);
+});
+
+it.each([
+  [
+    'I prefer ultramarine or mystic bronze as the finish.',
+    ['ultramarine', 'mystic bronze'],
+    ['ultramarine', 'mystic bronze'],
+  ],
+  [
+    'I prefer ultramarine, sea glass or mystic bronze as the finish.',
+    ['ultramarine', 'sea glass', 'mystic bronze'],
+    ['ultramarine', 'sea glass', 'mystic bronze'],
+  ],
+  [
+    'I prefer ultramarine or red as the finish.',
+    ['ultramarine', 'red'],
+    ['ultramarine', 'red'],
+  ],
+  [
+    'That capacity in ultramarine or sea glass please.',
+    ['sea glass', 'ultramarine'],
+    ['sea glass', 'ultramarine'],
+  ],
+  [
+    'I prefer mystic bronze as the finish.',
+    ['bronze', 'mystic bronze'],
+    ['mystic bronze'],
+  ],
+  ['I prefer ultramarine or red cars.', ['ultramarine', 'red'], []],
+  [
+    'I prefer ultramarine as the finish.',
+    ['ultramarine', 'mystic bronze'],
+    ['ultramarine'],
+  ],
+  [
+    'I prefer ultramarine or not mystic bronze as the finish.',
+    ['ultramarine', 'mystic bronze'],
+    [],
+  ],
+] as [
+  string,
+  string[],
+  string[],
+][])('grounds the entire finish group once in %s', (clause, colors, wanted) => {
+  const result = groundedPhoneOptions(
+    clause,
+    {
+      model: 'iphone 16',
+      conditions: [],
+      storage: [],
+      colors,
+      reference: 0,
+      optionEvidence: { colors: clause },
+    },
+    true,
+    true
+  );
+  expect(result.colors).toEqual(wanted);
 });

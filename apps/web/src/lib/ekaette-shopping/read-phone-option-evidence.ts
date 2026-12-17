@@ -12,17 +12,21 @@ const PREFERENCE =
   /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|(.+)\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
 
 function explicitFinishes(options: string, proposed: string[]) {
-  // The catalogue can have arbitrary merchant-defined finishes. Validate the
-  // entire option phrase with the proposed span removed, never just a token.
-  const words = phoneOptionWords(options);
-  return proposed.filter((color) => {
-    const span = phoneOptionWords(color);
-    return (
-      span.trim() &&
-      words.includes(span) &&
-      isPhoneOptionOnlyText(omitPhoneOptions(words.replace(span, ' ')))
-    );
-  });
+  // Validate a complete group of merchant-defined alternatives together.
+  // Mask longer spans first so "mystic bronze" does not also select "bronze".
+  let remaining = phoneOptionWords(options);
+  const matched = new Set<string>();
+  const spans = proposed
+    .map((color) => ({ color, span: phoneOptionWords(color) }))
+    .sort((a, b) => b.span.length - a.span.length);
+  for (const { color, span } of spans) {
+    if (!span.trim() || !remaining.includes(span)) continue;
+    matched.add(color);
+    remaining = remaining.replaceAll(span, ' | ');
+  }
+  if (!isPhoneOptionOnlyText(omitPhoneOptions(remaining.replaceAll('|', ' '))))
+    return [];
+  return proposed.filter((color) => matched.has(color));
 }
 
 function referencedFinishes(subject: string, proposed: string[]) {
@@ -73,20 +77,24 @@ export function readPhoneOptionEvidence(
   // A planner citation can end partway through a noun phrase.
   const completeQuote =
     finishQuote &&
-    clause.split(/[.!?;,]/u).some((part) => {
-      const words = phoneOptionWords(part);
-      if (!words.endsWith(evidence)) return false;
-      // Keep the original punctuation in the enclosing prefix so that
-      // contractions and explicit exclusions survive normalization.
-      const start = part.toLowerCase().lastIndexOf(
-        finishQuote
-          .trim()
-          .toLowerCase()
-          .replace(/[.!?;,]+$/u, '')
+    clause.split(/[.!?;]/u).some((part) => {
+      const cited = finishQuote
+        .trim()
+        .toLowerCase()
+        .replace(/[.!?;,]+$/u, '');
+      const start = part.toLowerCase().lastIndexOf(cited);
+      if (start < 0) {
+        const words = phoneOptionWords(part);
+        return (
+          words.endsWith(evidence) &&
+          !isPhoneOptionExcluded(words.slice(0, -evidence.length))
+        );
+      }
+      const tail = part.slice(start + cited.length);
+      return (
+        /^\s*(?:as (?:the )?(?:finish|colou?r)\s*)?(?:,|$)/i.test(tail) &&
+        !isPhoneOptionExcluded(part.slice(0, start))
       );
-      const prefix =
-        start < 0 ? words.slice(0, -evidence.length) : part.slice(0, start);
-      return !isPhoneOptionExcluded(prefix);
     });
   const preferred = completeQuote
     ? explicitFinishes(

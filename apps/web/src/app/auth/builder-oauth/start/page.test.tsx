@@ -54,7 +54,7 @@ const upstream = 'https://project.supabase.co';
 const upstreamClientId = 'a6b7fb66-ced9-4eca-9373-3c543e031cd3';
 const state = 's'.repeat(43);
 
-function createIntent() {
+function createIntent(clientId = 'baci-chatgpt-builder-v1') {
   const authorizationUrl = new URL('/auth/v1/oauth/authorize', upstream);
   authorizationUrl.search = new URLSearchParams({
     client_id: upstreamClientId,
@@ -71,7 +71,7 @@ function createIntent() {
     {
       authorizationUrl: authorizationUrl.href,
       state,
-      clientId: 'baci-chatgpt-builder-v1',
+      clientId,
       enrollmentId: '7299053f-3fbf-4815-8c2b-e52d774ba2c6',
       notBefore: Date.now() - 60_000,
     },
@@ -128,6 +128,12 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+it('identifies the Muse client before the merchant approves', async () => {
+  await renderPage({ intent: createIntent('baci-muse-builder-v1') });
+  expect(screen.getByText(/Muse can view and edit/)).toBeVisible();
+  expect(screen.queryByText(/ChatGPT/)).toBeNull();
+});
 
 it('renders the branded consent and binds the validated intent to all three choices without exposing the allowlisted email', async () => {
   const intent = createIntent();
@@ -205,7 +211,7 @@ it('shows the restart message without rendering actionable forms after a termina
     screen.getByRole('heading', { name: 'Setup could not continue' })
   ).toBeVisible();
   expect(screen.getByRole('alert')).toHaveTextContent(
-    /start a new connection from chatgpt/i
+    /start a new connection from your app/i
   );
   expect(screen.queryByRole('button')).toBeNull();
 });

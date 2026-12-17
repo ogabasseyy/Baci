@@ -60,7 +60,7 @@ export function GET(request: NextRequest) {
 <title>Baci Storefront Builder</title>
 ${href ? `<meta http-equiv="refresh" content="0;url=${href}">` : ''}
 </head><body><main><h1>Baci Storefront Builder</h1>
-${href ? `<p><a href="${href}">Continue</a></p>` : '<p>Return to ChatGPT and start the connection again.</p>'}
+${href ? `<p><a href="${href}">Continue</a></p>` : '<p>Return to your app and start the connection again.</p>'}
 </main></body></html>`,
     {
       status: href ? 200 : 400,

@@ -7,7 +7,7 @@ import {
   type JumiaCreateSettlementWork,
   MAX_CREATE_CATALOG_READS,
   MAX_CREATE_FEED_READS,
-} from './jumia-create-settlement-state';
+} from '@/schemas/jumia/create-settlement-work';
 import { decideCreateSettlement } from './jumia-create-settlement-transition';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 

@@ -1,10 +1,4 @@
 import 'server-only';
-import type {
-  JumiaCreateSettlementEvidence,
-  JumiaCreateSettlementReading,
-} from './jumia-create-settlement';
-import { evaluateCreateCatalogPage } from './jumia-create-settlement-catalog';
-import { evaluateOriginalCreateFeed } from './jumia-create-settlement-evidence';
 import {
   type JumiaCreateUnresolvedReason as Issue,
   type JumiaCreateCatalogWitness,
@@ -13,9 +7,15 @@ import {
   MAX_CREATE_CATALOG_READS,
   MAX_CREATE_FEED_READS,
   type JumiaCreateEvaluatedRow as Row,
-  unresolvedJumiaCreateItem as unresolved,
   type JumiaCreateSettlementWork as Work,
-} from './jumia-create-settlement-state';
+} from '@/schemas/jumia/create-settlement-work';
+import type {
+  JumiaCreateSettlementEvidence,
+  JumiaCreateSettlementReading,
+} from './jumia-create-settlement';
+import { evaluateCreateCatalogPage } from './jumia-create-settlement-catalog';
+import { evaluateOriginalCreateFeed } from './jumia-create-settlement-evidence';
+import { unresolvedJumiaCreateItem as unresolved } from './jumia-create-settlement-state';
 import {
   createSellerSkuHash,
   isWitnessedCreateMatch,

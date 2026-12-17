@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   type JumiaCreateCatalogWitness,
   MAX_CREATE_WITNESSES,
-} from './jumia-create-settlement-state';
+} from '@/schemas/jumia/create-settlement-work';
 
 export function createSellerSkuHash(sellerSku: string): string {
   return createHash('sha256').update(sellerSku, 'utf8').digest('hex');

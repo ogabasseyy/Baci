@@ -1,4 +1,5 @@
 import 'server-only';
+import { canonicalCreateProviderId } from '@/schemas/jumia/create-settlement-work';
 import {
   type AcquireCreateSession,
   createJumiaCreateCommitStore,
@@ -11,7 +12,6 @@ import {
   type JumiaCreateCommitFrame,
   makeJumiaCreateProductTransport,
 } from './jumia-create-product-transport';
-import { canonicalCreateProviderId } from './jumia-create-settlement-state';
 
 type CredentialReader = Parameters<
   typeof makeJumiaCreateProductTransport

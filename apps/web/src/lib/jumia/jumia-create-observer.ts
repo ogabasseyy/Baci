@@ -1,5 +1,6 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
+import { canonicalCreateProviderId } from '@/schemas/jumia/create-settlement-work';
 import { isJumiaCreateBearer } from './jumia-create-bearer';
 import {
   type AcquireCreateSession,
@@ -11,7 +12,6 @@ import {
   type JumiaCreateSettlementWork,
   reconcileJumiaCreateStep,
 } from './jumia-create-settlement';
-import { canonicalCreateProviderId } from './jumia-create-settlement-state';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 
 type Credential = Parameters<typeof makeJumiaCreateReadOnce>[2];

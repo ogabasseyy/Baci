@@ -1,5 +1,6 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
+import { createSettlementWorkSchema } from '@/schemas/jumia/create-settlement-work';
 import { parseBoundedUniqueJumiaJson } from './jumia-bounded-unique-json';
 import { isJumiaCreateBearer } from './jumia-create-bearer';
 import type {
@@ -9,7 +10,6 @@ import type {
   JumiaCreateSettlementReading,
   JumiaCreateSettlementWork,
 } from './jumia-create-settlement';
-import { createSettlementWorkSchema } from './jumia-create-settlement-state';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 import { discardJumiaPreflightBody as discard } from './jumia-preflight-bounded-json';
 import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';

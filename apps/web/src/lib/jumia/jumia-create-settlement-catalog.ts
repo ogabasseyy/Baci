@@ -1,10 +1,5 @@
 import 'server-only';
 import { JumiaProductsResponseSchema } from '@/schemas/jumia/catalog';
-import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
-import type {
-  JumiaCreateSettlementEvidence,
-  JumiaCreateSettlementReading,
-} from './jumia-create-settlement';
 import {
   canonicalCreateProviderId,
   type JumiaCreateCatalogCheckpoint,
@@ -13,7 +8,12 @@ import {
   MAX_CREATE_SCAN_PRODUCTS,
   MAX_CREATE_SCAN_VARIATIONS,
   type JumiaCreateSettlementWork as Work,
-} from './jumia-create-settlement-state';
+} from '@/schemas/jumia/create-settlement-work';
+import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
+import type {
+  JumiaCreateSettlementEvidence,
+  JumiaCreateSettlementReading,
+} from './jumia-create-settlement';
 import { createSellerSkuHash } from './jumia-create-settlement-witnesses';
 
 type CatalogObservation = Extract<

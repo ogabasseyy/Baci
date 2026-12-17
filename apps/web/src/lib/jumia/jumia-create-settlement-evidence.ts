@@ -1,16 +1,16 @@
 import 'server-only';
-import { JumiaFeedDetailsResponseSchema } from '@/schemas/jumia/feeds';
-import type {
-  JumiaCreateSettlementEvidence,
-  JumiaCreateSettlementReading,
-} from './jumia-create-settlement';
 import {
   canonicalCreateProviderId,
   type JumiaCreateEvaluatedRow,
   type JumiaCreateSettlementWork,
   type JumiaCreateUnresolvedReason,
   MAX_CREATE_FEED_ITEMS,
-} from './jumia-create-settlement-state';
+} from '@/schemas/jumia/create-settlement-work';
+import { JumiaFeedDetailsResponseSchema } from '@/schemas/jumia/feeds';
+import type {
+  JumiaCreateSettlementEvidence,
+  JumiaCreateSettlementReading,
+} from './jumia-create-settlement';
 
 type Work = JumiaCreateSettlementWork;
 type Reading = JumiaCreateSettlementReading;

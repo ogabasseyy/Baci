@@ -23,7 +23,6 @@ const paths = new Map<string, readonly string[]>([
   [`${root}products/import/route.ts`, ['product-import']],
   [`${root}products/export/route.ts`, ['product-export']],
   [`${root}products/feed-status/route.ts`, ['product-feed-status']],
-  [`${root}products/stock/route.ts`, ['product-stock']],
   [`${root}orders/route.ts`, ['manual-orders']],
   [`${root}orders/[id]/items/route.ts`, ['order-items']],
   [`${root}actions/route.ts`, ['actions']],

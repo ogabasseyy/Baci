@@ -20,7 +20,6 @@ const clientRoutes = [
   'apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/import/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/stock/route.ts',
 ] as const;
 
 export const eventPipelineJumiaServicePaths = [

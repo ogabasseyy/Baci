@@ -52,8 +52,8 @@ const refreshPathsFor = (prefix: readonly string[]) =>
     ...loaderTail,
   ]);
 
-// A metered branch exposed these already-existing convergence paths. Each of
-// the 47 exact chains below resolves at origin/main 03c3d67bee1d as well as in
+// A metered branch exposed these already-existing convergence paths. The
+// 44 retained chains below resolve at origin/main 03c3d67bee1d as well as in
 // the reviewed Web worktree. These are not meter authority or loader roots for
 // the binders, and no sibling or arbitrary caller inherits their receipts.
 const meteredLegacyClientPrefixes = [
@@ -65,7 +65,6 @@ const meteredLegacyClientPrefixes = [
     'products/feed-status/route.ts',
     'products/import/route.ts',
     'products/preflight/route.ts',
-    'products/stock/route.ts',
   ].map((route) => [`${api}/${route}`]),
   [`${api}/attribute-sets/[attributeSetId]/route.ts`, metadata],
   [`${api}/brands/route.ts`, metadata],

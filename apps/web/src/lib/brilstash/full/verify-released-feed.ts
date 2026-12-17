@@ -4,7 +4,7 @@ import {
 } from '../../../config/brilstash-feed';
 import { OGABASSEY_URL } from '../../../config/ogabassey';
 import { parseBrilStashBearer } from '../parse-bearer';
-import { readStage } from './integrity';
+import { readStage } from './read-stage';
 import { verifyFullFeed } from './verify';
 
 // Reuse the ordered snapshot verifier, but never let CLI input select the host.

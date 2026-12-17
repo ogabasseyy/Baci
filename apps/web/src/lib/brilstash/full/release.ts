@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BRILSTASH_PILOT_LISTING_LIMIT } from '../../../config/brilstash-feed';
-import { readStage } from './integrity';
+import { readStage } from './read-stage';
 import { createFullFeed } from './serve';
 import { verifyFullFeed } from './verify';
 

@@ -7,7 +7,7 @@ import { fullFeedMaxAgeMs } from '../../../config/brilstash-full';
 import { toBrilStashFeedItem } from '../../../schemas/brilstash-feed';
 import { parseBrilStashFeedQuery } from '../../../schemas/brilstash-feed-query';
 import { parseBrilStashBearer } from '../parse-bearer';
-import { readStage } from './integrity';
+import { readStage } from './read-stage';
 
 // One reader per immutable generation. There is no live pointer to change
 // between page requests and no path to the partner credential store.

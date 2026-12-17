@@ -16,7 +16,9 @@ import {
   type SellableSource,
 } from '../build-catalogue';
 import { digestBrilStashPayload } from '../catalogue-snapshot';
-import { fingerprint, readStage, stageDigest } from './integrity';
+import { fingerprint } from './fingerprint';
+import { readStage } from './read-stage';
+import { stageDigest } from './stage-digest';
 
 function attributes(row: FullRow) {
   return fullAttributes.flatMap((key) => {

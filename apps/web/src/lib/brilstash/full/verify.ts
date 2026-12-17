@@ -10,7 +10,7 @@ import {
   toBrilStashFeedItem,
 } from '../../../schemas/brilstash-feed';
 import { readFeedJson } from '../read-feed-json';
-import { readStage } from './integrity';
+import { readStage } from './read-stage';
 
 export async function verifyFullFeed(
   input: unknown,

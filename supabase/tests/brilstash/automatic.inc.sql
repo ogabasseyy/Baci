@@ -2,8 +2,19 @@ SAVEPOINT automatic;
 INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet_until)
 SELECT installation_id,digest,digest,clock_timestamp()-interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
 DO $$ BEGIN
+ IF fixture.full_page(1,repeat('e',64)||':'||repeat('f',64))->>'status' IS DISTINCT FROM 'invalid_query'
+    OR EXISTS(SELECT FROM private.brilstash_rotation WHERE leased) THEN RAISE EXCEPTION 'stale lease'; END IF;
  IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'orphan continuation'; END IF;
  IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
+END $$;
+DO $$
+DECLARE same_stage text;
+BEGIN
+ SELECT jsonb_build_object('installationId',installation_id,'merchantId','20000000-0000-4000-8000-000000000001',
+ 'pilotDigest',pilot_digest,'sourceTime',statement_timestamp(),'identities',identities,'products',products)::text
+ INTO STRICT same_stage FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+ IF private.rotate_brilstash(same_stage,repeat('e',64),'unused') IS DISTINCT FROM 'unchanged'
+ THEN RAISE EXCEPTION 'missing unchanged receipt'; END IF;
 END $$;
 DO $$
 DECLARE raw text;

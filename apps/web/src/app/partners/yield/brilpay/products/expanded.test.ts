@@ -58,7 +58,7 @@ it('serves the pinned final page on the original endpoint with the exact categor
     'read_brilstash_full_page',
     expect.objectContaining({
       p_page: 2,
-      p_digest: digest,
+      p_digest: `${digest}:${digest}`,
       p_limit: 100,
       p_min_price: 250000,
     })

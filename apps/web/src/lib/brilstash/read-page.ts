@@ -15,7 +15,8 @@ type PageReadResult =
 export async function readBrilStashPage(
   bearer: string,
   query: BrilStashFeedQuery,
-  fullDigest?: string
+  fullDigest?: string,
+  pin?: string | null
 ): Promise<PageReadResult> {
   const key = process.env.BRILSTASH_FEED_INGRESS_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) {
@@ -39,7 +40,9 @@ export async function readBrilStashPage(
     const resultOrDeadline = await Promise.race([
       createAnonClient()
         .rpc(fullDigest ? 'read_brilstash_full_page' : 'read_brilstash_page', {
-          ...(fullDigest ? { p_digest: fullDigest } : {}),
+          ...(fullDigest
+            ? { p_digest: pin ? `${fullDigest}:${pin}` : fullDigest }
+            : {}),
           p_bearer: bearer,
           p_page: query.page,
           p_limit: query.limit,

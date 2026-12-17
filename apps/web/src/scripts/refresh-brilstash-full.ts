@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { prepareRelease } from '../lib/brilstash/full/release';
 import { resolveImages } from '../lib/brilstash/full/resolve-images';
 import { stageFullCatalogue } from '../lib/brilstash/full/stage';
@@ -21,18 +23,25 @@ async function query(sql: string, parameters: string[] = []) {
   if (!response.ok) throw Error('Database operation failed');
   return (await response.json()) as Record<string, unknown>[];
 }
-async function main() {
-  const [mode, ...extra] = process.argv.slice(2);
+export async function refreshBrilStash(args: string[]) {
+  const [mode, ...extra] = args;
   if (
     extra.length ||
     !['--check', '--publish'].includes(mode ?? '') ||
     !process.env.SUPABASE_ACCESS_TOKEN
   )
     throw Error('Invalid configuration');
-  const [{ digest, readiness_ref: ref }] = await query(
-    'select digest,readiness_ref from private.brilstash_full_releases where installation_id=$1::uuid and revoked_at is null',
+  const baseline = await query(
+    mode === '--publish'
+      ? 'select r.digest,r.readiness_ref from private.brilstash_rotation b left join private.brilstash_full_releases r on r.installation_id=b.installation_id and r.digest=b.current_digest and r.revoked_at is null where b.installation_id=$1::uuid'
+      : 'select digest,readiness_ref from private.brilstash_full_releases where installation_id=$1::uuid and revoked_at is null',
     [installation]
   );
+  if (mode === '--publish' && !baseline.length) {
+    console.log('disabled');
+    return;
+  }
+  const [{ digest, readiness_ref: ref }] = baseline;
   if (typeof digest !== 'string' || typeof ref !== 'string')
     throw Error('Missing baseline');
   const sql = await readFile(
@@ -57,20 +66,18 @@ async function main() {
   });
   if (mode === '--check') return;
   // Bind the artifact separately from SQL and keep it out of runner logs.
-  const [{ oid }] = await query('select lo_create(0)::text as oid');
-  if (typeof oid !== 'string') throw Error('Upload failed');
+  const upload = randomUUID();
   try {
     const bytes = Buffer.from(file);
     for (let i = 0; i < bytes.length; i += 450000) {
-      await query("select lo_put($1::oid,$2::bigint,decode($3,'base64'))", [
-        oid,
-        String(i),
-        bytes.subarray(i, i + 450000).toString('base64'),
-      ]);
+      await query(
+        "insert into private.brilstash_uploads(upload_id,offset_bytes,chunk) values ($1::uuid,$2::int,decode($3,'base64'))",
+        [upload, String(i), bytes.subarray(i, i + 450000).toString('base64')]
+      );
     }
     const [{ status }] = await query(
-      "select private.rotate_brilstash(convert_from(lo_get($1::oid),'UTF8'),$2::text,$3::text) as status",
-      [oid, digest, receipt.hash]
+      "select private.rotate_brilstash(convert_from((select string_agg(chunk,''::bytea order by offset_bytes) from private.brilstash_uploads where upload_id=$1::uuid),'UTF8'),$2::text,$3::text) as status",
+      [upload, digest, receipt.hash]
     );
     if (
       status !== 'published' &&
@@ -80,12 +87,16 @@ async function main() {
       throw Error('Unexpected result');
     console.log(status);
   } finally {
-    await query('select lo_unlink($1::oid)', [oid]);
+    await query(
+      'delete from private.brilstash_uploads where upload_id=$1::uuid',
+      [upload]
+    );
   }
 }
-main().catch(() => {
-  console.error(
-    'BrilStash refresh failed. Inspect the active release before retrying.'
-  );
-  process.exitCode = 1;
-});
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  refreshBrilStash(process.argv.slice(2)).catch(() => {
+    console.error(
+      'BrilStash refresh failed. Inspect the active release before retrying.'
+    );
+    process.exitCode = 1;
+  });

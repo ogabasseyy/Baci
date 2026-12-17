@@ -6,11 +6,12 @@ CREATE TABLE private.brilstash_rotation (
  current_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
  quiet_until timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 hour',
  leased boolean NOT NULL DEFAULT false,
+ covered integer[] NOT NULL DEFAULT ARRAY[]::integer[],
  unfinished boolean NOT NULL DEFAULT false
 );
 ALTER TABLE private.brilstash_rotation ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.brilstash_rotation FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT,UPDATE(quiet_until,leased,unfinished) ON private.brilstash_rotation TO baci_brilstash_reader;
+GRANT SELECT,UPDATE(quiet_until,leased,unfinished,covered) ON private.brilstash_rotation TO baci_brilstash_reader;
 CREATE POLICY rotation_reader ON private.brilstash_rotation TO baci_brilstash_reader USING(true) WITH CHECK(true);
 
 -- Distinct from a manual drain receipt. Only the operator may record
@@ -46,6 +47,8 @@ RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS
 DECLARE pilot jsonb := public.read_brilstash_page(p_bearer,1,100,250000);
 DECLARE snapshot private.brilstash_full_releases%ROWTYPE;
 DECLARE rotation private.brilstash_rotation%ROWTYPE;
+DECLARE requested text := split_part(p_digest,':',2);
+DECLARE pages integer[];
 DECLARE total integer;
 DECLARE start_at bigint;
 BEGIN
@@ -60,10 +63,16 @@ BEGIN
   ) THEN RETURN '{"status":"unauthorized"}'::jsonb; END IF;
   IF p_page IS NULL OR p_page < 1 OR p_limit IS DISTINCT FROM 100 OR p_min_price IS DISTINCT FROM 250000
   THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
+  IF p_digest LIKE '%:%' THEN
+    IF p_digest !~ '^[a-f0-9]{64}:[a-f0-9]{64}$' THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
+    p_digest:=split_part(p_digest,':',1);
+  END IF;
   SELECT a.* INTO rotation FROM private.brilstash_rotation a
     JOIN private.brilstash_full_releases initial ON initial.digest=a.root AND initial.installation_id=a.installation_id
     WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid FOR UPDATE OF a;
-  IF FOUND AND (rotation.root IS DISTINCT FROM p_digest OR
+  IF requested<>'' AND requested IS DISTINCT FROM coalesce(rotation.current_digest,p_digest)
+  THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
+  IF rotation.root IS NOT NULL AND (rotation.root IS DISTINCT FROM p_digest OR
     (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp())))
   THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
   SELECT r.* INTO snapshot FROM private.brilstash_full_releases r
@@ -84,7 +93,9 @@ BEGIN
   start_at := (p_page::bigint - 1)*100;
   IF start_at >= total THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
   IF rotation.root IS NOT NULL THEN
-    UPDATE private.brilstash_rotation SET leased=true,unfinished=p_page < (total+99)/100,quiet_until=clock_timestamp()+interval '1 hour'
+    pages:=CASE WHEN p_page=1 THEN ARRAY[1] WHEN p_page=ANY(rotation.covered)
+      THEN rotation.covered ELSE array_append(rotation.covered,p_page) END;
+    UPDATE private.brilstash_rotation SET leased=true,covered=pages,unfinished=cardinality(pages) < (total+99)/100,quiet_until=clock_timestamp()+interval '1 hour'
     WHERE installation_id=rotation.installation_id;
   END IF;
   RETURN (SELECT CASE WHEN rotation.root IS NOT NULL AND rotation.root<>snapshot.digest
@@ -149,13 +160,15 @@ BEGIN
  IF (stage->>'sourceTime')::timestamptz <= prior.source_time
  OR (stage->>'sourceTime')::timestamptz < clock_timestamp()-interval '30 minutes'
  OR stage->>'pilotDigest' IS DISTINCT FROM prior.pilot_digest
- OR EXISTS (SELECT FROM jsonb_each_text(prior.identities) x
-   WHERE (stage->'identities') ? x.key AND stage->'identities'->>x.key<>x.value)
+ OR EXISTS (SELECT FROM private.brilstash_full_releases hist CROSS JOIN LATERAL jsonb_each_text(hist.identities) x
+   WHERE hist.installation_id=prior.installation_id AND (stage->'identities') ? x.key AND stage->'identities'->>x.key<>x.value)
  OR (SELECT count(*) FROM jsonb_object_keys(prior.identities) k WHERE NOT ((stage->'identities') ? k))
     > greatest(1,jsonb_array_length(prior.products)/10)
  THEN RAISE EXCEPTION 'unsafe BrilStash change'; END IF;
  IF prior.products=stage->'products' AND prior.identities=stage->'identities' THEN
-   PERFORM private.refresh_brilstash_full();
+   PERFORM private.refresh_brilstash_full((stage->>'merchantId')::uuid);
+   IF NOT EXISTS (SELECT FROM private.brilstash_full_refreshes WHERE release_id=prior.id AND checked_at=statement_timestamp())
+   THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';
  END IF;
  IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR (clock_timestamp() AT TIME ZONE 'UTC')::time >= time '22:40'
@@ -173,3 +186,16 @@ BEGIN
  RETURN 'published';
 END $$;
 REVOKE ALL ON FUNCTION private.rotate_brilstash(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE TABLE private.brilstash_uploads (
+ upload_id uuid NOT NULL, offset_bytes integer NOT NULL, chunk bytea NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(upload_id,offset_bytes)
+);
+ALTER TABLE private.brilstash_uploads ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.brilstash_uploads FROM PUBLIC,anon,authenticated,service_role;
+DO $$ BEGIN
+ IF to_regprocedure('cron.schedule(text,text,text)') IS NOT NULL THEN
+   PERFORM cron.schedule('brilstash-upload-cleanup','47 * * * *',
+     $job$DELETE FROM private.brilstash_uploads WHERE created_at<now()-interval '2 hours'$job$);
+ END IF;
+END $$;

@@ -54,7 +54,7 @@ function orderPage(integration, second = false) {
 
 export function createFixture(
   t,
-  { listOrders = (_window, page) => page, oauthStock = false } = {}
+  { listOrders = (_window, page) => page, oauthStock = () => false } = {}
 ) {
   const forbidden = [];
   const writes = [];
@@ -67,7 +67,6 @@ export function createFixture(
     throw Error(`Retirement boundary: ${action}`);
   };
   const integrations = structuredClone([oauth, selfAuthorization]);
-  integrations[0].sync_config.stock = oauthStock;
   const data = {
     marketplace_integrations: integrations,
     orders: [],
@@ -95,6 +94,8 @@ export function createFixture(
   }
   const db = {
     from(table) {
+      if (table === 'marketplace_integrations')
+        integrations[0].sync_config.stock = oauthStock();
       if (!Object.hasOwn(data, table)) deny(`database table ${table}`);
       const filters = [];
       let operation = 'select';

@@ -12,7 +12,11 @@ function setClock(t) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(firstRun) + 456 });
 }
 
-function cursorFixture(t, listingMode, { token, oauthStock = false } = {}) {
+function cursorFixture(
+  t,
+  listingMode,
+  { invalidPage = { isLastPage: false }, oauthStock } = {}
+) {
   const seen = new Set();
   return createFixture(t, {
     oauthStock,
@@ -29,9 +33,7 @@ function cursorFixture(t, listingMode, { token, oauthStock = false } = {}) {
       }
       assert.equal(requestedToken, continuation);
       if (mode === 'refused-second') return null;
-      return mode === 'truncated-second'
-        ? { ...page, isLastPage: false, nextToken: token }
-        : page;
+      return mode === 'invalid-second' ? { ...page, ...invalidPage } : page;
     },
   });
 }
@@ -225,7 +227,7 @@ for (const {
 
 test('VPS holds both auth modes when a nonterminal order page omits its continuation token', async (t) => {
   setClock(t);
-  const fixture = cursorFixture(t, () => 'truncated-second');
+  const fixture = cursorFixture(t, () => 'invalid-second');
   assertHeld(
     fixture,
     await vpsOutcome(),
@@ -235,27 +237,44 @@ test('VPS holds both auth modes when a nonterminal order page omits its continua
   );
 });
 
-for (const [token, label] of [
-  [undefined, 'a missing token'],
-  [null, 'a null token'],
-  ['', 'an empty token'],
-  [' \t', 'a blank token'],
-  [17, 'a non-string token'],
+const invalidContinuationPages = [
+  ['missing token', undefined],
+  ['null token', null],
+  ['empty token', ''],
+  ['blank token', ' \t'],
+  ['non-string token', 17],
+].map(([label, nextToken]) => [
+  label,
+  { isLastPage: false, nextToken },
+  /no usable continuation token/,
+]);
+const invalidEnvelopePages = [
+  ['missing orders', { orders: undefined }],
+  ['null orders', { orders: null }],
+  ['object orders', { orders: {} }],
+  ['string orders', { orders: '' }],
+  ['missing terminal flag', { isLastPage: undefined, nextToken: 'third-page' }],
+  ['null terminal flag', { isLastPage: null, nextToken: 'third-page' }],
+  [
+    'non-boolean terminal flag',
+    { isLastPage: 'false', nextToken: 'third-page' },
+  ],
+].map(([label, page]) => [label, page, /invalid order listing envelope/i]);
+
+for (const [label, invalidPage, errorPattern] of [
+  ...invalidContinuationPages,
+  ...invalidEnvelopePages,
 ]) {
-  test(`Edge holds and retries when a nonterminal second page has ${label}`, async (t) => {
+  test(`Edge holds and retries a second page with ${label}`, async (t) => {
     setClock(t);
-    let mode = 'truncated-second';
+    let mode = 'invalid-second';
     const ids = ['oauth-integration'];
-    const fixture = cursorFixture(t, () => mode, { token });
+    const fixture = cursorFixture(t, () => mode, {
+      invalidPage,
+      oauthStock: () => mode === 'invalid-second',
+    });
 
-    assertHeld(
-      fixture,
-      await edgeOutcome(),
-      ids,
-      initialCursor,
-      /no usable continuation token/
-    );
-
+    assertHeld(fixture, await edgeOutcome(), ids, initialCursor, errorPattern);
     mode = 'two-pages';
     await assertRecovery(t, fixture, edgeOutcome, ids, initialCursor);
   });
@@ -263,8 +282,8 @@ for (const [token, label] of [
 
 test('Edge refusal does not reach catalog work even when legacy stock is enabled', async (t) => {
   setClock(t);
-  const fixture = cursorFixture(t, () => 'truncated-second', {
-    oauthStock: true,
+  const fixture = cursorFixture(t, () => 'invalid-second', {
+    oauthStock: () => true,
   });
   assertHeld(
     fixture,

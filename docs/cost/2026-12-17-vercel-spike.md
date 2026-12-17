@@ -42,17 +42,17 @@ The patch uses one-hour split headers for the 113 known public paths only, prese
 
 ## Quiz
 
-The live flock-protected process-quiz-finalization.sh --loop runs database maintenance on the VPS. It delegates publication and privacy to the Web POST which holds the Cloudflare coordinator credential. The minute fallback shares the lock. The only retained result at inspection was a completed test_published event, sealed Dec 11 at 17:43:02 UTC. Retention lasts seven days. No scheduled or active events appeared. Fifty consecutive POSTs returned 200 over 799 seconds with 16.33 seconds median spacing.
+At inspection the flock-protected VPS loop delegated publication and privacy to the Web POST using the Cloudflare coordinator credential held on Web. The minute fallback shares the lock. The only retained result at inspection was a completed test_published event, sealed Dec 11 at 17:43:02 UTC. Retention lasts seven days. No scheduled or active events appeared. Fifty consecutive POSTs returned 200 over 799 seconds with 16.33 seconds median spacing.
 
-The patch reduces acknowledged retained polling from 15 to 60 seconds, approximately 5,760 to 1,440 calls per day before processing time. Active or pending work keeps five-second checks. Observed mutations retain the two-second floor. Privacy changes outside the three watched tables can wait up to a minute plus sweep time. The quiet period after Dec 18 may be natural expiry. Compare like retention states before crediting savings.
+The patch removes scheduled Web publication from both VPS modes. At 2,800 calls in 12 hours the target is about 5,600 fewer Vercel invocations per comparable day. Four CPU minutes per 12 hours correspond to about $0.022/day in CPU at the cycle average. Memory and transfer savings need live measurement. The VPS now runs publication and privacy directly against Cloudflare. Retained checks stay at 15 seconds and active or pending checks at five seconds. The quiet period after Dec 18 may be natural expiry. Compare like retention states before crediting savings.
 
 ## Rollout and cost check
 
-Release Web and the VPS worker through the normal reviewed pipeline before updating the Cloudflare Worker. No database or Cloudflare rule changes are needed. Compare equivalent billing days with [the cost measurement runbook](vercel-storefront-cost-measurement.md).
+Follow the [Quiz Worker and VPS cutover](../runbooks/quiz-edge-archive-retention.md#direct-vps-publication-and-privacy) first. Release Web and VPS purge changes before updating the separate storefront Cloudflare Worker. No database or Cloudflare rule changes are needed. Compare equivalent billing days with [the cost measurement runbook](vercel-storefront-cost-measurement.md).
 
 - Check the first bulk edit for one broad drain per fully covered merchant generation, continued exact completions and a final follow-up after the last product. Watch pending age, dead letters and failures. Verify a changed price on the PDP, category and home page.
 - Repeat anonymous GETs of a known comparison, check the one-hour CDN headers and HIT, and verify a self-pair returns 404. Check signed-in, RSC and preview variants for no-store. Compare unique unapproved paths and active CPU per invocation.
-- During a retained-only period, expect about 60 successful quiz POSTs per hour. Verify prompt wakeup at event changes and privacy propagation.
+- During retained and active periods, expect zero scheduled quiz GETs or POSTs to Vercel. Verify prompt wakeup at event changes and privacy propagation.
 - Separate the seat from usage. Dec 16 needs a $3.01/day reduction. At the cycle's blended $27.62/165 CPU-hours, 18 CPU minutes per 12 hours equal about $0.10/day. Even removing those CPU charges and the entire $1.28 ISR write line leaves roughly $3.13/day if all other charges hold. Measure collateral CPU, memory and transfer reductions before projecting savings. If still over budget, rank the remaining routes by origin bytes, GB-hours and CPU, and compare cold regeneration after deployments with steady traffic. Do not infer dollars from tag counts.
 
 ## Follow-up on CPU, memory and transfer

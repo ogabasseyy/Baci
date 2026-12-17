@@ -1,21 +1,22 @@
 import { logger } from '@/lib/logger';
 import type { QuizFinalizationClient } from './quiz-edge-auto-publish-queries';
+import { runBestEffortQuizEdgeSync } from './quiz-edge-sweep-runner';
 import { readQuizEdgeWorkPriority } from './quiz-edge-work-priority';
 import { hasQuizSweepWatermarksChanged } from './quiz-sweep-boundary-state';
 import type { QuizSweepWatermarks } from './quiz-sweep-watermarks';
+import {
+  getQuizVpsPublicationSecret,
+  QUIZ_PUBLICATION_ORIGIN,
+} from './quiz-vps-publication-config';
 
-const WEB_ORIGIN = 'https://usebaci.com';
-const PUBLISH_URL = `${WEB_ORIGIN}/api/quiz/finalize`;
 const QUIET_INTERVAL_MS = 60_000;
-// Acknowledged, retained-only results still need periodic privacy refreshes.
-// Watermarks and the two-minute start window can wake this loop sooner.
-const RETAINED_INTERVAL_MS = 60_000;
+// Deletions and suppressions can change without an event watermark.
+const RETAINED_INTERVAL_MS = 15_000;
 const FAILURE_RETRY_MS = 15_000;
 const ACTIVE_INTERVAL_MS = 5_000;
 const AUTH_RETRY_INTERVAL_MS = 60_000;
-const MAX_SERVER_RETRY_DELAY_MS = 60_000;
 const MIN_INTERVAL_MS = 2_000;
-const PUBLISH_TIMEOUT_MS = 4_000;
+const SWEEP_BUDGET_MS = 6_000;
 
 let active = false;
 let reportedConfigurationError = false;
@@ -26,7 +27,7 @@ let nextCheckAt = Number.NEGATIVE_INFINITY;
 let retryNotBefore = Number.NEGATIVE_INFINITY;
 let lastObservedWatermarks: QuizSweepWatermarks | null = null;
 
-export function resetQuizEdgeWebPublisher() {
+export function resetQuizEdgePublisher() {
   active = false;
   reportedConfigurationError = false;
   dirty = false;
@@ -37,21 +38,53 @@ export function resetQuizEdgeWebPublisher() {
   lastObservedWatermarks = null;
 }
 
-/** The VPS uses its existing cron credential. The coordinator key stays on Web. */
-export async function runQuizEdgeWebPublisher(
+// No Web fallback. Never follow redirects with a publication payload. Both
+// concurrent sweeps share the longest retry floor returned by Cloudflare.
+const publishToWorker: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  if (
+    url.origin !== QUIZ_PUBLICATION_ORIGIN ||
+    !url.pathname.startsWith('/api/quiz/admin/')
+  ) {
+    throw new Error('Invalid Quiz Edge publication destination');
+  }
+  const response = await fetch(input, { ...init, redirect: 'error' });
+  if (response.status === 401 || response.status === 403) {
+    if (performance.now() >= retryNotBefore) {
+      logger.warn({
+        event: 'quiz_edge_publish_unauthorized',
+        message: 'Quiz Worker rejected the VPS publication key',
+      });
+    }
+    retryNotBefore = Math.max(
+      retryNotBefore,
+      performance.now() + AUTH_RETRY_INTERVAL_MS
+    );
+  } else if (!response.ok) {
+    const seconds = Number(response.headers.get('Retry-After'));
+    if (Number.isSafeInteger(seconds) && seconds > 0) {
+      retryNotBefore = Math.max(
+        retryNotBefore,
+        performance.now() + Math.min(60, seconds) * 1000
+      );
+    }
+  }
+  return response;
+};
+
+export async function runQuizEdgePublisher(
   client: QuizFinalizationClient,
   force: boolean,
   watermarks?: QuizSweepWatermarks,
   reportPending = false
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  if (!cronSecret || (appUrl !== WEB_ORIGIN && appUrl !== `${WEB_ORIGIN}/`)) {
+  const publicationSecret = getQuizVpsPublicationSecret(process.env);
+  if (!publicationSecret) {
     if (!reportedConfigurationError) {
       logger.warn({
-        event: 'quiz_edge_web_publish_misconfigured',
+        event: 'quiz_edge_publish_misconfigured',
         message:
-          'Quiz Edge publication requires canonical Web origin and a cron credential',
+          'Quiz Edge publication requires the direct Worker and a dedicated key',
       });
       reportedConfigurationError = true;
     }
@@ -85,8 +118,6 @@ export async function runQuizEdgeWebPublisher(
   dirty = false;
   refreshOnNextPublish = false;
   let interval = RETAINED_INTERVAL_MS;
-  let attempted = false;
-  let acknowledged = false;
   let startWindowDeadline = Number.POSITIVE_INFINITY;
   try {
     const probeStartedAtMs = Date.now();
@@ -104,67 +135,33 @@ export async function runQuizEdgeWebPublisher(
       interval = ACTIVE_INTERVAL_MS;
     }
     if (kind === 'idle') return;
-    attempted = true;
     lastAttemptAt = performance.now();
-    const result = await fetch(PUBLISH_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cronSecret}`,
-        ...(requestRefresh && { 'x-quiz-refresh-snapshot': '1' }),
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
-    });
-    if (result.status === 401) {
-      retryNotBefore = performance.now() + AUTH_RETRY_INTERVAL_MS;
-      logger.warn({
-        event: 'quiz_edge_web_publish_unauthorized',
-        message: 'Quiz Edge web publisher rejected the VPS cron credential',
-      });
-      return;
-    }
-    if (!result.ok) {
-      const retrySeconds = Number(result.headers.get('Retry-After'));
-      if (Number.isSafeInteger(retrySeconds) && retrySeconds > 0) {
-        retryNotBefore =
-          performance.now() +
-          Math.min(retrySeconds * 1_000, MAX_SERVER_RETRY_DELAY_MS);
+    const { pending } = await runBestEffortQuizEdgeSync(
+      client,
+      SWEEP_BUDGET_MS,
+      {
+        fetchImpl: publishToWorker,
+        publicationSecret,
+        reuseSnapshots: true,
+        force: requestRefresh,
       }
-      logger.warn({
-        event: 'quiz_edge_web_publish_failed',
-        message: 'Quiz Edge web publisher returned a non-success status',
-        status: result.status,
-      });
-      return;
-    }
-    const body: unknown = await result.json();
-    if (
-      body &&
-      typeof body === 'object' &&
-      'pending' in body &&
-      typeof body.pending === 'boolean'
-    ) {
-      acknowledged = true;
-      if (body.pending) {
-        interval = ACTIVE_INTERVAL_MS;
-        if (reportPending) {
-          logger.info({
-            event: 'quiz_edge_web_publish_pending',
-            message: 'Quiz Edge work remains for the next scheduled VPS retry',
-          });
-        }
-      }
+    );
+    if (pending) {
+      interval = ACTIVE_INTERVAL_MS;
+      if (reportPending)
+        logger.info({
+          event: 'quiz_edge_publish_pending',
+          message: 'Quiz Edge work remains for the next VPS sweep',
+        });
     }
   } catch {
+    refreshOnNextPublish ||= requestRefresh;
+    interval = FAILURE_RETRY_MS;
     logger.warn({
-      event: 'quiz_edge_web_publish_failed',
-      message: 'Quiz Edge web publisher request failed',
+      event: 'quiz_edge_publish_failed',
+      message: 'Direct Quiz Edge publication failed',
     });
   } finally {
-    if (attempted && !acknowledged) {
-      refreshOnNextPublish ||= requestRefresh;
-      interval = Math.min(interval, FAILURE_RETRY_MS);
-    }
     nextCheckAt = Math.min(performance.now() + interval, startWindowDeadline);
     active = false;
   }

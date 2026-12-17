@@ -87,6 +87,7 @@ import {
   requireConfiguredSecret,
   verifyAdmissionTicket,
   verifyInternalCoordinatorAuth,
+  verifyQuizPublicationAuth,
 } from './ticket';
 
 export { AppCheckJtiDO } from './app-check-jti';
@@ -133,6 +134,7 @@ interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
   QUIZ_INTERNAL_COORDINATOR_SECRET?: string;
+  QUIZ_EDGE_PUBLICATION_SECRET?: string;
   QUIZ_DEMO_INVITE_CODE?: string;
   QUIZ_BATCH_WORKER_JWT?: string;
   SUPABASE_URL?: string;
@@ -1725,9 +1727,10 @@ export default {
         request.method === 'POST' &&
         path === '/api/quiz/admin/materialize-shards'
       ) {
-        verifyInternalCoordinatorAuth(
+        verifyQuizPublicationAuth(
           request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
+          env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+          env.QUIZ_EDGE_PUBLICATION_SECRET
         );
         const body = parseMaterializeShardsPayload(await readJsonBody(request));
         const shardCount = getShardCount(env);
@@ -1880,6 +1883,7 @@ export default {
         readJsonBody,
         jsonResponse,
         coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        publicationSecret: env.QUIZ_EDGE_PUBLICATION_SECRET,
         eventsKv: eventsKvConfig.readKv,
         requireEventsKvMirror: eventsKvConfig.mirrorEnabled,
         supabaseUrl: env.SUPABASE_URL,

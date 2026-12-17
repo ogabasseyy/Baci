@@ -385,13 +385,14 @@ describe('web cron worker', () => {
     );
   });
 
-  it('retains the quiz finalization endpoint for safe deployment transitions', () => {
-    assert.equal(
-      buildWebCronUrl({
-        baseUrl: 'https://ogabassey.com',
-        path: '/api/quiz/finalize',
-      }).toString(),
-      'https://ogabassey.com/api/quiz/finalize'
+  it('refuses to schedule quiz finalization on Web', () => {
+    assert.throws(
+      () =>
+        buildWebCronUrl({
+          baseUrl: 'https://usebaci.com',
+          path: '/api/quiz/finalize',
+        }),
+      /Unsupported web cron path/
     );
   });
 

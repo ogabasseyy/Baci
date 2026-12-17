@@ -9,10 +9,7 @@ import {
 import type { QuizEventsKvNamespace } from './events-kv-store';
 import { publishEventsSnapshot } from './publish-events-snapshot';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
-import {
-  requireConfiguredSecret,
-  verifyInternalCoordinatorAuth,
-} from './ticket';
+import { requireConfiguredSecret, verifyQuizPublicationAuth } from './ticket';
 
 export { resetRawSnapshotCacheForTests };
 
@@ -42,6 +39,7 @@ export interface EdgeOffloadRouteDeps {
     headers?: Record<string, string>
   ) => Response;
   coordinatorSecret?: string;
+  publicationSecret?: string;
   eventsKv?: QuizEventsKvNamespace;
   requireEventsKvMirror?: boolean;
   supabaseUrl?: string;
@@ -70,9 +68,10 @@ export async function handleEdgeOffloadRoute(
     request.method === 'GET' &&
     path === '/api/quiz/admin/materialize-shards'
   ) {
-    verifyInternalCoordinatorAuth(
+    verifyQuizPublicationAuth(
       request.headers.get('Authorization'),
-      deps.coordinatorSecret
+      deps.coordinatorSecret,
+      deps.publicationSecret
     );
     const eventId = url.searchParams.get('eventId')?.trim() ?? '';
     if (!eventId) {
@@ -94,9 +93,10 @@ export async function handleEdgeOffloadRoute(
     (request.method === 'GET' || request.method === 'POST') &&
     path === '/api/quiz/admin/sync-cursor'
   ) {
-    verifyInternalCoordinatorAuth(
+    verifyQuizPublicationAuth(
       request.headers.get('Authorization'),
-      deps.coordinatorSecret
+      deps.coordinatorSecret,
+      deps.publicationSecret
     );
     const key = url.searchParams.get('key')?.trim() ?? 'auto_publish';
     if (!/^[a-z0-9_-]{1,32}$/i.test(key)) {
@@ -125,9 +125,10 @@ export async function handleEdgeOffloadRoute(
   }
 
   if (request.method === 'POST' && path === '/api/quiz/admin/privacy-state') {
-    verifyInternalCoordinatorAuth(
+    verifyQuizPublicationAuth(
       request.headers.get('Authorization'),
-      deps.coordinatorSecret
+      deps.coordinatorSecret,
+      deps.publicationSecret
     );
     const parsed = privacyStateBodySchema.safeParse(
       await deps.readJsonBody(request)

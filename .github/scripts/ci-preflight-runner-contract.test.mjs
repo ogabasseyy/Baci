@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import { privateRunnerRouteWithTrust } from './ci-private-runner-contract-utils.mjs';
 
 const routes = {
-  'checkout-browser': ['stage', 'checkout-browser'],
+  'checkout-browser': ['checkout-browser'],
   security: ['changes'],
   'dependency-review': ['private-dependency-review-unavailable'],
   codeql: ['private-unavailable'],
@@ -24,7 +24,6 @@ const controls = [
   ['review-first-ci-nudge', 'nudge', 'issue_comment'],
   ['review-first-ci-nudge', 'nudge', 'workflow_run'],
   ['review-first-ci-nudge', 'nudge', 'schedule'],
-  ['review-first-ci-nudge', 'nudge', 'pull_request_target'],
   ['gemini-code-review', 'gemini-review', 'pull_request'],
   ['gemini-code-review', 'gemini-review', 'issue_comment'],
 ];
@@ -79,3 +78,13 @@ for (const [file, jobs] of Object.entries(routes)) {
 }
 for (const [file, job, event] of controls) verify(file, job, 'control', event);
 for (const job of ['semgrep', 'secrets-scan']) verify('security', job, 'scan', 'pull_request');
+
+test('review helper ignores privileged pull request triggers on private control runners', () => {
+  const nudge = YAML.parse(readFileSync('.github/workflows/review-first-ci-nudge.yml', 'utf8'));
+  assert.doesNotMatch(nudge.jobs.nudge['runs-on'], /pull_request_target/);
+});
+
+test('browser workflow reuses the CI stage without an independent runner', () => {
+  const browser = YAML.parse(readFileSync('.github/workflows/checkout-browser.yml', 'utf8'));
+  assert.equal(browser.jobs.stage, undefined);
+});

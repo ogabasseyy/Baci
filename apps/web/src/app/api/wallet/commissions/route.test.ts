@@ -89,3 +89,20 @@ it('does not pass through private fields or let the browser set the destination'
   ).toBe(400);
   expect(execute).toHaveBeenCalledTimes(1);
 });
+
+it('requires a separate expense wallet before enabling payouts', async () => {
+  vi.stubEnv('PIGGYVEST_COMMISSION_PAYOUTS', 'test');
+  vi.stubEnv('PIGGYVEST_COMMISSION_WALLET_ID', 'source');
+  vi.stubEnv('COMMISSION_DESTINATION_KEY', 'aa'.repeat(32));
+  vi.stubEnv('REFUND_ACCOUNT_VERIFICATION', 'test');
+  vi.stubEnv('PAYSTACK_SECRET_KEY', 'sk_test_fixture');
+  execute.mockResolvedValue({ rows: [{ result: { items: [] } }] });
+  for (const expense of ['', 'source', 'expense']) {
+    vi.stubEnv('PIGGYVEST_COMMISSION_EXPENSE_WALLET_ID', expense);
+    expect(await (await GET(request())).json()).toEqual({
+      items: [],
+      enabled: expense === 'expense',
+    });
+  }
+  vi.unstubAllEnvs();
+});

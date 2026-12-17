@@ -26,9 +26,13 @@ Check private.share_offers for the resulting rule. Delete the rule to stop new r
 
 Apply the primary wallet, Share & Earn and refund account migrations before `20261217170000_commission_payouts.sql`. Use the existing restricted primary wallet executor and Paystack verification configuration. Set server-only `COMMISSION_DESTINATION_KEY` to a dedicated random 32-byte key encoded as 64 hex characters. Keep this key stable, separate from the fingerprint secret. Any key rotation requires re-encryption of stored destinations before cutover.
 
-For staging, configure `PIGGYVEST_COMMISSION_WALLET_ID` with the intended Ogabassey business wallet, `PIGGYVEST_COMMISSION_PAYOUTS=test` and `REFUND_ACCOUNT_VERIFICATION=test`. A missing approval flag blocks new transfers. Status checks can still run with the primary runtime in recovery mode. Bank names must match across the Paystack and PiggyVest lists. Ambiguous mappings block approval.
+Set two distinct server-only IDs from the same business, branch and environment. Use `PIGGYVEST_COMMISSION_WALLET_ID` for the business API wallet and `PIGGYVEST_COMMISSION_EXPENSE_WALLET_ID` for its Expense Profile. Select Business Owner and that same Expense Profile in PiggyVest’s fee settings. The provider controls fee routing. Setting the IDs in Baci does not change the provider setting.
 
-Before opening production, confirm the business wallet ID, permissions, outbound fee and fee payer, then demonstrate a successful bank transfer, a failed transfer and a matching status lookup in staging. Production requires explicit `live` settings for both features and the production primary wallet runtime. Never use customer or savings wallets as the commission source.
+Fund the API wallet for the full commission and the Expense Profile for fees. Approval checks both wallets before claiming a request. A positive fee balance is not a quote or a guarantee of sufficient funds. No automatic top-up or fee deduction from customer earnings occurs. Resolve wallet warnings before approving again. After submission, only check the original reference.
+
+For staging, set `PIGGYVEST_COMMISSION_PAYOUTS=test` and `REFUND_ACCOUNT_VERIFICATION=test`. A missing approval flag blocks new transfers. Status checks can still run with the primary runtime in recovery mode. Bank names must match across the Paystack and PiggyVest lists. Ambiguous mappings block approval.
+
+Before a separately authorized live test, verify the production wallet IDs, payout permissions and fee payer. Check both wallet debits and the beneficiary credit for that test before opening general payouts. The December staging bank transfer remained unresolved at last check. Production requires explicit `live` settings for both features and the production primary wallet runtime. Never use customer or savings wallets as the commission source.
 
 ## Local verification
 

@@ -40,6 +40,8 @@ export function commissionText(item: CommissionRow) {
       currency: 'NGN',
     }).format(kobo / 100);
   return {
+    approval:
+      'Send the full commission from the business wallet to the verified account? Keep the Expense Profile funded for transfer fees.',
     title: `${item.name} @${item.handle} · ${money(item.amount)}`,
     destination: item.tail
       ? `${item.bank} •••${item.tail}`
@@ -70,10 +72,24 @@ export async function loadCommissions(
   if (decision) {
     try {
       const { state } = z
-        .object({ state: z.enum(['processing', 'paid', 'failed', 'rejected']) })
+        .object({
+          state: z.enum([
+            'processing',
+            'paid',
+            'failed',
+            'rejected',
+            'expense_unavailable',
+            'source_unavailable',
+          ]),
+        })
         .parse(await call(commissionCommand(decision.item, decision.action)));
       notice = {
-        processing: 'Processing. Check status before taking further action.',
+        expense_unavailable:
+          'No transfer was sent. Check the PiggyVest Expense Profile and its balance for transfer fees, then approve again.',
+        source_unavailable:
+          'No transfer was sent. Check the PiggyVest business wallet and its balance, then approve again.',
+        processing:
+          'Awaiting PiggyVest confirmation. Use Check status. Do not send another payout.',
         paid: 'PiggyVest confirmed payment.',
         failed: 'Payment failed. Reconcile with PiggyVest before retrying.',
         rejected: 'Request rejected. Eligible commissions are available again.',

@@ -61,8 +61,12 @@ async function handle(req: NextRequest, submit: boolean) {
     };
     const key = destinationKey();
     const mode = environment === 'production' ? 'live' : 'test';
+    const expenseId =
+      process.env.PIGGYVEST_COMMISSION_EXPENSE_WALLET_ID?.trim() || null;
     const source =
       active &&
+      expenseId &&
+      expenseId !== process.env.PIGGYVEST_COMMISSION_WALLET_ID?.trim() &&
       key &&
       process.env.PIGGYVEST_COMMISSION_PAYOUTS === mode &&
       refundConfig(environment)
@@ -104,6 +108,7 @@ async function handle(req: NextRequest, submit: boolean) {
         store,
         key,
         source,
+        expenseId,
         secret: fingerprintKey,
         token: runtime.providerToken,
       },

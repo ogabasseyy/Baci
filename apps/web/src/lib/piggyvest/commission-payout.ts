@@ -2,7 +2,11 @@ import 'server-only';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getBanks } from '@/lib/paystack';
-import { PiggyvestApiError } from './client';
+import {
+  PiggyvestApiError,
+  type PiggyvestClientConfig,
+  piggyvestRequest,
+} from './client';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
 import { refundAccountDigest } from './refund-account';
@@ -13,7 +17,27 @@ import {
   resolveAccountName,
   transferToBank,
 } from './transfers';
-import { retrievePiggyvestWallet } from './wallets';
+
+// Require explicit business ownership. A missing customer field is not proof.
+const payoutWallet = z.object({
+  id: z.string(),
+  business_id: z.string().min(1),
+  branch_id: z.string().min(1),
+  api_customer_id: z.null(),
+  currency: z.literal('NGN'),
+  status: z.literal('active'),
+  type: z.enum(['api', 'expense']),
+  balance: z.int().nonnegative(),
+  is_frozen: z.literal(false),
+  has_an_active_lien: z.literal(false),
+});
+function readPayoutWallet(config: PiggyvestClientConfig, walletId: string) {
+  return piggyvestRequest(
+    config,
+    payoutWallet,
+    `/api/v1/wallet/${encodeURIComponent(walletId)}`
+  ).catch(() => null);
+}
 
 // Cross-provider alias confirmed in sandbox. Require both the Paystack
 // code and canonical name, and refuse ambiguous bank lists.
@@ -84,11 +108,12 @@ type Context = {
   secret: string;
   token: string;
   source: string | null;
+  expenseId: string | null;
   key: Buffer | null;
   store: (cmd: Record<string, string>) => Promise<unknown>;
 };
 export async function processCommission(
-  { scope, secret, token, source, key, store }: Context,
+  { scope, secret, token, source, expenseId, key, store }: Context,
   input: z.infer<typeof commissionInput>
 ) {
   const { id, action } = input;
@@ -137,6 +162,8 @@ export async function processCommission(
   const parsed = requested.safeParse(row);
   if (
     !source ||
+    !expenseId ||
+    expenseId === source ||
     !key ||
     !parsed.success ||
     input.action !== 'approve' ||
@@ -146,18 +173,29 @@ export async function processCommission(
   const r = parsed.data;
   const accountNumber = openDestination(key, r.digest, r.sealed);
   if (!matches(r, accountNumber)) return 'blocked';
-  const wallet = await retrievePiggyvestWallet(config, source);
+  const [wallet, expense] = await Promise.all([
+    readPayoutWallet(config, source),
+    readPayoutWallet(config, expenseId),
+  ]);
   if (
+    !wallet ||
     wallet.id !== source ||
-    wallet.api_customer_id !== undefined ||
+    wallet.type !== 'api' ||
     wallet.business_id !== scope.businessId ||
-    wallet.currency !== 'NGN' ||
-    wallet.status !== 'active' ||
-    wallet.balance < r.amount ||
-    wallet.is_frozen ||
-    wallet.has_an_active_lien
+    wallet.balance < r.amount
   )
-    return 'blocked';
+    return 'source_unavailable';
+  // PiggyVest selects the fee payer. Never subtract an estimated fee from
+  // the commission or use the sandbox funding endpoint for a real payout.
+  if (
+    !expense ||
+    expense.id !== expenseId ||
+    expense.type !== 'expense' ||
+    expense.business_id !== scope.businessId ||
+    expense.branch_id !== wallet.branch_id ||
+    expense.balance === 0
+  )
+    return 'expense_unavailable';
   // The verified bank is a Paystack code. Never use it directly with PiggyVest.
   const verified = (await getBanks()).filter((b) => b.code === r.bank);
   if (verified.length !== 1) return 'blocked';

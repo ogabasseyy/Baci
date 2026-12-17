@@ -124,7 +124,7 @@ export function CommissionPayouts() {
                   <View>
                     <Text style={text}>
                       {confirm.action === 'approve'
-                        ? 'Send this amount from the PiggyVest business wallet to the verified account above?'
+                        ? t.approval
                         : 'Reject this request and release eligible commissions?'}
                     </Text>
                     {button(

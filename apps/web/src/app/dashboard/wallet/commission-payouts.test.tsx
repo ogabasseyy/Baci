@@ -30,6 +30,7 @@ it('requires confirmation before submitting the reviewed payout', async () => {
   render(<CommissionPayouts />);
   fireEvent.click(screen.getByText('Commission payouts'));
   fireEvent.click(await screen.findByText('Approve & Pay'));
+  expect(screen.getByText(/Expense Profile/)).toBeTruthy();
   expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText('Confirm payment'));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));

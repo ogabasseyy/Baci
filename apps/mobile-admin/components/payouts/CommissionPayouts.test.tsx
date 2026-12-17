@@ -35,3 +35,19 @@ it('blocks approval without a verified account and confirms rejection', async ()
     id,
   });
 });
+
+it('explains how to unblock an unfunded Expense Profile without resubmitting', async () => {
+  const api = vi.mocked(apiClient).mockClear();
+  const queue = { items: [{ ...item, tail: '789' }], enabled: true };
+  api
+    .mockResolvedValueOnce(queue)
+    .mockResolvedValueOnce({ state: 'expense_unavailable' })
+    .mockResolvedValueOnce(queue);
+  render(<CommissionPayouts />);
+  fireEvent.click(screen.getByText('Commission payouts'));
+  fireEvent.click(await screen.findByText('Approve & Pay'));
+  expect(screen.getByText(/Expense Profile/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Confirm payment'));
+  expect(await screen.findByText(/No transfer was sent/)).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(3);
+});

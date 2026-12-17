@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PiggyvestApiError } from './client';
 import {
   commissionBank,
@@ -8,7 +8,6 @@ import {
 } from './commission-payout';
 import { refundAccountDigest } from './refund-account';
 import { queryTransactionStatus, transferToBank } from './transfers';
-import { retrievePiggyvestWallet } from './wallets';
 
 vi.mock('@/lib/paystack', () => ({
   getBanks: async () => [{ code: '007', name: 'Bank' }],
@@ -19,15 +18,32 @@ vi.mock('./transfers', () => ({
   transferToBank: vi.fn(),
   queryTransactionStatus: vi.fn(),
 }));
-vi.mock('./wallets', () => ({
-  retrievePiggyvestWallet: vi.fn(async () => ({
-    id: 'business',
-    business_id: 'shop',
-    currency: 'NGN',
-    balance: 550000,
-    status: 'active',
-  })),
-}));
+const business = {
+  id: 'business',
+  business_id: 'shop',
+  branch_id: 'main',
+  type: 'api',
+  api_customer_id: null,
+  currency: 'NGN',
+  balance: 550000,
+  status: 'active',
+  is_frozen: false,
+  has_an_active_lien: false,
+};
+const expense = { ...business, id: 'expense', type: 'expense', balance: 50000 };
+function response(data: unknown) {
+  return Response.json({ status: true, message: 'ok', data });
+}
+const lookup = vi.fn(async (url: string) =>
+  response(url.endsWith('/expense') ? expense : business)
+);
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('fetch', lookup);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const id = '12090001-0000-4000-8000-000000000001';
 const scope = {
   customerId: 'c',
@@ -65,6 +81,7 @@ function fixture() {
     secret: 'secret',
     token: 'test',
     source: 'business',
+    expenseId: 'expense',
     key,
   };
 }
@@ -78,11 +95,10 @@ it('refuses arbitrary recipients, changed amounts and unverified account binding
 });
 it('refuses a customer wallet or a lost claim', async () => {
   const ctx = fixture();
-  vi.mocked(retrievePiggyvestWallet).mockResolvedValueOnce({
-    ...(await retrievePiggyvestWallet({ token: 'test' }, 'business')),
-    api_customer_id: 'customer',
-  });
-  expect(await processCommission(ctx, input)).toBe('blocked');
+  lookup.mockResolvedValueOnce(
+    response({ ...business, api_customer_id: 'customer' })
+  );
+  expect(await processCommission(ctx, input)).toBe('source_unavailable');
   ctx.store
     .mockResolvedValueOnce(ctx.record)
     .mockResolvedValueOnce({ state: 'blocked' });
@@ -148,4 +164,43 @@ it('records an explicit bank refusal as failed with no payment or retry', async 
   expect(await processCommission(ctx, input)).toBe('failed');
   expect(ctx.store).toHaveBeenLastCalledWith({ action: 'failed', id });
   expect(transferToBank).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { balance: 0 },
+  { branch_id: 'other' },
+  { business_id: 'other' },
+  { type: 'api' },
+  { is_frozen: true },
+  { has_an_active_lien: true },
+  { api_customer_id: 'customer' },
+  { id: 'other' },
+])('keeps the request available when the fee wallet is unusable %o', async (change) => {
+  const ctx = fixture();
+  lookup
+    .mockResolvedValueOnce(response(business))
+    .mockResolvedValueOnce(response({ ...expense, ...change }));
+  expect(await processCommission(ctx, input)).toBe('expense_unavailable');
+  expect(ctx.store).toHaveBeenCalledTimes(1);
+  expect(transferToBank).not.toHaveBeenCalled();
+});
+it('keeps a delayed transfer locked even if payout wallets are disabled', async () => {
+  const ctx = fixture();
+  ctx.record.state = 'processing';
+  vi.mocked(queryTransactionStatus).mockRejectedValueOnce(
+    new PiggyvestApiError(
+      'PIGGYVEST_REQUEST_ERROR',
+      'Transaction Not Found',
+      404
+    )
+  );
+  expect(
+    await processCommission(
+      { ...ctx, source: null, expenseId: null },
+      { action: 'check', id }
+    )
+  ).toBe('processing');
+  expect(ctx.store).toHaveBeenCalledTimes(1);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(transferToBank).not.toHaveBeenCalled();
 });

@@ -5,6 +5,8 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { phoneOptionWords } from './phone-option-words';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 
+import { verifiedConditionExclusion } from './verified-condition-exclusion';
+
 function groundedColors(text: string, parsed: string[], proposed: string[]) {
   const clause = phoneOptionWords(text);
   const explicit = proposed.filter((color) => {
@@ -48,6 +50,7 @@ export function groundedPhoneOptions(
     colors: colors.length ? colors : evidenced.colors,
     conditions: options.conditions.length
       ? options.conditions
-      : evidenced.conditions,
+      : (verifiedConditionExclusion(clause, target)?.conditions ??
+        evidenced.conditions),
   };
 }

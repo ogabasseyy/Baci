@@ -14,7 +14,9 @@ const PREFERENCE =
 function explicitFinishes(options: string, proposed: string[]) {
   // Validate a complete group of merchant-defined alternatives together.
   // Mask longer spans first so "mystic bronze" does not also select "bronze".
-  let remaining = phoneOptionWords(options);
+  let remaining = phoneOptionWords(options)
+    .replace(/\bas (?:the )?(?:finish|colou?r)\b/g, ' ')
+    .replace(/\bof (storage|capacity)\b/g, ' $1 ');
   const matched = new Set<string>();
   const spans = proposed
     .map((color) => ({ color, span: phoneOptionWords(color) }))
@@ -72,40 +74,50 @@ export function readPhoneOptionEvidence(
         )
       : [];
   const storageQuote = quote(target.optionEvidence?.storage);
-  const finishQuote = quote(target.optionEvidence?.colors);
-  // Validate the complete preference, including words after the quote.
-  // A planner citation can end partway through a noun phrase.
-  const completeQuote =
-    finishQuote &&
-    clause.split(/[.!?;]/u).some((part) => {
-      const cited = finishQuote
-        .trim()
-        .toLowerCase()
-        .replace(/[.!?;,]+$/u, '');
-      const start = part.toLowerCase().lastIndexOf(cited);
-      if (start < 0) {
+  // Citations identify spans, not the boundaries of the user's preference.
+  // Validate the surrounding option group even if the planner quotes only
+  // the finish or also includes a separate follow-up question.
+  const groups = (citation?: string) => {
+    const cited = phoneOptionWords(citation ?? '');
+    if (!cited.trim() || !text.includes(cited)) return [];
+    return clause
+      .split(/[.!?;](?!\d)/u)
+      .map((part) => part.trim())
+      .filter((part) => {
         const words = phoneOptionWords(part);
-        return (
-          words.endsWith(evidence) &&
-          !isPhoneOptionExcluded(words.slice(0, -evidence.length))
-        );
-      }
-      const tail = part.slice(start + cited.length);
-      return (
-        /^\s*(?:as (?:the )?(?:finish|colou?r)\s*)?(?:,|$)/i.test(tail) &&
-        !isPhoneOptionExcluded(part.slice(0, start))
-      );
-    });
-  const preferred = completeQuote
-    ? explicitFinishes(
-        finishQuote
-          .trim()
-          .replace(PREFERENCE, '$1')
-          .replace(/\bas (?:the )?(?:finish|colou?r)[.!?]?$/i, ''),
-        target.colors
+        return words.trim() && (cited.includes(words) || words.includes(cited));
+      });
+  };
+  const preferred = groups(target.optionEvidence?.colors).flatMap((group) => {
+    const start = group.toLowerCase().indexOf(
+      target.optionEvidence?.colors
+        ?.trim()
+        .toLowerCase()
+        .replace(/[.!?;]+$/u, '') ?? ''
+    );
+    const from = start > 0 && PREFERENCE.test(group.slice(start)) ? start : 0;
+    if (isPhoneOptionExcluded(group.slice(0, from))) return [];
+    const preference = group.slice(from);
+    if (!PREFERENCE.test(preference)) return [];
+    const options = preference.replace(PREFERENCE, '$1');
+    const label = /\bas (?:the )?(?:finish|colou?r)\b/i.exec(options);
+    const finishGroup = label ? options.slice(0, label.index) : options;
+    return explicitFinishes(finishGroup, target.colors).filter((color) =>
+      evidence.includes(phoneOptionWords(color))
+    );
+  });
+  const citedConditions = target.optionEvidence?.conditions;
+  const standaloneCondition = referenced
+    ? groups(citedConditions).find(
+        (part) =>
+          isPhoneOptionOnlyText(
+            omitPhoneOptions(part).replace(/\bonly\b/gi, ' ')
+          ) &&
+          !hasNegatedPhoneSelection(part) &&
+          parsePhoneOptions(part).conditions.length
       )
-    : [];
-  const conditionQuote = quote(target.optionEvidence?.conditions);
+    : undefined;
+  const conditionQuote = standaloneCondition ?? quote(citedConditions);
   const storage = storageQuote ? parsePhoneOptions(storageQuote).storage : [];
   const conditions = conditionQuote
     ? parsePhoneOptions(conditionQuote).conditions

@@ -1,0 +1,169 @@
+import { expect, it } from 'vitest';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
+import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
+
+const phone = {
+  model: 'iphone 16',
+  storage: [128],
+  colors: [],
+  conditions: [],
+};
+const prior: ShoppingState = { version: 1, targets: [phone], budget: null };
+type Conditions = ShoppingPlan['targets'][number]['conditions'];
+function check(latest: string, evidence: string, conditions: Conditions) {
+  const plan = groundPhoneShoppingPlan({
+    latest,
+    prior,
+    plan: {
+      intent: 'lookup',
+      priority: 'stock',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          colors: ['ultramarine'],
+          reference: 0,
+          conditions,
+          optionEvidence: {
+            conditions: evidence,
+            colors: 'I prefer ultramarine as the finish',
+          },
+        },
+      ],
+    },
+  });
+  return (
+    plan &&
+    compileShoppingIntent(plan, 'NGN', prior, latest)?.selectionFor(
+      'iphone 16',
+      0
+    )
+  );
+}
+it.each([
+  ['I don’t want used', ['new', 'open_box']],
+  ['I do not want open box', ['used', 'new']],
+  ['I don’t want new', ['used', 'open_box']],
+] as [
+  string,
+  Conditions,
+][])('validates the full complement of a verified condition and keeps the finish for %s', (evidence, conditions) => {
+  const item = check(
+    `${evidence}. I prefer ultramarine as the finish. Do you have it?`,
+    evidence,
+    conditions
+  );
+  expect(item?.unverifiedRequirements).toBeFalsy();
+  expect(item?.conditions.sort()).toEqual([...conditions].sort());
+  expect(item?.colors).toEqual(['ultramarine']);
+  expect(item?.storage).toEqual([128]);
+});
+it.each([
+  ["I don't want used.", 'I prefer new phones', ['new', 'open_box']],
+  ["I don't want used.", "I don't want used", ['new', 'used']],
+  ["I don't want used.", "I don't want used", ['new']],
+  ["I don't want used or open box.", "I don't want used", ['new', 'open_box']],
+  [
+    "I don't want used, open box or demo.",
+    "I don't want used",
+    ['new', 'open_box'],
+  ],
+  ["I don't want used. No red.", "I don't want used", ['new', 'open_box']],
+  [
+    "I don't want used. I need it unlocked.",
+    "I don't want used",
+    ['new', 'open_box'],
+  ],
+  [
+    "I don't want used. It must be factory sealed.",
+    "I don't want used",
+    ['new', 'open_box'],
+  ],
+  ["I don't want used. No 128 GB.", "I don't want used", ['new', 'open_box']],
+] as [
+  string,
+  string,
+  Conditions,
+][])('keeps other requirements and unproven complements unverified for %s', (text, evidence, conditions) => {
+  expect(check(text, evidence, conditions)?.unverifiedRequirements).toBe(true);
+});
+
+it.each([
+  ['New only please. Can you check again?', 'New only please.', ['new']],
+  ['Open box only. What does that cost?', 'Open box only', ['open_box']],
+  [
+    'I bought a new case only. Can you check again?',
+    'new case only',
+    ['new', 'open_box'],
+  ],
+  [
+    'Not new only please. Can you check again?',
+    'new only please',
+    ['new', 'open_box'],
+  ],
+] as [
+  string,
+  string,
+  Conditions,
+][])('changes the condition set only for a whole affirmative preference in %s', (latest, conditions, expected) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: {
+      ...prior,
+      targets: [
+        { ...phone, colors: ['ultramarine'], conditions: ['new', 'open_box'] },
+      ],
+    },
+    plan: {
+      intent: 'lookup',
+      priority: 'stock',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          conditions: [conditions.startsWith('Open') ? 'open_box' : 'new'],
+          optionEvidence: { conditions },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0].conditions).toEqual(expected);
+  expect(result?.targets[0].colors).toEqual(['ultramarine']);
+});
+
+it('verifies a complete condition sentence in a longer citation', () => {
+  const latest = 'New only please. Can you check again?';
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: {
+      ...prior,
+      targets: [{ ...phone, conditions: ['new', 'open_box'] }],
+    },
+    plan: {
+      intent: 'lookup',
+      priority: 'stock',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          conditions: ['new'],
+          optionEvidence: { conditions: latest },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0].conditions).toEqual(['new']);
+});
+
+it('verifies the cited condition when the quote spans the whole request', () => {
+  const latest =
+    'I don’t want used. I prefer ultramarine as the finish. Do you have it?';
+  const item = check(latest, latest, ['new', 'open_box']);
+  expect(item?.unverifiedRequirements).toBeFalsy();
+  expect(item?.conditions).toEqual(['new', 'open_box']);
+  expect(item?.colors).toEqual(['ultramarine']);
+});

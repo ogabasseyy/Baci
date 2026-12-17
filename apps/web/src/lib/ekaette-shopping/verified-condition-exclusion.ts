@@ -1,0 +1,49 @@
+import { negatedPhoneSelections } from '@/app/api/chat/has-negated-phone-selection';
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import {
+  type ShoppingPlan,
+  shoppingPlanSchema,
+} from '@/schemas/ekaette-shopping-plan';
+import { phoneOptionWords } from './phone-option-words';
+
+const conditions =
+  shoppingPlanSchema.shape.targets.element.shape.conditions.element.options;
+
+// An exclusion can be represented as a positive filter only for a closed
+// catalogue dimension. Prove the exact complement and remove only the
+// verified token from the unsupported-requirements check.
+export function verifiedConditionExclusion(
+  text: string,
+  target: ShoppingPlan['targets'][number]
+) {
+  const evidence = target.optionEvidence?.conditions;
+  if (!evidence || !target.conditions.length) return;
+  const excluded = negatedPhoneSelections(text);
+  if (excluded.length !== 1) return;
+  const [match] = excluded;
+  const [condition] = parsePhoneOptions(match[0]).conditions;
+  if (!condition) return;
+  const end = match.index + match[0].length;
+  const prefix =
+    text
+      .slice(0, end)
+      .split(/[.!?;]/u)
+      .at(-1) ?? '';
+  const cited = phoneOptionWords(evidence);
+  if (
+    !phoneOptionWords(text).includes(cited) ||
+    !cited.includes(phoneOptionWords(prefix)) ||
+    !/^\s*(?:[.!?;]|$)/u.test(text.slice(end))
+  )
+    return;
+  const remainingConditions = conditions.filter((value) => value !== condition);
+  if (
+    target.conditions.length !== remainingConditions.length ||
+    !remainingConditions.every((value) => target.conditions.includes(value))
+  )
+    return;
+  return {
+    conditions: remainingConditions,
+    remaining: `${text.slice(0, match.index)} ${text.slice(end)}`,
+  };
+}

@@ -208,3 +208,42 @@ it.each([
   );
   expect(result.colors).toEqual(wanted);
 });
+
+it.each([
+  [
+    'I prefer ultramarine as the finish and 256 GB of storage.',
+    'I prefer ultramarine as the finish and 256 GB of storage.',
+  ],
+  [
+    'I prefer ultramarine as the finish and 256 GB of storage.',
+    'I prefer ultramarine as the finish',
+  ],
+  [
+    'I prefer ultramarine as the finish and 256 GB of storage.',
+    'ultramarine as the finish',
+  ],
+  [
+    'I prefer 256 GB of storage and ultramarine as the finish.',
+    'I prefer 256 GB of storage and ultramarine as the finish.',
+  ],
+  ['I prefer ultramarine and 256 GB of storage.', 'I prefer ultramarine'],
+  [
+    'I prefer ultramarine as the finish. Can you check 256 GB?',
+    'I prefer ultramarine as the finish. Can you check 256 GB?',
+  ],
+])('grounds the cited preference in its full option group for %s with quote %s', (clause, evidence) => {
+  const result = groundedPhoneOptions(
+    clause,
+    {
+      model: 'iphone 16',
+      conditions: [],
+      storage: [256],
+      colors: ['ultramarine'],
+      reference: 0,
+      optionEvidence: { colors: evidence, storage: clause },
+    },
+    true,
+    true
+  );
+  expect(result.colors).toEqual(['ultramarine']);
+});

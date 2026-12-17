@@ -13,7 +13,9 @@ import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
+import { verifiedConditionExclusion } from './verified-condition-exclusion';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
+
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
@@ -103,7 +105,7 @@ export function compileShoppingIntent(
       plan.unverifiedRequirements === true ||
       item.unverifiedRequirements === true ||
       hasUnsupportedPhoneSelection(
-        clause,
+        verifiedConditionExclusion(clause, item)?.remaining ?? clause,
         getOgabasseyPhoneSpecTopic(clause) ?? undefined
       ) ||
       (retainsRequirement && previous?.unverifiedRequirements) ||

@@ -6,3 +6,6 @@ it('compares normalized options independent of order', () => {
   expect(sameOptions(['used'], ['new'])).toBe(false);
   expect(sameOptions(['blue'], [])).toBe(false);
 });
+it('does not let a duplicate displace an alternative', () => {
+  expect(sameOptions(['black', 'black'], ['black', 'white'])).toBe(false);
+});

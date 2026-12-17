@@ -19,6 +19,17 @@ export const shoppingStateSchema = z.strictObject({
     })
     .optional(),
   checkpoint: checkpointSchema.optional(),
+  displayed: z
+    .array(
+      z
+        .strictObject({
+          model: shoppingPlanSchema.shape.targets.element.shape.model,
+          productId: z.guid(),
+        })
+        .nullable()
+    )
+    .max(6)
+    .optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),
   suggestion: z
     .strictObject({

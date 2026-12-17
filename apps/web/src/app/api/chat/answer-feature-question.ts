@@ -51,14 +51,13 @@ export async function answerFeatureQuestion(
   if (
     goal &&
     plan?.outcome === 'recommend' &&
-    plan.modelPreference !== undefined &&
-    (plan.modelPreference !== null || plan.practicalAdvice)
+    (plan.modelPreference != null || plan.practicalAdvice)
   ) {
     const pick = recommendPhoneOption(
       results,
       goal,
       money,
-      { preferred: null, choice: plan.modelPreference },
+      { preferred: null, choice: plan.modelPreference ?? null },
       previousPick,
       plan.practicalAdvice,
       true
@@ -70,13 +69,14 @@ export async function answerFeatureQuestion(
     topic: r.spec?.topic ?? plan?.topic ?? null,
     summary: r.spec?.summary ?? null,
   }));
-  // Manufacturer research already contains an explanation. Keep each
-  // summary paired with its own source instead of re-generating both.
+  // A single summary can stand on its own. Two different summaries need
+  // synthesis to answer the comparison, even with general planner advice.
   const readyTechnical =
     plan?.outcome === 'technical' &&
     plan.practicalAdvice &&
     results.length > 0 &&
-    results.every((result) => result.spec);
+    results.every((result) => result.spec) &&
+    new Set(evidence.map((item) => item.summary)).size === 1;
   const ranked =
     !readyTechnical &&
     plan &&

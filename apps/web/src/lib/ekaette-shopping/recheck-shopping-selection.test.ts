@@ -1,9 +1,8 @@
+import './run-phone-shopping-history.test-support';
 import { expect, it, vi } from 'vitest';
+import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
-const { recheckShoppingSelection } = await import(
-  './recheck-shopping-selection'
-);
 const { mock, user, options } = phoneShoppingFixture;
 it.each([
   0, 1,
@@ -14,6 +13,7 @@ it.each([
     messages: [user('How much?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'saved',
       targets: [],
       selectionIndex,
       budget: null,
@@ -47,6 +47,7 @@ it('retains both offers in their original order while rechecking a single config
     messages: [user('How about the second?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'saved',
       selectionIndex: 1,
       targets: [],
       budget: null,
@@ -71,6 +72,7 @@ it('rechecks the suggested capacity instead of quoting the base phone', async ()
     messages: [user('How much for the one you picked?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'recommendation',
       selectionIndex: 0,
       targets: [],
       budget: null,
@@ -89,6 +91,7 @@ async function recheckSuggestion(productId: string) {
     messages: [user('How much for the one you picked?')],
     plan: {
       intent: 'recheck',
+      readAnchor: 'recommendation',
       selectionIndex: 1,
       targets: [],
       budget: null,
@@ -133,4 +136,33 @@ it('never represents a different listing of the same model as the original sugge
   expect(result?.state?.productIds?.[1]).toBe(
     '44444444-4444-4444-8444-444444444444'
   );
+});
+it.each([
+  'saved',
+  'focus',
+] as const)('keeps a compatible suggestion after a %s read for a single phone', async (readAnchor) => {
+  const prior = {
+    version: 1 as const,
+    targets: [{ model: 'iphone 15', storage: [], conditions: [], colors: [] }],
+    budget: null,
+    focusedIndex: 0,
+    productIds: ['22222222-2222-4222-8222-222222222222'],
+    suggestion: { index: 0, gb: 256 },
+  };
+  const result = await recheckShoppingSelection({
+    ...options(),
+    messages: [user('How much does it start at?')],
+    prior,
+    plan: {
+      intent: 'recheck',
+      readAnchor,
+      selectionIndex: 0,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+  });
+  expect(result?.state?.suggestion).toEqual(prior.suggestion);
+  expect(result?.state?.targets).toEqual(prior.targets);
+  expect(mock.snapshot).toHaveBeenCalledOnce();
 });

@@ -174,6 +174,13 @@ it('resumes a verified Chatwoot comparison after asking which phone the shopper 
   expect(clarification.reply.reply).toMatch(/which phone/i);
 
   mock128GbInStock();
+  // The planner resolves the ordinal. The channel must not infer it again.
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    targets: [
+      { ...plan.targets[0], anchor: 'saved', reference: 0, storage: [128] },
+    ],
+  });
   const outcome = await tryChatwootPhoneShopping({
     ...options(),
     history: [

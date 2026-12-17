@@ -1,3 +1,4 @@
+import { merchantShopping } from './merchant-shopping';
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
@@ -8,13 +9,13 @@ import {
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
 import { INLINE_CHECKOUT_GUIDANCE } from '@/ai/chat-auto-reply-shopping-copy';
-import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaette-turn';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import type { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
+import { pendingContact } from './pending-contact';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 
 export async function tryChatwootPhoneShopping(input: {
@@ -27,10 +28,8 @@ export async function tryChatwootPhoneShopping(input: {
   onDecision?: Parameters<typeof orchestrateShoppingTurn>[0]['onDecision'];
   conversationId?: number;
 }): Promise<ChatAutoReplyResult | null> {
-  if (input.tenant.merchantSlug !== 'ogabassey') return null;
-  const previous = input.history.at(-1);
-  if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
-    return null;
+  if (!merchantShopping(input.tenant)) return null;
+  if (pendingContact(input.history)) return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
   const cardBoundary = input.history.findLastIndex(

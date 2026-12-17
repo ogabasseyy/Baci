@@ -56,6 +56,7 @@ import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
+import { catalogOnlyResponse } from './catalog-only-response';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
@@ -123,19 +124,27 @@ export async function POST(req: Request) {
       remainingRouteMs(),
       'Chat tenant lookup timed out'
     ).catch(() => null);
-    if (!tenant) {
-      return new Response(
-        JSON.stringify({ error: 'Chat is unavailable for this storefront' }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
     const sanitizedMessages = messages.map((msg) => ({
       ...msg,
       content: msg.role === 'user' ? sanitizeHtml(msg.content) : msg.content,
     }));
 
     const chatProvider = getAiChatProvider();
+    if (!tenant) {
+      if (chatProvider === 'auto') {
+        const answer = await catalogOnlyResponse(
+          req,
+          sanitizedMessages,
+          remainingRouteMs
+        );
+        if (answer) return answer;
+      }
+      return new Response(
+        JSON.stringify({ error: 'Chat is unavailable for this storefront' }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const fastResponse = await tryOgabasseyPreferredResponse(
       req,
       sanitizedMessages,

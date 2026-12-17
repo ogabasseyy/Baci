@@ -1,15 +1,16 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { PublishProductsDialog } from './publish-products-dialog';
 
 const toast = vi.fn();
+const connected = {
+  id: '00000000-0000-4000-8000-000000000031',
+  shop_id: 'synthetic-shop',
+  country_code: 'NG',
+  marketplace_key: 'NG-RETAIL',
+  is_active: true,
+};
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: vi.fn().mockResolvedValue({
@@ -101,7 +102,7 @@ vi.mock('./brand-selector', () => ({
   ),
 }));
 
-describe('Gaming draft and legacy publisher separation', () => {
+describe('Gaming draft and batch wizard separation', () => {
   beforeEach(() => {
     vi.mocked(fetchWithCsrf).mockClear();
   });
@@ -117,6 +118,11 @@ describe('Gaming draft and legacy publisher separation', () => {
           return Response.json({
             businessClients: [
               { code: 'NG-RETAIL', name: 'Nigeria Retail', countryCode: 'NG' },
+              {
+                code: 'NG-OTHER',
+                name: 'Other Nigeria Shop',
+                countryCode: 'NG',
+              },
             ],
           });
         if (url.includes('attribute-sets'))
@@ -157,6 +163,7 @@ describe('Gaming draft and legacy publisher separation', () => {
     vi.mocked(fetchWithCsrf).mockResolvedValueOnce(Response.json(response));
     render(
       <PublishProductsDialog
+        connection={connected}
         integrationId="00000000-0000-4000-8000-000000000031"
         merchantId="00000000-0000-4000-8000-000000000032"
         open
@@ -168,6 +175,7 @@ describe('Gaming draft and legacy publisher separation', () => {
       screen.getByRole('checkbox', { name: 'Select Draft Gamepad for draft' })
     );
     await screen.findByRole('option', { name: 'Nigeria Retail (NG-RETAIL)' });
+    expect(screen.queryByRole('option', { name: /NG-OTHER/ })).toBeNull();
     fireEvent.change(
       screen.getByLabelText('Draft destination business client'),
       {
@@ -346,6 +354,7 @@ describe('Gaming draft and legacy publisher separation', () => {
     );
     render(
       <PublishProductsDialog
+        connection={connected}
         integrationId="00000000-0000-4000-8000-000000000031"
         merchantId="00000000-0000-4000-8000-000000000032"
         open
@@ -426,7 +435,7 @@ describe('Gaming draft and legacy publisher separation', () => {
     expect(screen.getByText('canSubmit: false')).toBeInTheDocument();
   });
 
-  it('never submits draft IDs through the legacy action and preserves legacy submission', async () => {
+  it('does not expose a legacy submission or submit on draft selection', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => ({
@@ -450,28 +459,21 @@ describe('Gaming draft and legacy publisher separation', () => {
     );
     render(
       <PublishProductsDialog
-        integrationId="int-1"
+        connection={connected}
+        integrationId={connected.id}
         merchantId="merchant-1"
         open
         onOpenChange={vi.fn()}
       />
     );
-    await screen.findByText('Legacy Phone');
+    expect(screen.queryByText('Legacy Phone')).toBeNull();
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Select Draft Gamepad for draft' })
     );
     expect(screen.getByText('1 selected in draft')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose category' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Choose brand' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit products' }));
+    expect(
+      screen.queryByRole('button', { name: 'Submit products' })
+    ).toBeNull();
     expect(fetchWithCsrf).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Legacy Phone'));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit products' }));
-    await waitFor(() => expect(fetchWithCsrf).toHaveBeenCalledOnce());
-    const options = vi.mocked(fetchWithCsrf).mock.calls[0][1];
-    expect(JSON.parse(String(options?.body)).productId).toBe('legacy-phone');
-    expect(String(options?.body)).not.toContain(
-      '00000000-0000-4000-8000-000000000001'
-    );
   });
 });

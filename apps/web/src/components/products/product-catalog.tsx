@@ -22,7 +22,7 @@ import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import { formatCurrencyWithConfig, getCurrencyConfig } from '@/lib/currency';
 import type { Product } from '@/lib/products';
-import { ExportToJumiaDialog } from './jumia/export-dialog';
+import { CatalogJumiaWizard } from './jumia/catalog-jumia-wizard';
 import { mergeLocalProducts } from './merge-local-products';
 import { ProductCatalogTable } from './product-catalog-table';
 import { parsePriceInput } from './product-currency-input';
@@ -462,22 +462,13 @@ export function ProductCatalog({
           </div>
         </div>
       )}
-      {exportProduct && merchant && jumiaIntegrationId && (
-        <ExportToJumiaDialog
-          open={!!exportProduct}
-          onOpenChange={(open) => !open && setExportProduct(null)}
-          product={{
-            id: exportProduct.id,
-            sku: exportProduct.sku || '',
-            name: exportProduct.name,
-            description: exportProduct.description || '',
-            price: exportProduct.price,
-            images: exportProduct.image ? [exportProduct.image] : [],
-          }}
-          merchantId={merchant.id}
-          integrationId={jumiaIntegrationId}
-        />
-      )}
+      <CatalogJumiaWizard
+        open={!!exportProduct}
+        onClose={() => setExportProduct(null)}
+        merchantId={merchant?.id}
+        integrationId={jumiaIntegrationId}
+        integrations={jumiaIntegrations}
+      />
     </Card>
   );
 }

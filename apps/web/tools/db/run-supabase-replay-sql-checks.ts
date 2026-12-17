@@ -12,6 +12,8 @@ import type { ExpectedSupabaseReplayResources } from './supabase-replay-expected
 // These registered suites verify real PostgREST session identity, not just SET
 // ROLE. Keep fixture-admin authority off all migrations and all other checks.
 const SESSION_IDENTITY_SUITES = new Set([
+  'supabase/tests/jumia_create_claim.sql',
+  'supabase/tests/jumia_create_settlement.sql',
   'supabase/tests/jumia_native_oauth_order_notification.sql',
   'supabase/tests/jumia_native_oauth_order_selection.sql',
   'supabase/tests/jumia_native_order_checkpoint.sql',

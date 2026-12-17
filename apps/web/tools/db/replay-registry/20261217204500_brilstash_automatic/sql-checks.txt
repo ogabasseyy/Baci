@@ -1,1 +1,0 @@
-supabase/tests/brilstash_catalogue_privileges.sql

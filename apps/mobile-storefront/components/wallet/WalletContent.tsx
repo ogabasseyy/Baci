@@ -5,6 +5,7 @@ import AppKeyboardAwareScrollView from '@/components/ui/AppKeyboardAwareScrollVi
 import { useRefetchOnRefocus } from '@/hooks/use-refetch-on-refocus';
 import { useUserPullRefresh } from '@/hooks/use-user-pull-refresh';
 import { useWalletCreditWatch } from '@/hooks/use-wallet-credit-watch';
+import { CommissionPayout } from './CommissionPayout';
 import { isPrimaryWallet } from './is-primary-wallet';
 import { PiggyvestSlowdownNotice } from './PiggyvestSlowdownNotice';
 import { RefundAccount } from './RefundAccount';
@@ -178,6 +179,14 @@ export function WalletContent(props: WalletContentProps) {
             redeemPoints={redeemPoints}
           />
         ) : null}
+        {props.walletUserId &&
+          props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' && (
+            <CommissionPayout
+              key={`${props.merchantId}:${props.walletUserId}`}
+              merchantId={props.merchantId}
+              colors={colors}
+            />
+          )}
         {customerId &&
         props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' ? (
           <>

@@ -24,16 +24,14 @@ it('keeps refunds separate and shows held commissions', async () => {
   );
   expect(await screen.findByText('@ADA')).toBeTruthy();
   expect(screen.getByText(/held/i)).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Request commission payment' })
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Request payout' }));
   await waitFor(() =>
     expect(rpc).toHaveBeenCalledWith(
       'share_account',
       expect.objectContaining({ p_action: 'request', p_merchant: 'shop' })
     )
   );
-  expect(await screen.findByText(/payment requested/)).toBeTruthy();
+  expect(await screen.findByText(/Payout requested/)).toBeTruthy();
 });
 
 it('requests review against a paid order without requesting a commission', async () => {

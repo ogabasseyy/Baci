@@ -52,12 +52,17 @@ export function ShareEarn({ merchant }: { merchant: string }) {
   async function submit(action: 'claim' | 'request') {
     setBusy(true);
     try {
-      const next = await account(merchant, action, name);
+      const next = await account(
+        merchant,
+        action,
+        action === 'claim' ? name : undefined
+      );
+      if (!next?.handle) throw new Error('Missing account');
       setDetails(next);
       setMessage(
         action === 'claim'
           ? 'Your code is ready to share.'
-          : 'Commission payment requested. Our team will contact you to confirm payment details.'
+          : 'Payout requested. Our team will review your commissions before payment.'
       );
     } catch (error) {
       setMessage(
@@ -125,7 +130,8 @@ export function ShareEarn({ merchant }: { merchant: string }) {
               </dl>
               <p className="text-sm">
                 Commissions become eligible 14 days after delivery. Open returns
-                pause payment. Minimum request ₦5,000.
+                pause payment. Minimum payout ₦5,000. No wallet deposit
+                required.
               </p>
               <button
                 type="button"
@@ -133,7 +139,7 @@ export function ShareEarn({ merchant }: { merchant: string }) {
                 onClick={() => submit('request')}
                 className="rounded-xl bg-red-600 text-white p-3 disabled:opacity-50"
               >
-                Request commission payment
+                Request payout
               </button>
             </>
           ) : (

@@ -1,6 +1,6 @@
 # Share & Earn pilot
 
-Ogabassey web only. Apply the migration before deploying the web changes. No products are enabled by default. The commission ledger records amounts payable by Ogabassey. It never credits customer wallet balances. Staff handle payments and refunds separately.
+Ogabassey customers claim their code on the web. Existing code holders can check commissions and select **Request payout** in Wallet on web or mobile. The minimum is ₦5,000 in available commissions, with no deposit required. Apply the migration before deploying the web changes. No products are enabled by default. The commission ledger records amounts payable by Ogabassey. It never credits customer wallet balances. Staff handle payments and refunds separately.
 
 ## Configure a gift
 

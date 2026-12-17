@@ -118,7 +118,10 @@ export function pageDraft(initial: SourceDraft, page: string): SourceDraft {
         title:
           initial.pages?.[page]?.title ??
           (page.split('/')[1] === 'pages'
-            ? page.slice(7).replaceAll('-', ' ')
+            ? page
+                .slice(7)
+                .replaceAll('-', ' ')
+                .replace(/^./, (letter) => letter.toUpperCase())
             : page.split('/')[1]),
         design: initial.pages?.[page]?.design ?? null,
       };

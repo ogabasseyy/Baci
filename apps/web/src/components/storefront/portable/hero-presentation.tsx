@@ -1,5 +1,13 @@
 import type { ReactNode } from 'react';
 
+// Only the known, media-free starter backgrounds receive artwork. Keep
+// the persisted gradient within the portable builder contract.
+export function isStarterCover(gradient?: string) {
+  return /^linear-gradient\(135deg, var\(--store-(primary|accent|background)\), var\(--store-(primary|accent|background)\)\)$/.test(
+    gradient ?? ''
+  );
+}
+
 /** Editor-free presentation extracted from the production Hero component.
  * Actions are supplied by the adapter; no navigation, animation or cart effects here.
  */
@@ -26,12 +34,16 @@ export function HeroPresentation({
 }) {
   const Heading = headingLevel;
   const gradient = Boolean(backgroundGradient && !backgroundImage);
+  const cover = gradient && isStarterCover(backgroundGradient);
   const shaded = gradient || Boolean(overlay && backgroundImage);
   return (
     <section
       className={`relative baci-hero ${{ small: 'py-12', medium: 'py-24', large: 'py-32' }[padding]}`}
       style={{
-        paddingBlock: { small: '3rem', medium: '6rem', large: '8rem' }[padding],
+        paddingBlock:
+          cover && padding === 'large'
+            ? 'clamp(4.5rem, 10vw, 8rem)'
+            : { small: '3rem', medium: '6rem', large: '8rem' }[padding],
         backgroundImage: backgroundImage
           ? `url(${backgroundImage})`
           : backgroundGradient,
@@ -40,6 +52,22 @@ export function HeroPresentation({
       }}
       aria-label="Hero Banner"
     >
+      {cover && (
+        <span
+          data-starter-art=""
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            background: [
+              'repeating-radial-gradient(circle at 96% 103%,transparent 0 8px,color-mix(in srgb, var(--store-background) 32%, transparent) 9px 10px,transparent 11px 14px)',
+              'radial-gradient(circle at 90% 0%, var(--store-primary) 0% 15%, transparent 15.2%)',
+              'radial-gradient(ellipse at 8% 115%, var(--store-primary) 0% 30%, transparent 30.2%)',
+              'radial-gradient(ellipse at 98% 115%, var(--store-primary) 0% 28%, transparent 28.2%)',
+            ].join(', '),
+          }}
+        />
+      )}
       {shaded ? (
         <div
           className="absolute inset-0 baci-overlay"
@@ -58,6 +86,13 @@ export function HeroPresentation({
         style={{
           display: 'flex',
           flexDirection: 'column',
+          ...(cover
+            ? {
+                paddingInline: 'clamp(1.25rem,5vw,4rem)',
+                maxWidth: '80rem',
+                marginInline: 'auto',
+              }
+            : {}),
           gap: '1rem',
           position: 'relative',
           zIndex: 1,
@@ -72,10 +107,39 @@ export function HeroPresentation({
             : undefined,
         }}
       >
-        <Heading className="text-4xl md:text-6xl font-bold tracking-tighter">
+        <Heading
+          style={
+            cover
+              ? {
+                  fontSize: 'clamp(2.4rem,6vw,5rem)',
+                  maxWidth: '16ch',
+                  lineHeight: 1.02,
+                  letterSpacing: '-0.052em',
+                  textWrap: 'balance',
+                  overflowWrap: 'anywhere',
+                  margin: 0,
+                }
+              : undefined
+          }
+          className="text-4xl md:text-6xl font-bold tracking-tighter"
+        >
           {title}
         </Heading>
-        <p className="text-xl max-w-[700px] opacity-90">{subtitle}</p>
+        <p
+          style={
+            cover
+              ? {
+                  fontSize: 'clamp(1rem,2vw,1.25rem)',
+                  maxWidth: '38ch',
+                  textWrap: 'balance',
+                  margin: 0,
+                }
+              : undefined
+          }
+          className="text-xl max-w-[700px] opacity-90"
+        >
+          {subtitle}
+        </p>
         {action}
       </div>
     </section>

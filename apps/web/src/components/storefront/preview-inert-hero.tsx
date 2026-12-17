@@ -1,5 +1,6 @@
 import { AnimatedWrapper } from '@/components/builder/animated-wrapper';
 import { ThemedButton } from '@/components/themed/themed-button';
+import { HeroPresentation, isStarterCover } from './portable/hero-presentation';
 
 export type PreviewInertHeroProps = {
   align?: 'center' | 'left' | 'right';
@@ -60,6 +61,47 @@ export function PreviewInertHero({
     backgroundGradient && !backgroundImage
   );
   const usesImageOverlay = Boolean(overlay && backgroundImage);
+  if (
+    usesReadableGradientSurface &&
+    isStarterCover(backgroundGradient) &&
+    animationType === 'none'
+  ) {
+    return (
+      <HeroPresentation
+        title={title ?? ''}
+        subtitle={subtitle ?? ''}
+        align={align}
+        padding={padding}
+        headingLevel={headingLevel}
+        backgroundGradient={backgroundGradient}
+        action={
+          <>
+            {ctaText ? (
+              <ThemedButton
+                style={{
+                  opacity: 1,
+                  backgroundColor: 'var(--theme-hero-foreground,white)',
+                  color: 'var(--theme-hero-overlay,#111827)',
+                  borderRadius: 999,
+                }}
+                aria-disabled="true"
+                disabled
+                size="lg"
+                type="button"
+              >
+                {ctaText}
+              </ThemedButton>
+            ) : null}
+            {ctaLink ? (
+              <output className="sr-only" aria-label="Preview CTA destination">
+                {ctaLink}
+              </output>
+            ) : null}
+          </>
+        }
+      />
+    );
+  }
   return (
     <AnimatedWrapper
       animation={{

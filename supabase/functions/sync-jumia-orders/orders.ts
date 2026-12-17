@@ -73,8 +73,14 @@ export async function fetchAllJumiaOrders(
     const orders: JumiaOrder[] = data.orders || [];
     allOrders.push(...orders);
 
-    nextToken = data.nextToken ?? null;
-    if (data.isLastPage) break;
+    if (data.isLastPage === true) break;
+    const continuation: unknown = data.nextToken;
+    if (typeof continuation !== 'string' || !continuation.trim()) {
+      throw new Error(
+        'Jumia order listing did not end and has no usable continuation token'
+      );
+    }
+    nextToken = continuation;
   } while (nextToken);
 
   return allOrders;

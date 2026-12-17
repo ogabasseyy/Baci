@@ -102,7 +102,17 @@ BEGIN
   IF rotation.root IS NOT NULL THEN
     SELECT a.* INTO rotation FROM private.brilstash_rotation a
     WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE SKIP LOCKED;
-    IF NOT FOUND OR (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
+    IF NOT FOUND THEN
+      -- A concurrent page may hold the lease briefly. Revalidate after
+      -- waiting without serializing the common uncontended path.
+      SELECT a.* INTO rotation FROM private.brilstash_rotation a
+      WHERE a.installation_id=snapshot.installation_id AND a.root=p_digest AND a.current_digest=snapshot.digest FOR UPDATE;
+      IF NOT FOUND OR NOT EXISTS (SELECT FROM private.brilstash_full_releases r
+          WHERE r.id=snapshot.id AND r.revoked_at IS NULL AND private.brilstash_full_inventory_ok(r.id)
+          AND public.read_brilstash_page(p_bearer,1,100,250000)=pilot)
+      THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
+    END IF;
+    IF (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp()))
     THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
     -- Bearer-only pulls can overlap. No last page proves another pull has
     -- finished. Retain the full protection period for every successful read.
@@ -365,7 +375,7 @@ DECLARE control private.brilstash_rotation%ROWTYPE;
 DECLARE installed uuid;
 BEGIN
  SELECT * INTO STRICT control FROM private.brilstash_rotation
- WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected FOR UPDATE;
+ WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected;
  SELECT * INTO STRICT prior FROM private.brilstash_full_releases
  WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR NO KEY UPDATE;
  IF jsonb_typeof(stage->'identities') IS DISTINCT FROM 'object'
@@ -394,6 +404,10 @@ BEGIN
    THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';
  END IF;
+ -- Only a changed publication needs the lease lock. Re-read after
+ -- locking the prior release so concurrent page extensions are observed.
+ SELECT * INTO STRICT control FROM private.brilstash_rotation
+ WHERE installation_id=prior.installation_id AND current_digest=expected FOR UPDATE;
  PERFORM 1 FROM private.brilstash_installations WHERE id=prior.installation_id FOR UPDATE;
  IF NOT EXISTS(SELECT FROM private.brilstash_drain_policies WHERE installation_id=prior.installation_id
    AND (protected_until IS NULL OR protected_until<clock_timestamp())

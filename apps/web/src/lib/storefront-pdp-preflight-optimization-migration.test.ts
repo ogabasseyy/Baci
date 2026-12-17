@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const migrationPath = path.resolve(
   import.meta.dirname,
   '../../../..',
-  'supabase/migrations/20261217060000_optimize_storefront_pdp_preflight.sql'
+  'supabase/migrations/20261217191000_optimize_storefront_pdp_preflight.sql'
 );
 
 describe('storefront PDP preflight optimization migration', () => {

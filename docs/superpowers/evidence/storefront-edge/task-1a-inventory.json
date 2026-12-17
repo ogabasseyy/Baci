@@ -14,11 +14,11 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "f412fadbdc59996cb6e634cd8fb12a01187c4a48",
+  "originMainSha": "aa942e150c3571d8f4d0aec688b68f2e02203b1c",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": ["baci-edge-pilot.usebaci.com"],
-  "routeTreeSha256": "40398546489c687e7ba6a8f63506527507575b6c5b74c9408190ca127d5fc9d1",
-  "routingProxyInputSha256": "7e61778a98dafa3da5cc0871307fb4f7ac414e6f43616e51b05a9b0723294c8d",
+  "routeTreeSha256": "804834b9be3569171d0358859c90a85fb1396cd887f87923a765852ab4818ba9",
+  "routingProxyInputSha256": "317c51b72f01805f2af02c70fae631ab39bef12b6f68bcde47ce0791746d81fb",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -4493,6 +4493,15 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "machine:feed-openaiBusinessHubGzip",
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/feeds/openai-products.jsonl.gz",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "machine:feed-openaiProductFeed",
       "methods": ["GET", "HEAD", "OPTIONS"],
       "reason": "explicit_storefront_machine_family",
@@ -7752,5 +7761,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "296157849c135041e905d6512e765a6c25ad7a86b794fd685caabd0394496a2f"
+  "inventorySha256": "03b4075406351c1f2ec38401dab036ad1e8927d1ca1a8a46bdcd392c4ee12331"
 }

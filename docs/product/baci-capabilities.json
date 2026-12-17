@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T02:18:50Z",
-  "source_revision": "c9096e5bf10414db0d90f8812cbdba945690e639",
-  "evidence_digest": "e21f8742034397c820f37daa6b8a65beda0632980263f95caf4c1a3599bf95de",
-  "claims_digest": "7ce380b08a07add3455daaec82235c870a9fe65030eeda764ba8385ce210bc9f",
+  "reviewed_at": "2026-12-17T02:19:32Z",
+  "source_revision": "95c1dba15afb8829b861cceccee65e7e00bffe49",
+  "evidence_digest": "bac7e8b7f062ba36e810b9e1cd902b8138ca81aeaf2fb4d87d40def5a52ef455",
+  "claims_digest": "ff0022834fa19432b8a364cfb0f25ea8eb80a798d08f4b69a14edb1beee2c2f5",
   "review_scope": "Source evidence only. Re-reviewed custom-storefront-mcp and the agent access map after adding first-viewport, empty-catalogue and mobile layout guidance to tool-dispatcher.ts. Tool availability, private preview permissions and publication limits are unchanged. No hosted verification claimed.",
   "capabilities": [
     {

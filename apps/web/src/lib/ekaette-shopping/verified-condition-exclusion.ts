@@ -1,4 +1,5 @@
 import { negatedPhoneSelections } from '@/app/api/chat/has-negated-phone-selection';
+import { isPhoneOptionExcluded } from '@/app/api/chat/is-phone-option-excluded';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import {
   type ShoppingPlan,
@@ -44,6 +45,15 @@ export function verifiedConditionExclusion(
   if (
     target.conditions.length !== remainingConditions.length ||
     !remainingConditions.every((value) => target.conditions.includes(value))
+  )
+    return;
+  // Any other excluded phrase may be a merchant-specific option. Never
+  // clear the guard based on the built-in finish vocabulary alone.
+  const rest = `${text.slice(0, end - prefix.length)} ${text.slice(end)}`;
+  if (
+    Array.from(rest.matchAll(/\b\p{L}+/gu)).some((word) =>
+      isPhoneOptionExcluded(rest.slice(0, word.index))
+    )
   )
     return;
   return {

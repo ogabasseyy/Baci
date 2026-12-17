@@ -40,3 +40,12 @@ it.each([
 ])('does not invert a lower bound in %s', (latest) => {
   expect(reconcileShoppingBudget(latest, 'NGN', plan).invalid).toBe(true);
 });
+
+it.each([
+  'My minimum budget right now is ₦500k.',
+  "My budget hasn't dropped to ₦500k.",
+  'My budget in USD is 500k.',
+  'My budget is now above or equal to ₦500k.',
+])('keeps ambiguous declarations unverified for %s', (latest) => {
+  expect(reconcileShoppingBudget(latest, 'NGN', plan).invalid).toBe(true);
+});

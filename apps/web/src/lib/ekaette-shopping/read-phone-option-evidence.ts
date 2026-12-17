@@ -32,21 +32,20 @@ function explicitFinishes(options: string, proposed: string[]) {
   return proposed.filter((color) => matched.has(color));
 }
 
-function referencedFinishes(subject: string, proposed: string[]) {
-  // Check the whole modifier, so a nested "in" cannot switch the
-  // reference from the phone to the object of a use case.
-  const modifier = /\b(?:in|with|for|of|on|at|to|from|about)\b/i.exec(subject);
-  if (!modifier) return [];
-  const before = subject.slice(0, modifier.index);
+// A soft recommendation is not a selection. Accept a modifier only on
+// an explicit reference to the configuration, never an arbitrary subject.
+export function referencedConfiguration(clause: string) {
+  const subject = getPhoneLookupSubject(clause)?.value ?? clause;
+  const modifier = /\b(?:in|with)\b/i.exec(subject);
+  if (!modifier) return;
+  const reference = phoneOptionWords(subject.slice(0, modifier.index)).trim();
   if (
-    isPhoneOptionExcluded(before) ||
-    Array.from(before.matchAll(/\b\p{L}+/gu)).some((word) =>
-      isPhoneOptionExcluded(before.slice(0, word.index))
+    !/^(?:(?:(?:the|that|this) )?(?:same |exact |same exact )?(?:storage|capacity|size|configuration|version|option|one|phone)(?: you (?:recommended|suggested|picked|chose))?|(?:your|the) (?:pick|recommendation|suggestion)|it|that)(?: but)?$/i.test(
+      reference
     )
   )
-    return [];
-  const options = subject.slice(modifier.index);
-  return explicitFinishes(options, proposed);
+    return;
+  return subject.slice(modifier.index);
 }
 
 export function readPhoneOptionEvidence(
@@ -71,13 +70,17 @@ export function readPhoneOptionEvidence(
   // The planner may quote just the changed value or the whole request.
   // Require the finish in both the quote and the same active subject.
   // Parse in context so a clipped quote cannot hide a negation or idiom.
-  const subject = referenced ? getPhoneLookupSubject(clause)?.value : undefined;
+  const broadOptions = getPhoneLookupSubject(clause)?.value.match(
+    /^(?:(?:all|any|available|the)\s+)*(?:storage\s+)?(?:sizes|capacities|options|versions|variants|configurations)\s+((?:in|with)\s+.+)$/iu
+  )?.[1];
   const source =
-    subject ?? (suggested && !/[.?!;]\s+\S/u.test(clause) ? clause : undefined);
+    referenced || suggested
+      ? (referencedConfiguration(clause) ?? broadOptions)
+      : undefined;
   const evidence = phoneOptionWords(target.optionEvidence?.colors ?? '');
   const finishes =
     source && evidence.trim() && text.includes(evidence)
-      ? referencedFinishes(source, target.colors).filter((color) =>
+      ? explicitFinishes(source, target.colors).filter((color) =>
           evidence.includes(phoneOptionWords(color))
         )
       : [];
@@ -107,7 +110,11 @@ export function readPhoneOptionEvidence(
     if (isPhoneOptionExcluded(group.slice(0, from))) return [];
     const preference = group.slice(from);
     if (!PREFERENCE.test(preference)) return [];
-    const options = preference.replace(PREFERENCE, '$1');
+    const options = preference
+      .replace(PREFERENCE, '$1')
+      .split(
+        /,\s*(?=(?:how|what|where|when|can|could|is|are|do|does|would)\b)/i
+      )[0];
     return options
       .split(/\bas (?:the )?(?:finish|colou?r)\b/i)
       .flatMap((part) => {

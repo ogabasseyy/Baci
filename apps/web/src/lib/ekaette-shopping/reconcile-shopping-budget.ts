@@ -34,19 +34,18 @@ function detachedLimit(
     !text.slice(cue.start + cue.phrase.length).includes(words[0])
   )
     return;
-  const gap = text.slice(cue.start + cue.phrase.length, text.indexOf(words[0]));
+  // Require a complete affirmative declaration. A numerical agreement
+  // alone cannot establish direction, polarity, or currency.
+  const start = text.indexOf(words[0]);
+  const declaration = text.slice(0, start).trim();
   if (
-    !/\b(?:is|to|now|at)\s*$/i.test(gap) ||
-    /\b(?:between|minimum|least|from|over|above|more|greater|exceed|starting|range|under|below|less|not|without)\b/i.test(
-      gap
-    ) ||
-    !/^\s*(?:[.!?;]|$)/u.test(
-      text.slice(
-        text.indexOf(words[0]) + words[0].replace(/[.!?;]+$/u, '').length
-      )
+    !/^(?:(?:my|our|the) )?budget (?:(?:has |just |has just )?(?:dropped|changed|risen|increased|decreased|fallen|gone down|gone up) to|(?:my |our )?[\p{L}]+ agreed to is|is now|now is)$/iu.test(
+      declaration
     )
   )
     return;
+  const trailing = text.slice(start + words[0].replace(/[.!?;]+$/u, '').length);
+  if (!/^\s*(?:[.!?;]|$)/u.test(trailing)) return;
   const amounts = readShoppingAmounts(text, currency);
   if (amounts.size !== 1 || !amounts.has(proposed.amount)) return;
   return {

@@ -57,3 +57,19 @@ it('repeats attached selection constraints on each abbreviated operand', () => {
     'used blue 256 GB iphone 12 or the used blue 256 GB iphone 13'
   );
 });
+
+it.each([
+  'Pro',
+  'Pro Max',
+  'Plus',
+  'mini',
+  'SE',
+  'Ultra',
+])('rejects a shared %s edition on base models', (label) => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      `Which iPhone ${label} should I get, the 12 or the 13?`
+    )
+  ).toBeUndefined();
+});

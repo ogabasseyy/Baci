@@ -258,14 +258,14 @@ it('grounds a reason for the active recommendation after a budget change', () =>
   ).toMatchObject({ productId, gb: 256, condition: 'used' });
 });
 
-it('leaves capacity and condition open on a broad colour lookup', () => {
-  const result = refine(
-    'I prefer blue. What storage sizes are available?',
-    'I prefer blue',
-    'blue',
-    [],
-    { ...prior, targets: [{ ...phone, conditions: [] }] }
-  );
+it.each([
+  'I prefer blue. What storage sizes are available?',
+  'Show me all storage sizes in blue.',
+])('leaves capacity and condition open for %s', (latest) => {
+  const result = refine(latest, latest, 'blue', [], {
+    ...prior,
+    targets: [{ ...phone, conditions: [] }],
+  });
   expect(result?.targets[0]).toMatchObject({
     colors: ['blue'],
     conditions: [],

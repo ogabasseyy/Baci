@@ -160,3 +160,27 @@ it.each([
     ).colors
   ).toEqual([]);
 });
+
+it('separates a cited finish from a subsequent question', () => {
+  expect(
+    readPhoneOptionEvidence(
+      'I prefer blue, how much is it?',
+      { ...target, optionEvidence: { colors: 'I prefer blue' } },
+      true,
+      true
+    ).colors
+  ).toEqual(['blue']);
+});
+it.each([
+  'My old phone came in blue.',
+  'My case is available in blue.',
+])('does not treat an incidental finish as a suggestion refinement in %s', (text) => {
+  expect(
+    readPhoneOptionEvidence(
+      text,
+      { ...target, optionEvidence: { colors: text } },
+      true,
+      true
+    ).colors
+  ).toEqual([]);
+});

@@ -207,3 +207,12 @@ it.each([
     ])?.unverifiedRequirements
   ).toBe(true);
 });
+
+it('does not clear an independent exclusion of a custom finish', () => {
+  expect(
+    check("I don't want used. No ultramarine.", "I don't want used", [
+      'new',
+      'open_box',
+    ])?.unverifiedRequirements
+  ).toBe(true);
+});

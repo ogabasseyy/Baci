@@ -3,25 +3,34 @@ import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selec
 import { isPhoneOptionOnlyText } from '@/app/api/chat/is-phone-option-only-text';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
-import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { phoneOptionWords } from './phone-option-words';
 import { requestedPhoneOptions } from './requested-phone-options';
 
 const PREFERENCE =
-  /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|.+\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
+  /^(?:(?:i|we)\s+(?:only\s+)?(?:want|need|prefer|would\s+(?:like|prefer))\b|(.+)\bwould\s+(?:suit\s+(?:me|us)|work\s+for\s+(?:me|us)|be\s+(?:fine|enough|ideal|best))\b)/i;
 
-// A plan can link a free-form reference to a previous choice. Only the
-// attached configuration can supply a finish. Never scan the entire subject
-// for colour words, even when the planner quotes them verbatim.
-function referencedFinishes(subject: string) {
+function explicitFinishes(options: string, proposed: string[]) {
+  // The catalogue can have arbitrary merchant-defined finishes. Validate the
+  // entire option phrase with the proposed span removed, never just a token.
+  const words = phoneOptionWords(options);
+  return proposed.filter((color) => {
+    const span = phoneOptionWords(color);
+    return (
+      span.trim() &&
+      words.includes(span) &&
+      isPhoneOptionOnlyText(omitPhoneOptions(words.replace(span, ' ')))
+    );
+  });
+}
+
+function referencedFinishes(subject: string, proposed: string[]) {
   // Check the whole modifier, so a nested "in" cannot switch the
   // reference from the phone to the object of a use case.
   const modifier = /\b(?:in|with|for|of|on|at|to|from|about)\b/i.exec(subject);
   if (!modifier) return [];
   const options = subject.slice(modifier.index);
-  if (!isPhoneOptionOnlyText(omitPhoneOptions(options))) return [];
-  return parseRequestedPhoneOptions(options).colors;
+  return explicitFinishes(options, proposed);
 }
 
 export function readPhoneOptionEvidence(
@@ -55,7 +64,7 @@ export function readPhoneOptionEvidence(
     evidence.trim() &&
     text.includes(evidence) &&
     !hasNegatedPhoneSelection(clause)
-      ? referencedFinishes(source).filter((color) =>
+      ? referencedFinishes(source, target.colors).filter((color) =>
           evidence.includes(phoneOptionWords(color))
         )
       : [];
@@ -70,11 +79,13 @@ export function readPhoneOptionEvidence(
       .some((part) => phoneOptionWords(part).endsWith(evidence));
   const preferred =
     completeQuote && !hasNegatedPhoneSelection(clause)
-      ? parseRequestedPhoneOptions(
+      ? explicitFinishes(
           finishQuote
             .trim()
-            .replace(/\bas (?:the )?(?:finish|colou?r)[.!?]?$/i, '')
-        ).colors
+            .replace(PREFERENCE, '$1')
+            .replace(/\bas (?:the )?(?:finish|colou?r)[.!?]?$/i, ''),
+          target.colors
+        )
       : [];
   const conditionQuote = quote(target.optionEvidence?.conditions);
   const storage = storageQuote ? parsePhoneOptions(storageQuote).storage : [];

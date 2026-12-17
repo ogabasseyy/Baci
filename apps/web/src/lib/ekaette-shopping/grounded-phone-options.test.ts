@@ -48,3 +48,53 @@ it.each([
 ])('rejects an unrelated or unsupported red finish in %s', (clause, quote) => {
   expect(finish(clause, quote)).not.toContain('red');
 });
+
+it.each([
+  ['I prefer ultramarine as the finish.', 'ultramarine'],
+  ['Ultramarine would suit me.', 'ultramarine'],
+  ['We would like Mystic Bronze as the colour.', 'mystic bronze'],
+  ['That same capacity in Ultramarine please.', 'ultramarine'],
+])('preserves the complete merchant finish in %s', (clause, color) => {
+  expect(
+    groundedPhoneOptions(
+      clause,
+      {
+        model: 'iphone 16',
+        storage: [],
+        conditions: [],
+        colors: [color],
+        reference: 0,
+        optionEvidence: { colors: clause },
+      },
+      true,
+      true
+    ).colors
+  ).toEqual([color]);
+});
+it.each([
+  ['I prefer ultramarine paint.', 'I prefer ultramarine'],
+  [
+    'I prefer portraits in ultramarine frames.',
+    'I prefer portraits in ultramarine frames',
+  ],
+  [
+    'That same capacity in blue please.',
+    'That same capacity in ultramarine please.',
+  ],
+])('does not infer a merchant finish from %s', (clause, evidence) => {
+  expect(
+    groundedPhoneOptions(
+      clause,
+      {
+        model: 'iphone 16',
+        storage: [],
+        conditions: [],
+        colors: ['ultramarine'],
+        reference: 0,
+        optionEvidence: { colors: evidence },
+      },
+      true,
+      true
+    ).colors
+  ).not.toContain('ultramarine');
+});

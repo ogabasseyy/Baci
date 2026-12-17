@@ -73,3 +73,31 @@ it('confirms only an approved deposit using the customer session', async () => {
   );
   expect(screen.queryByLabelText('Wallet PIN')).toBeNull();
 });
+it('binds commission payout consent to the verified account owner', async () => {
+  mockFetch
+    .mockResolvedValueOnce({
+      state: 'verified',
+      tail: '890',
+      payoutReady: false,
+    })
+    .mockResolvedValueOnce({ items: [] })
+    .mockResolvedValueOnce({
+      state: 'verified',
+      tail: '890',
+      payoutReady: true,
+    });
+  render(<RefundAccount userId="customer" colors={Colors.light} />);
+  fireEvent.changeText(
+    await screen.findByLabelText('Confirm payout account number'),
+    '1234567890'
+  );
+  fireEvent.press(screen.getByText('Use for payouts'));
+  expect(await screen.findByText(/Ready for commission payouts/)).toBeTruthy();
+  expect(mockFetch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      expectedUserId: 'customer',
+      includeCsrf: true,
+      body: { action: 'payout', account: '1234567890' },
+    })
+  );
+});

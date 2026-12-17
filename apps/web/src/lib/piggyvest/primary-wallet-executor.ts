@@ -19,6 +19,8 @@ const VERIFY_SESSION = `SELECT current_database() AS database_name,
 
 // Every statement this executor may run, with its exact bound-argument count.
 const STATEMENT_ARITY = new Map<string, number>([
+  [PRIMARY_WALLET_STATEMENTS.commissionAdmin, 2],
+  [PRIMARY_WALLET_STATEMENTS.commissionDestination, 2],
   [PRIMARY_WALLET_STATEMENTS.bankRefund, 2],
   [PRIMARY_WALLET_STATEMENTS.refundAccount, 2],
   [PRIMARY_WALLET_STATEMENTS.refundEvent, 1],

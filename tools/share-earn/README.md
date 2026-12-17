@@ -17,26 +17,18 @@ Check private.share_offers for the resulting rule. Delete the rule to stop new r
 ## Staff review
 
 1. Use the existing return_requests queue to review refund requests. Check the order, payment and accessory. Record approved or rejected promptly. After a confirmed payment reversal, record refunded with the actual refund_amount in naira. Record completed with zero refund for a repair or replacement. A partial refund reduces the qualifying margin by the recorded amount, down to zero.
-2. Check the following queue before paying. Verify delivery, the 14-day window, account ownership, order amendments, payment evidence, fraud indicators and any open complaints. Resolve payment details privately with the verified referrer. Do not use buyer payment details for commission payments.
+2. The merchant owner opens **Dashboard → Wallet → Commission payouts** on web or **Menu → Payout Settings → Commission payouts** on mobile. Review the referrer, order numbers, amounts and masked bank details. The queue shows up to 100 batches with open requests first. Review and reconcile existing manual payments before enabling the new queue. Never send a second transfer outside the queue.
+3. If the account is missing, the referrer must verify it in Wallet and choose **Use for payouts**. This requires a verified primary wallet identity, with no funding requirement. Only the account that matches the stored verification fingerprint can be enrolled. No operator can choose the destination.
+4. **Reject** releases eligible commissions so the customer can request them again. **Approve & Pay** followed by **Confirm payment** submits one bank transfer from the configured business wallet. The server checks eligibility again, including returns and the amount shown. A held batch cannot be approved. Once claimed, neither approval nor rejection can be repeated.
+5. Use **Check status** on processing rows. Refresh alone reads recorded states. Only a matching successful PiggyVest status updates the underlying commissions to paid. The batch reference is `commission-<batch UUID>`. Each order records that reference with its own order ID suffix. A failed payment requires manual reconciliation. Timeouts, missing records and mismatches stay in processing. Check with PiggyVest using the original reference, including if a process stopped between claim and submission. Never clear a claim or submit a replacement based on a timeout. Review late returns separately.
 
-```sql
-select v.order_id, v.order_number, v.handle, h.customer_id, v.amount, v.requested_at
-from private.share_status v join private.share_handles h using (merchant_id,handle)
-where v.state='requested' order by v.requested_at;
-```
+## Commission configuration
 
-3. Use one operator and a unique bank transfer reference per order. Check the bank record for earlier attempts before sending. Record only a confirmed transfer with the exact order, amount and reference.
+Apply the primary wallet, Share & Earn and refund account migrations before `20261217170000_commission_payouts.sql`. Use the existing restricted primary wallet executor and Paystack verification configuration. Set server-only `COMMISSION_DESTINATION_KEY` to a dedicated random 32-byte key encoded as 64 hex characters. Keep this key stable, separate from the fingerprint secret. Any key rotation requires re-encryption of stored destinations before cutover.
 
-```sql
-update private.share_commissions c
-set paid_amount=v.amount, paid_reference=:'reference'
-from private.share_status v
-where c.order_id=v.order_id and v.order_id=:'order_id'
-  and v.state='requested' and v.amount=:'amount' and c.paid_reference is null
-returning c.order_id;
-```
+For staging, configure `PIGGYVEST_COMMISSION_WALLET_ID` with the intended Ogabassey business wallet, `PIGGYVEST_COMMISSION_PAYOUTS=test` and `REFUND_ACCOUNT_VERIFICATION=test`. A missing approval flag blocks new transfers. Status checks can still run with the primary runtime in recovery mode. Bank names must match across the Paystack and PiggyVest lists. Ambiguous mappings block approval.
 
-If zero rows return, reconcile manually before any retry. Late returns on already paid commissions require manual review. Preserve the original transfer record. No automatic customer debit occurs.
+Before opening production, confirm the business wallet ID, permissions, outbound fee and fee payer, then demonstrate a successful bank transfer, a failed transfer and a matching status lookup in staging. Production requires explicit `live` settings for both features and the production primary wallet runtime. Never use customer or savings wallets as the commission source.
 
 ## Local verification
 
@@ -49,6 +41,8 @@ Apply 20261217121500_refund_account.sql after primary wallet onboarding. This sc
 - Confirm activation, use for refunds, fees and the callback format with Paystack before enabling production. Use the existing signed payments webhook. Keep REFUND_ACCOUNT_VERIFICATION unset unless deliberately testing or activating. The test setting requires staging and a test key. The live setting requires production and a live key. The drain setting accepts outstanding callbacks while blocking new requests.
 - A customer re-enters their BVN with consent. The server reproduces the original wallet setup fingerprint. Changes to name, phone or email can prevent a match. Three mismatches in an hour block more attempts for that window. Never ask for a BVN by email or chat.
 - The signed event must match the customer code, bank, and masked BVN and account digits. The illustrated Paystack masks show the first and last three digits. Unrecognised events cannot approve an account. Before activation, confirm that real callbacks follow this contract. Use a single identification flow per Paystack customer, since the documented event has no attempt identifier.
-- A timeout, incomplete callback or declined registration requires staff reconciliation with Paystack. Do not repeat a potentially charged submission or manually approve a masked match. No raw bank account or BVN is stored. The account digest is a server-keyed commitment to the complete destination. A future payment integration must compare the complete destination against that commitment, never just the visible suffix. Actual disbursement remains out of scope.
+- A timeout, incomplete callback or declined registration requires staff reconciliation with Paystack. Do not repeat a potentially charged submission or manually approve a masked match. The verification record stores a keyed commitment to the complete destination. Commission enrollment separately stores the account number encrypted with AES-256-GCM and bound to that commitment. The server checks the full number again before payment. No BVN is stored.
+
+For the commission test, use the Share & Earn fixture with merchants.user_id (uuid), customers.first_name and customers.last_name (text), the primary onboarding migration, refund account migration and commission migration. Run payout.sql with ON_ERROR_STOP enabled. It rolls back synthetic requests.
 
 For local tests, run refund-account.sql in a disposable database with the primary onboarding migration and refund account migration installed. The fixture assumes a local database owner and minimal customers and merchants tables. It rolls back its synthetic data.

@@ -4,11 +4,16 @@ import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { getBanks } from '@/lib/paystack';
+import {
+  destinationKey,
+  sealDestination,
+} from '@/lib/piggyvest/commission-payout';
 import { createPrimaryWalletExecutor } from '@/lib/piggyvest/primary-wallet-executor';
 import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-identity';
 import { readPrimaryWalletRuntime } from '@/lib/piggyvest/primary-wallet-runtime';
 import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statements';
 import {
+  refundAccountDigest,
   refundConfig,
   startVerification,
   verificationInput,
@@ -81,8 +86,24 @@ async function handle(request: NextRequest, submit: boolean) {
       ]);
       return z.object({ result: stateSchema }).parse(rows[0]).result;
     }
+    const payoutKey = destinationKey();
+    async function destination(cmd: Record<string, string>) {
+      const { rows } = await execute(
+        PRIMARY_WALLET_STATEMENTS.commissionDestination,
+        [JSON.stringify(scope), JSON.stringify(cmd)]
+      );
+      return z
+        .object({
+          result: z.object({ bank: z.string().optional(), ready: z.boolean() }),
+        })
+        .parse(rows[0]).result;
+    }
     if (!submit) {
       const status = await store({ action: 'read' });
+      if (status.state === 'verified' && payoutKey) {
+        const { ready } = await destination({});
+        return reply({ ...status, payoutReady: ready });
+      }
       if (status.state !== 'available') return reply(status);
       const banks = (await getBanks()).map(({ code, name }) => ({
         code,
@@ -90,9 +111,31 @@ async function handle(request: NextRequest, submit: boolean) {
       }));
       return reply({ ...status, banks });
     }
-    const parsed = verificationInput.safeParse(
-      await request.json().catch(() => null)
-    );
+    const body = await request.json().catch(() => null);
+    const payout = z
+      .strictObject({
+        action: z.literal('payout'),
+        account: z.string().regex(/^\d{10}$/),
+      })
+      .safeParse(body);
+    if (payout.success && payoutKey) {
+      const status = await store({ action: 'read' });
+      if (status.state !== 'verified') return reply({ state: 'blocked' }, 403);
+      const { bank, ready } = await destination({});
+      if (!bank || ready) return reply({ ...status, payoutReady: ready });
+      const digest = refundAccountDigest(
+        config.fingerprintKey,
+        scope,
+        bank,
+        payout.data.account
+      );
+      const saved = await destination({
+        digest,
+        sealed: sealDestination(payoutKey, digest, payout.data.account),
+      });
+      return reply({ ...status, payoutReady: saved.ready });
+    }
+    const parsed = verificationInput.safeParse(body);
     if (!parsed.success) return reply({ state: 'invalid' }, 400);
     return reply(
       await startVerification(

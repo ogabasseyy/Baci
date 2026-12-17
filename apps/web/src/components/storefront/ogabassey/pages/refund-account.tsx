@@ -7,6 +7,7 @@ const path = '/api/storefront/customer/wallet/refund-account';
 type Status = {
   state: string;
   tail?: string;
+  payoutReady?: boolean;
   banks?: { name: string; code: string }[];
 };
 
@@ -17,6 +18,7 @@ async function load(signal?: AbortSignal): Promise<Status> {
 
 export function RefundAccount() {
   const [status, setStatus] = useState<Status>({ state: 'disabled' });
+  const [payoutError, setPayoutError] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -37,6 +39,65 @@ export function RefundAccount() {
           : status.state === 'pending'
             ? 'Verification pending. Refresh to check your refund account.'
             : 'We could not confirm your refund account. Contact support before trying again.'}
+        {status.payoutReady === true && <p>Ready for commission payouts.</p>}
+        {status.payoutReady === false && (
+          <form
+            className="grid gap-2 mt-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (busy) return;
+              const form = e.currentTarget;
+              const account = new FormData(form).get('account');
+              form.reset();
+              setBusy(true);
+              setPayoutError(false);
+              try {
+                const res = await fetch(path, {
+                  method: 'POST',
+                  headers: buildCsrfHeaders({
+                    'Content-Type': 'application/json',
+                  }),
+                  body: JSON.stringify({ action: 'payout', account }),
+                });
+                const next: Status = await res.json();
+                if (res.ok && next.payoutReady) setStatus(next);
+                else setPayoutError(true);
+              } catch {
+                setPayoutError(true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <p>
+              To receive Share &amp; Earn commissions, confirm this account
+              once. We’ll save the number encrypted and use it for payouts
+              through PiggyVest.
+            </p>
+            <input
+              required
+              className="border p-3 rounded-lg"
+              name="account"
+              type="password"
+              autoComplete="off"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
+              aria-label="Confirm payout account number"
+              placeholder="Confirm payout account number"
+            />
+            {payoutError && (
+              <p>Could not confirm. Check your verified account number.</p>
+            )}
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg bg-black text-white"
+              disabled={busy}
+            >
+              Use for payouts
+            </button>
+          </form>
+        )}
         {status.state === 'verified' && <BankRefunds />}
       </div>
     );

@@ -10,6 +10,7 @@ const path = '/api/storefront/customer/wallet/refund-account';
 const statusSchema = z.object({
   state: z.string(),
   tail: z.string().optional(),
+  payoutReady: z.boolean().optional(),
   banks: z.array(z.object({ name: z.string(), code: z.string() })).optional(),
 });
 const empty = { first: '', last: '', bank: '', account: '', bvn: '' };
@@ -24,6 +25,7 @@ export function RefundAccount({
     state: 'disabled',
   });
   const [open, setOpen] = useState(false);
+  const [payoutError, setPayoutError] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [form, setForm] = useState(empty);
   const [search, setSearch] = useState('');
@@ -190,6 +192,63 @@ export function RefundAccount({
               </Pressable>
             </>
           )}
+        </>
+      )}
+      {status.payoutReady === true && (
+        <Text style={text}>Ready for commission payouts.</Text>
+      )}
+      {status.payoutReady === false && (
+        <>
+          <Text style={text}>
+            To receive Share &amp; Earn commissions, confirm this account once.
+            We’ll save the number encrypted and use it for payouts through
+            PiggyVest.
+          </Text>
+          <TextInput
+            secureTextEntry
+            autoComplete="off"
+            keyboardType="number-pad"
+            maxLength={10}
+            style={input}
+            accessibilityLabel="Confirm payout account number"
+            placeholder="Confirm payout account number"
+            value={form.account}
+            onChangeText={(account) => setForm({ ...empty, account })}
+          />
+          {payoutError && (
+            <Text style={text}>
+              Could not confirm. Check your verified account number.
+            </Text>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy || !/^\d{10}$/.test(form.account)}
+            style={{ paddingVertical: 14 }}
+            onPress={async () => {
+              setBusy(true);
+              setPayoutError(false);
+              setForm(empty);
+              try {
+                const result =
+                  await createStorefrontCustomerApiClient().fetchJson({
+                    path,
+                    includeCsrf: true,
+                    expectedUserId: userId,
+                    method: 'POST',
+                    body: { action: 'payout', account: form.account },
+                  });
+                const next = statusSchema.parse(result);
+                if (next.payoutReady) setStatus(next);
+                else setPayoutError(true);
+              } catch {
+                setPayoutError(true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <Text style={[styles.redeemPanelTitle, text]}>Use for payouts</Text>
+          </Pressable>
         </>
       )}
       {status.state === 'verified' && (

@@ -60,3 +60,27 @@ it('requests review of a deposit without accepting an amount or destination', as
   });
   vi.unstubAllGlobals();
 });
+it('opts in to encrypted commission payouts using the verified account', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ state: 'verified', tail: '890', payoutReady: false })
+    )
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+    .mockResolvedValueOnce(
+      Response.json({ state: 'verified', tail: '890', payoutReady: true })
+    );
+  vi.stubGlobal('fetch', fetch);
+  render(<RefundAccount />);
+  fireEvent.change(
+    await screen.findByLabelText('Confirm payout account number'),
+    { target: { value: '1234567890' } }
+  );
+  fireEvent.click(screen.getByText('Use for payouts'));
+  expect(await screen.findByText(/Ready for commission payouts/)).toBeTruthy();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    action: 'payout',
+    account: '1234567890',
+  });
+  vi.unstubAllGlobals();
+});

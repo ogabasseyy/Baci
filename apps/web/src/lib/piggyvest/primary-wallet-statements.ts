@@ -1,4 +1,8 @@
 export const PRIMARY_WALLET_STATEMENTS = {
+  commissionAdmin:
+    'SELECT piggyvest_primary.commission_admin($1::jsonb,$2::jsonb) AS result',
+  commissionDestination:
+    'SELECT piggyvest_primary.commission_destination($1::jsonb,$2::jsonb) AS result',
   bankRefund:
     'SELECT piggyvest_primary.bank_refund($1::jsonb,$2::jsonb) AS result',
   refundAccount:

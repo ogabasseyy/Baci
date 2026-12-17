@@ -29,6 +29,7 @@ BEGIN
   VALUES (v_sid, v_uid, now(), now())
   ON CONFLICT (id) DO NOTHING;
 
+  -- Merchant creation needs an audit actor before the authenticated RPC calls.
   PERFORM set_config(
     'request.jwt.claims',
     jsonb_build_object(
@@ -80,12 +81,10 @@ BEGIN
   END IF;
 
   SELECT changes
-    INTO v_audit_changes
+    INTO STRICT v_audit_changes
     FROM public.audit_logs
    WHERE merchant_id = v_mid
-     AND action = 'merchant_social_media_updated'
-   ORDER BY "timestamp" DESC
-   LIMIT 1;
+     AND action = 'merchant_social_media_updated';
 
   IF v_audit_changes #> '{trace,changed_platforms}' IS DISTINCT FROM
     '["crunchbase","github","wikidata","wikipedia"]'::jsonb THEN

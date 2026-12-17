@@ -58,6 +58,14 @@ export function readShoppingAmounts(text: string, currency: string) {
     )
       continue;
     const consumed = match[0].split(/\s+/u).length;
+    // Currency markers shared by adjacent numbers belong to the following
+    // price. Do not treat the previous model number as another price.
+    if (
+      match[4] &&
+      /^(?:₦|ngn)$/iu.test(match[4]) &&
+      /^\d/u.test(words[index + consumed] ?? '')
+    )
+      continue;
     const compact = match[0].replaceAll(/[,\s]/gu, '');
     const next = words[index + consumed]?.replace(/[,.!?]+$/u, '') ?? '';
     if (

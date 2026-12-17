@@ -12,6 +12,7 @@ import { canonicalPhoneModel as canonical } from './canonical-phone-model';
 import { applyChoice, resolveAnchor } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { sameBudget } from './same-budget';
+import { sameOptions } from './same-options';
 import { actionSchema, type ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
@@ -144,7 +145,10 @@ export function resolveShoppingAction(
   const indices = new Set<number>();
   for (const item of action.targets) {
     const index = resolveAnchor(item, prior);
-    if (index === null || (index !== undefined && indices.has(index)))
+    if (
+      index === null ||
+      (action.intent !== 'compare' && index !== undefined && indices.has(index))
+    )
       return null;
     if (index !== undefined) indices.add(index);
     const old = index === undefined ? undefined : prior?.targets[index];
@@ -252,6 +256,16 @@ export function resolveShoppingAction(
     if (item.availableOptions) change.query[item.availableOptions] = [];
     const filter = fields.safeParse({ ...common, ...change.query }).data;
     if (!next || !filter) return null;
+    if (
+      action.intent === 'compare' &&
+      query[0] &&
+      index !== undefined &&
+      targets[0]?.reference === index &&
+      sameOptions(filter.colors, query[0].colors) &&
+      sameOptions(filter.conditions, query[0].conditions) &&
+      sameOptions(filter.storage, query[0].storage)
+    )
+      return null;
     saved.push(next);
     query.push(filter);
     const { originalBudgetExclusive: _initial, ...proposal } = filter;

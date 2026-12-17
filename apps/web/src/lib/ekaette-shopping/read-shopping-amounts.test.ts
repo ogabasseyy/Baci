@@ -61,3 +61,10 @@ it.each([
 ] as const)('reads only a complete price from %s for %s', (text, currency, amounts) => {
   expect([...readShoppingAmounts(text, currency)]).toEqual(amounts);
 });
+it.each([
+  'iPhone 15 NGN 500,000',
+  'iPhone 15 ₦ 500,000',
+  'iPhone 15 NGN 500k',
+])('uses a currency prefix once in %s', (text) => {
+  expect([...readShoppingAmounts(text, 'NGN')]).toEqual([500000]);
+});

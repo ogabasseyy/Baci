@@ -118,3 +118,21 @@ it('an echoed recommendation is not a condition restriction', () => {
   });
   expect(result?.saved[0]).toMatchObject({ conditions: [], storage: [] });
 });
+it('can compare distinct configurations of a single saved model', () => {
+  const compare = (size: number) =>
+    resolveShoppingAction(
+      {
+        ...lookup,
+        intent: 'compare',
+        targets: [
+          { ...first, storage: [128] },
+          { ...first, storage: [size] },
+        ],
+      },
+      'Compare the 128 and 256GB configurations',
+      'NGN',
+      { ...prev, targets: [item] }
+    );
+  expect(compare(256)?.query.map((t) => t.storage)).toEqual([[128], [256]]);
+  expect(compare(128)).toBeNull();
+});

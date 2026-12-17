@@ -7,9 +7,10 @@ import type { ShoppingAction } from './shopping-action-schema';
 // Read shortcuts are a server optimization. The planner always has to
 // identify a target and express edits using the same lookup contract.
 export function asShoppingOperation(
-  proposed: ShoppingAction,
+  proposal: ShoppingAction & { unchangedSelection?: boolean },
   prior?: ShoppingState
 ): ShoppingAction {
+  const { unchangedSelection, ...proposed } = proposal;
   // Providers can echo the shared limit on any operation. A bound is
   // identical only if the amount, currency and inclusive flag all match.
   const commonItemLimit =
@@ -21,6 +22,7 @@ export function asShoppingOperation(
   const action =
     proposed.budget &&
     proposed.targets.every((t) => t.anchor !== 'named') &&
+    !proposed.targets.some((t) => t.budget === null) &&
     (sameBudget(proposed.budget, prior?.budget) || commonItemLimit) &&
     !proposed.clearBudget
       ? { ...proposed, budget: null }
@@ -101,6 +103,10 @@ export function asShoppingOperation(
       canonicalPhoneModel(target.model)
   )
     return action;
+  // No edits is ambiguous. A recheck requires affirmative planner evidence
+  // that the shopper only wants facts about this unchanged selection.
+  if (unchangedSelection !== true)
+    return { intent: 'clarify', targets: [], budget: null, priority: null };
   return {
     intent: 'recheck',
     readAnchor: target.anchor,

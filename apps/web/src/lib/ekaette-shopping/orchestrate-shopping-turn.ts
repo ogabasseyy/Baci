@@ -24,7 +24,6 @@ import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
-import { restoreUnavailableChoice } from './restore-unavailable-choice';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
@@ -275,13 +274,6 @@ export async function orchestrateShoppingTurn(input: {
     next.targets.every(
       (target, index) => prior.targets[index].model === target.model
     );
-  if (prior && result.reply.unavailableConfiguration) {
-    result.state = restoreUnavailableChoice(
-      prior,
-      next,
-      plan.targets[0]?.reference
-    );
-  }
   const priority =
     accepted &&
     plan.targets.length === result.state.targets.length &&

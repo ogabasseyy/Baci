@@ -28,7 +28,7 @@ export function resolveAnchor(
       ? prior.suggestion?.index
       : anchor === 'focus'
         ? prior.focusedIndex
-        : reference;
+        : (reference ?? (prior.targets.length === 1 ? 0 : undefined));
   if (
     index === undefined ||
     !Number.isInteger(index) ||

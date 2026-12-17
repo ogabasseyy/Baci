@@ -65,3 +65,15 @@ it('does not confuse the recommended room with the most recently inspected room'
   expect(resolveAnchor({ anchor: 'saved', reference: 0 }, prior)).toBe(0);
   expect(resolveAnchor({ anchor: 'saved' }, prior)).toBeNull();
 });
+
+it('binds an unindexed saved choice only when the saved set is a singleton', () => {
+  const one = { targets: [room] };
+  expect(resolveAnchor({ anchor: 'saved' }, one)).toBe(0);
+  expect(resolveAnchor({ anchor: 'saved', reference: 1 }, one)).toBeNull();
+  expect(resolveAnchor({ anchor: 'focus' }, one)).toBeNull();
+  expect(resolveAnchor({ anchor: 'recommendation' }, one)).toBeNull();
+  expect(
+    resolveAnchor({ anchor: 'saved' }, { targets: [room, room] })
+  ).toBeNull();
+  expect(resolveAnchor({ anchor: 'saved' }, { targets: [] })).toBeNull();
+});

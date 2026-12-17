@@ -36,7 +36,7 @@ it.each([
 });
 it('only optimizes an unchanged, identified read', () => {
   const result = asShoppingOperation(
-    proposedActionSchema.parse(lookup),
+    proposedActionSchema.parse({ ...lookup, unchangedSelection: true }),
     previous
   );
   expect(result).toMatchObject({
@@ -134,7 +134,11 @@ it('an echoed budget is not an edit on an explanation or read', () => {
   ).toBe('clarify');
   expect(
     asShoppingOperation(
-      proposedActionSchema.parse({ ...lookup, budget }),
+      proposedActionSchema.parse({
+        ...lookup,
+        budget,
+        unchangedSelection: true,
+      }),
       prior
     ).intent
   ).toBe('recheck');
@@ -171,6 +175,7 @@ it('pins reads of a recommended listing with no preferred condition', () => {
   };
   const read = proposedActionSchema.parse({
     ...lookup,
+    unchangedSelection: true,
     targets: [{ ...selected, anchor: 'recommendation', reuse: ['storage'] }],
   });
   expect(asShoppingOperation(read, prior)).toMatchObject({
@@ -187,6 +192,7 @@ it('keeps the recommendation on the same listing across catalog spelling variant
   };
   const op = proposedActionSchema.parse({
     ...lookup,
+    unchangedSelection: true,
     targets: [
       {
         ...selected,
@@ -197,4 +203,36 @@ it('keeps the recommendation on the same listing across catalog spelling variant
     ],
   });
   expect(asShoppingOperation(op, prior).intent).toBe('recheck');
+});
+
+it('accepts an unused empty inspection list without weakening an advice request', () => {
+  expect(
+    proposedActionSchema.parse({ ...lookup, checks: [] }).checks
+  ).toBeUndefined();
+  const advice = { ...lookup, intent: 'advice', targets: [] };
+  expect(proposedActionSchema.safeParse(advice).success).toBe(false);
+  expect(
+    proposedActionSchema.safeParse({ ...advice, checks: [] }).success
+  ).toBe(false);
+  expect(
+    proposedActionSchema.safeParse({ ...advice, checks: ['battery'] }).success
+  ).toBe(true);
+  expect(
+    proposedActionSchema.safeParse({ ...lookup, checks: ['irrelevant'] })
+      .success
+  ).toBe(false);
+});
+it('retains a repeated shared limit when the provider sends a null item limit', () => {
+  const budget = { amount: 500000, exclusive: false, currency: 'NGN' };
+  const prior = { ...previous, budget };
+  const proposed = proposedActionSchema.parse({
+    ...lookup,
+    budget,
+    targets: [{ ...selected, storage: [256], budget: null }],
+  });
+  const action = asShoppingOperation(proposed, prior);
+  expect(
+    resolveShoppingAction(action, '256GB for the same budget', 'NGN', prior)
+      ?.plan.budget
+  ).toEqual(budget);
 });

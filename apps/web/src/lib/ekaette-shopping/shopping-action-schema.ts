@@ -41,8 +41,19 @@ export const actionSchema = shoppingPlanSchema.extend({
 export const proposedActionSchema = actionSchema
   .omit({ readAnchor: true, selectionIndex: true })
   .extend({
+    unchangedSelection: z.boolean().optional(),
+    // Providers may serialize an unused optional array as empty. Validate
+    // nonempty entries and require them for actual inspection advice.
+    checks: z
+      .array(shoppingPlanSchema.shape.checks.unwrap().element)
+      .max(3)
+      .transform((checks) => (checks.length ? checks : undefined))
+      .optional(),
     intent: shoppingPlanSchema.shape.intent.exclude(['recheck']),
     decisionNeed: shoppingPlanSchema.shape.decisionNeed.catch(undefined),
+  })
+  .refine((action) => action.intent !== 'advice' || !!action.checks?.length, {
+    message: 'Advice requires inspection checks',
   })
   .refine(
     (action) => {

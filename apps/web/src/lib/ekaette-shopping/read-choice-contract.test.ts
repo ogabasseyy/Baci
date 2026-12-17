@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { asShoppingOperation } from './as-shopping-operation';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
+import { proposedActionSchema } from './shopping-action-schema';
 
 const { mock, prior, request, recheck, plan, orchestrateShoppingTurn } =
   shoppingTurnFixture;
@@ -61,4 +63,24 @@ it('keeps equal amounts separate through tighten and restore edits', async () =>
     false,
     true,
   ]);
+});
+
+it.each([
+  'Under 350k. Is it in stock?',
+  'Compare with the iPhone X.',
+  'I need it unlocked.',
+  'It must be new.',
+  'Make it 256GB.',
+  'I no wan pass 300k. How much be the blue one?',
+])('does not assume an unqualified empty edit is an unchanged read: %s', async (text) => {
+  const proposed = proposedActionSchema.parse({
+    ...plan,
+    priority: 'stock',
+    targets: [{ ...plan.targets[0], anchor: 'saved', reference: 0 }],
+  });
+  mock.plan.mockResolvedValue(asShoppingOperation(proposed, prior));
+  const result = await orchestrateShoppingTurn(request(text));
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.state).toEqual(prior);
 });

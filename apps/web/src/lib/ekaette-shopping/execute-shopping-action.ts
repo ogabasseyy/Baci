@@ -5,6 +5,9 @@ import { bindDiscovery } from './discovery-choices';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';
+import { restoreUnavailableChoice } from './restore-unavailable-choice';
+import { sameOptions } from './same-options';
+import { suggestedPhoneTarget } from './suggested-phone-target';
 import { unitHealthReply } from './unit-health-reply';
 
 // Only planner-proposed preferences enter this boundary. Never turn a failed
@@ -61,7 +64,36 @@ export async function executeShoppingAction(
       !['price', 'stock'].includes(action.plan.priority ?? ''))
   )
     return guidance;
-  const result = await executePhoneShopping(input, intent, admitted);
+  // Checks apply even when the planner repeats the suggested options and
+  // bypasses the bare recheck optimization. Actual edits can search anew.
+  const required = action.plan.targets.map(({ reference }, i) => {
+    if (reference === undefined) return undefined;
+    const source = plan.targets[i];
+    const id = prior?.productIds?.[reference];
+    if (input.prior?.displayed) return id;
+    const suggested = suggestedPhoneTarget(prior, reference);
+    const query = action.query[i];
+    if (
+      source &&
+      'anchor' in source &&
+      source.anchor === 'recommendation' &&
+      suggested &&
+      sameOptions(query.storage, suggested.storage) &&
+      sameOptions(query.colors, suggested.colors) &&
+      sameOptions(query.conditions, suggested.conditions)
+    )
+      return id;
+    return undefined;
+  });
+  const result = await executePhoneShopping(
+    input,
+    {
+      ...intent,
+      productIdFor: (index: number) =>
+        required[index] ?? intent.productIdFor(index),
+    },
+    admitted
+  );
   if (guidance && result)
     result.reply = {
       ...result.reply,
@@ -76,17 +108,20 @@ export async function executeShoppingAction(
       },
       state: input.prior,
     };
-  if (
-    input.prior?.displayed &&
-    prior?.productIds &&
-    action.plan.targets.some(
-      (t, i) =>
-        t.reference !== undefined &&
-        prior.productIds?.[t.reference] !== result.reply.targetProductIds?.[i]
-    )
-  )
+  if (required.some((id, i) => id && id !== result.reply.targetProductIds?.[i]))
     return clarify;
-  if (!result.state || result.reply.unavailableConfiguration) return result;
+  if (!result.state) return result;
+  if (result.reply.unavailableConfiguration)
+    return prior
+      ? {
+          ...result,
+          state: restoreUnavailableChoice(
+            prior,
+            result.state,
+            action.plan.targets[0]?.reference
+          ),
+        }
+      : result;
   return {
     ...result,
     state: rememberCheckedChoice(prior, action, result.state),

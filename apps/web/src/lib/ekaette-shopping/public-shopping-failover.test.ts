@@ -17,7 +17,7 @@ const decision = {
 };
 it.each([
   503, 429, 400,
-])('uses remaining time for one Flash retry on temporary overload only (%i)', async (statusCode) => {
+])('uses remaining time for one Flash-Lite fallback on temporary overload only (%i)', async (statusCode) => {
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
   vi.stubEnv('OPENAI_API_KEY', 'fake-openai');
   generate
@@ -40,7 +40,7 @@ it.each([
     expect(generate).toHaveBeenCalledTimes(2);
     const second = generate.mock.calls[1][0];
     expect(second.chain.map((p: { name: string }) => p.name)).toEqual([
-      'google:gemini-2.5-flash',
+      'google:gemini-2.5-flash-lite',
     ]);
     expect(second.overallTimeoutMs).toBeLessThanOrEqual(3600);
   } else {

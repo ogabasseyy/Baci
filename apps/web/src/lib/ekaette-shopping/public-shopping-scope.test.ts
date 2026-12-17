@@ -13,3 +13,25 @@ it('requires a public product reference and checks every preceding user turn', (
   ).toBe(false);
   expect(publicShoppingScope([user('What is the price?')])).toBe(false);
 });
+
+it('respects admitted public uses across the entire discussion without allowing recipient names', () => {
+  const first = user(
+    'Which used iPhone would you choose for family photos under ₦400k, iPhone 12 or iPhone 13?'
+  );
+  const second = user(
+    'What’s new in the iPhone 13 camera compared with the iPhone 12?'
+  );
+  expect(publicShoppingScope([first])).toBe(true);
+  expect(
+    publicShoppingScope([
+      first,
+      second,
+      user('How much is the one you recommended?'),
+    ])
+  ).toBe(true);
+  expect(publicShoppingScope([user('iPhone 13 for max white')])).toBe(false);
+  expect(publicShoppingScope([user('iPhone 13 for Will Green')])).toBe(false);
+  expect(publicShoppingScope([user('Show phones for recording videos')])).toBe(
+    true
+  );
+});

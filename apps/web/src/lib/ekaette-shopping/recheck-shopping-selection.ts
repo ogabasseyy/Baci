@@ -80,6 +80,8 @@ export async function recheckShoppingSelection(
   );
   // The catalogue may fall back to a model search if the original listing
   // disappeared. Never quote a different product as the saved recommendation.
+  if (checked?.reply.catalogChecked === false)
+    return { reply: checked.reply, state: prior };
   if (checked && listing && checked.reply.targetProductIds?.[0] !== listing)
     return {
       reply: {

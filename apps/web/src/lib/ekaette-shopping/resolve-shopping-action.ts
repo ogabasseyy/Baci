@@ -142,15 +142,33 @@ export function resolveShoppingAction(
     const reuse = new Set(item.reuse ?? []);
     if (fromPick) reuse.add('storage');
     if (echoedCondition) reuse.add('conditions');
+    // Reading a suggestion preserves all its dimensions. Explicit edits,
+    // clears and exclusions take precedence inside applyChoice.
+    if (item.anchor === 'recommendation' && (fromPick || echoedCondition)) {
+      reuse.add('storage');
+      reuse.add('conditions');
+    }
     if (item.availableOptions) {
       if (action.intent !== 'lookup') return null;
       if (item.availableOptions !== 'colors')
         reuse.delete(item.availableOptions);
     }
+    // An options request ranges over the connector domain. Apply exclusions
+    // to that domain, never just the previous selection or its echo.
+    const listRemaining =
+      item.availableOptions === 'conditions' &&
+      item.excludeConditions?.length &&
+      (!conditions.length || sameOptions(conditions, old?.conditions ?? []));
     const change = applyChoice({
       axes,
-      previous: old ? attributes(old) : {},
-      set: { ...attributes(item), storage, conditions },
+      previous: old
+        ? { ...attributes(old), ...(listRemaining ? { conditions: [] } : {}) }
+        : {},
+      set: {
+        ...attributes(item),
+        storage,
+        conditions: listRemaining ? [] : conditions,
+      },
       clear: item.clear,
       exclude: { conditions: item.excludeConditions ?? [] },
       temporary: pick
@@ -212,6 +230,7 @@ export function resolveShoppingAction(
     const axis = item.availableOptions;
     if (
       axis &&
+      !(axis === 'conditions' && item.excludeConditions?.length) &&
       (!item[axis].length || sameOptions(item[axis], old?.[axis] ?? []))
     )
       change.query[axis] = [];

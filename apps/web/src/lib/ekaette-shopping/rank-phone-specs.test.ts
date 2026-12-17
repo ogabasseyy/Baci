@@ -172,3 +172,48 @@ it('does not reintroduce an unverified model name through a generated technical 
   expect(prompt).not.toMatch(/iphone 1[23]/i);
   expect(prompt).toContain('monochrome photos');
 });
+it('scopes recovery to the public question and never forwards a generated brief', async () => {
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'mock');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  try {
+    mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+    mocks.generate.mockResolvedValue({ object: { preferred: null } });
+    const run = async (question: string) => {
+      await rankPhoneSpecs(
+        [{ ...evidence[0], summary: null }],
+        new AbortController().signal,
+        3000,
+        {
+          question,
+          mode: 'technical',
+          need: 'Untrusted generated brief including shopper@example.invalid',
+          offers: [[]],
+        }
+      );
+      return mocks.generate.mock.lastCall?.[0];
+    };
+    const input = await run(
+      'What’s new in the iPhone 13 camera compared with the iPhone 12?'
+    );
+    const name = input.chain.find((p: { name: string }) =>
+      p.name.startsWith('qwen:')
+    )?.name;
+    expect(name).toBeTruthy();
+    for (const provider of [name, 'google:test']) {
+      const prompt = input.promptForProvider(provider);
+      expect(prompt).toContain('camera compared');
+      expect(JSON.parse(prompt).task).toContain('one concrete test');
+      expect(prompt).not.toMatch(
+        /example.invalid|Untrusted generated brief|iphone 1[23]/i
+      );
+    }
+    const privateInput = await run(
+      'Email me about the iPhone 13 at shopper@example.invalid'
+    );
+    expect(privateInput.chain.map((p: { name: string }) => p.name)).toEqual([
+      'openai:test',
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

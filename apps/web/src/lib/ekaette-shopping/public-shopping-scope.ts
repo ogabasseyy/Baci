@@ -10,7 +10,7 @@ import { canonicalPhoneModel } from './canonical-phone-model';
 const vocabulary = new Set(
   `
 sizes size capacities finishes colours configurations chosen variants availability
-compare comparison recommend recommendation recommended tradeoffs decide deciding
+compare compared comparing comparison comparisons recommend recommendation recommended tradeoffs decide deciding
 family dad mum parent everyday kids school pictures taking shooting monochrome
 photography pictures photos videos record recording edit editing locally local
 offline cloud files lots lot games game play long sessions storage camera display

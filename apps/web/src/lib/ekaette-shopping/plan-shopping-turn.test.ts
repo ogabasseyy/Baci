@@ -20,7 +20,9 @@ it('asks the model to update a bounded shopping state and excludes an earlier pe
   };
   const result = {
     intent: 'lookup',
-    targets: [{ ...state.targets[0], colors: [] }],
+    targets: [
+      { ...state.targets[0], colors: [], anchor: 'saved', clear: ['colors'] },
+    ],
     budget: null,
     priority: null,
   };

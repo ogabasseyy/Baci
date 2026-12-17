@@ -169,3 +169,27 @@ it('keeps a concrete changed option when a provider also proposes listing the sa
   expect(check([])?.query[0].colors).toEqual([]);
   expect(check([])?.saved[0].colors).toEqual(['red']);
 });
+it('keeps exclusions while listing the choices on that axis', () => {
+  const result = resolve([
+    { ...first, availableOptions: 'conditions', excludeConditions: ['used'] },
+  ]);
+  expect(result?.query[0].conditions).not.toContain('used');
+  expect(result?.query[0].conditions).toHaveLength(2);
+});
+it.each([
+  'new',
+  'used',
+])('lists the remaining domain even if the previously selected condition was used, excluding %s', (excluded) => {
+  const result = resolve(
+    [
+      {
+        ...first,
+        availableOptions: 'conditions',
+        excludeConditions: [excluded],
+      },
+    ],
+    { ...prev, targets: [{ ...item, conditions: ['used'] }] }
+  );
+  expect(result?.query[0].conditions).toHaveLength(2);
+  expect(result?.query[0].conditions).not.toContain(excluded);
+});

@@ -4,6 +4,7 @@ export function sameOptions(
 ) {
   return (
     first.length === second.length &&
-    first.every((value) => second.includes(value))
+    first.every((value) => second.includes(value)) &&
+    second.every((value) => first.includes(value))
   );
 }

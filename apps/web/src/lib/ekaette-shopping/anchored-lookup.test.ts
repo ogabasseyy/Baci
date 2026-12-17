@@ -62,3 +62,27 @@ it('restores the focused configuration after a failed refinement of two listings
   expect(result?.state?.targets).toEqual([saved.targets[1]]);
   expect(result?.state?.productIds).toEqual([second]);
 });
+it('keeps a single suggestion and its listing when the catalog fails during a saved read', async () => {
+  const saved = {
+    ...prior,
+    productIds: [first],
+    suggestion: { index: 0, gb: 128 },
+  };
+  mock.plan.mockResolvedValue({
+    intent: 'recheck',
+    selectionIndex: 0,
+    readAnchor: 'saved',
+    priority: 'price',
+    targets: [],
+    budget: null,
+  });
+  execute.mockResolvedValue({
+    reply: { text: 'Could not verify', events: [], catalogChecked: false },
+    state: prior,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...request('How much for this one?'),
+    prior: saved,
+  });
+  expect(result?.state).toEqual(saved);
+});

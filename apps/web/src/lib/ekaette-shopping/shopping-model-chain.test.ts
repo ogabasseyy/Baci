@@ -82,3 +82,40 @@ it('does not discount ambiguous codes as currency when checking disclosure', asy
   expect(admit('iPhone 13 under ₦500000')).toBe(true);
   expect(admit('iPhone 13 under 500k')).toBe(true);
 });
+it('sends a low-variance decision request through the Qwen gateway', async () => {
+  const { generateText } = await import('ai');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'test-token');
+  const request = vi.fn(async (_url: unknown, _init?: RequestInit) =>
+    Response.json({
+      id: 'reply',
+      model: 'test',
+      created: 1,
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content: 'ok' },
+          finish_reason: 'stop',
+        },
+      ],
+    })
+  );
+  vi.stubGlobal('fetch', request);
+  try {
+    const entry = shoppingModels([
+      { role: 'user', content: 'Compare iPhone 12 and iPhone 13' },
+    ]).find((p) => p.name.startsWith('qwen:'));
+    if (!entry) throw new Error('Missing Qwen');
+    await generateText({ model: entry.model, prompt: 'test', maxRetries: 0 });
+    const [url, init] = request.mock.calls[0];
+    expect(String(url)).toBe(
+      'https://ai-gateway.vercel.sh/v1/chat/completions'
+    );
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      model: 'alibaba/qwen3.5-flash',
+      temperature: 0,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

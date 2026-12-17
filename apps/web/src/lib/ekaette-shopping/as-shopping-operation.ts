@@ -2,7 +2,9 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { resolveAnchor } from './choice-transition';
 import { sameBudget } from './same-budget';
+import { sameOptions } from './same-options';
 import type { ShoppingAction } from './shopping-action-schema';
+import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // Read shortcuts are a server optimization. The planner always has to
 // identify a target and express edits using the same lookup contract.
@@ -61,7 +63,7 @@ export function asShoppingOperation(
     action.targets.length !== 1 ||
     (action.priority !== 'price' &&
       action.priority !== 'stock' &&
-      !(action.priority == null && unchangedSelection)) ||
+      action.priority != null) ||
     action.budget ||
     action.needsBudget ||
     action.clearBudget ||
@@ -74,13 +76,23 @@ export function asShoppingOperation(
   )
     return action;
   const [target] = action.targets;
+  const index = resolveAnchor(target, prior);
+  const pick =
+    unchangedSelection && target.anchor === 'recommendation' && index != null
+      ? suggestedPhoneTarget(prior, index)
+      : undefined;
+  // A provider may echo only one field of the suggestion. Check any
+  // supplied fields against the same offer, then read the whole listing.
+  const hasEdits = (['storage', 'colors', 'conditions'] as const).some(
+    (axis) =>
+      target[axis].length && (!pick || !sameOptions(target[axis], pick[axis]))
+  );
   if (
     target.anchor === 'named' ||
     target.unitHealth ||
     target.availableOptions ||
-    target.storage.length ||
-    target.colors.length ||
-    target.conditions.length ||
+    target.adoptCondition ||
+    hasEdits ||
     target.clear?.length ||
     target.excludeConditions?.length ||
     target.comparator ||
@@ -91,7 +103,6 @@ export function asShoppingOperation(
   // An unchanged read addresses the stored selection as a whole. The
   // provider must not need to reconstruct its size or condition to read it.
   if (target.anchor !== 'recommendation' && target.reuse?.length) return action;
-  const index = resolveAnchor(target, prior);
   if (
     index == null ||
     !canonicalPhoneModel(target.model) ||

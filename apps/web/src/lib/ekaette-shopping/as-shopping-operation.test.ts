@@ -258,3 +258,27 @@ it.each([
     selectionIndex: 0,
   });
 });
+it.each([
+  { storage: [256] },
+  { conditions: ['used'] },
+  { conditions: ['used'], storage: [256] },
+])('normalizes partial echoes of an unchanged recommended listing %o', (echo) => {
+  const prior = {
+    ...previous,
+    productIds: ['original'],
+    suggestion: { index: 0, gb: 256, condition: 'used' as const },
+  };
+  const result = asShoppingOperation(
+    proposedActionSchema.parse({
+      ...lookup,
+      unchangedSelection: true,
+      targets: [{ ...selected, anchor: 'recommendation', ...echo }],
+    }),
+    prior
+  );
+  expect(result.intent).toBe('recheck');
+});
+it('does not let a null priority bypass the explicit read contract', () => {
+  const proposal = proposedActionSchema.parse({ ...lookup, priority: null });
+  expect(asShoppingOperation(proposal, previous).intent).toBe('clarify');
+});

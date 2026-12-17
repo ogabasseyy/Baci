@@ -113,3 +113,49 @@ it('supplies a Google-compatible structured output contract only on recovery', a
     'const'
   );
 });
+it('gives public recovery an addressable assistant pick without assistant prose or listing IDs', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'Which used iPhone 12 or iPhone 13 should I buy?',
+      },
+      { role: 'assistant', content: 'Internal note' },
+      { role: 'user', content: 'Do you have your pick in blue?' },
+    ],
+    prior: {
+      version: 1,
+      budget: null,
+      productIds: ['private-a', 'private-b'],
+      targets: ['iphone 12', 'iphone 13'].map((model) => ({
+        model,
+        storage: [],
+        conditions: [],
+        colors: [],
+      })),
+      suggestion: { index: 1, gb: 128, condition: 'used' },
+    },
+    timeoutMs: 4000,
+  });
+  const options = run.mock.lastCall?.[0];
+  for (const name of ['qwen:model', 'google:model']) {
+    const prompt = options.promptForProvider(name);
+    expect(prompt).not.toMatch(/private-|Internal note/);
+    expect(JSON.parse(prompt).recommendation).toEqual({
+      model: 'iphone 13',
+      role: 'assistant',
+      anchor: 'recommendation',
+      reference: 1,
+      storage: [128],
+      conditions: ['used'],
+      colors: [],
+      reuse: ['storage', 'conditions'],
+    });
+  }
+});

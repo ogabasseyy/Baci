@@ -64,8 +64,11 @@ export function isPublicShoppingText(
     /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
     // Keep possible recipients local, including names made up of common
     // words. Only forward explicit catalogue use cases after "for".
-    /\bfor[\s.,?!'-]+(?!(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)\b)[a-z]/u.test(
-      value
+    Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
+      ([, subject]) =>
+        !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
+          subject
+        ) && !additional?.has(subject)
     ) ||
     /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
       value

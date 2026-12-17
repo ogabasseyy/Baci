@@ -42,6 +42,8 @@ export function shoppingModels(
       name: 'qwen',
       baseURL: 'https://ai-gateway.vercel.sh/v1',
       apiKey: token,
+      // Constrain structured decisions without changing Sol or the standby.
+      transformRequestBody: (body) => ({ ...body, temperature: 0 }),
     });
     chain.push({
       name: `qwen:${recoveryModel}`,

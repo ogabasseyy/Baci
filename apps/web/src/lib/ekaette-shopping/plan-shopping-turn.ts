@@ -144,6 +144,11 @@ export async function planShoppingTurn(input: {
     : shoppingSystem;
   const makePrompt = (restricted: boolean) =>
     JSON.stringify({
+      ...(restricted
+        ? {
+            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. For help choosing, return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Use previous for context only. Resolve the subject of the current question before applying edits. For a reference to your recommendation return exactly ONE target, anchor recommendation and its reference, reusing all unchanged dimensions. Never volunteer options the shopper did not request.',
+          }
+        : {}),
       currency: input.currency,
       previous:
         restricted && previous ? { ...previous, journey: undefined } : previous,
@@ -152,6 +157,13 @@ export async function planShoppingTurn(input: {
           ? []
           : turns.slice(0, -1).filter((t) => !restricted || t.role === 'user'),
       recommendation: pick && {
+        ...(restricted
+          ? {
+              role: 'assistant',
+              anchor: 'recommendation',
+              reuse: ['storage', 'conditions'],
+            }
+          : {}),
         model: pick.model,
         storage: pick.storage,
         conditions: pick.conditions,

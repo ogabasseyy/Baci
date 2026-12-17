@@ -60,7 +60,7 @@ export function HeroPresentation({
             inset: 0,
             pointerEvents: 'none',
             background: [
-              'repeating-radial-gradient(circle at 96% 103%,transparent 0 8px,rgba(255,255,255,.32) 9px 10px,transparent 11px 14px)',
+              'repeating-radial-gradient(circle at 96% 103%,transparent 0 8px,color-mix(in srgb, var(--store-background) 32%, transparent) 9px 10px,transparent 11px 14px)',
               'radial-gradient(circle at 90% 0%, var(--store-primary) 0% 15%, transparent 15.2%)',
               'radial-gradient(ellipse at 8% 115%, var(--store-primary) 0% 30%, transparent 30.2%)',
               'radial-gradient(ellipse at 98% 115%, var(--store-primary) 0% 28%, transparent 28.2%)',

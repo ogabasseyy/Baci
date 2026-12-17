@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PreviewInertHero } from './preview-inert-hero';
 
@@ -115,4 +116,16 @@ it('renders the same starter artwork in preview while keeping actions inert', ()
   expect(
     screen.getByRole('status', { name: 'Preview CTA destination' })
   ).toHaveTextContent('#products');
+});
+
+it('tints starter rings with the merchant background', () => {
+  const html = renderToStaticMarkup(
+    <PreviewInertHero
+      title="Example"
+      backgroundGradient="linear-gradient(135deg, var(--store-primary), var(--store-background))"
+    />
+  );
+  expect(html).toContain(
+    'color-mix(in srgb, var(--store-background) 32%, transparent)'
+  );
 });

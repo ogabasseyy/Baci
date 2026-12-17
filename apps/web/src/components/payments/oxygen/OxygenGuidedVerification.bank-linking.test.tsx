@@ -144,3 +144,25 @@ it('preserves specific eligibilityProgress labels and shows unconfirmed statemen
   ).toBeVisible();
   expect(screen.getByText(/spam or junk/i)).toBeVisible();
 });
+
+it('restores actionable guidance for a saved failed check with no decision or explanation', () => {
+  const submit = vi.fn();
+  render(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...base,
+        state: {
+          validated: true,
+          kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
+          eligibilityStatus: 'failed',
+        },
+      }}
+      busy={false}
+      error=""
+      submit={submit}
+    />
+  );
+  expect(screen.getByText(/bank account.*not.*confirmed/i)).toBeVisible();
+  expect(screen.getByText(/email/i)).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+});

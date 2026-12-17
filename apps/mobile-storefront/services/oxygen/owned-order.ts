@@ -27,6 +27,12 @@ const orderSchema = z.object({
   delivery_method: z.unknown().optional(),
   tracking_token: z.string().nullish(),
 });
+export class ClosedOxygenOrderError extends Error {
+  constructor() {
+    super('This order is closed. Open your order history for details.');
+    this.name = 'ClosedOxygenOrderError';
+  }
+}
 export class ZeroBalanceOxygenOrderError extends Error {
   readonly orderId: string;
   readonly orderNumber?: string;
@@ -97,9 +103,7 @@ export async function readOwnedOxygenOrder(
       order.payment_status
     )
   )
-    throw new Error(
-      'This order is closed. Open your order history for details.'
-    );
+    throw new ClosedOxygenOrderError();
   const walletSummary = summarizeWalletLedgerCredit(walletLedgerRows);
   const savingsLedgerUsed = sumActiveSavingsLedgerCredit(savingsLedgerRows);
   const isPreGateway = isPreGatewayCreditStatus(order.payment_status);

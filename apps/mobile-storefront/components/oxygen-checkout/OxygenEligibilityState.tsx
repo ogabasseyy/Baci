@@ -2,11 +2,11 @@ import {
   isOxygenBankLinkingPending,
   isOxygenBankStatementAwaitingConfirmation,
   type OxygenRuntimeSnapshot,
-  oxygenBankStatementUnconfirmedDescription,
   oxygenEligibilityProgressLabels,
   oxygenPendingBankLinkingCopy,
 } from '@baci/shared/oxygen';
 import { View } from 'react-native';
+import { bankLinkingGuidance } from './bank-linking-guidance';
 import { OxygenStatusCard } from './OxygenStatusCard';
 import { OxygenVerificationProgress } from './OxygenVerificationProgress';
 import { OxygenAction } from './oxygen-presentation';
@@ -59,28 +59,28 @@ export function OxygenEligibilityState({
       eligibilityProgress: progress,
       bankStatus,
     });
-  if (disabled || (status === 'pending' && !delayed)) {
-    return (
-      <OxygenVerificationProgress
-        operation="eligibility"
-        title={
-          !disabled && bankLinkingPending
-            ? oxygenPendingBankLinkingCopy.heading
-            : title
-        }
-        description={
-          !disabled && bankLinkingPending
-            ? oxygenPendingBankLinkingCopy.description
-            : !disabled && bankStatementAwaitingConfirmation
-              ? oxygenBankStatementUnconfirmedDescription
-              : undefined
-        }
-      />
-    );
+  const awaitingBank = bankLinkingPending || bankStatementAwaitingConfirmation;
+  if (disabled || (status === 'pending' && !delayed && !awaitingBank)) {
+    return <OxygenVerificationProgress operation="eligibility" title={title} />;
   }
   const declined = status === 'completed' && eligible === false;
-  if (!hasError && status !== 'failed' && !delayed && !declined) return null;
+  if (
+    !awaitingBank &&
+    !hasError &&
+    status !== 'failed' &&
+    !delayed &&
+    !declined
+  )
+    return null;
 
+  const unconfirmedBank =
+    status === 'failed' &&
+    identityComplete &&
+    bankStatus === 'NOT_DONE' &&
+    eligible === undefined &&
+    !failureReason &&
+    !failureExplanation;
+  const showBankSteps = unconfirmedBank || awaitingBank;
   const mismatch = failureReason === 'financial_details_mismatch';
   const failed = status === 'failed' || hasError;
   return (
@@ -91,38 +91,45 @@ export function OxygenEligibilityState({
         title={
           declined
             ? 'Oxygen couldn’t offer a payment plan'
-            : failed
-              ? 'We couldn’t complete the check'
-              : bankLinkingPending
-                ? oxygenPendingBankLinkingCopy.heading
-                : (title ?? 'Oxygen is taking longer')
+            : unconfirmedBank
+              ? 'Finish linking your bank'
+              : failed && !awaitingBank
+                ? 'We couldn’t complete the check'
+                : bankLinkingPending
+                  ? oxygenPendingBankLinkingCopy.heading
+                  : (title ?? 'Oxygen is taking longer')
         }
         description={
           declined
             ? 'You can choose another payment method or contact support for help.'
-            : mismatch
-              ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
-              : failed
-                ? failureExplanation
-                  ? `${failureExplanation} Try again or contact support for help. Your progress is saved.`
-                  : 'Your progress is saved. Try again or contact support for help.'
-                : bankLinkingPending
-                  ? oxygenPendingBankLinkingCopy.description
-                  : bankStatementAwaitingConfirmation
-                    ? oxygenBankStatementUnconfirmedDescription
-                    : 'Your verification is saved. You can check again when you’re ready.'
+            : showBankSteps
+              ? unconfirmedBank
+                ? `Your bank account was not confirmed at the last check. ${bankLinkingGuidance}`
+                : bankStatementAwaitingConfirmation
+                  ? `Your bank statement is not confirmed yet. ${bankLinkingGuidance}`
+                  : bankLinkingGuidance
+              : mismatch
+                ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
+                : failed
+                  ? failureExplanation
+                    ? `${failureExplanation} Try again or contact support for help. Your progress is saved.`
+                    : 'Your progress is saved. Try again or contact support for help.'
+                  : 'Your verification is saved. You can check again when you’re ready.'
         }
       />
       <OxygenAction
         label={
           declined
             ? 'View my orders'
-            : failed
+            : failed && !showBankSteps
               ? 'Try again'
               : 'Check for an update'
         }
         onPress={declined ? onViewOrders : onRetry}
       />
+      {(failed || showBankSteps) && !declined && (
+        <OxygenAction secondary label="View my orders" onPress={onViewOrders} />
+      )}
     </View>
   );
 }

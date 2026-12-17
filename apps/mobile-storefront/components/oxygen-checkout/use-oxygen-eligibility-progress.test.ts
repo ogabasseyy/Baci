@@ -143,7 +143,11 @@ it('follows up an explicitly pending result automatically with bounded status ch
     const pending = {
       ...snapshot,
       version: 5,
-      state: { ...snapshot.state, eligibilityStatus: 'pending' as const },
+      state: {
+        ...snapshot.state,
+        eligibilityStatus: 'pending' as const,
+        eligibilityProgress: 'credit_score' as const,
+      },
     };
     rerender(pending);
     await act(async () => {
@@ -196,4 +200,27 @@ it.each([
     await act(async () => {});
   }
   expect(execute).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the customer instead of polling while bank linking is outstanding', async () => {
+  jest.useFakeTimers();
+  try {
+    const s = setup();
+    const { rerender } = renderHook(
+      (p: typeof snapshot) =>
+        useOxygenEligibilityProgress(p, s.controller, false),
+      { initialProps: snapshot }
+    );
+    rerender({
+      ...snapshot,
+      version: 5,
+      state: { ...snapshot.state, eligibilityStatus: 'pending' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(21000);
+    });
+    expect(s.execute).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

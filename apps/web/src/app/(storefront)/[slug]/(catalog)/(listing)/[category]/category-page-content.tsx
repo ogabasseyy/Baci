@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CategoryPage as OgabasseyCategoryPage } from '@/components/storefront/ogabassey/pages/category-page';
+import categoryPageStyles from '@/components/storefront/ogabassey/pages/category-page.module.css';
 import { V2ComparisonScope } from '@/components/storefront/ogabassey/providers/v2-comparison-scope';
 import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/category-hub-sections';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
@@ -40,6 +41,7 @@ import { resolveCategoryPageProductGroups } from './category-page-product-groups
 import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
+import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
 
 interface PageProps {
   params: Promise<{ slug: string; category: string }>;
@@ -209,6 +211,15 @@ export async function CategoryPageContent({
       trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
     });
   const comparisonLinks = hubContent.comparisonLinks ?? [];
+  const hideCommittedHero = shouldUseCommittedCategoryHero({
+    slug,
+    pageParam: page,
+    graphicsParam: graphics,
+    isCollection: data.isCollection,
+    emitStaticQuerySeoTags,
+    trustedGraphics,
+    titleHeading,
+  });
 
   return (
     <>
@@ -228,7 +239,8 @@ export async function CategoryPageContent({
         <V2ComparisonScope storageNamespace={merchant.id}>
           <OgabasseyCategoryPage
             prioritizeFirstRowImages={merchant.slug === 'ogabassey'}
-            hubSections={<CategoryHubSections hub={hubContent} />}
+            hasExternalHubSections
+            hideCommittedHero={hideCommittedHero}
             hubSlug={resolveCarriedHubSlug({
               graphicsOptions,
               hubSlug,
@@ -261,6 +273,9 @@ export async function CategoryPageContent({
             }
           />
         </V2ComparisonScope>
+        <div className={`${categoryPageStyles.page} flow-root pb-20`}>
+          <CategoryHubSections hub={hubContent} />
+        </div>
       </CategoryPageMerchantShell>
       <CategoryPageCrawlSummary
         categoryName={categoryName}

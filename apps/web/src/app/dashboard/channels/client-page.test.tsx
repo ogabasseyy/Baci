@@ -82,20 +82,6 @@ vi.mock('./connect-jumia-dialog', () => ({
     ) : null,
 }));
 
-vi.mock('@/components/products/jumia/publish-products-dialog', () => ({
-  PublishProductsDialog: ({
-    open,
-    integrationId,
-  }: {
-    open: boolean;
-    integrationId: string;
-    onOpenChange: (open: boolean) => void;
-  }) =>
-    open ? (
-      <div data-testid="publish-dialog">Publish for {integrationId}</div>
-    ) : null,
-}));
-
 import ChannelsClientPage from './client-page';
 import { useJumiaIntegrations } from './use-jumia-integrations';
 
@@ -483,16 +469,28 @@ describe('ChannelsClientPage', () => {
       },
     });
 
-    it('opens the publish dialog for the selected integration', async () => {
-      setupHook({ integrations: [integration] });
+    it('opens the selected OAuth integration with its staging hold visible', async () => {
+      setupHook({
+        integrations: [
+          {
+            ...integration,
+            id: 'c4485970-8a52-4687-95d9-84984b37129f',
+            marketplace_key: 'oauth',
+          },
+        ],
+      });
       const user = userEvent.setup();
       render(<ChannelsClientPage />);
 
       await user.click(screen.getByRole('button', { name: /add products/i }));
 
-      expect(screen.getByTestId('publish-dialog')).toHaveTextContent(
-        'Publish for int-1'
-      );
+      expect(
+        screen.getByRole('dialog', { name: 'Prepare a Jumia batch' })
+      ).toBeVisible();
+      expect(screen.getByText(/shared OAuth/)).toBeVisible();
+      expect(
+        screen.queryByRole('region', { name: 'Jumia mapping draft' })
+      ).toBeNull();
     });
   });
 

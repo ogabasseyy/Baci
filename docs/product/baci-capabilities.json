@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T16:05:18Z",
-  "source_revision": "863976a30181a19823bd59e7dec7a381a5d41a52",
-  "evidence_digest": "52dc1ca960a02a4a385f84800c6f9f34614e75000d687c61c9fcf260c640de77",
-  "claims_digest": "b85c37637cb43296fda920a200bade242157240eccdba32169c2bee6e2b69004",
-  "review_scope": "The private storefront builder accepts Muse as a separate PKCE client with three exact callbacks. Signed onboarding identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.",
+  "reviewed_at": "2026-12-17T19:52:26Z",
+  "source_revision": "2dac85b83ddfa5b083077147ee3396e6f309073a",
+  "evidence_digest": "efe003beb0eb4a8a150998600ab5ce7a95a9933bc1539fe7c23bddb85bac17cc",
+  "claims_digest": "975a223423da3d163480513a46603828ce12969c6e0dc56f5afa715d49e61736",
+  "review_scope": "Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -60,15 +60,38 @@
       "id": "jumia",
       "title": "Jumia sales channel",
       "status": "code_evidenced",
-      "claim": "Baci implements Jumia connection management in the web dashboard and mobile admin. The web dashboard includes order sync, product export, and permission-scoped saved submission history with explicit cancellation of unsent work and retry of eligible duplicate checks.",
-      "limitations": "Verify marketplace entitlement, Vendor Center authorization and sync health. Saved history distinguishes recorded creation outcomes from current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters; retrying a duplicate check respects provider backoff and does not send a feed. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. Konga and Amazon are not equivalent shipped channels.",
+      "claim": "Baci implements Jumia connection management on web and mobile admin, and order sync on web. In the web dashboard, eligible merchants can review a frozen Gaming selection and stage a source-only batch for an exact Nigeria shop.",
+      "limitations": "Staging requires Marketplace Sync entitlement, permission to manage integrations and an active Nigeria shop with an exact business-client binding. Shared OAuth bindings cannot stage batches. Staging does not send a feed or establish provider authorization or listing success. Legacy Jumia catalog import and unbatched product export are retired in source. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. A connection does not prove order-sync health. Mobile connection copy does not establish mobile product or inventory synchronization. Konga and Amazon are not equivalent shipped channels.",
       "source_refs": [
         "apps/web/src/app/dashboard/channels/client-page.tsx",
         "apps/web/src/app/dashboard/products/client-page.tsx",
         "apps/mobile-admin/app/(admin)/sales-channels.tsx",
         "apps/mobile-admin/components/marketplace/JumiaChannelCard.tsx",
         "apps/web/src/app/api/marketplace/jumia/orders/route.ts",
+        "apps/web/src/components/products/product-catalog.tsx",
+        "apps/web/src/components/products/jumia/catalog-jumia-wizard.tsx",
+        "apps/web/src/components/products/jumia/publish-products-dialog.tsx",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/verified-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/import/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
+        "supabase/migrations/20261217140000_jumia_product_update_requests.sql",
+        "supabase/migrations/20261217150000_jumia_verified_batch_handoff.sql",
+        "supabase/migrations/20261217150002_jumia_exact_batch_sku_contract.sql"
+      ]
+    },
+    {
+      "id": "jumia-submission-history",
+      "title": "Jumia saved submission history and recovery",
+      "status": "code_evidenced",
+      "claim": "In Channels and Products, authorized staff can view saved submission history, cancel definitely unsent work and retry eligible duplicate checks.",
+      "limitations": "Requires permission to manage integrations. Saved creation outcomes do not prove current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters. Duplicate checks respect provider backoff and do not send feeds.",
+      "source_refs": [
+        "apps/web/src/app/dashboard/channels/client-page.tsx",
+        "apps/web/src/app/dashboard/products/client-page.tsx",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/route.ts",
         "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts",
@@ -78,11 +101,7 @@
         "apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts",
         "apps/web/src/components/products/jumia/jumia-history-disclosure.tsx",
         "supabase/migrations/20261217042001_jumia_export_retry_preflight.sql",
-        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql",
-        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
-        "supabase/migrations/20261217140000_jumia_product_update_requests.sql"
+        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql"
       ]
     },
     {

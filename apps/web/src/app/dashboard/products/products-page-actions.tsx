@@ -28,7 +28,6 @@ interface ProductsPageActionsProps {
   onSyncGoogleSheet: () => Promise<void>;
   onDisconnectSheet: () => Promise<void>;
   onGoogleSheetImport: () => void;
-  onJumiaImport: () => Promise<void>;
   onFixImages: () => void;
   onAddProduct: () => void;
 }
@@ -43,7 +42,6 @@ export function ProductsPageActions({
   onSyncGoogleSheet,
   onDisconnectSheet,
   onGoogleSheetImport,
-  onJumiaImport,
   onFixImages,
   onAddProduct,
 }: ProductsPageActionsProps) {
@@ -140,19 +138,6 @@ export function ProductsPageActions({
           </span>
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-9 gap-1 text-orange-600 border-orange-200 hover:bg-orange-50"
-        onClick={() => {
-          void onJumiaImport();
-        }}
-      >
-        <RefreshCw className="size-3.5" />
-        <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">
-          Jumia Import
-        </span>
-      </Button>
       <Button
         variant="outline"
         className="gap-2 border-dashed border-primary/50 bg-primary/5 hover:bg-primary/10 text-primary"

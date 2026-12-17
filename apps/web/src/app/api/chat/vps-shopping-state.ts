@@ -18,6 +18,30 @@ const manufacturer = new Map([
   ['itel', 'itel'],
 ]);
 
+// A product title can identify a model without proving that the shopper
+// selected any of the options included in its name.
+export function catalogPhoneTitle(name: string) {
+  const models = matchOgabasseyPhoneModels(name);
+  if (models.length !== 1) return;
+  const prefix = name.slice(0, models[0].start).trim().toLowerCase();
+  if (prefix && prefix !== manufacturer.get(models[0].model.split(' ')[0]))
+    return;
+  const suffix = name.slice(models[0].end).trim();
+  if (suffix) {
+    const parsed = parsePhoneOptions(suffix);
+    if (
+      /[\p{L}\p{N}]/u.test(omitPhoneOptions(suffix)) ||
+      !(
+        parsed.storage.length ||
+        parsed.colors.length ||
+        parsed.conditions.length
+      )
+    )
+      return;
+  }
+  return { model: models[0].model, suffix };
+}
+
 type VerifiedChoice = {
   id: string;
   name: string;
@@ -32,11 +56,9 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
   if (!cards.length || cards.length > 2) return;
   const targets = [];
   for (const { name, selection, option } of cards) {
-    const models = matchOgabasseyPhoneModels(name);
-    if (models.length !== 1) return;
-    const prefix = name.slice(0, models[0].start).trim().toLowerCase();
-    if (prefix && prefix !== manufacturer.get(models[0].model.split(' ')[0]))
-      return;
+    const descriptor = catalogPhoneTitle(name);
+    if (!descriptor) return;
+    const { model, suffix } = descriptor;
     if (!!selection !== !!option) return;
     const attrs = option?.attributes;
     const capacity = attrs?.storage ?? attrs?.capacity;
@@ -47,9 +69,8 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
       .toLowerCase()
       .replace(/\bgrey\b/g, 'gray');
     // A title may repeat the SKU attributes. It cannot supply new ones.
-    const suffix = name.slice(models[0].end).trim();
     if (suffix) {
-      if (!selection || /[\p{L}\p{N}]/u.test(omitPhoneOptions(suffix))) return;
+      if (!selection) return;
       const title = parsePhoneOptions(suffix);
       if (
         !(
@@ -64,7 +85,7 @@ export function vpsShoppingState(cards: VerifiedChoice[]) {
         return;
     }
     targets.push({
-      model: models[0].model,
+      model,
       storage,
       colors: finish ? [finish] : [],
       conditions: option?.condition ? [option.condition] : [],

@@ -18,6 +18,7 @@ export interface FastCatalogReply {
   verifiedSources?: string[];
   targetProductIds?: string[];
   suggestion?: ShoppingState['suggestion'];
+  searchBudget?: ShoppingState['budget'];
 }
 
 export async function buildFastCatalogReply(
@@ -89,6 +90,15 @@ export async function buildFastCatalogReply(
       : '';
     return {
       events,
+      ...(intent.maxPrice !== undefined
+        ? {
+            searchBudget: {
+              amount: intent.maxPrice,
+              exclusive: intent.exclusiveMaxPrice === true,
+              currency: currencyCode ?? 'NGN',
+            },
+          }
+        : {}),
       catalogChecked: true,
       text: `Here are options from our catalog: ${names.join(', ')}.${note} Choose an option to check its current price and availability.${compatibility}`,
     };

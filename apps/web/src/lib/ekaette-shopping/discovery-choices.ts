@@ -1,9 +1,9 @@
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
-import { vpsShoppingState } from '@/app/api/chat/vps-shopping-state';
+import { catalogPhoneTitle } from '@/app/api/chat/vps-shopping-state';
+import { UUID_PATTERN } from '@/lib/chatwoot/product-card-uuid-pattern';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
-import { readShoppingStateHeader } from './read-shopping-state-header';
 
 // Derive addressable slots only from server-supplied catalogue events. Keep
 // gaps for non-device cards so the displayed order cannot silently shift.
@@ -15,16 +15,16 @@ export function discoveryChoices(
     .flatMap((event) => event.products)
     .slice(0, 6)
     .map(({ id, name }) => {
-      const target = readShoppingStateHeader(
-        vpsShoppingState([{ id, name }]) ?? null
-      )?.targets[0];
+      const target = UUID_PATTERN.test(id)
+        ? catalogPhoneTitle(name)
+        : undefined;
       return target ? { model: target.model, productId: id } : null;
     });
   const cards = displayed.some(Boolean);
   if (!cards && !prior?.journey) return;
   return {
     version: 1,
-    budget: null,
+    budget: reply.searchBudget ?? null,
     targets: [],
     ...(cards ? { displayed } : {}),
     ...(prior?.journey ? { journey: prior.journey } : {}),

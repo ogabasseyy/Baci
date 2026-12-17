@@ -1,5 +1,3 @@
-import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
-import { normalizePhoneStorageUnits } from '@/app/api/chat/normalize-phone-storage-units';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
@@ -13,10 +11,9 @@ import { applyChoice, resolveAnchor } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
-import { actionSchema, type ShoppingAction } from './shopping-action-schema';
+import { identifiers } from './shopping-action-identifiers';
+import { actionSchema } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
-
-import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 type Target = ShoppingState['targets'][number];
 const axes = {
@@ -25,51 +22,8 @@ const axes = {
   conditions:
     shoppingPlanSchema.shape.targets.element.shape.conditions.element.options,
 };
-const words = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFKC')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
 const fields = shoppingStateSchema.shape.targets.element;
 
-// Check identifiers and scalar provenance only. The planner owns scope,
-// intent, alternatives, negation and references. Do not reconstruct prose.
-function identifiers(text: string, targets: ShoppingAction['targets']) {
-  const expanded = verifiesFamilySuffix(
-    targets.map((t) => canonical(t.model)),
-    text,
-    targets[1]?.colors
-  );
-  const names = matchOgabasseyPhoneModels(expanded ?? text).map(
-    (item) => item.model
-  );
-  const tokens = words(normalizePhoneStorageUnits(text));
-  const literal = ` ${tokens.join(' ').replaceAll(/\bgrey\b/gu, 'gray')} `;
-  return {
-    model(model: string) {
-      return names.includes(model);
-    },
-    finish(color: string) {
-      return literal.includes(
-        ' ' +
-          words(color)
-            .join(' ')
-            .replaceAll(/\bgrey\b/gu, 'gray') +
-          ' '
-      );
-    },
-    size(gb: number) {
-      return (
-        tokens.includes(String(gb)) ||
-        tokens.includes(`${gb}gb`) ||
-        (gb % 1024 === 0 &&
-          (tokens.includes(`${gb / 1024}tb`) ||
-            literal.includes(` ${gb / 1024} tb `)))
-      );
-    },
-  };
-}
 function attributes(item: Pick<Target, 'colors' | 'storage' | 'conditions'>) {
   return {
     storage: item.storage,
@@ -253,7 +207,14 @@ export function resolveShoppingAction(
         : {}),
     };
     const next = fields.safeParse({ ...common, ...change.saved }).data;
-    if (item.availableOptions) change.query[item.availableOptions] = [];
+    // An explicit edit on an axis wins over an inconsistent request to
+    // broaden that same axis. Echoing the saved value is not a change.
+    const axis = item.availableOptions;
+    if (
+      axis &&
+      (!item[axis].length || sameOptions(item[axis], old?.[axis] ?? []))
+    )
+      change.query[axis] = [];
     const filter = fields.safeParse({ ...common, ...change.query }).data;
     if (!next || !filter) return null;
     if (
@@ -292,7 +253,18 @@ export function resolveShoppingAction(
   const [unitHealth] = checks;
   const plan = shoppingPlanSchema.safeParse({ ...rest, budget, targets }).data;
   return plan
-    ? { plan, saved, query, ...(unitHealth ? { unitHealth } : {}) }
+    ? {
+        plan,
+        saved,
+        query,
+        ...(splitLimit &&
+        requestedLimit &&
+        action.targets.length === 1 &&
+        targets[0].reference !== undefined
+          ? { untouchedBudget: requestedLimit }
+          : {}),
+        ...(unitHealth ? { unitHealth } : {}),
+      }
     : null;
 }
 export type ResolvedAction = NonNullable<

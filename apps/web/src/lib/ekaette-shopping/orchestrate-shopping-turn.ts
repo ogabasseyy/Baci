@@ -125,6 +125,7 @@ export async function orchestrateShoppingTurn(input: {
         'recheck',
         'clarify',
         'advice',
+        'discover',
       ].includes(plan.intent)
     )
       return null;

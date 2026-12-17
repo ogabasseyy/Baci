@@ -236,3 +236,25 @@ it('retains a repeated shared limit when the provider sends a null item limit', 
       ?.plan.budget
   ).toEqual(budget);
 });
+
+it.each([
+  undefined,
+  ['storage'],
+  ['conditions'],
+])('keeps an unchanged recommendation exact even with partial reuse %j', (reuse) => {
+  const prior = {
+    ...previous,
+    suggestion: { index: 0, gb: 256, condition: 'used' as const },
+    productIds: ['original'],
+  };
+  const proposed = proposedActionSchema.parse({
+    ...lookup,
+    unchangedSelection: true,
+    targets: [{ ...selected, anchor: 'recommendation', reuse }],
+  });
+  expect(asShoppingOperation(proposed, prior)).toMatchObject({
+    intent: 'recheck',
+    readAnchor: 'recommendation',
+    selectionIndex: 0,
+  });
+});

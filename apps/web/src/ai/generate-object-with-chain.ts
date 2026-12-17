@@ -4,6 +4,7 @@ import {
   type ModelMessage,
   Output,
   type PrepareStepFunction,
+  type Schema,
   type StopCondition,
   type ToolSet,
 } from 'ai';
@@ -56,6 +57,7 @@ export interface GenerateObjectWithChainOptions<T> {
   system?: string;
   prompt?: string;
   /** Scope the data disclosed to each provider independently. */
+  schemaForProvider?: (providerName: string) => Schema<unknown> | undefined;
   promptForProvider?: (providerName: string) => string;
   messages?: ModelMessage[];
   /** Optional read-only tools for multi-step structured generation via `generateText` + `Output.json()`. */
@@ -196,9 +198,9 @@ export async function generateObjectWithChain<T>(
           Array.isArray(result.steps) ? result.steps.length : undefined
         );
       } else {
-        const result = await generateObject({
+        const nativeSchema = options.schemaForProvider?.(provider.name);
+        const request = {
           model: provider.model,
-          output: 'no-schema',
           system: options.system,
           ...(options.messages
             ? { messages: options.messages }
@@ -213,7 +215,14 @@ export async function generateObjectWithChain<T>(
           abortSignal,
           maxRetries: 0,
           providerOptions,
-        });
+        };
+        const result = nativeSchema
+          ? await generateObject({
+              ...request,
+              output: 'object',
+              schema: nativeSchema,
+            })
+          : await generateObject({ ...request, output: 'no-schema' });
         raw = result.object;
         usage = extractChainUsage(result.usage, 1);
       }

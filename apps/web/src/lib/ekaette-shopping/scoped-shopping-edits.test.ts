@@ -136,3 +136,36 @@ it('can compare distinct configurations of a single saved model', () => {
   expect(compare(256)?.query.map((t) => t.storage)).toEqual([[128], [256]]);
   expect(compare(128)).toBeNull();
 });
+
+it('keeps the untouched peer and its budget after one scoped removal', async () => {
+  const { rememberCheckedChoice } = await import('./remember-checked-choice');
+  const before = { ...prev, productIds: ['one', 'two'] };
+  const resolved = resolve([{ ...first, budget: null }], before);
+  if (!resolved) throw Error('no resolution');
+  const after = rememberCheckedChoice(before, resolved, {
+    version: 1,
+    targets: resolved.saved,
+    productIds: ['one'],
+    budget: resolved.plan.budget,
+  });
+  expect(after.targets).toEqual([item, { ...before.targets[1], budget }]);
+  expect(after.productIds).toEqual(before.productIds);
+  expect(after.budget).toBeNull();
+});
+
+it('keeps a concrete changed option when a provider also proposes listing the same dimension', () => {
+  const before = { ...prev, targets: [{ ...item, colors: ['red'] }] };
+  const check = (colors: string[]) =>
+    resolveShoppingAction(
+      {
+        ...lookup,
+        targets: [{ ...first, colors, availableOptions: 'colors' }],
+      },
+      'What about yellow?',
+      'NGN',
+      before
+    );
+  expect(check(['yellow'])?.query[0].colors).toEqual(['yellow']);
+  expect(check([])?.query[0].colors).toEqual([]);
+  expect(check([])?.saved[0].colors).toEqual(['red']);
+});

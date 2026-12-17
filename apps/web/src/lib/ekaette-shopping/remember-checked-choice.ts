@@ -15,7 +15,7 @@ export function rememberCheckedChoice(
     !prior ||
     plan.intent !== 'lookup' ||
     next.targets.length !== 1 ||
-    !sameBudget(prior.budget, next.budget)
+    (!action.untouchedBudget && !sameBudget(prior.budget, next.budget))
   )
     return next;
   const index = plan.targets[0]?.reference;
@@ -27,7 +27,11 @@ export function rememberCheckedChoice(
     !prior.targets[index]
   )
     return next;
-  const targets = prior.targets.slice();
+  const targets = prior.targets.map((t) =>
+    action.untouchedBudget && !t.budget
+      ? { ...t, budget: action.untouchedBudget }
+      : t
+  );
   targets[index] = next.targets[0];
   const pins = prior.targets.map((_, i) =>
     i === index

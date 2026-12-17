@@ -59,7 +59,9 @@ export function asShoppingOperation(
     !prior ||
     action.intent !== 'lookup' ||
     action.targets.length !== 1 ||
-    (action.priority !== 'price' && action.priority !== 'stock') ||
+    (action.priority !== 'price' &&
+      action.priority !== 'stock' &&
+      !(action.priority == null && unchangedSelection)) ||
     action.budget ||
     action.needsBudget ||
     action.clearBudget ||
@@ -86,15 +88,9 @@ export function asShoppingOperation(
     target.unverifiedRequirements !== undefined
   )
     return action;
-  if (
-    target.anchor === 'recommendation'
-      ? !(
-          target.reuse?.includes('storage') &&
-          (!prior.suggestion?.condition || target.reuse.includes('conditions'))
-        )
-      : target.reuse?.length
-  )
-    return action;
+  // An unchanged read addresses the stored selection as a whole. The
+  // provider must not need to reconstruct its size or condition to read it.
+  if (target.anchor !== 'recommendation' && target.reuse?.length) return action;
   const index = resolveAnchor(target, prior);
   if (
     index == null ||

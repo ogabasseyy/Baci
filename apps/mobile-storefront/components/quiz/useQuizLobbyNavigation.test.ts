@@ -161,3 +161,18 @@ it('does not expose another account start request for recovery', () => {
   );
   expect(result.current.resumeEventId).toBeNull();
 });
+
+it('does not resume an active attempt owned by another session', async () => {
+  useQuizStore.setState({
+    status: 'ready',
+    v2Attempt: active,
+    v2LifecycleStatus: 'in_progress',
+    recoveryUserId: 'other',
+  });
+  const { result } = renderHook(() =>
+    useQuizLobbyNavigation({ dismissRecovery: jest.fn(), userId: 'u' })
+  );
+  expect(result.current.resumeEventId).toBeNull();
+  await act(async () => result.current.onResume('e'));
+  expect(recoverActiveQuizAttempt).not.toHaveBeenCalled();
+});

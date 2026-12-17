@@ -7,6 +7,7 @@ import { Pool, type PoolConfig } from 'pg';
 import { builderCiDockerArgs } from './ci-container-labels.mjs';
 import { startLocalPostgresFixture } from './local-postgres-fixture.ts';
 import { createOpaqueVault } from './opaque-vault.ts';
+import { runPostgresContainer } from './run-postgres-container.ts';
 import { createSessionVault } from './session-vault.ts';
 import { createAuthStorage } from './storage.ts';
 export async function databaseFixture(options: { local?: boolean } = {}) {
@@ -45,17 +46,19 @@ export async function databaseFixture(options: { local?: boolean } = {}) {
       });
       connection = local.connection;
     } else {
-      docker(
-        'run',
-        '--rm',
-        '-d',
-        ...builderCiDockerArgs(),
-        '--name',
-        name,
-        '-p',
-        '127.0.0.1::5432',
-        '-e',
-        'POSTGRES_HOST_AUTH_METHOD=trust',
+      runPostgresContainer(
+        docker,
+        [
+          '--rm',
+          '-d',
+          ...builderCiDockerArgs(),
+          '--name',
+          name,
+          '-p',
+          '127.0.0.1::5432',
+          '-e',
+          'POSTGRES_HOST_AUTH_METHOD=trust',
+        ],
         'mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
       );
       let ready = false;

@@ -37,3 +37,29 @@ test('starts a digest-pinned temporary database and verifies readiness on the ow
     'postgres',
   ]);
 });
+
+test('propagates container launch failure before probing readiness', async () => {
+  const failure = new Error('pull refused');
+  const docker = (command) => {
+    assert.equal(command, 'run');
+    throw failure;
+  };
+  await assert.rejects(startPreviewPostgres(docker, 'db', 'net'), failure);
+});
+
+test('exhaustion rejects after the bounded readiness checks', async () => {
+  let probes = 0;
+  const delays = [];
+  const docker = (command) => {
+    if (command === 'exec') {
+      probes++;
+      throw new Error('starting');
+    }
+  };
+  await assert.rejects(
+    startPreviewPostgres(docker, 'db', 'net', async (ms) => delays.push(ms)),
+    /Disposable database did not become ready/
+  );
+  assert.equal(probes, 40);
+  assert.deepEqual(delays, Array(39).fill(250));
+});

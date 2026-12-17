@@ -67,12 +67,9 @@ describe('getStorefrontPreflightMemoWriteDecision', () => {
     ).toEqual({ shouldMemoize: false });
 
     expect(
-      getStorefrontPreflightMemoWriteDecision(
-        'get_storefront_blog_post_status',
-        {
-          any: 'row',
-        }
-      )
+      getStorefrontPreflightMemoWriteDecision('other_preflight_rpc', {
+        any: 'row',
+      })
     ).toEqual({ shouldMemoize: true });
   });
 

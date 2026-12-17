@@ -114,6 +114,8 @@ describe('Jumia credential read static scope', () => {
   });
 
   it.each([
+    'jumia-create-product-transport',
+    'jumia-create-read-once',
     'web-order-expo-acceptance',
     'web-order-expo-receipts',
     'web-operational-shops-transport',
@@ -131,6 +133,11 @@ describe('Jumia credential read static scope', () => {
 
     expect(findings(current)).not.toContain(unauthorizedEdge);
     expect(findings(current)).not.toContain(unreviewedSource);
+
+    const sibling = `${root}sibling.ts`;
+    expect(jumiaR3AuthorityFindings(new Map([[sibling, current]]))).toContain(
+      `${sibling}: Jumia R3 unauthorized scheduler credential import ${module}`
+    );
 
     const changedWire = current.replace(
       "redirect: 'error'",

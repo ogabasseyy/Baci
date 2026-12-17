@@ -5,8 +5,12 @@ INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_ancho
 SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
   '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(1,100) n;
 UPDATE public.product_variants SET attributes='{"ram":8.0}' WHERE id=md5('full-1')::uuid;
+INSERT INTO public.products(id,merchant_id,status,slug,condition,price,has_variants,has_condition_offers,manage_stock,inventory_tracking_policy)
+VALUES ('49000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','active','expanded-offer','new',200000,false,true,true,'off');
+INSERT INTO public.product_offers(id,merchant_id,product_id,condition,status,price,stock_quantity)
+VALUES (md5('full-2')::uuid,'20000000-0000-4000-8000-000000000001','49000000-0000-4000-8000-000000000002','used','active',300000,100);
 CREATE FUNCTION fixture.full_id(n integer) RETURNS text LANGUAGE sql AS $$
-  SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","variant:' ||
+  SELECT 'baci-' || encode(sha256(convert_to('["30000000-0000-4000-8000-000000000003","' || CASE WHEN n=2 THEN 'offer:' ELSE 'variant:' END ||
     md5('full-'||n)::uuid::text || '"]','UTF8')),'hex')
 $$;
 CREATE FUNCTION fixture.full_page(page integer, digest text DEFAULT repeat('e',64), bearer text DEFAULT repeat('p',43))
@@ -27,10 +31,11 @@ BEGIN
     'merchantId','20000000-0000-4000-8000-000000000001','pilotDigest',pilot->>'payloadDigest',
     'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('e',64),
     'identities',jsonb_object_agg(fixture.full_id(n),encode(sha256(convert_to(
-      '["variant","49000000-0000-4000-8000-000000000001","new",' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']','UTF8')),'hex')),
+      CASE WHEN n=2 THEN '["offer","49000000-0000-4000-8000-000000000002","used",[]]' ELSE '["variant","49000000-0000-4000-8000-000000000001","new",' || CASE WHEN n=1 THEN '[["ram","8"]]' ELSE '[]' END || ']' END,'UTF8')),'hex')),
     'products',(pilot->'products') || jsonb_agg((pilot->'products'->0) || jsonb_build_object(
       'external_id',fixture.full_id(n),'price_naira',300000,'product_url',
-      'https://ogabassey.com/products/expanded?variantId='||md5('full-'||n)::uuid||'&condition=new') ORDER BY n))::text
+      CASE WHEN n=2 THEN 'https://ogabassey.com/products/expanded-offer?offer_id='||md5('full-2')::uuid||'&condition=used'
+      ELSE 'https://ogabassey.com/products/expanded?variantId='||md5('full-'||n)::uuid||'&condition=new' END) ORDER BY n))::text
     INTO stage FROM generate_series(1,100) n;
   BEGIN
     PERFORM private.release_brilstash_full(stage,repeat('e',64),repeat('0',64),'fixture');
@@ -58,6 +63,22 @@ BEGIN
   THEN RAISE EXCEPTION 'invalid expanded page %', result->>'status'; END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT changed_eligibility;
+UPDATE public.products SET condition='used' WHERE slug='expanded-offer';
+DO $$ BEGIN IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION 'offer matches parent'; END IF; END $$;
+ROLLBACK TO changed_eligibility;
+INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
+SELECT md5('full-'||n)::uuid,'20000000-0000-4000-8000-000000000001',
+  '49000000-0000-4000-8000-000000000001',false,100 FROM generate_series(101,128) n;
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok'
+  THEN RAISE EXCEPTION '128 variants rejected'; END IF; END $$;
+INSERT INTO public.product_variants(id,merchant_id,product_id,is_inventory_anchor,stock_quantity)
+VALUES (md5('full-129')::uuid,'20000000-0000-4000-8000-000000000001',
+  '49000000-0000-4000-8000-000000000001',false,100);
+DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'
+  THEN RAISE EXCEPTION '129 variants served'; END IF; END $$;
+ROLLBACK TO changed_eligibility;
 SAVEPOINT changed_path;
 UPDATE public.products SET slug='renamed' WHERE slug='expanded';
 DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable'

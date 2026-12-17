@@ -1,31 +1,20 @@
 import 'server-only';
-import { JumiaProductsResponseSchema } from '@/schemas/jumia/catalog';
 import { JumiaFeedDetailsResponseSchema } from '@/schemas/jumia/feeds';
-import { jumiaPreflightCursorSchema } from '@/schemas/jumia/preflight-cursor';
 import type {
   JumiaCreateSettlementEvidence,
   JumiaCreateSettlementReading,
 } from './jumia-create-settlement';
 import {
   canonicalCreateProviderId,
-  type JumiaCreateCatalogCheckpoint,
-  type JumiaCreateCatalogIdentity,
   type JumiaCreateEvaluatedRow,
   type JumiaCreateSettlementWork,
   type JumiaCreateUnresolvedReason,
   MAX_CREATE_FEED_ITEMS,
-  MAX_CREATE_SCAN_PRODUCTS,
-  MAX_CREATE_SCAN_VARIATIONS,
 } from './jumia-create-settlement-state';
-import { createSellerSkuHash } from './jumia-create-settlement-witnesses';
 
 type Work = JumiaCreateSettlementWork;
 type Reading = JumiaCreateSettlementReading;
 type FeedObservation = Extract<JumiaCreateSettlementEvidence, { kind: 'feed' }>;
-type CatalogObservation = Extract<
-  JumiaCreateSettlementEvidence,
-  { kind: 'catalog' }
->;
 type Hold = { kind: 'hold'; reason: JumiaCreateUnresolvedReason };
 type FeedEvidence =
   | Hold
@@ -34,19 +23,6 @@ type FeedEvidence =
       rows: JumiaCreateEvaluatedRow[];
       evidence: FeedObservation;
     };
-type CatalogEvidence =
-  | Hold
-  | ({
-      evidence: CatalogObservation;
-    } & (
-      | {
-          kind: 'continue';
-          token: string;
-          candidate: JumiaCreateCatalogIdentity | null;
-        }
-      | { kind: 'matched'; candidate: JumiaCreateCatalogIdentity }
-      | { kind: 'not-found' }
-    ));
 
 function hold(reason: JumiaCreateUnresolvedReason): Hold {
   return { kind: 'hold', reason };
@@ -158,115 +134,4 @@ export function evaluateOriginalCreateFeed(
       rows: observedRows,
     },
   };
-}
-
-/** One page of a contiguous exact-SKU lookup. Even a unique match cannot be
- * finalized until every continuation has been followed to explicit EOF. */
-export function evaluateCreateCatalogPage(
-  work: Work,
-  checkpoint: JumiaCreateCatalogCheckpoint,
-  item: Work['items'][number],
-  feedProductId: string | null,
-  reading: Reading
-): CatalogEvidence {
-  if (reading.status !== 200) return hold('catalog-unavailable');
-  if (
-    !fullBody(reading) ||
-    !record(reading.body) ||
-    !Array.isArray(reading.body.products)
-  )
-    return hold('catalog-invalid');
-  if (
-    reading.body.products.length + checkpoint.seenProductIds.length >
-    MAX_CREATE_SCAN_PRODUCTS
-  )
-    return hold('catalog-incomplete');
-  const parsed = JumiaProductsResponseSchema.safeParse(reading.body);
-  if (!parsed.success) return hold('catalog-invalid');
-
-  const { products, nextToken, isLastPage } = parsed.data;
-  if (
-    isLastPage
-      ? nextToken !== null
-      : !jumiaPreflightCursorSchema.safeParse(nextToken).success ||
-        (nextToken !== null && checkpoint.tokens.includes(nextToken))
-  )
-    return hold('catalog-incomplete');
-
-  const clientCode = work.scope.businessClientCode;
-  const seenProducts = new Set(checkpoint.seenProductIds);
-  const seenVariations = new Set(checkpoint.seenVariationIds);
-  const productIds: string[] = [];
-  const variationIds: string[] = [];
-  const witnesses: CatalogObservation['witnesses'][number][] = [];
-  const rows: CatalogObservation['rows'][number][] = [];
-  let candidate = checkpoint.candidate;
-  for (const product of products) {
-    if (!canonicalCreateProviderId.safeParse(product.id).success)
-      return hold('catalog-invalid');
-    if (
-      product.shop.id !== work.scope.shopId ||
-      product.variations.length === 0
-    )
-      return hold('catalog-conflict');
-    // A product is a complete Retrieve Products row. Seeing an ID twice in
-    // this scan is ambiguous even when the first row did not match the SKU.
-    if (seenProducts.has(product.id)) return hold('catalog-conflict');
-    seenProducts.add(product.id);
-    productIds.push(product.id);
-    for (const variation of product.variations) {
-      if (!canonicalCreateProviderId.safeParse(variation.id).success)
-        return hold('catalog-invalid');
-      if (seenVariations.has(variation.id)) return hold('catalog-conflict');
-      if (seenVariations.size >= MAX_CREATE_SCAN_VARIATIONS)
-        return hold('catalog-incomplete');
-      seenVariations.add(variation.id);
-      variationIds.push(variation.id);
-      witnesses.push({
-        productId: product.id,
-        variationId: variation.id,
-        sellerSkuSha256: createSellerSkuHash(variation.sellerSku),
-      });
-      if (variation.sellerSku !== item.sellerSku) continue;
-      if (
-        candidate ||
-        (feedProductId !== null && product.id !== feedProductId) ||
-        product.parentSku !== item.parentSku ||
-        variation.variation !== item.variation
-      )
-        return hold('catalog-conflict');
-      const clients = variation.businessClients.filter(
-        ({ code }) => code === clientCode
-      );
-      if (
-        clients.length !== 1 ||
-        clients[0]?.countryCode !== work.scope.countryCode ||
-        clients[0]?.status === 'DELETED'
-      )
-        return hold('catalog-conflict');
-      candidate = { productId: product.id, variationId: variation.id };
-      rows.push({
-        ...candidate,
-        shopId: product.shop.id,
-        parentSku: product.parentSku,
-        variation: variation.variation,
-        sellerSku: variation.sellerSku,
-        businessClientCode: clientCode,
-        countryCode: work.scope.countryCode,
-      });
-    }
-  }
-  const evidence = {
-    kind: 'catalog',
-    nextToken,
-    rows,
-    productIds,
-    variationIds,
-    witnesses,
-  } as const;
-  if (!isLastPage && nextToken !== null)
-    return { kind: 'continue', token: nextToken, candidate, evidence };
-  return candidate
-    ? { kind: 'matched', candidate, evidence }
-    : { kind: 'not-found', evidence };
 }

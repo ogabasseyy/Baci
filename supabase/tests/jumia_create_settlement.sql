@@ -35,7 +35,7 @@ DECLARE
   cursor_token constant text:=' continuation/+?=é ';
 BEGIN
   SELECT * INTO STRICT f FROM pg_temp.create_fixture;
-  ASSERT (SELECT count(*)=3 AND bool_and(c.relrowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  ASSERT (SELECT count(*)=4 AND bool_and(c.relrowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='jumia_create_private' AND c.relname IN ('create_receipt','create_receipt_conflict',
       'create_receipt_observation','create_settlement')),
     'every private settlement table uses RLS';
@@ -46,6 +46,8 @@ BEGIN
       AND NOT has_function_privilege(actor,'jumia_create_private.complete_create_settlement_read(jsonb,jsonb,jsonb)','EXECUTE'),
       actor||' cannot issue private storage receipts or observations';
     ASSERT NOT has_table_privilege(actor,'jumia_create_private.create_receipt','SELECT, INSERT, UPDATE, DELETE')
+      AND NOT has_table_privilege(actor,'jumia_create_private.create_receipt_conflict','SELECT, INSERT, UPDATE, DELETE')
+      AND NOT has_table_privilege(actor,'jumia_create_private.create_receipt_observation','SELECT, INSERT, UPDATE, DELETE')
       AND NOT has_table_privilege(actor,'jumia_create_private.create_settlement','SELECT, INSERT, UPDATE, DELETE'),
       actor||' cannot bypass the private CAS with direct table access';
   END LOOP;

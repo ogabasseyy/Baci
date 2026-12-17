@@ -49,6 +49,14 @@ export type JumiaCreateSettlementEvidence =
       }>[];
     }>
   | Readonly<{
+      /** A validated in-shop census without authority to qualify this SKU. */
+      kind: 'catalog-hold';
+      shopId: string;
+      reason: 'catalog-conflict' | 'catalog-incomplete';
+      productIds: readonly string[];
+      witnesses: readonly JumiaCreateCatalogWitness[];
+    }>
+  | Readonly<{
       kind: 'catalog';
       nextToken: string | null;
       /** All canonical row identities on the current page, even nonmatches. */

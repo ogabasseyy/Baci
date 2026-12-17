@@ -3,10 +3,8 @@ import type {
   JumiaCreateSettlementEvidence,
   JumiaCreateSettlementReading,
 } from './jumia-create-settlement';
-import {
-  evaluateCreateCatalogPage,
-  evaluateOriginalCreateFeed,
-} from './jumia-create-settlement-evidence';
+import { evaluateCreateCatalogPage } from './jumia-create-settlement-catalog';
+import { evaluateOriginalCreateFeed } from './jumia-create-settlement-evidence';
 import {
   type JumiaCreateUnresolvedReason as Issue,
   type JumiaCreateCatalogWitness,
@@ -200,6 +198,8 @@ export function decideCreateSettlement(
     };
   }
   const witnessed = { ...work, checkpoint: { ...checkpoint, witnesses } };
+  if (result.kind === 'held-census')
+    return hold(result.evidence.reason, result.evidence, witnessed);
   if (result.kind === 'continue') {
     return canRead
       ? {

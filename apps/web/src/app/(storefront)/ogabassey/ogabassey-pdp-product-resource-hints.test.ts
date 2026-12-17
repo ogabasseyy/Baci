@@ -258,3 +258,14 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreconnect).not.toHaveBeenCalled();
   });
 });
+
+it('uses the compact product sizes in the initial preload', () => {
+  mockPreload.mockClear();
+  const src =
+    'https://cdn.ogabassey.com/core-assets/products/samsung-galaxy-s10-prism-white.png';
+  const productId = '967242c8-41aa-4657-8fbe-5d3c0bb6a88b';
+  OgabasseyPdpProductResourceHints({ src, productId });
+  const sizes = getPreloadCall(0).options.imageSizes;
+  expect(sizes).toContain('26svh');
+  expect(sizes).toContain('120px');
+});

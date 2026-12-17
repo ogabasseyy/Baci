@@ -53,13 +53,21 @@ export async function readBrilStashPage(
     if (resultOrDeadline === DEADLINE) return { status: 'deadline' };
     const { data, error } = resultOrDeadline;
     if (error) return UNAVAILABLE;
+    const successor =
+      fullDigest &&
+      data &&
+      typeof data === 'object' &&
+      'root' in data &&
+      data.root === fullDigest &&
+      'snapshot' in data;
     const result = (
       fullDigest ? brilStashExpandedPageSchema : brilStashPageResultSchema
-    ).safeParse(data);
+    ).safeParse(successor ? data.snapshot : data);
     if (!result.success) return UNAVAILABLE;
     const page = result.data;
     if (page.status === 'ok') {
-      if (fullDigest && page.payloadDigest !== fullDigest) return UNAVAILABLE;
+      if (fullDigest && !successor && page.payloadDigest !== fullDigest)
+        return UNAVAILABLE;
       // Sandbox pagination preserves the total headers even when the requested
       // offset has no rows. An empty assortment has its own zero totals.
       const expectedCount = Math.max(

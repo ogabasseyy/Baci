@@ -99,6 +99,7 @@ $$;
 \ir ../migrations/20261217073000_brilstash_full_selectability.sql
 \ir ../migrations/20261217160000_brilstash_hourly_refresh.sql
 \ir ../migrations/20261217160100_brilstash_refresh_title.sql
+\ir ../migrations/20261217204500_brilstash_automatic.sql
 \ir brilstash_catalogue_privileges.sql
 \ir brilstash_catalogue_digest.sql
 CREATE SCHEMA fixture;

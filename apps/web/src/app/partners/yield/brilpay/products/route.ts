@@ -71,7 +71,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     (fullDigest
       ? query.limit === BRILSTASH_FULL_FEED_QUERY.limit &&
         query.min_price === BRILSTASH_PARTNER_PRICE_FLOOR &&
-        (pin === fullDigest || pin === null)
+        (pin === null || /^[a-f0-9]{64}$/.test(pin))
       : !deployment.singlePageOnly ||
         (pin === null &&
           query.page === BRILSTASH_FULL_FEED_QUERY.page &&
@@ -129,6 +129,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     case 'unavailable':
       return fail(503, 'Catalogue unavailable', 'FEED_UNAVAILABLE');
     case 'ok':
+      if (fullDigest && pin !== null && pin !== page.payloadDigest)
+        return fail(400, 'Invalid catalogue query', 'INVALID_QUERY');
       if (
         !fullDigest &&
         deployment.singlePageOnly &&
@@ -136,7 +138,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       ) {
         return fail(503, 'Catalogue unavailable', 'FEED_UNAVAILABLE');
       }
-      if (fullDigest) headers.set('X-Catalogue-Digest', fullDigest);
+      if (fullDigest) headers.set('X-Catalogue-Digest', page.payloadDigest);
       headers.set('X-Total-Count', String(page.totalCount));
       headers.set('X-Total-Pages', String(page.totalPages));
       if (

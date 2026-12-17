@@ -1,0 +1,175 @@
+-- Operator opt-in. The deployment pins the initial release. The reader can
+-- extend a download lease, never choose a successor or change the root.
+CREATE TABLE private.brilstash_rotation (
+ installation_id uuid PRIMARY KEY REFERENCES private.brilstash_installations(id),
+ root text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
+ current_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest),
+ quiet_until timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 hour',
+ leased boolean NOT NULL DEFAULT false,
+ unfinished boolean NOT NULL DEFAULT false
+);
+ALTER TABLE private.brilstash_rotation ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.brilstash_rotation FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,UPDATE(quiet_until,leased,unfinished) ON private.brilstash_rotation TO baci_brilstash_reader;
+CREATE POLICY rotation_reader ON private.brilstash_rotation TO baci_brilstash_reader USING(true) WITH CHECK(true);
+
+-- Distinct from a manual drain receipt. Only the operator may record
+-- an automatic transition under the scheduled feed policy.
+CREATE TABLE private.brilstash_rollovers (
+ previous_digest text PRIMARY KEY REFERENCES private.brilstash_full_releases(digest),
+ next_digest text UNIQUE NOT NULL REFERENCES private.brilstash_full_releases(digest) DEFERRABLE INITIALLY DEFERRED,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE private.brilstash_rollovers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.brilstash_rollovers FROM PUBLIC,anon,authenticated,service_role;
+CREATE OR REPLACE FUNCTION private.require_brilstash_full_drain() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE prior private.brilstash_full_releases%ROWTYPE;
+BEGIN
+  PERFORM 1 FROM private.brilstash_installations WHERE id=NEW.installation_id FOR UPDATE;
+  SELECT * INTO prior FROM private.brilstash_full_releases
+    WHERE installation_id=NEW.installation_id ORDER BY released_at DESC, id DESC LIMIT 1;
+  IF FOUND AND (prior.revoked_at IS NULL OR NEW.released_at <= prior.released_at OR (NOT EXISTS (
+    SELECT FROM private.brilstash_full_drains d
+    WHERE d.previous_digest=prior.digest AND d.next_digest=NEW.digest
+      AND d.recorded_at >= prior.revoked_at AND d.recorded_at <= clock_timestamp()
+  ) AND NOT EXISTS (
+    SELECT FROM private.brilstash_rollovers a JOIN private.brilstash_rotation b
+      ON b.installation_id=NEW.installation_id AND b.current_digest=a.previous_digest
+    WHERE a.previous_digest=prior.digest AND a.next_digest=NEW.digest
+      AND a.recorded_at>=prior.revoked_at AND b.quiet_until<=a.recorded_at
+  ))) THEN RAISE check_violation USING MESSAGE='BrilStash pull drain required'; END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.read_brilstash_full_page(p_bearer text,p_page integer,p_limit integer,p_min_price numeric,p_digest text)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE pilot jsonb := public.read_brilstash_page(p_bearer,1,100,250000);
+DECLARE snapshot private.brilstash_full_releases%ROWTYPE;
+DECLARE rotation private.brilstash_rotation%ROWTYPE;
+DECLARE total integer;
+DECLARE start_at bigint;
+BEGIN
+  IF pilot->>'status' IS DISTINCT FROM 'ok' THEN RETURN pilot; END IF;
+  -- Internal verification grants also return a credentialId. Only a registered
+  -- partner credential for this bearer can authorize expanded reads.
+  IF NOT EXISTS (
+    SELECT FROM private.brilstash_credentials c
+    WHERE c.id = (pilot->>'credentialId')::uuid
+      AND c.bearer_digest = sha256(convert_to(p_bearer,'UTF8'))
+      AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp())
+  ) THEN RETURN '{"status":"unauthorized"}'::jsonb; END IF;
+  IF p_page IS NULL OR p_page < 1 OR p_limit IS DISTINCT FROM 100 OR p_min_price IS DISTINCT FROM 250000
+  THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
+  SELECT a.* INTO rotation FROM private.brilstash_rotation a
+    JOIN private.brilstash_full_releases initial ON initial.digest=a.root AND initial.installation_id=a.installation_id
+    WHERE initial.pilot_generation_id=(pilot->>'generationId')::uuid FOR UPDATE OF a;
+  IF FOUND AND (rotation.root IS DISTINCT FROM p_digest OR
+    (p_page>1 AND (NOT rotation.leased OR rotation.quiet_until<=clock_timestamp())))
+  THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
+  SELECT r.* INTO snapshot FROM private.brilstash_full_releases r
+  JOIN private.brilstash_installations i ON i.id=r.installation_id
+    AND i.active_generation_id=r.pilot_generation_id AND i.intended_credential_id=r.credential_id
+    AND i.serving_revision=r.serving_revision AND i.credential_revision=r.credential_revision
+    AND i.catalogue_revision=r.catalogue_revision AND i.admission='open' AND i.retired_at IS NULL
+  WHERE r.digest=coalesce(rotation.current_digest,p_digest) AND (rotation.root IS NULL OR rotation.installation_id=i.id) AND r.revoked_at IS NULL AND r.pilot_digest=pilot->>'payloadDigest'
+    AND r.pilot_generation_id=(pilot->>'generationId')::uuid AND r.credential_id=(pilot->>'credentialId')::uuid
+    AND r.source_time <= statement_timestamp()
+    AND (r.source_time > statement_timestamp() - interval '26 hours' OR EXISTS (
+      SELECT FROM private.brilstash_full_refreshes f WHERE f.release_id=r.id
+        AND f.checked_at >= r.source_time AND f.checked_at <= statement_timestamp()
+        AND f.checked_at > statement_timestamp() - interval '26 hours'
+    ));
+  IF NOT FOUND OR private.brilstash_full_inventory_ok(snapshot.id) IS NOT TRUE THEN RETURN '{"status":"unavailable"}'::jsonb; END IF;
+  total := jsonb_array_length(snapshot.products);
+  start_at := (p_page::bigint - 1)*100;
+  IF start_at >= total THEN RETURN '{"status":"invalid_query"}'::jsonb; END IF;
+  IF rotation.root IS NOT NULL THEN
+    UPDATE private.brilstash_rotation SET leased=true,unfinished=p_page < (total+99)/100,quiet_until=clock_timestamp()+interval '1 hour'
+    WHERE installation_id=rotation.installation_id;
+  END IF;
+  RETURN (SELECT CASE WHEN rotation.root IS NOT NULL AND rotation.root<>snapshot.digest
+    THEN jsonb_build_object('root',rotation.root,'snapshot',result.page) ELSE result.page END
+  FROM (SELECT jsonb_build_object('status','ok','generationId',snapshot.id,'credentialId',snapshot.credential_id,
+    'payloadDigest',snapshot.digest,'totalCount',total,'totalPages',(total+99)/100,
+    'products',(SELECT jsonb_agg(item ORDER BY ord) FROM jsonb_array_elements(snapshot.products)
+      WITH ORDINALITY AS rows(item,ord) WHERE ord > start_at AND ord <= start_at+100)) AS page) result);
+END $$;
+
+CREATE OR REPLACE FUNCTION private.release_brilstash_full(raw_stage text, reviewed_digest text, reviewed_hash text, readiness text)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE stage jsonb := raw_stage::jsonb;
+DECLARE items jsonb := stage->'products';
+DECLARE source_time timestamptz := (stage->>'sourceTime')::timestamptz;
+DECLARE release_id uuid;
+BEGIN
+  IF jsonb_typeof(stage->'identities') IS DISTINCT FROM 'object' OR raw_stage IS NULL OR reviewed_digest IS NULL OR stage->>'digest' IS DISTINCT FROM reviewed_digest
+    OR encode(sha256(convert_to(raw_stage,'UTF8')),'hex') IS DISTINCT FROM reviewed_hash
+    OR stage->'rejected' IS DISTINCT FROM '[]'::jsonb OR jsonb_typeof(items) IS DISTINCT FROM 'array'
+    OR source_time IS NULL OR source_time > statement_timestamp() OR source_time <= statement_timestamp() - interval '26 hours'
+    OR (SELECT count(DISTINCT item->>'external_id') FROM jsonb_array_elements(items) item) <> jsonb_array_length(items)
+    OR EXISTS (SELECT FROM jsonb_array_elements(items) item WHERE
+      jsonb_typeof(item->'price_naira') IS DISTINCT FROM 'number' OR (item->>'price_naira')::numeric < 250000
+      OR jsonb_typeof(item->'stock_quantity') IS DISTINCT FROM 'number' OR (item->>'stock_quantity')::numeric < 0
+      OR (item->>'stock_quantity')::numeric <> trunc((item->>'stock_quantity')::numeric)
+      OR ((item->>'stock_quantity')::numeric=0 AND NOT EXISTS (
+        SELECT FROM private.brilstash_rollovers WHERE next_digest=reviewed_digest))
+      OR length(btrim(coalesce(item->>'external_id',''))) = 0)
+  THEN RAISE invalid_parameter_value USING MESSAGE = 'invalid BrilStash release'; END IF;
+
+  INSERT INTO private.brilstash_full_releases(installation_id,pilot_generation_id,credential_id,
+    serving_revision,credential_revision,catalogue_revision,pilot_digest,digest,file_hash,readiness_ref,source_time,products,identities)
+  SELECT i.id,g.id,i.intended_credential_id,i.serving_revision,i.credential_revision,i.catalogue_revision,
+    g.payload_digest,reviewed_digest,reviewed_hash,readiness,source_time,items,stage->'identities'
+  FROM private.brilstash_installations i JOIN private.brilstash_generations g
+    ON g.installation_id=i.id AND g.id=i.active_generation_id
+  WHERE i.id=(stage->>'installationId')::uuid AND i.merchant_id=(stage->>'merchantId')::uuid
+    AND i.admission='open' AND i.retired_at IS NULL AND i.source_on_demand AND i.single_page_only
+    AND g.payload_digest=stage->>'pilotDigest' AND jsonb_array_length(g.payload)=7
+    AND NOT EXISTS (SELECT FROM jsonb_array_elements(g.payload) pilot
+      WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(items) item WHERE item=pilot))
+    AND private.brilstash_live_refresh(i.id,g.id) IS TRUE
+  FOR UPDATE OF i RETURNING id INTO release_id;
+  IF release_id IS NULL THEN RAISE EXCEPTION 'BrilStash pilot mismatch'; END IF;
+  RETURN release_id;
+END $$;
+REVOKE ALL ON FUNCTION private.release_brilstash_full(text,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.rotate_brilstash(raw_stage text, expected text, checksum text)
+RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE stage jsonb := raw_stage::jsonb;
+DECLARE successor text := stage->>'digest';
+DECLARE prior private.brilstash_full_releases%ROWTYPE;
+DECLARE control private.brilstash_rotation%ROWTYPE;
+DECLARE installed uuid;
+BEGIN
+ SELECT * INTO STRICT control FROM private.brilstash_rotation
+ WHERE installation_id=(stage->>'installationId')::uuid AND current_digest=expected FOR UPDATE;
+ SELECT * INTO STRICT prior FROM private.brilstash_full_releases
+ WHERE installation_id=control.installation_id AND digest=expected AND revoked_at IS NULL FOR UPDATE;
+ IF (stage->>'sourceTime')::timestamptz <= prior.source_time
+ OR (stage->>'sourceTime')::timestamptz < clock_timestamp()-interval '30 minutes'
+ OR stage->>'pilotDigest' IS DISTINCT FROM prior.pilot_digest
+ OR EXISTS (SELECT FROM jsonb_each_text(prior.identities) x
+   WHERE (stage->'identities') ? x.key AND stage->'identities'->>x.key<>x.value)
+ OR (SELECT count(*) FROM jsonb_object_keys(prior.identities) k WHERE NOT ((stage->'identities') ? k))
+    > greatest(1,jsonb_array_length(prior.products)/10)
+ THEN RAISE EXCEPTION 'unsafe BrilStash change'; END IF;
+ IF prior.products=stage->'products' AND prior.identities=stage->'identities' THEN
+   PERFORM private.refresh_brilstash_full();
+   RETURN 'unchanged';
+ END IF;
+ IF (control.unfinished AND control.quiet_until+interval '3 hours'>clock_timestamp()) OR control.quiet_until>clock_timestamp() OR (clock_timestamp() AT TIME ZONE 'UTC')::time >= time '22:40'
+ OR (clock_timestamp() AT TIME ZONE 'UTC')::time < time '00:30' THEN RETURN 'deferred'; END IF;
+ UPDATE private.brilstash_full_releases SET revoked_at=clock_timestamp() WHERE id=prior.id;
+ INSERT INTO private.brilstash_rollovers(previous_digest,next_digest) VALUES (expected,successor);
+ installed:=private.release_brilstash_full(raw_stage,successor,checksum,prior.readiness_ref);
+ IF private.brilstash_full_inventory_ok(installed) IS NOT TRUE OR NOT EXISTS (
+   SELECT FROM private.brilstash_full_releases r WHERE r.id=installed
+   AND r.credential_id=prior.credential_id AND r.credential_revision=prior.credential_revision
+   AND r.serving_revision=prior.serving_revision AND r.catalogue_revision=prior.catalogue_revision
+   AND r.pilot_generation_id=prior.pilot_generation_id)
+ THEN RAISE EXCEPTION 'BrilStash validation failed'; END IF;
+ UPDATE private.brilstash_rotation SET current_digest=successor,leased=false WHERE installation_id=prior.installation_id;
+ RETURN 'published';
+END $$;
+REVOKE ALL ON FUNCTION private.rotate_brilstash(text,text,text) FROM PUBLIC,anon,authenticated,service_role;

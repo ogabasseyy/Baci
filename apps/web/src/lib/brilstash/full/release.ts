@@ -7,7 +7,8 @@ import { verifyFullFeed } from './verify';
 export async function prepareRelease(
   file: string,
   reviewed: string,
-  reference: string
+  reference: string,
+  mode: 'manual' | 'automatic' = 'manual'
 ) {
   const stage = readStage(JSON.parse(file));
   if (
@@ -15,7 +16,7 @@ export async function prepareRelease(
     stage.digest !== reviewed ||
     stage.rejected.length ||
     stage.products.length <= BRILSTASH_PILOT_LISTING_LIMIT ||
-    stage.products.some((p) => p.stock_quantity < 1)
+    (mode !== 'automatic' && stage.products.some((p) => p.stock_quantity < 1))
   )
     throw Error('Release not qualified');
   const token = randomBytes(32).toString('base64url');

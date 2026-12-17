@@ -1,0 +1,32 @@
+SAVEPOINT automatic;
+INSERT INTO private.brilstash_rotation(installation_id,root,current_digest,quiet_until)
+SELECT installation_id,digest,digest,clock_timestamp()-interval '1 hour' FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+DO $$ BEGIN
+ IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'orphan continuation'; END IF;
+ IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'ok' OR fixture.full_page(2)->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'lease'; END IF;
+END $$;
+DO $$
+DECLARE raw text;
+DECLARE h text;
+BEGIN
+ SELECT jsonb_build_object('installationId',installation_id,'merchantId','20000000-0000-4000-8000-000000000001',
+ 'pilotDigest',pilot_digest,'sourceTime',statement_timestamp(),'rejected','[]'::jsonb,'digest',repeat('c',64),
+ 'identities',identities-fixture.full_id(2),
+ 'products',(SELECT jsonb_agg(CASE WHEN item->>'external_id'=fixture.full_id(1) THEN jsonb_set(item,'{stock_quantity}','0') ELSE item END ORDER BY n) FROM jsonb_array_elements(products) WITH ORDINALITY x(item,n)
+ WHERE item->>'external_id'<>fixture.full_id(2)))::text INTO STRICT raw FROM private.brilstash_full_releases WHERE revoked_at IS NULL;
+ h:=encode(sha256(convert_to(raw,'UTF8')),'hex');
+ IF private.rotate_brilstash(raw,repeat('e',64),h)<>'deferred' THEN RAISE EXCEPTION 'rotated mid pull'; END IF;
+ UPDATE private.brilstash_rotation SET quiet_until=clock_timestamp()-interval '2 hours';
+ IF (clock_timestamp() AT TIME ZONE 'UTC')::time BETWEEN time '00:30' AND time '22:39' THEN
+   BEGIN
+     PERFORM private.rotate_brilstash(raw,repeat('e',64),repeat('0',64));
+     RAISE EXCEPTION 'accepted bad checksum';
+   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+   IF private.rotate_brilstash(raw,repeat('e',64),h)<>'published' THEN RAISE EXCEPTION 'publication'; END IF;
+   IF fixture.full_page(2)->>'status' IS DISTINCT FROM 'unavailable'
+      OR fixture.full_page(1)#>>'{snapshot,totalCount}' IS DISTINCT FROM '106'
+      OR fixture.full_page(2)#>>'{snapshot,payloadDigest}' IS DISTINCT FROM repeat('c',64)
+   THEN RAISE EXCEPTION 'successor'; END IF;
+ END IF;
+END $$;
+ROLLBACK TO automatic;

@@ -124,6 +124,7 @@ UPDATE private.brilstash_installations SET admission='suspended'
 WHERE id='30000000-0000-4000-8000-000000000003';
 DO $$ BEGIN IF fixture.full_page(1)->>'status' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'suspended'; END IF; END $$;
 ROLLBACK TO suspended_full;
+\ir automatic.inc.sql
 \ir hourly-refresh.inc.sql
 SAVEPOINT age_full;
 ALTER TABLE private.brilstash_full_releases DISABLE TRIGGER protect_full_release;

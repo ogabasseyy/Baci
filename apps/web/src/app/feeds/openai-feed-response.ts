@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { generateBusinessHubFeed } from '@/app/api/feed/openai/business-hub-feed';
 import { generateCurrentOpenAIProductFeed } from '@/app/api/feed/openai/current-feed-generator';
 import { getCachedOpenAIFeedData } from '@/app/api/feed/openai/feed-data';
 import type { Merchant } from '@/app/api/feed/openai/feed-types';
@@ -20,7 +21,12 @@ const OPENAI_PRODUCT_FEED_NOT_FOUND_ERROR =
 const OPENAI_PRODUCT_FEED_LOOKUP_ERROR =
   'Failed to resolve storefront for OpenAI product feed';
 
-type PublicOpenAIFeedFormat = 'legacy' | 'current';
+const generators = {
+  legacy: generateOpenAIFeed,
+  current: generateCurrentOpenAIProductFeed,
+  businessHub: generateBusinessHubFeed,
+};
+type PublicOpenAIFeedFormat = keyof typeof generators;
 type OpenAIFeedMerchant = Pick<
   Merchant,
   | 'business_name'
@@ -87,22 +93,25 @@ export async function createPublicOpenAIFeedResponse(
     );
     const baseUrl = buildRequestBaseUrl(request);
     const resolvedImageManifest = imageManifest ?? {};
-    const feedLines =
-      format === 'current'
-        ? generateCurrentOpenAIProductFeed(
-            products,
-            merchant,
-            baseUrl,
-            resolvedImageManifest
-          )
-        : generateOpenAIFeed(
-            products,
-            merchant,
-            baseUrl,
-            resolvedImageManifest
-          );
+    const feedLines = generators[format](
+      products,
+      merchant,
+      baseUrl,
+      resolvedImageManifest
+    );
+    if (format === 'businessHub' && !feedLines.length) {
+      return NextResponse.json(
+        { error: 'No eligible products for Business Hub' },
+        { status: 422, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
+      );
+    }
 
-    return new NextResponse(feedLines.join('\n'), {
+    // Large Business Hub snapshots exceed the buffered response limit.
+    const body =
+      format === 'businessHub'
+        ? streamSnapshot(feedLines)
+        : feedLines.join('\n');
+    return new NextResponse(body, {
       status: 200,
       headers: {
         'Content-Type': 'application/x-ndjson; charset=utf-8',
@@ -118,4 +127,17 @@ export async function createPublicOpenAIFeedResponse(
       { status: 500, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
     );
   }
+}
+
+function streamSnapshot(lines: string[]) {
+  let index = 0;
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = lines.slice(index, index + 32);
+      index += chunk.length;
+      controller.enqueue(encoder.encode(`${chunk.join('\n')}\n`));
+      if (index >= lines.length) controller.close();
+    },
+  });
 }

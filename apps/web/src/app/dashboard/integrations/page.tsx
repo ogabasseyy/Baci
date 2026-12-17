@@ -44,6 +44,15 @@ const integrations = [
     color: 'bg-primary/10',
   },
   {
+    id: 'openai-products',
+    name: 'ChatGPT Products',
+    description:
+      'Copy your hosted product feed for ChatGPT Business Hub and check market requirements.',
+    href: '/dashboard/integrations/openai-products',
+    icon: <ShoppingBag className="size-10 text-primary" aria-hidden="true" />,
+    color: 'bg-primary/10',
+  },
+  {
     id: 'google-merchant',
     name: 'Google Merchant Center',
     description:

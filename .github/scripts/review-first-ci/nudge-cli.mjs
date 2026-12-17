@@ -28,7 +28,7 @@ export function pullRequestTargets(eventName, payload) {
 
 export function isCiNowCommand(payload) {
   const comment = payload.comment;
-  return Boolean(comment) && /^\/ci-now(\s|$)/.test(String(comment.body ?? '')) && MAY_BREAK_GLASS.has(comment.author_association);
+  return payload.action === 'created' && Boolean(comment) && /^\/ci-now(\s|$)/.test(String(comment.body ?? '')) && MAY_BREAK_GLASS.has(comment.author_association);
 }
 
 export async function runNudge({ env, client, now = Date.now(), log = console.log }) {

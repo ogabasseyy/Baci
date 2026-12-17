@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { isCiNowCommand, pullRequestTargets, runNudge } from './nudge-cli.mjs';
 import { HEAD, NOW, REPO, codexRoutes, fakeGithub, fixture, pullRequest } from './test-support.mjs';
 
-const comment = (body, association = 'OWNER') => ({ issue: { number: 7, pull_request: {} }, comment: { body, author_association: association, user: { login: 'someone' } } });
+const comment = (body, association = 'OWNER') => ({ action: 'created', issue: { number: 7, pull_request: {} }, comment: { body, author_association: association, user: { login: 'someone' } } });
 
 describe('pullRequestTargets', () => {
   it('reads the pull request of a comment, and ignores plain issues', () => {
@@ -50,6 +50,7 @@ describe('isCiNowCommand', () => {
     assert.equal(isCiNowCommand(comment('/ci-now', 'NONE')), false);
     assert.equal(isCiNowCommand(comment('/ci-now', 'CONTRIBUTOR')), false);
     assert.equal(isCiNowCommand(comment('please /ci-now')), false);
+    assert.equal(isCiNowCommand({ ...comment('/ci-now'), action: 'edited' }), false);
     assert.equal(isCiNowCommand({}), false);
   });
 });

@@ -13,9 +13,9 @@ name: Review-first CI nudge
 # Dormant unless BACI_REVIEW_FIRST_CI is `on` or `pilot`.
 
 on:
-  # Most review edits arrive on drafts. Ready signals, new receipts and the sweep re-read the live verdict.
+  # Codex updates a summary in place, including for PRs older than the sweep window.
   issue_comment:
-    types: [created]
+    types: [created, edited]
   workflow_run:
     workflows: ['CI Quality Gate', 'Review ready signal']
     types: [completed]
@@ -44,7 +44,7 @@ jobs:
         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request && (
           (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' && (contains(github.event.comment.body, '"status":"completed"') || contains(github.event.comment.body, 'find any major issues'))) ||
-          (startsWith(github.event.comment.body, '/ci-now') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+          (github.event.action == 'created' && startsWith(github.event.comment.body, '/ci-now') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
         ))
       )
     runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'issue_comment' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}

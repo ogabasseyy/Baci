@@ -34,8 +34,8 @@ for the previous-commit check on main and the nightly full run.
 
 The read-only `Review ready signal` listens for `ready_for_review` and the two CI labels.
 It checks out no code. Its completion wakes the trusted helper on `main`. The helper also listens for
-successful PR CI completions and new Codex receipts or `/ci-now` comments. Edited receipts are picked
-up by the next signal or the scheduled sweep. It checks the live PR, draft status, head, and verdict
+successful PR CI completions, new or edited Codex verdicts, and new `/ci-now` comments. Edits can
+wake a ready PR even after the scheduled sweep stops tracking it. The helper checks the live PR, draft status, head, and verdict
 before requesting a rerun. If GitHub omits the PR link, only an unambiguous open PR with the same
 repository, branch and SHA can qualify. A failed quick run must be fixed first.
 

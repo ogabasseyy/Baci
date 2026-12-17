@@ -10,6 +10,7 @@ describe('the nudge workflow', () => {
   const run = (context) => Boolean(evaluateExpression(job.if, { 'vars.BACI_REVIEW_FIRST_CI': 'on', ...context }));
   const comment = (login, body, association = 'NONE', isPullRequest = true) => ({
     'github.event_name': 'issue_comment',
+    'github.event.action': 'created',
     'github.event.issue.pull_request': isPullRequest ? 'x' : null,
     'github.event.comment.user.login': login,
     'github.event.comment.body': body,
@@ -18,7 +19,7 @@ describe('the nudge workflow', () => {
 
   it('listens to exactly the events it handles', () => {
     assert.deepEqual(Object.keys(nudge.on).sort(), ['issue_comment', 'schedule', 'workflow_dispatch', 'workflow_run']);
-    assert.deepEqual(nudge.on.issue_comment.types, ['created']);
+    assert.deepEqual(nudge.on.issue_comment.types, ['created', 'edited']);
     assert.deepEqual(nudge.on.workflow_run.workflows, ['CI Quality Gate', 'Review ready signal']);
     assert.equal(ci.name, 'CI Quality Gate');
     assert.equal(nudge.on.pull_request_target, undefined);
@@ -36,6 +37,15 @@ describe('the nudge workflow', () => {
     assert.equal(run(comment('chatgpt-codex-connector[bot]', '"status":"completed"', 'NONE', false)), false);
     assert.equal(run(comment('github-actions[bot]', 'Muse review')), false);
     assert.equal(run(comment('ogabasseyy', 'looks good')), false);
+  });
+
+  it('wakes for an in-place verdict even after a ready PR ages out of the sweep', () => {
+    const edited = (login, body) => ({ ...comment(login, body, 'OWNER'), 'github.event.action': 'edited' });
+    const codex = 'chatgpt-codex-connector[bot]';
+    assert.equal(run(edited(codex, '{"code_review":{"status":"completed"}}')), true);
+    assert.equal(run(edited(codex, '{"code_review":{"status":"running"}}')), false);
+    assert.equal(run(edited('someone', '{"code_review":{"status":"completed"}}')), false);
+    assert.equal(run(edited('ogabasseyy', '/ci-now')), false);
   });
 
   it('accepts /ci-now only from the owner, members and collaborators', () => {

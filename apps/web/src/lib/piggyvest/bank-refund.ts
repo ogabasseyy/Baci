@@ -5,6 +5,7 @@ import { getBanks } from '@/lib/paystack';
 export { bankRefundItems as refundList } from '@baci/shared/schemas';
 
 import { z } from 'zod';
+import { matchPayoutBank } from './match-payout-bank';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
 import { refundAccountDigest } from './refund-account';
@@ -98,19 +99,15 @@ export async function processRefund(
     wallet.api_customer_id !== r.customer ||
     wallet.status !== 'active' ||
     wallet.currency !== 'NGN' ||
+    wallet.is_frozen !== false ||
+    wallet.has_an_active_lien !== false ||
     wallet.balance < r.amount
   )
     return blocked;
-  const bank = (await listBanks(config)).find((b) => b.code === r.bankCode);
-  if (!bank) return blocked;
-  // Provider bank codes differ. Fail closed on aliases or ambiguous listings.
   const verifiedBanks = (await getBanks()).filter((b) => b.code === r.bank);
-  if (
-    verifiedBanks.length !== 1 ||
-    verifiedBanks[0]?.name.trim().toLowerCase() !==
-      bank.name.trim().toLowerCase()
-  )
-    return blocked;
+  if (verifiedBanks.length !== 1) return blocked;
+  const bank = matchPayoutBank(verifiedBanks[0], await listBanks(config));
+  if (!bank || bank.code !== r.bankCode) return blocked;
   await resolveAccountName(config, {
     bankCode: bank.code,
     accountNumber: input.account,

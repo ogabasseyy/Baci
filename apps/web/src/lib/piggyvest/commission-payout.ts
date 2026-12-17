@@ -7,12 +7,12 @@ import {
   type PiggyvestClientConfig,
   piggyvestRequest,
 } from './client';
+import { matchPayoutBank } from './match-payout-bank';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
 import { refundAccountDigest } from './refund-account';
 import {
   listBanks,
-  type PiggyvestBank,
   queryTransactionStatus,
   resolveAccountName,
   transferToBank,
@@ -39,20 +39,6 @@ function readPayoutWallet(config: PiggyvestClientConfig, walletId: string) {
   ).catch(() => null);
 }
 
-// Cross-provider alias confirmed in sandbox. Require both the Paystack
-// code and canonical name, and refuse ambiguous bank lists.
-export function commissionBank(
-  verified: PiggyvestBank,
-  banks: PiggyvestBank[]
-) {
-  const name = verified.name.trim().toLowerCase();
-  const gt = verified.code === '058' && name === 'guaranty trust bank';
-  const candidates = banks.filter((b) => {
-    const candidate = b.name.trim().toLowerCase();
-    return candidate === name || (gt && candidate === 'gt bank');
-  });
-  return candidates.length === 1 ? candidates[0] : undefined;
-}
 const amount = z.int().positive();
 const id = z.uuid().lowercase();
 export const commissionInput = z.union([
@@ -199,7 +185,7 @@ export async function processCommission(
   // The verified bank is a Paystack code. Never use it directly with PiggyVest.
   const verified = (await getBanks()).filter((b) => b.code === r.bank);
   if (verified.length !== 1) return 'blocked';
-  const bank = commissionBank(verified[0], await listBanks(config));
+  const bank = matchPayoutBank(verified[0], await listBanks(config));
   if (!bank) return 'blocked';
   await resolveAccountName(config, { bankCode: bank.code, accountNumber });
   const state = await transition('claim', {

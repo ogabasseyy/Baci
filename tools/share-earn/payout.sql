@@ -42,6 +42,15 @@ begin
  perform set_config('request.jwt.claim.sub',u::text,true);
  assert (public.share_account(m)->>'available')::numeric=0;
  assert (public.share_account(m)->>'held')::numeric=6500;
+ -- Only an explicit zero denotes a no-refund repair or replacement.
+ update return_requests set status='completed',refund_amount=null;
+ assert (public.share_account(m)->>'held')::numeric=6500, 'unresolved completed return';
+ update return_requests set refund_amount=-10000;
+ assert (public.share_account(m)->>'held')::numeric=6500, 'negative refund inflated commission';
+ update return_requests set refund_amount=0;
+ assert (public.share_account(m)->>'available')::numeric=6500;
+ update return_requests set status='refunded',refund_amount=64999.99;
+ assert (public.share_account(m)->>'gifts')::integer=0, 'zero-kobo line still eligible';
  update return_requests set status='refunded',refund_amount=10000;
  insert into orders values(o2,m,(select id from customers where email='bob@example.test'),'bob@example.test',null,null,'online_store',0,null,'paid','delivered',now()-interval '15 days',100000,'second');
  insert into private.share_commissions(order_id,merchant_id,handle,gift_id,profit,rate)

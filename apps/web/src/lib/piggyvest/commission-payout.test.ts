@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PiggyvestApiError } from './client';
 import {
-  commissionBank,
   commissionInput,
   processCommission,
   sealDestination,
 } from './commission-payout';
+import { matchPayoutBank } from './match-payout-bank';
 import { refundAccountDigest } from './refund-account';
 import { queryTransactionStatus, transferToBank } from './transfers';
 
@@ -139,13 +139,16 @@ it('sends once from the business wallet, then reconciles by exact bank, recipien
 it('maps the verified Paystack GTBank entry to a unique PiggyVest listing only', () => {
   const bank = { name: 'GT Bank', code: 'sandbox' };
   const verified = { name: 'Guaranty Trust Bank', code: '058' };
-  expect(commissionBank(verified, [bank])).toEqual(bank);
-  expect(commissionBank({ ...verified, code: '007' }, [bank])).toBeUndefined();
+  expect(matchPayoutBank(verified, [bank])).toEqual(bank);
   expect(
-    commissionBank(verified, [bank, { ...verified, code: 'second' }])
+    matchPayoutBank(verified, [bank, { name: 'Other bank', code: bank.code }])
+  ).toBeUndefined();
+  expect(matchPayoutBank({ ...verified, code: '007' }, [bank])).toBeUndefined();
+  expect(
+    matchPayoutBank(verified, [bank, { ...verified, code: 'second' }])
   ).toBeUndefined();
   expect(
-    commissionBank(verified, [{ name: 'GTMobile', code: 'mobile' }])
+    matchPayoutBank(verified, [{ name: 'GTMobile', code: 'mobile' }])
   ).toBeUndefined();
 });
 

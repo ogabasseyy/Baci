@@ -1,26 +1,29 @@
 import { expect, it, vi } from 'vitest';
 import { processRefund, refundInput } from './bank-refund';
 import { refundAccountDigest } from './refund-account';
-import { queryTransactionStatus, transferToBank } from './transfers';
+import { listBanks, queryTransactionStatus, transferToBank } from './transfers';
+import { retrievePiggyvestWallet } from './wallets';
 
 vi.mock('@/lib/paystack', () => ({
   getBanks: async () => [{ code: '007', name: 'Bank' }],
 }));
 vi.mock('./transfers', () => ({
-  listBanks: async () => [{ name: 'Bank', code: '123' }],
+  listBanks: vi.fn(async () => [{ name: 'Bank', code: '123' }]),
   resolveAccountName: async () => ({ account_name: 'Test User' }),
   transferToBank: vi.fn(),
   queryTransactionStatus: vi.fn(),
 }));
 vi.mock('./wallets', () => ({
-  retrievePiggyvestWallet: async () => ({
+  retrievePiggyvestWallet: vi.fn(async () => ({
     id: 'wallet',
     api_customer_id: 'customer',
     business_id: 'shop',
     currency: 'NGN',
     balance: 150000,
     status: 'active',
-  }),
+    is_frozen: false,
+    has_an_active_lien: false,
+  })),
 }));
 const id = '12090001-0000-4000-8000-000000000001';
 const input = {
@@ -131,4 +134,29 @@ it('blocks a different verified bank and refuses production', async () => {
       input
     )
   ).toEqual({ state: 'blocked' });
+});
+
+it('blocks ambiguous bank mappings before a claim', async () => {
+  const ctx = fixture();
+  vi.mocked(transferToBank).mockClear().mockResolvedValue({ accepted: true });
+  vi.mocked(listBanks).mockResolvedValueOnce([
+    { name: 'Bank', code: '123' },
+    { name: 'Other', code: '123' },
+  ]);
+  expect(await processRefund(ctx, input)).toEqual({ state: 'blocked' });
+  expect(ctx.store).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { is_frozen: true },
+  { has_an_active_lien: true },
+])('refuses a restricted refund wallet %o', async (restriction) => {
+  const ctx = fixture();
+  vi.mocked(transferToBank).mockClear().mockResolvedValue({ accepted: true });
+  vi.mocked(retrievePiggyvestWallet).mockResolvedValueOnce({
+    ...(await retrievePiggyvestWallet({ token: 'test' }, 'wallet')),
+    ...restriction,
+  });
+  expect(await processRefund(ctx, input)).toEqual({ state: 'blocked' });
+  expect(transferToBank).not.toHaveBeenCalled();
 });

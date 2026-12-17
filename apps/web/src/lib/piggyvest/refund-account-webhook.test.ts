@@ -46,3 +46,10 @@ it('retains pending callbacks for retry on a database error without storing iden
   expect(JSON.stringify(execute.mock.calls)).not.toContain('123*****901');
   expect(JSON.stringify(execute.mock.calls)).not.toContain('123****789');
 });
+
+it('refuses a live verification flag on a staging runtime', async () => {
+  vi.stubEnv('REFUND_ACCOUNT_VERIFICATION', 'live');
+  vi.stubEnv('PAYSTACK_SECRET_KEY', 'sk_test_fixture');
+  expect((await recordRefundIdentification(payload)).status).toBe(503);
+  expect(execute).not.toHaveBeenCalled();
+});

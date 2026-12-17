@@ -152,6 +152,27 @@ describe('transferToBank', () => {
 });
 
 describe('resolveAccountName', () => {
+  it.each([
+    { account_name: ' ' },
+    { account_name: 'Ada', account_number: '9999999999' },
+  ])('rejects unusable name enquiry results %o', async (data) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ status: true, message: 'ok', data }))
+    );
+    try {
+      await expect(
+        resolveAccountName(
+          { token: 'synthetic-token' },
+          { bankCode: '058', accountNumber: '0123456789' }
+        )
+      ).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('returns the provider-resolved account name for confirmation', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({

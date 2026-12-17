@@ -137,10 +137,8 @@ it('does not retry an explicit error or a cancelled turn', async () => {
     ''
   );
   await expect(lookup('pixel 8')).rejects.toThrow('unavailable');
-  const failed = vi.fn();
-  void lookup('pixel 8').catch(failed);
+  const pending = lookup('pixel 8');
   controller.abort();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(failed).toHaveBeenCalledOnce();
+  await expect(pending).rejects.toBeDefined();
   expect(search).toHaveBeenCalledTimes(2);
 });

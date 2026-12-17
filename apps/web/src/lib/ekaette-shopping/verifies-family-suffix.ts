@@ -103,11 +103,10 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   );
   const modifiers = afterFamily
     .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
-    .split(
-      /\b(?:(?:would|should|do|can|could)\s+(?:you|i|we)|has|takes|offers)\b/iu
-    )
+    .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
     .flatMap((part) => {
       const modifier = part
+        .split(/\b(?:has|takes|offers)\b/iu)[0]
         .trim()
         .replace(/^(?:buy|get|choose|recommend|pick|order)\s+/iu, '');
       return modifier
@@ -125,7 +124,6 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     '',
   ].join(' ');
   return [
-    prefix,
     shared,
     models[0],
     tail.slice(0, second.start),

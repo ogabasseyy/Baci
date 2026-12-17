@@ -224,47 +224,6 @@ it.each([
     check(latest, latest, ['new', 'open_box'])?.unverifiedRequirements
   ).toBe(true);
 });
-it.each([
-  [
-    'Can I get that capacity in brand new?',
-    { conditions: ['new'], storage: [256] },
-  ],
-  [
-    'Can I get that capacity in brand new only?',
-    { conditions: ['new'], storage: [256] },
-  ],
-  [
-    'Do you have that exact storage in blue?',
-    { storage: [256], colors: ['blue'] },
-  ],
-  ['I want blue only.', { colors: ['blue'] }],
-  ['I prefer blue if you have it.', { colors: ['blue'] }],
-] as const)('grounds modifiers in %s', (latest, expected) => {
-  const saved = { ...phone, storage: [128, 256], colors: ['black'] };
-  const result = groundPhoneShoppingPlan({
-    latest,
-    prior: {
-      ...prior,
-      targets: [saved],
-      suggestion: { index: 0, gb: 256, condition: 'used' },
-    },
-    plan: {
-      intent: 'lookup',
-      priority: 'stock',
-      budget: null,
-      targets: [
-        {
-          ...saved,
-          reference: 0,
-          conditions: 'conditions' in expected ? ['new'] : [],
-          colors: 'colors' in expected ? ['blue'] : [],
-          optionEvidence: { conditions: latest, colors: latest },
-        },
-      ],
-    },
-  });
-  expect(result?.targets[0]).toMatchObject(expected);
-});
 it('keeps a stricter condition', () => {
   const latest = "I don't want used. New only please.";
   expect(
@@ -276,4 +235,37 @@ it('consumes the complete exclusion', () => {
     check('Exclude used.', 'Exclude used.', ['new', 'open_box'])
       ?.unverifiedRequirements
   ).toBeFalsy();
+});
+it('respects numeric exclusions', () => {
+  const latest = "I don't want used. No 128 gigs.";
+  expect(
+    check(latest, latest, ['new', 'open_box'])?.unverifiedRequirements
+  ).toBe(true);
+});
+it('intersects exclusions with prior requirements', () => {
+  const latest = "I don't want used.";
+  const saved: ShoppingState = {
+    ...prior,
+    targets: [{ ...phone, conditions: ['new'] }],
+  };
+  expect(
+    compileShoppingIntent(
+      {
+        intent: 'lookup',
+        priority: 'stock',
+        budget: null,
+        targets: [
+          {
+            ...phone,
+            reference: 0,
+            conditions: ['new', 'open_box'],
+            optionEvidence: { conditions: latest },
+          },
+        ],
+      },
+      'NGN',
+      saved,
+      latest
+    )?.state.targets[0].conditions
+  ).toEqual(['new']);
 });

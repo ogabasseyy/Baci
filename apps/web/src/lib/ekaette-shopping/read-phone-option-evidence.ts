@@ -14,7 +14,7 @@ const PREFERENCE =
 function optionGroup(value: string) {
   return value
     .replace(
-      /\bfor (?:this|that|the same) (?:one|phone|model)\s*[.!?]*$/iu,
+      /\bfor (?:this|that|the same|the first|the second|the former|the latter) (?:one|phone|model)\s*[.!?]*$/iu,
       ' '
     )
     .replace(
@@ -167,6 +167,9 @@ export function readPhoneOptionEvidence(
       : undefined;
   const conditionQuote =
     standaloneCondition ??
+    groups(citedConditions).find(
+      (part) => quote(part) && parsePhoneOptions(part).conditions.length
+    ) ??
     quote(citedConditions) ??
     groups(citedConditions)
       .map((part) =>
@@ -184,6 +187,11 @@ export function readPhoneOptionEvidence(
     .filter(
       (part) =>
         quote(part) ||
+        (quote(target.optionEvidence?.storage) &&
+          !hasNegatedPhoneSelection(part) &&
+          !isPhoneOptionExcluded(
+            part.slice(0, part.indexOf(target.optionEvidence?.storage ?? ''))
+          )) ||
         (referenced &&
           !hasNegatedPhoneSelection(part) &&
           isPhoneOptionOnlyText(omitPhoneOptions(optionGroup(part))))

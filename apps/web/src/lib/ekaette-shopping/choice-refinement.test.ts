@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { compileShoppingIntent } from './compile-shopping-intent';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 
 const phone = {
@@ -114,32 +113,23 @@ it('resolves a recommendation in a pair through the verified target index', () =
     )?.targets[0]
   ).toMatchObject({ model: 'iphone 15', storage: [256], colors: ['blue'] });
 });
-it('intersects exclusions with prior requirements', () => {
-  const latest = "I don't want used.";
-  const saved: ShoppingState = {
-    ...prior,
-    targets: [{ ...phone, conditions: ['new'] }],
-  };
+it.each([
+  'should I buy if my old phone has 128 GB and it is full',
+  'would you buy for my photos that take up 256 GB',
+  'is better for taking pictures in black and white',
+])('keeps context out of shared filters %s', (phrase) => {
+  const pair = [12, 13].map((id) => ({
+    ...phone,
+    model: `iphone ${id}`,
+    conditions: [],
+  }));
   expect(
-    compileShoppingIntent(
-      {
-        intent: 'lookup',
-        priority: 'stock',
-        budget: null,
-        targets: [
-          {
-            ...phone,
-            reference: 0,
-            conditions: ['new', 'open_box'],
-            optionEvidence: { conditions: latest },
-          },
-        ],
-      },
-      'NGN',
-      saved,
-      latest
-    )?.state.targets[0].conditions
-  ).toEqual(['new']);
+    groundPhoneShoppingPlan({
+      latest: `Which iPhone ${phrase}, the 12 or the 13?`,
+      semanticPlan: true,
+      plan: { ...plan, targets: pair, budget: null },
+    })?.targets
+  ).toMatchObject(pair);
 });
 it('cannot explain a missing listing', () => {
   expect(
@@ -260,4 +250,48 @@ it.each([
     },
   });
   expect(result?.targets[0]).toMatchObject(expected);
+});
+it.each([
+  'Actually I want 256 GB.',
+  'Do you have it in blue? I want brand new.',
+  'I prefer blue for the second one.',
+])('uses affirmative evidence for %s', (latest) => {
+  const ordinal = latest.includes('second');
+  const result = groundPhoneShoppingPlan({
+    latest,
+    prior: {
+      ...prior,
+      targets: [
+        ...(ordinal ? [{ ...phone, model: 'pixel 8' }] : []),
+        { ...phone, conditions: [], colors: ['white'] },
+      ],
+      suggestion: { index: ordinal ? 1 : 0, gb: 256, condition: 'used' },
+    },
+    plan: {
+      ...plan,
+      intent: 'lookup',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: ordinal ? 1 : 0,
+          conditions: ['new'],
+          storage: [256],
+          colors: ['blue'],
+          optionEvidence: {
+            conditions: latest,
+            colors: latest,
+            storage: 'I want 256 GB',
+          },
+        },
+      ],
+    },
+  });
+  expect(result?.targets[0]).toMatchObject(
+    ordinal
+      ? { colors: ['blue'] }
+      : latest.includes('new')
+        ? { conditions: ['new'] }
+        : { storage: [256] }
+  );
 });

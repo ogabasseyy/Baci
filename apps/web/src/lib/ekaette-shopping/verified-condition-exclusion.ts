@@ -60,7 +60,7 @@ export function verifiedConditionExclusion(
   const rest = `${text.slice(0, end - prefix.length)} ${text.slice(end)}`;
   if (
     parsePhoneOptions(rest).conditions.length ||
-    Array.from(rest.matchAll(/\b\p{L}+/gu)).some((word) =>
+    Array.from(rest.matchAll(/[\p{L}\p{N}]+/gu)).some((word) =>
       isPhoneOptionExcluded(rest.slice(0, word.index))
     )
   )

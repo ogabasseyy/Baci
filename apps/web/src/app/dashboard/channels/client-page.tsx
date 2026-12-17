@@ -3,6 +3,7 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { JumiaHistoryDisclosure } from '@/components/products/jumia/jumia-history-disclosure';
 import { PublishProductsDialog } from '@/components/products/jumia/publish-products-dialog';
 import {
   AlertDialog,
@@ -150,10 +151,22 @@ export default function ChannelsClientPage() {
     setDisconnectId(null);
   };
 
+  // Connection loading is independent of saved history and its selection.
+  const historyDisclosure = (
+    <JumiaHistoryDisclosure
+      key="jumia-submission-history"
+      merchantId={merchantContext?.loading ? null : merchant?.id}
+      canManageIntegrations={canManageIntegrations}
+    />
+  );
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <BagLoader size={48} />
+      <div className="space-y-6">
+        <div className="flex items-center justify-center h-[50vh]">
+          <BagLoader size={48} />
+        </div>
+        {historyDisclosure}
       </div>
     );
   }
@@ -202,6 +215,8 @@ export default function ChannelsClientPage() {
         syncingIds={syncingIds}
         onDisconnect={setDisconnectId}
       />
+
+      {historyDisclosure}
 
       {/* Konga — Coming Soon */}
       <Card className="border-dashed opacity-60">

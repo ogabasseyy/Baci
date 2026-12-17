@@ -69,7 +69,7 @@ function settleAttempt(
   return true;
 }
 
-/** Prepared, unmounted composition of the authenticated R2 history controls. */
+/** Saved history for the authenticated R2 collection, detail and cancellation. */
 export function JumiaHistoryPanel({
   merchantId,
 }: {

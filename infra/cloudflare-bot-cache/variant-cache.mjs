@@ -8,6 +8,30 @@ import {
 const FRESH_SECONDS = 300;
 const MAX_BYTES = 1024 * 1024;
 export const VARIANT_CACHE_PREFIX = '/.baci-variant/';
+// Additional canonical PDP categories from /sitemap/products.xml (2026-12-17).
+// These use the validated Cache API path only. The general HTML zone rules
+// and query-free bot policy have their own eligibility criteria.
+const VARIANT_CATEGORIES = new Set([
+  ...OGABASSEY_CACHEABLE_CATEGORY_SEGMENTS,
+  'action-cameras',
+  'camera-accessories',
+  'cameras',
+  'drones',
+  'gimbals',
+  'headphones',
+  'instant-cameras',
+  'instant-film',
+  'lenses',
+  'lithium-batteries',
+  'memory-cards',
+  'microphones',
+  'monitors-transmitters',
+  'portable-power-stations',
+  'portable-speakers',
+  'security-cameras',
+  'tripod-stands',
+  'vlogging-cameras',
+]);
 const QUERY =
   /^\?variantId=([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const BYPASS = [
@@ -48,7 +72,7 @@ function candidate(request, url) {
     extra !== undefined ||
     !slug ||
     slug.length > 160 ||
-    !OGABASSEY_CACHEABLE_CATEGORY_SEGMENTS.includes(category) ||
+    !VARIANT_CATEGORIES.has(category) ||
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
   )
     return null;
@@ -99,10 +123,30 @@ function eligibleResponse(response) {
   );
 }
 
+// A URL elsewhere in an anchor or Flight payload says nothing about which
+// SKU the ProductGroup actually advertises. Match the offer in the same row.
+function matchesGroup(group, canonical, id) {
+  if (group.url !== canonical || !Array.isArray(group.hasVariant)) return false;
+  const variantUrl = `${canonical}?variantId=${id}`;
+  const matches = group.hasVariant.filter((row) => row?.url === variantUrl);
+  if (matches.length !== 1 || matches[0]['@type'] !== 'Product') return false;
+  const offer = matches[0].offers;
+  return (
+    offer?.['@type'] === 'Offer' &&
+    offer.url === variantUrl &&
+    Number.isFinite(offer.price) &&
+    offer.price >= 0
+  );
+}
+
 // A streamed error or an unknown SKU can still return HTTP 200. Require the
 // resolver's positive marker, original canonical and a completed HTML document.
 async function validDocument(bytes, id, canonical) {
   let marked = false;
+  let canonicals = 0;
+  let groups = 0;
+  let matchingOffer = false;
+  let script = '';
   let canonicalMatch = false;
   let redirected = false;
   const parser = new globalThis.HTMLRewriter()
@@ -117,7 +161,23 @@ async function validDocument(bytes, id, canonical) {
     })
     .on('link[rel="canonical"]', {
       element(el) {
+        canonicals++;
         canonicalMatch = el.getAttribute('href') === canonical;
+      },
+    })
+    .on('script[type="application/ld+json"]', {
+      element(el) {
+        script = '';
+        el.onEndTag(() => {
+          const group = JSON.parse(script);
+          if (group?.['@type'] === 'ProductGroup') {
+            groups++;
+            matchingOffer = matchesGroup(group, canonical, id);
+          }
+        });
+      },
+      text(chunk) {
+        script += chunk.text;
       },
     })
     .on('meta[http-equiv]', {
@@ -136,10 +196,11 @@ async function validDocument(bytes, id, canonical) {
   const text = new TextDecoder().decode(bytes);
   return (
     marked &&
+    canonicals === 1 &&
     canonicalMatch &&
     !redirected &&
-    text.includes('"@type":"ProductGroup"') &&
-    text.includes(`?variantId=${id}`) &&
+    groups === 1 &&
+    matchingOffer &&
     /<\/html>\s*$/i.test(text) &&
     !/NEXT_REDIRECT;|NEXT_HTTP_ERROR_FALLBACK;|<!--\$!-->|\$RX\("/.test(text)
   );

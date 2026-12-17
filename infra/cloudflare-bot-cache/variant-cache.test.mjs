@@ -10,7 +10,8 @@ const b = '00dd163d-34b5-4541-abf9-157c4a9225a8';
 const url = (id) => `${base}?variantId=${id}`;
 const robot = { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' };
 
-function fixture(t) {
+function fixture(t, productUrl = base) {
+  const variantUrl = (id) => `${productUrl}?variantId=${id}`;
   const state = { calls: [], price: 100, bad: '' };
   const mf = new Miniflare({
     compatibilityDate: '2026-07-22',
@@ -55,7 +56,31 @@ function fixture(t) {
       if (bad === 'cookie') headers['set-cookie'] = 'session=private';
       if (bad === 'redirect') return Response.redirect(base, 308);
       if (bad === 'vary') headers.vary = 'Cookie';
-      const html = `<html><head><link rel="canonical" href="${bad === 'canonical' ? `${base}-max` : base}"><meta content="noindex, follow" name="robots" data-baci-variant="${bad === 'mismatch' ? 'other' : id}"><script type="application/ld+json">{"@type":"${bad === 'missing-group' ? 'Thing' : 'ProductGroup'}","hasVariant":[{"url":"${url(id)}"}]}</script></head><body>${id} price ${state.price} ${bad === 'error' ? 'NEXT_REDIRECT;' : ''}</body></html>`;
+      const group = {
+        '@type': bad === 'missing-group' ? 'Thing' : 'ProductGroup',
+        url: bad === 'wrong-product' ? `${productUrl}-max` : productUrl,
+        hasVariant: [
+          {
+            '@type': 'Product',
+            url:
+              bad === 'foreign-url'
+                ? variantUrl(id).replace('iphone-14-pro', 'other')
+                : variantUrl(bad === 'wrong-sku' ? b : id),
+            offers: {
+              '@type': 'Offer',
+              url: variantUrl(bad === 'wrong-offer' ? b : id),
+              price: bad === 'missing-price' ? undefined : state.price,
+            },
+          },
+        ],
+      };
+      const script = JSON.stringify(group);
+      const html = `<html><head>
+        ${bad === 'conflicting-canonical' ? `<link rel="canonical" href="${base}-max">` : ''}
+        <link rel="canonical" href="${bad === 'canonical' ? `${productUrl}-max` : productUrl}">
+        <meta content="noindex, follow" name="robots" data-baci-variant="${bad === 'mismatch' ? 'other' : id}">
+        <script type="application/ld+json">${bad === 'invalid-json' ? script.slice(0, -1) : script}</script>
+      </head><body><a href="${variantUrl(id)}">${id} price ${state.price}</a> ${bad === 'error' ? 'NEXT_REDIRECT;' : ''}</body></html>`;
       if (state.pause) await state.pause();
       return new Response(bad === 'partial' ? html.slice(0, -9) : html, {
         headers,
@@ -154,6 +179,13 @@ test('refuses redirects, streamed errors, mismatched selection, incomplete and p
     'error',
     'vary',
     'missing-group',
+    'wrong-sku',
+    'wrong-product',
+    'missing-price',
+    'foreign-url',
+    'wrong-offer',
+    'invalid-json',
+    'conflicting-canonical',
   ]) {
     state.bad = bad;
     const before = state.calls.length;
@@ -208,4 +240,17 @@ test('supports wildcard crawler document requests without treating general API r
     (await get(url(a), { accept: '*/*' })).headers.has('x-baci-variant-cache'),
     false
   );
+});
+
+test('allows verified variant documents outside the shared bot category list without caching the plain path', async (t) => {
+  const product = 'https://ogabassey.com/cameras/example-camera';
+  const { get, state } = fixture(t, product);
+  const variant = `${product}?variantId=${a}`;
+  await get(variant, robot);
+  assert.equal(
+    (await get(variant, robot)).headers.get('x-baci-variant-cache'),
+    'HIT'
+  );
+  await get(product, robot);
+  assert.deepEqual(state.calls, [variant, product]);
 });

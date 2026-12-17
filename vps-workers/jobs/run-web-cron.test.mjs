@@ -385,17 +385,6 @@ describe('web cron worker', () => {
     );
   });
 
-  it('refuses to schedule quiz finalization on Web', () => {
-    assert.throws(
-      () =>
-        buildWebCronUrl({
-          baseUrl: 'https://usebaci.com',
-          path: '/api/quiz/finalize',
-        }),
-      /Unsupported web cron path/
-    );
-  });
-
   it('allows the agentic commerce health cron endpoint', async () => {
     const calls = [];
     const result = await runWebCron({

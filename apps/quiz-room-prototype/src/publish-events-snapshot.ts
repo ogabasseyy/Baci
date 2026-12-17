@@ -11,9 +11,9 @@ import {
   eventsSnapshotSlugKey,
   parseStoredEventsSnapshot,
 } from './events-kv-store';
+import { verifyQuizPublicationAuth } from './publication-auth';
 import { scheduleMerchantIdSchema } from './schemas/schedule-merchant-id';
 import { snapshotReceiptSchema } from './schemas/snapshot-receipt';
-import { verifyQuizPublicationAuth } from './ticket';
 
 async function readSnapshotReceipt(response: Response) {
   const receipt = snapshotReceiptSchema.safeParse(
@@ -32,11 +32,7 @@ export async function publishEventsSnapshot(
   request: Request,
   deps: EdgeOffloadRouteDeps
 ) {
-  verifyQuizPublicationAuth(
-    request.headers.get('Authorization'),
-    deps.coordinatorSecret,
-    deps.publicationSecret
-  );
+  verifyQuizPublicationAuth(request.headers.get('Authorization'), deps);
   const snapshot = parseEventsSnapshotPayload(
     await deps.readJsonBody(request),
     Date.now()

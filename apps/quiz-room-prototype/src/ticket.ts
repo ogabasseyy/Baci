@@ -58,23 +58,6 @@ export function verifyInternalCoordinatorAuth(
   }
 }
 
-// Accepted only by the result, privacy, schedule and cursor handlers. Keep
-// the general coordinator verifier unchanged for room and control operations.
-export function verifyQuizPublicationAuth(
-  authorization: string | null,
-  coordinatorSecret: string | undefined,
-  publicationSecret: string | undefined
-): void {
-  const scoped = publicationSecret?.trim();
-  if (
-    scoped &&
-    /^[a-f0-9]{64}$/.test(scoped) &&
-    constantTimeEqualStrings(authorization ?? '', `Bearer ${scoped}`)
-  )
-    return;
-  verifyInternalCoordinatorAuth(authorization, coordinatorSecret);
-}
-
 function isQuizMode(value: unknown): value is QuizMode {
   return value === 'test' || value === 'live';
 }

@@ -97,7 +97,7 @@ const sourcePins = new Map<string, string | undefined>([
   [cli, '2d6766bf7e04b756134aa17ea01bb5283e5333567a8835ebc99ad9a241f70d3c'],
   [
     cliOrderSync,
-    '415e0f1c617ff50c312404f2b247a5fc477a73a50fa6bcc08c8b9eaf071e3aba',
+    'dd614db50fe673c34e0017fb3146e917af3e35fcc621301de5f18d2ca2f73d83',
   ],
   [expo, '76990f1629ef49894bf151fb2b8d50457ccbbbbafa3b36be0dfafe2df818ad39'],
   [admin, '3981eb3cad61ba750150033bd0098f0e0af227afa07f1c1ed82c3b808a44b8c6'],

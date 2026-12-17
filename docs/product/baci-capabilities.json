@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T14:42:42Z",
-  "source_revision": "85e3e2fdc542cabcddf13b77a7798358a7dbffcf",
-  "evidence_digest": "d5dc9c4a360e2193ca1faa169d53f3643a8593b63c78bd622624f90ff89971df",
-  "claims_digest": "e230728c90990595f34074ffff16c61f900be6b0e1616e5f453acfcfd5583ddb",
+  "reviewed_at": "2026-12-17T15:00:52Z",
+  "source_revision": "c6e81e62792206175adcca36025d92e3e7ecb139",
+  "evidence_digest": "b73e25189d45eca3daef5121a0ba2da8fbee9c8559d9f781670faae773b0c1bb",
+  "claims_digest": "6b5356254509863f454cb723785c3d09467422aa9aec9ba0956f1762d5c64817",
   "review_scope": "Reviewed Jumia order sync, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, plus Business Hub gzip downloads, subscription ownership and market restrictions. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {

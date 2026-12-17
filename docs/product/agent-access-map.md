@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
-`85e3e2fdc542cabcddf13b77a7798358a7dbffcf`. Re-reviewed Jumia connection
+`c6e81e62792206175adcca36025d92e3e7ecb139`. Re-reviewed Jumia connection
 management, order sync, and legacy catalog import and unbatched export
 retirement. Web Channels and Products can review and stage source-only Gaming
 batch intents for eligible exact Nigeria shop bindings; shared OAuth bindings

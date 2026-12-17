@@ -18,7 +18,7 @@ const NO_CHANGES = {
   mobile_admin: 'false',
   mobile_storefront: 'false',
   quiz_db: 'false',
-  test_plan_mode: 'targeted',
+  test_plan_mode: 'full-affected',
 };
 
 function lintRunner({ isPrivate, enabled, event, headRepository, repository }, field = 'runs-on') {
@@ -275,4 +275,12 @@ test('quality aggregation executes the extracted helper after checkout', () => {
   const verify = steps.findIndex((step) => step.name === 'Verify split quality gate results');
   assert.equal(steps[verify].run, 'bash .github/scripts/verify-quality-gate.sh');
   assert.ok(steps.slice(0, verify).some((step) => step.uses?.startsWith('actions/checkout@')));
+});
+
+test('the gate rejects an incomplete test plan even with green lint', () => {
+  const result = runAggregator({
+    lintResult: 'success',
+    outputs: { ...NO_CHANGES, web: 'true', test_plan_mode: '' },
+  });
+  assert.equal(result.status, 1);
 });

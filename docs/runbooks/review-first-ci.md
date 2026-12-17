@@ -26,8 +26,23 @@ The draft CI gate below applies only to same-repository PRs selected by the swit
    misc guard checks, CWV runner contracts, and the checkout browser regression). The jobs get their real names, so
    the required checks appear and merging can proceed once they pass.
 
-Pushes to `main`, `merge_group`, manual runs and pull requests from forks behave exactly as before (full CI, normal
-names).
+Forks, pushes, the merge queue, scheduled runs and manual runs enter the full stage immediately.
+The change filters still determine which jobs apply. See [CI test selection](ci-test-selection.md)
+for the previous-commit check on main and the nightly full run.
+
+## From draft to ready
+
+The read-only `Review ready signal` listens for `ready_for_review` and the two CI labels.
+It checks out no code. Its completion wakes the trusted helper on `main`. The helper also listens for
+successful PR CI completions, new or edited Codex verdicts, and new `/ci-now` comments. Edits can
+wake a ready PR even after the scheduled sweep stops tracking it. The helper checks the live PR, draft status, head, and verdict
+before requesting a rerun. If GitHub omits the PR link, only an unambiguous open PR with the same
+repository, branch and SHA can qualify. A failed quick run must be fixed first.
+
+The required GitHub checks apply to administrators too. The aggregate rejects a missing test plan,
+failures, cancellations and unexpected skips of selected checks. The existing two-reviewer readiness
+rule still applies. Use a top-level PR comment for optional `@claude` or `/claude review` requests.
+Inline review comments no longer start Claude.
 
 ## Options considered
 
@@ -105,10 +120,10 @@ Use the existing output contract in `.github/scripts/muse-review/post.sh`; a suc
 
 ## Who can change the gate
 
-The decision code (`.github/scripts/review-first-ci/`) is **base-owned**: the `changes` job and the browser regression
-run the copy that is on the base branch (`git archive` of the base commit), not the copy in the pull request. A pull
-request that edits the scripts cannot change its own gate until the edit has been merged; only the pull request that
-introduces the scripts runs its own copy (with a warning). Editing `ci.yml` itself is still possible in any pull
+The `changes` job loads the review stage decision from the base commit with `git archive`.
+The browser regression inherits that stage from CI. For PRs the impact resolver and its
+dependencies also come from the base commit. If the base lacks the resolver, both checkout
+and hook coverage stay on. The test planner runs from the checked-out change. Editing `ci.yml` itself is still possible in any pull
 request, as for every other CI rule, and shows up as a workflow change for human review (trusted-change tripwire,
 code owners). The `Review-first CI nudge` workflow is base-owned too. `changes` keeps its read-only permissions
 and the capability-gate contract is untouched.
@@ -159,7 +174,8 @@ or `ci-now` run can make them green without a Codex verdict.
 
 * `.github/workflows/ci.yml`: `changes` resolves the stage; heavy jobs are gated on it; `build` and `quality` carry
   the dynamic names.
-* `.github/workflows/checkout-browser.yml`: the browser regression follows the same stage.
+* `.github/workflows/ci-review-ready.yml` signals readiness without token permissions.
+* `.github/workflows/checkout-browser.yml` runs as a reusable job inside the required gate or on manual dispatch.
 * `.github/workflows/review-first-ci-nudge.yml`: re-runs the pull-request run when the verdict, the label or the
   timeout makes the stage "full". Base-owned: it runs from `main` and never checks out pull-request code.
 * `.github/scripts/review-first-ci/`: the logic and its tests.
@@ -170,7 +186,7 @@ or `ci-now` run can make them green without a Codex verdict.
   appear as skipped entries whose name is the raw name expression (GitHub does not evaluate the name of a skipped
   job). That is expected and harmless: no check is called exactly `Build` or `Quality Gate`, so the merge box says
   the required checks are missing. The `changes` job writes the reason for the stage into its summary and an
-  annotation, and the nudge workflow keeps a `Review-first CI` commit status ("Quick checks passed. Codex is still
+  annotation, and on ready PRs the nudge workflow keeps a `Review-first CI` commit status ("Quick checks passed. Codex is still
   reviewing ...").
 * **After the re-run:** the same run shows attempt 2. The heavy jobs run, `Build` and `Quality Gate` appear under their
   real names, and the merge box behaves as before (strict, up to date, threads resolved).

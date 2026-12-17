@@ -22,30 +22,30 @@ const git = (cwd, ...args) => {
   return result.stdout.trim();
 };
 
-function scenario({ baseScript, prScript, baseSha }) {
+function scenario({ baseScript, prScript, baseSha, entry = ENTRY, step = STEP }) {
   const repo = mkdtempSync(path.join(tmpdir(), 'stage-step-'));
   git(repo, 'init', '-q');
   writeFileSync(path.join(repo, 'README.md'), 'base\n');
   if (baseScript !== undefined) {
-    mkdirSync(path.join(repo, path.dirname(ENTRY)), { recursive: true });
-    writeFileSync(path.join(repo, ENTRY), baseScript);
+    mkdirSync(path.join(repo, path.dirname(entry)), { recursive: true });
+    writeFileSync(path.join(repo, entry), baseScript);
   }
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'base');
   const base = git(repo, 'rev-parse', 'HEAD');
   // the "pull request" commit rewrites the script in its own checkout
-  mkdirSync(path.join(repo, path.dirname(ENTRY)), { recursive: true });
-  writeFileSync(path.join(repo, ENTRY), prScript);
+  mkdirSync(path.join(repo, path.dirname(entry)), { recursive: true });
+  writeFileSync(path.join(repo, entry), prScript);
   writeFileSync(path.join(repo, '.github/scripts/review-first-ci/launch-stage.sh'), readFileSync(new URL('./launch-stage.sh', import.meta.url)));
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'pull request');
 
   const output = path.join(repo, '..', `output-${path.basename(repo)}`);
   writeFileSync(output, '');
-  const result = spawnSync('bash', ['-c', STEP], {
+  const result = spawnSync('bash', ['-c', step], {
     cwd: repo,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, RUNNER_TEMP: mkdtempSync(path.join(tmpdir(), 'runner-temp-')), GITHUB_OUTPUT: output, BASE_SHA: baseSha ?? base },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, RUNNER_TEMP: mkdtempSync(path.join(tmpdir(), 'runner-temp-')), GITHUB_OUTPUT: output, BASE_SHA: baseSha ?? base, GITHUB_EVENT_NAME: 'pull_request' },
   });
   const outputs = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').filter(Boolean).map((line) => line.split(/=(.*)/s).slice(0, 2)));
   return { result, outputs };
@@ -83,5 +83,23 @@ describe('the stage step runs the base branch copy of the gate scripts', () => {
     const { outputs } = scenario({ baseScript: stub('base-copy', { writeStage: false }), prScript: stub('pr-copy') });
     assert.equal(outputs.stage, 'quick');
     assert.equal(outputs.code, 'resolver-failed');
+  });
+});
+
+describe('the checkout scope decision also comes from the base', () => {
+  const step = ci.jobs.changes.steps.find((item) => item.id === 'impact').run;
+  const entry = '.github/scripts/review-first-ci/impact.mjs';
+  const prScript = stub('untrusted');
+  it('ignores the PR resolver even if it tries to write output', () => {
+    const { result, outputs } = scenario({ step, entry, prScript, baseScript: stub('trusted') });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.stage, 'trusted');
+  });
+  it('keeps browser and hook coverage when the base lacks the resolver', () => {
+    const { result, outputs } = scenario({ step, entry, prScript });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.checkout_browser, 'true');
+    assert.equal(outputs.hook_tests, 'true');
+    assert.equal(outputs.stage, undefined);
   });
 });

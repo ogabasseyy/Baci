@@ -135,7 +135,12 @@ export function buildCategoryProductMetadata({
     pilot?.description ??
     generateMetaDescription(seoDescriptionSource, 160, {
       minLength: 110,
-      fallback: productDescriptionFallback,
+      // Cached hints reuse meta_description as description. Adding a price
+      // makes those identical sources look different to the length fallback.
+      fallback:
+        ogabasseyStartingPrice && productDescription === productMetaDescription
+          ? undefined
+          : productDescriptionFallback,
     });
   const socialMetadata = getStorefrontProductSocialMetadata(
     baseUrl,

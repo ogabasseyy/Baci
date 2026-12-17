@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, it } from 'node:test';
 import { findSilentReverts, parseRawDiff } from './detect-silent-reverts.mjs';
 
@@ -102,6 +106,42 @@ it('uses the full checkout for the private-repository revert guard', () => {
   assert.match(guard, /persist-credentials: false/);
   assert.match(guard, /BASE_SHA:.*pull_request.base.sha/);
   assert.doesNotMatch(guard, /git fetch/);
+});
+
+it('still catches a reverted rename when historical blobs are unavailable offline', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'revert-guard-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'source');
+  const runner = join(root, 'runner');
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git(root, 'init', '-q', source);
+  git(source, 'config', 'uploadpack.allowFilter', 'true');
+  const commit = (subject) => {
+    git(source, 'add', '-A');
+    git(source, '-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-qm', subject);
+    return git(source, 'rev-parse', 'HEAD');
+  };
+  const original = 'original line\n'.repeat(50);
+  writeFileSync(join(source, 'before'), original);
+  commit('original');
+  git(source, 'mv', 'before', 'after');
+  writeFileSync(join(source, 'after'), original + 'addition\n');
+  const base = commit('rename with edits');
+  git(source, 'mv', 'after', 'before');
+  writeFileSync(join(source, 'before'), original);
+  const head = commit('undo both changes');
+  git(root, 'clone', '--no-checkout', '--filter=blob:none', pathToFileURL(source).href, runner);
+  git(runner, 'remote', 'set-url', 'origin', pathToFileURL(join(root, 'offline')).href);
+  assert.match(git(runner, 'rev-list', '--objects', '--missing=print', 'HEAD'), /^\?/m);
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL('./detect-silent-reverts.mjs', import.meta.url))], {
+    cwd: runner, encoding: 'utf8',
+    env: { ...process.env, BASE_SHA: base, HEAD_SHA: head, SILENT_REVERT_LOOKBACK: '2', ALLOW_SILENT_REVERT: 'false' },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /2 direct recent-commit revert/, result.stderr);
+  assert.match(result.stdout, /file=before::/);
+  assert.match(result.stdout, /file=after::/);
+  assert.match(result.stdout, /rename with edits/);
 });
 
 it('sets up Node 24 before any node invocation in silent-revert-guard and scales private runner timeouts', () => {

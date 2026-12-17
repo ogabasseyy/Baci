@@ -235,8 +235,14 @@ export async function POST(request: NextRequest) {
       }
     );
 
+    if (rpcError?.code === 'PT409') {
+      return NextResponse.json(
+        { error: 'You have already reviewed this product' },
+        { status: 409 }
+      );
+    }
     if (rpcError) {
-      console.error('Error submitting review via RPC:', rpcError);
+      console.error('Error submitting review via RPC:', rpcError.code);
       return NextResponse.json(
         { error: 'Failed to submit review' },
         { status: 500 }

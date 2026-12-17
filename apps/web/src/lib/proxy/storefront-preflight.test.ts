@@ -167,6 +167,9 @@ describe('storefront preflight order', () => {
 
     it.each([
       ['valid brand hub', '/smartphones/brands/samsung'],
+      ['PlayStation gift cards', '/gift-cards/brands/playstation-store'],
+      ['Nintendo gift cards', '/gift-cards/brands/nintendo-eshop'],
+      ['Xbox gift cards', '/gift-cards/brands/xbox'],
       [
         'valid model family hub',
         '/smartphones/brands/samsung/families/galaxy-s',
@@ -238,9 +241,13 @@ describe('storefront preflight order', () => {
       expect(mockRpc).not.toHaveBeenCalled();
     });
 
-    it('returns 404 for unknown taxonomy slugs even when query parameters are present', async () => {
+    it.each([
+      '/gift-cards/brands/unknown',
+      '/smartphones/brands/playstation-store',
+      '/smartphones/brands/nonexistent-brand?page=2',
+    ])('returns 404 for unknown taxonomy entries at %s', async (pathname) => {
       const response = await runStorefrontPreflight(
-        createPreflightArgs('/smartphones/brands/nonexistent-brand?page=2')
+        createPreflightArgs(pathname)
       );
 
       expect(response).not.toBeNull();

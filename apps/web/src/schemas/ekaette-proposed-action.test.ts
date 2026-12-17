@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { proposedActionSchema } from './proposed-action-schema';
+import { proposedActionSchema } from './ekaette-proposed-action';
 
 const item = {
   model: 'iphone 13',

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { actionSchema } from './shopping-action-schema';
+import { actionSchema } from './ekaette-shopping-action';
 
 it('allows a server-generated recheck only within the two saved slots', () => {
   const check = {

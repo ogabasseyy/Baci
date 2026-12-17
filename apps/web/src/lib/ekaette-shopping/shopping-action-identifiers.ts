@@ -4,8 +4,8 @@ import { normalizePhoneStorageUnits } from '@/app/api/chat/normalize-phone-stora
 import { NUMERIC_FEATURE_TOKEN } from '@/app/api/chat/ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from '@/app/api/chat/read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken } from '@/app/api/chat/read-fast-catalog-currency-token';
+import type { ShoppingAction } from '@/schemas/ekaette-shopping-action';
 import { canonicalPhoneModel as canonical } from './canonical-phone-model';
-import type { ShoppingAction } from './shopping-action-schema';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
 
 const words = (s: string) =>

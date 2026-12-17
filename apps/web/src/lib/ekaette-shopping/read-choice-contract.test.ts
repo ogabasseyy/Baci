@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
+import { proposedActionSchema } from '@/schemas/ekaette-proposed-action';
 import { asShoppingOperation } from './as-shopping-operation';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
-import { proposedActionSchema } from './proposed-action-schema';
 
 const { mock, prior, request, recheck, plan, orchestrateShoppingTurn } =
   shoppingTurnFixture;

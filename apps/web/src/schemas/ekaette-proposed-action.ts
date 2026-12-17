@@ -1,6 +1,6 @@
 import z from 'zod';
 import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
-import { actionSchema } from './shopping-action-schema';
+import { actionSchema } from './ekaette-shopping-action';
 // The model always proposes an editable target. A bare read is an internal
 // optimization. A model cannot select a path which discards option edits.
 export const proposedActionSchema = actionSchema

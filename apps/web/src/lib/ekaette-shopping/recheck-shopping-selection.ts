@@ -1,8 +1,11 @@
+import {
+  actionSchema,
+  type ShoppingAction,
+} from '@/schemas/ekaette-shopping-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileResolvedAction } from './compile-resolved-action';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { resolveAnchor } from './resolve-anchor';
-import { actionSchema, type ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // The planner selects an index. It cannot write preferences, supply an ID

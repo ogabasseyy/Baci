@@ -1,9 +1,9 @@
+import type { ShoppingAction } from '@/schemas/ekaette-shopping-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { resolveAnchor } from './resolve-anchor';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
-import type { ShoppingAction } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // Read shortcuts are a server optimization. The planner always has to

@@ -14,12 +14,12 @@ import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-t
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 import { logger } from '@/lib/logger';
+import { proposedActionSchema as shoppingPlanSchema } from '@/schemas/ekaette-proposed-action';
+import { seasonalActionSchema as seasonalShoppingPlanSchema } from '@/schemas/ekaette-seasonal-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
-import { proposedActionSchema as shoppingPlanSchema } from './proposed-action-schema';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
-import { seasonalActionSchema as seasonalShoppingPlanSchema } from './seasonal-action-schema';
 import { shoppingModels } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
 import { suggestedPhoneTarget } from './suggested-phone-target';

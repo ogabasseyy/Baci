@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { seasonalActionSchema } from './seasonal-action-schema';
+import { seasonalActionSchema } from './ekaette-seasonal-action';
 
 it('accepts a bounded letter while keeping the same external action boundary', () => {
   const plan = {

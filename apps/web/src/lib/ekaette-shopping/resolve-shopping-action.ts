@@ -1,3 +1,4 @@
+import { actionSchema } from '@/schemas/ekaette-shopping-action';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
@@ -13,7 +14,6 @@ import { resolveAnchor } from './resolve-anchor';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
 import { identifiers } from './shopping-action-identifiers';
-import { actionSchema } from './shopping-action-schema';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 type Target = ShoppingState['targets'][number];

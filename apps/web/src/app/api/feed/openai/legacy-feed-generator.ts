@@ -75,7 +75,7 @@ function buildVariantTitle(product: Product, variant: OpenAIFeedVariant) {
   return titleParts.join(' - ');
 }
 
-function buildVariantFeedItem({
+export function buildVariantFeedItem({
   product,
   variant,
   merchant,
@@ -139,7 +139,7 @@ function buildVariantFeedItem({
   };
 }
 
-function buildSimpleFeedItem({
+export function buildSimpleFeedItem({
   product,
   merchant,
   baseUrl,

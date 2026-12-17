@@ -207,9 +207,12 @@ function buildRecentCommits({ baseSha, lookbackCommitCount }) {
       return [];
     }
 
-    const subject = git(['show', '-s', '--format=%s', sha]).trim();
+    // A private runner may reuse a partial checkout after credentials have
+    // been removed. Read commit metadata only. Raw tree IDs suffice because
+    // parseRawDiff already treats each rename as a deletion and an addition.
+    const subject = git(['log', '-1', '--format=%s', sha]).trim();
     const entries = parseRawDiff(
-      git(['diff-tree', '--raw', '--no-abbrev', '-r', '-M', parent, sha])
+      git(['diff-tree', '--raw', '--no-abbrev', '-r', '--no-renames', parent, sha])
     );
 
     return [{ entries, sha, subject }];
@@ -231,7 +234,7 @@ function main() {
   }
 
   const pullRequestEntries = parseRawDiff(
-    git(['diff', '--raw', '--no-abbrev', '-r', '-M', baseSha, headSha])
+    git(['diff', '--raw', '--no-abbrev', '-r', '--no-renames', baseSha, headSha])
   );
 
   if (pullRequestEntries.length === 0) {

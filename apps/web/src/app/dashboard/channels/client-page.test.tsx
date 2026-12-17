@@ -52,15 +52,15 @@ const mockRefetch = vi.fn(async (): Promise<JumiaIntegration[]> => []);
 const mockSetIntegrations = vi.fn();
 const mockDisconnectIntegration = vi.fn();
 const mockSyncOrders = vi.fn();
-const mockCheckProductApprovals = vi.fn();
+const mockCheckProductFeedStatus = vi.fn();
 
 vi.mock('./use-jumia-integrations', () => ({
   useJumiaIntegrations: vi.fn(),
   disconnectIntegration: (...args: unknown[]) =>
     mockDisconnectIntegration(...args),
   syncOrders: (...args: unknown[]) => mockSyncOrders(...args),
-  checkProductApprovals: (...args: unknown[]) =>
-    mockCheckProductApprovals(...args),
+  checkProductFeedStatus: (...args: unknown[]) =>
+    mockCheckProductFeedStatus(...args),
 }));
 
 vi.mock('./connect-jumia-dialog', () => ({
@@ -461,7 +461,7 @@ describe('ChannelsClientPage', () => {
     });
   });
 
-  describe('approval and publish actions', () => {
+  describe('feed status and publish actions', () => {
     const integration: JumiaIntegration = {
       id: 'int-1',
       shop_id: 'shop-1',
@@ -472,30 +472,30 @@ describe('ChannelsClientPage', () => {
       sync_error: null,
     };
 
-    it('shows a success toast when approval checks succeed', async () => {
-      mockCheckProductApprovals.mockResolvedValueOnce({
+    it('shows an observation toast after an explicit feed check', async () => {
+      mockCheckProductFeedStatus.mockResolvedValueOnce({
         ok: true,
-        message: 'Updated 2 product approvals',
+        message: '2 Jumia feeds checked. Listing approval is unverified.',
       });
       setupHook({ integrations: [integration] });
       const user = userEvent.setup();
       render(<ChannelsClientPage />);
 
       await user.click(
-        screen.getByRole('button', { name: /check approvals/i })
+        screen.getByRole('button', { name: /check feed status/i })
       );
 
       await waitFor(() => {
-        expect(mockCheckProductApprovals).toHaveBeenCalledWith('int-1');
+        expect(mockCheckProductFeedStatus).toHaveBeenCalledWith('int-1');
       });
       expect(mockToast).toHaveBeenCalledWith({
-        title: 'Updated 2 product approvals',
+        title: '2 Jumia feeds checked. Listing approval is unverified.',
       });
       expect(mockRefetch).toHaveBeenCalled();
     });
 
-    it('shows an error toast when approval checks fail', async () => {
-      mockCheckProductApprovals.mockResolvedValueOnce({
+    it('shows an error toast when feed checks fail', async () => {
+      mockCheckProductFeedStatus.mockResolvedValueOnce({
         ok: false,
         error: 'Feed lookup failed',
       });
@@ -504,12 +504,12 @@ describe('ChannelsClientPage', () => {
       render(<ChannelsClientPage />);
 
       await user.click(
-        screen.getByRole('button', { name: /check approvals/i })
+        screen.getByRole('button', { name: /check feed status/i })
       );
 
       await waitFor(() => {
         expect(mockToast).toHaveBeenCalledWith({
-          title: 'Approval check failed',
+          title: 'Feed status check failed',
           description: 'Feed lookup failed',
           variant: 'destructive',
         });

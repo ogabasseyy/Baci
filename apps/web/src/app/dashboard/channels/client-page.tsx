@@ -71,11 +71,11 @@ export default function ChannelsClientPage() {
   const [showConnectModal, setShowConnectModal] = useState(false);
   const {
     syncingIds,
-    approvalCheckingIds,
+    feedCheckingIds,
     publishIntegrationId,
     setPublishIntegrationId,
     handleSync,
-    handleCheckApprovals,
+    handleCheckFeedStatus,
   } = useJumiaChannelActions({ refetch, toast });
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const handledOauthParamsRef = useRef<string | null>(null);
@@ -209,8 +209,8 @@ export default function ChannelsClientPage() {
         canManageIntegrations={canManageIntegrations}
         onConnect={() => setShowConnectModal(true)}
         onAddProducts={setPublishIntegrationId}
-        onCheckApprovals={handleCheckApprovals}
-        approvalCheckingIds={approvalCheckingIds}
+        onCheckFeedStatus={handleCheckFeedStatus}
+        feedCheckingIds={feedCheckingIds}
         onSyncOrders={handleSync}
         syncingIds={syncingIds}
         onDisconnect={setDisconnectId}

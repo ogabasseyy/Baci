@@ -18,7 +18,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 import {
-  checkProductApprovals,
+  checkProductFeedStatus,
   connectJumiaShops,
   disconnectIntegration,
   discoverJumiaShops,
@@ -393,34 +393,40 @@ describe('syncOrders', () => {
   });
 });
 
-describe('checkProductApprovals', () => {
+describe('checkProductFeedStatus', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  it('reports QC approval without implying stock eligibility', async () => {
+  it('returns unverified listing status even after a feed completes', async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ updated: 2, pending: 0, failed: 0 }),
+      json: () =>
+        Promise.resolve({ checked: 1, feeds: [{ status: 'COMPLETED' }] }),
     } as Response);
 
-    await expect(checkProductApprovals('int-1')).resolves.toEqual({
-      ok: true,
-      message: '2 products approved by Jumia',
-    });
-  });
-
-  it('reports mixed approval, pending, and rejected counts together', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ updated: 1, pending: 2, failed: 3 }),
-    } as Response);
-
-    await expect(checkProductApprovals('int-1')).resolves.toEqual({
+    await expect(checkProductFeedStatus('int-1')).resolves.toEqual({
       ok: true,
       message:
-        '1 product approved by Jumia; 2 products still pending Jumia approval; 3 products were rejected by Jumia',
+        '1 Jumia feed checked. Listing approval is unverified. Check Vendor Center for listing status.',
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/marketplace/jumia/products/feed-status?integrationId=int-1',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+
+  it('does not pass raw server errors to the toast', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      json: () =>
+        Promise.resolve({ error: 'private-provider-error-and-token' }),
+    } as Response);
+
+    await expect(checkProductFeedStatus('int-1')).resolves.toEqual({
+      ok: false,
+      error: 'Could not check Jumia feed status — please try again',
     });
   });
 });

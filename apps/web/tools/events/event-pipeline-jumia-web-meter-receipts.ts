@@ -51,7 +51,7 @@ const routes = [
   ],
   [
     'products/feed-status/route.ts',
-    'a7c807dadf238292701fba2acf690fbe983fd9840c644e69105b297e003486c5',
+    '35df96c9cc91f2d2c00dcbdd76556b3b45fc9a4220b88ca38ac236352f5a4840',
   ],
   [
     'products/import/route.ts',

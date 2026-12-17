@@ -20,12 +20,12 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "689d1cd04521e23f57ccc306e048ea64939c0288",
+  "originMainSha": "c7c558286b2699fdb8b8e534f4337a86881f2ca0",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "00b11754c803fd5e30fae9ea57546c200cdf5a3e75cec3bba5d0c9c7637c5cd6",
+  "routeTreeSha256": "1580c2f1240e4a94ce2f3274c9f508ec5dcfb8966c21cdd2b31ca031e5965d62",
   "routingProxyInputSha256": "9d3830ba7bc6f1b3055260925731b04e800f46fa048109ece2bfb03e2ee1d281",
   "rows": [
     {
@@ -5622,6 +5622,18 @@
     },
     {
       "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/gift-cards/brands/{familySlug}/{countrySlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "request-override:query-dependent-blog-author",
       "methods": [
         "GET",
@@ -5717,6 +5729,18 @@
       "routePattern": "/blog/category/{categorySlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(blog)/blog/category/[categorySlug]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/brands/[familySlug]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/gift-cards/brands/{familySlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/brands/[familySlug]/page.tsx"
     },
     {
       "decision": "origin_dynamic",
@@ -7681,6 +7705,22 @@
       }
     },
     {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/gift-cards/brands/{familySlug}/{countrySlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
       "decision": "edge_release",
       "reason": "public_release_surface",
       "id": "storefront:(blog)/blog/author/[authorSlug]/page.tsx:slug-prefixed",
@@ -7707,6 +7747,22 @@
       "routePattern": "/{storefrontIdentifier}/blog/category/{categorySlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(blog)/blog/category/[categorySlug]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(commerce)/gift-cards/brands/[familySlug]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/gift-cards/brands/{familySlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/brands/[familySlug]/page.tsx",
       "hostCondition": {
         "hostKind": "platform_root_domain",
         "precedence": "before_path_decision"
@@ -9913,5 +9969,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "cbd3fb760d253cf67a7e18d82995f60216de084a4941a486553de61062eb87c4"
+  "inventorySha256": "497feff6f2eb811d86ce8fc1d1125af6a3b7bd60144b1c9bff517261a8a7e4ea"
 }

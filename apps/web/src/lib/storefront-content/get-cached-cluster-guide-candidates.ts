@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
+import { SingleFlight } from '@/lib/single-flight';
 import { createPublicClient } from '@/lib/supabase/public';
 import type { PublishedClusterPost } from './content-cluster-types';
 import { getStorefrontClusterGuideRules } from './get-storefront-cluster-guide-rules';
 import type { StorefrontClusterRule } from './storefront-cluster-guide-request';
 
+const pendingGuides = new SingleFlight<PublishedClusterPost[]>(128);
 const CLUSTER_GUIDE_CANDIDATE_LIMIT = 64;
 
 // Optional overlay read: bound it and disable PostgREST auto-retry so a slow
@@ -65,6 +67,19 @@ export async function getCachedClusterGuideCandidates(
     // Unit tests do not run with Next cacheComponents enabled.
   }
 
+  // Only collapse overlapping public RPCs. Every cache fill registers its
+  // own tags above. Settled rows and failures never outlive the in-flight read.
+  return await pendingGuides.run(
+    JSON.stringify([merchantId, categorySlug, searchQuery]),
+    () => readGuideCandidates(merchantId, categorySlug, searchQuery)
+  );
+}
+
+async function readGuideCandidates(
+  merchantId: string,
+  categorySlug: string,
+  searchQuery: string
+): Promise<PublishedClusterPost[]> {
   // The repository has not generated a global Database type yet. Keep the
   // assertion at this RPC adapter boundary so Supabase can type the set-return
   // contract correctly; overrideTypes() cannot turn the default scalar Json

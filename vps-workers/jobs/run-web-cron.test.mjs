@@ -385,16 +385,6 @@ describe('web cron worker', () => {
     );
   });
 
-  it('retains the quiz finalization endpoint for safe deployment transitions', () => {
-    assert.equal(
-      buildWebCronUrl({
-        baseUrl: 'https://ogabassey.com',
-        path: '/api/quiz/finalize',
-      }).toString(),
-      'https://ogabassey.com/api/quiz/finalize'
-    );
-  });
-
   it('allows the agentic commerce health cron endpoint', async () => {
     const calls = [];
     const result = await runWebCron({

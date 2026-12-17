@@ -36,7 +36,10 @@ describe('storefront compare production fast path', () => {
     expect(console.info).not.toHaveBeenCalled();
   });
 
-  it('preserves a published storefront hard 404 for malformed public comparisons', async () => {
+  it.each([
+    'not-a-comparison',
+    'iphone-15-vs-iphone-15',
+  ])('hard 404s impossible public comparisons on a published store (%s)', async (comparisonSlug) => {
     const fetchImpl = vi.fn();
     const rpcImpl = vi.fn().mockResolvedValue({
       data: [{ is_published: true }],
@@ -47,7 +50,7 @@ describe('storefront compare production fast path', () => {
       resolveStorefrontComparePageStatus(
         buildOptions(fetchImpl, {
           origin: 'https://ogabassey.com',
-          comparisonSlug: 'not-a-comparison',
+          comparisonSlug,
           rpcImpl,
         })
       )

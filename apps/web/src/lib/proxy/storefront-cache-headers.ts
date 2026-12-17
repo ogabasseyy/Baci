@@ -26,6 +26,7 @@ import {
   IMAGE_FILES_REGEX,
 } from '@/lib/proxy/routing-constants';
 import { isStorefrontNestedListingPath } from '@/lib/proxy/routing-policy';
+import { getComparisonCachePolicy } from './comparison-cache-policy';
 
 /** Apply browser, Vercel CDN, and downstream Cloudflare cache headers for a storefront document. */
 export function applyStorefrontDocumentCacheHeaders(
@@ -78,14 +79,7 @@ function isCacheableRestrictedStorefrontDocument(
 }
 
 /** Apply route- and bot-aware cache directives for storefront, feed, asset, and dashboard responses. */
-export function applyResponseCacheHeaders({
-  response,
-  pathname,
-  userAgent,
-  routeType,
-  request,
-  hostname,
-}: {
+export function applyResponseCacheHeaders(input: {
   response: NextResponse;
   pathname: string;
   userAgent: string;
@@ -93,6 +87,7 @@ export function applyResponseCacheHeaders({
   request?: NextRequest;
   hostname?: string;
 }): NextResponse {
+  const { response, pathname, userAgent, routeType, request, hostname } = input;
   const effectiveUserAgent =
     userAgent || request?.headers.get('user-agent') || '';
   const isBot = BOT_USER_AGENT_REGEX.test(effectiveUserAgent);
@@ -194,7 +189,13 @@ export function applyResponseCacheHeaders({
       isCacheablePublicStorefrontDocumentRequest(request);
     const hasAuthSessionHint = hasStorefrontAuthSessionHint(request);
 
-    if (!hasCacheableDocumentRequest || hasAuthSessionHint) {
+    const comparisonPolicy = getComparisonCachePolicy(input);
+
+    if (
+      !hasCacheableDocumentRequest ||
+      hasAuthSessionHint ||
+      comparisonPolicy === 'private'
+    ) {
       applyStorefrontDocumentCacheHeaders(response, 'non-cacheable', null);
       if (hasAuthSessionHint) {
         appendVaryHeader(response, 'Cookie');
@@ -211,9 +212,18 @@ export function applyResponseCacheHeaders({
       return response;
     }
 
+    if (comparisonPolicy === 'long') {
+      applyStorefrontDocumentCacheHeaders(
+        response,
+        'cacheable',
+        getStorefrontPublicationResponseCacheTag(pathname, hostname)
+      );
+      return response;
+    }
+
     response.headers.set(
       'Cache-Control',
-      isBot
+      isBot && comparisonPolicy === null
         ? 's-maxage=1800, stale-while-revalidate=7200'
         : 's-maxage=300, stale-while-revalidate=86400'
     );

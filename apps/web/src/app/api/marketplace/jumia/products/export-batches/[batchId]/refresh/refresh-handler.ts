@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { authenticateApiRequest, hasPermission } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
@@ -12,37 +11,14 @@ import {
   runJumiaHistoryRefreshStep,
 } from '@/lib/jumia/jumia-history-refresh-step';
 import {
+  jumiaHistoryActionInputSchema,
   jumiaHistoryReconciliationReceiptSchema,
   jumiaHistoryRefreshResultSchema,
+  jumiaHistoryRetryReceiptSchema,
 } from '@/schemas/jumia/history-refresh-action';
 import { jumiaProductExportBatchParamsSchema } from '@/schemas/jumia/product-export-batch-control';
 
-const uuid = z.uuid().transform((value) => value.toLowerCase());
 const headers = { 'Cache-Control': 'private, no-store' };
-const inputSchema = z.discriminatedUnion('mode', [
-  z.strictObject({
-    mode: z.literal('observe'),
-    merchantId: uuid,
-    refreshId: uuid,
-    cursor: uuid.nullable(),
-  }),
-  z.strictObject({
-    mode: z.literal('reconcile'),
-    merchantId: uuid,
-    refreshId: uuid,
-    cursor: z.null(),
-  }),
-  z.strictObject({
-    mode: z.literal('retry-preflight'),
-    merchantId: uuid,
-    refreshId: uuid,
-    cursor: z.null(),
-  }),
-]);
-const retryResult = z.strictObject({
-  batchId: uuid,
-  requeued: z.int().min(1).max(2_000),
-});
 
 function reply(error: string, status: number) {
   return NextResponse.json({ error }, { status, headers });
@@ -80,7 +56,7 @@ export function createJumiaHistoryRefreshPost(
       if (!(await checkCsrfProtection(request)).valid)
         return reply('CSRF validation failed', 403);
       const path = jumiaProductExportBatchParamsSchema.safeParse(await params);
-      const input = inputSchema.safeParse(
+      const input = jumiaHistoryActionInputSchema.safeParse(
         await request.json().catch(() => null)
       );
       if (!path.success || !input.success)
@@ -117,7 +93,7 @@ export function createJumiaHistoryRefreshPost(
         if (error) return reply('Unable to confirm duplicate-check retry', 500);
         if (data === null)
           return reply('No safe duplicate-check retry is available', 409);
-        const result = retryResult.safeParse(data);
+        const result = jumiaHistoryRetryReceiptSchema.safeParse(data);
         return result.success && result.data.batchId === batchId
           ? NextResponse.json(result.data, { headers })
           : reply('Unable to confirm duplicate-check retry', 500);

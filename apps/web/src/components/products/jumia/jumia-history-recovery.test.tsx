@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocked = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -12,6 +12,33 @@ const url = `/api/marketplace/jumia/products/export-batches/${batchId}/refresh`;
 const onDenied = vi.fn();
 const onRetried = vi.fn();
 beforeEach(() => vi.resetAllMocks());
+
+it('ends a pending action when response JSON stalls beyond the shared deadline', async () => {
+  vi.useFakeTimers();
+  try {
+    mocked.fetch.mockResolvedValueOnce({
+      status: 200,
+      json: () => new Promise(() => {}),
+    });
+    render(
+      <JumiaHistoryRecovery {...{ batchId, merchantId, onDenied, onRetried }} />
+    );
+    const button = screen.getByRole('button', { name: 'Refresh from Jumia' });
+    fireEvent.click(button);
+
+    expect(button).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_001);
+    });
+
+    expect(button).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /could not be confirmed/i
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('only asks for provider history after a click and never treats unavailable as fresh', async () => {
   mocked.fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));

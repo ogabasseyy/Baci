@@ -122,7 +122,8 @@ function fixture(
     return response;
   });
   return {
-    run: (bounded = signal) => observe(source.attemptId, bounded),
+    run: (bounded = signal, expected?: Parameters<typeof observe>[2]) =>
+      observe(source.attemptId, bounded, expected),
     events,
   };
 }
@@ -139,6 +140,19 @@ it('charges and commits the exact reservation before one GET and persists only i
     'reuse',
   ]);
   expect(send).toHaveBeenCalledOnce();
+});
+it('denies a requested receipt whose durable R4 work belongs to another selected batch', async () => {
+  const h = fixture();
+  const source = work();
+  expect(
+    await h.run(undefined, {
+      merchantId: source.scope.merchantId,
+      batchId: source.attemptId,
+      feedId: source.feedId,
+    })
+  ).toBe('held');
+  expect(send).not.toHaveBeenCalled();
+  expect(h.events).toEqual(['COMMIT:load', 'reuse']);
 });
 it.each([
   'receipt',

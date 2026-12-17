@@ -1,6 +1,9 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
-import { canonicalCreateProviderId } from '@/schemas/jumia/create-settlement-work';
+import {
+  canonicalCreateProviderId,
+  createSettlementWorkSchema,
+} from '@/schemas/jumia/create-settlement-work';
 import { isJumiaCreateBearer } from './jumia-create-bearer';
 import {
   type AcquireCreateSession,
@@ -43,14 +46,29 @@ export function makeJumiaCreateObserver(
   ) => Promise<Credential | null>
 ) {
   const store = createJumiaCreateCommitStore(acquire);
-  return async (attemptId: string, signal: AbortSignal) => {
+  return async (
+    attemptId: string,
+    signal: AbortSignal,
+    expected?: Readonly<{ merchantId: string; batchId: string; feedId: string }>
+  ) => {
     if (!canonicalCreateProviderId.safeParse(attemptId).success)
       return 'held' as const;
     const now = createJumiaDeadlineClock();
     let read: JumiaCreateSettlementPorts['readOnce'] | undefined;
     return await reconcileJumiaCreateStep(
       {
-        load: (bounded) => store.load(attemptId, bounded),
+        async load(bounded) {
+          const raw = await store.load(attemptId, bounded);
+          if (!expected) return raw;
+          const parsed = createSettlementWorkSchema.safeParse(raw);
+          if (!parsed.success) return null;
+          const work = parsed.data;
+          return work.scope.merchantId === expected.merchantId &&
+            work.batchId === expected.batchId &&
+            work.feedId === expected.feedId
+            ? work
+            : null;
+        },
         async reserveRead(work, request, bounded) {
           const current = await readCredentialUntilAbort(
             () => getCredential(work.scope, bounded),

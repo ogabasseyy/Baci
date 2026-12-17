@@ -3,6 +3,26 @@ import { JumiaHistoryQcSchema } from './history-lifecycle';
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const count = z.int().min(0).max(2_000);
+const scope = { merchantId: uuid, refreshId: uuid };
+
+export const jumiaHistoryActionInputSchema = z.discriminatedUnion('mode', [
+  z.strictObject({
+    ...scope,
+    mode: z.literal('observe'),
+    cursor: uuid.nullable(),
+  }),
+  z.strictObject({ ...scope, mode: z.literal('reconcile'), cursor: z.null() }),
+  z.strictObject({
+    ...scope,
+    mode: z.literal('retry-preflight'),
+    cursor: z.null(),
+  }),
+]);
+
+export const jumiaHistoryRetryReceiptSchema = z.strictObject({
+  batchId: uuid,
+  requeued: count.min(1),
+});
 export const jumiaHistoryRefreshResultSchema = z
   .strictObject({
     batchId: uuid,

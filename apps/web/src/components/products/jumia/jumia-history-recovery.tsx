@@ -6,6 +6,7 @@ import { fetchWithCsrf } from '@/lib/api-client';
 import {
   jumiaHistoryReconciliationReceiptSchema,
   jumiaHistoryRefreshResultSchema,
+  jumiaHistoryRetryReceiptSchema,
 } from '@/schemas/jumia/history-refresh-action';
 import { requestDeadline } from './request-deadline';
 
@@ -66,9 +67,9 @@ export function JumiaHistoryRecovery({
         crypto.randomUUID();
       if (mode === 'retry-preflight') retryId.current = refreshId;
       const response = await requestDeadline.run(
-        (signal) => {
+        async (signal) => {
           let sent = false;
-          return fetchWithCsrf(
+          const result = await fetchWithCsrf(
             `/api/marketplace/jumia/products/export-batches/${encodeURIComponent(batchId)}/refresh`,
             {
               method: 'POST',
@@ -92,6 +93,11 @@ export function JumiaHistoryRecovery({
               },
             }
           );
+          const body: unknown =
+            result.status === 200 || result.status === 202
+              ? await result.json()
+              : null;
+          return { status: result.status, body };
         },
         {
           timeoutMs: 15_000,
@@ -130,10 +136,7 @@ export function JumiaHistoryRecovery({
         return;
       }
       if (response.status === 200 && mode === 'observe') {
-        const parsed = jumiaHistoryRefreshResultSchema.safeParse(
-          await response.json()
-        );
-        if (controller.signal.aborted) return;
+        const parsed = jumiaHistoryRefreshResultSchema.safeParse(response.body);
         if (
           parsed.success &&
           parsed.data.batchId === batchId &&
@@ -166,9 +169,8 @@ export function JumiaHistoryRecovery({
       }
       if (response.status === 202 && mode === 'reconcile') {
         const receipt = jumiaHistoryReconciliationReceiptSchema.safeParse(
-          await response.json()
+          response.body
         );
-        if (controller.signal.aborted) return;
         if (
           receipt.success &&
           receipt.data.batchId === batchId &&
@@ -181,21 +183,11 @@ export function JumiaHistoryRecovery({
         }
       }
       if (response.status === 200 && mode === 'retry-preflight') {
-        const data: unknown = await response.json();
-        if (controller.signal.aborted) return;
-        if (
-          typeof data === 'object' &&
-          data !== null &&
-          'batchId' in data &&
-          data.batchId === batchId &&
-          'requeued' in data &&
-          typeof data.requeued === 'number' &&
-          Number.isSafeInteger(data.requeued) &&
-          data.requeued >= 1 &&
-          data.requeued <= 2_000
-        ) {
+        const receipt = jumiaHistoryRetryReceiptSchema.safeParse(response.body);
+        if (receipt.success && receipt.data.batchId === batchId) {
+          const { requeued } = receipt.data;
           setNotice(
-            `Requeued ${data.requeued} duplicate ${data.requeued === 1 ? 'check' : 'checks'}. No feed was sent by this request.`
+            `Requeued ${requeued} duplicate ${requeued === 1 ? 'check' : 'checks'}. No feed was sent by this request.`
           );
           onRetried();
           return;

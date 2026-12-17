@@ -108,8 +108,10 @@ export async function fetchLatestInsurancePolicy(
 }
 
 export async function resolveOrderActivatableItem(
-  order: OrderDetails
+  order: Pick<OrderDetails, 'id'>
 ): Promise<ActivatableAssuranceItem | null> {
   const summary = await fetchOrderAssuranceSummary(order.id);
-  return summary.activatableItems?.[0] ?? null;
+  return (
+    summary.activatableItems?.find((item) => item.orderId === order.id) ?? null
+  );
 }

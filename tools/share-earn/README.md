@@ -24,7 +24,7 @@ Check private.share_offers for the resulting rule. Delete the rule to stop new r
 
 ## Commission configuration
 
-Apply the primary wallet, Share & Earn and refund account migrations before `20261217170000_commission_payouts.sql`. Then apply `20261217180000_share_earn_return_holds.sql`. Use the existing restricted primary wallet executor and Paystack verification configuration. Set server-only `COMMISSION_DESTINATION_KEY` to a dedicated random 32-byte key encoded as 64 hex characters. Keep this key stable, separate from the fingerprint secret. Any key rotation requires re-encryption of stored destinations before cutover.
+Apply the primary wallet, Share & Earn and refund account migrations before `20261217170000_commission_payouts.sql`. Then apply `20261217180000_share_earn_return_holds.sql` followed by `20261217190000_share_earn_order_lifecycle.sql`. Use the existing restricted primary wallet executor and Paystack verification configuration. Set server-only `COMMISSION_DESTINATION_KEY` to a dedicated random 32-byte key encoded as 64 hex characters. Keep this key stable, separate from the fingerprint secret. Any key rotation requires re-encryption of stored destinations before cutover.
 
 Set two distinct server-only IDs from the same business, branch and environment. Use `PIGGYVEST_COMMISSION_WALLET_ID` for the business API wallet and `PIGGYVEST_COMMISSION_EXPENSE_WALLET_ID` for its Expense Profile. Select Business Owner and that same Expense Profile in PiggyVest’s fee settings. The provider controls fee routing. Setting the IDs in Baci does not change the provider setting.
 
@@ -36,7 +36,7 @@ Before a separately authorized live test, verify the production wallet IDs, payo
 
 ## Local verification
 
-Use a fresh disposable PostgreSQL cluster only. The fixture creates mock roles and a minimal schema. Run fixture.sql, then supabase/migrations/20261217103000_share_earn.sql and supabase/migrations/20261217180000_share_earn_return_holds.sql, then smoke.sql with psql -X -v ON_ERROR_STOP=1. Before activation, run a staging checkout on the full schema with two accounts, inspect the zero-price packing line, retry the order, verify a refund hold and confirm a test settlement without sending funds.
+Use a fresh disposable PostgreSQL cluster only. The fixture creates mock roles and a minimal schema. Run fixture.sql, then supabase/migrations/20261217103000_share_earn.sql and supabase/migrations/20261217180000_share_earn_return_holds.sql, followed by supabase/migrations/20261217190000_share_earn_order_lifecycle.sql, then smoke.sql with psql -X -v ON_ERROR_STOP=1. Before activation, run a staging checkout on the full schema with two accounts, inspect the zero-price packing line, retry the order, verify a refund hold and confirm a test settlement without sending funds.
 
 ## Optional Paystack refund-account verification
 

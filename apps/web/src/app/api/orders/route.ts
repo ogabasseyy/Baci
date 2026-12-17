@@ -1780,6 +1780,33 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (handle && payOnDelivery) {
+      const { data: eligible, error } = await supabase.rpc(
+        'share_gift_pod_eligible',
+        {
+          p_merchant: merchant_id,
+          p_products: orderItemsPayload.map((item) => item.product_id),
+          p_subtotal: roundCurrency(
+            orderItemsPayload.reduce(
+              (sum, item) => sum + item.price * item.quantity,
+              0
+            )
+          ),
+          p_currency: merchantResolvedCurrency,
+        }
+      );
+      if (error || eligible !== true) {
+        return NextResponse.json(
+          {
+            code: 'discount_code_not_eligible',
+            error: error
+              ? 'Unable to verify pay on delivery. Try again.'
+              : 'Choose another payment method or remove the gift code to pay on delivery.',
+          },
+          { status: error ? 503 : 400 }
+        );
+      }
+    }
     if (requestedDiscountCode && !handle) {
       const preparedCheckout = await prepareLoyaltyCheckout({
         supabase,

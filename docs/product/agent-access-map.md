@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`aa942e150c3571d8f4d0aec688b68f2e02203b1c`. The [gzip download](../../apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts) uses the existing Business Hub merchant and market checks. The dashboard links to a compressed JSONL file. Unconfirmed markets retain discovery-disabled previews. OpenAI determines import eligibility.
+
+Previously reviewed 17 December 2026 against source revision
 `f412fadbdc59996cb6e634cd8fb12a01187c4a48`. The [public feed handler](../../apps/web/src/app/feeds/openai-feed-response.ts) requires the merchant ID in the subscription to match the published storefront on the requested host. Non-US or non-USD stores only have a discovery-disabled preview. No checkout or write access is granted.
 
 Previously reviewed 17 December 2026 against source revision

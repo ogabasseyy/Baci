@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
-`9ec9606fd8fa128157d17c00039146e8f2306ef0`. The [builder guidance](../../apps/web/src/lib/experience/tool-dispatcher.ts) now covers mobile layout, truthful empty states and merchant-approved media. Tool access and private preview limits are unchanged.
+`3d77b68f5607816f29846837fcf2ec314e7fdec8`. The [builder guidance](../../apps/web/src/lib/experience/tool-dispatcher.ts) now covers mobile layout, truthful empty states and merchant-approved media. Tool access and private preview limits are unchanged.
 
 Previously reviewed 16 December 2026 against source revision
 `bfaf8fd748bd76784a4eb96dd6347c7e5432c78e`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`0c72fabfc4`); no change to authentication policy, permissions, or agent write access.

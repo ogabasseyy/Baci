@@ -269,3 +269,13 @@ it('keeps the full authored snippet and starting price when only a short prefix 
   expect(m.description?.length).toBeLessThanOrEqual(160);
   expect(m.openGraph?.description).toEqual(m.description);
 });
+
+it('does not append the same cached description after adding a price', () => {
+  const text = 'Need mobile data? Choose a physical SIM or eSIM.';
+  const result = buildCategoryProductMetadata(
+    input({ description: text, meta_description: text })
+  );
+  expect(result.description).toBe(`From ₦390,500 on Ogabassey. ${text}`);
+  expect(result.openGraph?.description).toBe(result.description);
+  expect(result.twitter?.description).toBe(result.description);
+});

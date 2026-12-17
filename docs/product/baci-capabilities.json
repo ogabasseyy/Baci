@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T06:40:58Z",
-  "source_revision": "e690152739b8dd68d73dd339676096a396c83a2d",
-  "evidence_digest": "ca01eb3978b32781eb64ba80b7fa8ef26d8de804916360ce5e53d955a14a49e7",
-  "claims_digest": "4ffdaddecf448ce926bf4ae3ac58803e0ad87a2ca538385c0fc02944b7a2aaae",
-  "review_scope": "Source review of custom-storefront-mcp after adding a disabled-by-default mobile relay for a single enabled merchant. The dedicated pilot requires bearer auth, owner scope and normal RLS. Publication remains unavailable. No live activation claimed.",
+  "reviewed_at": "2026-12-17T09:59:01Z",
+  "source_revision": "9657f4ca1c40e04b100de1cfffb596b5903e4d49",
+  "evidence_digest": "fe1bb10db4f867ef5e88bd196528c801b4d6893dcfa99362ed1cc04aa39ac644",
+  "claims_digest": "8b8bdd30210300fd28a84e8c98a400c29a85fe86ecb63894df2a3534321e0d6c",
+  "review_scope": "Reviewed the marketing feed surface after adding an opt-in stable discovery format to the OpenAI route. The default remains legacy. Storefront discovery and Ogabassey merchant checks apply. No provider acceptance or deployment claimed.",
   "capabilities": [
     {
       "id": "payments",

@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { CategoryCommittedHeaderHero } from './category-committed-header-hero';
 import { CategoryLeadImagePreload } from './category-lead-image-preload';
+import { CategoryListingFilteredMarker } from './category-listing-filtered-marker';
+import { CategoryListingStreamFallback } from './category-listing-stream-fallback';
 import { CategoryPageContent } from './category-page-content';
 import {
   type CategoryStaticParam,
@@ -45,11 +47,21 @@ async function CategoryListingRuntime(props: PageProps) {
 
 export default function CategoryPageRoute(props: PageProps) {
   return (
-    <>
+    <div data-category-page-shell="">
       <CategoryLeadImagePreload params={props.params} />
-      <Suspense fallback={<CatalogListingLoading />}>
+      <CategoryCommittedHeaderHero
+        params={props.params}
+        titleHeading={props.titleHeading}
+      />
+      <Suspense fallback={null}>
+        <CategoryListingFilteredMarker
+          params={props.params}
+          searchParams={props.searchParams}
+        />
+      </Suspense>
+      <Suspense fallback={<CategoryListingStreamFallback />}>
         <CategoryListingRuntime {...props} />
       </Suspense>
-    </>
+    </div>
   );
 }

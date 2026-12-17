@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import {
@@ -19,6 +20,7 @@ import {
   type LaunchProductSlide,
   type LaunchSlide,
 } from './LaunchCarousel';
+import { useScopedSelectorPresence } from './use-scoped-selector-presence';
 
 // The configured in-feed banner placement for the carousel ad slide.
 const AD_PLACEMENT = 'CATEGORY_CAROUSEL_BANNER' as const;
@@ -28,6 +30,12 @@ interface CategoryRecentCarouselProps {
    *  descending), so the first slides are the most recently added. */
   products: Product[];
   categoryName: string;
+  /** Optional explicit basePath for static-shell rendering before MerchantProvider mounts. */
+  basePath?: string;
+  /** Optional selector whose presence in the DOM disables in-carousel ad activation. */
+  disableAdWhenSelectorPresent?: string;
+  /** Optional ancestor container selector scoping `disableAdWhenSelectorPresent` lookups. */
+  disableAdScopeSelector?: string;
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
   prioritizeLeadImage?: boolean;
@@ -44,14 +52,23 @@ interface CategoryRecentCarouselProps {
  * the legacy banner behaviour) and otherwise renders nothing.
  */
 export function CategoryRecentCarousel({
+  basePath: basePathOverride,
   categoryName,
   categoryImage,
+  disableAdScopeSelector,
+  disableAdWhenSelectorPresent,
   prioritizeLeadImage = true,
   preloadLeadImage = prioritizeLeadImage,
   products,
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
-  const basePath = merchant?.basePath || '';
+  const basePath = basePathOverride ?? merchant?.basePath ?? '';
+  const sectionRef = useRef<HTMLElement>(null);
+  const isAdSuppressed = useScopedSelectorPresence(
+    sectionRef,
+    disableAdWhenSelectorPresent,
+    disableAdScopeSelector
+  );
 
   const productSlides: LaunchProductSlide[] =
     selectCategoryRecentCarouselProducts(products).map(
@@ -72,7 +89,10 @@ export function CategoryRecentCarousel({
     activateOnIdle: false,
     activateOnInteraction: true,
     activateOnScroll: true,
-    enabled: productSlides.length > 0 && Boolean(AD_CONFIG[AD_PLACEMENT]),
+    enabled:
+      !isAdSuppressed &&
+      productSlides.length > 0 &&
+      Boolean(AD_CONFIG[AD_PLACEMENT]),
     timeoutMs: 0,
   });
 
@@ -106,7 +126,7 @@ export function CategoryRecentCarousel({
   // Once activated, DeferredAdUnit loads `./AdUnit` immediately while keeping
   // GPT code-split out of initial JS.
   const adSlide: LaunchSlide | null =
-    isAdActivated && AD_CONFIG[AD_PLACEMENT]
+    !isAdSuppressed && isAdActivated && AD_CONFIG[AD_PLACEMENT]
       ? {
           kind: 'ad',
           id: 'category-recent-ad',
@@ -132,7 +152,7 @@ export function CategoryRecentCarousel({
   return (
     // Layout wrapper only (no aria-label, so it isn't a second landmark); the
     // LaunchCarousel region below carries the accessible name.
-    <section className="mx-auto mb-4 px-4 md:px-6">
+    <section ref={sectionRef} className="mx-auto mb-4 px-4 md:px-6">
       <LaunchCarousel
         preloadFirstSlide={preloadLeadImage}
         prioritizeFirstSlide={prioritizeLeadImage}

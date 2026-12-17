@@ -14,6 +14,7 @@ export async function exerciseBroker(
   await withBrokerFixture(
     isPilot,
     async ({
+      seedOtherOwner,
       actor,
       pilot,
       issuer,
@@ -196,7 +197,9 @@ export async function exerciseBroker(
         assert.equal(await authorize('deny'), null);
         assert.equal(await authorize('upstream-state'), null);
       }
+      const verifyOwner = museCallback ? await seedOtherOwner(jar) : undefined;
       const tokens = await authorize();
+      await verifyOwner?.();
       assert(tokens);
       const verified = await jwtVerify(tokens.access_token, publicKey, {
         issuer,
@@ -205,6 +208,11 @@ export async function exerciseBroker(
         typ: 'at+jwt',
       });
       const id = String(verified.payload.connectionId);
+      const lifetime = museCallback ? 3600 : 300;
+      assert.equal(
+        Number(verified.payload.exp) - Number(verified.payload.iat),
+        lifetime
+      );
       assert.equal(verified.payload.sub, actor);
       assert.equal(verified.payload.grantVersion, 1);
       const connection = await db.storage.readConnection(id);
@@ -235,6 +243,10 @@ export async function exerciseBroker(
           issuer,
           audience: resource,
         });
+        assert.equal(
+          Number(renewed.payload.exp) - Number(renewed.payload.iat),
+          lifetime
+        );
         assert.equal(renewed.payload.connectionId, id);
         assert.equal(renewed.payload.sub, actor);
       }

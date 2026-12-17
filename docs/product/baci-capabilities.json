@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T20:37:14Z",
-  "source_revision": "962a0fe67ef2f24426d6cf24f5ee8950a35321e7",
-  "evidence_digest": "5d2f47a9e18e5337d239cbda044f258545cd15f8d851bdc25515665be752bde2",
-  "claims_digest": "484965503c9d838867fc0259644f1864dca47d4e7af0889aef0643b39f468d00",
-  "review_scope": "Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-17T20:48:22Z",
+  "source_revision": "79702694d0a788916cdb7d58d050b638aabd4ac9",
+  "evidence_digest": "444b51b93b4afaee3ae82100eafdd5ac227d0979546bc9d1b12a5032e958149e",
+  "claims_digest": "1ed6ea06ec4f4c685e72f1dc7eec77fe13a2ff80350084e9558d0768d15fdb57",
+  "review_scope": "Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -338,14 +338,15 @@
       "id": "muse-storefront-oauth",
       "title": "Muse storefront builder authorization",
       "status": "code_evidenced",
-      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts.",
+      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts. Muse pilot access tokens last one hour. Muse browser authorization isolates the existing owner session.",
       "limitations": "The client does not grant publishing rights. Live authorization, hosted MCP tool discovery and directory approval require separate verification.",
       "source_refs": [
         "apps/web/tools/builder-auth/pilot-policy.ts",
         "apps/web/tools/builder-auth/provider.ts",
         "apps/web/tools/builder-auth/write-consent-page.ts",
         "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
-        "apps/web/src/app/auth/builder-oauth/start/page.tsx"
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx",
+        "apps/web/tools/builder-auth/muse-session.ts"
       ]
     },
     {

@@ -50,3 +50,18 @@ describe('OpenOxygenConflictModal', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+it('identifies the previously closed order and the remaining unpaid one separately', () => {
+  render(
+    <OpenOxygenConflictModal
+      openOrder={{
+        ...OPEN_ORDER,
+        canCancel: false,
+        previousOrderNumber: 'ORD-CLOSED',
+      }}
+      onChoose={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/ORD-CLOSED/)).toBeTruthy();
+  expect(screen.queryByText(/or cancel it/i)).toBeNull();
+});

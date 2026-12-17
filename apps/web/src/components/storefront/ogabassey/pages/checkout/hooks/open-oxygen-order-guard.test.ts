@@ -103,8 +103,55 @@ describe('checkOpenOxygenOrderConflict', () => {
     expect(releaseSubmission).toHaveBeenCalledTimes(1);
   });
 
+  it('rechecks after cancellation and lets the shopper resume a different order without cancelling it', async () => {
+    const other = {
+      ...OPEN_ORDER,
+      orderNumber: 'ORD-OTHER',
+      orderId: '22222222-2222-4222-8222-222222222222',
+    };
+    mocks.rpc
+      .mockResolvedValueOnce({ data: OPEN_ORDER, error: null })
+      .mockResolvedValueOnce({ data: other, error: null });
+    mocks.cancelStale.mockResolvedValue('cancelled');
+    const promptChoice = vi
+      .fn()
+      .mockResolvedValueOnce('cancel_and_continue')
+      .mockResolvedValueOnce('resume');
+    const { context, pushSuccessRoute } = makeContext(promptChoice);
+    await expect(
+      checkOpenOxygenOrderConflict(context, 'merchant-1')
+    ).resolves.toBe(true);
+    expect(promptChoice).toHaveBeenLastCalledWith({
+      ...other,
+      canCancel: false,
+      previousOrderNumber: OPEN_ORDER.orderNumber,
+    });
+    expect(mocks.cancelStale).toHaveBeenCalledTimes(1);
+    expect(pushSuccessRoute).toHaveBeenCalledWith(
+      expect.stringContaining(other.orderId)
+    );
+  });
+  it('blocks submission when the recheck has no result after cancellation', async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: OPEN_ORDER, error: null })
+      .mockResolvedValueOnce({ error: null });
+    mocks.cancelStale.mockResolvedValue('cancelled');
+    const { context, releaseSubmission } = makeContext(
+      vi.fn().mockResolvedValue('cancel_and_continue')
+    );
+    await expect(
+      checkOpenOxygenOrderConflict(context, 'merchant-1')
+    ).resolves.toBe(true);
+    expect(releaseSubmission).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.stringContaining(OPEN_ORDER.orderNumber),
+      })
+    );
+  });
   it('cancels the previous order and allows submission to continue when Cancel Previous is chosen', async () => {
-    mocks.rpc.mockResolvedValue({ data: OPEN_ORDER, error: null });
+    mocks.rpc.mockResolvedValueOnce({ data: OPEN_ORDER, error: null });
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: null });
     mocks.cancelStale.mockResolvedValue('cancelled');
     const resolver = vi.fn().mockResolvedValue('cancel_and_continue');
     const { context, releaseSubmission } = makeContext(resolver);

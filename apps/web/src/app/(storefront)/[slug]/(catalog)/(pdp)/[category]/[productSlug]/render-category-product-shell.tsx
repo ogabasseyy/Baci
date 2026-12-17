@@ -113,6 +113,7 @@ export async function renderCategoryProductShell({
   preloadOgabasseyPdpPageImage({
     preloadedProductResourceKey,
     productImage: pagePreloadProductImage,
+    productId: criticalProduct?.id,
     productSlug,
     slug,
   });

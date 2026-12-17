@@ -8,19 +8,32 @@ import {
 import { Alert, Linking } from 'react-native';
 
 const mockDeleteAccount = jest.fn();
-const mockRouterReplace = jest.fn();
+const mockDismissTo = jest.fn();
 const mockToastSuccess = jest.fn();
 const mockToastError = jest.fn();
 const mockStackScreen = jest.fn();
 
-const mockUseRequireAuth = jest.fn(() => ({
-  isLoading: false,
-  redirectTo: null,
-  user: {
-    app_metadata: { provider: 'email', providers: ['email'] },
-    identities: [],
-  },
-}));
+type AuthFixture =
+  | { isLoading: false; redirectTo: '/auth/login'; user: null }
+  | {
+      isLoading: boolean;
+      redirectTo: null;
+      user: {
+        app_metadata: { provider: string; providers: string[] };
+        identities: { provider: string }[];
+      };
+    };
+
+const mockUseRequireAuth = jest.fn(
+  (): AuthFixture => ({
+    isLoading: false,
+    redirectTo: null,
+    user: {
+      app_metadata: { provider: 'email', providers: ['email'] },
+      identities: [],
+    },
+  })
+);
 
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: jest.fn(() => 'light'),
@@ -55,7 +68,7 @@ jest.mock('expo-router', () => ({
     },
   },
   useRouter: () => ({
-    replace: mockRouterReplace,
+    dismissTo: mockDismissTo,
   }),
 }));
 
@@ -147,14 +160,22 @@ describe('DeleteAccountScreen', () => {
 
     expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
 
-    // Second alert: success message — router.replace is inside the OK callback
+    expect(mockDismissTo).toHaveBeenCalledWith('/');
+    mockUseRequireAuth.mockReturnValue({
+      isLoading: false,
+      redirectTo: '/auth/login',
+      user: null,
+    });
+    screen.rerender(<DeleteAccountScreen />);
+    expect(screen.queryByText(/Redirect:/)).toBeNull();
+    // Acknowledgement must not send another navigation action.
     const successButtons = alertSpy.mock.calls[1]?.[2] ?? [];
     const okButton = successButtons.find((button) => button?.text === 'OK');
     act(() => {
       okButton?.onPress?.();
     });
 
-    expect(mockRouterReplace).toHaveBeenCalledWith('/');
+    expect(mockDismissTo).toHaveBeenCalledTimes(1);
 
     alertSpy.mockRestore();
   });
@@ -191,7 +212,7 @@ describe('DeleteAccountScreen', () => {
     expect(mockToastError).toHaveBeenCalledWith(
       'Unable to delete your account right now.'
     );
-    expect(mockRouterReplace).not.toHaveBeenCalled();
+    expect(mockDismissTo).not.toHaveBeenCalled();
 
     alertSpy.mockRestore();
   });

@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`863976a30181a19823bd59e7dec7a381a5d41a52`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
 `2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
 Products and Channels. Authorized staff can read saved history, cancel
 definitely unsent work and retry eligible duplicate checks without shortening

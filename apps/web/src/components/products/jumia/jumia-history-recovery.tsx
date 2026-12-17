@@ -3,6 +3,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { fetchWithCsrf } from '@/lib/api-client';
+import {
+  jumiaHistoryReconciliationReceiptSchema,
+  jumiaHistoryRefreshResultSchema,
+} from '@/schemas/jumia/history-refresh-action';
 import { requestDeadline } from './request-deadline';
 
 const actions = {
@@ -11,6 +15,11 @@ const actions = {
   'retry-preflight': 'Retry failed duplicate checks',
 } as const;
 type Mode = keyof typeof actions;
+type RefreshReply = ReturnType<typeof jumiaHistoryRefreshResultSchema.parse>;
+// Keep only opaque, scope-bound handles across panel close/reopen in this
+// document. Never persist a fresh response or treat a handle as authority.
+const continuations = new Map<string, { refreshId: string; cursor: string }>();
+const MAX_OPEN_CONTINUATIONS = 128;
 
 export function JumiaHistoryRecovery({
   batchId,
@@ -27,8 +36,13 @@ export function JumiaHistoryRecovery({
 }) {
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
+  const [fresh, setFresh] = useState<RefreshReply['fresh']>();
   const inFlight = useRef<AbortController | null>(null);
   const retryId = useRef<string | null>(null);
+  const scopeKey = `${merchantId}:${batchId}`;
+  const [hasContinuation, setHasContinuation] = useState(() =>
+    continuations.has(scopeKey)
+  );
   useLayoutEffect(
     () => () => {
       inFlight.current?.abort();
@@ -42,8 +56,12 @@ export function JumiaHistoryRecovery({
     inFlight.current = controller;
     setPending(true);
     setNotice('');
+    setFresh(undefined);
     try {
+      const prior =
+        mode === 'observe' ? continuations.get(scopeKey) : undefined;
       const refreshId =
+        prior?.refreshId ??
         (mode === 'retry-preflight' ? retryId.current : null) ??
         crypto.randomUUID();
       if (mode === 'retry-preflight') retryId.current = refreshId;
@@ -60,7 +78,7 @@ export function JumiaHistoryRecovery({
               body: JSON.stringify({
                 merchantId,
                 refreshId,
-                cursor: null,
+                cursor: prior?.cursor ?? null,
                 mode,
               }),
             },
@@ -83,6 +101,8 @@ export function JumiaHistoryRecovery({
       );
       if (controller.signal.aborted) return;
       if ([401, 403, 404].includes(response.status)) {
+        continuations.delete(scopeKey);
+        setHasContinuation(false);
         onDenied();
         return;
       }
@@ -99,6 +119,66 @@ export function JumiaHistoryRecovery({
           'No safe duplicate-check retry is available. A batch can be retried once; matching or inconclusive SKUs stay blocked.'
         );
         return;
+      }
+      if (response.status === 409 && mode === 'observe') {
+        if (continuations.get(scopeKey) === prior)
+          continuations.delete(scopeKey);
+        setHasContinuation(continuations.has(scopeKey));
+        setNotice(
+          'This refresh checkpoint could not be continued. You can explicitly start another refresh.'
+        );
+        return;
+      }
+      if (response.status === 200 && mode === 'observe') {
+        const parsed = jumiaHistoryRefreshResultSchema.safeParse(
+          await response.json()
+        );
+        if (controller.signal.aborted) return;
+        if (
+          parsed.success &&
+          parsed.data.batchId === batchId &&
+          parsed.data.refreshId === refreshId &&
+          (parsed.data.nextCursor === null ||
+            parsed.data.nextCursor !== prior?.cursor)
+        ) {
+          const {
+            checked,
+            failed,
+            total,
+            nextCursor,
+            fresh: responseFresh,
+          } = parsed.data;
+          if (nextCursor === null) continuations.delete(scopeKey);
+          else if (prior || continuations.size < MAX_OPEN_CONTINUATIONS)
+            continuations.set(scopeKey, { refreshId, cursor: nextCursor });
+          setHasContinuation(continuations.has(scopeKey));
+          const tail = continuations.has(scopeKey)
+            ? ' Continue to check the remaining items.'
+            : nextCursor
+              ? ' This browser cannot retain another continuation.'
+              : '';
+          setNotice(
+            `Checked ${checked} of ${total}; ${failed} inconclusive.${tail}`
+          );
+          setFresh(responseFresh);
+          return;
+        }
+      }
+      if (response.status === 202 && mode === 'reconcile') {
+        const receipt = jumiaHistoryReconciliationReceiptSchema.safeParse(
+          await response.json()
+        );
+        if (controller.signal.aborted) return;
+        if (
+          receipt.success &&
+          receipt.data.batchId === batchId &&
+          receipt.data.refreshId === refreshId
+        ) {
+          setNotice(
+            'A bounded creation verification pass was requested. The outcome is not yet verified.'
+          );
+          return;
+        }
       }
       if (response.status === 200 && mode === 'retry-preflight') {
         const data: unknown = await response.json();
@@ -148,7 +228,9 @@ export function JumiaHistoryRecovery({
               void run(mode);
             }}
           >
-            {actions[mode]}
+            {mode === 'observe' && hasContinuation
+              ? 'Continue Jumia refresh'
+              : actions[mode]}
           </Button>
         ))}
       </div>
@@ -160,6 +242,19 @@ export function JumiaHistoryRecovery({
         <p role="status" className="text-sm">
           {notice}
         </p>
+      )}
+      {fresh && (
+        <section className="text-sm" aria-label="Fresh Jumia observation">
+          <p className="break-all">
+            Fresh response for item {fresh.itemId} only
+            {fresh.live ? ' · Live' : ''}
+          </p>
+          <p>
+            Product found · QC {fresh.listing.qc.replaceAll('-', ' ')} ·{' '}
+            {fresh.listing.clientListing} ·{' '}
+            {fresh.listing.visibility.replaceAll('-', ' ')}
+          </p>
+        </section>
       )}
     </section>
   );

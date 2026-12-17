@@ -108,6 +108,7 @@ export function adaptJumiaR2CachedHistory(
     batch,
     nextCursor,
     protectedCounts,
+    protectedObservedAt: protectedHistory?.observedAt ?? null,
     disputedFeedIds: protectedHistory?.disputes ?? [],
   };
   if (section === 'feeds') {

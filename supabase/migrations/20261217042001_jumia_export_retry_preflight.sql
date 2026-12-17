@@ -10,7 +10,8 @@ REVOKE ALL ON jumia_pf.history_retry FROM PUBLIC,anon,authenticated,service_role
   jumia_preflight_worker,jumia_preflight_proof_writer,jumia_quota_reserver,jumia_credential_loader;
 
 -- One explicit retry of transport-exhausted GETs, not ambiguous or found
--- outcomes. Do not revive blocked sibling work or reset its original age.
+-- outcomes. Previously admitted queued checks may continue unchanged. Do not
+-- reset sibling claims, deadlines or prior evidence, or reopen a found SKU.
 CREATE FUNCTION public.retry_jumia_export_preflight(p_merchant_id uuid,p_batch_id uuid,p_request_id uuid)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' SET lock_timeout='200ms' AS $$
 DECLARE
@@ -57,9 +58,10 @@ BEGIN
     SELECT FROM public.jumia_product_export_batch_items i LEFT JOIN jumia_pf.reservation r
       ON r.item_id=i.id AND r.batch_id=b.id AND r.merchant_id=b.merchant_id
     WHERE i.batch_id=b.id AND i.merchant_id=b.merchant_id AND (
-      i.submission_status<>'queued' OR i.batch_feed_id IS NOT NULL OR i.preflight_claim_token IS NOT NULL
-      OR i.preflight_claim_deadline IS NOT NULL OR r.item_id IS NULL
-      OR i.duplicate_check_status NOT IN ('failed','not_found')
+      i.submission_status<>'queued' OR i.batch_feed_id IS NOT NULL OR r.item_id IS NULL
+      OR i.duplicate_check_status NOT IN ('queued','checking','failed','not_found')
+      OR (i.duplicate_check_status='checking' AND (i.preflight_claim_deadline IS NULL OR i.preflight_claim_deadline>t))
+      OR (i.duplicate_check_status<>'checking' AND (i.preflight_claim_token IS NOT NULL OR i.preflight_claim_deadline IS NOT NULL))
       OR (i.duplicate_check_status='failed' AND (r.failures<>5 OR r.started IS NULL
         OR r.started>t OR r.started<=t-interval '48 hours' OR r.completed IS NULL))
     )

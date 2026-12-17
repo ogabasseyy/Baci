@@ -52,6 +52,7 @@ const count = z.int().min(0).max(2000);
 export const jumiaProtectedHistorySchema = z
   .strictObject({
     batchId: batch.id,
+    observedAt: batch.updated_at,
     attempted: count,
     receipted: count,
     unresolved: count,

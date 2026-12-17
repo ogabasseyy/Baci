@@ -53,6 +53,7 @@ export type JumiaHistoryRefreshPorts = Readonly<{
 }>;
 
 const MAX_STEP_MS = 10_000;
+const COMMIT_MARGIN_MS = 1_000;
 const uuid = z.uuid();
 
 /** One explicit request may observe at most one fixed member and ten GETs.
@@ -104,7 +105,7 @@ export async function runJumiaHistoryRefreshStep(
       knownCreatedProduct: ticket.knownCreatedProduct,
       resume: ticket.progress ?? undefined,
       readPage: ports.makeReadPage(ticket.authority),
-      deadline,
+      deadline: deadline - COMMIT_MARGIN_MS,
       signal,
     });
     if (signal.aborted || Date.now() >= deadline) return null;

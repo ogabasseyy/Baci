@@ -8,6 +8,7 @@ const id = '10000000-0000-4000-8000-000000000001';
 const instant = '2026-12-17T01:00:00Z';
 const snapshot = {
   batchId: id,
+  observedAt: instant,
   attempted: 3,
   receipted: 1,
   unresolved: 2,

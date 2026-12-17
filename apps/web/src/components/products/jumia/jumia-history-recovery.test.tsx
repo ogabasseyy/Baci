@@ -76,3 +76,49 @@ it('reloads saved history only after a batch-bound retry receipt', async () => {
   ).toBeVisible();
   expect(onRetried).toHaveBeenCalledOnce();
 });
+
+it('resumes a partial pass only on a later explicit click with the acknowledged scope', async () => {
+  const cursor = '30000000-0000-4000-8000-000000000003';
+  const scopedBatchId = '40000000-0000-4000-8000-000000000004';
+  mocked.fetch.mockImplementation(async (_path, options) => {
+    const { refreshId, cursor: continued } = JSON.parse(options.body);
+    return Response.json({
+      batchId: scopedBatchId,
+      refreshId,
+      checked: continued ? 2 : 1,
+      failed: 0,
+      total: 2,
+      complete: Boolean(continued),
+      nextCursor: continued ? null : cursor,
+    });
+  });
+  const initial = render(
+    <JumiaHistoryRecovery
+      batchId={scopedBatchId}
+      {...{ merchantId, onDenied, onRetried }}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh from Jumia' }));
+
+  expect(await screen.findByText(/checked 1 of 2/i)).toBeVisible();
+  expect(mocked.fetch).toHaveBeenCalledOnce();
+  initial.unmount();
+  render(
+    <JumiaHistoryRecovery
+      batchId={scopedBatchId}
+      {...{ merchantId, onDenied, onRetried }}
+    />
+  );
+  expect(mocked.fetch).toHaveBeenCalledOnce();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Continue Jumia refresh' })
+  );
+
+  expect(await screen.findByText(/checked 2 of 2/i)).toBeVisible();
+  const prior = JSON.parse(mocked.fetch.mock.calls[0][1].body);
+  expect(JSON.parse(mocked.fetch.mock.calls[1][1].body)).toMatchObject({
+    refreshId: prior.refreshId,
+    cursor,
+  });
+  expect(mocked.fetch).toHaveBeenCalledTimes(2);
+});

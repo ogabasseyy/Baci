@@ -115,6 +115,7 @@ export function registerCachedStreamTests({
       pageQuery.limit.mockResolvedValueOnce({ data: [feedRow], error: null });
       const saved = {
         batchId,
+        observedAt: createdAt,
         attempted: 4,
         receipted: 1,
         unresolved: 3,

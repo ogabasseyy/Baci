@@ -145,6 +145,8 @@ export async function GET(
           p_feed_ids: [...feedIds],
         }
       );
+      if (!snapshotError && snapshot === null)
+        return errorResponse('Batch not found', 404);
       const result = jumiaProtectedHistorySchema.safeParse(snapshot);
       if (
         snapshotError ||

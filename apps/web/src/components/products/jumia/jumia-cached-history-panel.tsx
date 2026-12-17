@@ -4,7 +4,11 @@ import { type ReactNode, useLayoutEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { jumiaProductExportBatchDetailRequestScopeSchema } from '@/schemas/jumia/product-export-batch-detail-wire';
 import { merchantIdParamSchema } from '@/schemas/merchant-id-param';
-import type { JumiaCachedHistoryPageState } from './jumia-cached-history-page-state';
+import {
+  type JumiaCachedHistoryPageState,
+  latestSavedPage,
+  protectedEvidence,
+} from './jumia-cached-history-page-state';
 import { JumiaCachedHistorySummary } from './jumia-cached-history-summary';
 import { useJumiaCachedHistoryPages } from './jumia-cached-history-use-pages';
 
@@ -61,43 +65,6 @@ export function JumiaCachedHistoryPanel({
       )}
     </section>
   );
-}
-
-// Preserve R2's PostgreSQL microseconds when choosing a saved count snapshot.
-function savedTimestamp(value: string) {
-  const fraction = (/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(6, '0');
-  return Date.parse(value) * 1_000 + Number(fraction.slice(3));
-}
-
-function latestSavedPage(pages: JumiaCachedHistoryPageState) {
-  return [...pages.items.pages, ...pages.feeds.pages].reduce<
-    | (typeof pages.items.pages)[number]
-    | (typeof pages.feeds.pages)[number]
-    | null
-  >((prior, page) => {
-    if (
-      !prior ||
-      savedTimestamp(page.batch.updatedAt) >
-        savedTimestamp(prior.batch.updatedAt)
-    ) {
-      return page;
-    }
-    return prior;
-  }, null);
-}
-
-function protectedEvidence(pages: JumiaCachedHistoryPageState) {
-  const all = [...pages.items.pages, ...pages.feeds.pages];
-  const disputedFeedIds = new Set(all.flatMap((page) => page.disputedFeedIds));
-  // The append-only dispute journal can supersede a saved projection without
-  // touching the R2 timestamp. Do not let an older page erase a known dispute.
-  const counts = all.reduce<NonNullable<
-    (typeof all)[number]['protectedCounts']
-  > | null>((prior, page) => {
-    const next = page.protectedCounts;
-    return next && (!prior || next.disputed >= prior.disputed) ? next : prior;
-  }, null);
-  return { counts, disputedFeedIds };
 }
 
 const disputedMessage = 'Receipt disputed; creation remains unresolved';

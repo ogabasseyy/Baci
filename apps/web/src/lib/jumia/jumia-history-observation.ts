@@ -195,6 +195,26 @@ export async function stepJumiaHistoryObservation(
     gets++;
     return true;
   };
+  const pause = (): JumiaHistoryObservationResult => {
+    if (
+      signal.aborted ||
+      state.cursor === null ||
+      Date.now() >= state.startedAt + MAX_TRAVERSAL_AGE_MS ||
+      state.bytes >= JUMIA_HISTORY_MAX_DECODED_BYTES
+    )
+      return UNAVAILABLE;
+    return {
+      kind: 'incomplete',
+      evidence: SAVED,
+      progress: {
+        ...state,
+        cursor: state.cursor,
+        scope,
+        version: 1,
+        knownCreatedProduct,
+      },
+    };
+  };
 
   try {
     while (gets < MAX_GETS_PER_STEP && fence.open()) {
@@ -212,14 +232,17 @@ export async function stepJumiaHistoryObservation(
           maxDecodedBytes: JUMIA_HISTORY_MAX_DECODED_BYTES - state.bytes,
         },
         admit,
-        fence.open
+        fence.open,
+        (spent) => {
+          state.bytes += spent;
+        }
       );
-      if (!read || !fence.open()) return UNAVAILABLE;
+      if (!fence.open()) return pause();
+      if (!read) return UNAVAILABLE;
       const page = parsePage(read.bytes, JUMIA_HISTORY_MAX_ROWS - rows);
       if (!page || !fence.open()) return UNAVAILABLE;
 
       state.products.push(...page.products);
-      state.bytes += read.consumedDecodedBytes;
       rows += page.rows;
       const checked = inspectJumiaHistoryLifecycle(
         state.products,
@@ -251,19 +274,7 @@ export async function stepJumiaHistoryObservation(
       state.cursor = page.nextToken;
     }
 
-    return fence.open() && state.cursor !== null
-      ? {
-          kind: 'incomplete',
-          evidence: SAVED,
-          progress: {
-            ...state,
-            cursor: state.cursor,
-            scope,
-            version: 1,
-            knownCreatedProduct,
-          },
-        }
-      : UNAVAILABLE;
+    return pause();
   } finally {
     fence.close();
   }

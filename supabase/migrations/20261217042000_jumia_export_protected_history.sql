@@ -31,7 +31,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
     FROM scope s JOIN public.jumia_product_export_batch_items i ON i.batch_id=s.id AND i.merchant_id=s.merchant_id
     LEFT JOIN groups g ON g.id=i.batch_feed_id
   )
-  SELECT jsonb_build_object('batchId',s.id,'attempted',summary.attempted,'receipted',summary.receipted,
+  SELECT jsonb_build_object('batchId',s.id,'observedAt',statement_timestamp(),'attempted',summary.attempted,'receipted',summary.receipted,
     'unresolved',summary.unresolved,'disputed',summary.disputed,'disputes',coalesce((
       SELECT jsonb_agg(g.id ORDER BY g.id) FROM groups g WHERE g.disputed AND g.id=ANY(p_feed_ids)
     ),'[]'::jsonb))

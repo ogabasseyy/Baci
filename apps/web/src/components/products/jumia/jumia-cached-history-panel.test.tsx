@@ -76,6 +76,7 @@ describe('Jumia cached history detail', () => {
         ...items,
         protectedHistory: {
           batchId: batch.id,
+          observedAt: '2026-12-17T01:00:00Z',
           attempted: 1,
           receipted: 1,
           unresolved: 0,
@@ -89,6 +90,7 @@ describe('Jumia cached history detail', () => {
         ...feeds,
         protectedHistory: {
           batchId: batch.id,
+          observedAt: '2026-12-17T01:00:01Z',
           attempted: 1,
           receipted: 0,
           unresolved: 1,
@@ -103,6 +105,43 @@ describe('Jumia cached history detail', () => {
       within(panel()).getByRole('region', { name: 'Saved items' })
     ).toHaveTextContent(/receipt disputed/i);
     expect(panel()).not.toHaveTextContent('saved-receipt');
+  });
+
+  it('does not let an older feed projection overwrite newer item summary counts when dispute totals tie', async () => {
+    render(<JumiaCachedHistoryPanel {...selection} />);
+    await act(async () =>
+      request('items').respond({
+        ...items,
+        protectedHistory: {
+          batchId: batch.id,
+          observedAt: '2026-12-17T01:00:01Z',
+          attempted: 2,
+          receipted: 2,
+          unresolved: 0,
+          disputed: 0,
+          disputes: [],
+        },
+      })
+    );
+    await act(async () =>
+      request('feeds').respond({
+        ...feeds,
+        protectedHistory: {
+          batchId: batch.id,
+          observedAt: '2026-12-17T01:00:00Z',
+          attempted: 2,
+          receipted: 1,
+          unresolved: 1,
+          disputed: 0,
+          disputes: [],
+        },
+      })
+    );
+
+    expect(panel()).toHaveTextContent(
+      /items with a recorded, undisputed feed receipt\s*2/i
+    );
+    expect(panel()).toHaveTextContent(/unresolved attempted items\s*0/i);
   });
 
   it('pages each stream only with its own advertised cursor and retries an unavailable continuation', async () => {

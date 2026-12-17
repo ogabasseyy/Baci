@@ -33,6 +33,46 @@ export type JumiaCachedHistoryPageState = Readonly<{
   feeds: Stream<FeedPage>;
 }>;
 
+// Preserve R2's PostgreSQL microseconds when choosing a saved snapshot.
+function savedTimestamp(value: string) {
+  const fraction = (/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(6, '0');
+  return Date.parse(value) * 1_000 + Number(fraction.slice(3));
+}
+
+export function latestSavedPage(pages: JumiaCachedHistoryPageState) {
+  return [...pages.items.pages, ...pages.feeds.pages].reduce<Page | null>(
+    (prior, page) =>
+      !prior ||
+      savedTimestamp(page.batch.updatedAt) >
+        savedTimestamp(prior.batch.updatedAt)
+        ? page
+        : prior,
+    null
+  );
+}
+
+export function protectedEvidence(pages: JumiaCachedHistoryPageState) {
+  const all = [...pages.items.pages, ...pages.feeds.pages];
+  const disputedFeedIds = new Set(all.flatMap((page) => page.disputedFeedIds));
+  // The append-only dispute journal can supersede a saved projection without
+  // touching the R2 timestamp. Do not let an older page erase a known dispute.
+  const current = all.reduce<{
+    counts: NonNullable<Page['protectedCounts']>;
+    observed: number;
+  } | null>((prior, page) => {
+    const next = page.protectedCounts;
+    const stamp = page.protectedObservedAt;
+    if (!next || !stamp) return prior;
+    const observed = savedTimestamp(stamp);
+    return !prior ||
+      next.disputed > prior.counts.disputed ||
+      (next.disputed === prior.counts.disputed && observed > prior.observed)
+      ? { counts: next, observed }
+      : prior;
+  }, null);
+  return { counts: current?.counts ?? null, disputedFeedIds };
+}
+
 function emptyStream<T extends Page>(): Stream<T> {
   return {
     pages: [],

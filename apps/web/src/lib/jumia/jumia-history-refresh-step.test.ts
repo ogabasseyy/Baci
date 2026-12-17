@@ -48,6 +48,43 @@ function options(paged: boolean) {
 }
 
 describe('explicit Jumia history refresh step', () => {
+  it('persists a completed page when the next read exhausts the read budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const { ticket, ports, readPage, signal } = options(true);
+      readPage.mockImplementationOnce(({ admitGet }) =>
+        Promise.resolve(result(page([], 'retained-page'), admitGet()))
+      );
+      readPage.mockImplementationOnce(({ admitGet }) => {
+        expect(admitGet()?.consumeDecodedBytes(3)).toBe(true);
+        return new Promise(() => {});
+      });
+      const step = runJumiaHistoryRefreshStep(scope, ports, signal);
+      await vi.advanceTimersByTimeAsync(10_001);
+
+      expect(await step).toMatchObject({
+        checked: 0,
+        failed: 0,
+        nextCursor,
+        complete: false,
+      });
+      expect(ports.commit).toHaveBeenCalledWith(
+        ticket,
+        expect.objectContaining({
+          kind: 'incomplete',
+          progress: expect.objectContaining({
+            cursor: 'retained-page',
+            bytes:
+              '{"products":[],"isLastPage":false,"nextToken":"retained-page"}'
+                .length + 3,
+          }),
+        }),
+        expect.any(AbortSignal)
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('leaves the same item incomplete after ten admitted GETs without making unchecked items fresh', async () => {
     const { ticket, ports, readPage, signal } = options(true);
     const reply = await runJumiaHistoryRefreshStep(scope, ports, signal);

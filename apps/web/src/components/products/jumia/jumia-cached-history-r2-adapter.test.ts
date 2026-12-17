@@ -44,6 +44,7 @@ describe('adaptJumiaR2CachedHistory', () => {
         ],
         protectedHistory: {
           batchId: batch.id,
+          observedAt: createdAt,
           attempted: 4,
           receipted: 1,
           unresolved: 3,

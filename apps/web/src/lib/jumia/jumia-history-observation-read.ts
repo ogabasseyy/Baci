@@ -59,7 +59,8 @@ export async function readJumiaHistoryPage(
   readPage: JumiaHistoryPageReader,
   request: Omit<JumiaHistoryPageReadRequest, 'admitGet'>,
   admit: () => boolean,
-  open: () => boolean
+  open: () => boolean,
+  onSpent?: (decodedBytes: number) => void
 ): Promise<{ bytes: Uint8Array; consumedDecodedBytes: number } | null> {
   if (!open()) return null;
   let pending = true;
@@ -120,5 +121,6 @@ export async function readJumiaHistoryPage(
   } finally {
     pending = false;
     request.signal.removeEventListener('abort', interrupt);
+    onSpent?.(consumedDecodedBytes);
   }
 }

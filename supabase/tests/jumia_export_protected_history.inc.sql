@@ -27,13 +27,14 @@ BEGIN
   ASSERT jumia_create_private.record_create_receipt(frame,feed);
 
   snapshot:=public.read_jumia_export_protected_history(merchant,batch,ARRAY[group_id]);
-  ASSERT snapshot=jsonb_build_object('batchId',batch,'attempted',2,'receipted',2,
+  ASSERT (snapshot->>'observedAt')::timestamptz=statement_timestamp();
+  ASSERT snapshot-'observedAt'=jsonb_build_object('batchId',batch,'attempted',2,'receipted',2,
     'unresolved',2,'disputed',0,'disputes','[]'::jsonb), 'receipt proves acceptance but not settlement';
 
   other_frame:=pg_temp.seed_competing_settlement_attempt(frame,prior);
   ASSERT NOT jumia_create_private.record_create_receipt(other_frame,feed);
   snapshot:=public.read_jumia_export_protected_history(merchant,batch,ARRAY[group_id]);
-  ASSERT snapshot=jsonb_build_object('batchId',batch,'attempted',3,'receipted',0,
+  ASSERT snapshot-'observedAt'=jsonb_build_object('batchId',batch,'attempted',3,'receipted',0,
     'unresolved',3,'disputed',3,'disputes',jsonb_build_array(group_id)), 'late cross-attempt dispute hides acceptance';
   ASSERT (public.read_jumia_export_protected_history(merchant,batch,'{}'::uuid[])->'disputes')='[]'::jsonb,
     'batch totals do not depend on the requested feed page';

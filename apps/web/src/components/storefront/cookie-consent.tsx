@@ -105,6 +105,7 @@ export function CookieConsentDialog({
         contain: 'layout style',
       }}
       data-storefront-cookie-consent
+      data-consent-editing={showDetails || undefined}
       role="dialog"
       aria-label="Cookie consent"
       aria-describedby={`${id}-description`}

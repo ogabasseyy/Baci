@@ -11,6 +11,7 @@ import {
   builderPilotScopes,
   localCodexCallback,
   localCodexId,
+  museBuilderClient,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
@@ -52,6 +53,7 @@ export function createBuilderProvider(
   const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
     Boolean(pilot) &&
     (clientId === settings.clientId ||
+      clientId === museBuilderClient.id ||
       (localEnabled && clientId === localCodexId)) &&
     scopes !== undefined &&
     scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
@@ -62,6 +64,14 @@ export function createBuilderProvider(
     cookies: { keys: settings.cookieKeys },
     clients: [
       { client_id: settings.clientId, redirect_uris: [settings.callback] },
+      ...(pilot
+        ? [
+            {
+              client_id: museBuilderClient.id,
+              redirect_uris: [...museBuilderClient.callbacks],
+            },
+          ]
+        : []),
       ...(localEnabled
         ? [{ client_id: localCodexId, redirect_uris: [localCodexCallback] }]
         : []),

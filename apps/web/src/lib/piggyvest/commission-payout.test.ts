@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest';
+import { PiggyvestApiError } from './client';
 import {
+  commissionBank,
   commissionInput,
   processCommission,
   sealDestination,
@@ -116,5 +118,34 @@ it('sends once from the business wallet, then reconciles by exact bank, recipien
     .mockResolvedValueOnce(result);
   for (const state of ['processing', 'processing', 'paid'])
     expect(await processCommission(ctx, { action: 'check', id })).toBe(state);
+  expect(transferToBank).toHaveBeenCalledTimes(1);
+});
+it('maps the verified Paystack GTBank entry to a unique PiggyVest listing only', () => {
+  const bank = { name: 'GT Bank', code: 'sandbox' };
+  const verified = { name: 'Guaranty Trust Bank', code: '058' };
+  expect(commissionBank(verified, [bank])).toEqual(bank);
+  expect(commissionBank({ ...verified, code: '007' }, [bank])).toBeUndefined();
+  expect(
+    commissionBank(verified, [bank, { ...verified, code: 'second' }])
+  ).toBeUndefined();
+  expect(
+    commissionBank(verified, [{ name: 'GTMobile', code: 'mobile' }])
+  ).toBeUndefined();
+});
+
+it('records an explicit bank refusal as failed with no payment or retry', async () => {
+  const ctx = fixture();
+  vi.mocked(transferToBank)
+    .mockClear()
+    .mockRejectedValueOnce(
+      new PiggyvestApiError(
+        'PIGGYVEST_REQUEST_ERROR',
+        'Insufficient funds on your transfer fees wallet Expense Profile (Main)',
+        400,
+        true
+      )
+    );
+  expect(await processCommission(ctx, input)).toBe('failed');
+  expect(ctx.store).toHaveBeenLastCalledWith({ action: 'failed', id });
   expect(transferToBank).toHaveBeenCalledTimes(1);
 });

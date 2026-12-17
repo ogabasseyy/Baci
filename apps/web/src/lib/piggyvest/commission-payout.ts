@@ -2,17 +2,33 @@ import 'server-only';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { getBanks } from '@/lib/paystack';
+import { PiggyvestApiError } from './client';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
 import { refundAccountDigest } from './refund-account';
 import {
   listBanks,
+  type PiggyvestBank,
   queryTransactionStatus,
   resolveAccountName,
   transferToBank,
 } from './transfers';
 import { retrievePiggyvestWallet } from './wallets';
 
+// Cross-provider alias confirmed in sandbox. Require both the Paystack
+// code and canonical name, and refuse ambiguous bank lists.
+export function commissionBank(
+  verified: PiggyvestBank,
+  banks: PiggyvestBank[]
+) {
+  const name = verified.name.trim().toLowerCase();
+  const gt = verified.code === '058' && name === 'guaranty trust bank';
+  const candidates = banks.filter((b) => {
+    const candidate = b.name.trim().toLowerCase();
+    return candidate === name || (gt && candidate === 'gt bank');
+  });
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
 const amount = z.int().positive();
 const id = z.uuid().lowercase();
 export const commissionInput = z.union([
@@ -145,11 +161,8 @@ export async function processCommission(
   // The verified bank is a Paystack code. Never use it directly with PiggyVest.
   const verified = (await getBanks()).filter((b) => b.code === r.bank);
   if (verified.length !== 1) return 'blocked';
-  const banks = (await listBanks(config)).filter(
-    (b) => b.name.trim().toLowerCase() === verified[0].name.trim().toLowerCase()
-  );
-  if (banks.length !== 1) return 'blocked';
-  const bank = banks[0];
+  const bank = commissionBank(verified[0], await listBanks(config));
+  if (!bank) return 'blocked';
   await resolveAccountName(config, { bankCode: bank.code, accountNumber });
   const state = await transition('claim', {
     source,
@@ -159,13 +172,25 @@ export async function processCommission(
   });
   if (state !== 'claimed') return 'blocked';
   // From here onward even an uncertain HTTP result is lookup-only.
-  await transferToBank(config, {
-    reference,
-    sourceWalletId: source,
-    amountKobo: r.amount,
-    accountNumber,
-    bankCode: bank.code,
-    narration: 'Share and Earn commission',
-  }).catch(() => undefined);
+  try {
+    await transferToBank(config, {
+      reference,
+      sourceWalletId: source,
+      amountKobo: r.amount,
+      accountNumber,
+      bankCode: bank.code,
+      narration: 'Share and Earn commission',
+    });
+  } catch (error) {
+    // An explicit HTTP 400 refusal is different from a lost response or
+    // an unindexed reference. Failed batches stay locked for reconciliation.
+    if (
+      error instanceof PiggyvestApiError &&
+      error.status === 400 &&
+      error.declined
+    ) {
+      return transition('failed');
+    }
+  }
   return 'processing';
 }

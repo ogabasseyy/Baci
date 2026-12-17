@@ -6,6 +6,7 @@ import {
   type OAuthLaunchMetadata,
   trackOAuthAttempt,
   trackOAuthBrowserResult,
+  trackOAuthCancelled,
   trackOAuthFailed,
   trackOAuthSucceeded,
 } from '../lib/auth/oauth-telemetry';
@@ -16,6 +17,7 @@ import {
 import { createLogger } from '../lib/logger';
 import { supabase } from '../lib/supabase';
 import type { AuthStoreGet, AuthStoreSet } from './auth-store.types';
+import { createAppleOAuthAction } from './auth-store-apple-oauth';
 import { syncAuthenticatedState } from './auth-store-sync';
 
 const log = createLogger('AuthStore');
@@ -94,21 +96,39 @@ export function createOAuthActions(set: AuthStoreSet, get: AuthStoreGet) {
           set({ isLoading: false });
           const isCancelled =
             result.type === 'cancel' || result.type === 'dismiss';
+          if (isCancelled) {
+            trackOAuthCancelled({
+              cancelStage: 'browser_cancelled',
+              errorCode: result.type,
+              launch: launchMeta,
+              provider: 'google',
+              resultType: result.type,
+            });
+            return { success: false, error: CANCELLED_SIGN_IN_MESSAGE };
+          }
           trackOAuthFailed({
             errorCode: result.type,
-            failureStage: isCancelled ? 'browser_cancelled' : 'browser_result',
+            failureStage: 'browser_result',
             launch: launchMeta,
             provider: 'google',
             resultType: result.type,
           });
-          return isCancelled
-            ? { success: false, error: CANCELLED_SIGN_IN_MESSAGE }
-            : { success: false, error: `Login failed: ${result.type}` };
+          return { success: false, error: `Login failed: ${result.type}` };
         }
 
         const { params, errorCode } = getOAuthQueryParams(result.url);
         if (errorCode) {
           set({ isLoading: false });
+          if (errorCode === 'access_denied') {
+            trackOAuthCancelled({
+              cancelStage: 'provider_cancelled',
+              errorCode,
+              launch: launchMeta,
+              provider: 'google',
+              resultType: result.type,
+            });
+            return { success: false, error: CANCELLED_SIGN_IN_MESSAGE };
+          }
           trackOAuthFailed({
             errorCode,
             failureStage: 'provider_error',
@@ -116,9 +136,6 @@ export function createOAuthActions(set: AuthStoreSet, get: AuthStoreGet) {
             provider: 'google',
             resultType: result.type,
           });
-          if (errorCode === 'access_denied') {
-            return { success: false, error: CANCELLED_SIGN_IN_MESSAGE };
-          }
           return {
             success: false,
             error: params.error_description || errorCode,
@@ -200,99 +217,6 @@ export function createOAuthActions(set: AuthStoreSet, get: AuthStoreGet) {
         };
       }
     },
-    signInWithApple: async () => {
-      try {
-        set({ isLoading: true, error: null });
-        const AppleAuthentication = await import('expo-apple-authentication');
-        const isAvailable = await AppleAuthentication.isAvailableAsync();
-        if (!isAvailable) {
-          throw new Error(
-            'Apple Authentication is not available on this device'
-          );
-        }
-
-        const credential = await AppleAuthentication.signInAsync({
-          requestedScopes: [
-            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-            AppleAuthentication.AppleAuthenticationScope.EMAIL,
-          ],
-        });
-        if (!credential.identityToken) {
-          throw new Error('Apple Sign-In failed: No identity token received');
-        }
-
-        const fullName = credential.fullName
-          ? `${credential.fullName.givenName || ''} ${credential.fullName.familyName || ''}`.trim()
-          : null;
-        const { data, error } = await supabase.auth.signInWithIdToken({
-          provider: 'apple',
-          token: credential.identityToken,
-        });
-        if (error) {
-          set({ error: error.message, isLoading: false });
-          return { success: false, error: error.message };
-        }
-
-        const authenticatedSession = data.session ?? null;
-        const authenticatedUser =
-          authenticatedSession?.user ?? data.user ?? null;
-        if (!authenticatedUser) {
-          set({ isLoading: false });
-          return {
-            success: false,
-            error: 'Unable to complete sign-in. Please try again.',
-          };
-        }
-
-        await syncAuthenticatedState({
-          merchantId: get().merchantId,
-          session: authenticatedSession,
-          set,
-          user: authenticatedUser,
-        });
-        if (fullName && data.user && !data.user.user_metadata?.full_name) {
-          await supabase.auth.updateUser({ data: { full_name: fullName } });
-          const { merchantId } = get();
-          if (merchantId && data.user.email) {
-            const { error: rpcError } = await supabase.rpc(
-              'upsert_customer_on_auth',
-              {
-                p_merchant_id: merchantId,
-                p_user_id: data.user.id,
-                p_email: data.user.email,
-                p_full_name: fullName,
-                p_phone: null,
-              }
-            );
-            if (rpcError) {
-              log.warn('Failed to upsert customer after Apple auth:', {
-                merchantId,
-                userId: data.user.id,
-                error: rpcError.message,
-              });
-            }
-          }
-        }
-
-        set({ isLoading: false });
-        return { success: true };
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          'code' in error &&
-          (error as Error & { code: string }).code === 'ERR_REQUEST_CANCELED'
-        ) {
-          set({ isLoading: false });
-          return { success: false, error: CANCELLED_SIGN_IN_MESSAGE };
-        }
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Failed to sign in with Apple';
-        log.error('Apple sign-in error:', error);
-        set({ error: message, isLoading: false });
-        return { success: false, error: message };
-      }
-    },
+    signInWithApple: createAppleOAuthAction(set, get),
   };
 }

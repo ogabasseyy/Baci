@@ -64,16 +64,19 @@ export async function listSavingsGoals({
   merchantId,
   merchantSlug,
   signal,
+  timeoutMs,
 }: {
   merchantId?: string | null;
   merchantSlug?: string | null;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }) {
   const customerSavingsApiClient = getCustomerSavingsApiClient();
   const data = await customerSavingsApiClient.fetchJson({
     path: '/api/storefront/customer/savings/goals',
     query: { merchantId, merchantSlug },
     signal,
+    timeoutMs,
   });
   return ListSavingsGoalsResponseSchema.parse(data);
 }

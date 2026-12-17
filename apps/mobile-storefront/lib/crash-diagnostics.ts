@@ -30,6 +30,7 @@ const SAFE_DETAIL_KEYS = new Set([
   'entry_point',
   'launch_mode',
   'browser_package',
+  'cancel_stage',
   'result_type',
   'failure_stage',
   'error_code',

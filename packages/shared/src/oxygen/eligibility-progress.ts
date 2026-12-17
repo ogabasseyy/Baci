@@ -28,3 +28,7 @@ export const oxygenBankStatementUnconfirmedDescription =
   'Your bank statement is not confirmed yet. If you haven’t finished the bank-statement linking steps emailed by Oxygen (check your spam or junk folder too), complete them and check again.';
 
 export const oxygenEligibilityProgressHeader = 'x-oxygen-eligibility-progress';
+
+// A saved bank flag is not a provider rejection reason or proof of email delivery.
+export const oxygenUnconfirmedBankRecovery =
+  'Your bank account was not confirmed at the last check. Look for bank-linking instructions from Oxygen in your email, including spam or junk. If you already linked your account, try again. If you can’t find the email, contact support. Your progress is saved.';

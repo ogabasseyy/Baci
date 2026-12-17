@@ -5,6 +5,7 @@ import { OxygenResumeBanner } from './OxygenResumeBanner';
 const mockPush = jest.fn();
 const mockRpc = jest.fn();
 let mockUserId = 'owner';
+let mockAccessToken: string | null | undefined = 'access-token-1';
 let mockFocused = true;
 const originalAppState = AppState.currentState;
 
@@ -28,6 +29,8 @@ jest.mock('@/stores/auth-store', () => ({
   useAuthStore: (selector: (state: unknown) => unknown) =>
     selector({
       user: { id: mockUserId },
+      session:
+        mockAccessToken === null ? null : { access_token: mockAccessToken },
       customer: { id: 'customer', user_id: 'owner', merchant_id: 'merchant' },
     }),
 }));
@@ -43,6 +46,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   AppState.currentState = 'active';
   mockUserId = 'owner';
+  mockAccessToken = 'access-token-1';
   mockFocused = true;
   mockPush.mockClear();
   mockRpc.mockReset();
@@ -151,5 +155,29 @@ it('leaves the home feed alone when there is no application', async () => {
   mockRpc.mockResolvedValue({ data: null });
   render(<OxygenResumeBanner />);
   await readAfterPaint();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it.each([
+  null,
+  undefined,
+  '',
+])('skips the lookup and hides the banner when session access_token is %p', async (token) => {
+  mockAccessToken = token;
+  mockRpc.mockResolvedValue({ data: { orderId, needsBankLink: true } });
+  render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('unmounts and aborts the banner lookup if session access_token disappears', async () => {
+  mockRpc.mockResolvedValue({ data: { orderId, needsBankLink: true } });
+  const view = render(<OxygenResumeBanner />);
+  await readAfterPaint();
+  expect(screen.getByRole('button')).toBeTruthy();
+
+  mockAccessToken = null;
+  view.rerender(<OxygenResumeBanner />);
   expect(screen.queryByRole('button')).toBeNull();
 });

@@ -7,9 +7,9 @@ export type OAuthLaunchMode =
   | 'custom_tabs'
   | 'external_linking';
 export type OAuthEntryPoint = 'store' | 'callback';
+export type OAuthCancelStage = 'browser_cancelled' | 'provider_cancelled';
 export type OAuthFailureStage =
   | 'oauth_url'
-  | 'browser_cancelled'
   | 'browser_result'
   | 'provider_error'
   | 'missing_code'
@@ -91,6 +91,25 @@ export function trackOAuthBrowserResult(input: {
   emitOAuthTelemetry('auth_oauth_browser_result', 'auth_oauth:browser_result', {
     browser_package: input.launch?.browserPackage,
     candidate_count: input.launch?.candidateCount,
+    launch_mode: input.launch?.launchMode,
+    provider: input.provider,
+    result_type: input.resultType,
+  });
+}
+
+export function trackOAuthCancelled(input: {
+  cancelStage: OAuthCancelStage;
+  coldStart?: boolean;
+  errorCode?: string;
+  launch?: OAuthLaunchMetadata;
+  provider: OAuthProvider;
+  resultType?: string;
+}): void {
+  emitOAuthTelemetry('auth_oauth_cancelled', 'auth_oauth:cancelled', {
+    browser_package: input.launch?.browserPackage,
+    cancel_stage: input.cancelStage,
+    cold_start: input.coldStart,
+    error_code: input.errorCode,
     launch_mode: input.launch?.launchMode,
     provider: input.provider,
     result_type: input.resultType,

@@ -4,8 +4,12 @@ import { trackEvent } from '@/services/analytics-core';
 import { useOxygenHomeResume } from './use-oxygen-home-resume';
 
 const mockRpc = jest.fn();
+const mockGetSession = jest.fn();
 jest.mock('@/lib/supabase', () => ({
   supabase: {
+    auth: {
+      getSession: (...args: unknown[]) => mockGetSession(...args),
+    },
     rpc: (...args: unknown[]) => ({
       abortSignal: (signal: AbortSignal) => mockRpc(...args, signal),
     }),
@@ -24,6 +28,11 @@ beforeEach(() => {
   AppState.currentState = 'active';
   jest.mocked(AppState.addEventListener).mockClear();
   jest.mocked(trackEvent).mockClear();
+  mockGetSession.mockReset();
+  mockGetSession.mockResolvedValue({
+    data: { session: { access_token: 'jwt-token' } },
+    error: null,
+  });
   mockRpc.mockReset();
 });
 
@@ -113,7 +122,7 @@ it('recovers from one failed request without reporting an outage', async () => {
   expect(trackEvent).not.toHaveBeenCalled();
 });
 
-it('reports the exhausted retry once without logging the error', async () => {
+it('reports the exhausted retry once with error_category without logging the error', async () => {
   mockRpc.mockResolvedValue({ error: { message: 'Offline' } });
   const { result } = renderHook(() =>
     useOxygenHomeResume('merchant', 'production')
@@ -122,7 +131,10 @@ it('reports the exhausted retry once without logging the error', async () => {
   expect(mockRpc).toHaveBeenCalledTimes(2);
   expect(result.current).toBeNull();
   expect(jest.mocked(trackEvent).mock.calls).toEqual([
-    ['oxygen_home_resume_lookup_failed', { reason: 'request_failed' }],
+    [
+      'oxygen_home_resume_lookup_failed',
+      { error_category: 'network', reason: 'request_failed' },
+    ],
   ]);
 });
 
@@ -144,6 +156,101 @@ it('distinguishes a malformed result from having no saved application', async ()
   expect(mockRpc).toHaveBeenCalledTimes(3);
   expect(result.current).toBeNull();
   expect(jest.mocked(trackEvent).mock.calls).toEqual([
-    ['oxygen_home_resume_lookup_failed', { reason: 'invalid_response' }],
+    [
+      'oxygen_home_resume_lookup_failed',
+      { error_category: 'parse', reason: 'invalid_response' },
+    ],
+  ]);
+});
+
+it('skips the RPC when getSession has no active access_token', async () => {
+  mockGetSession.mockResolvedValue({
+    data: { session: null },
+    error: null,
+  });
+  const { result } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(5000);
+  expect(mockGetSession).toHaveBeenCalledTimes(1);
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(result.current).toBeNull();
+  expect(trackEvent).not.toHaveBeenCalled();
+});
+
+it.each([
+  Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }),
+  { message: 'Fetch request has been canceled' },
+])('retries unrequested transport abort/cancel errors (%p) and recovers', async (transportError) => {
+  mockRpc
+    .mockResolvedValueOnce({ error: transportError })
+    .mockResolvedValueOnce({ data: saved });
+  const { result } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(1400);
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(result.current).toEqual(saved);
+  expect(trackEvent).not.toHaveBeenCalled();
+});
+
+it('reports persistent unrequested transport cancellations as network errors after retry', async () => {
+  mockRpc.mockResolvedValue({
+    error: { message: 'Fetch request has been canceled' },
+  });
+  const { result } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(5000);
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(result.current).toBeNull();
+  expect(jest.mocked(trackEvent).mock.calls).toEqual([
+    [
+      'oxygen_home_resume_lookup_failed',
+      { error_category: 'network', reason: 'request_failed' },
+    ],
+  ]);
+});
+
+it('suppresses telemetry when aborted by unmount', async () => {
+  let rejectLookup!: (error: unknown) => void;
+  const pending = new Promise<{ data: typeof saved }>((_, reject) => {
+    rejectLookup = reject;
+  });
+  mockRpc.mockReturnValueOnce(pending);
+  const { result, unmount } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(400);
+  unmount();
+  await act(async () =>
+    rejectLookup(
+      Object.assign(new Error('The operation was aborted'), {
+        name: 'AbortError',
+      })
+    )
+  );
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+  expect(result.current).toBeNull();
+  expect(trackEvent).not.toHaveBeenCalled();
+});
+
+it('classifies timeout errors under error_category timeout', async () => {
+  mockRpc.mockRejectedValue(
+    Object.assign(new Error('Request timed out after 10000ms'), {
+      name: 'TimeoutError',
+    })
+  );
+  const { result } = renderHook(() =>
+    useOxygenHomeResume('merchant', 'production')
+  );
+  await advance(5000);
+  expect(mockRpc).toHaveBeenCalledTimes(2);
+  expect(result.current).toBeNull();
+  expect(jest.mocked(trackEvent).mock.calls).toEqual([
+    [
+      'oxygen_home_resume_lookup_failed',
+      { error_category: 'timeout', reason: 'request_failed' },
+    ],
   ]);
 });

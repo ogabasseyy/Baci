@@ -251,7 +251,7 @@ describe('resolveCheckoutAuth', () => {
     );
   });
 
-  it('waits for a delayed transport recovery within the checkout deadline', async () => {
+  it('waits up to the 12s checkout deadline for delayed transport/lock recovery', async () => {
     jest.useFakeTimers();
     const recoveredSession = session('recovered-token');
     const auth = {
@@ -262,7 +262,7 @@ describe('resolveCheckoutAuth', () => {
               setTimeout(
                 () =>
                   resolve({ data: { session: recoveredSession }, error: null }),
-                7_000
+                11_000
               );
             }
           )
@@ -270,7 +270,7 @@ describe('resolveCheckoutAuth', () => {
     };
     const result = resolveCheckoutAuth(auth, session('stored-token'));
 
-    await jest.advanceTimersByTimeAsync(7_000);
+    await jest.advanceTimersByTimeAsync(11_000);
 
     await expect(result).resolves.toMatchObject({
       authorizationHeaders: { Authorization: 'Bearer recovered-token' },

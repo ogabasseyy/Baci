@@ -47,10 +47,12 @@ export function getSavingsIdentifierParams(searchParams: URLSearchParams) {
 
 export async function resolveCustomerSavingsContext({
   identifiers,
+  includePaystackSubaccount = true,
   supabase,
   user,
 }: {
   identifiers: { merchantId?: string; merchantSlug?: string };
+  includePaystackSubaccount?: boolean;
   supabase: SupabaseClient;
   user: User;
 }): Promise<SavingsContext> {
@@ -89,10 +91,9 @@ export async function resolveCustomerSavingsContext({
   // bounded SECURITY DEFINER RPC on the caller's authenticated client.
   const merchant: SavingsMerchant = {
     ...identity,
-    paystack_subaccount_code: await fetchMerchantPaystackSubaccountCode(
-      supabase,
-      identity.id
-    ),
+    paystack_subaccount_code: includePaystackSubaccount
+      ? await fetchMerchantPaystackSubaccountCode(supabase, identity.id)
+      : null,
   };
 
   return {

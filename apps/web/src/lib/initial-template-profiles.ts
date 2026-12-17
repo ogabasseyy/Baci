@@ -49,7 +49,7 @@ const profiles: Record<string, InitialTemplateProfile> = {
     storyAlign: 'left',
     productGridColumns: standard.columns,
     productGridLimit: standard.limit,
-    contentOrder: ['hero', 'features', 'products', 'story', 'newsletter'],
+    contentOrder: ['hero', 'products', 'features', 'story', 'newsletter'],
   },
   pharmacy: {
     subject: 'health products',

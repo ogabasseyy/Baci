@@ -18,14 +18,34 @@ vi.mock('./jumia-single-https-attempt', () => ({
 }));
 
 const send = vi.mocked(sendJumiaSingleHttpsAttempt);
+const mayStart = () => true;
 beforeEach(() => {
   send.mockReset();
 });
 
 describe('Jumia create settlement read', () => {
+  it('checks the one-shot handoff at the wire even after a reserved frame was built', async () => {
+    const { frame, readUntil, credential, signal } = fixture();
+    let open = true;
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      () => open
+    );
+    open = false;
+    expect(await read(frame, signal)).toEqual(unavailable);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('sends only one fixed authenticated GET to the original feed', async () => {
     const { frame, readUntil, credential, signal } = fixture();
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     send.mockImplementation(async (url) => reply(url, '{"feedItems":[]}'));
 
     const [accepted, rejected] = await Promise.all([
@@ -69,7 +89,8 @@ describe('Jumia create settlement read', () => {
     const output = await makeJumiaCreateReadOnce(
       frame,
       readUntil,
-      credential
+      credential,
+      mayStart
     )(frame, signal);
 
     expect(output).toMatchObject({ complete: true });
@@ -89,7 +110,12 @@ describe('Jumia create settlement read', () => {
   it('uses a private snapshot after caller changes to the frame and bearer source', async () => {
     const { frame, readUntil, credential, signal } = fixture();
     const original = structuredClone(frame);
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     frame.work.feedId = id(99);
     frame.work.checkpoint.revision++;
     credential.scope.shopId = id(42);
@@ -143,7 +169,12 @@ describe('Jumia create settlement read', () => {
   ] as const)('rejects mismatched %s', async (_name, mutate) => {
     const { frame, readUntil, credential, signal } = fixture('catalog');
     const candidate = structuredClone(frame);
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     mutate(candidate);
     expect(await read(candidate, signal)).toEqual(unavailable);
     expect(send).not.toHaveBeenCalled();
@@ -170,7 +201,12 @@ describe('Jumia create settlement read', () => {
       credential.scope.grantRevision = frame.work.scope.grantRevision;
     }
     expect(
-      await makeJumiaCreateReadOnce(frame, readUntil, credential)(frame, signal)
+      await makeJumiaCreateReadOnce(
+        frame,
+        readUntil,
+        credential,
+        mayStart
+      )(frame, signal)
     ).toEqual(unavailable);
     expect(send).not.toHaveBeenCalled();
   });
@@ -196,7 +232,12 @@ describe('Jumia create settlement read', () => {
     if (defect === 'unsafe feed') args.frame.work.feedId = '../orders/cancel';
     const { frame, readUntil, credential, signal } = args;
     expect(
-      await makeJumiaCreateReadOnce(frame, readUntil, credential)(frame, signal)
+      await makeJumiaCreateReadOnce(
+        frame,
+        readUntil,
+        credential,
+        mayStart
+      )(frame, signal)
     ).toEqual(unavailable);
     expect(send).not.toHaveBeenCalled();
   });

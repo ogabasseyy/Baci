@@ -8,6 +8,7 @@ export const MAX_CREATE_CATALOG_READS = 8;
 export const MAX_CREATE_FEED_ITEMS = 1_000;
 export const MAX_CREATE_SCAN_PRODUCTS = 256;
 export const MAX_CREATE_SCAN_VARIATIONS = 512;
+export const MAX_CREATE_WITNESSES = 1_024;
 
 // The store uses the same canonical UUID domain for provider observations.
 // Reject ambiguous spellings instead of modifying the provider wire identity.
@@ -41,6 +42,12 @@ const expectedItem = z.strictObject({
 const catalogId = z.strictObject({
   productId: canonicalCreateProviderId,
   variationId: canonicalCreateProviderId,
+});
+const catalogWitness = catalogId.extend({
+  sellerSkuSha256: z
+    .string()
+    .length(64)
+    .regex(/^[0-9a-f]{64}$/u),
 });
 const productHint = { feedProductId: canonicalCreateProviderId.nullable() };
 const pending = z.strictObject({
@@ -120,6 +127,7 @@ const catalogCheckpoint = z.strictObject({
   seenVariationIds: z
     .array(canonicalCreateProviderId)
     .max(MAX_CREATE_SCAN_VARIATIONS),
+  witnesses: z.array(catalogWitness).max(MAX_CREATE_WITNESSES),
   rows: z.array(evaluatedRows).min(1).max(MAX_CREATE_FEED_ITEMS),
 });
 const finishedCheckpoint = z.strictObject({
@@ -216,6 +224,7 @@ export type JumiaCreateEvaluatedRow = z.infer<typeof evaluatedRows>;
 export type JumiaCreateResultRow = z.infer<typeof displayRows>;
 export type JumiaCreateUnresolvedReason = z.infer<typeof reason>;
 export type JumiaCreateCatalogIdentity = z.infer<typeof catalogId>;
+export type JumiaCreateCatalogWitness = z.infer<typeof catalogWitness>;
 
 export function initialJumiaCreateCheckpoint(): JumiaCreateCheckpoint {
   return { stage: 'feed', revision: 0, spent: 0, issue: null };

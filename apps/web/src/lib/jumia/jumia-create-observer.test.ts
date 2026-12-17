@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeJumiaCreateObserver } from './jumia-create-observer';
 import { feed, work } from './jumia-create-settlement.test-fixtures';
 import { sendJumiaSingleHttpsAttempt } from './jumia-single-https-attempt';
@@ -14,10 +14,12 @@ type Credential = NonNullable<
 beforeEach(() => {
   send.mockReset();
 });
+afterEach(() => vi.useRealTimers());
 
 function fixture(
   fault?: 'receipt' | 'reserve' | 'revision' | 'expired' | 'save' | 'scope',
-  readCredential?: (credential: Credential) => Promise<Credential>
+  readCredential?: (credential: Credential) => Promise<Credential>,
+  reserveCommit?: () => Promise<void>
 ) {
   const source = work();
   const events: string[] = [];
@@ -38,6 +40,8 @@ function fixture(
           state = 'I';
           events.push(`${command}:${operation}`);
           if (fault === operation) throw new Error('lost response');
+          if (command === 'COMMIT' && operation === 'reserve')
+            await reserveCommit?.();
         }
         if (command === 'SHOW') return { command, rows: [{ fsync: 'on' }] };
         if (command !== 'SELECT') return { command, rows: [] };
@@ -152,6 +156,62 @@ it('cannot treat lost settlement commit as finished, never re-reads in step', as
   expect(await h.run()).toBe('held');
   expect(send).toHaveBeenCalledOnce();
   expect(h.events.slice(-2)).toEqual(['COMMIT:save', 'discard']);
+});
+
+it('spends a positively committed reservation without refund or GET once 250ms has elapsed', async () => {
+  vi.useFakeTimers();
+  const reserved = Promise.withResolvers<void>();
+  const committed = Promise.withResolvers<void>();
+  const h = fixture(undefined, undefined, () => {
+    reserved.resolve();
+    return committed.promise;
+  });
+  const observed = h.run();
+  await reserved.promise;
+  vi.advanceTimersByTime(250);
+  vi.setSystemTime(Date.now() - 1000);
+  committed.resolve();
+  expect(await observed).toBe('held');
+  expect(h.events).toEqual(['COMMIT:load', 'reuse', 'COMMIT:reserve', 'reuse']);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('accepts complete body evidence after a timely GET exceeds the handoff deadline', async () => {
+  vi.useFakeTimers();
+  const h = fixture();
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(feed(['FAILED', 'FAILED'], { status: 'FAILED' }).body)
+  );
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      setTimeout(() => {
+        controller.enqueue(bytes);
+        controller.close();
+      }, 500);
+    },
+  });
+  send.mockImplementationOnce(async (url) =>
+    Object.defineProperty(new Response(body), 'url', { value: url })
+  );
+  const observed = h.run();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await observed).toBe('finished');
+  expect(send).toHaveBeenCalledOnce();
+  expect(h.events).toContain('COMMIT:save');
+});
+
+it.each([
+  '',
+  'bad\r\nbearer',
+  'a'.repeat(8193),
+])('does not reserve quota for an invalid bearer', async (accessToken) => {
+  const h = fixture(undefined, async (credential) => ({
+    ...credential,
+    accessToken,
+  }));
+  expect(await h.run()).toBe('held');
+  expect(h.events).toEqual(['COMMIT:load', 'reuse']);
+  expect(send).not.toHaveBeenCalled();
 });
 
 it('returns held on caller cancellation even if credential acquisition never resolves', async () => {

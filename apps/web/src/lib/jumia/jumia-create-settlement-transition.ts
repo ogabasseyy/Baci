@@ -9,6 +9,7 @@ import {
 } from './jumia-create-settlement-evidence';
 import {
   type JumiaCreateUnresolvedReason as Issue,
+  type JumiaCreateCatalogWitness,
   type JumiaCreateCheckpoint,
   type JumiaCreateResultRow,
   MAX_CREATE_CATALOG_READS,
@@ -17,6 +18,11 @@ import {
   unresolvedJumiaCreateItem as unresolved,
   type JumiaCreateSettlementWork as Work,
 } from './jumia-create-settlement-state';
+import {
+  createSellerSkuHash,
+  isWitnessedCreateMatch,
+  mergeCreateCatalogWitnesses,
+} from './jumia-create-settlement-witnesses';
 
 type Decision = {
   checkpoint: JumiaCreateCheckpoint;
@@ -34,7 +40,11 @@ function accumulate(map: Map<string, Set<string>>, from: string, to: string) {
 
 /** A provider variation cannot identify two local SKUs, and families cannot
  * cross product IDs. Never expose tentative candidates as created outcomes. */
-function finalizedRows(work: Work, rows: Row[]): JumiaCreateResultRow[] {
+function finalizedRows(
+  work: Work,
+  rows: Row[],
+  witnesses: readonly JumiaCreateCatalogWitness[]
+): JumiaCreateResultRow[] {
   const families = new Map(
     work.items.map(({ itemId, parentSku }) => [itemId, parentSku])
   );
@@ -60,7 +70,12 @@ function finalizedRows(work: Work, rows: Row[]): JumiaCreateResultRow[] {
       row.kind !== 'matched' ||
       productFamilies.get(row.productId)?.size !== 1 ||
       familyProducts.get(families.get(itemId) ?? '')?.size !== 1 ||
-      variationSkus.get(row.variationId)?.size !== 1
+      variationSkus.get(row.variationId)?.size !== 1 ||
+      !isWitnessedCreateMatch(witnesses, {
+        productId: row.productId,
+        variationId: row.variationId,
+        sellerSkuSha256: createSellerSkuHash(sellerSku),
+      })
     )
       return {
         kind: 'unresolved',
@@ -76,6 +91,8 @@ function finalizedRows(work: Work, rows: Row[]): JumiaCreateResultRow[] {
 
 function advance(work: Work, rows: Row[]): JumiaCreateCheckpoint {
   const revision = work.checkpoint.revision + 1;
+  const witnesses =
+    work.checkpoint.stage === 'catalog' ? work.checkpoint.witnesses : [];
   return rows.some((row) => row.kind === 'pending')
     ? {
         stage: 'catalog',
@@ -85,9 +102,14 @@ function advance(work: Work, rows: Row[]): JumiaCreateCheckpoint {
         tokens: [],
         seenProductIds: [],
         seenVariationIds: [],
+        witnesses,
         rows,
       }
-    : { stage: 'finished', revision, rows: finalizedRows(work, rows) };
+    : {
+        stage: 'finished',
+        revision,
+        rows: finalizedRows(work, rows, witnesses),
+      };
 }
 
 function finishFeed(work: Work, reason: Issue): Decision {
@@ -125,9 +147,13 @@ export function decideCreateSettlement(
   const item = work.items[index];
   const row = checkpoint.rows[index];
   if (!item || row?.kind !== 'pending') return null;
-  const hold = (reason: Issue, evidence?: JumiaCreateSettlementEvidence) => ({
+  const hold = (
+    reason: Issue,
+    evidence?: JumiaCreateSettlementEvidence,
+    witnessed = work
+  ) => ({
     checkpoint: advance(
-      work,
+      witnessed,
       checkpoint.rows.map((other, position) =>
         position === index ? unresolved(item, reason, row.feedProductId) : other
       )
@@ -151,12 +177,36 @@ export function decideCreateSettlement(
       ? { checkpoint: { ...checkpoint, revision } }
       : hold(result.reason);
   }
+  const witnesses = mergeCreateCatalogWitnesses(
+    checkpoint.witnesses,
+    result.evidence.witnesses
+  );
+  if (!witnesses) {
+    return {
+      checkpoint: {
+        stage: 'finished',
+        revision,
+        rows: checkpoint.rows.map((other, position) =>
+          other.kind === 'pending' || other.kind === 'matched'
+            ? unresolved(
+                work.items[position],
+                'catalog-incomplete',
+                other.feedProductId
+              )
+            : other
+        ),
+      },
+      evidence: result.evidence,
+    };
+  }
+  const witnessed = { ...work, checkpoint: { ...checkpoint, witnesses } };
   if (result.kind === 'continue') {
     return canRead
       ? {
           checkpoint: {
             ...checkpoint,
             revision,
+            witnesses,
             candidate: result.candidate,
             tokens: [...checkpoint.tokens, result.token],
             seenProductIds: [
@@ -170,7 +220,7 @@ export function decideCreateSettlement(
           },
           evidence: result.evidence,
         }
-      : hold('catalog-incomplete', result.evidence);
+      : hold('catalog-incomplete', result.evidence, witnessed);
   }
   if (result.kind === 'not-found') {
     // Creation can become visible after the feed finishes. Allow another
@@ -180,6 +230,7 @@ export function decideCreateSettlement(
           checkpoint: {
             ...checkpoint,
             revision,
+            witnesses,
             candidate: null,
             tokens: [],
             seenProductIds: [],
@@ -187,11 +238,11 @@ export function decideCreateSettlement(
           },
           evidence: result.evidence,
         }
-      : hold('not-found', result.evidence);
+      : hold('not-found', result.evidence, witnessed);
   }
   return {
     checkpoint: advance(
-      work,
+      witnessed,
       checkpoint.rows.map((other, position) =>
         position === index
           ? { ...row, ...result.candidate, kind: 'matched' }

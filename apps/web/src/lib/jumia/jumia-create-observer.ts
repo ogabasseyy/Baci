@@ -1,5 +1,6 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
+import { isJumiaCreateBearer } from './jumia-create-bearer';
 import {
   type AcquireCreateSession,
   createJumiaCreateCommitStore,
@@ -14,6 +15,7 @@ import { canonicalCreateProviderId } from './jumia-create-settlement-state';
 import { createJumiaDeadlineClock } from './jumia-deadline-clock';
 
 type Credential = Parameters<typeof makeJumiaCreateReadOnce>[2];
+const QUOTA_HANDOFF_MS = 250;
 
 async function readCredentialUntilAbort(
   read: () => Promise<Credential | null>,
@@ -61,10 +63,12 @@ export function makeJumiaCreateObserver(
             !isDeepStrictEqual(credential.activeBusinessClientCodes, [
               work.scope.businessClientCode,
             ]) ||
+            !isJumiaCreateBearer(credential.accessToken) ||
             !Number.isSafeInteger(credential.expiresAt) ||
             now() >= credential.expiresAt
           )
             return null;
+          const handoffUntil = now() + QUOTA_HANDOFF_MS;
           const ack = await store.reserve(work, request, bounded);
           if (
             !ack ||
@@ -75,7 +79,14 @@ export function makeJumiaCreateObserver(
             bounded.aborted
           )
             return null;
-          const until = Math.min(ack.readUntil, credential.expiresAt);
+          // Bound when quota may be used to start a GET, separately from
+          // how long that GET may take to produce complete evidence.
+          const until = Math.min(
+            handoffUntil,
+            ack.readUntil,
+            credential.expiresAt
+          );
+          const mayStart = () => !bounded.aborted && now() < until;
           // The store compares the entire reserved receipt before COMMIT. The
           // engine independently compares the exact next revision before consume.
           const frame = {
@@ -85,13 +96,14 @@ export function makeJumiaCreateObserver(
           const once = makeJumiaCreateReadOnce(
             frame,
             ack.readUntil,
-            credential
+            credential,
+            mayStart
           );
           let consumed = false;
           return {
             frame,
             consume: () => {
-              if (consumed || bounded.aborted || now() >= until) return false;
+              if (consumed || !mayStart()) return false;
               consumed = true;
               read = once;
               return true;

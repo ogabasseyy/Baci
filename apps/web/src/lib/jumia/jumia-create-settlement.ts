@@ -2,6 +2,7 @@ import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
 import {
   createSettlementWorkSchema,
+  type JumiaCreateCatalogWitness,
   type JumiaCreateCheckpoint,
   type JumiaCreateSettlementWork,
   MAX_CREATE_CATALOG_READS,
@@ -53,6 +54,7 @@ export type JumiaCreateSettlementEvidence =
       /** All canonical row identities on the current page, even nonmatches. */
       productIds: readonly string[];
       variationIds: readonly string[];
+      witnesses: readonly JumiaCreateCatalogWitness[];
       rows: readonly Readonly<{
         shopId: string;
         sellerSku: string;

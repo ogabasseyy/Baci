@@ -214,6 +214,14 @@ describe('protected creation settlement', () => {
         nextToken: ' a/+ ',
         productIds: [id(9)],
         variationIds: [id(10)],
+        witnesses: [
+          {
+            productId: id(9),
+            variationId: id(10),
+            sellerSkuSha256:
+              '0fb5c78e54bc8b3d9535527306a0c2ee1f2286591cd9d1b0ee1c297bf2f8dc8a',
+          },
+        ],
         rows: [
           {
             shopId: id(4),
@@ -233,6 +241,7 @@ describe('protected creation settlement', () => {
         rows: [],
         productIds: [],
         variationIds: [],
+        witnesses: [],
       },
     ]);
   });

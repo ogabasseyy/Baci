@@ -33,6 +33,7 @@ export function fixture(
           tokens: cursor === null ? [] : [cursor],
           seenProductIds: [],
           seenVariationIds: [],
+          witnesses: [],
           rows: input.items.map(({ itemId, sellerSku }) => ({
             kind: 'pending',
             itemId,

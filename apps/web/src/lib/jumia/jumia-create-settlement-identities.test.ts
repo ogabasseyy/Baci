@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { retrievedProduct } from '@/schemas/jumia/catalog-products.test-fixtures';
 import {
   catalog,
   feed,
@@ -8,6 +9,39 @@ import {
 } from './jumia-create-settlement.test-fixtures';
 
 describe('protected creation identity fencing', () => {
+  it.each([
+    'same',
+    'different-sku',
+    'different-id',
+  ])('cross-checks a %s prior-sibling identity in a later exact GET', async (kind) => {
+    const original = work();
+    const second = catalog({ match: true, second: true, variationId: id(12) });
+    const body = second.body as { products: (typeof retrievedProduct)[] };
+    body.products[0].variations.push({
+      ...retrievedProduct.variations[0],
+      id: kind === 'different-id' ? id(13) : id(10),
+      sellerSku:
+        kind === 'different-sku' ? 'unrelated' : original.items[0].sellerSku,
+    });
+    const f = fixture(original, [
+      feed(['COMPLETED', 'COMPLETED']),
+      catalog({ match: true }),
+      second,
+    ]);
+
+    expect(await f.step()).toBe('progressed');
+    expect(await f.step()).toBe('progressed');
+    expect(await f.step()).toBe('finished');
+    expect(f.checkpoint()).toMatchObject({
+      rows: [
+        kind === 'same'
+          ? { kind: 'created', variationId: id(10) }
+          : { kind: 'unresolved', reason: 'catalog-conflict' },
+        { kind: 'created', variationId: id(12) },
+      ],
+    });
+  });
+
   it.each([
     { conflict: 'variation', exactFirst: false },
     { conflict: 'variation', exactFirst: true },

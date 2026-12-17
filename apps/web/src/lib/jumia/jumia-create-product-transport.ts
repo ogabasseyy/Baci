@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { JumiaCreateProduct } from '@/schemas/jumia/create-product';
+import { isJumiaCreateBearer } from './jumia-create-bearer';
 import { withinJumiaCreateDeadline } from './jumia-create-product-transport-deadline';
 import {
   prepareJumiaCreateWireBody,
@@ -234,10 +235,7 @@ export function makeJumiaCreateProductTransport(ports: Ports) {
           selection.scope.businessClientCode ||
         !isUuid(credential.proofId) ||
         !Number.isSafeInteger(credential.expiresAt) ||
-        typeof credential.accessToken !== 'string' ||
-        credential.accessToken.length > 16_384 ||
-        !/^[\w.~+/-]+=*$/u.test(credential.accessToken) ||
-        credential.accessToken.trim() !== credential.accessToken
+        !isJumiaCreateBearer(credential.accessToken)
       )
         return NOT_DISPATCHED;
       const token = credential.accessToken;

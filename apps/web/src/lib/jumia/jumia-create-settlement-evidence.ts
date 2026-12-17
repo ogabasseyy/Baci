@@ -17,6 +17,7 @@ import {
   MAX_CREATE_SCAN_PRODUCTS,
   MAX_CREATE_SCAN_VARIATIONS,
 } from './jumia-create-settlement-state';
+import { createSellerSkuHash } from './jumia-create-settlement-witnesses';
 
 type Work = JumiaCreateSettlementWork;
 type Reading = JumiaCreateSettlementReading;
@@ -197,6 +198,7 @@ export function evaluateCreateCatalogPage(
   const seenVariations = new Set(checkpoint.seenVariationIds);
   const productIds: string[] = [];
   const variationIds: string[] = [];
+  const witnesses: CatalogObservation['witnesses'][number][] = [];
   const rows: CatalogObservation['rows'][number][] = [];
   let candidate = checkpoint.candidate;
   for (const product of products) {
@@ -220,6 +222,11 @@ export function evaluateCreateCatalogPage(
         return hold('catalog-incomplete');
       seenVariations.add(variation.id);
       variationIds.push(variation.id);
+      witnesses.push({
+        productId: product.id,
+        variationId: variation.id,
+        sellerSkuSha256: createSellerSkuHash(variation.sellerSku),
+      });
       if (variation.sellerSku !== item.sellerSku) continue;
       if (
         candidate ||
@@ -255,6 +262,7 @@ export function evaluateCreateCatalogPage(
     rows,
     productIds,
     variationIds,
+    witnesses,
   } as const;
   if (!isLastPage && nextToken !== null)
     return { kind: 'continue', token: nextToken, candidate, evidence };

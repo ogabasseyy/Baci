@@ -1,6 +1,7 @@
 import 'server-only';
 import { isDeepStrictEqual } from 'node:util';
 import { parseBoundedUniqueJumiaJson } from './jumia-bounded-unique-json';
+import { isJumiaCreateBearer } from './jumia-create-bearer';
 import type {
   JumiaCreateSettlementFrame,
   JumiaCreateSettlementPorts,
@@ -135,7 +136,8 @@ async function readResponse(
 export function makeJumiaCreateReadOnce(
   frame: JumiaCreateSettlementFrame,
   readUntil: number,
-  credential: Credential
+  credential: Credential,
+  mayStart: () => boolean
 ): JumiaCreateSettlementPorts['readOnce'] {
   const now = createJumiaDeadlineClock();
   const unavailable = async () => UNAVAILABLE;
@@ -156,10 +158,7 @@ export function makeJumiaCreateReadOnce(
       !Array.isArray(activeBusinessClientCodes) ||
       activeBusinessClientCodes.length !== 1 ||
       activeBusinessClientCodes[0] !== work.scope.businessClientCode ||
-      typeof accessToken !== 'string' ||
-      accessToken.length > 8192 ||
-      accessToken.trim() !== accessToken ||
-      !/^[\w.~+/-]+=*$/u.test(accessToken) ||
+      !isJumiaCreateBearer(accessToken) ||
       !Number.isSafeInteger(expiresAt) ||
       !Number.isSafeInteger(readUntil) ||
       readUntil > work.expiresAt
@@ -190,7 +189,7 @@ export function makeJumiaCreateReadOnce(
         signal.addEventListener('abort', stop, { once: true });
         const timer = setTimeout(() => timeout.abort(), Math.ceil(budget));
         try {
-          if (!open() || used) return UNAVAILABLE;
+          if (!open() || used || !mayStart()) return UNAVAILABLE;
           used = true;
           const response = sendJumiaSingleHttpsAttempt(url, {
             method: 'GET',

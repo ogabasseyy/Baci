@@ -14,6 +14,7 @@ vi.mock('./jumia-single-https-attempt', () => ({
 }));
 
 const send = vi.mocked(sendJumiaSingleHttpsAttempt);
+const mayStart = () => true;
 
 beforeEach(() => {
   send.mockReset();
@@ -25,10 +26,12 @@ describe('Jumia create settlement response', () => {
     [
       'partial status',
       () => reply(feedUrl, '{"sensitive":"not allowed"}', { status: 206 }),
+      { status: 206 },
     ],
     [
       'non-200 body',
       () => reply(feedUrl, '{"sensitive":"not allowed"}', { status: 429 }),
+      { status: 429 },
     ],
     [
       'redirect',
@@ -37,12 +40,18 @@ describe('Jumia create settlement response', () => {
           status: 302,
           headers: { location: 'https://example.test' },
         }),
+      { status: 302 },
     ],
-    ['unexpected response URL', () => reply('https://example.test', '{}')],
+    [
+      'unexpected response URL',
+      () => reply('https://example.test', '{}'),
+      { status: 0 },
+    ],
     [
       'content range',
       () =>
         reply(feedUrl, '{}', { headers: { 'content-range': 'bytes 0-1/2' } }),
+      { hasContentRange: true },
     ],
     [
       'compressed body',
@@ -72,14 +81,23 @@ describe('Jumia create settlement response', () => {
       'excessive depth',
       () => reply(feedUrl, `${'['.repeat(65)}0${']'.repeat(65)}`),
     ],
-  ] as const)('does not expose response evidence for %s', async (_name, response) => {
+  ] as const)('does not expose response evidence for %s', async (_name, response, expected?: {
+    status?: number;
+    hasContentRange?: boolean;
+  }) => {
     const { frame, readUntil, credential, signal } = fixture();
     send.mockImplementation(async () => response());
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
 
-    expect(await read(frame, signal)).toMatchObject({
-      complete: false,
-      body: null,
+    expect(await read(frame, signal)).toEqual({
+      ...unavailable,
+      status: 200,
+      ...expected,
     });
     expect(await read(frame, signal)).toEqual(unavailable);
     expect(send).toHaveBeenCalledTimes(1);
@@ -88,7 +106,12 @@ describe('Jumia create settlement response', () => {
   it('does not retry or reveal a thrown HTTPS error', async () => {
     const { frame, readUntil, credential, signal } = fixture();
     send.mockRejectedValueOnce(new Error(`private body and ${token}`));
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     expect(await read(frame, signal)).toEqual(unavailable);
     expect(await read(frame, signal)).toEqual(unavailable);
     expect(send).toHaveBeenCalledTimes(1);
@@ -96,7 +119,12 @@ describe('Jumia create settlement response', () => {
 
   it('accepts a multi-chunk UTF-8 body with exact declared byte length only at EOF', async () => {
     const { frame, readUntil, credential, signal } = fixture();
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     const { promise: reading, resolve: finish } =
       Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
     const bytes = new TextEncoder().encode('{"value":"💡"}');
@@ -132,7 +160,12 @@ describe('Jumia create settlement response', () => {
     const cancel = vi.fn();
     send.mockReturnValueOnce(promise);
 
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     const result = read(frame, signal);
     await vi.advanceTimersByTimeAsync(201);
     expect(await result).toEqual(unavailable);
@@ -164,7 +197,12 @@ describe('Jumia create settlement response', () => {
         })
       )
     );
-    const read = makeJumiaCreateReadOnce(frame, readUntil, credential);
+    const read = makeJumiaCreateReadOnce(
+      frame,
+      readUntil,
+      credential,
+      mayStart
+    );
     const result = read(frame, parent.signal);
     await vi.advanceTimersByTimeAsync(0);
     if (stop === 'deadline') await vi.advanceTimersByTimeAsync(10_001);
@@ -181,14 +219,16 @@ describe('Jumia create settlement response', () => {
       await makeJumiaCreateReadOnce(
         frame,
         Date.now(),
-        credential
+        credential,
+        mayStart
       )(frame, signal)
     ).toEqual(unavailable);
     expect(
       await makeJumiaCreateReadOnce(
         frame,
         readUntil,
-        credential
+        credential,
+        mayStart
       )(frame, AbortSignal.abort())
     ).toEqual(unavailable);
     expect(send).not.toHaveBeenCalled();

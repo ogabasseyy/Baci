@@ -36,7 +36,8 @@ DECLARE
 BEGIN
   SELECT * INTO STRICT f FROM pg_temp.create_fixture;
   ASSERT (SELECT count(*)=3 AND bool_and(c.relrowsecurity) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='jumia_create_private' AND c.relname IN ('create_receipt','create_receipt_conflict','create_settlement')),
+    WHERE n.nspname='jumia_create_private' AND c.relname IN ('create_receipt','create_receipt_conflict',
+      'create_receipt_observation','create_settlement')),
     'every private settlement table uses RLS';
   FOREACH actor IN ARRAY ARRAY['anon','authenticated','service_role','authenticator','jumia_preflight_worker',
     'jumia_preflight_proof_writer','jumia_quota_reserver','jumia_credential_loader'] LOOP
@@ -111,7 +112,7 @@ BEGIN
     'total',2,'completed',1,'failed',1,'rows','[{"sellerSku":"R4-2","status":"COMPLETED","productId":null},
       {"sellerSku":"R4-1","status":"FAILED","productId":null}]'::jsonb);
   checkpoint:=jsonb_build_object('stage','catalog','revision',2,'spent',0,'tokens','[]'::jsonb,'candidate',NULL,
-    'seenProductIds','[]'::jsonb,'seenVariationIds','[]'::jsonb,
+    'seenProductIds','[]'::jsonb,'seenVariationIds','[]'::jsonb,'witnesses','[]'::jsonb,
     'rows',jsonb_build_array(row1,row2));
   BEGIN
     competing_frame:=pg_temp.seed_competing_settlement_attempt(frame,prior);
@@ -157,6 +158,11 @@ BEGIN
 
   catalog_observation:=jsonb_build_object('kind','catalog','nextToken',NULL,
     'productIds',jsonb_build_array(product_id,unrelated_product),'variationIds',jsonb_build_array(variation_id,unrelated_variant),
+    'witnesses',jsonb_build_array(
+      jsonb_build_object('productId',product_id,'variationId',variation_id,
+        'sellerSkuSha256',encode(sha256(convert_to('R4-2','UTF8')),'hex')),
+      jsonb_build_object('productId',unrelated_product,'variationId',unrelated_variant,
+        'sellerSkuSha256',encode(sha256(convert_to('unrelated','UTF8')),'hex'))),
     'rows',jsonb_build_array(jsonb_build_object('shopId',f.shop_id,'sellerSku','R4-2','parentSku','R4-1','variation','Blue',
       'productId',product_id,'variationId',variation_id,'businessClientCode','NG-RETAIL','countryCode','NG')));
   created:=(row1-'feedProductId')||jsonb_build_object('kind','created','productId',product_id,'variationId',variation_id);
@@ -170,7 +176,7 @@ BEGIN
       'exact fully accepted original feed starts independent readback';
     alternate_work:=jumia_create_private.reserve_create_settlement_read(jumia_create_private.load_create_settlement(attempt),
       '{"kind":"catalog","sellerSku":"R4-2","cursor":null}')->'work';
-    alternate_next:=alternate_next||jsonb_build_object('revision',4,'rows',jsonb_build_array(
+    alternate_next:=alternate_next||jsonb_build_object('revision',4,'witnesses',catalog_observation->'witnesses','rows',jsonb_build_array(
       row1||jsonb_build_object('kind','matched','productId',product_id,'variationId',variation_id),other_pending));
     ASSERT jumia_create_private.complete_create_settlement_read(alternate_work,alternate_next,catalog_observation)->>'revision'='4',
       'exact exhaustive sibling scan persists a match before processing remaining siblings';
@@ -209,7 +215,7 @@ BEGIN
     'wrong country is not a catalog match';
   checkpoint:=(work->'checkpoint')||jsonb_build_object('revision',4,'tokens',jsonb_build_array(cursor_token),
     'candidate',jsonb_build_object('productId',product_id,'variationId',variation_id),
-    'seenProductIds',evidence->'productIds','seenVariationIds',evidence->'variationIds');
+    'seenProductIds',evidence->'productIds','seenVariationIds',evidence->'variationIds','witnesses',evidence->'witnesses');
   ASSERT jumia_create_private.complete_create_settlement_read(work,checkpoint,evidence||'{"productIds":[]}'::jsonb) IS NULL,
     'candidate must appear in the exact current-page identity census';
   ASSERT jumia_create_private.complete_create_settlement_read(work,checkpoint,evidence)->>'revision'='4',
@@ -225,10 +231,11 @@ BEGIN
     'duplicate exact match on a later page cannot validate the earlier candidate';
   ASSERT jumia_create_private.complete_create_settlement_read(work,checkpoint,jsonb_build_object(
     'kind','catalog','nextToken',NULL,'productIds',jsonb_build_array(unrelated_product),
-    'variationIds',jsonb_build_array(unrelated_variant),'rows','[]'::jsonb)) IS NULL,
+    'variationIds',jsonb_build_array(unrelated_variant),'rows','[]'::jsonb,
+    'witnesses',jsonb_build_array(evidence#>'{witnesses,1}'))) IS NULL,
     'inconsistent catalog page identities also block publication when the repeated row is an unrelated SKU';
   ASSERT jumia_create_private.complete_create_settlement_read(work,checkpoint,
-    '{"kind":"catalog","nextToken":null,"rows":[],"productIds":[],"variationIds":[]}')->>'revision'='6',
+    '{"kind":"catalog","nextToken":null,"rows":[],"productIds":[],"variationIds":[],"witnesses":[]}')->>'revision'='6',
     'complete exact readback settles existing original successful sibling';
   ASSERT (SELECT submission_status='completed' FROM public.jumia_product_export_batch_items WHERE id=successful),
     'R2 completed projection requires exhaustive exact matching readback';
@@ -255,3 +262,5 @@ BEGIN
   ASSERT jumia_create_private.load_create_settlement((frame->>'attemptId')::uuid) IS NULL,'no settlement from provisional attempt';
 END $needs_commit$;
 ROLLBACK;
+SET plpgsql.check_asserts=on;
+\ir jumia_create_catalog_witnesses.inc.sql

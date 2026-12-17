@@ -74,3 +74,24 @@
 .oga-about-gallery[data-ikeja="true"] img {
   aspect-ratio: 3 / 2;
 }
+
+.oga-about-film {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 4rem);
+}
+
+.oga-about-film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 1rem;
+  background: #161412;
+}
+
+@media (min-width: 56rem) {
+  .oga-about-film {
+    grid-template-columns: 2fr 3fr;
+  }
+}

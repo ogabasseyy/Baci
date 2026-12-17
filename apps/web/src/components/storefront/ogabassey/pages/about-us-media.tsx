@@ -51,6 +51,41 @@ export function AboutUsMedia({
 
   return (
     <>
+      {isOgabassey && (
+        <section
+          className="oga-about-media oga-about-film"
+          aria-labelledby="oga-about-film-title"
+        >
+          <div>
+            <h2 id="oga-about-film-title">Why I started Ogabassey</h2>
+            <p className="oga-about-copy">
+              It took Bassey John six months to save for his first phone. In two
+              minutes, our founder shares how that experience shaped Ogabassey.
+            </p>
+          </div>
+          <video
+            aria-labelledby="oga-about-film-title"
+            controls
+            playsInline
+            preload="none"
+            width={1280}
+            height={720}
+            poster="https://cdn.ogabassey.com/core-assets/storefront/ogabassey/founder-story-9292151e4f58.jpg"
+          >
+            <source
+              src="https://cdn.ogabassey.com/core-assets/storefront/ogabassey/founder-story-cba8f12a4311.mp4"
+              type="video/mp4"
+            />
+            <track
+              kind="captions"
+              src="/captions/ogabassey-founder-story.vtt"
+              srcLang="en"
+              label="English"
+            />
+          </video>
+        </section>
+      )}
+
       {founder_name && (
         <section
           className="oga-about-media"

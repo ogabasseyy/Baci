@@ -7,12 +7,13 @@ import {
   resetRawSnapshotCacheForTests,
 } from './events-edge-query';
 import type { QuizEventsKvNamespace } from './events-kv-store';
+import {
+  type PublicationCredentials,
+  verifyQuizPublicationAuth,
+} from './publication-auth';
 import { publishEventsSnapshot } from './publish-events-snapshot';
 import { verifySupabaseAccessTokenWithJwks } from './supabase-jwks';
-import {
-  requireConfiguredSecret,
-  verifyInternalCoordinatorAuth,
-} from './ticket';
+import { requireConfiguredSecret } from './ticket';
 
 export { resetRawSnapshotCacheForTests };
 
@@ -32,7 +33,7 @@ const privacyStateBodySchema = z.object({
   publishedStatus: z.enum(['completed', 'cancelled']).optional(),
   publishedAtMs: z.number().finite().positive().optional(),
 });
-export interface EdgeOffloadRouteDeps {
+export interface EdgeOffloadRouteDeps extends PublicationCredentials {
   getCoordinatorStub: (name: string) => { fetch: typeof fetch };
   getResultShardStub: (name: string) => { fetch: typeof fetch };
   readJsonBody: <T>(request: Request) => Promise<T>;
@@ -41,7 +42,6 @@ export interface EdgeOffloadRouteDeps {
     status?: number,
     headers?: Record<string, string>
   ) => Response;
-  coordinatorSecret?: string;
   eventsKv?: QuizEventsKvNamespace;
   requireEventsKvMirror?: boolean;
   supabaseUrl?: string;
@@ -70,10 +70,7 @@ export async function handleEdgeOffloadRoute(
     request.method === 'GET' &&
     path === '/api/quiz/admin/materialize-shards'
   ) {
-    verifyInternalCoordinatorAuth(
-      request.headers.get('Authorization'),
-      deps.coordinatorSecret
-    );
+    verifyQuizPublicationAuth(request.headers.get('Authorization'), deps);
     const eventId = url.searchParams.get('eventId')?.trim() ?? '';
     if (!eventId) {
       throw new QuizRoomError(
@@ -94,10 +91,7 @@ export async function handleEdgeOffloadRoute(
     (request.method === 'GET' || request.method === 'POST') &&
     path === '/api/quiz/admin/sync-cursor'
   ) {
-    verifyInternalCoordinatorAuth(
-      request.headers.get('Authorization'),
-      deps.coordinatorSecret
-    );
+    verifyQuizPublicationAuth(request.headers.get('Authorization'), deps);
     const key = url.searchParams.get('key')?.trim() ?? 'auto_publish';
     if (!/^[a-z0-9_-]{1,32}$/i.test(key)) {
       throw new QuizRoomError('QUIZ_INVALID_INPUT', 'Invalid cursor key', 400);
@@ -125,10 +119,7 @@ export async function handleEdgeOffloadRoute(
   }
 
   if (request.method === 'POST' && path === '/api/quiz/admin/privacy-state') {
-    verifyInternalCoordinatorAuth(
-      request.headers.get('Authorization'),
-      deps.coordinatorSecret
-    );
+    verifyQuizPublicationAuth(request.headers.get('Authorization'), deps);
     const parsed = privacyStateBodySchema.safeParse(
       await deps.readJsonBody(request)
     );

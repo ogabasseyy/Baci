@@ -11,7 +11,6 @@ import { getProductScopedCacheTag } from '@/lib/product-cache-tags';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { generateSlug } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { hasMaintainedProductCompareRoute } from '@/lib/storefront-compare/has-maintained-product-compare-route';
 import { buildCommercialGuideLinks } from '@/lib/storefront-content/build-commercial-guide-links';
 import type {
   BuildCommercialGuideLinksContext,
@@ -49,11 +48,16 @@ import {
   loadCompareGraphProducts,
 } from './compare-page-link-helpers';
 import { areCompareProductsEligible } from './compare-product-eligibility';
+import {
+  logCompareRouteMiss,
+  logNonCuratedCompareFallback,
+} from './compare-route-logging';
 import { parseCompareSlug } from './compare-slugs';
 import {
   type CompareCategoryInventoryProduct,
   getCachedCompareCategoryInventory,
 } from './get-cached-compare-category-inventory';
+import { getCompareRouteApproval } from './get-compare-route-approval';
 import { prevalidateCompareRequest } from './prevalidate-compare-request';
 
 interface CompareBreadcrumbItem {
@@ -114,9 +118,6 @@ interface BrandComparePageModel {
   leftBrand: string;
   rightBrand: string;
 }
-
-const CURATED_COMPARE_POLICY_DOC =
-  'docs/superpowers/plans/2026-06-07-ogabassey-shared-comparison-spec-matrix.md';
 
 // Title uniqueness outranks SERP display length: Google reads the full
 // <title> (SERP truncation is pixel-based display-only), while the default
@@ -204,31 +205,6 @@ function getSupportedClusterCategory(
   return categorySlug in CONTENT_CLUSTER_SUPPORT
     ? (categorySlug as SupportedClusterCategory)
     : null;
-}
-
-function logCompareRouteMiss(details: {
-  merchantSlug: string;
-  categorySlug: string;
-  comparisonSlug: string;
-  reason: string;
-  canonicalSlug?: string;
-}) {
-  console.warn('COMPARE_ROUTE_404', {
-    ...details,
-    policy: CURATED_COMPARE_POLICY_DOC,
-  });
-}
-
-function logNonCuratedCompareFallback(details: {
-  merchantSlug: string;
-  categorySlug: string;
-  comparisonSlug: string;
-  canonicalSlug: string;
-}) {
-  console.warn('COMPARE_NON_CURATED_FALLBACK', {
-    ...details,
-    policy: CURATED_COMPARE_POLICY_DOC,
-  });
 }
 
 function loadSupportedGuidePosts(
@@ -601,6 +577,23 @@ async function getCachedComparePageModel(
     return null;
   }
 
+  const storeUrl = buildStoreUrl(merchant);
+  const approval = await getCompareRouteApproval({
+    merchantId,
+    merchantSlug,
+    categorySlug,
+    comparisonSlug: parsed.canonicalSlug,
+    storeUrl,
+  });
+  if (!approval) {
+    logCompareRouteMiss({
+      ...args,
+      canonicalSlug: parsed.canonicalSlug,
+      reason: 'unapproved_product_compare_route',
+    });
+    return null;
+  }
+
   const inventory = await getCachedCompareCategoryInventory(
     merchant.id,
     categorySlug
@@ -616,7 +609,6 @@ async function getCachedComparePageModel(
   }
 
   const normalizedProducts = inventory.products;
-  const storeUrl = buildStoreUrl(merchant);
   const categoryName = inventory.fallbackName || categorySlug;
   const canonicalUrl = `${storeUrl}/${categorySlug}/compare/${parsed.canonicalSlug}`;
   const supportedClusterCategory = getSupportedClusterCategory(categorySlug);
@@ -634,15 +626,7 @@ async function getCachedComparePageModel(
     (product) => product.slug === parsed.rightKey
   );
   if (leftProduct && rightProduct) {
-    const isMaintainedRoute = await hasMaintainedProductCompareRoute({
-      merchantId: merchant.id,
-      merchantSlug: args.merchantSlug,
-      categorySlug: args.categorySlug,
-      comparisonSlug: parsed.canonicalSlug,
-      storeUrl,
-    });
-
-    if (!isMaintainedRoute) {
+    if (!(await approval.isProductApproved())) {
       logCompareRouteMiss({
         ...args,
         canonicalSlug: parsed.canonicalSlug,

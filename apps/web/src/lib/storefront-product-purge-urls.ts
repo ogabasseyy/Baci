@@ -14,11 +14,11 @@ import { resolveStorefrontProductPurgeCategorySlug } from './storefront-product-
 export const PURGE_WHOLE_STOREFRONT_THRESHOLD = 50;
 
 // Cloudflare accepts at most 30 URL targets per request on non-Enterprise
-// plans. Keep post-response invalidation bounded to 15 batches (covering both
+// plans. Keep post-response invalidation bounded to 16 batches (covering variant generations,
 // canonical and bot-partitioned HTML URLs at the 50-product threshold); if
 // product and related-article targets exceed this count, callers use the
 // hostname-wide purge instead of starting an unbounded tail of requests.
-export const PURGE_WHOLE_STOREFRONT_URL_THRESHOLD = 450;
+export const PURGE_WHOLE_STOREFRONT_URL_THRESHOLD = 480;
 
 /**
  * One product's purge target: its slug plus the canonical category segment of
@@ -238,6 +238,14 @@ export function buildStorefrontProductPurgeUrls(
           urls,
           `https://${hostname}/products/${encodeURIComponent(entry.slug)}`
         );
+        // The apex Worker keys every variant by this per-product generation.
+        // Evict it even when the old category or variant list is unavailable.
+        if (
+          hostname === 'ogabassey.com' &&
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.slug)
+        ) {
+          urls.add(`https://${hostname}/.baci-variant/v1/${entry.slug}`);
+        }
       }
 
       // Category listing pages list their products, so a product entering,

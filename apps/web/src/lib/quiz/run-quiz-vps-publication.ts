@@ -11,9 +11,9 @@ import type {
   QuizTableSweepWatermark,
 } from './quiz-sweep-watermarks';
 import {
-  resetQuizEdgeWebPublisher,
-  runQuizEdgeWebPublisher,
-} from './run-quiz-edge-web-publisher';
+  resetQuizEdgePublisher,
+  runQuizEdgePublisher,
+} from './run-quiz-edge-publisher';
 import { createQuizGoLivePushWorker } from './run-quiz-go-live-push-worker';
 
 type Client = SupabaseClient<Database>;
@@ -31,7 +31,7 @@ function newPushWorker() {
 }
 
 export function resetQuizVpsPublication() {
-  resetQuizEdgeWebPublisher();
+  resetQuizEdgePublisher();
   previousPushEventWatermark = undefined;
   runPushWorker = newPushWorker();
 }
@@ -50,14 +50,12 @@ export async function runQuizVpsPublication(
     watermarks: QuizSweepWatermarks;
   }
 ) {
-  const publication = runQuizEdgeWebPublisher(
+  const publication = runQuizEdgePublisher(
     client,
     force,
     watermarks,
     wait
-  ).catch(() =>
-    logger.warn({ message: 'Quiz Edge web publisher task failed' })
-  );
+  ).catch(() => logger.warn({ message: 'Quiz Edge publisher task failed' }));
   let push: Promise<void> | undefined;
   if (process.env.QUIZ_GO_LIVE_PUSH_ENABLED === 'true') {
     const observed = watermarks.events;

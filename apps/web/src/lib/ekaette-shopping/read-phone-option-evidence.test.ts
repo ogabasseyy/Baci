@@ -133,3 +133,30 @@ it.each([
     ).colors
   ).toEqual(expected);
 });
+
+it.each([
+  'I prefer blue instead.',
+  'I prefer blue if available. How much?',
+])('keeps a qualified preference in %s', (text) => {
+  expect(
+    readPhoneOptionEvidence(
+      text,
+      { ...target, optionEvidence: { colors: 'I prefer blue' } },
+      true,
+      true
+    ).colors
+  ).toEqual(['blue']);
+});
+it.each([
+  "I don't want the one you recommended in blue.",
+  'the one you recommended in blue',
+])('rejects a negated recommendation with quote %s', (colors) => {
+  expect(
+    readPhoneOptionEvidence(
+      "I don't want the one you recommended in blue.",
+      { ...target, optionEvidence: { colors } },
+      true,
+      true
+    ).colors
+  ).toEqual([]);
+});

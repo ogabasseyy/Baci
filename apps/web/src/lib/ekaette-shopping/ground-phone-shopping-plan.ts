@@ -2,6 +2,7 @@ import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options'
 import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-comparison-clauses';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { splitSharedPhoneComparisonOptions } from '@/app/api/chat/split-shared-phone-comparison-options';
@@ -207,7 +208,14 @@ export function groundPhoneShoppingPlan({
         pick &&
         ((target.storage.length === 1 &&
           target.storage[0] === pick.storage[0]) ||
-          (!target.storage.length && options.colors.length))
+          (!target.storage.length &&
+            options.colors.length &&
+            Boolean(
+              lookup &&
+                getPhoneLookupSubject(text)?.value &&
+                target.optionEvidence?.colors &&
+                !/[.?!;]\s+\S/u.test(text)
+            )))
           ? pick
           : undefined;
       const storage = targetFields.storage.safeParse(

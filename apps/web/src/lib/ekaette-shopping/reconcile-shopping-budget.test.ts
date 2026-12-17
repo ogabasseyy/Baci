@@ -32,3 +32,11 @@ it('preserves a direct bound over conflicting planner output', () => {
     reconcileShoppingBudget('under ₦400k', 'NGN', plan).price
   ).toMatchObject({ amount: 400000, exclusive: true });
 });
+
+it.each([
+  'I can spend between ₦500k and a million.',
+  'My budget is at least ₦500k',
+  'My budget has risen to ₦500k or more.',
+])('does not invert a lower bound in %s', (latest) => {
+  expect(reconcileShoppingBudget(latest, 'NGN', plan).invalid).toBe(true);
+});

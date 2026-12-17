@@ -90,3 +90,14 @@ it('preserves genuine comparisons, other preferences, and unresolved references'
   for (const item of plans) expect(focusLookup(item, prior, text)).toBe(item);
   expect(focusLookup(echoed, prior, 'Compare them in blue.')).toBe(echoed);
 });
+
+it.each([
+  'Do you have both in blue?',
+  'Do you have them in blue?',
+])('preserves a plural lookup for %s', (latest) => {
+  const proposal = {
+    ...echoed,
+    targets: [other, { ...change, optionEvidence: { colors: latest } }],
+  };
+  expect(focusLookup(proposal, prior, latest)).toBe(proposal);
+});

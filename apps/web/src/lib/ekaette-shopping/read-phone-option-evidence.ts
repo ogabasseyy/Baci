@@ -15,6 +15,7 @@ function explicitFinishes(options: string, proposed: string[]) {
   // Validate a complete group of merchant-defined alternatives together.
   // Mask longer spans first so "mystic bronze" does not also select "bronze".
   let remaining = phoneOptionWords(options)
+    .replace(/\b(?:instead|if available|if possible)\s*$/i, ' ')
     .replace(/\bas (?:the )?(?:finish|colou?r)\b/g, ' ')
     .replace(/\bof (storage|capacity)\b/g, ' $1 ');
   const matched = new Set<string>();
@@ -35,7 +36,14 @@ function referencedFinishes(subject: string, proposed: string[]) {
   // Check the whole modifier, so a nested "in" cannot switch the
   // reference from the phone to the object of a use case.
   const modifier = /\b(?:in|with|for|of|on|at|to|from|about)\b/i.exec(subject);
-  if (!modifier || isPhoneOptionExcluded(subject.slice(0, modifier.index)))
+  if (!modifier) return [];
+  const before = subject.slice(0, modifier.index);
+  if (
+    isPhoneOptionExcluded(before) ||
+    Array.from(before.matchAll(/\b\p{L}+/gu)).some((word) =>
+      isPhoneOptionExcluded(before.slice(0, word.index))
+    )
+  )
     return [];
   const options = subject.slice(modifier.index);
   return explicitFinishes(options, proposed);

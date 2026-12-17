@@ -23,12 +23,28 @@ function detachedLimit(
   const { cues } = getFastCatalogBudgetCues(text);
   if (cues.length !== 1) return;
   const [cue] = cues;
+  // Recover only a detached budget declaration ending in a single amount.
+  // Other operators must keep the original parser's rejection.
+  if (!/\bbudget\b/i.test(cue.phrase)) return;
   const words = text
     .split(/\s+/u)
     .filter((token) => /[\p{N}\p{Sc}]/u.test(token));
   if (
     words.length !== 1 ||
     !text.slice(cue.start + cue.phrase.length).includes(words[0])
+  )
+    return;
+  const gap = text.slice(cue.start + cue.phrase.length, text.indexOf(words[0]));
+  if (
+    !/\b(?:is|to|now|at)\s*$/i.test(gap) ||
+    /\b(?:between|minimum|least|from|over|above|more|greater|exceed|starting|range|under|below|less|not|without)\b/i.test(
+      gap
+    ) ||
+    !/^\s*(?:[.!?;]|$)/u.test(
+      text.slice(
+        text.indexOf(words[0]) + words[0].replace(/[.!?;]+$/u, '').length
+      )
+    )
   )
     return;
   const amounts = readShoppingAmounts(text, currency);

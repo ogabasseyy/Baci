@@ -257,3 +257,37 @@ it('grounds a reason for the active recommendation after a budget change', () =>
         ?.previousPick
   ).toMatchObject({ productId, gb: 256, condition: 'used' });
 });
+
+it('leaves capacity and condition open on a broad colour lookup', () => {
+  const result = refine(
+    'I prefer blue. What storage sizes are available?',
+    'I prefer blue',
+    'blue',
+    [],
+    { ...prior, targets: [{ ...phone, conditions: [] }] }
+  );
+  expect(result?.targets[0]).toMatchObject({
+    colors: ['blue'],
+    conditions: [],
+    storage: [],
+  });
+});
+
+it('keeps the tier when a single referenced pick is requested without an echoed storage value', () => {
+  expect(
+    refine(
+      'Do you have the one you recommended in blue?',
+      'the one you recommended in blue',
+      'blue',
+      []
+    )?.targets[0].storage
+  ).toEqual([256]);
+});
+it('does not narrow a pair to one capacity just because a colour is requested', () => {
+  expect(
+    refine('I prefer blue instead.', 'I prefer blue', 'blue', [], {
+      ...prior,
+      targets: [phone, { ...phone, model: 'pixel 8' }],
+    })?.targets[0].storage
+  ).toEqual([]);
+});

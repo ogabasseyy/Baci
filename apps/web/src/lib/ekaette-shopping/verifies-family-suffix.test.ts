@@ -47,3 +47,13 @@ it('scopes a requirement to the abbreviated operand during compilation', async (
     true,
   ]);
 });
+
+it('repeats attached selection constraints on each abbreviated operand', () => {
+  const expanded = verifiesFamilySuffix(
+    ['iphone 12', 'iphone 13'],
+    'Which used blue 256 GB iPhone should I buy, the 12 or the 13?'
+  );
+  expect(expanded).toContain(
+    'used blue 256 GB iphone 12 or the used blue 256 GB iphone 13'
+  );
+});

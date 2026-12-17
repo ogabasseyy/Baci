@@ -85,19 +85,23 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     !/^[?.!\s]*$/u.test(tail.slice(second.end))
   )
     return;
-  // Reattach only the condition attached to the shared family, then let
+  // Reattach the options attached to the shared family, then let
   // the ordinary per-model option checks inspect both complete operands.
-  const { conditions } = parseRequestedPhoneOptions(
+  const { conditions, storage, colors } = parseRequestedPhoneOptions(
     text.slice(0, anchor.index) + models[0]
   );
-  const condition =
-    conditions.length === 1 ? `${conditions[0].replace('_', ' ')} ` : '';
+  const shared = [
+    ...conditions.map((c) => c.replace('_', ' ')),
+    ...colors,
+    ...storage.map((gb) => `${gb} GB`),
+    '',
+  ].join(' ');
   return [
     prefix,
-    condition,
+    shared,
     models[0],
     tail.slice(0, second.start),
-    condition,
+    shared,
     models[1],
     tail.slice(second.end),
   ].join('');

@@ -194,3 +194,16 @@ it.each([
     check(latest, latest, ['open_box', 'used'])?.unverifiedRequirements
   ).toBe(true);
 });
+
+it.each([
+  'midnight',
+  'teal',
+  '256 gigabytes',
+])('keeps an independent %s exclusion unverified', (option) => {
+  expect(
+    check(`I don't want used. No ${option}.`, "I don't want used", [
+      'new',
+      'open_box',
+    ])?.unverifiedRequirements
+  ).toBe(true);
+});

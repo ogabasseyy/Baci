@@ -2,6 +2,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
+import { exactModel } from './resolve-proposed-models';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // Resolve a single link from the plan to the active choice. Prior state can
@@ -17,7 +18,7 @@ export function resolveLookupReference(
   const index = target.reference;
   if (
     index === undefined ||
-    prior.targets[index]?.model !== target.model.toLowerCase()
+    prior.targets[index]?.model !== exactModel(target.model)
   )
     return;
   if (
@@ -71,8 +72,8 @@ export function focusLookup(
   const lookup = resolveLookupReference(focused, prior);
   if (
     !lookup ||
-    prior.targets[1 - lookup.index].model !== peer.model.toLowerCase() ||
-    peer.model.toLowerCase() === active.model.toLowerCase()
+    prior.targets[1 - lookup.index].model !== exactModel(peer.model) ||
+    exactModel(peer.model) === exactModel(active.model)
   )
     return plan;
   const change = readPhoneOptionEvidence(

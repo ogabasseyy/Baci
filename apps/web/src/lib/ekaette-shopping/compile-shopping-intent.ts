@@ -13,6 +13,7 @@ import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
+import { savedLookupTargets } from './suggested-phone-target';
 import { verifiedConditionExclusion as checkExclusion } from './verified-condition-exclusion';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
 
@@ -152,8 +153,7 @@ export function compileShoppingIntent(
           plan.priority as keyof typeof phoneShoppingSpecTopics
         ]
       : undefined;
-  // Keep the SKU for the same hardware even when the shopper changes
-  // their budget. Only the current merchant listing supplies its facts.
+  // Only the current listing supplies facts for a saved SKU.
   const priorIndices = targets.map((target, index) => {
     const reference = plan.targets[index].reference;
     const previousIndex =
@@ -189,7 +189,7 @@ export function compileShoppingIntent(
       ? prior
       : {
           version: 1,
-          targets,
+          targets: savedLookupTargets(targets, plan, prior, message),
           budget: plan.budget,
           ...(pins.some(Boolean) ? { selectedSkus: pins } : {}),
           ...(pinnedProducts.length && pinnedProducts.length === targets.length

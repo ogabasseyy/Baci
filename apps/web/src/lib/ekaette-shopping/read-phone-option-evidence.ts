@@ -13,6 +13,7 @@ const PREFERENCE =
 
 function optionGroup(value: string) {
   return value
+    .replace(/\bplease\s*[.!?]*$/iu, ' ')
     .replace(
       /\bfor (?:this|that|the same|the first|the second|the former|the latter) (?:one|phone|model)\s*[.!?]*$/iu,
       ' '
@@ -90,7 +91,9 @@ export function readPhoneOptionEvidence(
       ? (referencedConfiguration(clause) ?? broadOptions)
       : undefined;
   const source = subjectOptions?.split(/\b(?:instead of|rather than)\b/iu)[0];
-  const evidence = phoneOptionWords(target.optionEvidence?.colors ?? '');
+  const evidence = phoneOptionWords(
+    target.optionEvidence?.colors ?? source ?? ''
+  );
   const finishes =
     source && evidence.trim() && text.includes(evidence)
       ? explicitFinishes(source, target.colors).filter((color) =>
@@ -106,7 +109,7 @@ export function readPhoneOptionEvidence(
     if (!cited.trim() || !text.includes(cited)) return [];
     return clause
       .split(
-        /[.!?;](?!\d)|(?:,\s*|\s+(?:and|but)\s+)(?=(?:(?:i|we)\s+)?(?:prefer|want|need|would)\b)/iu
+        /[.!?;](?!\d)|\b(?:but\s+)?(?:only\s+)?if\s+(?:it['’]s|it is|they are)\s+|(?:,\s*|\s+(?:and|but)\s+)(?=(?:(?:i|we)\s+)?(?:prefer|want|need|would)\b)/iu
       )
       .map((part) => part.trim())
       .filter((part) => {

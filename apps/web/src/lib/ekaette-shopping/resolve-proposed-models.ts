@@ -3,7 +3,7 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
 
-function exactModel(text: string) {
+export function exactModel(text: string) {
   const matches = matchOgabasseyPhoneModels(text);
   const [match] = matches;
   return matches.length === 1 && match?.start === 0 && match.end === text.length

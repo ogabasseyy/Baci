@@ -189,3 +189,11 @@ it('retains attached storage predicates', () => {
     )
   ).toContain('256 GB iphone 13');
 });
+it('grounds shared independent requirements', () => {
+  expect(
+    verifiesFamilySuffix(
+      ['iphone 12', 'iphone 13'],
+      'Which iPhone should I buy if I need 256 GB, the 12 or the 13?'
+    )
+  ).toContain('256 GB iphone 13');
+});

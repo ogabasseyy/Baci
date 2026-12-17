@@ -153,7 +153,7 @@ it.each([
   ).not.toContain('red');
 });
 
-it('keeps the recommended config when a lookup echoes an empty comparison peer', async () => {
+it('saves only explicit filters when a lookup echoes an empty comparison peer', async () => {
   const other = { model: 'iphone 12', colors: [], storage: [], conditions: [] };
   const turn = await runPhoneShoppingTurn({
     ...options(),
@@ -182,7 +182,7 @@ it('keeps the recommended config when a lookup echoes an empty comparison peer',
     },
   });
   expect(turn?.state?.targets).toMatchObject([
-    { ...phone, storage: [256], colors: ['blue'] },
+    { ...phone, storage: [], colors: ['blue'] },
   ]);
 });
 

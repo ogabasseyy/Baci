@@ -109,7 +109,10 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
     .replace(/[,?:]\s*(?:the\s+)?$/iu, '')
     .split(/\b(?:would|should|do|can|could)\s+(?:you|i|we)\b/iu)
     .flatMap((part) => {
-      const modifier = part
+      const modifier = (
+        part.split(/\b(?:if\s+)?(?:i|we)\s+(?:need|want|prefer)\s+/iu).at(-1) ??
+        ''
+      )
         .trim()
         .replace(/^(?:has|offers)\s+/iu, '')
         .split(/\b(?:has|takes|offers)\b/iu)[0]

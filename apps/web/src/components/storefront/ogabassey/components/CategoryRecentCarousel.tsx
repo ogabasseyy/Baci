@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import {
@@ -33,6 +33,8 @@ interface CategoryRecentCarouselProps {
   basePath?: string;
   /** Optional selector whose presence in the DOM disables in-carousel ad activation. */
   disableAdWhenSelectorPresent?: string;
+  /** Optional ancestor container selector scoping `disableAdWhenSelectorPresent` lookups. */
+  disableAdScopeSelector?: string;
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
   prioritizeLeadImage?: boolean;
@@ -52,6 +54,7 @@ export function CategoryRecentCarousel({
   basePath: basePathOverride,
   categoryName,
   categoryImage,
+  disableAdScopeSelector,
   disableAdWhenSelectorPresent,
   prioritizeLeadImage = true,
   preloadLeadImage = prioritizeLeadImage,
@@ -59,6 +62,7 @@ export function CategoryRecentCarousel({
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
   const basePath = basePathOverride ?? merchant?.basePath ?? '';
+  const sectionRef = useRef<HTMLElement>(null);
   const [isAdSuppressed, setIsAdSuppressed] = useState(false);
 
   useEffect(() => {
@@ -67,25 +71,34 @@ export function CategoryRecentCarousel({
       return;
     }
 
+    const scopeRoot = disableAdScopeSelector
+      ? (sectionRef.current?.closest(disableAdScopeSelector) ?? null)
+      : document.body;
+
+    if (!scopeRoot) {
+      setIsAdSuppressed(false);
+      return;
+    }
+
     const syncSuppression = () => {
       setIsAdSuppressed(
-        Boolean(document.querySelector(disableAdWhenSelectorPresent))
+        Boolean(scopeRoot.querySelector(disableAdWhenSelectorPresent))
       );
     };
 
     syncSuppression();
 
-    if (typeof MutationObserver === 'undefined' || !document.body) {
+    if (typeof MutationObserver === 'undefined') {
       return;
     }
 
     const observer = new MutationObserver(syncSuppression);
-    observer.observe(document.body, {
+    observer.observe(scopeRoot, {
       childList: true,
       subtree: true,
     });
     return () => observer.disconnect();
-  }, [disableAdWhenSelectorPresent]);
+  }, [disableAdScopeSelector, disableAdWhenSelectorPresent]);
 
   const productSlides: LaunchProductSlide[] =
     selectCategoryRecentCarouselProducts(products).map(
@@ -169,7 +182,7 @@ export function CategoryRecentCarousel({
   return (
     // Layout wrapper only (no aria-label, so it isn't a second landmark); the
     // LaunchCarousel region below carries the accessible name.
-    <section className="mx-auto mb-4 px-4 md:px-6">
+    <section ref={sectionRef} className="mx-auto mb-4 px-4 md:px-6">
       <LaunchCarousel
         preloadFirstSlide={preloadLeadImage}
         prioritizeFirstSlide={prioritizeLeadImage}

@@ -101,6 +101,7 @@ describe('CategoryCommittedHeaderHero', () => {
     expect(mockRecentCarousel).toHaveBeenCalledWith(
       expect.objectContaining({
         basePath: '',
+        disableAdScopeSelector: '[data-category-page-shell]',
         disableAdWhenSelectorPresent: '[data-category-listing-filtered]',
         preloadLeadImage: false,
         prioritizeLeadImage: true,

@@ -47,7 +47,7 @@ async function CategoryListingRuntime(props: PageProps) {
 
 export default function CategoryPageRoute(props: PageProps) {
   return (
-    <>
+    <div data-category-page-shell="">
       <CategoryLeadImagePreload params={props.params} />
       <CategoryCommittedHeaderHero
         params={props.params}
@@ -62,6 +62,6 @@ export default function CategoryPageRoute(props: PageProps) {
       <Suspense fallback={<CategoryListingStreamFallback />}>
         <CategoryListingRuntime {...props} />
       </Suspense>
-    </>
+    </div>
   );
 }

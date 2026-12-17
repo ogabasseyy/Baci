@@ -22,7 +22,7 @@ import { isCategoryUnavailable } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
 
 const CATEGORY_COMMITTED_HERO_HIDE_CSS =
-  'body:has([data-category-listing-filtered]) [data-category-committed-hero]{display:none}';
+  '[data-category-page-shell]:has([data-category-listing-filtered]) [data-category-committed-hero]{display:none}';
 
 interface CategoryCommittedHeroProps {
   params: Promise<{ slug: string; category: string }>;
@@ -121,6 +121,7 @@ export async function CategoryCommittedHeaderHero({
                 basePath={basePath}
                 categoryImage={categoryImage}
                 categoryName={displayTitle}
+                disableAdScopeSelector="[data-category-page-shell]"
                 disableAdWhenSelectorPresent="[data-category-listing-filtered]"
                 key={category}
                 preloadLeadImage={false}

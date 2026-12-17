@@ -91,6 +91,7 @@
 @source "../../components/ui/skeletons.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */
 
-body:has([data-category-listing-filtered]) [data-category-committed-hero] {
+[data-category-page-shell]:has([data-category-listing-filtered])
+  [data-category-committed-hero] {
   display: none;
 }

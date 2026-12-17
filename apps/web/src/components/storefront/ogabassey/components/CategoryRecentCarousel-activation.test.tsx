@@ -165,4 +165,46 @@ describe('CategoryRecentCarousel real LaunchCarousel activation', () => {
       lateMarker.remove();
     }
   });
+
+  it('scopes disableAdWhenSelectorPresent to the active disableAdScopeSelector container', async () => {
+    const inactiveShell = document.createElement('div');
+    inactiveShell.setAttribute('data-category-page-shell', '');
+    const inactiveMarker = document.createElement('div');
+    inactiveMarker.setAttribute('data-category-listing-filtered', '');
+    inactiveShell.appendChild(inactiveMarker);
+    document.body.appendChild(inactiveShell);
+
+    try {
+      const { container, unmount } = render(
+        <div data-category-page-shell="">
+          <CategoryRecentCarousel
+            categoryName="Smartphones"
+            disableAdScopeSelector="[data-category-page-shell]"
+            disableAdWhenSelectorPresent="[data-category-listing-filtered]"
+            products={PRODUCTS}
+          />
+        </div>
+      );
+
+      act(() => {
+        fireEvent.pointerDown(window);
+      });
+
+      expect(screen.getByTestId('ad-unit')).toBeInTheDocument();
+
+      const activeShell = container.querySelector('[data-category-page-shell]');
+      const activeMarker = document.createElement('div');
+      activeMarker.setAttribute('data-category-listing-filtered', '');
+
+      await act(async () => {
+        activeShell?.appendChild(activeMarker);
+        await Promise.resolve();
+      });
+
+      expect(screen.queryByTestId('ad-unit')).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      inactiveShell.remove();
+    }
+  });
 });

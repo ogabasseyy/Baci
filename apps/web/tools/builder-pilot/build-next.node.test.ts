@@ -65,6 +65,7 @@ test('runs typegen, typed navigation, and the exact private route build with off
     'src/app/builder/experience/preview/page.tsx',
     'src/app/api/csrf/route.ts',
     'src/app/api/builder-experience/preview/route.ts',
+    'src/app/api/builder/mobile-draft/route.ts',
   ].join(',');
   assert.deepEqual(result.stdout.trimEnd().split('\n'), [
     'pnpm <exec> <next> <typegen>',

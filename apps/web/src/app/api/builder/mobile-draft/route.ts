@@ -26,6 +26,8 @@ import { parseExperienceManifest } from '@/schemas/experience-manifest';
 import { mobileDraftInput } from '@/schemas/mobile-draft';
 import { getBuilderRequestContext } from '../builder-request-context';
 import { confirmMobileSave } from './confirm-mobile-save';
+import { relayMobileDraft } from './relay';
+import { mobileRelayPolicy } from './relay-policy';
 import { rewriteMobileHeadline } from './rewrite-mobile-headline';
 
 const reply = (body: unknown, status = 200) =>
@@ -42,6 +44,9 @@ export async function POST(request: Request) {
   if (!parsed?.success) return reply({ error: 'Invalid draft request.' }, 400);
   const input = parsed.data;
   const { merchantId } = input;
+  const runtime = getExperienceOwnerRuntime();
+  const policy = mobileRelayPolicy(request, input, runtime);
+  if (policy instanceof Response) return policy;
   if (input.action === 'upload' && input.target === 'template') {
     try {
       const access = await getBuilderRequestContext(
@@ -71,7 +76,6 @@ export async function POST(request: Request) {
       return reply({ error: 'Unable to upload template banner.' }, 503);
     }
   }
-  const runtime = getExperienceOwnerRuntime();
   let ctx: Awaited<ReturnType<typeof requireExperienceOwner>>;
   try {
     ctx = await requireExperienceOwner({ merchantId, supabase: auth.supabase });
@@ -101,6 +105,9 @@ export async function POST(request: Request) {
     const head = await currentDraft(ctx);
     if (!head)
       return input.action === 'inspect' ? reply({ draft: null }) : conflict();
+    if (policy === 'relay') {
+      return relayMobileDraft(request, input);
+    }
     if (!runtime?.captureMobileDraft)
       return reply({ error: 'Private preview is offline.' }, 503);
     const replayBase =

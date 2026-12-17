@@ -424,6 +424,12 @@ BEGIN
  IF prior.products=stage->'products' AND prior.identities=stage->'identities' THEN
    PERFORM private.refresh_brilstash_full((stage->>'merchantId')::uuid);
    IF private.brilstash_source_fingerprint(prior.installation_id) IS DISTINCT FROM source_hash
+     OR NOT EXISTS (SELECT FROM private.brilstash_installations i
+       JOIN private.brilstash_credentials c ON c.installation_id=i.id AND c.id=i.intended_credential_id
+       WHERE i.id=prior.installation_id AND i.admission='open' AND i.retired_at IS NULL
+       AND i.serving_revision=prior.serving_revision AND i.catalogue_revision=prior.catalogue_revision
+       AND i.credential_revision=prior.credential_revision AND i.active_generation_id=prior.pilot_generation_id
+       AND c.id=prior.credential_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()))
      OR source_hash IS NULL OR NOT EXISTS (SELECT FROM private.brilstash_full_refreshes WHERE release_id=prior.id AND checked_at=statement_timestamp())
    THEN RAISE EXCEPTION 'BrilStash release was not refreshed'; END IF;
    RETURN 'unchanged';

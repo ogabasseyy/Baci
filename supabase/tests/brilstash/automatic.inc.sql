@@ -1,3 +1,4 @@
+\ir legacy-stock.inc.sql
 SAVEPOINT automatic;
 CREATE OR REPLACE FUNCTION private.brilstash_source_fingerprint(p_installation uuid)
 RETURNS text LANGUAGE sql STABLE SET search_path='' AS $$ SELECT repeat('d',64) $$;

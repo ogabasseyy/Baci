@@ -2,7 +2,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 \ir pgtap_public_execute.sql
 SET LOCAL search_path = public, extensions;
-SELECT plan(17);
+SELECT plan(20);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -25,13 +25,23 @@ VALUES
   ('44444444-4444-4444-8444-444444444711','22222222-2222-4222-8222-222222222711',
     'First','Synthetic',100,'active','SYN-1',5,5,true,false,'Gaming','33333333-3333-4333-8333-333333333711','[]'),
   ('44444444-4444-4444-8444-444444444712','22222222-2222-4222-8222-222222222711',
-    'Second','Synthetic',200,'active','SYN-2',5,5,true,true,'Gaming','33333333-3333-4333-8333-333333333711','[]');
-INSERT INTO public.product_variants (id,product_id,merchant_id,attributes,sku,stock_quantity)
+    'Second','Synthetic',200,'active','SYN-2',5,5,true,true,'Gaming','33333333-3333-4333-8333-333333333711','[]'),
+  ('44444444-4444-4444-8444-444444444713','22222222-2222-4222-8222-222222222711',
+    'Inventory anchor only','Synthetic',300,'active','SYN-ANCHOR-PRODUCT',5,5,true,true,'Gaming','33333333-3333-4333-8333-333333333711','[]');
+INSERT INTO public.product_variants (id,product_id,merchant_id,attributes,sku,stock_quantity,is_inventory_anchor)
 VALUES
   ('99999999-9999-4999-8999-999999999711','44444444-4444-4444-8444-444444444712',
-    '22222222-2222-4222-8222-222222222711','{"size":"Small"}','SYN-2-S',5),
+    '22222222-2222-4222-8222-222222222711','{"size":"Small"}','SYN-2-S',5,false),
   ('99999999-9999-4999-8999-999999999712','44444444-4444-4444-8444-444444444712',
-    '22222222-2222-4222-8222-222222222711','{"size":"Large"}','SYN-2-L',5);
+    '22222222-2222-4222-8222-222222222711','{"size":"Large"}','SYN-2-L',5,false),
+  ('99999999-9999-4999-8999-999999999713','44444444-4444-4444-8444-444444444713',
+    '22222222-2222-4222-8222-222222222711','{}','SYN-ANCHOR-INTERNAL',5,true);
+-- Reproduce a historical variant flag/anchor pair. Current catalog writes
+-- cannot create it. Restore the single catalog trigger before taking a snapshot.
+ALTER TABLE public.products DISABLE TRIGGER trg_validate_product_inventory_anchor;
+UPDATE public.products SET inventory_anchor_variant_id='99999999-9999-4999-8999-999999999713'
+  WHERE id='44444444-4444-4444-8444-444444444713';
+ALTER TABLE public.products ENABLE TRIGGER trg_validate_product_inventory_anchor;
 INSERT INTO public.marketplace_integrations(id,merchant_id,platform,shop_id,marketplace_key,country_code,is_active)
 VALUES ('55555555-5555-4555-8555-555555555711','22222222-2222-4222-8222-222222222711',
   'jumia','synthetic-shop-a','synthetic-client','NG',true);
@@ -56,12 +66,14 @@ SELECT ok(NOT has_table_privilege('authenticated','private.jumia_verified_batch_
 
 SELECT set_config('test.jumia_handoff_proof',
   handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)::text,true);
-SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionProductCount','2',
-  'complete proof includes both frozen products');
-SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionItemCount','3',
-  'complete proof includes both variants and the standalone product');
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionProductCount','3',
+  'complete proof includes every frozen product');
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb->>'selectionItemCount','4',
+  'complete proof includes sellable variants and both product-level SKUs');
 SELECT is(current_setting('test.jumia_handoff_proof')::jsonb #>> '{intent,items,2,parentSku}','SYN-2-S',
   'variant parent SKU is canonical and deterministic');
+SELECT is(current_setting('test.jumia_handoff_proof')::jsonb #>> '{intent,items,3,sellerSku}','SYN-ANCHOR-PRODUCT',
+  'consistent inventory anchor falls back to the product SKU');
 SELECT is((SELECT count(*)::integer FROM public.jumia_product_export_batches WHERE merchant_id =
   '22222222-2222-4222-8222-222222222711'),0,'review alone creates no intent');
 
@@ -72,6 +84,10 @@ SELECT set_config('test.jumia_handoff_batch',
   handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb)::text,true);
 SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'replayed','false','verified handoff creates once');
 SELECT is(current_setting('test.jumia_handoff_batch')::jsonb->>'status','preflight','new intent stays inert');
+SELECT is((SELECT source_variant_id FROM public.jumia_product_export_batch_items WHERE
+  batch_id=(current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id')::uuid
+  AND source_product_id='44444444-4444-4444-8444-444444444713'),
+  NULL::uuid,'persisted anchor-only intent does not target the inventory variant');
 SELECT is((SELECT count(*)::integer FROM public.jumia_product_export_batch_feeds
   WHERE batch_id=(current_setting('test.jumia_handoff_batch')::jsonb->>'batch_id')::uuid),0,'no provider feed was created');
 
@@ -94,6 +110,15 @@ SELECT isnt(handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_re
   current_setting('test.jumia_handoff_proof')::jsonb->>'digest','same-client shop retarget changes exact proof');
 SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb
   || '{"idempotencyKey":"stale-new-key"}')$q$,'22023',NULL,'new key cannot stage a stale shop digest');
+SELECT set_config('test.jumia_handoff_retarget_digest',
+  handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_refs')::jsonb)->>'digest',true);
+RESET ROLE;
+UPDATE public.products SET price=101 WHERE id='44444444-4444-4444-8444-444444444711';
+SET LOCAL ROLE authenticated;
+SELECT throws_ok($q$SELECT handoff_jumia_export_batch_v1(current_setting('test.jumia_handoff_submit')::jsonb
+  || jsonb_build_object('idempotencyKey','unconfirmed-new-source','digest',
+    current_setting('test.jumia_handoff_retarget_digest')))$q$,
+  '22023',NULL,'a same-shop source edit refuses a new intent');
 RESET ROLE;
 UPDATE public.marketplace_integrations SET is_active=false WHERE id='55555555-5555-4555-8555-555555555711';
 UPDATE public.jumia_product_export_selections SET captured_at=now()-interval '2 hours',

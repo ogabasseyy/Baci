@@ -101,22 +101,22 @@ describe('retired Jumia product import POST', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('denies an invalid CSRF token before authentication', async () => {
+  it('denies an invalid CSRF token for an authenticated caller', async () => {
     const res = await POST(makeRequest(validBody, 'wrong-token'));
 
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: 'Invalid CSRF token' });
-    expect(mocks.authenticateApiRequest).not.toHaveBeenCalled();
+    expect(mocks.authenticateApiRequest).toHaveBeenCalledOnce();
   });
 
-  it('denies an unauthenticated request after CSRF validation', async () => {
+  it('denies an unauthenticated request before CSRF validation', async () => {
     mocks.authenticateApiRequest.mockResolvedValue({
       user: null,
       error: 'Not authenticated',
       supabase: null,
     });
 
-    const res = await POST(makeRequest(validBody));
+    const res = await POST(makeRequest(validBody, 'wrong-token'));
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: 'Unauthorized' });

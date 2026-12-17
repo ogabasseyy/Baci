@@ -94,4 +94,11 @@ describe('verified Jumia batch handoff', () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(merchant).not.toHaveBeenCalled();
   });
+
+  it('authenticates the retired route before looking at CSRF', async () => {
+    authenticate.mockResolvedValue({ user: null, supabase: null });
+    csrf.mockResolvedValue({ valid: false });
+    expect((await retired(request({ legacy: true }))).status).toBe(401);
+    expect(csrf).not.toHaveBeenCalled();
+  });
 });

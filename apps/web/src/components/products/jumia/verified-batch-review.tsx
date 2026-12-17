@@ -2,82 +2,78 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { fetchWithCsrf } from '@/lib/api-client';
 import {
+  type BatchHandoffReceipt,
   type BatchReview,
   type BatchReviewRequest,
-  batchHandoffResponseSchema,
   batchReviewSchema,
 } from '@/schemas/jumia/verified-batch-handoff';
-import { requestDeadline } from './request-deadline';
-
-const endpoint = '/api/marketplace/jumia/products/export-batches';
-
-function retryKey(digest: string) {
-  const candidate = crypto.randomUUID();
-  try {
-    const storageKey = `jumia-staged-batch:${digest}`;
-    const previous = sessionStorage.getItem(storageKey);
-    if (previous && /^[0-9a-f-]{36}$/.test(previous)) return previous;
-    sessionStorage.setItem(storageKey, candidate);
-  } catch {
-    // The in-memory confirmation still preserves the key for a retry.
-  }
-  return candidate;
-}
+import { BatchHandoffReceiptView } from './batch-handoff-receipt';
+import { pendingBatchConfirmations } from './pending-batch-confirmation';
 
 export function VerifiedBatchReview({
+  actorId,
   reference,
   businessClientCode,
 }: {
+  actorId: string;
   reference: BatchReviewRequest;
   businessClientCode: string;
 }) {
   const [preview, setPreview] = useState<BatchReview | null>(null);
-  const [batchId, setBatchId] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<BatchHandoffReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
-  const confirmationKey = useRef<string | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
 
   async function submit(confirm: boolean) {
-    if (pending.current || batchId) return;
+    if (pending.current || receipt) return;
     if (confirm && !preview) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setError(null);
     try {
-      let payload: object = reference;
+      const scope = { actorId, merchantId: reference.merchantId };
       if (preview && confirm) {
-        confirmationKey.current ??= retryKey(preview.digest);
-        payload = {
-          ...reference,
-          digest: preview.digest,
-          idempotencyKey: confirmationKey.current,
-        };
-      }
-      const { body, ok, status } = await requestDeadline.run(
-        async (signal) => {
-          const response = await fetchWithCsrf(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal,
-          });
-          return {
-            body: await response.json(),
-            ok: response.ok,
-            status: response.status,
-          };
-        },
-        {
-          timeoutMs: 15_000,
-          timeoutMessage: 'Jumia batch request timed out',
-          parentSignal: controller.signal,
+        let saved: ReturnType<typeof pendingBatchConfirmations.save>;
+        try {
+          saved = pendingBatchConfirmations.save(
+            scope,
+            reference,
+            preview.digest,
+            preview.selectionItemCount
+          );
+        } catch {
+          setError(
+            'This browser could not save the confirmation for recovery. No request was sent.'
+          );
+          return;
         }
+        if (!saved) {
+          setError('Retry the saved confirmation before starting a new batch.');
+          return;
+        }
+        const result = await pendingBatchConfirmations.confirm(
+          scope,
+          saved,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        if (result.receipt) setReceipt(result.receipt);
+        else {
+          setPreview(null);
+          setError(
+            'This selection or shop changed. Refresh the Gaming preview and review the full batch again.'
+          );
+        }
+        return;
+      }
+      const { body, status } = await pendingBatchConfirmations.request(
+        reference,
+        controller.signal
       );
       if (controller.signal.aborted) return;
       if (status === 402) {
@@ -86,24 +82,12 @@ export function VerifiedBatchReview({
       }
       if (status === 409 && body?.code === 'JUMIA_BATCH_REVIEW_STALE') {
         setPreview(null);
-        confirmationKey.current = null;
         setError(
           'This selection or shop changed. Refresh the Gaming preview and review the full batch again.'
         );
         return;
       }
-      if (!ok) throw new Error('Batch request failed');
-      if (confirm) {
-        const parsed = batchHandoffResponseSchema.safeParse(body);
-        if (
-          !parsed.success ||
-          parsed.data.totalItems !== preview?.selectionItemCount
-        ) {
-          throw new Error('Invalid batch response');
-        }
-        setBatchId(parsed.data.batchId);
-        return;
-      }
+      if (status !== 200) throw new Error('Batch request failed');
       const parsed = batchReviewSchema.safeParse(body);
       if (
         !parsed.success ||
@@ -124,7 +108,7 @@ export function VerifiedBatchReview({
       if (!controller.signal.aborted) {
         setError(
           confirm
-            ? 'The batch result could not be confirmed. Retry the same confirmation; do not start another batch.'
+            ? 'The batch result could not be confirmed. If a saved confirmation is shown, retry it before starting another batch.'
             : 'Unable to verify the complete Gaming batch for this shop.'
         );
       }
@@ -150,10 +134,8 @@ export function VerifiedBatchReview({
           {error}
         </p>
       )}
-      {batchId ? (
-        <p role="status">
-          Saved batch {batchId}. No products were sent to Jumia.
-        </p>
+      {receipt ? (
+        <BatchHandoffReceiptView receipt={receipt} />
       ) : preview ? (
         <>
           <p>

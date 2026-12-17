@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { useAuthSafe } from '@/contexts/auth-context';
 import { jumiaPreviewMessages } from './constants';
 import { GamingSelectionDraft } from './gaming-selection-draft';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
@@ -16,6 +17,7 @@ export function GamingSelectionPreview({
   integrationId?: string;
   mapping?: JumiaMappingDraft | null;
 }) {
+  const actorId = useAuthSafe()?.user?.id;
   const {
     snapshot,
     loading,
@@ -118,9 +120,10 @@ export function GamingSelectionPreview({
             integrationId={integrationId}
             mapping={mapping}
           />
-          {review && mapping && (
+          {review && mapping && actorId && (
             <VerifiedBatchReview
-              key={JSON.stringify([review, mapping])}
+              key={JSON.stringify([actorId, review, mapping])}
+              actorId={actorId}
               reference={review}
               businessClientCode={mapping.businessClientCode}
             />

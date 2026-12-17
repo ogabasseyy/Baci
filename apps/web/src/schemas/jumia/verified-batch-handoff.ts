@@ -24,6 +24,10 @@ export const batchHandoffRequestSchema = batchReviewRequestSchema.extend({
   digest,
   idempotencyKey: key,
 });
+export const batchEndpointRequestSchema = z.union([
+  batchHandoffRequestSchema,
+  batchReviewRequestSchema,
+]);
 
 export const batchReviewSchema = z.strictObject({
   scope: z.literal('exact-selection'),
@@ -43,5 +47,14 @@ export const batchHandoffResponseSchema = z.strictObject({
   replayed: jumiaBatchIntentRpcRowSchema.shape.replayed,
 });
 
+export const pendingBatchConfirmationSchema = z.strictObject({
+  request: batchHandoffRequestSchema,
+  totalItems: batchHandoffResponseSchema.shape.totalItems,
+});
+
 export type BatchReviewRequest = z.infer<typeof batchReviewRequestSchema>;
 export type BatchReview = z.infer<typeof batchReviewSchema>;
+export type BatchHandoffReceipt = z.infer<typeof batchHandoffResponseSchema>;
+export type PendingBatchConfirmation = z.infer<
+  typeof pendingBatchConfirmationSchema
+>;

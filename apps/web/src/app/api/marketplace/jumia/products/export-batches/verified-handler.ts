@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { authenticateApiRequest, hasPermission } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
@@ -11,15 +10,10 @@ import {
 } from '@/lib/get-merchant-for-api-request';
 import { jumiaBatchIntentRpcRowSchema } from '@/schemas/jumia/product-export-batch-intent';
 import {
-  batchHandoffRequestSchema,
-  batchReviewRequestSchema,
+  batchEndpointRequestSchema,
   batchReviewSchema,
 } from '@/schemas/jumia/verified-batch-handoff';
 
-const requestSchema = z.union([
-  batchHandoffRequestSchema,
-  batchReviewRequestSchema,
-]);
 const headers = { 'Cache-Control': 'private, no-store' };
 const errorResponse = (error: string, status: number) =>
   NextResponse.json({ error }, { status, headers });
@@ -40,7 +34,7 @@ export async function handoffJumiaBatch(request: NextRequest) {
         ? errorResponse('Request body too large', 413)
         : errorResponse('Invalid JSON body', 400);
     }
-    const input = requestSchema.safeParse(body.body);
+    const input = batchEndpointRequestSchema.safeParse(body.body);
     if (!input.success) return errorResponse('Invalid input', 400);
 
     const merchant = await getMerchantForApiRequest(

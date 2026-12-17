@@ -4,6 +4,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { JumiaHistoryDisclosure } from '@/components/products/jumia/jumia-history-disclosure';
+import { PendingBatchRecovery } from '@/components/products/jumia/pending-batch-recovery';
 import { PublishProductsDialog } from '@/components/products/jumia/publish-products-dialog';
 import {
   AlertDialog,
@@ -24,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { useAuthSafe } from '@/contexts/auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import { ConnectJumiaDialog } from './connect-jumia-dialog';
@@ -58,6 +60,7 @@ export default function ChannelsClientPage() {
   const { toast } = useToast();
   const merchantContext = useMerchantSafe();
   const merchant = merchantContext?.merchant;
+  const actorId = useAuthSafe()?.user?.id;
   const canManageIntegrations =
     merchantContext?.hasPermission?.('integrations', 'manage') ?? false;
   const {
@@ -215,6 +218,12 @@ export default function ChannelsClientPage() {
         syncingIds={syncingIds}
         onDisconnect={setDisconnectId}
       />
+      {actorId &&
+        merchant?.id &&
+        canManageIntegrations &&
+        !publishIntegrationId && (
+          <PendingBatchRecovery actorId={actorId} merchantId={merchant.id} />
+        )}
 
       {historyDisclosure}
 

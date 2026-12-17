@@ -5,17 +5,17 @@ import { checkCsrfProtection } from '@/lib/csrf';
 export async function POST(request: NextRequest) {
   const headers = { 'Cache-Control': 'private, no-store' };
   try {
-    if (!(await checkCsrfProtection(request)).valid) {
-      return NextResponse.json(
-        { error: 'CSRF validation failed' },
-        { status: 403, headers }
-      );
-    }
     const auth = await authenticateApiRequest(request);
     if (auth.error || !auth.user || !auth.supabase) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 401, headers }
+      );
+    }
+    if (!(await checkCsrfProtection(request)).valid) {
+      return NextResponse.json(
+        { error: 'CSRF validation failed' },
+        { status: 403, headers }
       );
     }
     return NextResponse.json(

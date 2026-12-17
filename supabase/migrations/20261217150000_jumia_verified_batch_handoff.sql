@@ -94,9 +94,18 @@ BEGIN
 
   IF EXISTS (
     SELECT FROM jsonb_array_elements(source) p
-    WHERE (p #> '{product,hasVariants}') IS DISTINCT FROM
-      to_jsonb(EXISTS (SELECT FROM jsonb_array_elements(p->'variants') v
-        WHERE (v->'isInventoryAnchor') = 'false'::jsonb))
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE v->'isInventoryAnchor' = 'true'::jsonb) AS anchors,
+        min(v->>'id') FILTER (WHERE v->'isInventoryAnchor' = 'true'::jsonb) AS anchor_id,
+        count(*) FILTER (WHERE v->'isInventoryAnchor' = 'false'::jsonb) AS sellable
+      FROM jsonb_array_elements(p->'variants') v
+    ) variant_scope
+    WHERE p #> '{product,hasVariants}' NOT IN ('true'::jsonb, 'false'::jsonb)
+      OR p #> '{product,hasVariants}' IS NULL
+      OR (p #> '{product,hasVariants}' = 'false'::jsonb AND variant_scope.sellable > 0)
+      OR (p #> '{product,hasVariants}' = 'true'::jsonb AND jsonb_array_length(p->'variants') = 0)
+      OR variant_scope.anchors > 1
+      OR variant_scope.anchor_id IS DISTINCT FROM p #>> '{product,inventoryAnchorVariantId}'
   ) THEN RETURN NULL; END IF;
 
   SELECT jsonb_agg(jsonb_build_object(

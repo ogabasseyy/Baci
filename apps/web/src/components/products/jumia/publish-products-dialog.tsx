@@ -10,9 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useAuthSafe } from '@/contexts/auth-context';
 import { GamingSelectionPreview } from './gaming-selection-preview';
 import { JumiaMappingDraftPanel } from './jumia-mapping-draft-panel';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
+import { PendingBatchRecovery } from './pending-batch-recovery';
 
 interface PublishProductsDialogProps {
   integrationId: string;
@@ -29,6 +31,7 @@ export function PublishProductsDialog({
   open,
   onOpenChange,
 }: PublishProductsDialogProps) {
+  const actorId = useAuthSafe()?.user?.id;
   const [mappingDraft, setMappingDraft] = useState<JumiaMappingDraft | null>(
     null
   );
@@ -62,6 +65,9 @@ export function PublishProductsDialog({
             before staging an intent. Staging does not send a feed to Jumia.
           </DialogDescription>
         </DialogHeader>
+        {open && actorId && (
+          <PendingBatchRecovery actorId={actorId} merchantId={merchantId} />
+        )}
         <GamingSelectionPreview
           merchantId={merchantId}
           integrationId={integrationId}

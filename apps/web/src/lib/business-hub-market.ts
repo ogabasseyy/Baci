@@ -1,15 +1,21 @@
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getCountryByCode } from '@/lib/countries';
 import type { MerchantCurrencySource } from '@/lib/resolve-merchant-currency';
 
-// Standard uploads target the US. Other domestic markets are preview-only
-// until OpenAI confirms the seller's integration and currency.
-export function businessHubMarket(merchant: MerchantCurrencySource) {
+// Business Hub lists NG for Ogabassey's feed. Keep the NGN pilot scoped to
+// the resolved merchant, independent of the requested URL or shop slug.
+export function businessHubMarket(
+  merchant: MerchantCurrencySource & { id?: string }
+) {
   const country = getCountryByCode(merchant.country?.trim() ?? '')?.code;
   if (!country) return;
+  const currency = merchant.payout_currency?.trim().toUpperCase();
   return {
     country,
     enabled:
-      country === 'US' &&
-      merchant.payout_currency?.trim().toUpperCase() === 'USD',
+      (country === 'US' && currency === 'USD') ||
+      (merchant.id === OGABASSEY_MERCHANT_ID &&
+        country === 'NG' &&
+        currency === 'NGN'),
   };
 }

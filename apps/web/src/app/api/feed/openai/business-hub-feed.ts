@@ -144,7 +144,8 @@ export function generateBusinessHubFeed(
   products: Product[],
   merchant: Merchant,
   baseUrl: string,
-  manifest: ImageManifestMap = {}
+  manifest: ImageManifestMap = {},
+  { preview = false } = {}
 ) {
   const market = businessHubMarket(merchant);
   if (!market) return [];
@@ -194,7 +195,7 @@ export function generateBusinessHubFeed(
           item_id: id,
           store_country: market.country,
           target_countries: [market.country],
-          is_eligible_search: market.enabled,
+          is_eligible_search: market.enabled && !preview,
           title: selection
             ? [title, ...Object.values(selection)].join(' - ')
             : title,

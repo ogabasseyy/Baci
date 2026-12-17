@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
@@ -86,4 +86,25 @@ it('preserves a saved pick instead of explaining a substitute listing', async ()
   expect(result?.reply.unavailableConfiguration).toBe(true);
   expect(result?.reply.events).toEqual([]);
   expect(result?.state).toEqual(prior);
+});
+
+it('also bounds the search when there was no prefetch or prior state', async () => {
+  const catalog = await import('@/ai/chat-catalog-handlers');
+  const search = vi
+    .spyOn(catalog, 'handleSearchProducts')
+    .mockReturnValueOnce(new Promise(() => {}));
+  vi.useFakeTimers();
+  try {
+    const done = vi.fn();
+    void executePhoneShopping(
+      { ...options(), messages: [user('iPhone 15 price?')] },
+      null
+    ).then(done);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(done.mock.calls[0][0].reply.text).toContain('450,000');
+  } finally {
+    search.mockRestore();
+    vi.useRealTimers();
+  }
 });

@@ -28,7 +28,7 @@ it('overlaps only canonical identifiers and reuses only an exact search in the s
   expect(search).toHaveBeenLastCalledWith(
     { query: 'iphone 12' },
     { merchantId: 'store-b' },
-    signal,
+    expect.any(AbortSignal),
     'ranked-option-price'
   );
 });
@@ -66,4 +66,68 @@ it('bounds a stalled speculative read and retries only a needed model', async ()
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('cancels a stalled on-demand read and retries the exact merchant, query and ceiling once', async () => {
+  vi.useFakeTimers();
+  try {
+    search
+      .mockReset()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ products: [{ id: 'verified' }] });
+    const lookup = preparePhoneSearch(
+      'store-b',
+      new AbortController().signal,
+      'How much?'
+    );
+    const done = vi.fn();
+    void lookup('iphone 13', 300000).then(done);
+    await vi.advanceTimersByTimeAsync(1501);
+    expect(search.mock.calls[0][2].aborted).toBe(true);
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(search).toHaveBeenLastCalledWith(
+      { query: 'iphone 13', maxPrice: 300000 },
+      { merchantId: 'store-b' },
+      expect.any(AbortSignal),
+      'ranked-option-price'
+    );
+    expect(done).toHaveBeenCalledWith([{ id: 'verified' }]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('reports an unavailable catalog after two stalled reads, without returning empty stock', async () => {
+  vi.useFakeTimers();
+  try {
+    search.mockReset().mockReturnValue(new Promise(() => {}));
+    const lookup = preparePhoneSearch(
+      'store-b',
+      new AbortController().signal,
+      ''
+    );
+    const failed = vi.fn();
+    void lookup('pixel 8').catch(failed);
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(failed).toHaveBeenCalledOnce();
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('does not retry an explicit error or a cancelled turn', async () => {
+  search
+    .mockReset()
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockReturnValue(new Promise(() => {}));
+  const controller = new AbortController();
+  const lookup = preparePhoneSearch('store-b', controller.signal, '');
+  await expect(lookup('pixel 8')).rejects.toThrow('unavailable');
+  const failed = vi.fn();
+  void lookup('pixel 8').catch(failed);
+  controller.abort();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(failed).toHaveBeenCalledOnce();
+  expect(search).toHaveBeenCalledTimes(2);
 });

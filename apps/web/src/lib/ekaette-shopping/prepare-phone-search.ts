@@ -1,6 +1,34 @@
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 
+const READ_MS = 1500;
+
+// Restrict this to idempotent catalogue reads. Bound the wait even when
+// the adapter ignores cancellation, and discard any late result.
+export async function readPhoneCatalog<T>(
+  signal: AbortSignal,
+  read: (attempt: AbortSignal) => Promise<T>,
+  retryTimeout = false
+): Promise<T> {
+  signal.throwIfAborted();
+  const controller = new AbortController();
+  const attempt = AbortSignal.any([signal, controller.signal]);
+  const timer = setTimeout(() => controller.abort(), READ_MS);
+  const expiry = Promise.withResolvers<never>();
+  const onAbort = () => expiry.reject(attempt.reason);
+  attempt.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await Promise.race([expiry.promise, read(attempt)]);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!retryTimeout || !controller.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
+    attempt.removeEventListener('abort', onAbort);
+  }
+  return readPhoneCatalog(signal, read);
+}
+
 // Request-local hints only. The planner still decides whether to shop,
 // and option inspection still reads the current inventory after planning.
 export function preparePhoneSearch(
@@ -8,21 +36,20 @@ export function preparePhoneSearch(
   signal: AbortSignal,
   text: string
 ) {
-  const lookup = async (
-    query: string,
-    maxPrice?: number,
-    readSignal = signal
-  ) => {
-    signal.throwIfAborted();
-    return (
-      await handleSearchProducts(
-        { query, maxPrice },
-        { merchantId },
-        readSignal,
-        'ranked-option-price'
-      )
-    ).products;
-  };
+  const lookup = (query: string, maxPrice?: number, retryTimeout = false) =>
+    readPhoneCatalog(
+      signal,
+      async (attempt) =>
+        (
+          await handleSearchProducts(
+            { query, maxPrice },
+            { merchantId },
+            attempt,
+            'ranked-option-price'
+          )
+        ).products,
+      retryTimeout
+    );
   const models = new Set(
     matchOgabasseyPhoneModels(text).map((hit) => hit.model)
   );
@@ -34,20 +61,9 @@ export function preparePhoneSearch(
     for (const model of models) {
       // An optional head start must never leave the turn waiting on the
       // public client's long timeout. Only retry if the plan needs this model.
-      const controller = new AbortController();
-      const readSignal = AbortSignal.any([signal, controller.signal]);
-      const timer = setTimeout(() => controller.abort(), 1500);
-      const expired = new Promise<null>((resolve) =>
-        readSignal.addEventListener('abort', () => resolve(null), {
-          once: true,
-        })
-      );
       pending.set(
         model,
-        Promise.race([
-          lookup(model, undefined, readSignal).catch(() => null),
-          expired,
-        ]).finally(() => clearTimeout(timer))
+        lookup(model).catch(() => null)
       );
     }
   }
@@ -59,6 +75,7 @@ export function preparePhoneSearch(
       signal.throwIfAborted();
       if (products) return products;
     }
-    return lookup(query, maxPrice);
+    // A speculative read already counted as the first attempt.
+    return lookup(query, maxPrice, !early);
   };
 }

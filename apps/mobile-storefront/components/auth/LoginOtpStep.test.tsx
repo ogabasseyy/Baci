@@ -194,3 +194,38 @@ describe('LoginOtpStep', () => {
     ).toBeDisabled();
   });
 });
+
+it('shows progress during verification and restores controls on failure', async () => {
+  let finish!: (result: { success: boolean }) => void;
+  const props = makeProps({
+    verifyOtp: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  render(<LoginOtpStep {...props} />);
+  fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
+  expect(screen.getByText('Signing you in…')).toBeOnTheScreen();
+  await act(async () => finish({ success: false }));
+  expect(screen.queryByText('Signing you in…')).toBeNull();
+  expect(screen.getByText('Verify')).toBeOnTheScreen();
+});
+
+it('reassures the shopper on a slow connection without resubmitting', async () => {
+  jest.useFakeTimers();
+  try {
+    const verifyOtp = jest
+      .fn<LoginOtpStepProps['verifyOtp']>()
+      .mockImplementation(() => new Promise(() => {}));
+    const { unmount } = render(<LoginOtpStep {...makeProps({ verifyOtp })} />);
+    fireEvent.changeText(screen.getByPlaceholderText('000000'), '123456');
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(screen.getByText(/Still signing you in/)).toBeOnTheScreen();
+    expect(verifyOtp).toHaveBeenCalledTimes(1);
+    unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});

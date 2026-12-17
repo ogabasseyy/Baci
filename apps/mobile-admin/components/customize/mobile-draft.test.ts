@@ -72,7 +72,7 @@ it('selects saved subpage content or a new page label without mutating home', ()
   };
   expect(pageDraft(source, '/')).toBe(source);
   expect(pageDraft(source, '/pages/team').title).toBe('Meet us');
-  expect(pageDraft(source, '/pages/our-story').title).toBe('our story');
+  expect(pageDraft(source, '/pages/our-story').title).toBe('Our story');
 });
 
 import { editablePages } from './mobile-draft';
@@ -96,4 +96,16 @@ it('lists only mobile-editable routes, including existing product pages and a ne
   ]);
   expect(editablePages(undefined, product)).not.toContain(product);
   expect(editablePages([], '/')).not.toContain('/collections/[handle]');
+});
+it('uses sentence case for new page slugs without rewriting saved titles', () => {
+  const draft = { version: 1, title: 'Studio', design: null };
+  expect(pageDraft(draft, '/pages/listening-room').title).toBe(
+    'Listening room'
+  );
+  expect(
+    pageDraft(
+      { ...draft, pages: { '/pages/music': { title: 'iPod', design: null } } },
+      '/pages/music'
+    ).title
+  ).toBe('iPod');
 });

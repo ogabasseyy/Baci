@@ -3,7 +3,11 @@ set -euo pipefail
 
 : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 
-if [[ "${EVENT_NAME:-}" == "merge_group" || ( "${EVENT_NAME:-}" == "push" && "${GITHUB_REF:-}" == "refs/heads/main" ) ]]; then
+main=false
+if [[ "${EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/main ]]; then
+  main=true
+fi
+if [[ "${EVENT_NAME:-}" == merge_group || "${EVENT_NAME:-}" == schedule || ( "$main" == true && -z "${MAIN_APP:-}" ) ]]; then
   mobile_admin=true
   mobile_storefront=true
   web=true
@@ -21,6 +25,17 @@ else
   deploy_scripts="${FILTER_DEPLOY_SCRIPTS:-false}"
   piggyvest_runbook="${FILTER_PIGGYVEST_RUNBOOK:-false}"
   agent_gate_scripts="${FILTER_AGENT_GATE_SCRIPTS:-false}"
+  if [[ "$main" == true ]]; then
+    case "$MAIN_APP" in
+      web|mobile_admin|mobile_storefront)
+        if [[ "${!MAIN_APP}" != true ]]; then
+          echo "Main change scope disagrees with the path filter" >&2
+          exit 1
+        fi
+        ;;
+      *) exit 1 ;;
+    esac
+  fi
   # Dispatched automation branches (e.g. Muse pin updates) change no web
   # paths but must still run mandated lint/typecheck/test gates on request.
   if [[ "${FORCE_QUALITY_GATES:-false}" == "true" ]]; then

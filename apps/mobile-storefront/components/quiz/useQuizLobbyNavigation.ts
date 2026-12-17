@@ -30,12 +30,15 @@ export function useQuizLobbyNavigation({
       ? state.selectedEventId
       : null
   );
+  const recoveryOwner = useQuizStore((state) => state.recoveryUserId);
   const resumeEventId =
-    v2Attempt?.status === 'in_progress' && lifecycle === 'in_progress'
-      ? v2Attempt.eventId
-      : !v2Attempt
-        ? (attempt?.eventId ?? pendingStartEventId)
-        : null;
+    !userId || (recoveryOwner && recoveryOwner !== userId)
+      ? null
+      : v2Attempt?.status === 'in_progress' && lifecycle === 'in_progress'
+        ? v2Attempt.eventId
+        : !v2Attempt
+          ? (attempt?.eventId ?? pendingStartEventId)
+          : null;
   useQuizBackHandler(
     backHandlerRef,
     status === 'result'
@@ -49,7 +52,11 @@ export function useQuizLobbyNavigation({
   const onResume = async (eventId: string) => {
     if (!userId || eventId !== resumeEventId) return;
     const state = useQuizStore.getState();
-    if (state.status !== 'ready') return;
+    if (
+      state.status !== 'ready' ||
+      (state.recoveryUserId && state.recoveryUserId !== userId)
+    )
+      return;
     if (!state.v2Attempt && state.attempt?.eventId === eventId) {
       useQuizStore.setState({ status: 'question', error: null });
       return;

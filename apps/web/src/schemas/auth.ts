@@ -36,6 +36,7 @@ export const sendCodeSchema = z.object({
 });
 
 export const verifyCodeSchema = z.object({
+  sessionOnly: z.boolean().optional(),
   audience: storefrontAuthAudienceSchema,
   email: z
     .email({ error: 'Please enter a valid email address.' })

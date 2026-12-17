@@ -113,3 +113,19 @@ it('derives :sku, :brand, :condition, and :categoryId qualifiers from concrete c
     ['https://preview.example/brands/Apple/New/OGB-IPH16-256'],
   ]);
 });
+it('distinguishes multiple named pages in the standalone capture host', () => {
+  render(
+    <ExperiencePreviewNavigation
+      canonicalBase="https://preview.example/"
+      routes={[
+        { path: '/pages/studio', view: 'editorial' },
+        { path: '/pages/our-story', view: 'editorial' },
+      ]}
+      onNavigate={vi.fn()}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'our story' })).toHaveStyle({
+    whiteSpace: 'nowrap',
+  });
+  expect(screen.getByRole('navigation')).toHaveStyle({ display: 'flex' });
+});

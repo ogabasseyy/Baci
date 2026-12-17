@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T04:33:20Z",
-  "source_revision": "f0c1e907023e70d59ff4fa867c98ca86a2c2d148",
-  "evidence_digest": "049e2d1c22772958ad95e1ce1cdf53dc00a831881e58800431c6dbfa2c7723a4",
-  "claims_digest": "fd7456c09866e111160dfe4c57e2f1eb1d48c13f5a1aed5385f490a1e745ca1d",
-  "review_scope": "Source review of custom-storefront-mcp after adding a disabled-by-default mobile relay for a single enabled merchant. The dedicated pilot requires bearer auth, owner scope and normal RLS. Publication remains unavailable. No live activation claimed.",
+  "reviewed_at": "2026-12-17T06:33:35Z",
+  "source_revision": "4cf8d784af35b48cc2d0cb30093b06b793ee202c",
+  "evidence_digest": "db439f8e6ccc4fa69e09d3fc591d8dc7ff22b1a3fe76239c26baad505cc574af",
+  "claims_digest": "7de15e5bb156c64e4422ef417ac33080640bda197b9b51dc8a9ecd9685585d32",
+  "review_scope": "Source evidence only. Re-reviewed custom-storefront-mcp and the agent access map after adding first-viewport, empty-catalogue and mobile layout guidance to tool-dispatcher.ts. Tool availability, private preview permissions and publication limits are unchanged. No hosted verification claimed.",
   "capabilities": [
     {
       "id": "payments",

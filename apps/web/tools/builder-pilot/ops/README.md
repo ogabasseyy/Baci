@@ -77,3 +77,7 @@ A new owner must verify the submitted address in the signed flow. The broker che
 Before rollout, exercise two independent synthetic owners, reconnect, a private edit, preview expiry, cross-owner denial and revocation. Confirm the actual client identity in ChatGPT. A development installation or a successful portal rescan does not qualify the submitted package. Stop before publishing or checkout.
 
 For emergency shutdown, remove the apex opt-in first. This also blocks sign-in and reconnect for existing self-service owners outside the configured pilot email. It is not a signup-only switch or revocation of already issued credentials. Turning off broker and verifier self-service also blocks existing self-service owners. Preserve their data and the namespace for recovery.
+
+### Private mobile draft pilot
+
+Leave `BACI_MOBILE_PREVIEW_MERCHANT_ID` unset by default. To qualify one synthetic owner, use the same merchant UUID in the dedicated pilot web process and the Baci web deployment. Deploy the pilot build and exact Caddy route before enabling the Baci relay. The pilot requires the installed owner scope, normal bearer authentication and merchant RLS. Only inspect, preview and private save are included. Upload, AI rewrite, publication and checkout are outside this relay. Disable the web setting first to roll back, then remove the pilot setting and route. Never record bearer tokens, request bodies or preview images in ingress logs.

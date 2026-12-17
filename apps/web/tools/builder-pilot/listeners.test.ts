@@ -163,3 +163,33 @@ it('closes bound listeners and MCP when a later port cannot bind', async () => {
     await busy.release();
   }
 });
+
+it('limits mobile ingress to exact authenticated JSON posts without cookies', async () => {
+  const { web, deps, close } = await openFixture();
+  try {
+    const path = '/api/builder/mobile-draft';
+    const headers = {
+      authorization: 'Bearer synthetic',
+      'content-type': 'application/json',
+      cookie: 'remove=1',
+    };
+    const send = (
+      url: string,
+      method = 'POST',
+      h: Record<string, string> = headers
+    ) => get(web.port, BUILDER_PILOT_MCP_HOST, url, method, h);
+    expect((await send(path, 'GET')).status).toBe(404);
+    expect((await send(`${path}?debug=1`)).status).toBe(404);
+    expect((await send(path, 'POST', {})).status).toBe(401);
+    expect(
+      (await send(path, 'POST', { ...headers, 'content-type': 'text/plain' }))
+        .status
+    ).toBe(415);
+    const accepted = await send(path);
+    expect(accepted.status).toBe(200);
+    expect(JSON.parse(accepted.body)).not.toHaveProperty('cookie');
+    expect(deps.nextHandler).toHaveBeenCalledOnce();
+  } finally {
+    await close();
+  }
+});

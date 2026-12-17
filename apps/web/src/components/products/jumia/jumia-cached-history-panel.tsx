@@ -1,0 +1,222 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { jumiaProductExportBatchDetailRequestScopeSchema } from '@/schemas/jumia/product-export-batch-detail-wire';
+import { merchantIdParamSchema } from '@/schemas/merchant-id-param';
+import type { JumiaCachedHistoryPageState } from './jumia-cached-history-page-state';
+import { useJumiaCachedHistoryPages } from './jumia-cached-history-use-pages';
+
+type Props = {
+  merchantId: string | null;
+  batchId: string | null;
+};
+type Scope = JumiaCachedHistoryPageState['scope'];
+
+export function JumiaCachedHistoryPanel({ merchantId, batchId }: Props) {
+  const merchant = merchantIdParamSchema.safeParse(merchantId);
+  const batch =
+    jumiaProductExportBatchDetailRequestScopeSchema.shape.batchId.safeParse(
+      batchId
+    );
+  const scope =
+    merchant.success && batch.success
+      ? { merchantId: merchant.data.toLowerCase(), batchId: batch.data }
+      : null;
+  return (
+    <section
+      aria-label="Jumia saved history"
+      className="grid gap-4 rounded-md border p-4"
+    >
+      <div>
+        <h3 className="font-medium">Jumia export history</h3>
+        <p className="text-sm text-muted-foreground">
+          Saved records only, not a live confirmation of Jumia submission,
+          approval, or visibility.
+        </p>
+      </div>
+      {scope ? (
+        <SelectedHistory
+          // Clear old records at commit, not after a selection-change effect.
+          key={`${scope.merchantId}:${scope.batchId}`}
+          scope={scope}
+        />
+      ) : (
+        <p className="text-sm">
+          Select a merchant and export batch to see saved history.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Preserve R2's PostgreSQL microseconds when choosing a saved count snapshot.
+function savedTimestamp(value: string) {
+  const fraction = (/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(6, '0');
+  return Date.parse(value) * 1_000 + Number(fraction.slice(3));
+}
+
+function SavedSummary({ pages }: { pages: JumiaCachedHistoryPageState }) {
+  const latest = [...pages.items.pages, ...pages.feeds.pages].reduce<
+    | (typeof pages.items.pages)[number]
+    | (typeof pages.feeds.pages)[number]
+    | null
+  >((prior, page) => {
+    if (
+      !prior ||
+      savedTimestamp(page.batch.updatedAt) >
+        savedTimestamp(prior.batch.updatedAt)
+    ) {
+      return page;
+    }
+    return prior;
+  }, null);
+  if (!latest) return null;
+
+  return (
+    <div className="grid gap-1 text-sm">
+      <p className="font-medium break-all">{latest.destinationLabel}</p>
+      <p className="text-muted-foreground">{latest.connectionNotice}</p>
+      <dl className="flex flex-wrap gap-4">
+        <div>
+          <dt>Original items</dt>
+          <dd>{latest.counts.original}</dd>
+        </div>
+        <div>
+          <dt>Cancelled items</dt>
+          <dd>{latest.counts.cancelled}</dd>
+        </div>
+      </dl>
+      <p className="text-muted-foreground">
+        Saved batch counts as of{' '}
+        <time dateTime={latest.batch.updatedAt}>{latest.batch.updatedAt}</time>.
+      </p>
+    </div>
+  );
+}
+
+function SelectedHistory({ scope }: { scope: Scope }) {
+  const { pages, load, retry } = useJumiaCachedHistoryPages(scope);
+  if (!pages) {
+    return (
+      <div className="grid gap-2 justify-items-start">
+        <p role="alert">Saved history is unavailable for this selection.</p>
+        <Button type="button" variant="outline" onClick={retry}>
+          Retry saved history
+        </Button>
+      </div>
+    );
+  }
+
+  const items = pages.items.pages.flatMap((page) => page.rows);
+  const feeds = pages.feeds.pages.flatMap((page) => page.feeds);
+  return (
+    <>
+      <SavedSummary pages={pages} />
+      <HistorySection
+        section="items"
+        stream={pages.items}
+        hasRows={items.length > 0}
+        onLoad={() => load('items')}
+      >
+        {items.length > 0 && (
+          <ul className="grid gap-2 text-sm">
+            {items.map((item) => (
+              <li key={item.id} className="grid gap-1 rounded-md border p-2">
+                <p className="break-all">
+                  Source product: {item.sourceProductId}
+                </p>
+                {item.sourceVariantId && (
+                  <p className="break-all">
+                    Source variant: {item.sourceVariantId}
+                  </p>
+                )}
+                <p>{item.submission.label}</p>
+                <p className="text-muted-foreground">
+                  {item.feed.label} · {item.qc.label} · {item.product.label} ·{' '}
+                  {item.visibility.label}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </HistorySection>
+      <HistorySection
+        section="feeds"
+        stream={pages.feeds}
+        hasRows={feeds.length > 0}
+        onLoad={() => load('feeds')}
+      >
+        {feeds.length > 0 && (
+          <ul className="grid gap-2 text-sm">
+            {feeds.map((feed) => (
+              <li key={feed.id} className="grid gap-1 rounded-md border p-2">
+                <p className="break-all">
+                  {feed.receipt.kind === 'recorded'
+                    ? `Saved feed receipt: ${feed.receipt.feedId}`
+                    : 'No feed receipt recorded'}
+                </p>
+                <p className="text-muted-foreground">
+                  Saved feed status: {feed.status.replaceAll('_', ' ')}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </HistorySection>
+    </>
+  );
+}
+
+function HistorySection({
+  section,
+  stream,
+  hasRows,
+  onLoad,
+  children,
+}: {
+  section: 'items' | 'feeds';
+  stream: JumiaCachedHistoryPageState['items' | 'feeds'];
+  hasRows: boolean;
+  onLoad: () => void;
+  children: ReactNode;
+}) {
+  const title = section === 'items' ? 'Items' : 'Feeds';
+  const singular = section === 'items' ? 'item' : 'feed';
+  const failed = stream.status === 'stale' || stream.status === 'unavailable';
+  const hasMore =
+    typeof stream.nextCursor === 'string' && stream.status !== 'held';
+  return (
+    <section aria-label={`Saved ${section}`} className="grid gap-2">
+      <h4 className="font-medium">{title}</h4>
+      {stream.pending && <p role="status">Loading saved {section}…</p>}
+      {failed && !stream.pending && (
+        <p role="alert">
+          {stream.status === 'stale'
+            ? `Could not load more saved ${section}. Showing earlier saved ${section}.`
+            : `Could not load saved ${section}.`}
+        </p>
+      )}
+      {stream.status === 'cached' && !stream.pending && !hasRows && (
+        <p role="status">No saved {section} returned for this batch.</p>
+      )}
+      {children}
+      {stream.status === 'held' && (
+        <p role="status">
+          Saved {singular} page limit reached; more history may exist.
+        </p>
+      )}
+      {(failed || hasMore) && (
+        <Button
+          type="button"
+          variant="outline"
+          className="justify-self-start"
+          onClick={onLoad}
+          disabled={Boolean(stream.pending)}
+        >
+          {failed ? `Retry ${section}` : `Load more ${section}`}
+        </Button>
+      )}
+    </section>
+  );
+}

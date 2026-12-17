@@ -143,4 +143,101 @@ describe('resolveMobileUpdatePrompt', () => {
     expect(policyFailure.kind).toBe('none');
     expect(otaFailure.kind).toBe('none');
   });
+
+  it('does not require OTA metadata when checking native-only release policy', async () => {
+    const fetchPolicy = createFetchPolicyMock().mockResolvedValue({
+      enabled: true,
+      latestNativeVersion: '2.2.0',
+      message: 'Update required.',
+      minNativeVersion: '2.1.0',
+      nativeUpdateRecommended: true,
+      nativeUpdateRequired: true,
+      storeUrl: 'https://apps.apple.com/app/id6472735367',
+    });
+
+    const result = await resolveMobileUpdatePrompt({
+      ...baseInput,
+      channel: null,
+      checkForUpdateAsync: createCheckForUpdateMock(),
+      fetchPolicy,
+      isOtaEnabled: false,
+      pathname: '/',
+      runtimeVersion: null,
+    });
+
+    expect(result.kind).toBe('native-required');
+    expect(fetchPolicy).toHaveBeenCalledWith(
+      expect.stringContaining('channel=native-only')
+    );
+  });
+
+  it('fails open when storeUrl is missing or uses an unsafe scheme', async () => {
+    const missingUrl = await resolveMobileUpdatePrompt({
+      ...baseInput,
+      checkForUpdateAsync: createCheckForUpdateMock(),
+      fetchPolicy: createFetchPolicyMock().mockResolvedValue({
+        enabled: true,
+        latestNativeVersion: '2.2.0',
+        message: 'Update required.',
+        minNativeVersion: '2.1.0',
+        nativeUpdateRecommended: true,
+        nativeUpdateRequired: true,
+        storeUrl: null,
+      }),
+      isOtaEnabled: true,
+      pathname: '/',
+    });
+
+    const unsafeScheme = await resolveMobileUpdatePrompt({
+      ...baseInput,
+      checkForUpdateAsync: createCheckForUpdateMock(),
+      fetchPolicy: createFetchPolicyMock().mockResolvedValue({
+        enabled: true,
+        latestNativeVersion: '2.2.0',
+        message: 'Update required.',
+        minNativeVersion: '2.1.0',
+        nativeUpdateRecommended: true,
+        nativeUpdateRequired: true,
+        storeUrl: 'javascript:alert(1)',
+      }),
+      isOtaEnabled: true,
+      pathname: '/',
+    });
+
+    expect(missingUrl.kind).toBe('none');
+    expect(unsafeScheme.kind).toBe('none');
+  });
+
+  it('surfaces rollBackToEmbedded directives as ota-available', async () => {
+    const result = await resolveMobileUpdatePrompt({
+      ...baseInput,
+      checkForUpdateAsync: jest
+        .fn<
+          () => Promise<{
+            isAvailable?: boolean;
+            isRollBackToEmbedded?: boolean;
+          }>
+        >()
+        .mockResolvedValue({
+          isAvailable: false,
+          isRollBackToEmbedded: true,
+        }),
+      fetchPolicy: createFetchPolicyMock().mockResolvedValue({
+        enabled: true,
+        latestNativeVersion: null,
+        message: null,
+        minNativeVersion: null,
+        nativeUpdateRecommended: false,
+        nativeUpdateRequired: false,
+        storeUrl: null,
+      }),
+      isOtaEnabled: true,
+      pathname: '/',
+    });
+
+    expect(result).toMatchObject({
+      isRollBackToEmbedded: true,
+      kind: 'ota-available',
+    });
+  });
 });

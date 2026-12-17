@@ -110,4 +110,32 @@ describe('MobileUpdateModal', () => {
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it('shows applying state and disables buttons while downloading an OTA update', () => {
+    const onAccept = jest.fn();
+    const onDismiss = jest.fn();
+
+    render(
+      <MobileUpdateModal
+        isApplying
+        visible
+        prompt={{
+          kind: 'ota-available',
+          message: 'A faster version is ready.',
+        }}
+        onAccept={onAccept}
+        onDismiss={onDismiss}
+      />
+    );
+
+    const acceptButton = screen.getByRole('button', { name: 'Updating...' });
+    const laterButton = screen.getByRole('button', { name: 'Later' });
+    expect(acceptButton.props.accessibilityState).toMatchObject({
+      busy: true,
+      disabled: true,
+    });
+    expect(laterButton.props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+  });
 });

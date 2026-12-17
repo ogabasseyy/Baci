@@ -1,9 +1,17 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND, palette, RADIUS, SPACING } from '@/constants/Colors';
 import type { MobileUpdatePrompt } from './mobile-update-check';
 
 interface MobileUpdateModalProps {
+  isApplying?: boolean;
   onAccept: () => void;
   onDismiss: () => void;
   prompt: MobileUpdatePrompt | null;
@@ -21,7 +29,10 @@ function getTitle(prompt: MobileUpdatePrompt) {
   }
 }
 
-function getAcceptLabel(prompt: MobileUpdatePrompt) {
+function getAcceptLabel(prompt: MobileUpdatePrompt, isApplying: boolean) {
+  if (isApplying && prompt.kind === 'ota-available') {
+    return 'Updating...';
+  }
   return prompt.kind === 'ota-available' ? 'Update now' : 'Open store';
 }
 
@@ -30,6 +41,7 @@ const ignoreRequiredModalCloseRequest = () => {
 };
 
 export function MobileUpdateModal({
+  isApplying = false,
   onAccept,
   onDismiss,
   prompt,
@@ -41,6 +53,7 @@ export function MobileUpdateModal({
   if (!visible || !prompt) return null;
 
   const isRequired = prompt.kind === 'native-required';
+  const acceptLabel = getAcceptLabel(prompt, isApplying);
 
   return (
     <Modal
@@ -48,7 +61,9 @@ export function MobileUpdateModal({
       transparent
       visible={visible}
       statusBarTranslucent
-      onRequestClose={isRequired ? ignoreRequiredModalCloseRequest : onDismiss}
+      onRequestClose={
+        isRequired || isApplying ? ignoreRequiredModalCloseRequest : onDismiss
+      }
     >
       <View style={styles.overlay}>
         <View
@@ -68,19 +83,29 @@ export function MobileUpdateModal({
             {prompt.message}
           </Text>
           <Pressable
-            accessibilityLabel={getAcceptLabel(prompt)}
+            accessibilityLabel={acceptLabel}
             accessibilityRole="button"
+            accessibilityState={{ busy: isApplying, disabled: isApplying }}
+            disabled={isApplying}
             onPress={onAccept}
-            style={styles.primaryButton}
+            style={[
+              styles.primaryButton,
+              isApplying ? styles.primaryButtonDisabled : null,
+            ]}
           >
-            <Text style={styles.primaryButtonText}>
-              {getAcceptLabel(prompt)}
-            </Text>
+            <View style={styles.primaryButtonContent}>
+              {isApplying ? (
+                <ActivityIndicator color={palette.black} size="small" />
+              ) : null}
+              <Text style={styles.primaryButtonText}>{acceptLabel}</Text>
+            </View>
           </Pressable>
           {isRequired ? null : (
             <Pressable
               accessibilityLabel="Later"
               accessibilityRole="button"
+              accessibilityState={{ disabled: isApplying }}
+              disabled={isApplying}
               onPress={onDismiss}
               style={styles.secondaryButton}
             >
@@ -128,6 +153,15 @@ const styles = StyleSheet.create({
     minHeight: 52,
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
+  },
+  primaryButtonContent: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    justifyContent: 'center',
+  },
+  primaryButtonDisabled: {
+    opacity: 0.72,
   },
   primaryButtonText: {
     color: palette.black,

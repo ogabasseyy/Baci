@@ -112,8 +112,15 @@ export function formatBrandAuthorityCopy(
 
   const profile = CATEGORY_PROFILES[normalizedCategorySlug];
   if (profile) {
-    const heading = `${input.brandDisplayName} ${profile.titleNoun} and Prices${countrySuffix}`;
-    const productPhrase = profile.productPhrase(input.brandDisplayName);
+    const isIphone =
+      normalizedCategorySlug === 'smartphones' &&
+      /^(?:apple )?iphone$/i.test(input.brandDisplayName);
+    const heading = isIphone
+      ? `${input.brandDisplayName} Prices${countrySuffix}`
+      : `${input.brandDisplayName} ${profile.titleNoun} and Prices${countrySuffix}`;
+    const productPhrase = isIphone
+      ? `${input.brandDisplayName}${input.productCount === 1 ? '' : 's'}`
+      : profile.productPhrase(input.brandDisplayName);
     const metaDescription = `Compare a selection of ${input.productCount} ${productPhrase} from ${input.merchantBusinessName}, with current prices, key specs, condition, and availability${countrySuffix}.`;
     const intro = input.customIntro
       ? input.customIntro.replaceAll(

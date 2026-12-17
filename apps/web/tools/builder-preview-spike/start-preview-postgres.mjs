@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 
-export async function startPreviewPostgres(docker, db, network) {
+export async function startPreviewPostgres(
+  docker,
+  db,
+  network,
+  delay = setTimeout
+) {
   docker(
     'run',
     '--rm',
@@ -23,7 +28,7 @@ export async function startPreviewPostgres(docker, db, network) {
       ready = true;
       break;
     } catch {
-      await setTimeout(250);
+      if (i < 39) await delay(250);
     }
   }
   assert(ready, 'Disposable database did not become ready');

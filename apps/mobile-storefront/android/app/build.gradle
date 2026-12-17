@@ -2,6 +2,13 @@ apply plugin: "com.android.application"
 // Repeated builds can reuse a Hermes debug ID; let PostHog keep the existing symbol set.
 ext.posthogReactNativeSkipOnConflict = true
 apply plugin: "com.posthog.android"
+// @generated begin posthog-native-symbols - posthog-react-native (DO NOT MODIFY)
+posthog {
+    uploadNativeSymbols = true
+    includeNativeSymbolSources = false
+    skipOnConflict = true
+}
+// @generated end posthog-native-symbols
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 

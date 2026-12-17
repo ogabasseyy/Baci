@@ -205,4 +205,28 @@ describe('createExpoPlugins', () => {
       )
     ).toBe(false);
   });
+
+  it('configures PostHog Android native symbols to skip existing chunk conflicts', () => {
+    const plugins = createExpoPlugins({
+      facebookSdkPlugin: null,
+      sentryPlugin: null,
+      tiktokBusinessPlugin: null,
+    });
+
+    expect(plugins).toContainEqual([
+      'posthog-react-native/expo',
+      {
+        skipOnConflict: true,
+        uploadNativeSymbols: true,
+      },
+    ]);
+
+    const appBuildGradle = readFileSync(
+      resolve(__dirname, '../android/app/build.gradle'),
+      'utf8'
+    );
+    expect(appBuildGradle).toMatch(
+      /posthog\s*\{[\s\S]*uploadNativeSymbols\s*=\s*true[\s\S]*skipOnConflict\s*=\s*true[\s\S]*\}/
+    );
+  });
 });

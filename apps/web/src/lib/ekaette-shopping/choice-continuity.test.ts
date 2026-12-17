@@ -1,0 +1,199 @@
+import './run-phone-shopping-turn.test-support';
+import { expect, it } from 'vitest';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
+import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
+import { phoneTurnFixture } from './run-phone-shopping-turn.test-support';
+
+const { options, user, mock } = phoneTurnFixture;
+const phone = {
+  model: 'iphone 15',
+  colors: [],
+  storage: [],
+  conditions: ['used' as const],
+};
+const prior: ShoppingState = {
+  version: 1,
+  targets: [phone],
+  suggestion: { index: 0, gb: 256, condition: 'used' },
+  budget: { amount: 600000, currency: 'NGN', exclusive: false },
+};
+const plan: ShoppingPlan = {
+  intent: 'recommend',
+  priority: 'price',
+  targets: [{ ...phone, reference: 0 }],
+  budget: { amount: 500000, exclusive: false, currency: 'NGN' },
+};
+
+it.each([
+  'My budget has dropped to ₦500,000. Does your choice still work?',
+  'The budget my partner agreed to is ₦500k.',
+])('reconciles one independently verified ceiling with an active choice: %s', async (content) => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user(content)],
+    prior,
+    decision: { plan, admitted: true },
+  });
+  expect(turn?.state?.budget).toEqual(plan.budget);
+  expect(mock.search).toHaveBeenCalled();
+});
+
+it.each([
+  'My budget has changed to ₦500k to ₦700k',
+  'My budget has changed to $500000',
+  'My budget has changed to ₦500k USD',
+  'My budget has changed to ₦500k-600k',
+  'My budget has changed to ₦50,00',
+  'My budget has changed to ₦400k',
+  'My budget has changed to ₦500k or 600000',
+])('does not promote a conflicting amount: %s', async (content) => {
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [user(content)],
+    prior,
+    decision: { plan, admitted: true },
+  });
+  expect(turn?.state?.budget).not.toEqual(plan.budget);
+  expect(mock.search).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['iphone', 12, 13],
+  ['pixel', 7, 8],
+] as const)('grounds a shared %s family, condition and two detached IDs', (family, a, b) => {
+  const pair = [a, b].map((id) => ({ ...phone, model: `${family} ${id}` }));
+  const result = groundPhoneShoppingPlan({
+    latest: `Which used ${family} would you buy for photos under ₦400k, the ${a} or the ${b}?`,
+    semanticPlan: true,
+    plan: { ...plan, targets: pair },
+  });
+  expect(result?.targets).toMatchObject(pair);
+});
+
+function refine(
+  latest: string,
+  quote: string,
+  color: string,
+  storage: number[],
+  saved = prior
+) {
+  return groundPhoneShoppingPlan({
+    latest,
+    prior: saved,
+    plan: {
+      ...plan,
+      intent: 'lookup',
+      priority: 'stock',
+      budget: null,
+      targets: [
+        {
+          ...phone,
+          reference: 0,
+          colors: [color],
+          storage,
+          optionEvidence: { colors: quote },
+        },
+      ],
+    },
+  });
+}
+it('applies a supported new finish to the exact recommended tier', () => {
+  const result = refine(
+    'Do you have that exact storage in purple?',
+    'that exact storage in purple',
+    'purple',
+    [256]
+  );
+  expect(result?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: ['purple'],
+    conditions: ['used'],
+  });
+});
+it('can use a different finish and storage on another active phone', () => {
+  const result = refine(
+    'Can I get that capacity in green?',
+    'that capacity in green',
+    'green',
+    [128],
+    { ...prior, suggestion: { index: 0, gb: 128 } }
+  );
+  expect(result?.targets[0]).toMatchObject({
+    storage: [128],
+    colors: ['green'],
+  });
+});
+it('does not adopt fabricated tiers, incidental finishes or drift from selected hardware', () => {
+  const result = refine(
+    'My previous phone was purple. Is this one available?',
+    'My previous phone was purple',
+    'purple',
+    [512]
+  );
+  expect(result?.targets[0]).toMatchObject({ storage: [], colors: [] });
+  const selected = { ...prior, targets: [{ ...phone, storage: [128] }] };
+  expect(
+    refine('What about blue?', 'What about blue', 'blue', [256], selected)
+      ?.targets[0].storage
+  ).toEqual([128]);
+});
+
+it('grounds a quoted refinement on the recommendation without depending on a question template', () => {
+  const text = 'Same capacity but in green please.';
+  expect(refine(text, text, 'green', [256])?.targets[0]).toMatchObject({
+    storage: [256],
+    colors: ['green'],
+  });
+});
+it('resolves a recommendation in a pair through the verified target index', () => {
+  const saved: ShoppingState = {
+    ...prior,
+    targets: [phone, { ...phone, model: 'pixel 8' }],
+    focusedIndex: 0,
+  };
+  expect(
+    refine(
+      'Do you have the one you recommended in blue?',
+      'the one you recommended in blue',
+      'blue',
+      [256],
+      saved
+    )?.targets[0]
+  ).toMatchObject({ model: 'iphone 15', storage: [256], colors: ['blue'] });
+});
+it.each([
+  'Which iPhone, the 12 Pro or the 13?',
+  'Which iPhone, 12 months or 13?',
+  'Which iPhone, 12 GB or 13?',
+  'Which iPhone, the 12 or the 13 Pro?',
+])('does not strip qualifiers from %s', (latest) => {
+  const result = groundPhoneShoppingPlan({
+    latest,
+    semanticPlan: true,
+    plan: {
+      ...plan,
+      targets: ['iphone 12', 'iphone 13'].map((model) => ({ ...phone, model })),
+    },
+  });
+  expect(result).toBeNull();
+});
+it('accepts scoped evidence even when the planner quotes only the changed axis', () => {
+  expect(
+    refine(
+      'Same capacity but in green please.',
+      'in green please',
+      'green',
+      [256]
+    )?.targets[0]
+  ).toMatchObject({ storage: [256], colors: ['green'] });
+});
+it.each([
+  'Are there red flags I should know about?',
+  'Same size but not red please.',
+])('does not turn incidental or negated finishes into choices: %s', (latest) => {
+  expect(
+    refine(latest, latest, 'red', [256])?.targets[0].colors ?? []
+  ).not.toContain('red');
+});

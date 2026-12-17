@@ -1,6 +1,5 @@
 import 'server-only';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -25,6 +24,7 @@ import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
+import { reconcileShoppingBudget } from './reconcile-shopping-budget';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
@@ -112,9 +112,10 @@ export async function runPhoneShoppingTurn(input: {
   );
   if (defer) return null;
   const withoutBudgetRemoval = stripShoppingBudgetRemoval(latest.content);
-  const localBudget = analyzeFastCatalogBudget(
+  const localBudget = reconcileShoppingBudget(
     withoutBudgetRemoval,
-    tenant.currencyCode
+    tenant.currencyCode,
+    decision
   );
   if (
     localBudget.invalid ||

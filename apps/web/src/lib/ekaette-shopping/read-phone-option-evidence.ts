@@ -1,3 +1,4 @@
+import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
@@ -10,7 +11,8 @@ const PREFERENCE =
 export function readPhoneOptionEvidence(
   clause: string,
   target: ShoppingPlan['targets'][number],
-  referenced = false
+  referenced = false,
+  suggested = false
 ) {
   // A reference identifies the phone. Only accept unquoted changes from
   // a direct shopping subject consisting entirely of configuration options.
@@ -25,6 +27,22 @@ export function readPhoneOptionEvidence(
       ? value
       : undefined;
   };
+  // The planner may quote just the changed value or the whole request.
+  // Require the finish in both the quote and the same active subject.
+  // Parse in context so a clipped quote cannot hide a negation or idiom.
+  const subject = referenced ? getPhoneLookupSubject(clause)?.value : undefined;
+  const source =
+    subject ?? (suggested && !/[.?!;]\s+\S/u.test(clause) ? clause : undefined);
+  const evidence = phoneOptionWords(target.optionEvidence?.colors ?? '');
+  const finishes =
+    source &&
+    evidence.trim() &&
+    text.includes(evidence) &&
+    !hasNegatedPhoneSelection(clause)
+      ? parsePhoneOptions(source).colors.filter((color) =>
+          evidence.includes(phoneOptionWords(color))
+        )
+      : [];
   const storageQuote = quote(target.optionEvidence?.storage);
   const finishQuote = quote(target.optionEvidence?.colors);
   const conditionQuote = quote(target.optionEvidence?.conditions);
@@ -39,6 +57,7 @@ export function readPhoneOptionEvidence(
     colors: target.colors.filter(
       (finish) =>
         attached?.colors.includes(finish) ||
+        finishes.includes(finish) ||
         (finishQuote &&
           phoneOptionWords(finishQuote).includes(phoneOptionWords(finish)))
     ),

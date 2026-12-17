@@ -4,6 +4,7 @@ import { compileShoppingIntent } from './compile-shopping-intent';
 import { conflictsWithSelection } from './conflicts-with-selection';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { readShoppingAmounts } from './read-shopping-amounts';
+import { suggestedPhoneTarget } from './suggested-phone-target';
 
 // The planner selects an index. It cannot write preferences, supply an ID
 // or quote a saved price. Conflicts require clarification before a read.
@@ -19,22 +20,8 @@ export async function recheckShoppingSelection(
     plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
   const saved = index === undefined ? undefined : prior?.targets[index];
   const pick = prior?.suggestion;
-  // Never override a verified Options selection or a hard requirement.
-  const suggested =
-    saved &&
-    pick &&
-    pick.index === index &&
-    !prior?.selectedSkus?.[pick.index] &&
-    (!saved.storage.length || saved.storage.includes(pick.gb)) &&
-    (!saved.conditions.length ||
-      (pick.condition && saved.conditions.includes(pick.condition)));
-  const target = suggested
-    ? {
-        ...saved,
-        storage: [pick.gb],
-        conditions: pick.condition ? [pick.condition] : saved.conditions,
-      }
-    : saved;
+  const suggested = pick && suggestedPhoneTarget(prior, index);
+  const target = suggested ?? saved;
   const clarify = {
     reply: {
       events: [],
@@ -76,7 +63,8 @@ export async function recheckShoppingSelection(
   // A recommendation narrows the existing target. Compilation normally drops
   // listing identity on changed options, but these options came from that
   // listing, and the checks above prevent overriding shopper constraints.
-  const listing = suggested ? prior.productIds?.[pick.index] : undefined;
+  const listing =
+    suggested && pick ? prior.productIds?.[pick.index] : undefined;
   const checked = await executePhoneShopping(
     input,
     listing ? { ...intent, productIdFor: () => listing } : intent
@@ -91,7 +79,7 @@ export async function recheckShoppingSelection(
       },
       state: prior,
     };
-  if (checked && suggested)
+  if (checked && suggested && pick)
     return {
       reply: checked.reply,
       state: { ...prior, focusedIndex: pick.index },

@@ -3,20 +3,17 @@ import { getMixedPhoneComparisonClauses } from '@/app/api/chat/get-mixed-phone-c
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { getReferencedPhoneComparisonClauses } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
-import { hasRequestedPhoneFinish } from '@/app/api/chat/has-requested-phone-finish';
 import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
-import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import { splitSharedPhoneComparisonOptions } from '@/app/api/chat/split-shared-phone-comparison-options';
 import {
   type ShoppingPlan,
   shoppingPlanSchema,
 } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { phoneOptionWords } from './phone-option-words';
+import { groundedPhoneOptions } from './grounded-phone-options';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
-import { readPhoneOptionEvidence } from './read-phone-option-evidence';
 import { referencesPreviousComparison } from './references-previous-comparison';
+import { resolveLookupReference } from './resolve-lookup-reference';
 import { resolveProposedModels } from './resolve-proposed-models';
 import { splitOrdinalPhoneClauses } from './split-ordinal-phone-clauses';
 
@@ -28,47 +25,6 @@ function isCondition(condition: string): condition is Condition {
   return (
     condition === 'new' || condition === 'used' || condition === 'open_box'
   );
-}
-
-function groundedColors(text: string, parsed: string[], proposed: string[]) {
-  const clause = phoneOptionWords(text);
-  const explicit = proposed.filter((color) => {
-    const phrase = phoneOptionWords(color);
-    const recognized = parsePhoneOptions(color).colors.includes(color);
-    return (
-      phrase.trim() &&
-      clause.includes(phrase) &&
-      (parsed.includes(color) ||
-        (!recognized && hasRequestedPhoneFinish(text, color)))
-    );
-  });
-  // Do not turn a word inside a full finish into an alternative finish.
-  const remaining = explicit.reduce(
-    (unmatched, color) => unmatched.replaceAll(phoneOptionWords(color), ' '),
-    clause
-  );
-  return [
-    ...parsed.filter((color) => remaining.includes(phoneOptionWords(color))),
-    ...explicit,
-  ];
-}
-
-function groundedPhoneOptions(
-  clause: string,
-  target: ShoppingPlan['targets'][number],
-  referenced = false
-) {
-  const options = parseRequestedPhoneOptions(clause);
-  const evidenced = readPhoneOptionEvidence(clause, target, referenced);
-  const colors = groundedColors(clause, options.colors, target.colors);
-  return {
-    ...options,
-    storage: options.storage.length ? options.storage : evidenced.storage,
-    colors: colors.length ? colors : evidenced.colors,
-    conditions: options.conditions.length
-      ? options.conditions
-      : evidenced.conditions,
-  };
 }
 
 export function groundPhoneShoppingPlan({
@@ -107,6 +63,9 @@ export function groundPhoneShoppingPlan({
   if (plan.intent === 'clarify') return named.length ? null : plan;
   if (plan.intent === 'compare' && plan.targets.length !== 2) return null;
   const previous = prior?.targets ?? [];
+  const lookup = !named.length
+    ? resolveLookupReference(plan, prior)
+    : undefined;
 
   const { scoped, shared } =
     models.length === 2
@@ -138,6 +97,7 @@ export function groundPhoneShoppingPlan({
     previous.length === 2 &&
     ordinal === undefined &&
     models.length === 1 &&
+    !lookup &&
     SINGULAR_REFERENCE.test(text)
   )
     return null;
@@ -237,14 +197,19 @@ export function groundPhoneShoppingPlan({
         groundedPhoneOptions(
           clauseFor(index),
           target,
-          !named.length &&
-            plan.intent === 'lookup' &&
-            models.length === 1 &&
-            previous.length === 1 &&
-            target.reference === 0
+          Boolean(lookup),
+          Boolean(lookup?.suggested)
         ),
         groundedPhoneOptions(shared, target)
       );
+      const pick = lookup?.suggested;
+      const suggested =
+        pick &&
+        ((target.storage.length === 1 &&
+          target.storage[0] === pick.storage[0]) ||
+          (!target.storage.length && options.colors.length))
+          ? pick
+          : undefined;
       const storage = targetFields.storage.safeParse(
         options.cleared?.includes('storage')
           ? []
@@ -252,7 +217,7 @@ export function groundPhoneShoppingPlan({
               ...new Set(
                 options.storage.length
                   ? options.storage
-                  : previousTarget?.storage
+                  : (suggested?.storage ?? previousTarget?.storage)
               ),
             ]
       );
@@ -269,7 +234,7 @@ export function groundPhoneShoppingPlan({
         ? []
         : (options.conditions.length
             ? options.conditions
-            : (previousTarget?.conditions ?? [])
+            : (suggested?.conditions ?? previousTarget?.conditions ?? [])
           ).filter(isCondition);
       return {
         ...target,

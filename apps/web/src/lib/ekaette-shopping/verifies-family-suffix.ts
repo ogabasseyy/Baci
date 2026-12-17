@@ -1,4 +1,5 @@
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 
 // The planner supplies both identifiers. Validate a shared family only for
 // simple models with a distinct, independently supplied second model number.
@@ -25,7 +26,7 @@ function findSuffix(models: (string | undefined)[], remainder: string) {
       return segment === secondId &&
         matchOgabasseyPhoneModels([family, remainder.slice(index)].join(' '))[0]
           ?.model === models[1] &&
-        /(?:\b(?:and|or|vs|versus|against)|,)\s+$/iu.test(
+        /(?:\b(?:and|or|vs|versus|against)|,)\s+(?:the\s+)?$/iu.test(
           remainder.slice(0, index)
         )
         ? { start: index, end: index + segment.length }
@@ -62,23 +63,41 @@ function expandDetachedPair(models: (string | undefined)[], text: string) {
   const words = Array.from(
     new Intl.Segmenter('en', { granularity: 'word' }).segment(text)
   ).filter((t) => t.isWordLike);
-  const first = words.at(-3);
-  if (
-    first?.segment !== firstId ||
-    !words
-      .slice(0, -3)
-      .some((t) => t.segment.toLowerCase() === family.toLowerCase())
-  )
-    return;
+  // Anchor the two numeric identifiers to their source spans, independently
+  // of the number of words between them. Keep the entire gap for validation.
+  const ids = words.filter((t) => Number.isInteger(Number(t.segment)));
+  const first = ids.at(-2);
+  if (first?.segment !== firstId) return;
+  const anchors = words.filter(
+    (t) => t.index < first.index && t.segment.toLowerCase() === family
+  );
+  if (anchors.length !== 1) return;
+  const [anchor] = anchors;
   const prefix = text.slice(0, first.index);
-  if (!/[,?:]\s*$/u.test(prefix)) return;
+  if (!/[,?:]\s*(?:the\s+)?$/iu.test(prefix)) return;
   const tail = text.slice(first.index + firstId.length);
   const second = findSuffix(models, tail);
-  if (!second || !/^[?.!\s]*$/u.test(tail.slice(second.end))) return;
+  if (
+    !second ||
+    !/^\s*(?:and|or|vs|versus|against|,)\s+(?:the\s+)?$/iu.test(
+      tail.slice(0, second.start)
+    ) ||
+    !/^[?.!\s]*$/u.test(tail.slice(second.end))
+  )
+    return;
+  // Reattach only the condition attached to the shared family, then let
+  // the ordinary per-model option checks inspect both complete operands.
+  const { conditions } = parseRequestedPhoneOptions(
+    text.slice(0, anchor.index) + models[0]
+  );
+  const condition =
+    conditions.length === 1 ? `${conditions[0].replace('_', ' ')} ` : '';
   return [
     prefix,
+    condition,
     models[0],
     tail.slice(0, second.start),
+    condition,
     models[1],
     tail.slice(second.end),
   ].join('');

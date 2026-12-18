@@ -11,11 +11,11 @@
 # Env in: HOME, GITHUB_PATH. Must run on Linux (runner: ubuntu-latest).
 set -euo pipefail
 
-MUSE_VERSION="1.4.13-R6996.1"
-# From the stable-channel manifest (retrieved 2026-10-26 over TLS):
+MUSE_VERSION="1.4.28-R10562.1"
+# From the stable-channel manifest (retrieved 2026-12-15 over TLS):
 # https://api.meta.ai/muse-code/channels/muse-stable
-SHA_X86_LINUX="51e97f8de0aa175080e6576cbc055510a95dfe0ededf175c7f6b34fc8e3bf524"
-SHA_AARCH64_LINUX="c7f278b5f12862f5721c73433976256aa2a8abd433a12da0e484d30b08c024ff"
+SHA_X86_LINUX="987080744b3928c3dd9b6ad1165632991b089c044609af7daec1efcd303d4202"
+SHA_AARCH64_LINUX="393b3b966506ea0d6576ac3e7dc0327873d1c1fb2845561033061a631b708246"
 
 arch="$(uname -m)"
 case "${arch}" in

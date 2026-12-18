@@ -34,7 +34,10 @@ async function loadNotificationsForDevice() {
       return null;
     }
 
-    Notifications = await import('expo-notifications');
+    const { getPushNotificationsModule } = await import(
+      '@/services/push-notification-native-modules'
+    );
+    Notifications = await getPushNotificationsModule();
     return Notifications;
   } catch (_e) {
     console.debug('[PushHook] Native module ignored during evaluation');

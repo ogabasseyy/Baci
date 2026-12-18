@@ -8,7 +8,13 @@
  * Uses Vercel's geo headers when available, falls back to IP lookup.
  */
 
+import { isSupportedCountry } from 'libphonenumber-js/min';
 import { headers } from 'next/headers';
+import {
+  isCloudflarePeer,
+  platformPeerIp,
+  verifiedCloudflareVisitorIp,
+} from './cloudflare-peer';
 
 // US states with strong privacy laws requiring LDU
 const PRIVACY_STATES = new Set([
@@ -64,8 +70,10 @@ export interface GeoPrivacyInfo {
  * Detect user's geo location from Vercel headers
  * Vercel automatically adds these headers based on the request IP
  */
-export async function getGeoFromHeaders(): Promise<GeoPrivacyInfo> {
+export async function getGeoFromHeaders(ip?: string): Promise<GeoPrivacyInfo> {
   const headersList = await headers();
+  const visitor = cloudflareGeo(headersList, ip);
+  if (visitor) return visitor;
 
   // Vercel geo headers (available on Vercel deployments)
   const country = headersList.get('x-vercel-ip-country') || undefined;
@@ -155,19 +163,41 @@ function getDefaultGeoInfo(): GeoPrivacyInfo {
   };
 }
 
-/**
- * Server action to get geo privacy info for the current request
- * Can be used in Server Components or API routes
- */
+// When Cloudflare fronts the storefront, Vercel may locate the egress
+// server. Use the same platform peer and visitor binding as the checkout IP.
+// Never combine geography from different hops or infer it from delivery data.
+function cloudflareGeo(
+  headersList: Pick<Headers, 'get' | 'has'>,
+  ip?: string
+): GeoPrivacyInfo | undefined {
+  const request = { headers: headersList };
+  const trusted =
+    process.env.VERCEL === '1' ||
+    process.env.CART_TRUST_PROXY_HEADERS?.trim() === 'true';
+  const peer = platformPeerIp(request, trusted);
+  if (!peer || !isCloudflarePeer(peer)) return;
+  const country = request.headers.get('cf-ipcountry')?.trim().toUpperCase();
+  if (
+    !ip ||
+    verifiedCloudflareVisitorIp(request, peer) !== ip ||
+    request.headers.has('cf-worker') ||
+    !country ||
+    !isSupportedCountry(country)
+  ) {
+    return { ...getDefaultGeoInfo(), shouldApplyLDU: true };
+  }
+  // US region is optional on Cloudflare. Do not rely on an unverified
+  // region header to relax state-level protections.
+  const visitor = analyzeGeoForPrivacy(country);
+  return country === 'US' ? { ...visitor, shouldApplyLDU: true } : visitor;
+}
+
 export async function detectPrivacyRegion(
   ip?: string
 ): Promise<GeoPrivacyInfo> {
-  // First try Vercel headers (fastest, most reliable on Vercel)
-  const geoFromHeaders = await getGeoFromHeaders();
-
-  if (geoFromHeaders.country) {
+  const geoFromHeaders = await getGeoFromHeaders(ip);
+  if (geoFromHeaders.country || geoFromHeaders.shouldApplyLDU)
     return geoFromHeaders;
-  }
 
   // Fallback to IP lookup if we have an IP
   if (ip) {

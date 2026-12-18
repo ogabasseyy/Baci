@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? use 4821 to access my paypal.',
   'My CVC is 123.',
   'My 2FA is 4821.',
   'Mail me at jane dot doe at example dot com.',
@@ -256,7 +257,8 @@ it('excludes unknown identifiers from public prompts while retaining the shoppin
     messages: [
       {
         role: 'user',
-        content: 'I am comparing two phones for battery life. UnlistedAlias.',
+        content:
+          'QA 4922. I am comparing two phones for battery life. UnlistedAlias. I don’t want a used iPhone.',
       },
     ],
     timeoutMs: 4000,
@@ -266,4 +268,9 @@ it('excludes unknown identifiers from public prompts while retaining the shoppin
   const question = JSON.parse(opts.promptForProvider('google:test')).question;
   expect(question).toContain('comparing two phones for battery life');
   expect(question).not.toContain('UnlistedAlias');
+  for (const provider of ['google:test', 'qwen:test']) {
+    const prompt = opts.promptForProvider(provider);
+    expect(prompt).not.toContain('4922');
+    expect(prompt).toContain("don't want a used iPhone");
+  }
 });

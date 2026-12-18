@@ -190,7 +190,7 @@ export async function planShoppingTurn(input: {
       question: restricted
         ? publicQuestionProjection(turns.at(-1)?.content ?? '')
         : turns.at(-1)?.content,
-      ...(amountsMentioned.length ? { amountsMentioned } : {}),
+      ...(!restricted && amountsMentioned.length ? { amountsMentioned } : {}),
     });
   const flashProvider = `google:${shoppingFlash}`;
   // Reserve two seconds for Flash-Lite in the 4.8s single-provider budget.

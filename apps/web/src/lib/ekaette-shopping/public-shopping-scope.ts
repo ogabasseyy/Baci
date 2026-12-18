@@ -21,7 +21,7 @@ function screened(text: string) {
     /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}\p{N}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
       normalized
     ) ||
-    /\b(?:visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)

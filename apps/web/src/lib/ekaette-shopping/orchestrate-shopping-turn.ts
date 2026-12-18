@@ -153,6 +153,16 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
+      const previous = prior?.coaching;
+      const coaching = {
+        priority: plan.priority ?? previous?.priority ?? null,
+        researchFocus:
+          plan.researchFocus ??
+          (!plan.priority || plan.priority === previous?.priority
+            ? previous?.researchFocus
+            : undefined),
+        missingDecisionInput: plan.missingDecisionInput,
+      };
       const state: ShoppingState = {
         ...(prior ?? { version: 1, targets: [] }),
         budget: plan.clearBudget
@@ -164,16 +174,15 @@ export async function orchestrateShoppingTurn(input: {
               )
             ? plan.budget
             : (prior?.budget ?? null),
-        coaching: {
-          priority: plan.priority,
-          researchFocus: plan.researchFocus,
-          missingDecisionInput: plan.missingDecisionInput,
-        },
+        coaching,
       };
       return {
         reply: {
           events: [],
-          text: decisionGuidance(plan, plan.missingDecisionInput),
+          text: decisionGuidance(
+            { ...plan, ...coaching },
+            plan.missingDecisionInput
+          ),
         },
         state,
         checkpoint: await store.write(state),

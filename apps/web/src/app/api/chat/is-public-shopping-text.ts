@@ -129,7 +129,7 @@ render rendering graphics architecture architectural walkthroughs sustained proc
 off grid field journalist editing heavy multitasking apps use uses everyday current switch
 memory expandable microsd support update upgrades upgrade features compatible compatibility
 fast speed reliable smooth lag longer need want why instead keep exclude except avoid
-not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
+anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
 pick earlier original former latter first last recommendation recommended useful difference
 `
     .toLowerCase()
@@ -137,18 +137,21 @@ pick earlier original former latter first last recommendation recommended useful
     .split(/\s+/u)
 );
 export function publicQuestionProjection(question: string) {
-  return question.replace(
-    /(?:₦|\bNGN\s*)\d{5,8}\b|\b\d{1,3}(?:,\d{3}){1,2}\b|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu,
-    (part) => {
-      const word = part.toLowerCase();
-      return publicWords.has(word) ||
-        recoveryTerms.has(word) ||
-        number.test(word) ||
-        galaxyModel.test(word) ||
-        /^\d{1,6}[km]$/u.test(word) ||
-        /^(?:₦|ngn\s*|\d{1,3},)/u.test(word)
-        ? part
-        : '…';
-    }
-  );
+  return question
+    .replace(/[’‘]/gu, "'")
+    .replace(
+      /(?:₦|\bNGN)\s*\d{5,8}\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu,
+      (part) => {
+        const word = part.toLowerCase();
+        if (word.endsWith("n't") && !recoveryTerms.has(word)) return 'not';
+        return publicWords.has(word) ||
+          recoveryTerms.has(word) ||
+          number.test(word) ||
+          galaxyModel.test(word) ||
+          /^\d{1,6}(?:\.\d{1,2})?[km]$/u.test(word) ||
+          /^(?:₦|ngn\s*|\d{1,3},)/u.test(word)
+          ? part
+          : '…';
+      }
+    );
 }

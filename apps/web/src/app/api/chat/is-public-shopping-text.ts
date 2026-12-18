@@ -35,7 +35,8 @@ const catalogueNames = new Set(
 );
 export function isPublicShoppingText(
   text: string,
-  additional?: ReadonlySet<string>
+  additional?: ReadonlySet<string>,
+  mode: 'pilot' | 'screened' = 'pilot'
 ): boolean {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
@@ -59,20 +60,21 @@ export function isPublicShoppingText(
     .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
   if (
     !value ||
-    /\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
-    // An introduction can contain a name even if typed entirely in lowercase.
-    /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
-    // Keep possible recipients local, including names made up of common
-    // words. Only forward explicit catalogue use cases after "for".
-    Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
-      ([, subject]) =>
-        !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
-          subject
-        ) && !additional?.has(subject)
-    ) ||
-    /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
-      value
-    ) ||
+    (mode === 'pilot' &&
+      (/\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
+        // An introduction can contain a name even if typed entirely in lowercase.
+        /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
+        // Keep possible recipients local, including names made up of common
+        // words. Only forward explicit catalogue use cases after "for".
+        Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
+          ([, subject]) =>
+            !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
+              subject
+            ) && !additional?.has(subject)
+        ) ||
+        /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
+          value
+        ))) ||
     /[^a-z0-9\s.,?!'-]/.test(value) ||
     // Check the complete digit run before discounting labelled capacities.
     // Never hide a split phone number behind a trailing storage unit.
@@ -92,6 +94,7 @@ export function isPublicShoppingText(
     )
   )
     return false;
+  if (mode === 'screened') return true;
   const galaxy = /\b(?:samsung|galaxy)\b/u.test(value);
   return tokens.every(
     (token) =>

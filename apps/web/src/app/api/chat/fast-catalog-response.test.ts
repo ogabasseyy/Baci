@@ -84,3 +84,19 @@ describe('tryFastCatalogResponse', () => {
     );
   });
 });
+
+it('does not treat an unplanned empty search as a successful shopping answer', async () => {
+  mocks.fast.mockResolvedValue({
+    text: 'empty',
+    catalogChecked: true,
+    events: [],
+  });
+  const response = await tryFastCatalogResponse(
+    new Request('https://ogabassey.com/api/chat'),
+    messages,
+    tenant,
+    'auto'
+  );
+  expect(response?.headers.get('x-baci-chat-fallback')).toBe('static');
+  expect(await response?.text()).not.toContain('empty');
+});

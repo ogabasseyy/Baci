@@ -35,3 +35,24 @@ it('respects admitted public uses across the entire discussion without allowing 
     true
   );
 });
+
+it.each([
+  'QA 4922. I am comparing two phones for battery life. Which would you suggest?',
+  'I’m a field journalist. Which phone copes with unreliable electricity?',
+  'I dey shoot skits outside all day, which phone go last?',
+  'A laptop for rendering architectural walkthroughs?',
+])('screens shopping context independently of vocabulary: %s', (text) => {
+  expect(publicShoppingScope([user(text)])).toBe(true);
+});
+it.each([
+  'My address is Fleet Street',
+  'My account was charged',
+  'Text me on 08012345678',
+  'customer@example.com',
+  'pay by card',
+  'order #123456',
+])('rejects sensitive history before forwarding product turns: %s', (text) => {
+  expect(
+    publicShoppingScope([user(text), user('Which phone should I get?')])
+  ).toBe(false);
+});

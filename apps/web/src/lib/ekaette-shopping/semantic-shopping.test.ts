@@ -200,3 +200,28 @@ it('blocks consecutive name corrections before the planner or prefetch', async (
   expect(mock.plan).not.toHaveBeenCalled();
   expect(mock.admit).not.toHaveBeenCalled();
 });
+
+it.each([
+  'ogabassey',
+  'other-device-store',
+])('asks for the missing decision input without a catalog guess for %s', async (merchantSlug) => {
+  const practicalAdvice =
+    'For long days away from a charger, compare real use between charges. A worn battery can erase the advantage of a bigger cell.';
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    priority: 'battery',
+    practicalAdvice,
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    tenant: { ...options().tenant, merchantSlug },
+    messages: [user('I am torn between two phones for long shifts.')],
+  });
+  expect(result?.reply.text).toContain(practicalAdvice);
+  expect(result?.reply.text).toContain('Which models');
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  expect(result?.reply.events).toEqual([]);
+});

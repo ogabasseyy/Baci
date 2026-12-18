@@ -146,6 +146,26 @@ export async function orchestrateShoppingTurn(input: {
         };
       }
     }
+    if (
+      plan.intent === 'clarify' &&
+      plan.missingDecisionInput &&
+      !plan.targets.length &&
+      !prior?.journey
+    ) {
+      const question = {
+        candidates: 'Which models are you deciding between?',
+        budget: 'How much would you like to spend?',
+        use: 'What will you use it for most often?',
+        priority: 'Which trade-off matters most to you?',
+      }[plan.missingDecisionInput];
+      return {
+        reply: {
+          events: [],
+          text: [plan.practicalAdvice, question].filter(Boolean).join(' '),
+        },
+        ...(await retainChoice()),
+      };
+    }
     if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {
       const text =
         'Are you choosing a payment plan or deciding which device to buy?';

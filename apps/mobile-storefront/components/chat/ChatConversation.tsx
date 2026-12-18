@@ -90,7 +90,7 @@ export function ChatConversation({
       visible={visible}
       santaMode={santaMode}
       letterMode={!!letter}
-      composerAccessory={
+      supportRecovery={
         chat.supportOffline ? (
           <Pressable
             accessibilityRole="button"
@@ -99,7 +99,10 @@ export function ChatConversation({
           >
             <Text>Support is reconnecting. Leave support and return to AI</Text>
           </Pressable>
-        ) : letter ? (
+        ) : undefined
+      }
+      composerAccessory={
+        letter ? (
           <Pressable
             accessibilityRole="button"
             style={{ minHeight: 44, justifyContent: 'center' }}

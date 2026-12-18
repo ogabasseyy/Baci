@@ -10,6 +10,8 @@ jest.mock('./use-chat', () => ({ useChat: jest.fn() }));
 
 const mockChat = {
   messages: [],
+  supportOffline: false,
+  leaveSupport: jest.fn(),
   input: 'Question draft',
   isLoading: false,
   flatListRef: { current: null },
@@ -95,4 +97,16 @@ it('reopens the composer for each letter request without losing an earlier reply
   act(() => useUIStore.getState().openChat(undefined, 'wish'));
   expect(modal()?.children).toBeTruthy();
   expect(mockChat.handleSend).not.toHaveBeenCalled();
+});
+it('offers support recovery independently of the letter composer', () => {
+  jest.mocked(useChat).mockReturnValue({ ...mockChat, supportOffline: true });
+  render(
+    <ChatConversation
+      hidden={false}
+      visible
+      santaMode={false}
+      onClose={jest.fn()}
+    />
+  );
+  expect(jest.mocked(ChatModal).mock.calls[0][0].supportRecovery).toBeDefined();
 });

@@ -3,6 +3,8 @@ import { observeChatFollowUp } from '@/lib/chatwoot/chat-follow-up-reminder-obse
 import { recoverAcceptedFollowUpReminder } from '@/lib/chatwoot/chat-follow-up-reminder-recover';
 import { syncChatFollowUpReminder } from '@/lib/chatwoot/chat-follow-up-reminder-sync';
 import { readChatFollowUpReminderVersion } from '@/lib/chatwoot/chat-follow-up-reminder-version';
+import { directAdmin, unavailable } from '@/lib/chatwoot/direct-admin';
+import { isDirectThread } from '@/lib/chatwoot/direct-inbox';
 import { readMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import { updateMerchantInboxConversation } from '@/lib/chatwoot/merchant-inbox-manage-client';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
@@ -27,7 +29,7 @@ export async function PATCH(
   const csrf = await checkCsrfProtection(request);
   if (!csrf.valid) return merchantInboxError(403, 'Forbidden', 'forbidden');
 
-  const resolved = await resolveMerchantInboxRequest(request, 'edit');
+  const resolved = await resolveMerchantInboxRequest(request, 'edit', true);
   if (!resolved.ok) return resolved.response;
 
   const { conversationId: rawConversationId } = await context.params;
@@ -44,6 +46,22 @@ export async function PATCH(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
 
+  if (isDirectThread(conversationId.data)) {
+    if (
+      update.data.status !== 'resolved' ||
+      Object.keys(update.data).length !== 1
+    )
+      return merchantInboxError(
+        400,
+        'Only closing is available for direct chats',
+        'invalid_request'
+      );
+    return directAdmin(resolved.merchantId, conversationId.data, 'resolve', {
+      readReceipt: request.headers.get('x-inbox-ownership-token') ?? undefined,
+    });
+  }
+  if (!resolved.binding) return unavailable();
+  const binding = resolved.binding;
   const chat = {
     merchantId: resolved.binding.merchantId,
     conversationId: conversationId.data,
@@ -70,7 +88,7 @@ export async function PATCH(
       customerName: result.conversation.customerName,
       seen,
       startedAt,
-      recheck: () => observeChatFollowUp(resolved.binding, conversationId.data),
+      recheck: () => observeChatFollowUp(binding, conversationId.data),
       observed: {
         status: result.conversation.status,
         followUp: result.conversation.followUp,

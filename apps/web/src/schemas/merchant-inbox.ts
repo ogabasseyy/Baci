@@ -156,6 +156,8 @@ export type MerchantInboxMessage = {
 export type MerchantInboxConversation = {
   id: number;
   status: 'open' | 'resolved' | 'pending' | 'snoozed';
+  needsReply?: boolean;
+  waitingSince?: string | null;
   unreadCount: number;
   customerName: string;
   lastActivityAt: string | null;
@@ -190,6 +192,8 @@ export const merchantInboxMessageSchema = z.object({
 export const merchantInboxConversationSchema = z.object({
   id: providerId,
   status: z.enum(['open', 'resolved', 'pending', 'snoozed']),
+  needsReply: z.boolean().optional(),
+  waitingSince: z.string().nullable().optional(),
   unreadCount: z.number().int().nonnegative(),
   customerName: z.string().min(1).max(80),
   lastActivityAt: z.string().min(1).max(40).nullable(),
@@ -204,9 +208,17 @@ export const merchantInboxConversationSchema = z.object({
 }) satisfies z.ZodType<MerchantInboxConversation>;
 
 export const merchantInboxConversationsResponseSchema = z.object({
+  partial: z.enum(['chatwoot', 'direct']).optional(),
   conversations: z
     .array(merchantInboxConversationSchema)
-    .max(MERCHANT_INBOX_MAX_CONVERSATIONS_PER_PAGE),
+    .max(MERCHANT_INBOX_MAX_CONVERSATIONS_PER_PAGE + 50)
+    .refine((rows) => {
+      const direct = rows.filter((row) => row.id >= 4_000_000_000_000).length;
+      return (
+        direct <= 50 &&
+        rows.length - direct <= MERCHANT_INBOX_MAX_CONVERSATIONS_PER_PAGE
+      );
+    }),
   hasMore: z.boolean(),
   page: z.number().int().positive(),
 });

@@ -1,7 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Haptics from 'expo-haptics';
 import { usePathname } from 'expo-router';
-import { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +9,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { getChatWidgetBottomOffset } from '@/constants/layout';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
+import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
 import { ChatConversation } from './ChatConversation';
 import { EDGE_MARGIN, FAB_SIZE, isChatHiddenRoute } from './constants';
@@ -18,13 +18,14 @@ import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
 import { useDraggableFab } from './use-draggable-fab';
 import { useProactiveNudge } from './use-proactive-nudge';
+import { useResetChatDismissal } from './use-reset-chat-dismissal';
 import { useSantaLetter } from './use-santa-letter';
 
 export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
+  const owner = useAuthStore((state) => state.user?.id) ?? 'guest';
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const pathname = usePathname();
-  const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
   const { GestureDetector } = getOptionalGestureHandlerRuntime();
   const effectiveBottomOffset = getChatWidgetBottomOffset(
@@ -52,22 +53,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
     }))
   );
 
-  const isHomeRoute =
-    pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/';
-
-  useEffect(() => {
-    const previousPathname = previousPathnameRef.current;
-    const wasHomeRoute =
-      previousPathname === '/' ||
-      previousPathname === '/(tabs)' ||
-      previousPathname === '/(tabs)/';
-
-    if (isHomeRoute && previousPathname !== null && !wasHomeRoute) {
-      resetChatDismissal();
-    }
-
-    previousPathnameRef.current = pathname ?? null;
-  }, [isHomeRoute, pathname, resetChatDismissal]);
+  useResetChatDismissal(pathname, resetChatDismissal);
 
   const {
     festive: showSantaAvatar,
@@ -282,7 +268,8 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
       {launcher}
       {/* Keep both conversations until a shopper or season change. */}
       <ChatConversation
-        key={sessionKey}
+        key={JSON.stringify([sessionKey, owner])}
+        owner={owner}
         onWriteLetter={
           showSantaAvatar && chatMode === 'assistant'
             ? () => openChat(undefined, 'wish')

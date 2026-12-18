@@ -1,13 +1,20 @@
-import { storefrontChatCardContext } from '@baci/shared/storefront';
+import {
+  storefrontChatCardContext,
+  storefrontSupport,
+} from '@baci/shared/storefront';
 import type { FlashListRef } from '@shopify/flash-list';
+import { randomUUID } from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
+import { CONFIG } from '@/lib/config';
 import { santaEvents } from '@/services/santa-events';
 import { useUIStore } from '@/stores/ui-store';
+import { API_BASE_URL } from './constants';
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
@@ -34,7 +41,8 @@ function notifyReply() {
 export function useChat(
   santaMode: boolean,
   active = true,
-  letterPhase?: 'draft' | 'open'
+  letterPhase?: 'draft' | 'open',
+  owner = 'guest'
 ) {
   const { isChatOpen, chatInitialMessage } = useUIStore(
     useShallow((state) => ({
@@ -45,8 +53,85 @@ export function useChat(
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [sending, setIsLoading] = useState(false);
 
+  const [channel] = useState(() => {
+    const slug = CONFIG.MERCHANT_SLUG.trim();
+    const key = `baci.support.${slug}.${owner}`;
+    return storefrontSupport({
+      slug,
+      endpoint: `${API_BASE_URL}/api/chat`,
+      uuid: randomUUID,
+      load: () =>
+        (Platform.OS === 'web'
+          ? sessionStorage.getItem(key)
+          : SecureStore.getItem(key)) ?? '',
+      save: (value) =>
+        Platform.OS === 'web'
+          ? sessionStorage.setItem(key, value)
+          : SecureStore.setItem(key, value),
+    });
+  });
+  const support = santaMode ? undefined : channel;
+  const [supportOffline, setSupportOffline] = useState(false);
+  const generation = useRef(0);
+  async function leaveSupport() {
+    generation.current++;
+    await support?.reset();
+    generation.current++;
+    setInput('');
+    setRestoring(false);
+    setSupportOffline(false);
+  }
+  const [restoring, setRestoring] = useState(() => !!support?.active());
+  const isLoading = sending || restoring;
+  useEffect(() => {
+    if (!isChatOpen || !support) return;
+    const poll = () => {
+      const current = generation.current;
+      void support
+        .poll()
+        .then((batch) => {
+          if (current !== generation.current) return;
+          if (!batch) return;
+          // A draft addressed to the team must never cross into the AI channel.
+          if (batch.closed) setInput('');
+          setSupportOffline(false);
+          setRestoring(false);
+          if (!batch.messages.length && !batch.closed) return;
+          setMessages((old) => [
+            ...old,
+            ...batch.messages.map((m) => ({
+              supportOnly: true,
+              id: `support-${m.id}`,
+              role:
+                m.sender === 'customer'
+                  ? ('user' as const)
+                  : ('model' as const),
+              text: m.sender === 'store' ? `Support: ${m.text}` : m.text,
+              timestamp: new Date(),
+            })),
+            ...(batch.closed
+              ? [
+                  {
+                    role: 'model' as const,
+                    supportOnly: true,
+                    text: 'Human support has ended. Your next message will go to the AI assistant.',
+                    id: `closed-${++_msgCounter.current}`,
+                    timestamp: new Date(),
+                  },
+                ]
+              : []),
+          ]);
+        })
+        .catch(() => {
+          if (current === generation.current) setSupportOffline(true);
+        });
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    return () => clearInterval(timer);
+  }, [isChatOpen, support]);
   const flatListRef = useRef<FlashListRef<ChatMessage>>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const _msgCounter = useRef(0);
@@ -76,6 +161,7 @@ export function useChat(
     }
 
     const userMessage: ChatMessage = {
+      ...(support?.active() ? { supportOnly: true } : {}),
       id: `user-${++_msgCounter.current}`,
       role: 'user',
       text,
@@ -83,7 +169,10 @@ export function useChat(
     };
 
     // An edited first letter replaces any failed attempt in Santa's context.
-    const history = santaMode && newLetter ? [] : messages;
+    const history =
+      santaMode && newLetter
+        ? []
+        : messages.filter((turn) => !turn.supportOnly);
     setMessages((prev) =>
       santaMode && newLetter ? [userMessage] : [...prev, userMessage]
     );
@@ -97,6 +186,7 @@ export function useChat(
         ? santaEvents.completion('santa_letter_submitted', 'chat')
         : undefined;
     void requestChatReply({
+      support,
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history,
       messageText: text,
@@ -153,6 +243,8 @@ export function useChat(
     messages,
     input,
     setInput,
+    supportOffline,
+    leaveSupport,
     isLoading,
     flatListRef,
     inputRef,

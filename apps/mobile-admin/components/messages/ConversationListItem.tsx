@@ -25,10 +25,11 @@ interface ConversationListItemProps {
   snippet?: string | null;
 }
 
-/** Only a shopper's message waiting at the end of the chat needs an answer. */
+/** Direct chats track unanswered turns independently of the last sender. */
 export function needsReply(conversation: InboxConversation): boolean {
   return (
-    conversation.lastMessage?.sender === 'customer' &&
+    (conversation.needsReply ??
+      conversation.lastMessage?.sender === 'customer') &&
     (conversation.status === 'open' || conversation.status === 'pending')
   );
 }
@@ -62,7 +63,9 @@ export function ConversationListItem({
   const overdue =
     waiting &&
     isWaitingLong(
-      conversation.lastMessage?.createdAt ?? conversation.lastActivityAt
+      conversation.waitingSince ??
+        conversation.lastMessage?.createdAt ??
+        conversation.lastActivityAt
     );
   const unread = conversation.unreadCount > 0;
   const preview = snippet || previewText(conversation);

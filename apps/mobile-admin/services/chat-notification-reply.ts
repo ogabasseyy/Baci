@@ -22,6 +22,7 @@ import {
 } from './chat-reply-claims';
 import { forgetChatReplyResponse } from './chat-reply-forget';
 import { getNotificationNavigationParams } from './push-notifications';
+import { sendNotificationReply } from './send-notification-reply';
 
 interface ReplyRouter {
   push: (href: Href) => void;
@@ -137,8 +138,6 @@ async function sendChatReply(
   const sendsNothing = (show: () => void) => {
     if (deps.firstSight(response)) show();
   };
-  // Said out loud, like every other reply that sends nothing. Any words are
-  // shown, so they can be written again.
   if (!hasChat || !text) {
     sendsNothing(() =>
       deps.alert(
@@ -180,11 +179,8 @@ async function sendChatReply(
   }
 
   const claim = await deps.claim(response);
-  // Handled a moment ago in this launch: the first delivery already did it.
   if (claim === 'repeat') return false;
-  // Handled before the app restarted: it may or may not have been sent (the
-  // app may have stopped half way), so it is never sent again, and the owner is
-  // told to check instead of assuming either way.
+  // A prior launch may have sent this reply. Never resend it automatically.
   if (claim === 'replay') {
     deps.alert(
       'Could not confirm your reply',
@@ -198,9 +194,21 @@ async function sendChatReply(
   }
 
   try {
-    await deps.send(conversationId, text, merchantId);
+    await sendNotificationReply(
+      deps.send,
+      conversationId,
+      text,
+      merchantId,
+      response.notification.request.content.data?.direct_message_id
+    );
   } catch (error) {
-    if (error instanceof NetworkError && error.statusCode === 409) {
+    if (error instanceof NetworkError && error.statusCode === 410) {
+      deps.alert(
+        'Reply not sent',
+        withWords('This conversation is closed.', text),
+        [openMessages]
+      );
+    } else if (error instanceof NetworkError && error.statusCode === 409) {
       // The signed-in store is not the one the notification was for.
       deps.alert(
         'Reply not sent',
@@ -211,9 +219,6 @@ async function sendChatReply(
         [openMessages, { text: 'OK' }]
       );
     } else if (isDefinitelyNotSent(error)) {
-      // The claim stays used, so the same notification can never deliver these
-      // words later by itself (say, after a restart); they are shown here so
-      // they can be written again.
       deps.alert('Reply not sent', `Your reply was not sent:\n\n${text}`, [
         openMessages,
         { text: 'OK' },
@@ -230,10 +235,7 @@ async function sendChatReply(
     }
     return true;
   }
-  // The server accepted it, so it is that store's chat: refresh it and show it.
-  // Best effort, each on its own: the reply is already sent, so neither may
-  // read as a failure (and so lead to sending it again), and a failed refresh
-  // must never stop the owner from seeing the chat.
+  // After delivery, refresh and navigation must fail independently and silently.
   try {
     deps.invalidate({ queryKey: inboxThreadKey(merchantId, conversationId) });
     deps.invalidate({ queryKey: inboxConversationsKey(merchantId) });

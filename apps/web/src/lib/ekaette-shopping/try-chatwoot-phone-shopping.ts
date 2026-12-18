@@ -75,7 +75,7 @@ export async function tryChatwootPhoneShopping(input: {
             reply:
               'I couldn’t check the price and stock just now. Say “try again” to recheck your selection.',
             confidence: 1,
-            needsHuman: false,
+            needsHuman: true,
           },
           shoppingState: prior,
         }
@@ -101,6 +101,7 @@ export async function tryChatwootPhoneShopping(input: {
     return fallback();
   }
   if (!turn) return signal.aborted ? fallback() : null;
+  if (turn.reply.unavailable) return { ok: false, reason: 'unavailable' };
   if (turn.reply.catalogChecked === false) {
     const failure = fallback();
     return failure

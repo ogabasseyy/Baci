@@ -25,7 +25,8 @@ import type {
 import {
   applyPolledThreadMessages,
   clearConversationUnread,
-  computeThreadReadPlan,
+  createThreadReadSync,
+  markDirectClosed,
   mergeMessage,
   mergeUniqueMessages,
   type PendingReply,
@@ -53,6 +54,7 @@ export function useMerchantInboxThread({
   setConversations,
   reloadThreadRef,
 }: UseMerchantInboxThreadOptions) {
+  const [receipt, setReceipt] = useState<string>();
   const [messages, setMessages] = useState<MerchantInboxMessage[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -63,7 +65,6 @@ export function useMerchantInboxThread({
   const [sendError, setSendError] = useState<MerchantInboxApiErrorCode | null>(
     null
   );
-
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
@@ -74,6 +75,7 @@ export function useMerchantInboxThread({
   const ownershipTokensRef = useRef(new Map<number, string>());
 
   function resetSelectionFeedback() {
+    setReceipt(undefined);
     setSendError(null);
     setOwnReplyId(null);
   }
@@ -91,8 +93,7 @@ export function useMerchantInboxThread({
     }
 
     let active = true;
-    let lastAcknowledgedId = -1;
-    let markReadInFlight = false;
+    const syncRead = createThreadReadSync(markMerchantInboxRead);
     let initializedCursor = false;
     let inFlight = false;
     const conversationId = selectedId;
@@ -117,11 +118,15 @@ export function useMerchantInboxThread({
         setThreadState((current) => (current === 'ready' ? current : 'error'));
         return;
       }
-
+      if (result.ownershipToken) setReceipt(result.ownershipToken);
       if (result.ownershipToken) {
         ownershipTokensRef.current.set(conversationId, result.ownershipToken);
       }
-
+      if (
+        result.conversation?.status === 'resolved' &&
+        conversationId >= 4_000_000_000_000
+      )
+        setConversations((old) => markDirectClosed(old, conversationId));
       const pageInput = {
         messages: result.messages,
         hasOlder: Boolean(result.hasOlder),
@@ -132,40 +137,34 @@ export function useMerchantInboxThread({
         pageInput
       );
       fetchedWindowRef.current = snapshotInboxWindow(pageInput);
-
       if (!initializedCursor || hasGap) {
+        if (conversationId >= 4_000_000_000_000 && !result.ownershipToken) {
+          ownershipTokensRef.current.delete(conversationId);
+          setReceipt(undefined);
+        }
         initializedCursor = true;
         if (hasGap) threadEpochRef.current += 1;
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));
         nextBeforeRef.current = result.nextBefore ?? null;
       }
-
-      if (!markReadInFlight && !document.hidden) {
-        const plan = computeThreadReadPlan({
+      const receiptForRead =
+        result.ownershipToken ??
+        (conversationId >= 4_000_000_000_000
+          ? ownershipTokensRef.current.get(conversationId)
+          : undefined);
+      syncRead(
+        {
           conversations: conversationsRef.current,
           conversationId,
           serverConversation: result.conversation,
           messages: result.messages,
-          lastAcknowledgedId,
-        });
-        if (plan.shouldClearLocal) {
+        },
+        receiptForRead,
+        () =>
           setConversations((prev) =>
             clearConversationUnread(prev, conversationId)
-          );
-        }
-        if (plan.shouldMarkServer) {
-          markReadInFlight = true;
-          void markMerchantInboxRead(
-            conversationId,
-            result.ownershipToken
-          ).then((ok) => {
-            markReadInFlight = false;
-            if (active && ok) {
-              lastAcknowledgedId = Math.max(lastAcknowledgedId, plan.watermark);
-            }
-          });
-        }
-      }
+          )
+      );
 
       const reconciled = reconcilePendingReplies(
         pendingReplies.current,
@@ -232,6 +231,10 @@ export function useMerchantInboxThread({
       if (result.ok) {
         if (result.ownershipToken) {
           ownershipTokensRef.current.set(conversationId, result.ownershipToken);
+          if (conversationId >= 4_000_000_000_000) {
+            setReceipt(result.ownershipToken);
+            reloadThreadRef.current?.();
+          }
         }
         setMessages((current) => mergeUniqueMessages(current, result.messages));
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));
@@ -285,6 +288,7 @@ export function useMerchantInboxThread({
     loadingOlderMessages,
     messages,
     ownReplyId,
+    receipt,
     resetSelectionFeedback,
     sendError,
     sendReply,

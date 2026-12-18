@@ -262,6 +262,8 @@ SELECT * FROM (VALUES
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
   ('public.chat_event_record_push_attempt(text,bigint,uuid,text,uuid,jsonb)',
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
+  ('public.direct_chat_inbox(uuid,text,bigint,text)',
+   'guest storefront support uses the anon client; a short-lived server HMAC binds merchant, operation and full payload before any access'),
   ('public.record_chat_handover(text,bigint,uuid,text,bigint,text)',
    'signed chat webhook flow; short-lived HMAC proof verified in the body, no service role'),
   ('public.list_due_chat_follow_up_reminders(text,bigint,integer)',

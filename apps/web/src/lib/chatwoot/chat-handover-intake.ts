@@ -12,6 +12,7 @@ import {
 } from './chat-event-intake';
 
 export type ChatHandoverEvent = {
+  directMessageId?: number;
   merchantId: string;
   /** Stable per handover, so a repeat of the same handover is recognised. */
   eventKey: string;

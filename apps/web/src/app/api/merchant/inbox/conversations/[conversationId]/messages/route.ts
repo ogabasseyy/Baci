@@ -1,4 +1,6 @@
 import type { NextRequest } from 'next/server';
+import { directAdmin, unavailable } from '@/lib/chatwoot/direct-admin';
+import { isDirectThread } from '@/lib/chatwoot/direct-inbox';
 import { readMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import {
   listMerchantInboxMessages,
@@ -23,7 +25,7 @@ export async function GET(
   context: { params: Promise<{ conversationId: string }> }
 ) {
   // Authenticate first: an unauthenticated caller learns nothing about input.
-  const resolved = await resolveMerchantInboxRequest(request, 'view');
+  const resolved = await resolveMerchantInboxRequest(request, 'view', true);
   if (!resolved.ok) return resolved.response;
 
   const { conversationId: rawConversationId } = await context.params;
@@ -36,6 +38,14 @@ export async function GET(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
 
+  if (isDirectThread(conversationId.data))
+    return directAdmin(
+      resolved.merchantId,
+      conversationId.data,
+      'thread',
+      query.data
+    );
+  if (!resolved.binding) return unavailable();
   const ownershipToken =
     request.headers.get('x-inbox-ownership-token')?.trim() || undefined;
   const result = await listMerchantInboxMessages(resolved.binding, {
@@ -73,7 +83,7 @@ export async function POST(
   if (!csrf.valid) return merchantInboxError(403, 'Forbidden', 'forbidden');
 
   // Authenticate before reading input, as the GET handlers do.
-  const resolved = await resolveMerchantInboxRequest(request, 'edit');
+  const resolved = await resolveMerchantInboxRequest(request, 'edit', true);
   if (!resolved.ok) return resolved.response;
 
   const { conversationId: rawConversationId } = await context.params;
@@ -97,7 +107,7 @@ export async function POST(
   if (
     body.data.merchantId &&
     body.data.merchantId.toLowerCase() !==
-      resolved.binding.merchantId.toLowerCase()
+      (resolved.binding?.merchantId ?? resolved.merchantId).toLowerCase()
   ) {
     return merchantInboxError(
       409,
@@ -106,6 +116,14 @@ export async function POST(
     );
   }
 
+  if (isDirectThread(conversationId.data))
+    return directAdmin(
+      resolved.merchantId,
+      conversationId.data,
+      'reply',
+      body.data
+    );
+  if (!resolved.binding) return unavailable();
   const result = await sendMerchantInboxReply(resolved.binding, {
     conversationId: conversationId.data,
     content: body.data.content,

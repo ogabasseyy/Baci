@@ -126,6 +126,7 @@ export async function orchestrateShoppingTurn(input: {
         'clarify',
         'advice',
         'discover',
+        'handoff',
       ].includes(plan.intent)
     )
       return null;
@@ -166,7 +167,9 @@ export async function orchestrateShoppingTurn(input: {
       }
       const text = walletActivity
         ? 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.'
-        : serviceGuidance[service];
+        : service === 'handoff' && tenant.merchantSlug !== 'ogabassey'
+          ? 'Please contact this store’s support team.'
+          : serviceGuidance[service];
       return {
         service,
         reply: { events: [], text },
@@ -188,6 +191,7 @@ export async function orchestrateShoppingTurn(input: {
       ...(await retainChoice()),
       reply: {
         events: [],
+        unavailable: true,
         text: 'I couldn’t check that just now. I’ve kept your previous choices. Please try again.',
       },
     };

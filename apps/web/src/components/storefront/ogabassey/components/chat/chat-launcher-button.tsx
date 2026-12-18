@@ -73,3 +73,13 @@ export function ChatLauncherButton({
     </button>
   );
 }
+
+export function WishBubble(){return (
+<div className="absolute bottom-[90%] right-[85%] mr-[-20px] mb-[-10px] w-32 bg-store-background px-4 py-3 rounded-2xl rounded-tr-none shadow-xl border-2 border-store-primary/10 transform transition-[transform,opacity] duration-300 animate-in fade-in slide-in-from-bottom-4">
+            <p className="text-sm font-bold text-store-background-text text-center leading-tight">
+              Make a wish! {'\u2728'}
+            </p>
+            <div className="absolute -bottom-2 -right-1 size-3 bg-store-background rounded-full border-r border-b border-store-primary/10" />
+            <div className="absolute -bottom-4 -right-3 size-2 bg-store-background/90 rounded-full border border-store-primary/10" />
+          </div>
+);}

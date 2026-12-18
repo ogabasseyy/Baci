@@ -69,9 +69,11 @@ function rollbackOptimisticUpdate(
  * (the server replaces a chat's whole label list).
  */
 export function useInboxManage({
+  ownershipToken,
   conversationId,
   merchantId,
 }: {
+  ownershipToken?: string;
   conversationId: number;
   merchantId: string | undefined;
 }) {
@@ -80,7 +82,9 @@ export function useInboxManage({
 
   const mutation = useMutation({
     mutationFn: (update: InboxUpdate) =>
-      updateInboxConversation(conversationId, update),
+      conversationId >= 4_000_000_000_000
+        ? updateInboxConversation(conversationId, update, ownershipToken)
+        : updateInboxConversation(conversationId, update),
     onMutate: (change) => {
       const key = inboxThreadKey(merchantId, conversationId);
       let previousConversation: InboxConversation | undefined;

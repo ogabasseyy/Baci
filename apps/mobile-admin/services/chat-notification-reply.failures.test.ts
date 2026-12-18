@@ -49,6 +49,18 @@ beforeEach(() => {
 });
 
 describe('handleChatReplyResponse: replies that send nothing', () => {
+  it('distinguishes closed threads from a store mismatch', async () => {
+    const { router, deps } = setup(mocks.send);
+    mocks.send.mockRejectedValueOnce(
+      new NetworkError('Gone', { statusCode: 410 })
+    );
+    await handleChatReplyResponse(router, reply('Hello'), deps);
+    expect(deps.alert).toHaveBeenCalledWith(
+      'Reply not sent',
+      expect.stringContaining('closed'),
+      expect.any(Array)
+    );
+  });
   it('bugfix: says nothing was sent for an empty reply, once, and offers the messages', async () => {
     const { router, deps } = setup(mocks.send);
     const response = reply('   ');

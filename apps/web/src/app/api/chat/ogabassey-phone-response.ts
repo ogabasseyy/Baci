@@ -126,6 +126,20 @@ export async function tryOgabasseyPhoneResponse(
     ),
     tenant.merchantSlug
   );
+  if (
+    reply.unavailable ||
+    reply.catalogChecked === false ||
+    turn.service === 'handoff'
+  ) {
+    response.headers.set(
+      'x-baci-chat-fallback',
+      turn.service === 'handoff'
+        ? 'handoff'
+        : reply.unavailable
+          ? 'static'
+          : 'catalog_unavailable'
+    );
+  }
   if ('showWriter' in turn && turn.showWriter)
     response.headers.set(
       storefrontAgentUiContract.actionHeader,

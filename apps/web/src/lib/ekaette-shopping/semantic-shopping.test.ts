@@ -252,6 +252,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     intent: 'clarify',
     targets: [],
     priority: null,
+    continuesDecision: true,
     researchFocus: undefined,
     missingDecisionInput: 'candidates',
     budget: { amount: 400000, currency: 'NGN', exclusive: false },
@@ -315,4 +316,39 @@ it.each([
     messages: [user(question)],
   });
   expect(result?.state?.budget).toEqual(valid ? budget : null);
+});
+
+it('starts a separate decision without carrying prior coaching or budget', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    missingDecisionInput: 'use',
+    priority: null,
+    budget: null,
+    continuesDecision: false,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      ...prior,
+      targets: [],
+      coaching: {
+        priority: 'battery',
+        researchFocus: 'endurance',
+        missingDecisionInput: 'candidates',
+      },
+      budget: { amount: 300000, currency: 'NGN', exclusive: true },
+    },
+    messages: [user('Now I need a laptop.')],
+  });
+  await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: result?.checkpoint,
+    messages: [user('For school.')],
+  });
+  const saved = mock.plan.mock.lastCall?.[0].prior;
+  expect(saved.budget).toBeNull();
+  expect(saved.coaching.priority).toBeNull();
+  expect(saved.coaching.researchFocus).toBeUndefined();
 });

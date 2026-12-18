@@ -72,3 +72,9 @@ it('preserves complete monetary tokens without forwarding arbitrary prefixes', (
   );
   expect(publicQuestionProjection('ngnshopper42')).toBe('…');
 });
+
+it('retains negative requirements', () => {
+  expect(publicQuestionProjection('I cannot use a used phone.')).toContain(
+    'cannot use a used phone'
+  );
+});

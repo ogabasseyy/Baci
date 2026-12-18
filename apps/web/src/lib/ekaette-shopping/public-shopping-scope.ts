@@ -31,7 +31,7 @@ function screened(text: string) {
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
   if (
     /\b\d{2}[-.]\d{2,4}\b/u.test(normalized) ||
-    /\b(?:(?:debit|credit|transfer|deposit|refund|withdraw|deduct|revers|transaction|paym|instalment|installment|repaid|repay|settle|remit|reimburse|purchased|borrow|resend|dispatch|dispute)\w*|charged|sent|paid|pay|bought|billed|financed|receipt|invoice|declined|pending)\b/iu.test(
+    /\b(?:(?:wired|wiring|debit|credit|transfer|deposit|refund|withdraw|deduct|revers|transaction|paym|instalment|installment|repaid|repay|settle|remit|reimburse|purchased|borrow|resend|dispatch|dispute)\w*|charged|sent|paid|pay|bought|billed|financed|receipt|invoice|declined|pending)\b/iu.test(
       normalized
     ) ||
     /\b(?:drop\s*(?:it\s*)?off|pick\s*(?:it\s*)?up|destination|residential|residing|resides?|location|postcode|postal|near|opposite|beside|behind|along|landmark|bring (?:it )?to|(?:to|at|from|in) (?:no\.? )?\d{1,4}[a-z]? [a-z]+\b|\d+[a-z]? (?:[a-z]+ ){1,4}(?:way|park|place|square|plaza|highway|court|gardens|terrace|layout|extension))\b/iu.test(
@@ -56,6 +56,22 @@ function screened(text: string) {
       '0'
     );
   if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return false;
+  // Only disclose monetary values with budget context or as a direct
+  // answer. An unexplained amount could describe a private transaction.
+  const monetary =
+    /(?:(?:₦|\bNGN)\s*\d+(?:,\d{3})*(?:\.\d{1,2})?[km]?|\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu;
+  for (const match of digits.matchAll(monetary)) {
+    const prefix = digits.slice(0, match.index).trim();
+    const suffix = digits.slice(match.index + match[0].length).trim();
+    if (!prefix && /^[.!?]*$/u.test(suffix)) continue;
+    if (
+      !/\b(?:under|below|within|up to|less than|at most|max|maximum|limit|budget|spend|afford)(?: (?:is|of|about|around))?\s*[:=]?$/iu.test(
+        prefix
+      ) &&
+      !/^budget\b/iu.test(suffix)
+    )
+      return false;
+  }
   const visible = digits.replace(
     /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
     ' budget '

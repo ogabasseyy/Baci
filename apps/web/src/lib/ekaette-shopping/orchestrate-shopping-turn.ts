@@ -153,7 +153,7 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      const previous = prior?.coaching;
+      const previous = plan.continuesDecision ? prior?.coaching : undefined;
       const coaching = {
         priority: plan.priority ?? previous?.priority ?? null,
         researchFocus:

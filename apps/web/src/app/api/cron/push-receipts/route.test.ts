@@ -164,6 +164,23 @@ describe('GET /api/cron/push-receipts', () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it('bounds URL sizes for 1000 successful receipts', async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      id: String(i),
+      ticket_id: `ticket-${i}`,
+    }));
+    mockSelectResult = { data: rows, error: null };
+    mockGetReceipts.mockResolvedValue(
+      Object.fromEntries(rows.map((r) => [r.ticket_id, { status: 'ok' }]))
+    );
+    await GET(createCronRequest());
+    expect(mockTicketIn.mock.calls.flatMap(([, ids]) => ids)).toEqual(
+      rows.map((r) => r.id)
+    );
+    expect(mockTicketIn.mock.calls.every(([, ids]) => ids.length <= 100)).toBe(
+      true
+    );
+  });
   it('processes delivered receipts and updates status', async () => {
     mockSelectResult = {
       data: [

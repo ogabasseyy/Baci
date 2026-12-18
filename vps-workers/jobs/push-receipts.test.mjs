@@ -28,7 +28,10 @@ test('only requests live receipts, rotating missing IDs without changing deliver
       return {
         data: [
           { id: 'missing', ticket_id: 'a' },
-          { id: 'ok', ticket_id: 'b' },
+          ...Array.from({ length: 999 }, (_, i) => ({
+            id: String(i),
+            ticket_id: String(i),
+          })),
         ],
       };
     },
@@ -58,7 +61,7 @@ test('only requests live receipts, rotating missing IDs without changing deliver
     ],
     [
       'expo-server-sdk',
-      "export class Expo {chunkPushNotificationReceiptIds(ids){return [ids]} getPushNotificationReceiptsAsync(){return {b:{status:'ok'}}}}",
+      "export class Expo {chunkPushNotificationReceiptIds(ids){return [ids]} getPushNotificationReceiptsAsync(ids){return Object.fromEntries(ids.slice(1).map(id=>[id,{status:'ok'}]))}}",
     ],
   ]);
   const hooks = registerHooks({
@@ -96,12 +99,13 @@ test('only requests live receipts, rotating missing IDs without changing deliver
   assert.ok(
     filters.some(([key, value]) => key === 'checked_at' && value.nullsFirst)
   );
-  assert.deepEqual(
-    writes.map((w) => [w.ids, w.data.status]),
-    [
-      [['missing'], undefined],
-      [['ok'], 'delivered'],
-    ]
-  );
+  assert.deepEqual(writes[0].ids, ['missing']);
+  assert.equal(writes[0].data.status, undefined);
   assert.ok(writes[0].data.checked_at);
+  assert.ok(
+    writes
+      .slice(1)
+      .every((w) => w.ids.length <= 100 && w.data.status === 'delivered')
+  );
+  assert.equal(new Set(writes.slice(1).flatMap((w) => w.ids)).size, 999);
 });

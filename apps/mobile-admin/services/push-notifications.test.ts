@@ -91,7 +91,8 @@ describe('push notification native loading', () => {
     runtimePlatform = 'ios';
     mockPhysicalDevice();
     const notifications = createNotificationModule();
-    vi.doMock('expo-notifications', () => notifications);
+    const autoRegister = vi.fn(() => notifications);
+    vi.doMock('expo-notifications', autoRegister);
     const application = await import('expo-application');
     vi.mocked(
       application.getIosPushNotificationServiceEnvironmentAsync
@@ -100,6 +101,7 @@ describe('push notification native loading', () => {
       './push-notifications'
     );
     await registerForPushNotifications();
+    expect(autoRegister).toHaveBeenCalledTimes(env === 'production' ? 1 : 0);
     expect(notifications.getExpoPushTokenAsync).toHaveBeenCalledTimes(
       env === 'production' ? 1 : 0
     );

@@ -136,14 +136,14 @@ export async function GET(request: NextRequest) {
   }
 
   // Batch update delivered tickets
-  if (deliveredIds.length > 0) {
+  for (const batch of chunkArray(deliveredIds, SUPABASE_IN_FILTER_CHUNK_SIZE)) {
     const { error: deliveredError } = await supabase
       .from('push_notification_tickets')
       .update({
         status: 'delivered',
         checked_at: new Date().toISOString(),
       })
-      .in('id', deliveredIds);
+      .in('id', batch);
     if (deliveredError) {
       logger.error({
         message: 'Failed to batch-update delivered tickets',

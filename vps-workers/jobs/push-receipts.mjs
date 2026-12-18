@@ -129,11 +129,11 @@ if (chunkFailures === chunks.length && chunks.length > 0) {
   process.exit(1);
 }
 
-if (deliveredIds.length > 0) {
+for (let offset = 0; offset < deliveredIds.length; offset += 50) {
   const { error } = await supabase
     .from('push_notification_tickets')
     .update({ status: 'delivered', checked_at: new Date().toISOString() })
-    .in('id', deliveredIds);
+    .in('id', deliveredIds.slice(offset, offset + 50));
   if (error) {
     hadWriteError = true;
     console.error(

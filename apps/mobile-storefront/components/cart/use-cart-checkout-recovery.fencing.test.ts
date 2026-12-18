@@ -173,3 +173,23 @@ it('does not navigate when a polling refresh publishes a new cart version during
     expect.stringContaining('Checkout again')
   );
 });
+
+it('uses a post-recovery override for deferred guest checkout', async () => {
+  mockState.prepare = jest.fn(async () => {
+    mockState = {
+      ...mockState,
+      metadataReady: true,
+      snapshot: { state: 'active', lines: [{}] },
+    };
+  });
+  const next = jest.fn();
+  const continueAsGuest = jest.fn();
+  const { result } = renderHook(() => useCartCheckoutRecovery(next));
+
+  await act(async () => {
+    await result.current.recoverCheckout(continueAsGuest);
+  });
+
+  expect(next).not.toHaveBeenCalled();
+  expect(continueAsGuest).toHaveBeenCalledTimes(1);
+});

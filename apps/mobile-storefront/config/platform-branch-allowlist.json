@@ -21,6 +21,10 @@
       "justification": "Reviewed native monospace selection to align the editable birth date with its fixed-width format guide."
     },
     {
+      "path": "components/checkout/checkout-identity/components/CheckoutSheetPresentation.tsx",
+      "justification": "Android presents the checkout sheet in the current window to avoid the native Modal opening stall and handles hardware Back there. Other platforms retain native Modal presentation."
+    },
+    {
       "path": "components/oxygen-checkout/OxygenHostedSurface.tsx",
       "justification": "The iOS selfie browser sheet has a Done control for returning to checkout."
     },

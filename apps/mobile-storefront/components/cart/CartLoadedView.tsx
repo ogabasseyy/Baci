@@ -1,7 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { CheckoutIdentityModal } from '@/components/checkout/checkout-identity';
 import { PatternedBackground } from '@/components/storefront/PatternedBackground';
 import { palette, SPACING } from '@/constants/Colors';
 import type { AddToCartInput } from '@/hooks/cart-stock';
@@ -18,7 +17,6 @@ import type { CartPodSplitState } from './use-cart-pod-split';
 
 interface CartLoadedViewProps {
   addToCart: (item: AddToCartInput) => void;
-  checkoutGroupTarget?: 'pod' | 'prepaid' | 'all';
   colorScheme: 'light' | 'dark';
   colors: ThemeColors;
   enableNegotiationModal: boolean;
@@ -33,10 +31,8 @@ interface CartLoadedViewProps {
   handleRemoveItem: (item: CartItem) => void;
   hasNonNegotiableCartItem: boolean;
   insetsTop: number;
-  isIdentityModalOpen: boolean;
   itemCount: number;
   items: CartItem[];
-  onCloseIdentityModal: () => void;
   onCloseNegotiateWarning: () => void;
   onCheckoutPressIn: () => void;
   onBulkNegotiate: () => void;
@@ -68,7 +64,6 @@ function getItemLayout(
 
 export default function CartLoadedView({
   addToCart,
-  checkoutGroupTarget = 'all',
   colorScheme,
   colors,
   enableNegotiationModal,
@@ -83,10 +78,8 @@ export default function CartLoadedView({
   handleRemoveItem,
   hasNonNegotiableCartItem,
   insetsTop,
-  isIdentityModalOpen,
   itemCount,
   items,
-  onCloseIdentityModal,
   onCloseNegotiateWarning,
   onCheckoutPressIn,
   onBulkNegotiate,
@@ -266,11 +259,6 @@ export default function CartLoadedView({
         surfaceInset={surfaceInset}
       />
 
-      <CheckoutIdentityModal
-        isOpen={isIdentityModalOpen}
-        onClose={onCloseIdentityModal}
-        checkoutGroup={checkoutGroupTarget}
-      />
       <NegotiationWarningModal
         visible={showNegotiateWarning}
         pendingItem={pendingNegotiateItem}

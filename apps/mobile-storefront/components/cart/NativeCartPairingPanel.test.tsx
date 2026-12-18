@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { CheckoutIdentityOverlayContext } from '@/components/checkout/checkout-identity/CheckoutIdentityOverlayContext';
 import { clearCartPairingLink } from '@/lib/cart/pairing-link';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { sharedCartWriteRevision } from '@/stores/shared-cart-writer';
@@ -156,4 +157,20 @@ it('retries a failed pair with prepare when no canonical cart exists yet', async
   fireEvent.press(retry);
   await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
   expect(refresh).not.toHaveBeenCalled();
+});
+
+it('defers incoming cart pairing until checkout sign-in closes', async () => {
+  capturePairingLink({ type: 'web' });
+  const panel = (isOpen: boolean) => (
+    <CheckoutIdentityOverlayContext.Provider
+      value={{ isOpen, open: jest.fn(), close: jest.fn() }}
+    >
+      <NativeCartPairingPanel />
+    </CheckoutIdentityOverlayContext.Provider>
+  );
+  const screen = render(panel(true));
+  expect(screen.queryByText('Continue with this cart')).toBeNull();
+  screen.rerender(panel(false));
+  expect(await screen.findByText('Continue with this cart')).toBeTruthy();
+  await screen.findByRole('button', { name: 'Continue on website' });
 });

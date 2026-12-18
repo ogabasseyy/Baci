@@ -223,6 +223,10 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect((await (await count(req())).json()).count).toBe(1);
     const refreshed = await snapshot();
     expect(refreshed.conversation.unreadCount).toBe(1);
+    expect(refreshed.conversation).toMatchObject({
+      needsReply: true,
+      waitingSince: refreshed.messages.at(-2)?.createdAt,
+    });
     expect((await PATCH(req({ status: 'resolved' }), ctx)).status).toBe(409);
     expect(
       (await markRead(req({ ownershipToken: refreshed.ownershipToken }), ctx))

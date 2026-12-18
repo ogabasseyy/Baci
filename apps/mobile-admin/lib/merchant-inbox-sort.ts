@@ -42,8 +42,8 @@ export function sortInbox(
   const tieBreak = (a: InboxConversation, b: InboxConversation): number => {
     if (view === 'needs_reply') {
       return (
-        time(a.lastMessage?.createdAt ?? a.lastActivityAt) -
-        time(b.lastMessage?.createdAt ?? b.lastActivityAt)
+        time(a.waitingSince ?? a.lastMessage?.createdAt ?? a.lastActivityAt) -
+        time(b.waitingSince ?? b.lastMessage?.createdAt ?? b.lastActivityAt)
       );
     }
     if (view === 'follow_up') {

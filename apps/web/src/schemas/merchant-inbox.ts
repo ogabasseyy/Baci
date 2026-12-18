@@ -156,6 +156,8 @@ export type MerchantInboxMessage = {
 export type MerchantInboxConversation = {
   id: number;
   status: 'open' | 'resolved' | 'pending' | 'snoozed';
+  needsReply?: boolean;
+  waitingSince?: string | null;
   unreadCount: number;
   customerName: string;
   lastActivityAt: string | null;
@@ -190,6 +192,8 @@ export const merchantInboxMessageSchema = z.object({
 export const merchantInboxConversationSchema = z.object({
   id: providerId,
   status: z.enum(['open', 'resolved', 'pending', 'snoozed']),
+  needsReply: z.boolean().optional(),
+  waitingSince: z.string().nullable().optional(),
   unreadCount: z.number().int().nonnegative(),
   customerName: z.string().min(1).max(80),
   lastActivityAt: z.string().min(1).max(40).nullable(),

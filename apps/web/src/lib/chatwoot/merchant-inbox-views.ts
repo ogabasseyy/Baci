@@ -43,7 +43,11 @@ export function matchesView(
     case 'all':
       return true;
     case 'needs_reply':
-      return live && conversation.lastMessage?.sender === 'customer';
+      return (
+        live &&
+        (conversation.needsReply ??
+          conversation.lastMessage?.sender === 'customer')
+      );
     case 'unread':
       return conversation.status !== 'resolved' && conversation.unreadCount > 0;
     case 'follow_up':

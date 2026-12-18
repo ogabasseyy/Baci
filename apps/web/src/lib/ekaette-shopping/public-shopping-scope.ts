@@ -133,12 +133,20 @@ export function safeShoppingConversation(
 ) {
   const users = messages.filter((t) => t.role === 'user');
   if (!users.length) return false;
+  if (
+    users.length > 1 &&
+    !screenNumbers(
+      users
+        .map((t) => t.content)
+        .join(' ')
+        .normalize('NFKC')
+    )
+  )
+    return false;
   for (const [index, turn] of messages.entries()) {
     if (turn.role !== 'user') continue;
     const before = messages[index - 1];
     const answering = turn === users.at(-1);
-    // Local writes only read the current turn. Keep the preceding role to bind a budget reply.
-    if (local && !answering) continue;
     const budgetContext = answering
       ? prior?.coaching?.missingDecisionInput === 'budget'
       : true; // The original rendered prompt, never today's ceiling, binds history.
@@ -172,29 +180,13 @@ export function safeShoppingConversation(
 
   return true;
 }
-export function publicShoppingScope(
-  messages: readonly OgabasseyChatTurn[],
-  prior?: ShoppingState,
-  typedAdvice = false
-) {
-  if (!typedAdvice && !safeShoppingConversation(messages, prior)) return false;
-  const users = messages.filter((t) => t.role === 'user');
+export function safeShoppingState(prior?: ShoppingState) {
   const capacity = (n: number) =>
     [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
   if (
     prior?.coaching?.requirements?.storage?.some((n) => !capacity(n)) ||
     prior?.targets.some((t) => t.storage.some((n) => !capacity(n))) ||
     (prior?.suggestion && !capacity(prior.suggestion.gb))
-  )
-    return false;
-  if (
-    users.length > 1 &&
-    !screenNumbers(
-      users
-        .map((t) => t.content)
-        .join(' ')
-        .normalize('NFKC')
-    )
   )
     return false;
   if (
@@ -211,8 +203,16 @@ export function publicShoppingScope(
     return false;
   if (prior?.displayed?.some((t) => t && !canonicalPhoneModel(t.model)))
     return false;
+  return true;
+}
+export function publicShoppingScope(
+  messages: readonly OgabasseyChatTurn[],
+  prior?: ShoppingState
+) {
+  if (!safeShoppingState(prior) || !safeShoppingConversation(messages, prior))
+    return false;
+  const users = messages.filter((t) => t.role === 'user');
   return (
-    typedAdvice ||
     !!prior?.coaching?.missingDecisionInput ||
     !!prior?.targets.length ||
     !!prior?.displayed?.length ||

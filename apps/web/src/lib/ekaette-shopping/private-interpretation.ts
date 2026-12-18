@@ -2,6 +2,13 @@ import 'server-only';
 import { createPrivateKey, sign } from 'node:crypto';
 import { z } from 'zod';
 
+import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { pendingContact } from './pending-contact';
+import { safeShoppingConversation } from './public-shopping-scope';
+import { shoppingTurnContext } from './shopping-turn-context';
+
 const advice = z.strictObject({
   priority: z.enum([
     'battery',
@@ -64,13 +71,6 @@ export async function interpretPrivately(
   }
 }
 
-import {
-  classifyOgabasseyChatTurn,
-  type OgabasseyChatTurn,
-} from '@/app/api/chat/classify-ogabassey-chat-turn';
-import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
-import { pendingContact } from './pending-contact';
-
 export async function privateAdvice(
   merchantId: string,
   messages: readonly OgabasseyChatTurn[],
@@ -83,13 +83,8 @@ export async function privateAdvice(
     pendingContact(messages)
   )
     return;
-  const scope = classifyOgabasseyChatTurn(current);
-  if (
-    scope.currentCommerce ||
-    scope.currentPersonal ||
-    scope.isolatesShoppingHistory
-  )
-    return;
+  const { exchange } = shoppingTurnContext([...messages]);
+  if (!safeShoppingConversation(exchange)) return;
   const priority = await interpretPrivately(
     merchantId,
     current.content,
@@ -103,12 +98,18 @@ export async function privateAdvice(
     current.content.matchAll(/\b(16|32|64|128|256|512|1024|2048)\s*GB\b/giu),
     (m) => Number(m[1])
   ).slice(0, 2);
-  return { priority, models, capacities };
+  return {
+    priority,
+    models,
+    capacities,
+    evidence: publicQuestionProjection(current.content),
+  };
 }
 export type Advice = NonNullable<Awaited<ReturnType<typeof privateAdvice>>>;
 export function adviceQuestion(advice: Advice) {
   return JSON.stringify({
-    task: 'Help me decide using this buying priority. Explain the trade-off. Ask for missing choices if needed.',
+    task: 'Answer the shopping question. The suggested priority is tentative. Preserve explicit constraints and negation, and prefer the shopper’s stated need over the inferred topic.',
+    question: advice.evidence,
     priority: advice.priority,
     models: advice.models,
     capacityGB: advice.capacities,

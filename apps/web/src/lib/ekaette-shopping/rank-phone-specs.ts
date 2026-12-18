@@ -82,7 +82,11 @@ export async function rankPhoneSpecs(
               previousPick: context.previousPick,
             }),
             question: advice
-              ? adviceQuestion({ ...advice, models: [] })
+              ? adviceQuestion({
+                  ...advice,
+                  models: [],
+                  evidence: workload(advice.evidence),
+                })
               : sanitizePromptInput(
                   incomplete
                     ? workload(

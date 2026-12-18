@@ -1,7 +1,3 @@
-import {
-  adviceQuestion,
-  privateAdvice,
-} from '@/lib/ekaette-shopping/private-interpretation';
 /**
  * Agentic Chat API Route
  *
@@ -56,6 +52,10 @@ import {
 } from '@/env';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
+import {
+  adviceQuestion,
+  privateAdvice,
+} from '@/lib/ekaette-shopping/private-interpretation';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';

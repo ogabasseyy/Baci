@@ -753,3 +753,18 @@ it('cannot turn a private numeric fragment into persistent capacity', async () =
   });
   expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
 });
+it('does not retain a private identifier that also names a finish', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    requirements: { colors: ['midnight'] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('My Instagram handle is'), user('midnight')],
+  });
+  expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
+});

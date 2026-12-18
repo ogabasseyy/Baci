@@ -63,14 +63,50 @@ it('projects a buying priority with catalog identifiers only', async () => {
       {
         role: 'user',
         content:
-          'Comparing iPhone 13 and iPhone 12 for shift work at Riverside. My code 1024.',
+          'Comparing iPhone 13 and iPhone 12 for shift work at Riverside. 1024.',
       },
     ],
     new AbortController().signal
   );
-  expect(brief).toEqual({
+  expect(JSON.stringify(brief)).not.toMatch(/1024|Riverside/);
+  expect(brief).toMatchObject({
     priority: 'battery',
     models: ['iphone 13', 'iphone 12'],
     capacities: [],
   });
+});
+it.each([
+  ['Which phone should I buy? My CVV is 123.'],
+  ['My Instagram handle is', 'midnight'],
+  ['I just paid', '₦400k'],
+])('does not dispatch restricted exchanges starting with %s', async (...values) => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    values.map((content) => ({ role: 'user', content })),
+    new AbortController().signal
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+it('preserves the shoppers explicit limits when a label is returned', async () => {
+  const request = setup();
+  request.mockResolvedValueOnce(Response.json({ priority: 'battery' }));
+  const { privateAdvice, adviceQuestion } = await import(
+    './private-interpretation'
+  );
+  const advice = await privateAdvice(
+    merchantId,
+    [
+      {
+        role: 'user',
+        content:
+          'Which new blue phone under ₦300k should I buy for long battery life?',
+      },
+    ],
+    new AbortController().signal
+  );
+  if (!advice) throw Error('missing advice');
+  const question = adviceQuestion(advice);
+  expect(question).toContain('new blue phone under ₦300k');
 });

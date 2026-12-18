@@ -470,6 +470,7 @@ it('uses one private decision across the model chain without the original wordin
   const { shoppingProvider } = await import('./shopping-provider');
   await shoppingProvider.run(async () => {
     shoppingProvider.setAdvice({
+      evidence: 'A long shift without electricity',
       priority: 'battery',
       models: [],
       capacities: [],

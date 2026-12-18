@@ -1,3 +1,4 @@
+import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import { executeShoppingAction } from './execute-shopping-action';
 import { safeShoppingConversation } from './public-shopping-scope';
 import { decisionCriteria } from './resolve-shopping-action';
@@ -158,7 +159,15 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      if (!safeShoppingConversation(exchange, prior, true)) {
+      // A fresh, independent product request can start after a closed
+      // workflow. A continuation must retain its entire disclosure context.
+      const fresh =
+        isolated &&
+        !plan.continuesDecision &&
+        !prior &&
+        exchange[0]?.role === 'user' &&
+        hasCatalogProductCue(last.content);
+      if (!safeShoppingConversation(fresh ? [last] : exchange, prior, true)) {
         // A withdrawal needs no permission to store new evidence. Never
         // import new values or criteria from a restricted clarification.
         if (plan.continuesDecision && prior?.coaching) {

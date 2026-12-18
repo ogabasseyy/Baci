@@ -20,6 +20,10 @@ import {
   unverifiedOffers,
 } from './ogabassey-vps-chat.test-support';
 
+// Isolate the pilot transport from the separate public catalog prefetch.
+vi.mock('@/lib/ekaette-shopping/prepare-phone-search', () => ({
+  preparePhoneSearch: vi.fn(),
+}));
 vi.mock('@/lib/tenant-rate-limit', () => ({
   checkTenantRateLimit: async () => 'allowed',
 }));

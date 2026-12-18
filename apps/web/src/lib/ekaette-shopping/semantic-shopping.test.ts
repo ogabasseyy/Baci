@@ -1,0 +1,202 @@
+import './orchestrate-shopping-turn.test-support';
+import { expect, it, vi } from 'vitest';
+import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
+
+const { mock, orchestrateShoppingTurn, options, user, plan, prior, target } =
+  shoppingTurnFixture;
+it('reaches the merchant catalog without passing an AI decision to the legacy language parser', async () => {
+  const legacy = await import('./ground-phone-shopping-plan');
+  const spy = vi.spyOn(legacy, 'groundPhoneShoppingPlan');
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...plan.targets[0], anchor: 'named' }],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Can you price the iPhone 15?')],
+  });
+  expect(spy).not.toHaveBeenCalled();
+  expect(result?.reply.text).toContain('₦450,000');
+  expect(result?.state?.targets[0].model).toBe('iphone 15');
+});
+it('never falls back to a stale option on a contradictory reference', async () => {
+  const saved = {
+    ...prior,
+    targets: [target, { ...target, model: 'iphone 13' }],
+    focusedIndex: 1,
+    suggestion: { index: 0, gb: 128 },
+  };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [
+      {
+        ...plan.targets[0],
+        model: 'iphone 13',
+        anchor: 'recommendation',
+        reference: 1,
+      },
+    ],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('How much is your pick?')],
+    prior: saved,
+  });
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  expect(result?.state?.targets).toEqual(saved.targets);
+  expect(result?.reply.events).toEqual([]);
+});
+it.each([
+  'allowed',
+  'denied',
+])('does not infer preferences on model failure or admission refusal (%s)', async (status) => {
+  mock.admit.mockResolvedValue(status);
+  mock.plan.mockResolvedValue(null);
+  const request = {
+    ...options(),
+    prior,
+    messages: [user('What about blue 256GB?')],
+  };
+  const result = await orchestrateShoppingTurn(request);
+  expect(result?.state).toEqual(prior);
+  expect(result?.reply.events).toEqual([]);
+  expect(result?.reply.text).toContain('try again');
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+it('lets a new guest use the stateless pilot only after an unsuccessful decision', async () => {
+  mock.plan.mockResolvedValue(null);
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('How much is the iPhone 15?')],
+  });
+  expect(result).toBeNull();
+  expect(mock.snapshot).not.toHaveBeenCalled();
+});
+
+it('scopes a real conversation checkpoint to the merchant and Chatwoot conversation even with identical catalog names', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...plan.targets[0], anchor: 'named' }],
+  });
+  const tenant = {
+    ...options().tenant,
+    merchantSlug: 'another-device-shop',
+    merchantId: '33333333-3333-4333-8333-333333333333',
+  };
+  const request = {
+    ...options(),
+    tenant,
+    conversationId: 18,
+    messages: [user('Price for iPhone 15?')],
+  };
+  const first = await orchestrateShoppingTurn(request);
+  expect(first?.checkpoint).toBeTruthy();
+  expect(mock.snapshot).toHaveBeenCalledWith(
+    undefined,
+    expect.objectContaining({ merchantId: tenant.merchantId })
+  );
+  mock.plan.mockResolvedValue({
+    intent: 'recheck',
+    readAnchor: 'saved',
+    selectionIndex: 0,
+    targets: [],
+    priority: 'price',
+    budget: null,
+  });
+  const follow = {
+    ...request,
+    messages: [user('Still there?')],
+    checkpoint: first?.checkpoint,
+  };
+  const ok = await orchestrateShoppingTurn(follow);
+  expect(ok?.state?.targets[0].model).toBe('iphone 15');
+  mock.snapshot.mockClear();
+  for (const other of [
+    { tenant: options().tenant },
+    { conversationId: 19 },
+    { conversationId: undefined },
+  ]) {
+    const cross = await orchestrateShoppingTurn({ ...follow, ...other });
+    expect(cross?.state).toBeUndefined();
+    expect(cross?.reply.events).toEqual([]);
+  }
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  mock.plan.mockResolvedValue({
+    intent: 'orders',
+    targets: [],
+    priority: null,
+    budget: null,
+  });
+  expect(await orchestrateShoppingTurn(request)).toBeNull();
+});
+it('retains the original comparison and recommendation through a successful edit of one selected finish', async () => {
+  const { item } = (await import('./run-phone-shopping-history.test-support'))
+    .phoneShoppingFixture;
+  mock.snapshot.mockResolvedValue({
+    status: 'found',
+    value: {
+      kind: 'product',
+      product: {
+        ...item,
+        has_variants: true,
+        product_variants: [
+          {
+            id: crypto.randomUUID(),
+            product_id: item.id,
+            attributes: { storage: '128GB', color: 'Blue' },
+            condition: 'used',
+            price_override: 420000,
+            stock_quantity: 2,
+            in_stock: true,
+          },
+        ],
+      },
+    },
+  });
+  const productId = '22222222-2222-4222-8222-222222222222';
+  const saved = {
+    ...prior,
+    targets: [
+      { ...target, colors: [], storage: [] },
+      { ...target, model: 'iphone 13' },
+    ],
+    productIds: [productId, crypto.randomUUID()],
+    suggestion: { index: 0, gb: 128 },
+  };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [
+      {
+        ...plan.targets[0],
+        anchor: 'recommendation',
+        reuse: ['storage'],
+        colors: ['blue'],
+      },
+    ],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('That recommendation in blue please')],
+    prior: saved,
+  });
+  expect(result?.reply.text).toContain('420,000');
+  expect(result?.state?.targets).toHaveLength(2);
+  expect(result?.state?.suggestion).toEqual(saved.suggestion);
+  expect(result?.state?.targets[0]).toMatchObject({
+    colors: ['blue'],
+    storage: [],
+  });
+  expect(result?.state?.targets[1]).toEqual(saved.targets[1]);
+});
+it('blocks consecutive name corrections before the planner or prefetch', async () => {
+  await orchestrateShoppingTurn({
+    ...options(),
+    messages: [
+      { role: 'assistant', content: 'Please enter your full name.' },
+      user('Ada'),
+      user('Ada Okafor'),
+    ],
+  });
+  expect(mock.plan).not.toHaveBeenCalled();
+  expect(mock.admit).not.toHaveBeenCalled();
+});

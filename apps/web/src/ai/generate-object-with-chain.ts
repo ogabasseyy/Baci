@@ -4,6 +4,7 @@ import {
   type ModelMessage,
   Output,
   type PrepareStepFunction,
+  type Schema,
   type StopCondition,
   type ToolSet,
 } from 'ai';
@@ -55,6 +56,9 @@ export interface GenerateObjectWithChainOptions<T> {
   chain?: TextProvider[];
   system?: string;
   prompt?: string;
+  /** Scope the data disclosed to each provider independently. */
+  schemaForProvider?: (providerName: string) => Schema<unknown> | undefined;
+  promptForProvider?: (providerName: string) => string;
   messages?: ModelMessage[];
   /** Optional read-only tools for multi-step structured generation via `generateText` + `Output.json()`. */
   tools?: ToolSet;
@@ -65,6 +69,8 @@ export interface GenerateObjectWithChainOptions<T> {
   temperature?: number;
   maxOutputTokens?: number;
   perProviderTimeoutMs?: number;
+  /** Let the final provider spend unused time, still bounded by overallTimeoutMs. */
+  shareRemainingTimeWithLastProvider?: boolean;
   /**
    * Total wall-clock budget for the ENTIRE walk. Each attempt is capped to the
    * time left, and the walk stops (throwing exhaustion) once it elapses instead
@@ -139,7 +145,11 @@ export async function generateObjectWithChain<T>(
       throw buildExhaustionError([...failures, 'overall deadline exceeded']);
     }
     const attemptTimeoutMs =
-      remainingMs != null ? Math.min(timeoutMs, remainingMs) : timeoutMs;
+      remainingMs == null
+        ? timeoutMs
+        : isLastProvider && options.shareRemainingTimeWithLastProvider
+          ? remainingMs
+          : Math.min(timeoutMs, remainingMs);
 
     options.onProviderAttempt?.(provider.name);
     try {
@@ -163,7 +173,12 @@ export async function generateObjectWithChain<T>(
             system: options.system,
             ...(options.messages
               ? { messages: options.messages }
-              : { prompt: options.prompt ?? '' }),
+              : {
+                  prompt:
+                    options.promptForProvider?.(provider.name) ??
+                    options.prompt ??
+                    '',
+                }),
             tools,
             ...(options.stopWhen ? { stopWhen: options.stopWhen } : {}),
             ...(options.prepareStep
@@ -183,19 +198,31 @@ export async function generateObjectWithChain<T>(
           Array.isArray(result.steps) ? result.steps.length : undefined
         );
       } else {
-        const result = await generateObject({
+        const nativeSchema = options.schemaForProvider?.(provider.name);
+        const request = {
           model: provider.model,
-          output: 'no-schema',
           system: options.system,
           ...(options.messages
             ? { messages: options.messages }
-            : { prompt: options.prompt ?? '' }),
+            : {
+                prompt:
+                  options.promptForProvider?.(provider.name) ??
+                  options.prompt ??
+                  '',
+              }),
           temperature: options.temperature,
           maxOutputTokens: options.maxOutputTokens,
           abortSignal,
           maxRetries: 0,
           providerOptions,
-        });
+        };
+        const result = nativeSchema
+          ? await generateObject({
+              ...request,
+              output: 'object',
+              schema: nativeSchema,
+            })
+          : await generateObject({ ...request, output: 'no-schema' });
         raw = result.object;
         usage = extractChainUsage(result.usage, 1);
       }

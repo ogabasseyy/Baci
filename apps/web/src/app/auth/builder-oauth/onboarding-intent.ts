@@ -27,7 +27,8 @@ function isDedicatedAuthorization(intent: Intent, clientId: string) {
     state: intent.state,
   };
   return (
-    intent.clientId === 'baci-chatgpt-builder-v1' &&
+    (intent.clientId === 'baci-chatgpt-builder-v1' ||
+      intent.clientId === 'baci-muse-builder-v1') &&
     url.origin === upstream.origin &&
     url.pathname === '/auth/v1/oauth/authorize' &&
     !url.username &&

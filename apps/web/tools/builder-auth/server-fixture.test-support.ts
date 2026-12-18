@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
@@ -21,6 +21,9 @@ const pilotTarget = {
 };
 
 type BrokerFixture = {
+  seedOtherOwner(
+    jar: Map<string, { value: string; path: string }>
+  ): Promise<() => Promise<void>>;
   actor: string;
   pilot?: typeof pilotTarget;
   issuer: string;
@@ -90,6 +93,7 @@ export async function withBrokerFixture(
     const transportOrigin = `https://127.0.0.1:${address.port}`;
     const issuer = pilot ? BUILDER_PILOT_ISSUER : transportOrigin;
     const key = await generateKeyPair('ES256', { extractable: true });
+    const cookieKey = randomBytes(32).toString('base64url');
     const provider = await createBuilderProvider(
       {
         issuer,
@@ -97,7 +101,7 @@ export async function withBrokerFixture(
         callback,
         clientId,
         enableLocalCodex: localClient,
-        cookieKeys: [randomBytes(32).toString('base64url')],
+        cookieKeys: [cookieKey],
         jwks: {
           keys: [
             {
@@ -187,6 +191,29 @@ export async function withBrokerFixture(
       clientId,
       callback,
       transportOrigin,
+      async seedOtherOwner(jar) {
+        const prior = new provider.Session();
+
+        prior.loginAccount({ accountId: 'other-owner' });
+        prior.grantIdFor(clientId, 'existing-chatgpt-grant');
+        await prior.save(3600);
+        jar.set('_session', { value: prior.jti, path: '/' });
+        jar.set('_session.sig', {
+          value: createHmac('sha1', cookieKey)
+            .update(`_session=${prior.jti}`)
+            .digest('base64url'),
+          path: '/',
+        });
+        return async () => {
+          assert.equal(jar.get('_session')?.value, prior.jti);
+          const unchanged = await provider.Session.find(prior.jti);
+          assert.equal(
+            unchanged?.grantIdFor(clientId),
+            'existing-chatgpt-grant'
+          );
+          assert.equal(unchanged?.accountId, 'other-owner');
+        };
+      },
       publicKey: key.publicKey,
       db,
       prompts,

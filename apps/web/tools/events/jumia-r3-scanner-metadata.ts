@@ -14,7 +14,7 @@ const reviewed = new Map([
   ],
   [
     'apps/web/tools/events/jumia-r3-web-binder-edges.ts',
-    'f2f6cc510e56f6a1273bd9fedd7f4f7b82b3c05a48c427442adec135932a8a6a',
+    '1cc56cd3b184b507ec45aa402959d7bc20c7557cf27764cde74dd70de4b209be',
   ],
 ]);
 

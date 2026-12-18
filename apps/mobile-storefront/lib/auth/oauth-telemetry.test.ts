@@ -14,6 +14,7 @@ import {
   extractSafeOAuthErrorCode,
   trackOAuthAttempt,
   trackOAuthBrowserResult,
+  trackOAuthCancelled,
   trackOAuthFailed,
   trackOAuthSucceeded,
 } from './oauth-telemetry';
@@ -99,6 +100,49 @@ describe('oauth-telemetry', () => {
       'TypeError'
     );
     expect(extractSafeOAuthErrorCode('raw string')).toBeUndefined();
+  });
+
+  it('emits non-error cancellation events and breadcrumbs without emitting failure events', () => {
+    trackOAuthCancelled({
+      cancelStage: 'browser_cancelled',
+      errorCode: 'dismiss',
+      launch: {
+        browserPackage: 'com.android.chrome',
+        launchMode: 'custom_tabs',
+      },
+      provider: 'google',
+      resultType: 'dismiss',
+    });
+    trackOAuthCancelled({
+      cancelStage: 'provider_cancelled',
+      coldStart: true,
+      errorCode: 'access_denied',
+      provider: 'google',
+    });
+
+    expect(mockTrackEvent).toHaveBeenNthCalledWith(1, 'auth_oauth_cancelled', {
+      browser_package: 'com.android.chrome',
+      cancel_stage: 'browser_cancelled',
+      error_code: 'dismiss',
+      launch_mode: 'custom_tabs',
+      provider: 'google',
+      result_type: 'dismiss',
+    });
+    expect(mockTrackEvent).toHaveBeenNthCalledWith(2, 'auth_oauth_cancelled', {
+      cancel_stage: 'provider_cancelled',
+      cold_start: true,
+      error_code: 'access_denied',
+      provider: 'google',
+    });
+    expect(mockRecordCrashBreadcrumb).toHaveBeenNthCalledWith(
+      1,
+      'auth_oauth:cancelled',
+      expect.objectContaining({ cancel_stage: 'browser_cancelled' })
+    );
+    expect(mockTrackEvent).not.toHaveBeenCalledWith(
+      'auth_oauth_failed',
+      expect.anything()
+    );
   });
 
   it('swallows telemetry transport failures without throwing', () => {

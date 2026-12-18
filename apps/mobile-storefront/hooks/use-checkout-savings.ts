@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { getEligibleCheckoutSavingsGoal } from '@/lib/checkout-savings';
 import { listSavingsGoals, type SavingsGoal } from '@/lib/customer-savings';
 import { classifyFetchFailure } from '@/lib/fetch-failure-classification';
+import { SHORT_TIMEOUT } from '@/lib/fetch-with-timeout';
 import type { SavingsSelection } from '@/lib/wallet-payment-helpers';
 import { trackFetchFailure } from '@/services/track-fetch-failure';
 
 // Bounded automatic retry for transient failures (DNS blips, dropped
 // connections) so a momentary network hiccup at checkout never surfaces as
 // an error. Non-transient failures fail immediately to the manual retry UI.
-const SAVINGS_FETCH_MAX_RETRIES = 2;
+const SAVINGS_FETCH_MAX_RETRIES = 1;
 const SAVINGS_FETCH_RETRY_BASE_DELAY_MS = 1_500;
 
 function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
@@ -102,6 +103,7 @@ export function useCheckoutSavings({
             merchantId,
             merchantSlug,
             signal: abortController.signal,
+            timeoutMs: SHORT_TIMEOUT,
           });
           if (isCancelled) {
             return;

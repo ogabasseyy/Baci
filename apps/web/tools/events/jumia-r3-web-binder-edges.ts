@@ -20,8 +20,6 @@ const paths = new Map<string, readonly string[]>([
   [`${root}brands/route.ts`, ['brands']],
   [`${root}attribute-sets/[attributeSetId]/route.ts`, ['attribute-set']],
   [`${root}products/preflight/route.ts`, ['product-preflight']],
-  [`${root}products/import/route.ts`, ['product-import']],
-  [`${root}products/export/route.ts`, ['product-export']],
   [`${root}products/feed-status/route.ts`, ['product-feed-status']],
   [`${root}orders/route.ts`, ['manual-orders']],
   [`${root}orders/[id]/items/route.ts`, ['order-items']],

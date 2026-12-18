@@ -82,7 +82,7 @@ export function ProductCatalogRowActions({
             ) : (
               <Package className="mr-2 size-4" />
             )}
-            Export to Jumia
+            Open Jumia batch wizard
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

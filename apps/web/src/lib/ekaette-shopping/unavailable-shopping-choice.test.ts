@@ -71,10 +71,11 @@ it.each([
 it.each([
   'What about purple 512GB?',
   'Can I get yellow with 512GB used instead?',
-])('still checks an explicit configuration if the model times out: %s', async (question) => {
+])('does not guess a new configuration when the model times out: %s', async (question) => {
   mock.plan.mockResolvedValue(null);
   const result = await orchestrateShoppingTurn(request(question));
-  expect(result?.reply.text).toContain('512 GB');
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  expect(result?.reply.text).toContain('try again');
   expect(result?.reply.events).toEqual([]);
   expect(result?.state?.targets).toEqual(prior.targets);
 });

@@ -1,6 +1,26 @@
 # Baci capabilities and agent access
 
 Reviewed 17 December 2026 against source revision
+`79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last
+one hour. The broker keeps Muse sign-in separate from the previous owner's
+browser session. Live portal validation remains pending.
+
+Previously reviewed 17 December 2026 against source revision
+`962a0fe67ef2f24426d6cf24f5ee8950a35321e7`. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. No agent permissions changed.
+
+Previously reviewed 17 December 2026 against source revision
+`2dac85b83ddfa5b083077147ee3396e6f309073a`. Re-reviewed Jumia connection
+management, order sync, and legacy catalog import and unbatched export
+retirement. Web Channels and Products can review and stage source-only Gaming
+batch intents for eligible exact Nigeria shop bindings; shared OAuth bindings
+do not qualify. This does not send a provider feed. Stock updates and manual
+price dispatch remain disabled in Baci. No agent tool access or live activation
+is established.
+
+Previously reviewed 17 December 2026 against source revision
+`863976a30181a19823bd59e7dec7a381a5d41a52`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
 `2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
 Products and Channels. Authorized staff can read saved history, cancel
 definitely unsent work and retry eligible duplicate checks without shortening
@@ -214,7 +234,7 @@ and business operations. Mission is not a measured outcome or protocol approval.
 | Merchant workflow | Web starting point | Mobile-admin starting point |
 | --- | --- | --- |
 | Buy/connect domains | `apps/web/src/app/dashboard/domains/` | `apps/mobile-admin/app/(admin)/domains/` |
-| Jumia integration | [Channels page](../../apps/web/src/app/dashboard/channels/page.tsx) | `apps/mobile-admin/app/(admin)/sales-channels.tsx` |
+| Jumia integration | [Channels](../../apps/web/src/app/dashboard/channels/page.tsx) for connections and orders; Channels and Products for staging eligible Gaming batches, saved history and recovery | `apps/mobile-admin/app/(admin)/sales-channels.tsx` for connection management |
 | Payments | `apps/web/src/app/dashboard/settings/payments/` | Payment configuration screens; verify gateway/country rules |
 | Shipping | `apps/web/src/app/dashboard/settings/shipping/` | Order shipment actions; verify provider coverage |
 | Orders, invoices, receipts | `apps/web/src/app/dashboard/orders/`, `apps/web/src/lib/invoice-generator.ts` | Order detail and manual-entry flows |

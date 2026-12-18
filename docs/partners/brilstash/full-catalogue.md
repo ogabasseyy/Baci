@@ -1,6 +1,6 @@
 # Ogabassey expanded feed staging
 
-The public feed still serves the seven approved listings. Staging runs an isolated preview on a random loopback port. The production reader is disabled by default. A fresh per-run bearer stays in memory. The command never requests a partner import, changes an installation or writes to the database. The staged files are private operator data. Never publish them or commit them to Git.
+The pilot contains seven approved listings. Staging runs an isolated preview on a random loopback port. The production reader is disabled by default. A fresh per-run bearer stays in memory. The command never requests a partner import, changes an installation or writes to the database. The staged files are private operator data. Never publish them or commit them to Git.
 
 ## Build a candidate
 
@@ -43,7 +43,22 @@ pnpm exec tsx src/scripts/release-brilstash-full.ts --check "$REVIEWED_DIGEST" "
 
 ## Refresh and rollback
 
-Each release expires 26 hours after source capture. Stage and review the next snapshot well before expiry. A stale, suspended, revoked or mismatched release fails closed. A pilot or credential revision change requires a fresh release. No automatic refresh or switch is installed.
+New releases must still be less than 26 hours old. At minute 17 of every hour, the database job `brilstash-full-hourly` rechecks the approved pilot and expanded stock, identity, price and purchase URL against live sources. A successful check gives that same immutable release another 26 hours of read eligibility. Every page still checks live eligibility. Retries never change the source timestamp, release, page order, credential or endpoint. BrilStash controls its own import schedule.
+
+Verify that the job is active after deployment. If no recent successful check appears, inspect cron failures and the live catalogue before expiry. The next hourly run retries automatically. On a mismatch, do not force a timestamp update. A changed price or unavailable listing can stop reads immediately. This job does not publish new listings, regenerate descriptions or images, or switch snapshots. Changes require the replacement procedure below.
+
+```sql
+SELECT j.active,j.schedule,d.status,d.end_time
+FROM cron.job j LEFT JOIN LATERAL (
+  SELECT status,end_time FROM cron.job_run_details WHERE jobid=j.jobid
+  ORDER BY runid DESC LIMIT 1
+) d ON true WHERE j.jobname='brilstash-full-hourly';
+
+SELECT r.digest, f.checked_at, greatest(r.source_time,f.checked_at)+interval '26 hours' AS deadline
+FROM private.brilstash_full_releases r
+LEFT JOIN private.brilstash_full_refreshes f ON f.release_id=r.id
+WHERE r.revoked_at IS NULL;
+```
 
 For replacement, pause imports and revoke the exact old generation under the database operator account. Verify one affected row. After closure, confirm all admitted requests, queued work and retries have completed or been discarded. Record that drain against the old digest and the reviewed successor. Without this evidence leave reads closed. Never edit payloads. Apply and pin the new reviewed digest as above. Expect unavailable responses during the transition. For an urgent incident suspend the installation first. To return to the pilot, keep imports paused, revoke the expanded release, remove the variable, redeploy and verify the seven before any resumption. A smaller response must never be interpreted as permission to delete previously imported listings.
 
@@ -58,3 +73,17 @@ Only after the drain is confirmed, record its evidence reference. The database r
 INSERT INTO private.brilstash_full_drains(previous_digest,next_digest,evidence_ref)
 VALUES (:'old_digest', :'reviewed_digest', :'drain_reference');
 ```
+
+### Scheduled replacement for Ogabassey
+
+The manual drain procedure above applies to manually pinned releases. Scheduled mode requires a separate operator opt-in after migration and web deployment. Confirm the existing installation, production root digest, partner schedule and credential revision. Insert only the active release into the control table, leaving the default four-hour overlap protection intact.
+
+```sql
+INSERT INTO private.brilstash_rotation(installation_id,root,current_digest)
+SELECT installation_id,digest,digest FROM private.brilstash_full_releases
+WHERE installation_id=:'installation' AND digest=:'production_root' AND revoked_at IS NULL;
+```
+
+Check one inserted row. Keep BRILSTASH_FULL_DIGEST at the original root. Run the BrilStash catalogue refresh workflow on main after the longer of four hours or the configured partner drain plus response and promotion allowances. It uses the existing operator connection to rebuild and rehearse every page. Compare the active digest, product count and last page with the rehearsal. The hourly validator continues to check unchanged releases. Changed sources may interrupt reads until the next successful build. Investigate workflow failures, changed pilot rows, identity changes and removals above ten percent before retrying. The original seven remain bound to their approved generation.
+
+BrilStash documents a daily 23:59 Lagos fetch. Publication pauses from 22:40 to 00:30 UTC. Each successful page extends a one-hour lease. Because downloads can overlap, every successful page delays replacement for at least four hours. For a manual switch, disable the workflow, drain and remove the rotation row in the manual replacement transaction. Restart from page one after an idle hour. Use X-Catalogue-Digest for strict continuity across retries. Without a client token, overlapping pulls after a lease expires cannot be distinguished. Server leases cover feed reads only. They cannot confirm partner queue or listing approval. A deferred run retries on the next schedule. Disable the workflow to freeze publication. Suspend the installation for an emergency stop. Keep the current root mapping in place while serving successors.

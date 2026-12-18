@@ -9,6 +9,9 @@ import {
   jumiaProductExportBatchListQuerySchema,
 } from '@/schemas/jumia/product-export-batch-control';
 import { jumiaProductExportBatchResponseSchema } from '@/schemas/jumia/product-export-batch-control-response';
+import { handoffJumiaBatch } from './verified-handler';
+
+export const POST = handoffJumiaBatch;
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const batchColumns =

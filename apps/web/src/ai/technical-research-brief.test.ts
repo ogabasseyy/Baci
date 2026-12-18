@@ -6,7 +6,7 @@ import { technicalResearchBrief } from './technical-research-brief';
 it.each(
   ekaetteSpecTopics
 )('preserves the public topic %s without an inferred focus', (topic) => {
-  expect(technicalResearchBrief(topic, undefined)).toBe(topic);
+  expect(technicalResearchBrief(topic, undefined)).toContain(topic);
 });
 
 const keywords = {
@@ -37,5 +37,14 @@ it('narrows public research with a fixed technical focus independent of shopper 
   );
   expect(technicalResearchBrief('camera specifications', undefined)).not.toBe(
     technicalResearchBrief('camera specifications', 'motion')
+  );
+});
+
+it('asks for comparable evidence even when the initial decision has no narrow focus', () => {
+  const brief = technicalResearchBrief('camera specifications', undefined);
+  expect(brief).toContain('stabilisation');
+  expect(brief).toContain('recording modes');
+  expect(technicalResearchBrief('display specifications', undefined)).toContain(
+    'refresh rate'
   );
 });

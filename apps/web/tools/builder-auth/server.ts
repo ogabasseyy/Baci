@@ -92,7 +92,7 @@ export function createBuilderAuthHandler(deps: {
           '__Host-baci-builder-link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'
         );
         res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
-        res.end('Unable to connect. Please start again from ChatGPT.');
+        res.end('Unable to connect. Please start again from your app.');
       } else res.end();
     }
   };

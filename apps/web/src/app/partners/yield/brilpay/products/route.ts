@@ -14,6 +14,7 @@ import { logger } from '@/lib/logger';
 import { createRateLimitResponse } from '@/lib/rate-limit';
 import { toBrilStashFeedItem } from '@/schemas/brilstash-feed';
 import { parseBrilStashFeedQuery } from '@/schemas/brilstash-feed-query';
+import { fullStageSchema } from '@/schemas/brilstash-full-stage';
 
 export async function GET(request: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     (fullDigest
       ? query.limit === BRILSTASH_FULL_FEED_QUERY.limit &&
         query.min_price === BRILSTASH_PARTNER_PRICE_FLOOR &&
-        (pin === fullDigest || pin === null)
+        (pin === null || fullStageSchema.shape.digest.safeParse(pin).success)
       : !deployment.singlePageOnly ||
         (pin === null &&
           query.page === BRILSTASH_FULL_FEED_QUERY.page &&
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!bearer) return fail(401, 'Invalid partner credential', 'UNAUTHORIZED');
   if (!validQuery) return fail(400, 'Invalid catalogue query', 'INVALID_QUERY');
 
-  const page = await readBrilStashPage(bearer, query, fullDigest);
+  const page = await readBrilStashPage(bearer, query, fullDigest, pin);
   switch (page.status) {
     case 'unauthorized':
       return fail(401, 'Invalid partner credential', 'UNAUTHORIZED');
@@ -129,6 +130,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     case 'unavailable':
       return fail(503, 'Catalogue unavailable', 'FEED_UNAVAILABLE');
     case 'ok':
+      if (fullDigest && pin !== null && pin !== page.payloadDigest)
+        return fail(400, 'Invalid catalogue query', 'INVALID_QUERY');
       if (
         !fullDigest &&
         deployment.singlePageOnly &&
@@ -136,7 +139,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       ) {
         return fail(503, 'Catalogue unavailable', 'FEED_UNAVAILABLE');
       }
-      if (fullDigest) headers.set('X-Catalogue-Digest', fullDigest);
+      if (fullDigest) headers.set('X-Catalogue-Digest', page.payloadDigest);
       headers.set('X-Total-Count', String(page.totalCount));
       headers.set('X-Total-Pages', String(page.totalPages));
       if (

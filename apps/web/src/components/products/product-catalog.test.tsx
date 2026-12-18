@@ -9,6 +9,7 @@ interface ProductCatalogTableMockProps {
   products: Product[];
   isSaving: boolean;
   onPriceChange: (productId: string, newPrice: string) => void;
+  onExportProduct: (product: Product) => void;
 }
 
 interface SaveDirtyProductsOptionsForTest {
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   updateProduct: vi.fn(),
   useMerchant: vi.fn(),
   useProductContext: vi.fn(),
+  useJumiaIntegrations: vi.fn(),
 }));
 
 vi.mock('@/contexts/product-context', () => ({
@@ -44,15 +46,12 @@ vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
-vi.mock('./jumia/export-dialog', () => ({
-  ExportToJumiaDialog: () => null,
-}));
-
 vi.mock('./product-catalog-table', () => ({
   ProductCatalogTable: ({
     products,
     isSaving,
     onPriceChange,
+    onExportProduct,
   }: ProductCatalogTableMockProps) => {
     const product = products[0];
     const secondProduct = products[1];
@@ -65,6 +64,9 @@ vi.mock('./product-catalog-table', () => ({
       <div>
         <output aria-label="current price">{product.price}</output>
         <output aria-label="save status">{isSaving ? 'saving' : 'idle'}</output>
+        <button type="button" onClick={() => onExportProduct(product)}>
+          Prepare Jumia batch
+        </button>
         <button type="button" onClick={() => onPriceChange(product.id, '200')}>
           Set price 200
         </button>
@@ -104,12 +106,7 @@ vi.mock('./save-dirty-products', () => ({
 }));
 
 vi.mock('./use-jumia-integrations', () => ({
-  useJumiaIntegrations: () => ({
-    jumiaIntegrationId: null,
-    jumiaIntegrations: [],
-    jumiaLoading: false,
-    setJumiaIntegrationId: mocks.setJumiaIntegrationId,
-  }),
+  useJumiaIntegrations: mocks.useJumiaIntegrations,
 }));
 
 function buildProduct(overrides: Partial<Product> = {}): Product {
@@ -177,6 +174,12 @@ describe('ProductCatalog', () => {
     mocks.updateProduct.mockReset();
     mocks.useMerchant.mockReset();
     mocks.useProductContext.mockReset();
+    mocks.useJumiaIntegrations.mockReset().mockReturnValue({
+      jumiaIntegrationId: null,
+      jumiaIntegrations: [],
+      jumiaLoading: false,
+      setJumiaIntegrationId: mocks.setJumiaIntegrationId,
+    });
     mocks.updateProduct.mockResolvedValue(undefined);
     mocks.useMerchant.mockReturnValue({
       merchant: { country: 'NG', id: 'merchant-1' },
@@ -188,6 +191,33 @@ describe('ProductCatalog', () => {
       setPage: mocks.setPage,
       updateProduct: mocks.updateProduct,
     });
+  });
+
+  it('shows the selected OAuth shop hold before mapping a Products batch', async () => {
+    const id = 'c4485970-8a52-4687-95d9-84984b37129f';
+    mocks.useJumiaIntegrations.mockReturnValue({
+      jumiaIntegrationId: id,
+      jumiaIntegrations: [
+        {
+          id,
+          shop_id: 'synthetic-shop',
+          shop_name: 'Synthetic',
+          is_active: true,
+          country_code: 'NG',
+          marketplace_key: 'oauth',
+        },
+      ],
+      jumiaLoading: false,
+      setJumiaIntegrationId: mocks.setJumiaIntegrationId,
+    });
+    render(<ProductCatalog statusFilter="all" stockFilter="all" />);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Prepare Jumia batch' })
+    );
+    expect(screen.getByText(/shared OAuth/)).toBeVisible();
+    expect(
+      screen.queryByRole('region', { name: 'Jumia mapping draft' })
+    ).toBeNull();
   });
 
   it('queues a follow-up autosave when edits land while a save is in flight', async () => {

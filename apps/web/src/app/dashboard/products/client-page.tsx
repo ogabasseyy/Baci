@@ -71,13 +71,11 @@ function ProductsPageContent() {
     handleBulkPublish,
     handleSyncGoogleSheet,
     disconnectSheet,
-    handleJumiaImport,
     handleGoogleSheetImport,
     handleReviewComplete,
     submitCommand,
   } = useProductsPageActions({
     connectedSheetUrl: merchant?.google_product_sheet_url,
-    merchantId: merchant?.id,
     products,
     toast,
     updateMerchant,
@@ -162,7 +160,6 @@ function ProductsPageContent() {
         onSyncGoogleSheet={handleSyncGoogleSheet}
         onDisconnectSheet={disconnectSheet}
         onGoogleSheetImport={() => setIsGoogleSheetImportOpen(true)}
-        onJumiaImport={handleJumiaImport}
         onFixImages={() => setWorkflowStep('studio')}
         onAddProduct={() => openAddProductDialog()}
       >

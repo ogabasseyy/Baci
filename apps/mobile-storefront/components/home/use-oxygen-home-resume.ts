@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import { classifyFetchFailure } from '@/lib/fetch-failure-classification';
 import { supabase } from '@/lib/supabase';
 import {
   type OxygenHomeResume,
@@ -31,6 +32,16 @@ export function useOxygenHomeResume(
       const read = async (retry: boolean) => {
         let reason: 'request_failed' | 'invalid_response' = 'request_failed';
         try {
+          if (typeof supabase.auth?.getSession === 'function') {
+            const { data: sessionData, error: sessionError } =
+              await supabase.auth.getSession();
+            if (current.signal.aborted) return;
+            if (sessionError) throw sessionError;
+            if (!sessionData?.session?.access_token) {
+              setApplication(null);
+              return;
+            }
+          }
           const { data, error } = await supabase
             .rpc('oxygen_home_resume', {
               p_merchant_id: merchantId,
@@ -45,14 +56,23 @@ export function useOxygenHomeResume(
             throw parsed.error;
           }
           setApplication(parsed.data);
-        } catch {
+        } catch (error: unknown) {
           if (current.signal.aborted) return;
+          // callerAborted: false — the guard above already returned for our
+          // own aborts, so an abort-like failure here is a transport
+          // interruption on an active screen and should retry as network.
+          const classified = classifyFetchFailure(error, {
+            callerAborted: false,
+          });
           if (retry) {
             timer = setTimeout(() => void read(false), 1000);
             return;
           }
           setApplication(null);
-          trackEvent('oxygen_home_resume_lookup_failed', { reason });
+          trackEvent('oxygen_home_resume_lookup_failed', {
+            error_category: classified.category,
+            reason,
+          });
         }
       };
       timer = setTimeout(() => void read(true), 400);

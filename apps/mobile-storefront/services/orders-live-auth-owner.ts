@@ -103,10 +103,15 @@ export async function resolveCheckoutOrderAuth({
     readCurrentSession
   );
 
+  const canRecoverRotatedActiveSession =
+    outcome.failureReason === 'discarded' ||
+    outcome.failureReason === 'refresh_rejected' ||
+    outcome.failureReason === 'refresh_transient' ||
+    outcome.failureReason === 'refresh_timeout';
+
   if (
     !outcome.result.session &&
-    (outcome.failureReason === 'discarded' ||
-      outcome.failureReason === 'refresh_rejected') &&
+    canRecoverRotatedActiveSession &&
     authenticatedOwner
   ) {
     const activeSession = await readActiveCheckoutSession(auth);
@@ -114,15 +119,17 @@ export async function resolveCheckoutOrderAuth({
       activeSession?.user?.id === expectedOwner &&
       activeSession.refresh_token
     ) {
-      usedActiveSessionRecovery = true;
       const rotated =
         !storedSession ||
         activeSession.access_token !== storedSession.access_token ||
         activeSession.refresh_token !== storedSession.refresh_token;
       const isRotatedSessionExpired =
-        typeof activeSession.expires_at === 'number' &&
-        activeSession.expires_at * 1000 <= Date.now();
+        activeSession.expires_at !== undefined &&
+        (typeof activeSession.expires_at !== 'number' ||
+          !Number.isFinite(activeSession.expires_at) ||
+          activeSession.expires_at * 1000 <= Date.now());
       if (rotated && !isRotatedSessionExpired) {
+        usedActiveSessionRecovery = true;
         outcome = {
           result: {
             authorizationHeaders: {
@@ -132,7 +139,12 @@ export async function resolveCheckoutOrderAuth({
             session: activeSession,
           },
         };
-      } else if (rotated || outcome.failureReason === 'discarded') {
+      } else if (
+        (outcome.failureReason === 'discarded' ||
+          outcome.failureReason === 'refresh_rejected') &&
+        (rotated || outcome.failureReason === 'discarded')
+      ) {
+        usedActiveSessionRecovery = true;
         outcome = await resolveCheckoutAuthDetailed(
           auth,
           activeSession,

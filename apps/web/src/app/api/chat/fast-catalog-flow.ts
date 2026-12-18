@@ -1,4 +1,5 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { merchantShopping } from '@/lib/ekaette-shopping/merchant-shopping';
 import {
   loadFastCatalogCategories,
   loadFastCatalogProducts,
@@ -25,7 +26,9 @@ export async function tryFastCatalogChat(options: {
   cartCardsEnabled?: boolean;
 }): Promise<FastCatalogReply | null> {
   if (
-    options.tenant.merchantSlug !== 'ogabassey' ||
+    (options.tenant.merchantSlug !== 'ogabassey' &&
+      (options.cartCardsEnabled !== false ||
+        !merchantShopping(options.tenant))) ||
     options.messages.at(-1)?.role !== 'user'
   )
     return null;

@@ -219,6 +219,24 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     ).rejects.toThrow('/swap: anonymous Cache-Control');
   });
 
+  it('rejects a warm utility response leaking the ISR lifetime after a correct cold response', async () => {
+    let reads = 0;
+    const signedPaths = new Set<string>();
+    await expect(
+      mockDoc((url, opts) => {
+        if (utilityUrls.has(url) && hasSessionHeader(opts?.headers)) {
+          signedPaths.add(url);
+        }
+        return url.endsWith('/swap') &&
+          !hasSessionHeader(opts?.headers) &&
+          ++reads === 2
+          ? { 'cache-control': 's-maxage=300, stale-while-revalidate=3300' }
+          : undefined;
+      })
+    ).rejects.toThrow('/swap: anonymous Cache-Control');
+    expect(signedPaths).toEqual(utilityUrls);
+  });
+
   it('rejects header-authenticated Vercel HIT on utility documents even with private headers', async () => {
     await expect(
       mockDoc((url, opts) =>

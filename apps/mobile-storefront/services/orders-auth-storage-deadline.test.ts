@@ -46,7 +46,7 @@ describe('resolveCheckoutAuth storage deadline', () => {
         async (currentSession?: { storage_deadline_at?: number }) => {
           const deadline = currentSession?.storage_deadline_at;
           try {
-            for (let phase = 0; phase < 4; phase += 1) {
+            for (let phase = 0; phase < 5; phase += 1) {
               const value = await authSessionStorage.getItem(
                 'aggregate-key',
                 deadline
@@ -65,7 +65,7 @@ describe('resolveCheckoutAuth storage deadline', () => {
     };
 
     const result = resolveCheckoutAuth(auth, session('stored-token'));
-    await jest.advanceTimersByTimeAsync(9_000);
+    await jest.advanceTimersByTimeAsync(12_000);
 
     await expect(result).resolves.toMatchObject({
       authorizationHeaders: {},

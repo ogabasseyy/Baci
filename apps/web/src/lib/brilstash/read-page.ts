@@ -15,7 +15,8 @@ type PageReadResult =
 export async function readBrilStashPage(
   bearer: string,
   query: BrilStashFeedQuery,
-  fullDigest?: string
+  fullDigest?: string,
+  pin?: string | null
 ): Promise<PageReadResult> {
   const key = process.env.BRILSTASH_FEED_INGRESS_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) {
@@ -39,7 +40,9 @@ export async function readBrilStashPage(
     const resultOrDeadline = await Promise.race([
       createAnonClient()
         .rpc(fullDigest ? 'read_brilstash_full_page' : 'read_brilstash_page', {
-          ...(fullDigest ? { p_digest: fullDigest } : {}),
+          ...(fullDigest
+            ? { p_digest: pin ? `${fullDigest}:${pin}` : fullDigest }
+            : {}),
           p_bearer: bearer,
           p_page: query.page,
           p_limit: query.limit,
@@ -53,13 +56,21 @@ export async function readBrilStashPage(
     if (resultOrDeadline === DEADLINE) return { status: 'deadline' };
     const { data, error } = resultOrDeadline;
     if (error) return UNAVAILABLE;
+    const successor =
+      fullDigest &&
+      data &&
+      typeof data === 'object' &&
+      'root' in data &&
+      data.root === fullDigest &&
+      'snapshot' in data;
     const result = (
       fullDigest ? brilStashExpandedPageSchema : brilStashPageResultSchema
-    ).safeParse(data);
+    ).safeParse(successor ? data.snapshot : data);
     if (!result.success) return UNAVAILABLE;
     const page = result.data;
     if (page.status === 'ok') {
-      if (fullDigest && page.payloadDigest !== fullDigest) return UNAVAILABLE;
+      if (fullDigest && !successor && page.payloadDigest !== fullDigest)
+        return UNAVAILABLE;
       // Sandbox pagination preserves the total headers even when the requested
       // offset has no rows. An empty assortment has its own zero totals.
       const expectedCount = Math.max(

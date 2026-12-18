@@ -52,6 +52,17 @@ const readSource = (path: string) =>
 const readFiles = (paths: readonly string[]) =>
   new Map(paths.map((path) => [path, readSource(path)]));
 
+it('retains no metering or credential-refresh receipt for retired product import', () => {
+  const retired = `${api}products/import/route.ts`;
+  expect(
+    eventPipelineJumiaWebMeterReceipts.signerPrefixes.flat()
+  ).not.toContain(retired);
+  expect(eventPipelineJumiaWebMeterReceipts.pins.has(retired)).toBe(false);
+  expect(eventPipelineJumiaLegacyRefreshReceipts.paths.flat()).not.toContain(
+    retired
+  );
+});
+
 it.each(
   refreshPaths.map((path) => ({
     root: path[0] ?? '',
@@ -142,9 +153,7 @@ const meteredDirectRefreshRoots = [
   'consignment/route.ts',
   'orders/[id]/items/route.ts',
   'orders/route.ts',
-  'products/export/route.ts',
   'products/feed-status/route.ts',
-  'products/import/route.ts',
   'products/preflight/route.ts',
 ];
 const consignment = `${api}consignment/route.ts`;
@@ -188,8 +197,8 @@ const newMeteredLegacyPaths = [
   [...oldConnectClaim.slice(1), lease, ...tail],
 ];
 
-it('recognizes the 44 retained metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
-  expect(newMeteredLegacyPaths).toHaveLength(44);
+it('recognizes the 38 retained metered Web legacy paths, including the exact connect route and its authenticated handler', () => {
+  expect(newMeteredLegacyPaths).toHaveLength(38);
   const sources = readFiles([...new Set(newMeteredLegacyPaths.flat())]);
   const graph = eventPipelineStaticModuleGraph.create(sources);
   const missing = newMeteredLegacyPaths.filter(

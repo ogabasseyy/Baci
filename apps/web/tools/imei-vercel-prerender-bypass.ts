@@ -152,6 +152,29 @@ function assertPrivateSessionHeaders(
   }
 }
 
+function assertUtilityHeaders(anonymousHeaders: Headers, path: string) {
+  const cdnCacheControl = anonymousHeaders.get('cdn-cache-control');
+  if (cdnCacheControl !== 'max-age=270, stale-while-revalidate=30') {
+    throw new Error(
+      `${path}: anonymous CDN-Cache-Control ${cdnCacheControl}, expected max-age=270, stale-while-revalidate=30`
+    );
+  }
+  const anonCacheControl = anonymousHeaders.get('cache-control') ?? '';
+  const anonTokens = anonCacheControl
+    .split(',')
+    .map((directive) => directive.trim().toLowerCase());
+  if (
+    !anonTokens.includes('public') ||
+    !anonTokens.includes('max-age=0') ||
+    !anonTokens.includes('must-revalidate') ||
+    anonTokens.includes('private')
+  ) {
+    throw new Error(
+      `${path}: anonymous Cache-Control ${anonCacheControl}, expected public, max-age=0, must-revalidate`
+    );
+  }
+}
+
 export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
   const documentHeaders = {
     accept: 'text/html',
@@ -174,6 +197,9 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
     })),
   ];
 
+  // An anonymous policy mismatch must not suppress the independent session
+  // isolation checks during a staggered Worker rollout.
+  const policyErrors: string[] = [];
   for (const { hostname, path, requireCloudflareHit } of targets) {
     const read = async (headers: Record<string, string>) => {
       const response = await fetchDocument(`https://${hostname}${path}`, {
@@ -205,27 +231,18 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
       }
       anonymousHeaders = latestHeaders;
     } else {
-      anonymousHeaders = await read(documentHeaders);
-      const cdnCacheControl = anonymousHeaders.get('cdn-cache-control');
-      if (cdnCacheControl !== 'max-age=270, stale-while-revalidate=30') {
-        throw new Error(
-          `${path}: anonymous CDN-Cache-Control ${cdnCacheControl}, expected max-age=270, stale-while-revalidate=30`
-        );
-      }
-      const anonCacheControl = anonymousHeaders.get('cache-control') ?? '';
-      const anonTokens = anonCacheControl
-        .split(',')
-        .map((directive) => directive.trim().toLowerCase());
-      if (
-        !anonTokens.includes('public') ||
-        !anonTokens.includes('max-age=0') ||
-        !anonTokens.includes('must-revalidate') ||
-        anonTokens.includes('private')
-      ) {
-        throw new Error(
-          `${path}: anonymous Cache-Control ${anonCacheControl}, expected public, max-age=0, must-revalidate`
-        );
-      }
+      const readUtility = async (phase: string) => {
+        const headers = await read(documentHeaders);
+        try {
+          assertUtilityHeaders(headers, path);
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          policyErrors.push(`${phase}: ${error.message}`);
+        }
+        return headers;
+      };
+      await readUtility('first');
+      anonymousHeaders = await readUtility('warm');
     }
 
     const probes = requireCloudflareHit ? IMEI_SESSION_PROBES : SESSION_PROBES;
@@ -255,6 +272,9 @@ export async function verifyImeiVercelPrerenderBypass(fetchDocument = fetch) {
     console.log(
       `${path}: anonymous Cloudflare ${anonymousHeaders.get('cf-cache-status')}; all session probes Cloudflare DYNAMIC/BYPASS, Vercel BYPASS`
     );
+  }
+  if (policyErrors.length) {
+    throw new Error(policyErrors.join('\n'));
   }
 }
 

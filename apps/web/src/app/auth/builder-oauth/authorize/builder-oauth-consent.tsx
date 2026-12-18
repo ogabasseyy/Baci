@@ -24,7 +24,7 @@ export async function BuilderOAuthConsent({
         <p>Your existing Baci account permission remains in place.</p>
         <p>
           Contact your Baci pilot operator to remove the existing permission or
-          disconnect an existing ChatGPT connection.
+          disconnect an existing connection.
         </p>
       </ConnectionCard>
     );
@@ -53,7 +53,7 @@ export async function BuilderOAuthConsent({
       <ConnectionCard>
         <h1>Restart your Baci connection</h1>
         <p role="alert">
-          Sign in as the store owner, then return to ChatGPT and connect again.
+          Sign in as the store owner, then return to your app and connect again.
         </p>
       </ConnectionCard>
     );
@@ -69,7 +69,9 @@ export async function BuilderOAuthConsent({
       <p>
         Allow Baci Storefront Builder to access your account for private drafts.
       </p>
-      <p className="note">Next, review your store and ChatGPT’s permissions.</p>
+      <p className="note">
+        Next, review your store and the requested permissions.
+      </p>
       <form action={decideBuilderOAuthAuthorization}>
         <input type="hidden" name="authorizationId" value={authorizationId} />
         <button type="submit" name="decision" value="approve">

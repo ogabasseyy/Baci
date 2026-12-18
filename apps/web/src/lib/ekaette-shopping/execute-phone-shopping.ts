@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  handleGetProductDetails,
-  handleSearchProducts,
-} from '@/ai/chat-catalog-handlers';
+import { handleGetProductDetails } from '@/ai/chat-catalog-handlers';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -17,8 +14,9 @@ import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import type { compileShoppingIntent } from './compile-shopping-intent';
 import { createPhoneShoppingResearch } from './create-phone-shopping-research';
-import type { preparePhoneSearch } from './prepare-phone-search';
+import { preparePhoneSearch } from './prepare-phone-search';
 import { rankPhoneSpecs } from './rank-phone-specs';
+import { readPhoneCatalog } from './read-phone-catalog';
 
 const SYNTHESIS_TIMEOUT_MS = 3300;
 
@@ -40,19 +38,11 @@ export async function executePhoneShopping(
     messages,
     currency: tenant.currencyCode,
     ...(plannedIntent ? { plannedIntent } : {}),
-    search:
-      input.search ??
-      (async (query, maxPrice) =>
-        (
-          await handleSearchProducts(
-            { query, ...(maxPrice === undefined ? {} : { maxPrice }) },
-            tenant,
-            signal,
-            'ranked-option-price'
-          )
-        ).products),
+    search: input.search ?? preparePhoneSearch(tenant, signal, ''),
     findProduct: (productId) =>
-      handleGetProductDetails({ productId }, tenant, signal),
+      readPhoneCatalog(signal, (attempt) =>
+        handleGetProductDetails({ productId }, tenant, attempt)
+      ),
     inspect: async (slug) => {
       if (signal.aborted) return null;
       const client = createPublicClient({

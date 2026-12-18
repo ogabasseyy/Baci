@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
   clearObservedPiggyvestPrimaryCapability,
+  isPiggyvestSetupBlocked,
   msUntilNegativeCapabilityExpires,
   NEGATIVE_CAPABILITY_TTL_MS,
   observePiggyvestPrimaryCapability,
@@ -56,4 +57,15 @@ describe('wasPiggyvestLastRuledOut', () => {
   it('is false for a merchant never observed', () => {
     expect(wasPiggyvestLastRuledOut('never-seen-merchant')).toBe(false);
   });
+});
+
+it('keeps setup blocked only for the rolled-back merchant until re-confirmed', () => {
+  jest.useFakeTimers();
+  observePiggyvestPrimaryCapability('merchant-1', false);
+  expect(isPiggyvestSetupBlocked('merchant-1', false)).toBe(true);
+  jest.advanceTimersByTime(NEGATIVE_CAPABILITY_TTL_MS + 1);
+  expect(isPiggyvestSetupBlocked('merchant-1', null)).toBe(true);
+  expect(isPiggyvestSetupBlocked('merchant-2', null)).toBe(false);
+  observePiggyvestPrimaryCapability('merchant-1', true);
+  expect(isPiggyvestSetupBlocked('merchant-1', true)).toBe(false);
 });

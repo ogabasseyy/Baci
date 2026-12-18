@@ -1,8 +1,10 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { useContext, useState } from 'react';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { setupStyles } from '../piggyvest-wallet-setup.styles';
+import { SavingsSheetContext } from '../SavingsSheetContext';
+import { SavingsSheetTextInput } from '../SavingsSheetTextInput';
 
 /**
  * The BVN input: digits only, hidden by default with a show/hide toggle,
@@ -21,6 +23,7 @@ export function BvnField({
   error: string | null;
   editable: boolean;
 }) {
+  const inSheet = useContext(SavingsSheetContext);
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
   // Neutral at rest, ink (2pt) while typing, red only for a real error.
@@ -53,10 +56,14 @@ export function BvnField({
           size={18}
           color={colors.textSecondary}
         />
-        <TextInput
+        <SavingsSheetTextInput
           accessibilityLabel="BVN"
           value={value}
-          onChangeText={(next) => onChange(next.replace(/\D/g, ''))}
+          onChangeText={(next) => {
+            const digits = next.replace(/\D/g, '');
+            onChange(digits);
+            if (inSheet && digits.length === 11) Keyboard.dismiss();
+          }}
           maxLength={11}
           keyboardType="number-pad"
           secureTextEntry={!visible}

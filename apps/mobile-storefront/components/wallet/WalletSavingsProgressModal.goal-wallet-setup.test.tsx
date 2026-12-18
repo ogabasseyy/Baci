@@ -61,9 +61,10 @@ const calls = (method: string, path: string) =>
     .map(([call]) => call)
     .filter((call) => call.method === method && call.path === path);
 
-function renderModal() {
+function renderModal(onSetupWallet?: () => void) {
   render(
     <WalletSavingsProgressModal
+      onSetupWallet={onSetupWallet}
       addAmount=""
       colors={Colors.light}
       goal={goal}
@@ -81,7 +82,8 @@ function renderModal() {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.resetAllMocks();
+  jest.clearAllMocks();
+  mockFetchJson.mockReset();
   jest.mocked(piggyvestPrimaryWalletApi.read).mockResolvedValue({
     account: { account_number: '1' } as never,
     requiresConsent: false,
@@ -95,6 +97,17 @@ beforeEach(() => {
   });
 });
 afterEach(() => jest.useRealTimers());
+
+it('offers verification instead of retrying an unprovisioned plan or taking any money', async () => {
+  const setup = jest.fn();
+  renderModal(setup);
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Set up my savings wallet' })
+  );
+  expect(setup).toHaveBeenCalledTimes(1);
+  expect(calls('PATCH', STATUS)).toHaveLength(0);
+  expect(calls('POST', SETUP)).toHaveLength(0);
+});
 
 it("asks the interest question for a ready customer's never-set-up goal, sets it up once, polls until ready, then offers the amount field", async () => {
   const statusAnswers = [

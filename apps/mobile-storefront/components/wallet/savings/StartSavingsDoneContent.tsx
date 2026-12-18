@@ -44,6 +44,10 @@ function savingsDoneMessage(controller: StartSavingsController): string {
 
 /** Shows the plan's funding status once setup finishes. */
 export function StartSavingsDoneContent({ colors, controller }: Props) {
+  const setup =
+    controller.needsWalletSetup &&
+    controller.effectiveInitialContribution === 0;
+  const action = setup ? 'Continue to wallet setup' : 'Go to wallet';
   return (
     <>
       <View style={styles.successIconWrap}>
@@ -53,12 +57,17 @@ export function StartSavingsDoneContent({ colors, controller }: Props) {
         accessibilityRole="header"
         style={[styles.modalTitle, { color: colors.text, textAlign: 'center' }]}
       >
-        Your plan is set
+        {setup ? 'Plan created. Set up your wallet next' : 'Your plan is set'}
       </Text>
       <Text style={[styles.doneBody, { color: colors.textSecondary }]}>
         {savingsDoneMessage(controller)}
       </Text>
-      {controller.primaryWallet ? (
+      {setup ? (
+        <Text style={[styles.doneBody, { color: colors.textSecondary }]}>
+          Verify your wallet with PiggyVest, then add money to make your first
+          contribution.
+        </Text>
+      ) : controller.primaryWallet ? (
         <Text style={[styles.doneBody, { color: colors.textSecondary }]}>
           We’re getting it ready in your wallet. It usually takes about a
           minute.
@@ -66,11 +75,11 @@ export function StartSavingsDoneContent({ colors, controller }: Props) {
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Go to wallet"
+        accessibilityLabel={action}
         style={styles.primaryButton}
         onPress={controller.goToWallet}
       >
-        <Text style={styles.primaryButtonText}>Go to wallet</Text>
+        <Text style={styles.primaryButtonText}>{action}</Text>
       </Pressable>
     </>
   );

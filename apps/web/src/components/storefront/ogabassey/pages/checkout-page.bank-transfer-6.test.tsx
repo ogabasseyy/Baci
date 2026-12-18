@@ -1,4 +1,5 @@
 import {
+  act,
   continueToPaymentAfterPickupCheck,
   expect,
   fireEvent,
@@ -144,9 +145,15 @@ it('keeps another checkout recovery key when a DVA transfer confirms', async () 
       .getAllByRole('button', { name: /place order/i })
       .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
   );
-  const confirmButton = await screen.findByRole('button', {
-    name: /confirm transfer sent/i,
+  // Let the lazy dialog finish loading before checking the other tab's key.
+  await act(async () => {
+    await import('./checkout/components/DvaModal');
   });
+  const confirmButton = await screen.findByRole(
+    'button',
+    { name: /confirm transfer sent/i },
+    { timeout: 3000 }
+  );
 
   // Another tab starts a newer checkout while the DVA modal is open.
   const otherTabKey = await getCheckoutIdempotencyKey('other-tab-fingerprint');

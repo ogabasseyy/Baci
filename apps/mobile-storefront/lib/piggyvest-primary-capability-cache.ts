@@ -44,6 +44,18 @@ export function wasPiggyvestLastRuledOut(merchantId: string): boolean {
   return capabilityCache.get(merchantId)?.available === false;
 }
 
+/** The negative TTL permits another probe. Setup still waits for a positive verdict. */
+export function isPiggyvestSetupBlocked(
+  merchantId: string | undefined,
+  verdict: boolean | null
+): boolean {
+  return (
+    !merchantId ||
+    verdict === false ||
+    (verdict === null && wasPiggyvestLastRuledOut(merchantId))
+  );
+}
+
 /**
  * Milliseconds until a cached ruling-out expires, or null when there is no
  * current negative verdict. Lets a screen re-render exactly at expiry.

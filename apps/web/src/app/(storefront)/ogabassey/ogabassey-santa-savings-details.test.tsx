@@ -15,6 +15,28 @@ describe('Ogabassey Santa Savings details', () => {
     vi.useRealTimers();
   });
 
+  it('puts the app handoff and installation help ahead of the long guide', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T19:30:00Z'));
+    render(<OgabasseySantaSavingsDetails pathPrefix="" />);
+    const guide = screen.getByRole('heading', { name: 'How to join' });
+    for (const name of [
+      'Open challenge in the app',
+      'Google Play',
+      'App Store',
+    ]) {
+      const link = screen.getByRole('link', { name });
+      expect(
+        link.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+    expect(
+      screen.getByRole('link', { name: 'Open challenge in the app' })
+    ).toHaveClass('bg-store-primary', 'text-store-on-primary');
+    expect(screen.getByText(/return to this page/i)).toBeVisible();
+    expect(screen.getByText(/verify your wallet/i)).toBeVisible();
+  });
+
   it('provides the public Savings details and direct Wallet handoff', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));

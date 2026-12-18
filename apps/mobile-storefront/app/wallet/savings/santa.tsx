@@ -6,12 +6,18 @@ import { CONFIG } from '@/lib/config';
 import { captureSantaLink } from '@/services/capture-santa-link';
 
 export default function WalletSantaSavingsRoute() {
-  const { utm_source, utm_medium, utm_campaign, utm_content } =
+  const { utm_source, utm_medium, utm_campaign, utm_content, cta } =
     useLocalSearchParams();
   useEffect(() => {
     if (CONFIG.MERCHANT_SLUG === 'ogabassey')
-      captureSantaLink({ utm_source, utm_medium, utm_campaign, utm_content });
-  }, [utm_source, utm_medium, utm_campaign, utm_content]);
+      captureSantaLink({
+        utm_source,
+        utm_medium,
+        utm_campaign,
+        utm_content,
+        cta,
+      });
+  }, [utm_source, utm_medium, utm_campaign, utm_content, cta]);
   if (CONFIG.MERCHANT_SLUG !== 'ogabassey') return <Redirect href="/" />;
 
   return (

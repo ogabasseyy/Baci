@@ -241,6 +241,15 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     messages: [user('Which phone should I get for filming outdoors?')],
   });
   expect(result?.reply.text).toContain('recording outside');
+  expect(result?.state?.coaching?.researchFocus).toBe('video');
+  await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: result?.checkpoint,
+    messages: [user('iPhone 12 or iPhone 13?')],
+  });
+  expect(mock.plan.mock.lastCall?.[0].prior.coaching.researchFocus).toBe(
+    'video'
+  );
   expect(result?.state?.journey).toEqual(journey);
 });
 it.each([

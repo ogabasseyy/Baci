@@ -46,10 +46,15 @@ function screened(text: string) {
     ' budget '
   );
   // Check the complete number before discounting labelled capacities.
-  const digits = visible.replace(
-    /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
-    '0'
-  );
+  const digits = visible
+    .replace(
+      /\b(?:double|triple|quadruple)\s+(?=zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)/giu,
+      '00 '
+    )
+    .replace(
+      /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
+      '0'
+    );
   if (/\d(?:[\s.,?!'()-]*\d){8}/u.test(digits)) return false;
   const identifiers = digits.replace(
     /\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/giu,
@@ -59,10 +64,10 @@ function screened(text: string) {
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
-    /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
+    /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:ring|message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
       visible
     ) ||
-    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b/iu.test(
+    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|check\s*out|cart|basket|voucher\w*|coupon\w*|promo\w*|discount\w*|redeem\w*|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b/iu.test(
       visible
     )
   )

@@ -152,12 +152,24 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
+      const state: ShoppingState = {
+        ...(prior ?? { version: 1, targets: [] }),
+        budget: plan.clearBudget
+          ? null
+          : (plan.budget ?? prior?.budget ?? null),
+        coaching: {
+          priority: plan.priority,
+          researchFocus: plan.researchFocus,
+          missingDecisionInput: plan.missingDecisionInput,
+        },
+      };
       return {
         reply: {
           events: [],
           text: decisionGuidance(plan, plan.missingDecisionInput),
         },
-        ...(await retainChoice()),
+        state,
+        checkpoint: await store.write(state),
       };
     }
     if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {

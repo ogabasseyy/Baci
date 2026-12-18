@@ -50,6 +50,11 @@ it('never serializes financing choices for a later public question', async () =>
       targets: [],
       budget: null,
       journey: { situation: 'save_first', creditDeclined: true },
+      coaching: {
+        priority: 'camera',
+        researchFocus: 'video',
+        missingDecisionInput: 'candidates',
+      },
     },
     timeoutMs: 4800,
   });
@@ -59,6 +64,10 @@ it('never serializes financing choices for a later public question', async () =>
     'creditDeclined'
   );
   expect(options.promptForProvider('google:model')).not.toContain('save_first');
+  expect(
+    JSON.parse(options.promptForProvider('google:model')).previous.coaching
+      .researchFocus
+  ).toBe('video');
 });
 it('cannot approve an unchanged selection with only the first part of a question', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
@@ -188,6 +197,8 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'Ring me on zero eight zero three double one double two double three four.',
+  'Please check out the iPhone 13 in my basket with coupon SAVE20.',
   'My phone is zero eight zero one two three four five six seven eight.',
   '080 1234 512GB',
   'I was debited ₦50000 twice for this phone.',

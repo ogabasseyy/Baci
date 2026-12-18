@@ -45,20 +45,27 @@ export function createVpsOrderSend(
       redirect: 'error',
       signal: AbortSignal.any([init.signal, AbortSignal.timeout(30_000)]),
     };
-    const started = performance.now();
-    const signal = AbortSignal.any([init.signal, AbortSignal.timeout(250)]);
-    const { data, error } = await db
-      .rpc('reserve_jumia_legacy_order_slot', scope)
-      .retry(false)
-      .abortSignal(signal);
-    const elapsed = performance.now() - started;
-    if (
-      error !== null ||
-      data !== true ||
-      signal.aborted ||
-      !(elapsed >= 0 && elapsed < 250)
-    )
-      throw new Error('Jumia scheduler slot unavailable');
-    return sendJumiaSingleHttpsAttempt(url, request);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (request.signal?.aborted) break;
+      const started = performance.now();
+      const signal = AbortSignal.any([init.signal, AbortSignal.timeout(250)]);
+      const { data, error } = await db
+        .rpc('reserve_jumia_legacy_order_slot', scope)
+        .retry(false)
+        .abortSignal(signal);
+      const elapsed = performance.now() - started;
+      if (
+        error !== null ||
+        request.signal?.aborted ||
+        signal.aborted ||
+        !(elapsed >= 0 && elapsed < 250)
+      )
+        throw new Error('Jumia scheduler slot unavailable');
+      if (data === true) return sendJumiaSingleHttpsAttempt(url, request);
+      // No provider request was sent. Only retry an explicit denial once.
+      if (data !== false || attempt !== 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 1250));
+    }
+    throw new Error('Jumia scheduler slot unavailable');
   };
 }

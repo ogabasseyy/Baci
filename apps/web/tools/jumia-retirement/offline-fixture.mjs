@@ -215,7 +215,10 @@ export function createFixture(
             return this;
           },
           abortSignal() {
-            return Promise.resolve({ data: fixture.allowSlot, error: null });
+            return Promise.resolve({
+              data: fixture.slots.shift() ?? fixture.allowSlot,
+              error: fixture.slotError,
+            });
           },
         };
       }
@@ -226,6 +229,8 @@ export function createFixture(
   };
   const fixture = {
     integrations,
+    slots: [],
+    slotError: null,
     allowSlot: true,
     reservations: [],
     db,

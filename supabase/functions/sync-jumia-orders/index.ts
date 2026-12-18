@@ -84,25 +84,31 @@ Deno.serve(async (request) => {
 
     for (const integration of integrations) {
       const reserveSlot = async () => {
-        const started = performance.now();
-        const signal = AbortSignal.timeout(250);
-        const { data, error } = await supabase
-          .rpc('reserve_jumia_legacy_order_slot', {
-            p_integration_id: integration.id,
-            p_merchant_id: integration.merchant_id,
-            p_shop_id: integration.shop_id,
-            p_worker: 'edge',
-          })
-          .retry(false)
-          .abortSignal(signal);
-        const elapsed = performance.now() - started;
-        return (
-          !signal.aborted &&
-          error === null &&
-          data === true &&
-          elapsed >= 0 &&
-          elapsed < 250
-        );
+        // Only a timely, explicit denial may wait out the short bucket.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const started = performance.now();
+          const signal = AbortSignal.timeout(250);
+          const { data, error } = await supabase
+            .rpc('reserve_jumia_legacy_order_slot', {
+              p_integration_id: integration.id,
+              p_merchant_id: integration.merchant_id,
+              p_shop_id: integration.shop_id,
+              p_worker: 'edge',
+            })
+            .retry(false)
+            .abortSignal(signal);
+          const elapsed = performance.now() - started;
+          if (
+            signal.aborted ||
+            error !== null ||
+            !(elapsed >= 0 && elapsed < 250)
+          )
+            return false;
+          if (data !== false) return data === true;
+          if (attempt === 0)
+            await new Promise((resolve) => setTimeout(resolve, 1250));
+        }
+        return false;
       };
       const result = await processJumiaIntegration({
         supabase,

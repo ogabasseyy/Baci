@@ -238,9 +238,29 @@ if (import.meta.main) {
     const result = await denied.json();
     assert.equal(result.success, false);
     assert.equal(result.errors.length, 1);
-    assert.equal(fixture.reservations.length, 1);
+    assert.equal(fixture.reservations.length, 2);
+    fixture.slotError = { message: 'unavailable' };
+    await runEdge();
+    assert.equal(fixture.reservations.length, 3);
     assert.deepEqual(fixture.reads, []);
     assert.deepEqual(fixture.notifications, []);
+  });
+
+  test('Edge resumes a fast five-page listing after an explicit denial', async (t) => {
+    let page = 0;
+    const fixture = createFixture(t, {
+      edge: true,
+      listOrders: () => {
+        page++;
+        return { orders: [], isLastPage: page === 5, nextToken: String(page) };
+      },
+    });
+    fixture.slots.push(true, true, true, true, false, true);
+    const result = await runEdge();
+    assert.equal((await result.json()).success, true);
+    assert.equal(page, 5);
+    assert.equal(fixture.reservations.length, 6);
+    assertCursorAdvances(fixture, ['oauth-integration']);
   });
 
   test('Edge ignores non-owned and opted-out stores', async (t) => {

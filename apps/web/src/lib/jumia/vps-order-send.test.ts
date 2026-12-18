@@ -14,6 +14,7 @@ function setup(data: unknown = true, error: unknown = null) {
   const rpc = vi.fn(() => ({ retry }));
   return {
     rpc,
+    abortSignal,
     retry,
     send: createVpsOrderSend({ rpc } as unknown as SupabaseClient, {
       id: 'id',
@@ -25,6 +26,7 @@ function setup(data: unknown = true, error: unknown = null) {
   };
 }
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -88,4 +90,21 @@ it('does not authorize stock or other origins', async () => {
     await expect(send(url, read)).rejects.toThrow('Invalid');
   expect(rpc).not.toHaveBeenCalled();
   expect(sendJumiaSingleHttpsAttempt).not.toHaveBeenCalled();
+});
+it('waits for one new admission after explicit pressure, never on an ambiguous result', async () => {
+  vi.useFakeTimers();
+  const task = setup();
+  task.abortSignal.mockResolvedValueOnce({ data: false, error: null });
+  const result = task.send(`${origin}/orders`, read);
+  const done = expect(result).resolves.toBeInstanceOf(Response);
+  await vi.advanceTimersByTimeAsync(1249);
+  expect(task.rpc).toHaveBeenCalledTimes(1);
+  expect(sendJumiaSingleHttpsAttempt).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await done;
+  expect(task.rpc).toHaveBeenCalledTimes(2);
+  expect(sendJumiaSingleHttpsAttempt).toHaveBeenCalledTimes(1);
+  const unclear = setup(false, { message: 'unavailable' });
+  await expect(unclear.send(`${origin}/orders`, read)).rejects.toThrow();
+  expect(unclear.rpc).toHaveBeenCalledTimes(1);
 });

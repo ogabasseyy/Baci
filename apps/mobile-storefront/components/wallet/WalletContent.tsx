@@ -92,7 +92,7 @@ export function WalletContent(props: WalletContentProps) {
     props.merchantId,
     props.primaryUnreadable
   );
-  const verification = useSavingsWalletVerification(props);
+  const verification = useSavingsWalletVerification(props, primaryUnknown);
   const savingsSheetOpen = showSavingsProgress && Boolean(activeSavingsGoal);
   return (
     <WalletPrimaryContext.Provider value={isPrimaryWallet(props)}>

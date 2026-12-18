@@ -61,3 +61,29 @@ it.each([
   );
   expect(result.current.open).toBeUndefined();
 });
+
+it('preserves an open form across a transient read failure without allowing a new setup', () => {
+  const { result, rerender } = renderHook(
+    (p: WalletContentProps) =>
+      useSavingsWalletVerification(p, p.primaryUnreadable === true),
+    { initialProps: pending }
+  );
+  act(() => result.current.open?.());
+  const key = result.current.step?.key;
+  expect(key).toBeTruthy();
+  const offline = {
+    ...pending,
+    primaryUnreadable: true,
+    savingsPrimary: false,
+    primarySetupRequired: false,
+  };
+  rerender(offline);
+  expect(result.current.open).toBeUndefined();
+  expect(result.current.step?.key).toBe(key);
+  rerender(pending);
+  expect(result.current.step?.key).toBe(key);
+  rerender({ ...offline, customerId: 'another' });
+  expect(result.current.step).toBeNull();
+  rerender(pending);
+  expect(result.current.step).toBeNull();
+});

@@ -195,6 +195,21 @@ export function mapOxygenActionFailureResponse({
     );
   }
 
+  if (
+    action === 'refresh_eligibility' &&
+    failure instanceof OxygenActionExecutionError &&
+    failure.metadata.errorKind === 'provider_indeterminate' &&
+    failure.metadata.providerCode === 'timeout'
+  ) {
+    return NextResponse.json(
+      {
+        code: 'OXYGEN_ELIGIBILITY_TIMEOUT',
+        error:
+          'Oxygen is still checking your bank details. Check for an update.',
+      },
+      { status: 409, headers }
+    );
+  }
   // Do not echo provider payloads, tokens, documents, OTPs or private DB errors.
   return NextResponse.json(
     {

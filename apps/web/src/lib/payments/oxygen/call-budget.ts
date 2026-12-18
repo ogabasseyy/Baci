@@ -103,7 +103,8 @@ export function awaitOxygenTokenWithinBudget(
 /** Builds a bounded fetch AbortSignal honoring both the 30s default and caller budget. */
 export function createOxygenBudgetFetchSignal(
   budget: OxygenCallBudget | undefined,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  operation?: string
 ): AbortSignal | null {
   const remainingMs = remainingOxygenCallBudgetMs(budget, nowMs);
   if (
@@ -112,10 +113,12 @@ export function createOxygenBudgetFetchSignal(
   ) {
     return null;
   }
+  const limit =
+    operation === 'eligibility' ? 40_000 : DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS;
   const requestTimeoutMs =
     remainingMs === undefined
-      ? DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS
-      : Math.max(1, Math.min(DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS, remainingMs));
+      ? limit
+      : Math.max(1, Math.min(limit, remainingMs));
   const timeoutSignal = AbortSignal.timeout(requestTimeoutMs);
   return budget?.signal
     ? AbortSignal.any([timeoutSignal, budget.signal])

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
 import { OxygenCheckoutWorkflow } from './OxygenCheckoutWorkflow';
 import { useOxygenWorkflow } from './use-oxygen-workflow';
@@ -73,4 +73,46 @@ describe('OxygenCheckoutWorkflow recovery message presentation', () => {
       )
     ).toBeTruthy();
   });
+});
+it('rechecks the saved eligibility step after a timeout', async () => {
+  const execute = jest.fn(async () => undefined);
+  const refresh = jest.fn(async () => undefined);
+  jest.mocked(useOxygenWorkflow).mockReturnValue({
+    snapshot: {
+      stage: 'eligibility_required',
+      executionEnabled: true,
+      pending: null,
+      state: {
+        validated: true,
+        kyc: {
+          phone_status: 'DONE',
+          bvn_status: 'DONE',
+          selfie_status: 'DONE',
+        },
+      },
+    },
+    controller: {},
+    busy: false,
+    capabilities: {},
+    error: new OxygenClientError('eligibility_timeout', 409),
+    execute,
+    refresh,
+  } as never);
+  render(
+    <OxygenCheckoutWorkflow
+      orderId="order-4"
+      context={{
+        session: { profile: { merchantId: 'm-1' }, userId: 'user-1' } as never,
+        total: 100000,
+        orderPaymentStatus: 'pending',
+      }}
+    />
+  );
+  await act(async () => {
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Check for an update' })
+    );
+  });
+  expect(execute).toHaveBeenCalledWith({ action: 'refresh_eligibility' });
+  expect(refresh).not.toHaveBeenCalled();
 });

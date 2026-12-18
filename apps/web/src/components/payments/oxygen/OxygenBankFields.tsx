@@ -6,6 +6,7 @@ import {
   oxygenAccountNameSchema,
   oxygenBankListSchema,
 } from '@/schemas/oxygen-bank-details';
+import { OxygenBankNameReview } from './OxygenBankNameReview';
 
 import { OxygenBankSelect } from './OxygenBankSelect';
 import { OxygenChatQuestion, oxygenBankTurns } from './OxygenChatQuestion';
@@ -22,6 +23,8 @@ async function lookup(input: Record<string, string>) {
   return response.json() as Promise<unknown>;
 }
 export function OxygenBankFields({
+  identity,
+  onUpdateName,
   workflowId,
   busy,
   defaults = {},
@@ -30,6 +33,8 @@ export function OxygenBankFields({
   onVerifiedChange,
   onResolvingChange,
 }: {
+  identity?: { first_name: string; last_name: string };
+  onUpdateName?: (next: { first_name: string; last_name: string }) => void;
   workflowId?: string;
   busy: boolean;
   active?: boolean;
@@ -249,6 +254,14 @@ export function OxygenBankFields({
               />
               Checking your account
             </p>
+          )}
+          {name && identity && onUpdateName && (
+            <OxygenBankNameReview
+              name={name}
+              identity={identity}
+              onUpdateName={onUpdateName}
+              busy={busy}
+            />
           )}
           {name && (
             <p

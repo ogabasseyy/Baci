@@ -37,6 +37,7 @@ export function OxygenWorkflowBody({
   onStageChange,
   focused,
   hostedHandlesForeground,
+  onChooseAnotherPaymentMethod,
   onViewOrders,
   snapshot,
   client,
@@ -154,6 +155,7 @@ export function OxygenWorkflowBody({
       />
       {prebookingStep === 'eligibility' ? (
         <OxygenEligibilityState
+          onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
           status={s.eligibilityStatus}
           eligible={s.eligible}
           failureReason={s.eligibilityFailureReason}

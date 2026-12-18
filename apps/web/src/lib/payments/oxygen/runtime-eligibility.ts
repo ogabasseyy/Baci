@@ -9,7 +9,7 @@ import type {
 import { sanitizeOxygenCustomerExplanation } from './customer-explanation';
 import { OxygenLocalValidationError } from './local-validation-diagnostic';
 import { toOxygenMinorUnits } from './money';
-import type { OxygenProvider } from './provider';
+import { type OxygenProvider, OxygenProviderFailure } from './provider';
 import { redactOxygenDiagnosticText } from './redact-diagnostic';
 import { requireValue } from './runtime-policy';
 
@@ -37,10 +37,21 @@ export async function refreshOxygenEligibility(
   state: OxygenProviderState,
   provider: OxygenProvider
 ) {
-  const response = oxygenEligibilityReportSchema.parse(
-    await provider.call('eligibility', {
+  // This operation only reads an existing application. Never replay a mutation.
+  const read = () =>
+    provider.call('eligibility', {
       loan_request_reference: requireValue(state.applicationReference),
       partner_reference: context.partnerReference,
+    });
+  const response = oxygenEligibilityReportSchema.parse(
+    await read().catch((error: unknown) => {
+      if (
+        error instanceof OxygenProviderFailure &&
+        error.outcome === 'indeterminate' &&
+        error.diagnostic?.kind === 'transport'
+      )
+        return read();
+      throw error;
     })
   );
   const mismatches: ('loan_request_reference' | 'partner_reference')[] = [];

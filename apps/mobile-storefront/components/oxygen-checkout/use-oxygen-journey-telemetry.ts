@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { OxygenClient } from '@/services/oxygen/client';
 import {
   type OxygenJourneyStage,
+  oxygenFailureMetrics,
   trackOxygenJourney,
 } from '@/services/oxygen/journey-events';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
@@ -15,6 +16,7 @@ export interface OxygenWorkflowBodyProps {
   onStageChange?: (stage: OxygenJourneyStage) => void;
   focused: boolean;
   hostedHandlesForeground?: RefObject<boolean>;
+  onChooseAnotherPaymentMethod?: () => void;
   onViewOrders: () => void;
   snapshot: OxygenRuntimeSnapshot;
   client: OxygenClient;
@@ -96,6 +98,7 @@ export function createTrackedOxygenController(
     execute: async (
       ...args: Parameters<OxygenWorkflowController['execute']>
     ) => {
+      const startedAt = Date.now();
       const [actionCommand] = args;
       const stageBefore = stageRef.current;
       trackOxygenJourney(
@@ -112,7 +115,8 @@ export function createTrackedOxygenController(
             'action_unconfirmed',
             orderId,
             stageBefore,
-            actionCommand.action
+            actionCommand.action,
+            oxygenFailureMetrics(startedAt, nextState.error)
           );
           return;
         }
@@ -128,7 +132,8 @@ export function createTrackedOxygenController(
           'action_unconfirmed',
           orderId,
           stageBefore,
-          actionCommand.action
+          actionCommand.action,
+          oxygenFailureMetrics(startedAt, error)
         );
         throw error;
       }

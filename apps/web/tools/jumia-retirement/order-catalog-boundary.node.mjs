@@ -18,6 +18,8 @@ const ports = {
   'jsr:@supabase/supabase-js@2':
     'export const createClient = () => ports().db;',
   'server-only': '',
+  'lib/jumia/jumia-single-https-attempt.ts':
+    "export const sendJumiaSingleHttpsAttempt = () => ports().deny('unexpected direct send');",
   '@/lib/logger': 'export const logger = { info() {}, warn() {}, error() {} };',
   '@/schemas/jumia': `
     export const JumiaOrderItemsResponseSchema = {};
@@ -114,7 +116,7 @@ export async function runVps() {
 }
 
 let edgeHandler;
-export async function runEdge() {
+export async function runEdge(secret = 'fixture-scheduler') {
   if (!edgeHandler) {
     globalThis.Deno = {
       env: {
@@ -124,6 +126,7 @@ export async function runEdge() {
             SUPABASE_SERVICE_ROLE_KEY: 'fixture-only',
             JUMIA_ENVIRONMENT: 'staging',
             JUMIA_CLIENT_ID: 'fixture-client',
+            JUMIA_ORDER_SCHEDULER_SECRET: 'fixture-scheduler',
           })[name],
       },
       serve: (callback) => {
@@ -138,7 +141,11 @@ export async function runEdge() {
   }
   return edgeHandler(
     new Request('https://edge.invalid/sync-jumia-orders', {
-      headers: { Authorization: 'Bearer fixture-only' },
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer fixture-only',
+        'x-jumia-scheduler': secret,
+      },
     })
   );
 }
@@ -220,8 +227,74 @@ if (import.meta.main) {
     assertCursorAdvances(fixture, ['oauth-integration', 'self-integration']);
   });
 
+  test('Edge refuses a bearer alone, a different scheduler and unavailable quota', async (t) => {
+    const fixture = createFixture(t, { edge: true });
+    for (const secret of ['', 'wrong']) {
+      assert.equal((await runEdge(secret)).status, 401);
+    }
+    assert.deepEqual(fixture.writes, []);
+    fixture.allowSlot = false;
+    const denied = await runEdge();
+    const result = await denied.json();
+    assert.equal(result.success, false);
+    assert.equal(result.errors.length, 1);
+    assert.equal(fixture.reservations.length, 2);
+    fixture.slotError = { message: 'unavailable' };
+    await runEdge();
+    assert.equal(fixture.reservations.length, 3);
+    assert.deepEqual(fixture.reads, []);
+    assert.deepEqual(fixture.notifications, []);
+  });
+
+  test('Edge resumes a fast five-page listing after an explicit denial', async (t) => {
+    let page = 0;
+    const fixture = createFixture(t, {
+      edge: true,
+      listOrders: () => {
+        page++;
+        return { orders: [], isLastPage: page === 5, nextToken: String(page) };
+      },
+    });
+    fixture.slots.push(true, true, true, true, false, true);
+    const result = await runEdge();
+    assert.equal((await result.json()).success, true);
+    assert.equal(page, 5);
+    assert.equal(fixture.reservations.length, 6);
+    assertCursorAdvances(fixture, ['oauth-integration']);
+  });
+
+  test('Edge ignores non-owned and opted-out stores', async (t) => {
+    const fixture = createFixture(t, { edge: true });
+    fixture.integrations[0].shop_id = 'retargeted';
+    await runEdge();
+    fixture.integrations[0].shop_id = 'oauth-shop';
+    fixture.integrations[0].sync_config = { orders: false };
+    await runEdge();
+    assert.deepEqual(fixture.reads, []);
+    assert.deepEqual(fixture.writes, []);
+  });
+
+  test('the same integration cannot run on both schedulers', async (t) => {
+    const fixture = createFixture(t, { edge: true });
+    assert.equal(await runVps(), 0);
+    assert.deepEqual(
+      fixture.reads.map(([owner]) => owner),
+      ['self-integration', 'self-integration']
+    );
+    assert.equal((await runEdge()).status, 200);
+    assert.deepEqual(fixture.reservations, [
+      {
+        p_integration_id: 'oauth-integration',
+        p_merchant_id: 'oauth-merchant',
+        p_shop_id: 'oauth-shop',
+        p_worker: 'edge',
+      },
+    ]);
+    fixture.assertNoCatalog();
+  });
+
   test('Edge entrypoint caches and notifies OAuth orders without taking Self Authorization or catalog work', async (t) => {
-    const fixture = createFixture(t);
+    const fixture = createFixture(t, { edge: true });
     const response = await runEdge();
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {

@@ -63,6 +63,8 @@ def observation_races(sql, holder, seed, send, line):
             product_id,source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
           SELECT '{batch}','{merchant}',id,id,private.jumia_product_export_source_version_v1(merchant_id,id),
             sku,sku,'1900','{{}}' FROM products WHERE merchant_id='{merchant}';
+            INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+              SELECT id,jumia_shop_id,jumia_pf.expected_handoff(id) FROM jumia_product_export_batches WHERE id='{batch}';
           SELECT epoch_id FROM jumia_pf.batch_connection_epoch WHERE batch_id='{batch}'; COMMIT;""").splitlines()[-1] == epoch
         begin_proof = f"SELECT public.begin_jumia_preflight_shops_observation('production','{batch}');"
         assert not sql(issue("begin-accepted-proof", uuid.uuid4(), batch) + begin_proof), "issuer fails closed on held grant"

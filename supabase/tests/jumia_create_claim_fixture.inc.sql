@@ -59,7 +59,7 @@ END $enroll$;
 
 DO $accept_and_prove$
 DECLARE
-  f pg_temp.create_fixture%ROWTYPE; s uuid; versions jsonb; accepted record; request jsonb; ticket jsonb;
+  f pg_temp.create_fixture%ROWTYPE; s uuid; accepted record; request jsonb; ticket jsonb;
   observation_id uuid; proof uuid; wire text; v_pack jsonb;
 BEGIN
   SELECT * INTO STRICT f FROM pg_temp.create_fixture;
@@ -67,20 +67,14 @@ BEGIN
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',f.user_id)::text,true);
   SET LOCAL ROLE authenticated;
   SELECT selection_id INTO s FROM public.create_jumia_product_export_selection(f.merchant_id,f.category_id);
-  SELECT jsonb_agg(jsonb_build_object('productId',i.product_id,'sourceVersion',i.source_version) ORDER BY i.product_id)
-    INTO versions FROM public.jumia_product_export_selection_items i WHERE i.selection_id=s;
   request:=jsonb_build_object('merchantId',f.merchant_id,'integrationId',f.integration_id,
-    'businessClientCode','NG-RETAIL','idempotencyKey','jumia-r4-create-claim-test','selectionId',s,
-    'sourceCategoryId',f.category_id,'productIds',jsonb_build_array(f.product_id,f.sibling_product_id),'sourceVersions',versions,
-    'items',jsonb_build_array(jsonb_build_object('productId',f.product_id,'variantId',f.variant_id,
-      'parentSku','R4-1','sellerSku','R4-1','jumiaCategoryCode','1900','mappingIntent','{}'::jsonb),
-      jsonb_build_object('productId',f.product_id,'variantId','ffffffff-ffff-4fff-bfff-ffffffffffff',
-      'parentSku','R4-1','sellerSku','R4-2','jumiaCategoryCode','1900','mappingIntent','{}'::jsonb),
-      jsonb_build_object('productId',f.sibling_product_id,'variantId',NULL,
-      'parentSku','R4-3','sellerSku','R4-3','jumiaCategoryCode','1901','mappingIntent','{}'::jsonb)));
-  SELECT * INTO accepted FROM public.create_jumia_product_export_batch_intent(request);
+    'selectionId',s,'sourceCategoryId',f.category_id,'jumiaCategoryCode','1900');
+  request:=request||jsonb_build_object('idempotencyKey','jumia-r4-create-claim-test',
+    'digest',public.handoff_jumia_export_batch_v1(request)->>'digest');
+  SELECT * INTO accepted FROM jsonb_to_record(public.handoff_jumia_export_batch_v1(request))
+    AS result(batch_id uuid,status text,total_items int,replayed boolean);
   RESET ROLE;
-  ASSERT accepted.total_items=3 AND accepted.status='preflight' AND NOT accepted.replayed,'real R2 acceptance of two families';
+  ASSERT accepted.total_items=3 AND accepted.status='preflight' AND NOT accepted.replayed,'verified R7 acceptance of two families';
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_preflight_proof_writer;
   PERFORM set_config('request.jwt.claims',pg_temp.create_proof_claims('begin-accepted-proof',gen_random_uuid(),accepted.batch_id),true);
@@ -95,8 +89,8 @@ BEGIN
   wire:=format($wire${"shopId":"%s","products":[{"name":{"value":"Controller"},"description":{"value":"Synthetic listing"},"parentSku":"R4-1","sellerSku":"R4-2","variation":"Blue","brand":{"code":12,"name":"Synthetic"},"category":{"code":1900,"name":"Gaming"},"images":[{"url":"https://example.test/1.png","primary":true}],"price":{"currency":"USD","value":10},"businessClients":[{"businessClientCode":"NG-RETAIL","price":{"currency":"NGN","value":12000}}],"stock":5,"attributes":[{"name":"Finish","value":"Blue"}]},{"name":{"value":"Controller"},"description":{"value":"Synthetic listing"},"parentSku":"R4-1","sellerSku":"R4-1","variation":"Black","brand":{"code":12,"name":"Synthetic"},"category":{"code":1900,"name":"Gaming"},"images":[{"url":"https://example.test/1.png","primary":true}],"price":{"currency":"USD","value":10},"businessClients":[{"businessClientCode":"NG-RETAIL","price":{"currency":"NGN","value":12000}}],"stock":5,"attributes":[{"name":"Finish","value":"Black"}]}]}$wire$,f.shop_id);
   v_pack:=jsonb_build_object('businessClientCode','NG-RETAIL','attributeSetId',f.attribute_set_id,
     'categoryCode',1900,'wireBody',wire);
-  wire:=format($wire${"shopId":"%s","products":[{"name":{"value":"Adapter"},"description":{"value":"Sibling family"},"parentSku":"R4-3","sellerSku":"R4-3","variation":"...","brand":{"code":12,"name":"Synthetic"},"category":{"code":1901,"name":"Gaming adapters"},"images":[{"url":"https://example.test/2.png","primary":true}],"price":{"currency":"USD","value":5},"businessClients":[{"businessClientCode":"NG-RETAIL","price":{"currency":"NGN","value":5000}}],"stock":5,"attributes":[]}]}$wire$,f.shop_id);
+  wire:=format($wire${"shopId":"%s","products":[{"name":{"value":"Adapter"},"description":{"value":"Sibling family"},"parentSku":"R4-3","sellerSku":"R4-3","variation":"...","brand":{"code":12,"name":"Synthetic"},"category":{"code":1900,"name":"Gaming"},"images":[{"url":"https://example.test/2.png","primary":true}],"price":{"currency":"USD","value":5},"businessClients":[{"businessClientCode":"NG-RETAIL","price":{"currency":"NGN","value":5000}}],"stock":5,"attributes":[]}]}$wire$,f.shop_id);
   UPDATE pg_temp.create_fixture SET selection_id=s,batch_id=accepted.batch_id,proof_id=proof,pack=v_pack,
-    sibling_pack=jsonb_build_object('businessClientCode','NG-RETAIL','attributeSetId',gen_random_uuid(),
-      'categoryCode',1901,'wireBody',wire);
+    sibling_pack=jsonb_build_object('businessClientCode','NG-RETAIL','attributeSetId',f.attribute_set_id,
+      'categoryCode',1900,'wireBody',wire);
 END $accept_and_prove$;

@@ -52,6 +52,29 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
+it('asks for a smaller selection instead of confirming an oversized batch', async () => {
+  fetchBatch.mockResolvedValueOnce(
+    response({ code: 'JUMIA_BATCH_TOO_LARGE' }, 413)
+  );
+  render(
+    <VerifiedBatchReview
+      actorId={actor}
+      reference={references}
+      businessClientCode="synthetic-client"
+      shopId="synthetic-shop"
+    />
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Review full Gaming batch' })
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /smaller selection/
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Stage batch intent' })
+  ).toBeNull();
+});
+
 it('requires explicit exact-shop review and retries the same intent after an unknown result', async () => {
   fetchBatch.mockResolvedValueOnce(response(preview));
   fetchBatch.mockRejectedValueOnce(

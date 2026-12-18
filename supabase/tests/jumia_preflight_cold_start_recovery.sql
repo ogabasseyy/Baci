@@ -58,6 +58,10 @@ BEGIN
   INSERT INTO public.jumia_product_export_batch_items(batch_id,merchant_id,source_product_id,product_id,
     source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
     VALUES(b,m,p,p,private.jumia_product_export_source_version_v1(m,p),'COLD-RECOVERY','COLD-RECOVERY','1900','{}');
+    -- Simulate the protected handoff for this direct SQL fixture only.
+    INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+      SELECT x.id,x.jumia_shop_id,jumia_pf.expected_handoff(x.id)
+      FROM public.jumia_product_export_batches x WHERE x.id = b;
   SET LOCAL app.audit_actor_user_id TO DEFAULT;
 
   SET LOCAL SESSION AUTHORIZATION authenticator;

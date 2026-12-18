@@ -216,6 +216,31 @@ describe('JumiaClient', () => {
   // ── forIntegration() ──
 
   describe('forIntegration()', () => {
+    it('meters the original read, 401 refresh and retry without a fallback fetch', async () => {
+      const db = createMockSupabase({
+        data: createMockIntegrationRow(),
+        error: null,
+      });
+      const vpsOrderSend = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(Response.json(TOKEN_RESPONSE))
+        .mockRejectedValueOnce(new Error('slot unavailable'));
+      const client = await JumiaClient.forIntegration(
+        db,
+        'merchant-abc',
+        'int-123',
+        { vpsOrderSend }
+      );
+      await expect(client.request('GET', '/orders')).rejects.toThrow(
+        'slot unavailable'
+      );
+      expect(
+        vpsOrderSend.mock.calls.map(([url]) => new URL(url).pathname)
+      ).toEqual(['/orders', '/token', '/orders']);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
     it('returns a JumiaClient with correct fields on success', async () => {
       const row = createMockIntegrationRow();
       const supabase = createMockSupabase({ data: row, error: null });

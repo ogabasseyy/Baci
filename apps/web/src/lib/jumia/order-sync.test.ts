@@ -48,6 +48,26 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
     vi.clearAllMocks();
   });
 
+  it('never loads credentials without explicit order opt-in', async () => {
+    const configs = [null, {}, { orders: false }, { orders: 'true' }];
+    const marketplaceQuery = createQuery(
+      {
+        data: configs.map((sync_config, i) => ({
+          id: String(i),
+          merchant_id: String(i),
+          sync_config,
+        })),
+        error: null,
+      },
+      { terminalEqCall: 2 }
+    );
+    const supabase = createSupabaseMock({
+      marketplace_integrations: [marketplaceQuery],
+    });
+    await syncJumiaOrdersForActiveIntegrations(supabase);
+    expect(mocks.forIntegration).not.toHaveBeenCalled();
+  });
+
   it('returns an empty result when there are no active Jumia integrations', async () => {
     const marketplaceQuery = createQuery(
       { data: [], error: null },
@@ -298,7 +318,7 @@ describe('syncJumiaOrdersForActiveIntegrations', () => {
       supabase,
       'merchant-1',
       'integration-1',
-      { credentialClient }
+      { credentialClient, vpsOrderSend: expect.any(Function) }
     );
   });
 

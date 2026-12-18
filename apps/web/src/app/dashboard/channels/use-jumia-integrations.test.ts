@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/api-client', () => ({
@@ -33,6 +33,37 @@ describe('useJumiaIntegrations', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
+  it('never requests a default merchant and ignores a late refetch after switching shops', async () => {
+    const pending = Promise.withResolvers<Response>();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ integrations: [{ id: 'one' }] }))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(Response.json({ integrations: [{ id: 'two' }] }));
+    const { result, rerender } = renderHook(
+      ({ merchantId }: { merchantId: string | undefined }) =>
+        useJumiaIntegrations(merchantId),
+      { initialProps: { merchantId: undefined as string | undefined } }
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    rerender({ merchantId: 'store-a' });
+    await waitFor(() => expect(result.current.integrations[0]?.id).toBe('one'));
+    let refresh!: Promise<unknown>;
+    act(() => {
+      refresh = result.current.refetch();
+    });
+    rerender({ merchantId: 'store-b' });
+    expect(result.current.integrations).toEqual([]);
+    await waitFor(() => expect(result.current.integrations[0]?.id).toBe('two'));
+    await act(async () => {
+      pending.resolve(Response.json({ integrations: [{ id: 'stale' }] }));
+      expect(await refresh).toEqual([]);
+    });
+    expect(result.current.integrations[0]?.id).toBe('two');
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/marketplace/jumia/connect?merchantId=store-b'
+    );
+  });
+
   it('fetches integrations on mount and sets loading to false', async () => {
     const mockIntegrations = [
       {
@@ -51,7 +82,7 @@ describe('useJumiaIntegrations', () => {
       json: () => Promise.resolve({ integrations: mockIntegrations }),
     } as Response);
 
-    const { result } = renderHook(() => useJumiaIntegrations());
+    const { result } = renderHook(() => useJumiaIntegrations('store-a'));
 
     expect(result.current.loading).toBe(true);
 
@@ -70,7 +101,7 @@ describe('useJumiaIntegrations', () => {
       json: () => Promise.resolve({}),
     } as Response);
 
-    const { result } = renderHook(() => useJumiaIntegrations());
+    const { result } = renderHook(() => useJumiaIntegrations('store-a'));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -83,7 +114,7 @@ describe('useJumiaIntegrations', () => {
   it('sets error when fetch throws a network error', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new Error('Network error'));
 
-    const { result } = renderHook(() => useJumiaIntegrations());
+    const { result } = renderHook(() => useJumiaIntegrations('store-a'));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -101,7 +132,7 @@ describe('useJumiaIntegrations', () => {
       json: () => Promise.resolve({}),
     } as Response);
 
-    const { result } = renderHook(() => useJumiaIntegrations());
+    const { result } = renderHook(() => useJumiaIntegrations('store-a'));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -117,7 +148,7 @@ describe('useJumiaIntegrations', () => {
       json: () => Promise.resolve({}),
     } as Response);
 
-    const { result } = renderHook(() => useJumiaIntegrations());
+    const { result } = renderHook(() => useJumiaIntegrations('store-a'));
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);

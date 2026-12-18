@@ -14,6 +14,6 @@ it('executes the offline Jumia Node suites on the real worker modules', async ()
   const { stdout } = await run(process.execPath, ['--test', ...files], {
     timeout: 20_000,
   });
-  expect(stdout).toMatch(/(?:ℹ|#) tests 25\b/);
+  expect(stdout).toMatch(/(?:ℹ|#) tests 29\b/);
   expect(stdout).toMatch(/(?:ℹ|#) fail 0\b/);
 }, 25_000);

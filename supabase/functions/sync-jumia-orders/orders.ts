@@ -3,6 +3,7 @@ import type { JumiaOrder, MarketplaceIntegration } from './types.ts';
 
 export interface JumiaOrdersConfig {
   apiBase: string;
+  reserveSlot: () => Promise<boolean>;
   maxPages: number;
 }
 
@@ -34,12 +35,16 @@ export async function fetchAllJumiaOrders(
     }
 
     const params = new URLSearchParams({
+      shopId: integration.shop_id,
       updatedAfter,
       updatedBefore,
     });
     if (nextToken) params.set('nextToken', nextToken);
 
+    if (!(await config.reserveSlot()))
+      throw new Error('Order request not admitted');
     let response = await fetch(`${config.apiBase}/orders?${params}`, {
+      redirect: 'error',
       headers: {
         Authorization: `Bearer ${currentToken}`,
         Accept: 'application/json',
@@ -51,7 +56,10 @@ export async function fetchAllJumiaOrders(
         `[Jumia Sync] Token expired for integration ${integration.id}, refreshing and retrying`
       );
       currentToken = await refreshToken();
+      if (!(await config.reserveSlot()))
+        throw new Error('Order request not admitted');
       response = await fetch(`${config.apiBase}/orders?${params}`, {
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${currentToken}`,
           Accept: 'application/json',
@@ -59,14 +67,12 @@ export async function fetchAllJumiaOrders(
       });
 
       if (!response.ok) {
-        const body = await response.text().catch(() => '<unreadable body>');
         throw new Error(
-          `Jumia API error after token refresh: ${response.status} - ${body}`
+          `Jumia API error after token refresh: ${response.status}`
         );
       }
     } else if (!response.ok) {
-      const body = await response.text().catch(() => '<unreadable body>');
-      throw new Error(`Jumia API error: ${response.status} - ${body}`);
+      throw new Error(`Jumia API error: ${response.status}`);
     }
 
     const data: unknown = await response.json();

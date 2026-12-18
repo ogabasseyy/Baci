@@ -2,9 +2,10 @@
  * Jumia Order Sync Edge Function
  * Cron job that polls Jumia for new orders and sends push notifications.
  *
- * Schedule: Every 5 minutes via Supabase cron.
+ * No automatic enrollment. Requires a dedicated scheduler secret and owner row.
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { loadJumiaOrderSyncIntegrations } from './load-jumia-order-sync-integrations.ts';
@@ -16,6 +17,8 @@ function requiredEnvironmentVariable(name: string): string {
   return value;
 }
 
+// biome-ignore lint/suspicious/noUndeclaredEnvVars: Edge runtime only; never forward this credential to Turbo builds.
+const schedulerSecret = Deno.env.get('JUMIA_ORDER_SCHEDULER_SECRET');
 const SUPABASE_URL = requiredEnvironmentVariable('SUPABASE_URL');
 const SUPABASE_SERVICE_ROLE_KEY = requiredEnvironmentVariable(
   'SUPABASE_SERVICE_ROLE_KEY'
@@ -53,8 +56,14 @@ function jsonResponse(
 }
 
 Deno.serve(async (request) => {
-  const authHeader = request.headers.get('Authorization');
-  if (!authHeader?.includes('Bearer')) {
+  if (request.method !== 'POST')
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (!schedulerSecret?.trim())
+    return jsonResponse({ error: 'Scheduler unavailable' }, 503);
+  const encoder = new TextEncoder();
+  const expected = encoder.encode(schedulerSecret);
+  const actual = encoder.encode(request.headers.get('x-jumia-scheduler') ?? '');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
 
@@ -74,11 +83,38 @@ Deno.serve(async (request) => {
     const errors: string[] = [];
 
     for (const integration of integrations) {
+      const reserveSlot = async () => {
+        // Only a timely, explicit denial may wait out the short bucket.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const started = performance.now();
+          const signal = AbortSignal.timeout(250);
+          const { data, error } = await supabase
+            .rpc('reserve_jumia_legacy_order_slot', {
+              p_integration_id: integration.id,
+              p_merchant_id: integration.merchant_id,
+              p_shop_id: integration.shop_id,
+              p_worker: 'edge',
+            })
+            .retry(false)
+            .abortSignal(signal);
+          const elapsed = performance.now() - started;
+          if (
+            signal.aborted ||
+            error !== null ||
+            !(elapsed >= 0 && elapsed < 250)
+          )
+            return false;
+          if (data !== false) return data === true;
+          if (attempt === 0)
+            await new Promise((resolve) => setTimeout(resolve, 1250));
+        }
+        return false;
+      };
       const result = await processJumiaIntegration({
         supabase,
         integration,
-        tokenConfig,
-        ordersConfig,
+        tokenConfig: { ...tokenConfig, reserveSlot },
+        ordersConfig: { ...ordersConfig, reserveSlot },
       });
       totalSynced += result.synced;
       totalNewOrders += result.newOrders;
@@ -89,17 +125,13 @@ Deno.serve(async (request) => {
       `[Jumia Sync] Completed: ${totalSynced} orders synced, ${totalNewOrders} new`
     );
     return jsonResponse({
-      success: true,
+      success: errors.length === 0,
       synced: totalSynced,
       newOrders: totalNewOrders,
       integrations: integrations.length,
       errors: errors.length > 0 ? errors : undefined,
     });
-  } catch (error) {
-    console.error('[Jumia Sync] Fatal error:', error);
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      500
-    );
+  } catch {
+    return jsonResponse({ error: 'Order sync unavailable' }, 500);
   }
 });

@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { selectJumiaOrderSyncIntegrations } from './select-jumia-order-sync-integrations';
 
 describe('bugfix: disabled sibling claims order-sync scope', () => {
+  it('requires VPS opt-in without dropping siblings from the shared cache scope', () => {
+    const common = {
+      merchant_id: 'merchant',
+      shop_id: 'shop',
+      last_sync_at: null,
+    };
+    expect(
+      selectJumiaOrderSyncIntegrations(
+        [
+          { ...common, id: 'a', marketplace_key: 'A', sync_config: {} },
+          {
+            ...common,
+            id: 'b',
+            marketplace_key: 'B',
+            sync_config: { orders: true },
+          },
+        ],
+        { requireExplicitOptIn: true }
+      )
+    ).toMatchObject([{ id: 'b', orderSyncScope: 'shared' }]);
+  });
+
   it('selects a later enabled integration when an earlier sibling has orders disabled', () => {
     const selected = selectJumiaOrderSyncIntegrations([
       {

@@ -9,7 +9,10 @@ import {
   batchReviewSchema,
 } from '@/schemas/jumia/verified-batch-handoff';
 import { BatchHandoffReceiptView } from './batch-handoff-receipt';
-import { pendingBatchConfirmations } from './pending-batch-confirmation';
+import {
+  batchTooLargeMessage,
+  pendingBatchConfirmations,
+} from './pending-batch-confirmation';
 
 export function VerifiedBatchReview({
   actorId,
@@ -73,6 +76,11 @@ export function VerifiedBatchReview({
       if (controller.signal.aborted) return;
       if (status === 402) {
         setError('Staging a new Jumia batch requires Baci Pro.');
+        return;
+      }
+      if (status === 413 && body?.code === 'JUMIA_BATCH_TOO_LARGE') {
+        setPreview(null);
+        setError(batchTooLargeMessage);
         return;
       }
       if (status === 409 && body?.code === 'JUMIA_BATCH_REVIEW_STALE') {

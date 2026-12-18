@@ -1,11 +1,17 @@
 import type { DomainEventV1 } from '@baci/shared/contracts';
-import { buildChatgptPaidEvent } from '@/lib/chatgpt-ads/paid-event';
+import {
+  buildChatgptPaidEvent,
+  buildChatgptSubmissionEvent,
+} from '@/lib/chatgpt-ads/paid-event';
 import { sendChatgptEvent } from '@/lib/chatgpt-ads/send-event';
 import { merchantHasFeature } from '@/lib/merchant-has-feature';
 import { buildStoreUrl } from '@/lib/store-url';
 import type { ServiceRoleClient } from '@/lib/supabase/service';
 import type { EventDestinationResult } from './event-destination';
-import { loadPaidOrderDeliveryEvent } from './paid-order-delivery-event';
+import {
+  loadPaidOrderDeliveryEvent,
+  loadSubmittedCheckout,
+} from './paid-order-delivery-event';
 
 const skipped = (reason: string): EventDestinationResult => ({
   success: true,
@@ -20,8 +26,21 @@ export async function deliverChatgptPaidOrder(
   event: DomainEventV1,
   signal?: AbortSignal
 ): Promise<EventDestinationResult> {
+  const submission = event.event_name === 'analytics.checkout_submitted.v1';
   if (
-    event.event_name !== 'analytics.purchase.completed.v1' ||
+    submission &&
+    (event.producer !== 'database' ||
+      event.trust_level !== 'database' ||
+      event.source.schema !== 'public' ||
+      event.source.table !== 'orders' ||
+      event.source.operation !== 'INSERT' ||
+      event.subject.type !== 'order' ||
+      event.external_event_id !== `checkout:${event.subject.id}` ||
+      event.idempotency_key !== `chatgpt-checkout:${event.subject.id}`)
+  )
+    return { success: false, errorCode: 'unsupported_event' };
+  if (
+    (!submission && event.event_name !== 'analytics.purchase.completed.v1') ||
     !event.merchant_id ||
     !['worker', 'database'].includes(event.producer) ||
     !['server', 'database'].includes(event.trust_level)
@@ -50,7 +69,9 @@ export async function deliverChatgptPaidOrder(
   if (settingsError)
     return { success: false, errorCode: 'analytics_config_unavailable' };
   if (!settings?.chatgpt_pixel_id) return skipped('not_configured');
-  const prepared = await loadPaidOrderDeliveryEvent(client, event);
+  const prepared = submission
+    ? await loadSubmittedCheckout(client, event)
+    : await loadPaidOrderDeliveryEvent(client, event);
   if (prepared.conversion.user_data.measurement_consent !== true)
     return skipped('measurement_consent_denied');
   const { data: credential, error: credentialError } = await client
@@ -70,9 +91,12 @@ export async function deliverChatgptPaidOrder(
     .maybeSingle();
   if (domainError || (!domain?.domain && !merchant.slug))
     return { success: false, errorCode: 'analytics_config_unavailable' };
-  let payload: ReturnType<typeof buildChatgptPaidEvent>;
+  const build = submission
+    ? buildChatgptSubmissionEvent
+    : buildChatgptPaidEvent;
+  let payload: ReturnType<typeof build>;
   try {
-    payload = buildChatgptPaidEvent(
+    payload = build(
       prepared.conversion,
       buildStoreUrl({
         slug: merchant.slug ?? '',

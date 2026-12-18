@@ -54,6 +54,11 @@ const EVENT_ROUTES: Record<string, RouteDefinition> = {
     ...CLIENT_VERIFIED_ROUTE,
     destinations: ['facebook', 'tiktok', 'snapchat'],
   },
+  'analytics.checkout_submitted.v1': {
+    allowedProducers: ['database'],
+    allowedTrust: ['database'],
+    destinations: ['chatgpt'],
+  },
   'analytics.place_order.v1': {
     ...SERVER_ROUTE,
     destinations: ['tiktok'],

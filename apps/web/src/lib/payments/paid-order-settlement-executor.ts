@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { StepExecutor } from '@/lib/payments/apply-paid-order-side-effects';
 import { calculateJuicywayPlatformFee } from '@/lib/payments/juicyway-platform-fee';
 import { loadGiglSettlementRetainedAmount } from '@/lib/payments/load-gigl-settlement-retained-amount';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import type {
   PaidOrderSideEffectTransaction,
   ServiceRoleClient,
@@ -118,6 +119,22 @@ export function buildSettlementExecutor(args: {
     );
     if (grossAmount <= 0) {
       throw new Error('Settlement amount must be positive');
+    }
+    if (
+      validatedArgs.settlementGateway === 'korapay' &&
+      (ogabasseyKora.reserved(validatedArgs.externalGatewayReference) ||
+        ogabasseyKora.reserved(validatedArgs.transaction.gateway_reference))
+    ) {
+      return ogabasseyKora.record({
+        supabase: validatedArgs.supabase,
+        merchantId: validatedArgs.transaction.merchant_id,
+        orderId: validatedArgs.transaction.order_id,
+        amount: grossAmount,
+        reference: validatedArgs.externalGatewayReference,
+        storedReference: validatedArgs.transaction.gateway_reference,
+        gatewayResponse: ctx.gatewayResponse,
+        platformFee: validatedArgs.transaction.platform_fee,
+      });
     }
     if (validatedArgs.settlementGateway === 'piggyvest') {
       // The money already sits in the merchant's own PiggyVest wallet: book

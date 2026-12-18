@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { resolveOrderGiglSettlementRpc } from '@/lib/payments/resolve-order-gigl-settlement-rpc';
 import {
   resolveSettlementRpcRouting,
@@ -35,6 +36,23 @@ type RecordOrderUpdateFailureSettlementArgs = {
 export async function recordOrderUpdateFailureSettlement(
   args: RecordOrderUpdateFailureSettlementArgs
 ): Promise<OrderUpdateFailureSettlementResult> {
+  if (
+    args.gateway === 'korapay' &&
+    (ogabasseyKora.reserved(args.reference) ||
+      ogabasseyKora.reserved(args.gatewayReference))
+  ) {
+    try {
+      await ogabasseyKora.record({
+        ...args,
+        orderId: args.orderId ?? '',
+        amount: args.grossAmount,
+        storedReference: args.gatewayReference,
+      });
+      return { kind: 'recorded' };
+    } catch (error) {
+      return { kind: 'settlement_failed', error };
+    }
+  }
   const gatewayFee = extractVerifiedGatewayFeeNgn(
     args.gateway,
     args.gatewayResponse

@@ -6,6 +6,7 @@ import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { WALLET_TOP_UP_TRANSACTION_TYPE } from '@/lib/customer-wallet-top-up';
 import { initializePayment as initializeKorapayPayment } from '@/lib/korapay';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { initializeTransaction as initializePaystackTransaction } from '@/lib/paystack';
 import { resolveWalletTopUpMerchant } from '@/lib/resolve-wallet-top-up-merchant';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -100,7 +101,10 @@ export async function POST(request: NextRequest) {
 
     const gateway = selectWalletTopUpGateway({
       requestedGateway: parsed.data.gateway,
-      settings: (settings ?? {}) as WalletTopUpGatewaySettings,
+      // Direct Kora receipts belong to the merchant, never the wallet pool.
+      settings: (ogabasseyKora.selected(merchant.id)
+        ? { ...settings, korapay_enabled: false }
+        : (settings ?? {})) as WalletTopUpGatewaySettings,
     });
     const customerName =
       parsed.data.customerName ||

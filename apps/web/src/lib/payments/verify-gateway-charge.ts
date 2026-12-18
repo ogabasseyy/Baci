@@ -2,12 +2,17 @@ import { getPaymentSession as getJuicywayPaymentSession } from '@/lib/juicyway';
 import { verifyPayment as verifyKorapayPayment } from '@/lib/korapay';
 import { shouldRequireJuicywaySettlementMetadata } from '@/lib/payments/juicyway-settlement-metadata-compatibility';
 import { JUICYWAY_UNDERPAYMENT_TOLERANCE } from '@/lib/payments/juicyway-settlement-policy';
+import {
+  type DirectKoraOrder,
+  ogabasseyKora,
+} from '@/lib/payments/ogabassey-kora';
 import { verifyTransaction as verifyPaystackPayment } from '@/lib/paystack';
 
 export const HEALABLE_GATEWAYS = ['paystack', 'korapay', 'juicyway'] as const;
 export type HealableGateway = (typeof HEALABLE_GATEWAYS)[number];
 
 export interface GatewayChargeVerificationContext {
+  koraOrder?: DirectKoraOrder;
   juicywayExpectedAmount?: number;
   juicywayExpectedCurrency?: string;
   juicywayHasExpectedSettlementMetadata?: boolean;
@@ -132,7 +137,9 @@ export async function verifyGatewayCharge(
     };
   }
   if (gateway === 'korapay') {
-    const result = await verifyKorapayPayment(reference, signal);
+    const result = ogabasseyKora.reserved(reference)
+      ? await ogabasseyKora.verify(reference, context?.koraOrder, signal)
+      : await verifyKorapayPayment(reference, signal);
     if (!result.success) {
       return classifyFailure(result.code, 'korapay');
     }

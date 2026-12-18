@@ -260,3 +260,25 @@ describe('verifyGuestPaymentReference', () => {
     );
   });
 });
+it('passes the proof-bound order for Kora verification', async () => {
+  const snapshot = {
+    ...baseSnapshot(),
+    gateway: 'korapay',
+    transactionStatus: 'pending',
+    gatewayReference: 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c',
+  };
+  mockedVerifyGatewayPayment.mockResolvedValueOnce({
+    success: false,
+    error: 'unconfirmed',
+  });
+  await verifyGuestPaymentReference(snapshot);
+  expect(mockedVerifyGatewayPayment).toHaveBeenCalledWith(
+    'korapay',
+    snapshot.gatewayReference,
+    {
+      merchantId: snapshot.merchantId,
+      orderId: snapshot.orderId,
+      amount: snapshot.amount,
+    }
+  );
+});

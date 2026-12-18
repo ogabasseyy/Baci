@@ -214,6 +214,29 @@ describe('POST /api/storefront/customer/wallet/top-up/initialize', () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 
+  it('does not route wallet deposits through an order-only Kora connection', async () => {
+    vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+    try {
+      mockSupabaseTables({
+        merchant: {
+          ...defaultMerchant,
+          id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+        },
+      });
+      const response = await POST(
+        makeRequest({
+          amount: 2500,
+          gateway: 'korapay',
+          merchantSlug: 'ogabassey',
+        })
+      );
+      expect(response.status).toBe(400);
+      expect(mockTransactionInsert).not.toHaveBeenCalled();
+      expect(mockInitializeKorapayPayment).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('returns 400 for deliberate gateway-selection failures', async () => {
     mockSupabaseTables({
       merchant: { ...defaultMerchant, paystack_subaccount_code: null },

@@ -385,7 +385,10 @@ function createMockRequest(
 // Helper to setup service client for successful transaction processing
 function setupSuccessfulTransactionMocks(
   transactionData: Record<string, unknown> = {},
-  options: { updatedTransaction?: Record<string, unknown> | null } = {}
+  options: {
+    updatedTransaction?: Record<string, unknown> | null;
+    paidOrder?: boolean;
+  } = {}
 ) {
   const defaultTransaction = {
     id: 'txn-123',
@@ -442,6 +445,28 @@ function setupSuccessfulTransactionMocks(
       } as any;
     }
 
+    if (table === 'orders' && options.paidOrder) {
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        single: vi.fn().mockResolvedValue({
+          data: {
+            id: defaultTransaction.order_id,
+            merchant_id: defaultTransaction.merchant_id,
+            order_number: 'ORD-TEST-DEFAULT',
+            total: 1000,
+            subtotal: 1000,
+            shipping_fee: 0,
+            currency: 'NGN',
+            payment_status: 'paid',
+            order_items: [],
+            shipping_address: {},
+          },
+          error: null,
+        }),
+      } as never;
+    }
     // Default chain for other tables
     return {
       select: vi.fn().mockReturnThis(),
@@ -989,6 +1014,143 @@ describe('POST /api/payments/webhook', () => {
       }
     });
 
+    it('binds a direct Kora signature to the signed reference and stored order merchant', async () => {
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const data = {
+        reference: 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c',
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+      };
+      const body = { event: 'charge.success', data };
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      try {
+        setupSuccessfulTransactionMocks({
+          gateway: 'korapay',
+          gateway_reference: data.reference,
+          order_id: 'order-1',
+          transaction_type: 'payment',
+        });
+        const headers = {
+          'x-korapay-signature': createKorapaySignature(data, 'dedicated'),
+        };
+        expect(
+          (
+            await POST(
+              createMockRequest({ ...body, reference: 'REF123' }, headers)
+            )
+          ).status
+        ).toBe(401);
+        expect(
+          (
+            await POST(
+              createMockRequest(body, {
+                'x-korapay-signature': createKorapaySignature(
+                  data,
+                  'test-korapay-secret'
+                ),
+              })
+            )
+          ).status
+        ).toBe(401);
+        expect((await POST(createMockRequest(body, headers))).status).toBe(400);
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    });
+    it('confirms a signed direct Kora order with provider data before finalization', async () => {
+      const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+      const data = {
+        reference,
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+        fee: 15,
+      };
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          status: true,
+          data: {
+            ...data,
+            amount: '1000.00',
+            amount_paid: '1000.00',
+            fee: '15.00',
+          },
+        })
+      );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        setupSuccessfulTransactionMocks(
+          {
+            gateway: 'korapay',
+            gateway_reference: reference,
+            merchant_id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+            order_id: 'order-1',
+            transaction_type: 'payment',
+            platform_fee: 0,
+          },
+          { paidOrder: true }
+        );
+        const res = await POST(
+          createMockRequest(
+            { event: 'charge.success', data },
+            { 'x-korapay-signature': createKorapaySignature(data, 'dedicated') }
+          )
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(res.status).toBe(200);
+        expect(mockRunPaidOrderSideEffects).toHaveBeenCalledWith(
+          expect.objectContaining({
+            settlementGateway: 'korapay',
+            externalGatewayReference: reference,
+            gatewayResponse: expect.objectContaining({ fee: 15, amount: 1000 }),
+          })
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
+    it('asks for redelivery if direct Kora verification is unavailable', async () => {
+      const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+      const data = {
+        reference,
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+        fee: 15,
+      };
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response(null, { status: 503 }))
+      );
+      try {
+        setupSuccessfulTransactionMocks({
+          gateway: 'korapay',
+          gateway_reference: reference,
+          merchant_id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+          order_id: 'order-1',
+          transaction_type: 'payment',
+          platform_fee: 0,
+        });
+        const res = await POST(
+          createMockRequest(
+            { event: 'charge.success', data },
+            { 'x-korapay-signature': createKorapaySignature(data, 'dedicated') }
+          )
+        );
+        expect(res.status).toBe(503);
+        expect(mockRunPaidOrderSideEffects).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
     it('accepts valid Korapay signature', async () => {
       const body = {
         reference: 'REF123',

@@ -4,6 +4,7 @@ import {
   certifyPaystackCheckoutCapture,
   lacksPaystackSplitEvidence,
 } from '@/lib/payments/certify-paystack-checkout-capture';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { readPaystackCheckoutCustomerFeeMinor } from '@/lib/payments/paystack-checkout-customer-fee';
 import { retireTerminalSideEffectDrain } from '@/lib/payments/retire-terminal-side-effect-drain';
 import type { retireWedgeWithReview } from '@/lib/payments/retire-wedge-with-review';
@@ -40,6 +41,8 @@ export async function resolveDrainedGatewayResponse({
   supabase: SupabaseClient;
   txn: {
     id: string;
+    merchant_id?: string;
+    amount?: number | string | null;
     created_at: string;
     gateway_reference: string;
     gateway_response: Record<string, unknown> | null;
@@ -49,6 +52,7 @@ export async function resolveDrainedGatewayResponse({
   let gatewayResponse = txn.gateway_response;
   if (
     !gatewayResponse ||
+    (gateway === 'korapay' && ogabasseyKora.reserved(txn.gateway_reference)) ||
     lacksPaystackSplitEvidence(gateway, gatewayResponse)
   ) {
     // Bound the in-flight provider read to the remaining pass share so
@@ -78,7 +82,15 @@ export async function resolveDrainedGatewayResponse({
         : await verifyGatewayCharge(
             gateway,
             txn.gateway_reference,
-            undefined,
+            gateway === 'korapay' && txn.merchant_id
+              ? {
+                  koraOrder: {
+                    merchantId: txn.merchant_id,
+                    orderId,
+                    amount: Number(txn.amount),
+                  },
+                }
+              : undefined,
             verifySignal
           );
     if (!verification.ok) {

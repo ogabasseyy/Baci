@@ -144,6 +144,7 @@ vi.mock('@/lib/logger', () => ({
 const MERCHANT_ID = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
 const ORDER_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 
+let retainedShippingKobo: number | null = 0;
 let rpcResult: { data: unknown; error: unknown };
 let amendmentCheckoutClaimResult: { data: unknown; error: unknown };
 let rpcTransactionResult: { data: unknown; error: unknown };
@@ -173,7 +174,7 @@ function createMockSupabase() {
           error: null,
         });
       if (name === 'get_order_paystack_split_retained_shipping_kobo')
-        return Promise.resolve({ data: 0, error: null });
+        return Promise.resolve({ data: retainedShippingKobo, error: null });
       if (name === 'claim_checkout_for_paid_order_amendment') {
         onAmendmentClaim?.();
         return Promise.resolve(amendmentCheckoutClaimResult);
@@ -335,6 +336,7 @@ function makeRequest(
 }
 
 function setupDefaults() {
+  retainedShippingKobo = 0;
   rpcResult = {
     data: [
       {
@@ -1172,6 +1174,64 @@ describe('POST /api/payments/initialize', () => {
       expect(mockInitializeKorapay).not.toHaveBeenCalled();
     });
 
+    it('initializes a direct Ogabassey order, using the order amount and no wallet fee', async () => {
+      enableKorapayForTest();
+      vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const fetch = vi.fn(async (_url: string, init: RequestInit) =>
+        Response.json({
+          status: true,
+          data: {
+            reference: JSON.parse(String(init.body)).reference,
+            checkout_url: 'https://checkout.korapay.com/order/pay',
+          },
+        })
+      );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        const res = await POST(
+          makeRequest({ ...validBody, amount: 1, gateway: 'korapay' })
+        );
+        const json = await res.json();
+        expect(res.status).toBe(200);
+        expect(json.reference).toMatch(/^BAC-OGK-/);
+        expect(mockInitializeKorapay).not.toHaveBeenCalled();
+        expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({
+          amount: 5000,
+          merchant_bears_cost: true,
+          reference: json.reference,
+          currency: 'NGN',
+        });
+        expect(
+          rpcCalls.find((c) => c.name === 'create_payment_transaction')?.args
+        ).toMatchObject({
+          p_reference: json.reference,
+          p_platform_fee: 0,
+          p_merchant_amount: 5000,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
+    it('refuses a direct order with outstanding delivery retention', async () => {
+      enableKorapayForTest();
+      vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      retainedShippingKobo = 150000;
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      try {
+        expect(
+          (await POST(makeRequest({ ...validBody, gateway: 'korapay' }))).status
+        ).toBe(409);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(mockInitializeKorapay).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
     it('returns success with checkout_url for korapay', async () => {
       enableKorapayForTest();
       mockInitializeKorapay.mockResolvedValue({

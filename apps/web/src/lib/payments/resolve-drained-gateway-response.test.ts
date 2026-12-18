@@ -209,3 +209,24 @@ describe('resolveDrainedGatewayResponse', () => {
     });
   });
 });
+it('requires a fresh check for direct Kora even with cached evidence', async () => {
+  const ref = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  mocks.verifyGatewayCharge.mockResolvedValue({
+    ok: false,
+    reason: 'unavailable',
+  });
+  const result = await resolveDrainedGatewayResponse({
+    fileWedgeReview: vi.fn() as never,
+    gateway: 'korapay',
+    orderId: 'order-1',
+    supabase: {} as never,
+    txn: {
+      created_at: '2026-12-01',
+      gateway_reference: ref,
+      gateway_response: { status: 'success' },
+      id: 'txn-1',
+      metadata: null,
+    },
+  });
+  expect(result.ok).toBe(false);
+});

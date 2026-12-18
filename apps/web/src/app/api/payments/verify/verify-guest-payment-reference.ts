@@ -132,7 +132,12 @@ export async function verifyGuestPaymentReference(
 
   const verification: GatewayVerificationResult = await verifyGatewayPayment(
     snapshot.gateway,
-    snapshot.gatewayReference
+    snapshot.gatewayReference,
+    {
+      orderId: snapshot.orderId,
+      merchantId: snapshot.merchantId,
+      amount: snapshot.amount,
+    }
   );
 
   if (!verification.success) {

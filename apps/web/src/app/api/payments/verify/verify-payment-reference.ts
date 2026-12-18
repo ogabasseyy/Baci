@@ -115,7 +115,11 @@ export async function verifyPaymentReference(
         status: 'success',
         success: true,
       }
-    : await verifyGatewayPayment(transaction.gateway, parsedReference.data);
+    : await verifyGatewayPayment(transaction.gateway, parsedReference.data, {
+        orderId: transaction.order_id,
+        merchantId: transaction.merchant_id,
+        amount: Number(transaction.amount),
+      });
 
   if (!verification.success) {
     logger.warn({

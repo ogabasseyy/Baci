@@ -288,3 +288,38 @@ describe('bugfix: the order-update-failure fallback credited Paystack split sale
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+it('records direct Kora evidence without posting a wallet credit', async () => {
+  const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  const merchantId = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+  const gatewayResponse = {
+    reference,
+    amount: 20000,
+    currency: 'NGN',
+    fee: 125,
+    status: 'success',
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  await recordOrderUpdateFailureSettlement({
+    gateway: 'korapay',
+    gatewayReference: reference,
+    gatewayResponse,
+    grossAmount: 20000,
+    merchantId,
+    orderId: 'order-1',
+    platformFee: 0,
+    reference,
+    supabase: { rpc } as never,
+  });
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith(
+    'record_merchant_settlement_v2',
+    expect.objectContaining({
+      p_gateway: 'korapay',
+      p_settlement_type: 'direct_to_merchant',
+      p_gateway_fee: 125,
+      p_platform_fee: 0,
+      p_gateway_reference: reference,
+    })
+  );
+});

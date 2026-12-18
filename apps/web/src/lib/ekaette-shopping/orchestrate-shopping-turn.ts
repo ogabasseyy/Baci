@@ -9,13 +9,13 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
-import { hasUnreturnedProductPhrase } from '@/app/api/chat/ogabassey-catalog-agent-phrase-grounding';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
+import { decisionGuidance } from './decision-guidance';
 import { discoveryChoices } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
@@ -152,27 +152,10 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      // Advice is not a verified listing. Only the catalog path may
-      // introduce a specific device into the shortlist.
-      const advice =
-        plan.practicalAdvice &&
-        // Unrecognised proper nouns and trade names also need evidence.
-        !/\p{Lu}/u.test(
-          plan.practicalAdvice.replace(/(?:^|[.!?]\s+)\p{Lu}/gu, '')
-        ) &&
-        !hasUnreturnedProductPhrase(plan.practicalAdvice, new Set())
-          ? plan.practicalAdvice
-          : undefined;
-      const question = {
-        candidates: 'Which models are you deciding between?',
-        budget: 'How much would you like to spend?',
-        use: 'What will you use it for most often?',
-        priority: 'Which trade-off matters most to you?',
-      }[plan.missingDecisionInput];
       return {
         reply: {
           events: [],
-          text: [advice, question].filter(Boolean).join(' '),
+          text: decisionGuidance(plan, plan.missingDecisionInput),
         },
         ...(await retainChoice()),
       };

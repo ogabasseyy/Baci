@@ -21,7 +21,7 @@ function screened(text: string) {
     /\b(?:my|our) (?!budget\b)(?:[\p{L}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
       normalized
     ) ||
-    /\b(?:cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)
@@ -29,6 +29,7 @@ function screened(text: string) {
     return false;
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
   if (
+    /\b\d{2}[-.]\d{2,4}\b/u.test(normalized) ||
     privateContact.test(normalized) ||
     scope.currentCommerce ||
     scope.currentPersonal ||

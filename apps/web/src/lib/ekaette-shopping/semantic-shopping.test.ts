@@ -220,7 +220,7 @@ it.each([
     tenant: { ...options().tenant, merchantSlug },
     messages: [user('I am torn between two phones for long shifts.')],
   });
-  expect(result?.reply.text).toContain(practicalAdvice);
+  expect(result?.reply.text).toContain('between charges');
   expect(result?.reply.text).toContain('Which models');
   expect(mock.snapshot).not.toHaveBeenCalled();
   expect(result?.reply.events).toEqual([]);
@@ -232,6 +232,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     intent: 'clarify',
     targets: [],
     missingDecisionInput: 'budget',
+    researchFocus: 'video',
     practicalAdvice: 'Try recording outside to see how quickly it heats up.',
   });
   const result = await orchestrateShoppingTurn({
@@ -246,6 +247,8 @@ it.each([
   'iPhone SE',
   'MacBook Air',
   'Razr',
+  'razr',
+  'unlistedproduct',
   'ThinkPad Yoga',
 ])('never presents an unverified %s as general buying guidance', async (model) => {
   mock.plan.mockResolvedValue({
@@ -253,7 +256,7 @@ it.each([
     intent: 'clarify',
     targets: [],
     missingDecisionInput: 'budget',
-    practicalAdvice: `Choose the ${model} for everyday use.`,
+    practicalAdvice: `${model} is a good choice for everyday use.`,
   });
   const result = await orchestrateShoppingTurn({
     ...options(),

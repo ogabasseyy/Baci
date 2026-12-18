@@ -188,6 +188,9 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'Visa ending in 4242 expires 09-28.',
+  'Amex ending 1212.',
+  'valid thru 09-28',
   'My IG is shopper123.',
   'My identifier is secretvalue.',
   'My private tag is jbtest.',

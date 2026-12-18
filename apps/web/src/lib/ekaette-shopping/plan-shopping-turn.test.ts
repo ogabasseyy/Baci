@@ -294,7 +294,7 @@ it('does not spend the failover allowance on a lone provider', async () => {
   });
 });
 
-it('repairs an incomplete coaching answer within the existing deadline', async () => {
+it('uses a structured coaching decision without another model call', async () => {
   mock.generate.mockReset();
   mock.providers.mockReturnValue([{ name: 'openai:test' }]);
   const object = {
@@ -304,11 +304,7 @@ it('repairs an incomplete coaching answer within the existing deadline', async (
     budget: null,
     missingDecisionInput: 'candidates',
   };
-  const practicalAdvice =
-    'Compare runtime doing your usual tasks because a worn cell can shorten it considerably.';
-  mock.generate
-    .mockResolvedValueOnce({ object })
-    .mockResolvedValueOnce({ object: { ...object, practicalAdvice } });
+  mock.generate.mockResolvedValue({ object });
   const result = await planShoppingTurn({
     currency: 'NGN',
     messages: [
@@ -316,8 +312,8 @@ it('repairs an incomplete coaching answer within the existing deadline', async (
     ],
     timeoutMs: 4000,
   });
-  expect(result?.practicalAdvice).toBe(practicalAdvice);
-  expect(mock.generate).toHaveBeenCalledTimes(2);
+  expect(result).toEqual(object);
+  expect(mock.generate).toHaveBeenCalledOnce();
 });
 it('converts a recommendation without named candidates into coaching, never a speculative search', async () => {
   mock.generate.mockReset();

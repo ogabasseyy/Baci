@@ -81,7 +81,7 @@ it('reserves standby time for a stalled Flash without attempting another primary
   ).toEqual(['google:gemini-3.5-flash-lite']);
 });
 
-it('keeps an explanation repair on the actual standby after model retirement', async () => {
+it('accepts a complete structured decision from standby without a third call', async () => {
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
   const clarify = { ...decision, missingDecisionInput: 'candidates' };
   generate
@@ -96,13 +96,6 @@ it('keeps an explanation repair on the actual standby after model retirement', a
     .mockResolvedValueOnce({
       object: clarify,
       providerName: 'google:gemini-3.5-flash-lite',
-    })
-    .mockResolvedValueOnce({
-      object: {
-        ...clarify,
-        practicalAdvice:
-          'Check how long each phone lasts during your usual commute.',
-      },
     });
   const answer = await planShoppingTurn({
     currency: 'NGN',
@@ -111,8 +104,6 @@ it('keeps an explanation repair on the actual standby after model retirement', a
     ],
     timeoutMs: 4800,
   });
-  expect(answer?.practicalAdvice).toContain('commute');
-  expect(generate.mock.calls[2][0].chain).toEqual(
-    generate.mock.calls[1][0].chain
-  );
+  expect(answer).toEqual(clarify);
+  expect(generate).toHaveBeenCalledTimes(2);
 });

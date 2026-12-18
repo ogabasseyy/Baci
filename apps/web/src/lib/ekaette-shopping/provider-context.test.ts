@@ -196,6 +196,8 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? dm camera.pro on insta.',
+  'Which phone should I buy? camera.pro',
   'Which phone should I buy? use 4821 to access my paypal.',
   'My CVC is 123.',
   'My 2FA is 4821.',

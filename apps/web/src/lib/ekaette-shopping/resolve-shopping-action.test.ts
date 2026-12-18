@@ -228,9 +228,16 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     intent: 'recommend',
     targets: prior.targets.map((t) => ({ ...t, anchor: 'named' })),
   };
+  const separate = resolveShoppingAction(
+    { ...request, intent: 'lookup', targets: request.targets.slice(0, 1) },
+    'Different question, how much is the iPhone 12?',
+    'NGN',
+    state
+  );
+  expect(separate?.plan.budget).toBeNull();
   const resolve = (clearBudget: boolean) =>
     resolveShoppingAction(
-      { ...request, clearBudget },
+      { ...request, clearBudget, needsBudget: !clearBudget },
       'iPhone 12 or iPhone 13?',
       'NGN',
       state

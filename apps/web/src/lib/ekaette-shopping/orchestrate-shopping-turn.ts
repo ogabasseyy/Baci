@@ -1,5 +1,6 @@
 import { executeShoppingAction } from './execute-shopping-action';
 import { decisionCriteria } from './resolve-shopping-action';
+import { sameBudget } from './same-budget';
 import { identifiers } from './shopping-action-identifiers';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
@@ -180,17 +181,22 @@ export async function orchestrateShoppingTurn(input: {
             conditions: asked.conditions ?? retained?.conditions,
           }
         : retained;
+      const priorLimit = previous ? (prior?.budget ?? null) : null;
+      const validLimit =
+        plan.budget &&
+        plan.budget.currency === tenant.currencyCode &&
+        (sameBudget(plan.budget, priorLimit) ||
+          readShoppingAmounts(last.content, tenant.currencyCode).has(
+            plan.budget.amount
+          ));
       const budget = plan.clearBudget
         ? null
-        : plan.budget &&
-            plan.budget.currency === tenant.currencyCode &&
-            readShoppingAmounts(last.content, tenant.currencyCode).has(
-              plan.budget.amount
-            )
-          ? plan.budget
-          : previous
-            ? (prior?.budget ?? null)
-            : null;
+        : plan.budget
+          ? validLimit
+            ? plan.budget
+            : null
+          : priorLimit;
+      const needsConfirmation = !plan.clearBudget && plan.budget && !validLimit;
       const pendingAxes = new Set(previous?.pendingAxes);
       for (const axis of ['storage', 'colors'] as const) {
         if (asked?.[axis] === undefined) continue;
@@ -206,8 +212,9 @@ export async function orchestrateShoppingTurn(input: {
             false),
         ...(requirements ? { requirements } : {}),
         ...decisionCriteria(plan, prior),
-        missingDecisionInput:
-          plan.missingDecisionInput === 'budget' && budget
+        missingDecisionInput: needsConfirmation
+          ? ('budget' as const)
+          : plan.missingDecisionInput === 'budget' && budget
             ? plan.priority || previous?.priority
               ? ('candidates' as const)
               : ('priority' as const)

@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? Invite blue-camera on zoom.',
   'Which phone should I buy? zoom handle blue-camera.',
   'Which phone should I buy? Use my zoom handle blue-camera.',
   'Which phone should I buy? I live on 12 the green.',
@@ -308,6 +309,7 @@ it('screens the complete conversation for fragmented contact numbers', async () 
 });
 
 it.each([
+  '400 thousand naira',
   'NGN400k',
   'NGN400000',
 ])('projects compact amounts %s and completes a partial coaching decision', async (amount) => {

@@ -414,3 +414,26 @@ it.each([
     expect(confirmed?.state?.coaching?.unverifiedRequirements).toBe(false);
   }
 });
+
+it('requests a new amount when an earlier ceiling has been superseded but cannot be verified', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    continuesDecision: true,
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: { amount: 500000, currency: 'NGN', exclusive: false },
+      coaching: { priority: 'battery', missingDecisionInput: 'candidates' },
+    },
+    messages: [user('Actually my budget is three hundred thousand naira.')],
+  });
+  expect(result?.state?.budget).toBeNull();
+  expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
+});

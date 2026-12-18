@@ -129,7 +129,7 @@ render rendering graphics architecture architectural walkthroughs sustained proc
 off grid field journalist editing heavy multitasking apps use uses everyday current switch
 memory expandable microsd support update upgrades upgrade features compatible compatibility
 fast speed reliable smooth lag longer need want why instead keep exclude except avoid
-cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse dislike hate reject never neither nor least most minimum maximum min max below above between within over strictly equal exactly around about roughly lower higher smaller larger more fewer less than only even plus including inclusive exclusive greater exceed up beyond anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
+cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse dislike hate reject never neither nor hundred thousand million least most minimum maximum min max below above between within over strictly equal exactly around about roughly lower higher smaller larger more fewer less than only even plus including inclusive exclusive greater exceed up beyond anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
 pick earlier original former latter first last recommendation recommended useful difference
 `
     .toLowerCase()
@@ -140,7 +140,7 @@ export function publicQuestionProjection(question: string) {
   return question
     .replace(/[’‘]/gu, "'")
     .replace(
-      /((?:₦|\bNGN)\s*(?:\d{1,6}(?:\.\d{1,2})?[km]|\d{1,3}(?:,\d{3}){1,2}|\d{5,8})\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
+      /((?:₦|\bNGN)\s*(?:\d{1,6}(?:\.\d{1,2})?[km]|\d{1,3}(?:,\d{3}){1,2}|\d{5,8})\b|\b\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?)\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
       (part, amount: string | undefined) => {
         if (amount) return part;
         const word = part.toLowerCase();

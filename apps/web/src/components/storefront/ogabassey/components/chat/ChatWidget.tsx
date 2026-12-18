@@ -36,24 +36,24 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
 export const ChatWidget: FC<ChatWidgetProps> = (props) => {
   const slug = useMerchantSafe()?.merchant?.slug;
   const owner = useOptionalCustomerAuth()?.user?.id ?? 'guest';
-  return <MerchantChat key={JSON.stringify([slug, owner])} {...props} owner={owner} />;
+  const festive = useV2Theme().theme === 'santa' && !props.holidayCampaignHref;
+  const isSanta = festive && slug === 'ogabassey';
+  return <MerchantChat key={JSON.stringify([slug, owner, isSanta])} {...props} owner={owner} isSanta={isSanta} festive={festive} />;
 };
-const MerchantChat: FC<ChatWidgetProps & { owner: string }> = ({
-  owner,
+const MerchantChat: FC<ChatWidgetProps & { owner: string; isSanta:boolean; festive:boolean }> = ({
+  owner, isSanta, festive,
   openOnMount = false,
   holidayCampaignHref,
   holidayPhase = 'off',
 }) => {
   const hasSupportChat = useDirectChatSupport();
   const { isCartOpen, setIsCartOpen } = useCart();
-  const { theme } = useV2Theme();
   const pathname = usePathname();
   const router = useRouter();
   const merchant = useMerchantSafe();
   const isFooterVisible = useOgabasseyScrollVisibility();
   const campaignHref = holidayPhase === 'off' ? undefined : holidayCampaignHref;
-  const isSanta = !holidayCampaignHref && theme === 'santa';
-  const showSantaLauncher = isSanta || Boolean(campaignHref);
+  const showSantaLauncher = festive || Boolean(campaignHref);
   const chatBrand = resolveStorefrontChatBrandSettings(merchant?.merchant);
   const {
     isOpen,

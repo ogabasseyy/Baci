@@ -40,6 +40,7 @@ vi.mock('./use-ogabassey-chat', async () => {
   };
 });
 
+import {useMerchantSafe} from '@/hooks/merchant';
 import { useCart } from '@/hooks/cart';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { ChatWidget } from './ChatWidget';
@@ -315,4 +316,11 @@ describe('ChatWidget - proactive nudge bubble', () => {
     );
     expect(setProactiveMsg).toHaveBeenCalledWith(null);
   });
+});
+
+it('keeps ordinary support for catalog stores using a seasonal theme',()=>{
+  vi.mocked(useMerchantSafe).mockReturnValue({merchant:{slug:'catalog-store'},basePath:'/catalog-store'} as unknown as ReturnType<typeof useMerchantSafe>);
+  vi.mocked(useV2Theme).mockReturnValue({theme:'santa',setTheme:vi.fn(),toggleTheme:vi.fn()});
+  render(<ChatWidget/>);
+  expect(useOgabasseyChat).toHaveBeenLastCalledWith(expect.objectContaining({isSanta:false,storefrontSlug:'catalog-store'}));
 });

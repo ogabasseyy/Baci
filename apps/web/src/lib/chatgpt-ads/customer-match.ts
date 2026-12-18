@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import {
   type CountryCode,
-  isSupportedCountry,
+  getCountries,
   parsePhoneNumberFromString,
-} from 'libphonenumber-js/min';
+} from 'libphonenumber-js/core';
+// Pass metadata explicitly. The worker's tsx loader wraps the min entry's JSON require.
+import metadata from 'libphonenumber-js/metadata.min.json';
 import type { ConversionEvent } from '@/lib/analytics/ad-platform-conversion-event';
 
 function digest(value: string) {
@@ -17,10 +19,14 @@ function callingNumber(value?: string, country?: CountryCode) {
   if (!value || !PHONE_INPUT.test(value)) return;
   const compact = value.replace(/[().\s-]/g, '').replace(/^00/, '+');
   if (!country && !compact.startsWith('+')) return;
-  const phone = parsePhoneNumberFromString(compact, {
-    defaultCountry: country,
-    extract: false,
-  });
+  const phone = parsePhoneNumberFromString(
+    compact,
+    {
+      defaultCountry: country,
+      extract: false,
+    },
+    metadata
+  );
   if (phone?.isPossible() && INTERNATIONAL_NUMBER.test(phone.number))
     return phone.number.slice(1);
 }
@@ -39,7 +45,9 @@ export function chatgptCustomerMatch(
   if (limited) return reference;
   const code = user.country?.trim().toUpperCase() ?? '';
   const country =
-    code === 'NIGERIA' ? 'NG' : isSupportedCountry(code) ? code : undefined;
+    code === 'NIGERIA'
+      ? 'NG'
+      : getCountries(metadata).find((countryCode) => countryCode === code);
   const phone = callingNumber(user.phone, country);
   const email = user.email?.trim().toLowerCase();
   const external = user.external_id?.trim();

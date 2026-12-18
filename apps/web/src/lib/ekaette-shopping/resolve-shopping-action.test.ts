@@ -242,6 +242,13 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
       'NGN',
       state
     );
+  const continuation = resolveShoppingAction(
+    { ...request, continuesDecision: true },
+    'iPhone 12 or iPhone 13?',
+    'NGN',
+    state
+  );
+  expect(continuation?.plan.budget).toEqual(budget);
   expect(resolve(false)?.plan.budget).toEqual(budget);
   expect(resolve(true)?.plan.budget).toBeNull();
 });

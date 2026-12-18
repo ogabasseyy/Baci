@@ -79,6 +79,9 @@ export function resolveShoppingAction(
     !validBudget(action.budget, prior?.budget)
   )
     return null;
+  const continuingBudget = Boolean(
+    action.continuesDecision && prior?.coaching && prior.budget
+  );
   const requestedLimit = action.clearBudget
     ? null
     : (action.budget ??
@@ -89,7 +92,10 @@ export function resolveShoppingAction(
   const splitLimit = action.targets.some(
     (item) =>
       (item.budget === null && item.anchor !== 'named' && !action.budget) ||
-      (item.anchor === 'named' && !action.budget && !action.needsBudget)
+      (item.anchor === 'named' &&
+        !action.budget &&
+        !action.needsBudget &&
+        !continuingBudget)
   );
   const budget = splitLimit ? null : requestedLimit;
   if (budget && budget.currency !== currency) return null;
@@ -182,7 +188,8 @@ export function resolveShoppingAction(
     if (!change || !validBudget(item.budget ?? null, old?.budget)) return null;
     const initial = old && (old.budget ?? prior?.budget);
     const fallback =
-      splitLimit && (old || action.budget || action.needsBudget)
+      splitLimit &&
+      (old || action.budget || action.needsBudget || continuingBudget)
         ? requestedLimit
         : undefined;
     if (

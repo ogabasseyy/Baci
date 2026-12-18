@@ -54,10 +54,8 @@ export function createBuilderMcpHttpHandler(
     });
     res.end(JSON.stringify({ error }));
   };
-  const challenge = (req: IncomingMessage, res: ServerResponse) => {
+  const challenge = (res: ServerResponse, authoring: boolean) => {
     // A requested consent scope only. Never use this hint as identity or authorization.
-    const authoring =
-      deps.pilot && req.headers['x-baci-builder-client'] === 'antigravity';
     res.setHeader(
       'www-authenticate',
       builderAuthChallenge(
@@ -116,24 +114,32 @@ export function createBuilderMcpHttpHandler(
         reply(res, 400, 'This transport is stateless.');
         return;
       }
+      const authoring =
+        deps.pilot === true &&
+        req.headers['x-baci-builder-client'] === 'antigravity';
       const header = req.headers.authorization;
+      // Antigravity starts discovery with an anonymous initialize POST.
+      if (authoring && !header) {
+        challenge(res, authoring);
+        return;
+      }
       let token: string | undefined;
       if (header) {
         if (header.length > 8192 || !/^Bearer [A-Za-z0-9_.-]+$/i.test(header)) {
-          challenge(req, res);
+          challenge(res, authoring);
           return;
         }
         token = header.slice(7);
         try {
           await deps.verifyAccessToken(token);
         } catch {
-          challenge(req, res);
+          challenge(res, authoring);
           return;
         }
       }
       if (req.method !== 'POST') {
         if (!token) {
-          challenge(req, res);
+          challenge(res, authoring);
           return;
         }
         res.setHeader('allow', 'POST');

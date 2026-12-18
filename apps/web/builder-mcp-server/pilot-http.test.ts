@@ -248,6 +248,34 @@ it.each([
     expect(
       (await get(host, BUILDER_METADATA_PATH, 'https://chatgpt.com')).status
     ).toBe(200);
+    if (pilot) {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/builder/mcp`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'X-Baci-Builder-Client': 'antigravity',
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: {
+              protocolVersion: '2025-06-18',
+              clientInfo: { name: 'qa', version: '1' },
+              capabilities: {},
+            },
+          }),
+        }
+      );
+      await response.text();
+      expect(response.status).toBe(401);
+      expect(response.headers.get('www-authenticate')).toContain(
+        'scope="storefront.read storefront.write"'
+      );
+    }
     const challenge = await get(host, '/builder/mcp');
     expect(challenge.status).toBe(401);
     expect(challenge.challenge).toContain('scope="storefront.read"');

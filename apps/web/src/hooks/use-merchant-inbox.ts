@@ -78,6 +78,7 @@ export function useMerchantInbox() {
   });
 
   function selectConversation(conversationId: number | null) {
+    if (selectedIdRef.current === conversationId) return;
     selectedIdRef.current = conversationId;
     thread.resetSelectionFeedback();
     setSelectedId(conversationId);

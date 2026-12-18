@@ -275,9 +275,24 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
   });
   expect(second?.state?.coaching?.unverifiedRequirements).toBe(true);
   expect(second?.state?.budget?.amount).toBe(400000);
-  await orchestrateShoppingTurn({
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'budget',
+    budget: null,
+  });
+  const repeated = await orchestrateShoppingTurn({
     ...options(),
     checkpoint: second?.checkpoint,
+    messages: [user('Is that enough?')],
+  });
+  expect(repeated?.state?.budget?.amount).toBe(400000);
+  expect(repeated?.reply.text).not.toContain('spend');
+  await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: repeated?.checkpoint,
     messages: [user('iPhone 12 or iPhone 13?')],
   });
   expect(mock.plan.mock.lastCall?.[0].prior.coaching.researchFocus).toBe(

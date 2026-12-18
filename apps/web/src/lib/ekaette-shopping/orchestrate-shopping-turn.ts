@@ -175,6 +175,17 @@ export async function orchestrateShoppingTurn(input: {
             conditions: asked.conditions ?? retained?.conditions,
           }
         : retained;
+      const budget = plan.clearBudget
+        ? null
+        : plan.budget &&
+            plan.budget.currency === tenant.currencyCode &&
+            readShoppingAmounts(last.content, tenant.currencyCode).has(
+              plan.budget.amount
+            )
+          ? plan.budget
+          : previous
+            ? (prior?.budget ?? null)
+            : null;
       const coaching = {
         unverifiedRequirements:
           plan.unitHealth === 'requirement' ||
@@ -183,25 +194,18 @@ export async function orchestrateShoppingTurn(input: {
             false),
         ...(requirements ? { requirements } : {}),
         ...decisionCriteria(plan, prior),
-        missingDecisionInput: plan.missingDecisionInput,
+        missingDecisionInput:
+          plan.missingDecisionInput === 'budget' && budget
+            ? plan.priority || previous?.priority
+              ? ('candidates' as const)
+              : ('priority' as const)
+            : plan.missingDecisionInput,
       };
       const state: ShoppingState = {
         ...(previous && prior
           ? prior
           : { version: 1 as const, targets: [], journey: prior?.journey }),
-        budget: plan.clearBudget
-          ? null
-          : plan.budget &&
-              plan.budget.currency === tenant.currencyCode &&
-              readShoppingAmounts(last.content, tenant.currencyCode).has(
-                plan.budget.amount
-              )
-            ? plan.budget
-            : plan.missingDecisionInput === 'budget'
-              ? null
-              : previous
-                ? (prior?.budget ?? null)
-                : null,
+        budget,
         coaching,
       };
       return {
@@ -209,7 +213,7 @@ export async function orchestrateShoppingTurn(input: {
           events: [],
           text: decisionGuidance(
             { ...plan, ...coaching },
-            plan.missingDecisionInput
+            coaching.missingDecisionInput
           ),
         },
         state,

@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? My phone is 08 03',
   'Which iPhone should I buy? My mobile starts with 08 03',
   "Which phone should I buy? I'm on X under midnight.",
   'Which phone should I buy? Follow midnight on X.',
@@ -315,11 +316,19 @@ it('projects compact NGN amounts and completes a partial coaching decision', asy
   });
   const result = await planShoppingTurn({
     currency: 'NGN',
-    messages: [{ role: 'user', content: 'Which phone under NGN400k?' }],
+    messages: [
+      {
+        role: 'user',
+        content: 'Which phone under NGN400k with at least 256GB?',
+      },
+    ],
     timeoutMs: 4000,
   });
   expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
     'NGN400k'
+  );
+  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
+    'at least 256GB'
   );
   expect(result?.missingDecisionInput).toBe('candidates');
 });

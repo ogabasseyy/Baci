@@ -129,7 +129,7 @@ render rendering graphics architecture architectural walkthroughs sustained proc
 off grid field journalist editing heavy multitasking apps use uses everyday current switch
 memory expandable microsd support update upgrades upgrade features compatible compatibility
 fast speed reliable smooth lag longer need want why instead keep exclude except avoid
-cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse dislike hate reject never neither nor anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
+cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse dislike hate reject never neither nor least most minimum maximum min max below above between within over strictly equal exactly around about roughly lower higher smaller larger more fewer less than only even plus including inclusive exclusive greater exceed up beyond anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
 pick earlier original former latter first last recommendation recommended useful difference
 `
     .toLowerCase()

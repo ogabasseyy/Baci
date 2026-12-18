@@ -24,6 +24,12 @@ function screenNumbers(normalized: string) {
       /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
       '0'
     );
+  if (
+    /\b0\d|\b(?:my|our) (?:phone|mobile|line|number|contact)(?: (?:is|was|begins|ends|starts|with))*\s*\d|\b\d{1,2}(?:[\s.-]+\d{1,2})+\b/iu.test(
+      digits
+    )
+  )
+    return null;
   if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return null;
   // Count otherwise unlabelled fragments even when interrupted by prose.
   const fragments = digits.replace(

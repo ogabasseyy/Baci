@@ -160,27 +160,34 @@ export async function orchestrateShoppingTurn(input: {
       const asked = plan.requirements;
       const retained = previous?.requirements;
       const evidence = identifiers(last.content, []);
-      const requirements = asked
-        ? {
-            storage: asked.storage?.every(
-              (size) =>
-                evidence.size(size) ||
-                (!previous?.pendingAxes?.includes('storage') &&
-                  retained?.storage?.includes(size))
-            )
-              ? asked.storage
-              : retained?.storage,
-            colors: asked.colors?.every(
-              (color) =>
-                evidence.finish(color) ||
-                (!previous?.pendingAxes?.includes('colors') &&
-                  retained?.colors?.includes(color))
-            )
-              ? asked.colors
-              : retained?.colors,
-            conditions: asked.conditions ?? retained?.conditions,
-          }
-        : retained;
+      const requirements =
+        asked || plan.clearRequirements?.length
+          ? {
+              storage:
+                asked?.storage?.length &&
+                asked.storage.every(
+                  (size) =>
+                    evidence.size(size) ||
+                    (!previous?.pendingAxes?.includes('storage') &&
+                      retained?.storage?.includes(size))
+                )
+                  ? asked.storage
+                  : retained?.storage,
+              colors:
+                asked?.colors?.length &&
+                asked.colors.every(
+                  (color) =>
+                    evidence.finish(color) ||
+                    (!previous?.pendingAxes?.includes('colors') &&
+                      retained?.colors?.includes(color))
+                )
+                  ? asked.colors
+                  : retained?.colors,
+              conditions: asked?.conditions?.length
+                ? asked.conditions
+                : retained?.conditions,
+            }
+          : retained;
       const priorLimit = previous ? (prior?.budget ?? null) : null;
       const validLimit =
         plan.budget &&
@@ -199,9 +206,14 @@ export async function orchestrateShoppingTurn(input: {
       const needsConfirmation = !plan.clearBudget && plan.budget && !validLimit;
       const pendingAxes = new Set(previous?.pendingAxes);
       for (const axis of ['storage', 'colors'] as const) {
-        if (asked?.[axis] === undefined) continue;
+        if (!asked?.[axis]?.length) continue;
         if (asked[axis] === requirements?.[axis]) pendingAxes.delete(axis);
         else pendingAxes.add(axis);
+      }
+      for (const axis of plan.clearRequirements ?? []) {
+        if (asked?.[axis]?.length) continue;
+        if (requirements) delete requirements[axis];
+        if (axis !== 'conditions') pendingAxes.delete(axis);
       }
       const coaching = {
         ...(pendingAxes.size ? { pendingAxes: [...pendingAxes] } : {}),

@@ -257,6 +257,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     targets: [],
     priority: null,
     continuesDecision: true,
+    requirements: { storage: [], colors: [], conditions: [] },
     researchFocus: undefined,
     missingDecisionInput: 'candidates',
     budget: { amount: 400000, currency: 'NGN', exclusive: false },
@@ -436,4 +437,31 @@ it('requests a new amount when an earlier ceiling has been superseded but cannot
   });
   expect(result?.state?.budget).toBeNull();
   expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
+});
+
+it('clears only explicitly withdrawn coaching requirements', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    continuesDecision: true,
+    clearRequirements: ['colors'],
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: {
+        priority: 'battery',
+        requirements: { storage: [256], colors: ['blue'] },
+        missingDecisionInput: 'candidates',
+      },
+    },
+    messages: [user('Any colour is fine.')],
+  });
+  expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
+  expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
 });

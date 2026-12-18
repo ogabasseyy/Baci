@@ -65,6 +65,10 @@ export const shoppingPlanSchema = z.strictObject({
     .pick({ storage: true, colors: true, conditions: true })
     .partial()
     .optional(),
+  clearRequirements: z
+    .array(z.enum(['storage', 'colors', 'conditions']))
+    .max(3)
+    .optional(),
   continuesDecision: z.boolean().optional(),
   missingDecisionInput: z
     .enum(['candidates', 'budget', 'use', 'priority'])

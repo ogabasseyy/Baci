@@ -1,7 +1,11 @@
 import { after } from 'next/server';
 import { z } from 'zod';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { sha256Hex } from '@/lib/chatwoot/chat-event-intake';
+import {
+  recordChatCustomerMessage,
+  sha256Hex,
+} from '@/lib/chatwoot/chat-event-intake';
+import { sendChatEventPush } from '@/lib/chatwoot/chat-event-push';
 import { alertMerchantOfHandover } from '@/lib/chatwoot/chat-handover-alert';
 import { directInbox } from '@/lib/chatwoot/direct-inbox';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
@@ -67,6 +71,23 @@ export async function humanRequest(req: Request, raw: unknown) {
   if (command.op !== 'poll' && id && !result.closed) {
     const chat = { merchantId: tenant.merchantId, conversationId: id };
     scheduleMerchantInboxRealtimeNotify({ ...chat, kind: 'message' });
+    if (command.op === 'send') {
+      const event = {
+        ...chat,
+        customerName: 'Storefront guest',
+        preview: 'A customer replied in your storefront inbox.',
+        eventKey: `direct-message-${id}-${command.clientMessageId}`,
+      };
+      after(async () => {
+        const recorded = await recordChatCustomerMessage(event);
+        if (
+          recorded.ok &&
+          recorded.outcome === 'notified' &&
+          !recorded.duplicate
+        )
+          await sendChatEventPush(event);
+      });
+    }
     if (command.op === 'start' && result.fresh)
       after(async () => {
         await alertMerchantOfHandover({

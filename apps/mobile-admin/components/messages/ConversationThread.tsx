@@ -219,16 +219,23 @@ export function ConversationThread({
               }
             />
           </View>
-          <ReplyBox
-            canSend={reply.canSend}
-            colors={colors}
-            draft={reply.draft}
-            onChangeDraft={reply.setDraft}
-            onSend={() => {
-              void reply.send(latestId);
-            }}
-            status={reply.status}
-          />
+          {conversationId >= 4_000_000_000_000 &&
+          conversation?.status === 'resolved' ? (
+            <Text style={{ color: colors.text }}>
+              This conversation is closed.
+            </Text>
+          ) : (
+            <ReplyBox
+              canSend={reply.canSend}
+              colors={colors}
+              draft={reply.draft}
+              onChangeDraft={reply.setDraft}
+              onSend={() => {
+                void reply.send(latestId);
+              }}
+              status={reply.status}
+            />
+          )}
         </AppHeaderKeyboardContainer>
       )}
     </View>

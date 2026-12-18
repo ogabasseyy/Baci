@@ -11,6 +11,12 @@ import {
 const m = vi.hoisted(() => ({
   rpc: vi.fn(),
   alert: vi.fn(),
+  push: vi.fn(),
+  record: vi.fn(async () => ({
+    ok: true,
+    outcome: 'notified',
+    duplicate: false,
+  })),
   admin: '11111111-1111-4111-8111-111111111111',
   bound: true,
   edit: true,
@@ -52,6 +58,13 @@ vi.mock('@/lib/chatwoot/merchant-inbox-extra-client', () => ({
   getMerchantInboxWaitingCount: async () => {
     throw Error('offline');
   },
+}));
+vi.mock('@/lib/chatwoot/chat-event-intake', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  recordChatCustomerMessage: m.record,
+}));
+vi.mock('@/lib/chatwoot/chat-event-push', () => ({
+  sendChatEventPush: m.push,
 }));
 vi.mock('@/lib/chatwoot/chat-handover-alert', () => ({
   alertMerchantOfHandover: m.alert,
@@ -185,6 +198,7 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect((await resume.poll())?.messages.length).toBe(4);
     await resume.request(ai, [{ role: 'user', content: 'Thanks' }]);
     expect(ai).toHaveBeenCalledOnce();
+    expect(m.push).toHaveBeenCalledOnce();
     expect((await thread()).length).toBe(5);
     expect((await POST(req({ content: 'Welcome' }), ctx)).status).toBe(200);
     expect((await PATCH(req({ status: 'resolved' }), ctx)).status).toBe(200);

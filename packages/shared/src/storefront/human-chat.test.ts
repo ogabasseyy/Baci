@@ -143,3 +143,35 @@ it.each([
   if (reason === 'closed')
     expect((await chat.poll())?.messages[0].text).toBe('Bye');
 });
+it('recovers an unacknowledged transfer with one poll at a time', async () => {
+  let saved = '';
+  const send = vi.fn(async ({ op }: { op: string }) => {
+    if (op === 'start') throw Error('lost ack');
+    return Response.json(
+      {
+        closed: true,
+        messages: [{ sender: 'store', text: 'Received', id: 2 }],
+      },
+      { headers }
+    );
+  });
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => saved,
+    save: (v) => {
+      saved = v;
+    },
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  await chat.request(
+    async () => new Response('Contact store', { headers }),
+    latest
+  );
+  expect(saved).toHaveLength(72);
+  const [page] = await Promise.all([chat.poll(), chat.poll(), chat.poll()]);
+  expect(page?.closed).toBe(true);
+  expect(page?.messages[0].text).toBe('Received');
+  expect(send.mock.calls.filter(([cmd]) => cmd.op === 'poll')).toHaveLength(1);
+  expect(saved).toBe('');
+});

@@ -73,7 +73,7 @@ export function useChat(
       void support
         .poll()
         .then((batch) => {
-          if (!batch?.messages.length) return;
+          if (!batch || (!batch.messages.length && !batch.closed)) return;
           setMessages((old) => [
             ...old,
             ...batch.messages.map((m) => ({
@@ -86,6 +86,17 @@ export function useChat(
               text: m.sender === 'store' ? `Support: ${m.text}` : m.text,
               timestamp: new Date(),
             })),
+            ...(batch.closed
+              ? [
+                  {
+                    role: 'model' as const,
+                    supportOnly: true,
+                    text: 'Human support has ended. Your next message will go to the AI assistant.',
+                    id: `closed-${++_msgCounter.current}`,
+                    timestamp: new Date(),
+                  },
+                ]
+              : []),
           ]);
         })
         .catch(() => undefined);

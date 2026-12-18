@@ -115,12 +115,17 @@ export default function MessagesPage() {
                     }}
                   />
                   {/* Keyed so a draft never carries into another conversation. */}
-                  <ReplyBox
-                    key={`reply-${inbox.selectedId}`}
-                    error={inbox.sendError}
-                    sending={inbox.sending}
-                    onSend={inbox.sendReply}
-                  />
+                  {inbox.selectedId >= 4_000_000_000_000 &&
+                  inbox.selectedConversation?.status === 'resolved' ? (
+                    <p>This conversation is closed.</p>
+                  ) : (
+                    <ReplyBox
+                      key={`reply-${inbox.selectedId}`}
+                      error={inbox.sendError}
+                      sending={inbox.sending}
+                      onSend={inbox.sendReply}
+                    />
+                  )}
                 </>
               ) : (
                 <p className="m-auto p-6 text-sm text-muted-foreground">

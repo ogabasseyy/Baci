@@ -48,7 +48,8 @@ export async function GET(request: NextRequest) {
       : !direct && directConfigured()
         ? 'direct'
         : undefined;
-  if (partial && !conversations.length) return unavailable();
+  if (partial && !conversations.length && !(result?.ok && result.hasMore))
+    return unavailable();
   return merchantInboxJson({
     partial,
     conversations,

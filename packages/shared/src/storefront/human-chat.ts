@@ -26,6 +26,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   let token: string | undefined;
   let cursor = 0;
   let restore = false;
+  let polling = false;
   let pending = Promise.resolve();
   const queued: HumanMessage[] = [];
   function serialize<T>(work: () => Promise<T>) {
@@ -62,6 +63,8 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       (await res.json())?.missing === true
     )
       return { closed: true, messages: [], missing: true };
+    if (command.op === 'start' && res.status >= 400 && res.status < 500)
+      release();
     if (!res.ok || res.headers.get(tenantHeader) !== slug)
       throw new Error('Support unavailable');
     const data: Batch = await res.json();
@@ -100,12 +103,8 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   }
   async function start(history: Turn[]) {
     const key = uuid() + uuid();
-    const data = await exchange({
-      op: 'start',
-      token: key,
-      messages: history.slice(-200),
-    });
-    if (data.closed) throw new Error('Support unavailable');
+    // Persist the capability before dispatch. A lost acknowledgement can
+    // then be reconciled by polling, even after a page reload.
     token = key;
     cursor = 0;
     restore = false;
@@ -114,6 +113,12 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     } catch {
       /* Keep the active channel in memory if storage is blocked. */
     }
+    const data = await exchange({
+      op: 'start',
+      token: key,
+      messages: history.slice(-200),
+    });
+    if (data.closed) throw new Error('Support unavailable');
     return notice(
       'Our team has your conversation. A person can reply here, so you won’t need to repeat yourself.'
     );
@@ -170,10 +175,14 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       });
     },
     poll() {
-      if (!active() && !queued.length) return Promise.resolve(undefined);
+      if (polling || (!active() && !queued.length))
+        return Promise.resolve(undefined);
+      polling = true;
       return serialize(async () => {
         if (!queued.length) await drainPage();
         return { messages: queued.splice(0), closed: !active() };
+      }).finally(() => {
+        polling = false;
       });
     },
   };

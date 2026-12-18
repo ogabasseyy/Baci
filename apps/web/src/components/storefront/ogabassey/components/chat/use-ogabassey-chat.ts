@@ -75,7 +75,7 @@ export function useOgabasseyChat({
     if (!isOpen || !channel || isSanta) return;
     const poll = () => {
       void channel.poll().then((batch) => {
-        if (!batch?.messages.length) return;
+        if (!batch || (!batch.messages.length && !batch.closed)) return;
         setMessages((old) => [
           ...old,
           ...batch.messages.map((message) => ({
@@ -83,6 +83,7 @@ export function useOgabasseyChat({
             role: message.sender === 'customer' ? 'user' as const : 'model' as const,
             text: message.sender === 'store' ? 'Support: ' + message.text : message.text,
           })),
+          ...(batch.closed ? [{role:'model' as const,supportOnly:true,text:'Human support has ended. Your next message will go to the AI assistant.',}] : []),
         ]);
       }).catch(() => undefined);
     };

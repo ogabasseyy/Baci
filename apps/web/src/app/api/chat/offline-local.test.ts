@@ -190,6 +190,7 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     const reply = {
       content: 'Yes, available',
       clientMessageId: 'same-message',
+      ownershipToken: (await (await GET(req(), ctx)).json()).ownershipToken,
     };
     for (let i = 0; i < 2; i++)
       inboxReplyResponseSchema.parse(
@@ -210,6 +211,15 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect(
       (await markRead(req({ ownershipToken: previousRead }), ctx)).status
     ).toBe(200);
+    expect(
+      (
+        await POST(
+          req({ content: 'Reply to previous', ownershipToken: previousRead }),
+          ctx
+        )
+      ).status
+    ).toBe(200);
+    expect((await (await count(req())).json()).count).toBe(1);
     const refreshed = await snapshot();
     expect(refreshed.conversation.unreadCount).toBe(1);
     expect(
@@ -217,8 +227,16 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
         .status
     ).toBe(200);
     expect((await snapshot()).conversation.unreadCount).toBe(0);
-    expect((await thread()).length).toBe(5);
-    expect((await POST(req({ content: 'Welcome' }), ctx)).status).toBe(200);
+    expect((await thread()).length).toBe(6);
+    expect(
+      (
+        await POST(
+          req({ content: 'Welcome', ownershipToken: refreshed.ownershipToken }),
+          ctx
+        )
+      ).status
+    ).toBe(200);
+    expect((await (await count(req())).json()).count).toBe(0);
     expect((await PATCH(req({ status: 'resolved' }), ctx)).status).toBe(200);
     const duplicate = await send(
       send.mock.calls.find(([cmd]) => cmd.op === 'send')?.[0] ?? {
@@ -227,6 +245,7 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     );
     expect((await duplicate.json()).closed).toBe(false);
     expect((await resume.poll())?.messages.map((x) => x.text)).toEqual([
+      'Reply to previous',
       'Welcome',
     ]);
     expect(key).toBe('');

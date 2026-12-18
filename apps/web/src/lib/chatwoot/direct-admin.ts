@@ -19,6 +19,7 @@ export async function directAdmin(
   op: 'thread' | 'read' | 'reply' | 'resolve',
   args?: {
     readReceipt?: string;
+    ownershipToken?: string;
     before?: number;
     content?: string;
     clientMessageId?: string;
@@ -31,6 +32,7 @@ export async function directAdmin(
     ...(op === 'read' ? { readReceipt: args?.readReceipt } : {}),
     ...(op === 'reply'
       ? {
+          readReceipt: args?.ownershipToken,
           messages: [{ content: args?.content }],
           clientMessageId: args?.clientMessageId ?? randomUUID(),
         }

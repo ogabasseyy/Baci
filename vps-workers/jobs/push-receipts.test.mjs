@@ -64,7 +64,7 @@ test('only requests live receipts, rotating missing IDs without changing deliver
     ],
     [
       'expo-server-sdk',
-      "export class Expo {chunkPushNotificationReceiptIds(ids){return [ids]} getPushNotificationReceiptsAsync(ids){return Object.fromEntries(ids.slice(1).map(id=>[id,{status:'ok'}]))}}",
+      "export class Expo {chunkPushNotificationReceiptIds(ids){return [ids]} getPushNotificationReceiptsAsync(ids){return Object.fromEntries(ids.slice(1).map(id=>[id,id==='0'?{}:{status:'ok'}]))}}",
     ],
   ]);
   // Exercise the unchanged job with isolated dependencies on Node 20+.
@@ -106,7 +106,7 @@ test('only requests live receipts, rotating missing IDs without changing deliver
   assert.ok(
     filters.some(([key, value]) => key === 'checked_at' && value.nullsFirst)
   );
-  assert.deepEqual(writes[0].ids, ['missing']);
+  assert.deepEqual(writes[0].ids, ['missing', '0']);
   assert.equal(writes[0].data.status, undefined);
   assert.ok(writes[0].data.checked_at);
   assert.ok(
@@ -114,5 +114,5 @@ test('only requests live receipts, rotating missing IDs without changing deliver
       .slice(1)
       .every((w) => w.ids.length <= 100 && w.data.status === 'delivered')
   );
-  assert.equal(new Set(writes.slice(1).flatMap((w) => w.ids)).size, 999);
+  assert.equal(new Set(writes.slice(1).flatMap((w) => w.ids)).size, 998);
 });

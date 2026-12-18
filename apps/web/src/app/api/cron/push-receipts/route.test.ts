@@ -164,6 +164,27 @@ describe('GET /api/cron/push-receipts', () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it('rotates malformed receipts without treating a failed write as an Expo outage', async () => {
+    mockSelectResult = {
+      data: [{ id: 'row', ticket_id: 'ticket', push_token: 'test' }],
+      error: null,
+    };
+    mockGetReceipts.mockResolvedValue({
+      ticket: { details: { error: 'DeviceNotRegistered' } },
+    });
+    mockTicketIn.mockResolvedValueOnce({ error: { message: 'write failed' } });
+    const response = await GET(createCronRequest());
+    expect(response.status).toBe(207);
+    expect(await response.json()).toMatchObject({
+      chunkFailures: 0,
+      writeFailures: 1,
+      failed: 0,
+      delivered: 0,
+    });
+    expect(mockUpdate).toHaveBeenCalledWith({ checked_at: expect.any(String) });
+    expect(mockTokenUpdate).not.toHaveBeenCalled();
+  });
+
   it('bounds URL sizes for 1000 successful receipts', async () => {
     const rows = Array.from({ length: 1000 }, (_, i) => ({
       id: String(i),

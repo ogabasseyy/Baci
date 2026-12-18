@@ -69,32 +69,23 @@ const chunks = expo.chunkPushNotificationReceiptIds(receiptIds);
 const deliveredIds = [];
 const failedTickets = [];
 const tokensToDeactivate = [];
+const missing = [];
 let chunkFailures = 0;
 let hadWriteError = false;
 
 for (const chunk of chunks) {
   try {
     const receipts = await expo.getPushNotificationReceiptsAsync(chunk);
-    // Missing receipts are still pending. Rotate them behind unchecked tickets.
-    const missing = chunk.flatMap((id) => {
-      const ticket = ticketMap.get(id);
-      return ticket && !Object.hasOwn(receipts, id) ? [ticket.id] : [];
-    });
-    for (let offset = 0; offset < missing.length; offset += 50) {
-      const { error } = await supabase
-        .from('push_notification_tickets')
-        .update({ checked_at: new Date().toISOString() })
-        .in('id', missing.slice(offset, offset + 50));
-      if (error) {
-        hadWriteError = true;
-        console.error('[push-receipts] Failed to rotate missing receipts');
-      }
-    }
-
-    for (const [receiptId, receipt] of Object.entries(receipts)) {
+    for (const receiptId of chunk) {
       const ticket = ticketMap.get(receiptId);
       if (!ticket) continue;
-
+      const receipt = Object.hasOwn(receipts, receiptId)
+        ? receipts[receiptId]
+        : undefined;
+      if (receipt?.status !== 'ok' && receipt?.status !== 'error') {
+        missing.push(ticket.id);
+        continue;
+      }
       if (receipt.status === 'ok') {
         deliveredIds.push(ticket.id);
       } else {
@@ -127,6 +118,18 @@ if (chunkFailures === chunks.length && chunks.length > 0) {
     '[push-receipts] All receipt chunks failed — aborting without marking tickets'
   );
   process.exit(1);
+}
+
+// Rotate unknown outcomes behind unchecked tickets.
+for (let offset = 0; offset < missing.length; offset += 50) {
+  const { error } = await supabase
+    .from('push_notification_tickets')
+    .update({ checked_at: new Date().toISOString() })
+    .in('id', missing.slice(offset, offset + 50));
+  if (error) {
+    hadWriteError = true;
+    console.error('[push-receipts] Failed to rotate missing receipts');
+  }
 }
 
 for (let offset = 0; offset < deliveredIds.length; offset += 50) {

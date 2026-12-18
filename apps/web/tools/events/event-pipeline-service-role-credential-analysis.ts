@@ -90,7 +90,7 @@ const defaultLedgers: CredentialReaderLedgers = {
     'vps-workers/jobs/cleanup-push-tokens.mjs':
       'db221f22d082dc352b274edd04445f5f7c1cf03f21c207483dc8d1dfb90b677c',
     'vps-workers/jobs/push-receipts.mjs':
-      'f1fe29bb9c6c3a4e605ba93ae78b307a7bb66d8ae568a9eecfae01067250854f',
+      '94f41430877e7ee0936c33ed4f2609fbb42088cb1dc6bff36036dc2b9874d003',
     // Reviewed #4339: batched cleanup_database_retention passes only;
     // credential reads unchanged. This fingerprint is not a service-role
     // authorization renewal.

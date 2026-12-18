@@ -24,6 +24,7 @@ export async function tryFastCatalogChat(options: {
   tenant: AgenticChatTenant;
   signal: AbortSignal;
   cartCardsEnabled?: boolean;
+  continuingBudget?: FastCatalogReply['searchBudget'];
 }): Promise<FastCatalogReply | null> {
   if (
     (options.tenant.merchantSlug !== 'ogabassey' &&
@@ -99,7 +100,8 @@ export async function tryFastCatalogChat(options: {
           categories,
           (intent) =>
             loadFastCatalogProducts(options.tenant.merchantId, intent),
-          options.tenant.currencyCode
+          options.tenant.currencyCode,
+          options.continuingBudget
         );
         if (!reply || !addFollowUp || !reply.events.length) return reply;
         const instruction =

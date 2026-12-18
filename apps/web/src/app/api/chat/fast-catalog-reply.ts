@@ -25,7 +25,8 @@ export async function buildFastCatalogReply(
   userMessages: string[],
   categories: FastCatalogCategory[],
   load: (intent: SearchIntent) => Promise<ChatProductResult[]>,
-  currencyCode?: string
+  currencyCode?: string,
+  continuingBudget?: ShoppingState['budget']
 ): Promise<FastCatalogReply | null> {
   const intent = interpretFastCatalogIntent(
     userMessages,
@@ -59,6 +60,16 @@ export async function buildFastCatalogReply(
     };
   }
 
+  // Use one resolved search for the query, visible cards and saved checkpoint.
+  // Null explicitly withdraws a ceiling, including one found in older messages.
+  if (continuingBudget === null) {
+    delete intent.maxPrice;
+    delete intent.exclusiveMaxPrice;
+  } else if (continuingBudget && intent.maxPrice === undefined) {
+    if (continuingBudget.currency !== (currencyCode ?? 'NGN')) return null;
+    intent.maxPrice = continuingBudget.amount;
+    intent.exclusiveMaxPrice = continuingBudget.exclusive;
+  }
   // A budget describes the search request even if no products are returned.
   const searchContext =
     intent.maxPrice !== undefined

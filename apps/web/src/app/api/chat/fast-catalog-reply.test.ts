@@ -230,3 +230,35 @@ it('binds the verified search ceiling and comparator to visible cards', async ()
     exclusive: true,
   });
 });
+
+it.each([
+  ['Show me phones', 300000, true],
+  ['Show me phones under ₦200000', 200000, true],
+] as const)('uses one effective ceiling for retrieval and memory on %s', async (question, amount, exclusive) => {
+  const load = vi.fn(async () => []);
+  const result = await buildFastCatalogReply(
+    [question],
+    categories,
+    load,
+    'NGN',
+    { currency: 'NGN', amount: 300000, exclusive: true }
+  );
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({ maxPrice: amount, exclusiveMaxPrice: exclusive })
+  );
+  expect(result?.searchBudget).toEqual({ amount, currency: 'NGN', exclusive });
+});
+
+it('withdraws a prior ceiling before fetching the next cards', async () => {
+  const load = vi.fn(async (_intent: unknown) => []);
+  const result = await buildFastCatalogReply(
+    ['Show me phones under ₦200000', 'Show me phones'],
+    categories,
+    load,
+    'NGN',
+    null
+  );
+  expect(load).toHaveBeenCalledOnce();
+  expect(load.mock.calls[0][0]).not.toHaveProperty('maxPrice');
+  expect(result?.searchBudget).toBeUndefined();
+});

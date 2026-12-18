@@ -357,6 +357,11 @@ export async function orchestrateShoppingTurn(input: {
   }
   if (plan.intent === 'discover') {
     const reply = await tryFastCatalogChat({
+      continuingBudget: plan.clearBudget
+        ? null
+        : plan.continuesDecision
+          ? (prior?.budget ?? undefined)
+          : undefined,
       tenant,
       messages,
       signal,

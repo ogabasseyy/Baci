@@ -20,9 +20,10 @@ export function discoveryChoices(
         : undefined;
       return target ? { model: target.model, productId: id } : null;
     });
-  const coaching = continuing
-    ? withdrawRequirements(prior?.coaching, clear)
-    : undefined;
+  const coaching =
+    continuing && prior?.coaching
+      ? withdrawRequirements(prior.coaching, clear)
+      : undefined;
   const cards = displayed.some(Boolean);
   if (!cards && !prior?.journey && !(continuing && prior?.coaching)) return;
   return {
@@ -36,11 +37,11 @@ export function discoveryChoices(
 }
 
 export function withdrawRequirements(
-  previous: ShoppingState['coaching'],
+  previous: NonNullable<ShoppingState['coaching']>,
   clear: ('storage' | 'colors' | 'conditions')[] = []
 ) {
-  const coaching = previous ? { ...previous } : undefined;
-  if (coaching && clear.length) {
+  const coaching = { ...previous };
+  if (clear.length) {
     const requirements = { ...coaching.requirements };
     for (const axis of clear) delete requirements[axis];
     coaching.requirements = requirements;

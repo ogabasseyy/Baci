@@ -88,12 +88,15 @@ describe('useCheckoutShipping Google city resolution', () => {
     mockFetchShippingQuotes.mockResolvedValue(undefined);
   });
 
-  it('keeps manual location pickers hidden until an address is entered', () => {
+  it('keeps manual location pickers hidden until an address is entered', async () => {
     const { rerender, result } = renderHook(
       (props: ShippingParams) => useCheckoutShipping(props),
       { initialProps: createParams() }
     );
 
+    await waitFor(() =>
+      expect(result.current.shippingStates).toEqual(['Lagos'])
+    );
     expect(result.current.showLocationPickers).toBe(false);
 
     rerender(createParams({ watchedAddress: '12 Marina Road' }));
@@ -151,6 +154,42 @@ describe('useCheckoutShipping Google city resolution', () => {
     expect(result.current.showLocationPickers).toBe(false);
   });
 
+  it('quotes a geocoded Lagos address without requesting the manual city list', async () => {
+    const { rerender, result } = renderHook(
+      (props: ShippingParams) => useCheckoutShipping(props),
+      { initialProps: createParams() }
+    );
+    const place = createPlace({
+      city: 'Lagos',
+      latitude: 6.6018,
+      longitude: 3.3515,
+    });
+    act(() => result.current.handleDeliveryAddressSelect(place, jest.fn()));
+    expect(mockSetValue).toHaveBeenCalledWith('city', 'Lagos', {
+      shouldValidate: true,
+    });
+    rerender(
+      createParams({
+        watchedAddress: place.formattedAddress,
+        watchedState: 'Lagos',
+        watchedCity: 'Lagos',
+      })
+    );
+    await waitFor(() =>
+      expect(mockFetchShippingQuotes).toHaveBeenCalledWith(
+        expect.objectContaining({
+          city: 'Lagos',
+          state: 'Lagos',
+          latitude: place.latitude,
+          longitude: place.longitude,
+        })
+      )
+    );
+    expect(mockFetchCities).not.toHaveBeenCalled();
+    expect(result.current.showCityPicker).toBe(false);
+    expect(result.current.showLocationPickers).toBe(false);
+  });
+
   it('opens the city picker with a search seed when the suggested city has no match', async () => {
     const { rerender, result } = renderHook(
       (props: ShippingParams) => useCheckoutShipping(props),
@@ -175,7 +214,7 @@ describe('useCheckoutShipping Google city resolution', () => {
     });
   });
 
-  it('opens the picker immediately when Google returns the state name as the city', async () => {
+  it('keeps the city fallback for a state-name city without coordinates', async () => {
     const { result } = renderHook(
       (props: ShippingParams) => useCheckoutShipping(props),
       {

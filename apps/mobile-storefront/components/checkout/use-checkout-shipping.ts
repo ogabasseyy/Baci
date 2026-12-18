@@ -141,11 +141,7 @@ export function useCheckoutShipping({
       signal: controller.signal,
     }).catch(() => setIsLoadingQuotes(false));
   };
-  const requestShippingQuotesFromEffect = useEffectEvent(
-    (shouldResetSelection: boolean) => {
-      requestShippingQuotes(shouldResetSelection);
-    }
-  );
+  const requestShippingQuotesFromEffect = useEffectEvent(requestShippingQuotes);
   const applyGoogleSuggestedCity = useEffectEvent((cities: string[]) => {
     applyCheckoutGoogleCitySuggestion({
       cities,
@@ -158,18 +154,21 @@ export function useCheckoutShipping({
       suggestedCity: googleSuggestedCityRef.current,
     });
   });
+  // A complete Places result already supplies the city used for quotes.
+  const cityLookupState =
+    activeDeliveryCoordinates && watchedCity ? '' : watchedState;
   const [prevCityRequest, setPrevCityRequest] = useState(() => ({
     apiBaseUrl,
-    watchedState,
+    cityLookupState,
   }));
   if (
     prevCityRequest.apiBaseUrl !== apiBaseUrl ||
-    prevCityRequest.watchedState !== watchedState
+    prevCityRequest.cityLookupState !== cityLookupState
   ) {
-    setPrevCityRequest({ apiBaseUrl, watchedState });
+    setPrevCityRequest({ apiBaseUrl, cityLookupState });
     setShippingCities([]);
     setShippingCitiesState('');
-    setIsLoadingCities(Boolean(watchedState));
+    setIsLoadingCities(Boolean(cityLookupState));
     if (!watchedState) resetQuotes();
   }
   const quotesSuspendReason = watchedState && watchedCity ? null : 'address';
@@ -199,7 +198,7 @@ export function useCheckoutShipping({
     },
     setIsLoadingCities,
     setShippingCities,
-    state: watchedState,
+    state: cityLookupState,
   });
   useEffect(() => {
     shippingQuoteAbortRef.current?.abort();

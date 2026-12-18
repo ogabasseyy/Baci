@@ -1,5 +1,6 @@
-import { Controller } from 'react-hook-form';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Controller, useWatch } from 'react-hook-form';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
 import { checkoutDeliveryCardStyles as styles } from './CheckoutDeliveryCard.styles';
 import type { CheckoutDeliveryCardProps } from './CheckoutDeliveryCard.types';
@@ -38,6 +39,11 @@ export function CheckoutDeliveryCard({
   selectedSavedAddressId,
   showLocationPickers,
 }: CheckoutDeliveryCardProps) {
+  const [manualEntry, setManualEntry] = useState(false);
+  const state = useWatch({ control, name: 'state' });
+  const showManualFields = Boolean(
+    manualEntry || state || errors.city || errors.state
+  );
   const showCollapseAction =
     hasSavedAddresses || Boolean(currentDeliverySummary);
 
@@ -99,26 +105,35 @@ export function CheckoutDeliveryCard({
               render={({ field: { onChange, value } }) => (
                 <AddressAutocomplete
                   label="Street Address"
-                  onChangeText={(text) => onAddressTextChanged(text, onChange)}
-                  onSelect={(place) => onAddressSelected(place, onChange)}
+                  onChangeText={(text) => {
+                    if (!text.trim()) setManualEntry(false);
+                    onAddressTextChanged(text, onChange);
+                  }}
+                  onSelect={(place) => {
+                    setManualEntry(false);
+                    onAddressSelected(place, onChange);
+                  }}
                   placeholder="Start typing your address…"
                   value={value}
                 />
               )}
             />
-            {showLocationPickers ? (
+            {showLocationPickers && !showManualFields ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setManualEntry(true);
+                }}
+                style={styles.manualEntry}
+              >
+                <Text style={styles.inlineActionText}>
+                  Enter state and city manually
+                </Text>
+              </Pressable>
+            ) : null}
+            {showLocationPickers && showManualFields ? (
               <View style={styles.row}>
-                <CheckoutDeliveryLocationPicker
-                  colors={colors}
-                  control={control}
-                  error={errors.city?.message}
-                  isDark={isDark}
-                  isLoading={isLoadingCities}
-                  label="City"
-                  onPress={onOpenCityPicker}
-                  placeholder="Select city"
-                  valueName="city"
-                />
                 <CheckoutDeliveryLocationPicker
                   colors={colors}
                   control={control}
@@ -129,6 +144,17 @@ export function CheckoutDeliveryCard({
                   onPress={onOpenStatePicker}
                   placeholder="Select state"
                   valueName="state"
+                />
+                <CheckoutDeliveryLocationPicker
+                  colors={colors}
+                  control={control}
+                  error={errors.city?.message}
+                  isDark={isDark}
+                  isLoading={isLoadingCities}
+                  label="City"
+                  onPress={onOpenCityPicker}
+                  placeholder="Select city"
+                  valueName="city"
                 />
               </View>
             ) : null}

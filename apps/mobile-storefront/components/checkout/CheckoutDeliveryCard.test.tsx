@@ -135,7 +135,7 @@ function CheckoutDeliveryCardHarness({
 }
 
 describe('CheckoutDeliveryCard', () => {
-  it('renders the expanded new-address form and city/state picker actions', () => {
+  it('keeps the pickers out of address search until manual entry is requested', () => {
     const onAddressTextChanged = jest.fn(
       (text: string, updateAddress: (value: string) => void) =>
         updateAddress(text)
@@ -157,6 +157,11 @@ describe('CheckoutDeliveryCard', () => {
     fireEvent.changeText(
       screen.getByPlaceholderText('Start typing your address…'),
       '12 Marina Road'
+    );
+    expect(screen.queryByText('Select city')).toBeNull();
+    expect(screen.queryByText('Select state')).toBeNull();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Enter state and city manually' })
     );
     fireEvent.press(screen.getByRole('button', { name: 'Select city' }));
     fireEvent.press(screen.getByRole('button', { name: 'Select state' }));
@@ -235,6 +240,9 @@ describe('CheckoutDeliveryCard', () => {
     );
 
     expect(screen.getByLabelText('Loading saved addresses')).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Enter state and city manually' })
+    );
     expect(screen.getByLabelText('Loading cities')).toBeTruthy();
     expect(screen.getByLabelText('Loading states')).toBeTruthy();
   });
@@ -256,6 +264,7 @@ describe('CheckoutDeliveryCard', () => {
   it('hides manual city and state selectors for a complete Google location', () => {
     render(<CheckoutDeliveryCardHarness showLocationPickers={false} />);
 
+    expect(screen.queryByText('Enter state and city manually')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select city' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select state' })).toBeNull();
   });

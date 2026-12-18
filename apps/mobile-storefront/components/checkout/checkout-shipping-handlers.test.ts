@@ -110,7 +110,7 @@ describe('createCheckoutShippingHandlers', () => {
     expect(googleSuggestedCityRef.current).toBe('');
   });
 
-  it('opens the city picker when Google collapses a Lagos locality into Lagos', () => {
+  it('keeps a geocoded Lagos address even if the manual list only includes Ikeja', () => {
     const googleSuggestedCityRef = { current: null as string | null };
     const setCitySearch = jest.fn();
     const setShowCityPicker = jest.fn();
@@ -143,11 +143,10 @@ describe('createCheckoutShippingHandlers', () => {
       jest.fn()
     );
 
-    expect(googleSuggestedCityRef.current).toBe('');
-    expect(setCitySearch).toHaveBeenCalledWith('');
-    expect(setShowCityPicker).toHaveBeenCalledWith(true);
-    expect(setValue).toHaveBeenCalledWith('city', '', {
-      shouldValidate: false,
+    expect(googleSuggestedCityRef.current).toBeNull();
+    expect(setShowCityPicker).not.toHaveBeenCalledWith(true);
+    expect(setValue).toHaveBeenCalledWith('city', 'Lagos', {
+      shouldValidate: true,
     });
   });
 
@@ -170,6 +169,38 @@ describe('createCheckoutShippingHandlers', () => {
     );
 
     expect(googleSuggestedCityRef.current).toBeNull();
+  });
+
+  it('clears the old Google destination when the shopper edits the street', () => {
+    const params = createParams({});
+    createCheckoutShippingHandlers(params).handleDeliveryAddressTextChange(
+      'New address',
+      jest.fn()
+    );
+    expect(params.setDeliveryCoordinates).toHaveBeenCalledWith(null);
+    expect(params.setValue).toHaveBeenCalledWith('city', '', {
+      shouldValidate: false,
+    });
+    expect(params.setValue).toHaveBeenCalledWith('state', '', {
+      shouldValidate: false,
+    });
+  });
+
+  it('resets manual location values when the street is cleared', () => {
+    const params = createParams({
+      committedAddress: '',
+      deliveryCoordinates: null,
+    });
+    createCheckoutShippingHandlers(params).handleDeliveryAddressTextChange(
+      '',
+      jest.fn()
+    );
+    expect(params.setValue).toHaveBeenCalledWith('city', '', {
+      shouldValidate: false,
+    });
+    expect(params.setValue).toHaveBeenCalledWith('state', '', {
+      shouldValidate: false,
+    });
   });
 
   it('restores Google coordinates when returning from pickup to road', () => {

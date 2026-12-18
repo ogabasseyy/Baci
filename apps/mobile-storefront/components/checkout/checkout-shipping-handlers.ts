@@ -100,29 +100,21 @@ export function createCheckoutShippingHandlers({
         ? normalizeStateName(place.state, shippingStates)
         : '';
       const selectedCity = place.city?.trim() ?? '';
-      const cityNeedsLoadedListValidation = Boolean(
-        normalizedState &&
-          selectedCity &&
-          normalizedState.toLowerCase() === selectedCity.toLowerCase() &&
-          shippingCitiesState.toLowerCase() !== normalizedState.toLowerCase()
+      // GIGL can route by coordinates even when the city and state share
+      // a name (e.g. Lagos) and the manual list only contains districts.
+      const hasCompleteGoogleLocation = Boolean(
+        hasGoogleCoordinates && normalizedState && selectedCity
       );
       const isAmbiguousGoogleCity = Boolean(
-        normalizedState &&
+        !hasGoogleCoordinates &&
+          normalizedState &&
           selectedCity &&
-          !cityNeedsLoadedListValidation &&
           normalizedState.toLowerCase() === selectedCity.toLowerCase() &&
           shippingCitiesState.toLowerCase() === normalizedState.toLowerCase() &&
           shippingCities.length > 0 &&
           !shippingCities.some(
             (city) => city.toLowerCase() === selectedCity.toLowerCase()
           )
-      );
-      const hasCompleteGoogleLocation = Boolean(
-        hasGoogleCoordinates &&
-          normalizedState &&
-          selectedCity &&
-          !cityNeedsLoadedListValidation &&
-          !isAmbiguousGoogleCity
       );
 
       if (hasCompleteGoogleLocation) {
@@ -146,16 +138,23 @@ export function createCheckoutShippingHandlers({
       setValue('city', hasCompleteGoogleLocation ? selectedCity : '', {
         shouldValidate: hasCompleteGoogleLocation,
       });
-      if (normalizedState) {
-        setValue('state', normalizedState, { shouldValidate: true });
-      }
+      setValue('state', normalizedState, {
+        shouldValidate: Boolean(normalizedState),
+      });
     },
     handleDeliveryAddressTextChange: (
       text: string,
       updateAddress: (value: string) => void
     ) => {
       updateAddress(text);
+      googleSuggestedCityRef.current = null;
       if (committedAddress) setResolvedShippingQuoteContextKey('');
+      // Keep manual corrections while typing, but never reuse a hidden
+      // Google destination or the location from a cleared street.
+      if (!text.trim() || (committedAddress && deliveryCoordinates)) {
+        setValue('city', '', { shouldValidate: false });
+        setValue('state', '', { shouldValidate: false });
+      }
       setCommittedAddress('');
       setDeliveryCoordinates(null);
     },

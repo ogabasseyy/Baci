@@ -36,7 +36,7 @@ function createParams(overrides: Partial<HandlerParams>): HandlerParams {
 }
 
 describe('Google state-name city validation', () => {
-  it('defers a fresh state-name city until the matching city list loads', () => {
+  it('accepts a geocoded city with the same name as its state before cities load', () => {
     const googleSuggestedCityRef = { current: null as string | null };
     const setValue = jest.fn<UseFormSetValue<ShippingAddressInput>>();
 
@@ -63,13 +63,13 @@ describe('Google state-name city validation', () => {
       jest.fn()
     );
 
-    expect(googleSuggestedCityRef.current).toBe('Lagos');
-    expect(setValue).toHaveBeenCalledWith('city', '', {
-      shouldValidate: false,
+    expect(googleSuggestedCityRef.current).toBeNull();
+    expect(setValue).toHaveBeenCalledWith('city', 'Lagos', {
+      shouldValidate: true,
     });
   });
 
-  it('preserves a state-name suggestion when the loaded list belongs to another state', () => {
+  it('ignores a previous state list for a geocoded city with the same name as its state', () => {
     const googleSuggestedCityRef = { current: null as string | null };
     const setValue = jest.fn<UseFormSetValue<ShippingAddressInput>>();
 
@@ -96,10 +96,10 @@ describe('Google state-name city validation', () => {
       jest.fn()
     );
 
-    expect(setValue).toHaveBeenCalledWith('city', '', {
-      shouldValidate: false,
+    expect(setValue).toHaveBeenCalledWith('city', 'Kano', {
+      shouldValidate: true,
     });
-    expect(googleSuggestedCityRef.current).toBe('Kano');
+    expect(googleSuggestedCityRef.current).toBeNull();
   });
 });
 

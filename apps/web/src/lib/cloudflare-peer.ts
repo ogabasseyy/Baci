@@ -1,4 +1,7 @@
-import type { NextRequest } from 'next/server';
+type PeerRequest = {
+  readonly ip?: string;
+  readonly headers: Pick<Headers, 'get'>;
+};
 
 // IP parsing and Cloudflare peer verification for the rate-limit client
 // identifiers. Edge-compatible: no Node.js 'net' module.
@@ -208,11 +211,10 @@ export function visitorQuotaIdentity(ip: string): string {
  * CF-Connecting-IP trust.
  */
 export function platformPeerIp(
-  request: NextRequest,
+  request: PeerRequest,
   allowProxyHeaders: boolean
 ): string | null {
-  const requestWithIp = request as NextRequest & { ip?: string };
-  if (requestWithIp.ip && isValidIP(requestWithIp.ip)) return requestWithIp.ip;
+  if (request.ip && isValidIP(request.ip)) return request.ip;
   if (!allowProxyHeaders) return null;
   const realIp = request.headers.get('x-real-ip');
   if (realIp && isValidIP(realIp)) return realIp;
@@ -246,7 +248,7 @@ export function platformPeerIp(
  * identity, never an authentication credential.
  */
 export function verifiedCloudflareVisitorIp(
-  request: NextRequest,
+  request: PeerRequest,
   peerIp: string | null
 ): string | null {
   const cloudflareIp = request.headers.get('cf-connecting-ip');

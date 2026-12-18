@@ -111,7 +111,7 @@ it('lists and dispatches refunds within the authenticated wallet', async () => {
     merchantId,
     user: { id: 'user' },
     supabase: {},
-    forOnboarding: true,
+    forOnboarding: false,
   });
   expect(mocks.execute).toHaveBeenLastCalledWith(
     PRIMARY_WALLET_STATEMENTS.bankRefund,
@@ -155,4 +155,15 @@ it('reports an unconfirmed outcome without leaking dependency errors', async () 
   const response = await submit();
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ state: 'unconfirmed' });
+});
+
+it('checks an in-flight refund without requiring onboarding contact fields', async () => {
+  mocks.identity.mockImplementation(({ forOnboarding }) =>
+    forOnboarding ? null : identity
+  );
+  mocks.execute.mockResolvedValueOnce({
+    rows: [{ result: { state: 'paid' } }],
+  });
+  const response = await submit({ action: 'check', id });
+  expect(await response.json()).toEqual({ state: 'paid' });
 });

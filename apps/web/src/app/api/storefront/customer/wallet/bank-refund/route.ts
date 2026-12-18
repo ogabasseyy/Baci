@@ -50,7 +50,7 @@ async function handle(request: NextRequest, submit: boolean) {
       supabase: auth.supabase,
       user: auth.user,
       merchantId: config.merchantId,
-      forOnboarding: true,
+      forOnboarding: false,
     });
     if (!identity) return reply({ state: 'disabled' }, submit ? 403 : 200);
     const scope = {

@@ -63,7 +63,7 @@ it('projects a buying priority with catalog identifiers only', async () => {
       {
         role: 'user',
         content:
-          'Comparing iPhone 13 and iPhone 12 for shift work at Riverside. 1024.',
+          'Comparing iPhone 13 and iPhone 12 for shift work at Riverside.',
       },
     ],
     new AbortController().signal
@@ -77,6 +77,9 @@ it('projects a buying priority with catalog identifiers only', async () => {
 });
 it.each([
   ['Which phone should I buy? My CVV is 123.'],
+  ['Which phone should I buy? mPIN 1024.'],
+  ['I have been feeling depressed lately.'],
+  ['Comparing iPhone 13 and iPhone 12 for shift work at Riverside. 1024.'],
   ['My Instagram handle is', 'midnight'],
   ['I just paid', '₦400k'],
 ])('does not dispatch restricted exchanges starting with %s', async (...values) => {

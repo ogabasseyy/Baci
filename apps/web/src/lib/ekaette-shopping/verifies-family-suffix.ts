@@ -113,3 +113,20 @@ export function verifiesFamilySuffix(
     expandPhoneSuffix(models[1], text.slice(offset + suffix.end), colors)
   );
 }
+
+// Restore a shared model family before privacy projection. The same validator
+// checks the planner's identifiers later, after the catalog has been queried.
+export function expandVerifiedFamily(text: string) {
+  const matches = matchOgabasseyPhoneModels(text);
+  if (matches.length !== 1) return text;
+  const [first] = matches;
+  const [family, id, ...edition] = first.model.split(' ');
+  if (edition.length || !/^\d{1,2}$/u.test(id)) return text;
+  const suffix = /^\s*(?:and|or|vs|versus|against|,)\s+(\d{1,2})\b/iu.exec(
+    text.slice(first.end)
+  )?.[1];
+  if (!suffix) return text;
+  return (
+    verifiesFamilySuffix([first.model, `${family} ${suffix}`], text) ?? text
+  );
+}

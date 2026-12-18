@@ -1,3 +1,4 @@
+import { expandVerifiedFamily } from '@/lib/ekaette-shopping/verifies-family-suffix';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 // Data minimisation for the initial phone pilot. This set controls which
@@ -141,7 +142,7 @@ pick earlier original former latter first last recommendation recommended useful
 export function publicQuestionProjection(question: string) {
   // Numeric tokens require their own provenance. A plausible capacity or
   // model number alone is never evidence of a product attribute.
-  const normalized = question.replace(/[’‘]/gu, "'");
+  const normalized = expandVerifiedFamily(question).replace(/[’‘]/gu, "'");
   const models = matchOgabasseyPhoneModels(normalized);
   return normalized.replace(
     /(\b\d{1,8}(?:\.\d{1,2})?\s+(?:naira|ngn)\b|(?:₦|\bNGN)\s*(?:\d{1,6}(?:\.\d{1,2})?[km]|\d{1,3}(?:,\d{3}){1,2}|\d{5,8})\b|\b\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?)\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,

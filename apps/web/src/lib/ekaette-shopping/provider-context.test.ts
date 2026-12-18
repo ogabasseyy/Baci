@@ -497,3 +497,33 @@ it('uses one private decision across the model chain without the original wordin
   }
   expect(shoppingProvider.advice()).toBeUndefined();
 });
+it('keeps both verified models in an abbreviated comparison on every provider', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const { shoppingProvider } = await import('./shopping-provider');
+  const { publicQuestionProjection } = await import(
+    '@/app/api/chat/is-public-shopping-text'
+  );
+  const content = 'Compare iPhone 12 and 13 for battery life.';
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      priority: 'battery',
+      models: ['iphone 12'],
+      capacities: [],
+      evidence: publicQuestionProjection(content),
+    });
+    await planShoppingTurn({
+      currency: 'NGN',
+      messages: [{ role: 'user', content }],
+      timeoutMs: 4800,
+    });
+  });
+  const opts = run.mock.lastCall?.[0];
+  for (const provider of opts.chain)
+    expect(opts.promptForProvider(provider.name)).toMatch(
+      /iphone 12 and iphone 13/i
+    );
+});

@@ -35,7 +35,8 @@ export async function requestShoppingDecision(input: {
     const advice = await privateAdvice(
       tenant.merchantId,
       input.admissionMessages ?? messages,
-      signal
+      signal,
+      prior
     );
     if (advice) shoppingProvider.setAdvice(advice);
   }

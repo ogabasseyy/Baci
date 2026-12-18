@@ -5,8 +5,9 @@ import { z } from 'zod';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { pendingContact } from './pending-contact';
-import { safeShoppingConversation } from './public-shopping-scope';
+import { publicShoppingScope } from './public-shopping-scope';
 import { shoppingTurnContext } from './shopping-turn-context';
 
 const advice = z.strictObject({
@@ -74,7 +75,8 @@ export async function interpretPrivately(
 export async function privateAdvice(
   merchantId: string,
   messages: readonly OgabasseyChatTurn[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  prior?: ShoppingState
 ) {
   const current = messages.at(-1);
   if (
@@ -84,14 +86,22 @@ export async function privateAdvice(
   )
     return;
   const { exchange } = shoppingTurnContext([...messages]);
-  if (!safeShoppingConversation(exchange)) return;
+  if (!publicShoppingScope(exchange, prior)) return;
+  const evidence = publicQuestionProjection(current.content);
+  // No unbound number may leave this process. Expansion adds a family
+  // name, never new digits. Unknown text stays available to the local model.
+  if (
+    evidence.replace(/[^\p{N}]/gu, '') !==
+    current.content.replace(/[^\p{N}]/gu, '')
+  )
+    return;
   const priority = await interpretPrivately(
     merchantId,
     current.content,
     signal
   );
   if (!priority) return;
-  const models = matchOgabasseyPhoneModels(current.content)
+  const models = matchOgabasseyPhoneModels(evidence)
     .map((m) => m.model)
     .slice(0, 2);
   const capacities = Array.from(
@@ -102,7 +112,7 @@ export async function privateAdvice(
     priority,
     models,
     capacities,
-    evidence: publicQuestionProjection(current.content),
+    evidence,
   };
 }
 export type Advice = NonNullable<Awaited<ReturnType<typeof privateAdvice>>>;

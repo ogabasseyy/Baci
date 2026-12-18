@@ -183,11 +183,14 @@ describe('a created plan whose head start has not moved yet', () => {
     );
   });
 
-  it('pins a newly created manual Santa plan even when the wallet contains other goals', async () => {
+  it.each([
+    true,
+    false,
+  ])('pins a newly created manual Santa plan with other goals (primary rail %s)', async (primaryRail) => {
     const setCreatedGoalId = jest.fn<(id: string | null) => void>();
     const input = createInput({
       setCreatedGoalId,
-      primaryRail: true,
+      primaryRail,
       santaTargetPercent: 80,
       effectiveInitialContribution: 0,
     });

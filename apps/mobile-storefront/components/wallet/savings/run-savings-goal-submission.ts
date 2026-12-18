@@ -258,7 +258,10 @@ export async function runSavingsGoalSubmission(
     input.setShowPreviewModal(false);
     input.setShowTransferModal(false);
     input.setFormError(null);
-    if (input.primaryRail && input.sourceMode === 'manual')
+    if (
+      (input.primaryRail || input.santaTargetPercent) &&
+      input.sourceMode === 'manual'
+    )
       input.setCreatedGoalId?.(result.goalId);
     input.setShowSuccessModal(true);
     try {

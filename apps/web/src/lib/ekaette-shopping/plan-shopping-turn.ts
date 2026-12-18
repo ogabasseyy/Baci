@@ -247,7 +247,7 @@ export async function planShoppingTurn(input: {
       maxOutputTokens: 500,
     });
   try {
-    const { object, providerName } = await generate(
+    const { object: decision, providerName } = await generate(
       instructions,
       budgetMs
     ).catch((error) => {
@@ -270,6 +270,20 @@ export async function planShoppingTurn(input: {
         provider: providerName.split(':')[0],
       });
     }
+    const object =
+      decision.intent === 'recommend' &&
+      !decision.targets.length &&
+      !decision.buyingGoal?.explain
+        ? {
+            ...decision,
+            intent: 'clarify' as const,
+            missingDecisionInput:
+              decision.missingDecisionInput ??
+              (decision.budget || previous?.budget
+                ? ('priority' as const)
+                : ('budget' as const)),
+          }
+        : decision;
     // One bounded consistency check. A single active item is already identified,
     // even when the shopper has not chosen its options yet.
     const left = deadline - Date.now();

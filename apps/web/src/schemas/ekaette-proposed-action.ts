@@ -32,12 +32,10 @@ export const proposedActionSchema = actionSchema
   })
   .refine(
     (action) => {
+      // A recommendation may still need a shortlist. The planner converts
+      // unbound decisions to guidance before any catalog action can run.
       if (action.intent === 'compare') return action.targets.length === 2;
-      return (
-        !['lookup', 'recommend'].includes(action.intent) ||
-        action.targets.length > 0 ||
-        (action.intent === 'recommend' && action.buyingGoal?.explain === true)
-      );
+      return action.intent !== 'lookup' || action.targets.length > 0;
     },
     { message: 'Shopping decisions require explicit targets' }
   );

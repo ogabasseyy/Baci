@@ -319,3 +319,28 @@ it('repairs an incomplete coaching answer within the existing deadline', async (
   expect(result?.practicalAdvice).toBe(practicalAdvice);
   expect(mock.generate).toHaveBeenCalledTimes(2);
 });
+it('converts a recommendation without named candidates into coaching, never a speculative search', async () => {
+  mock.generate.mockReset();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const object = {
+    intent: 'recommend',
+    targets: [],
+    priority: 'battery',
+    budget: null,
+    practicalAdvice:
+      'Sustained outdoor recording needs good cooling to keep filming in sunlight.',
+  };
+  mock.generate.mockImplementationOnce(async ({ schema }) => ({
+    object: schema.parse(object),
+  }));
+  const result = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Which phone for filming all day?' }],
+    timeoutMs: 4000,
+  });
+  expect(result).toMatchObject({
+    ...object,
+    intent: 'clarify',
+    missingDecisionInput: 'budget',
+  });
+});
